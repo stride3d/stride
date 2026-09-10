@@ -33,4 +33,4 @@ Hierarchy:
                         AlwaysUpdateNaviMeshCache: false
                         ColliderShapes:
                             ac4e8831eab87b45ac8f9d9e46be95dd: !ColliderShapeAssetDesc
-                                Shape: 99e92203-3bfa-4947-a970-cf3c3b94fb84:CollisionMeshes/Stairs1x1x1_25
+                                Shape: 99e92203-3bfa-4947-a970-cf3c3b94fb84:CollisionMeshes2/Stairs1x1x1_25
