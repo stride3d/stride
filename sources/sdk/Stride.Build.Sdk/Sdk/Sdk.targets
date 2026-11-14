@@ -212,10 +212,14 @@
        value) — safe to strip since each project re-resolves it locally when absent.
        These are item definitions, so every dispatch of a reference reads them, -graph included. A ProjectReference
        that sets GlobalPropertiesToRemove or UndefineProperties itself starts its value with this default:
-       %(GlobalPropertiesToRemove);... -->
+       %(GlobalPropertiesToRemove);... The list is a property too, for builds of a project that is not a reference
+       (_StrideBuildPackAssetsTool). -->
+  <PropertyGroup>
+    <_StrideGlobalPropertiesToRemoveFromReferences>_ComputeFilesToPublishForRuntimeIdentifiers;_OuterIntermediateAssembly;_OuterIntermediateOutputPath;_OuterCustomViewMapFile;_OuterIntermediateSatelliteAssembliesWithTargetPath;_OuterOutputPath;AppendRuntimeIdentifierToOutputPath;DesignTimeBuild;ResolveAssemblyReferencesFindRelatedSatellites;SkipCompilerExecution;_AndroidNdkDirectory</_StrideGlobalPropertiesToRemoveFromReferences>
+  </PropertyGroup>
   <ItemDefinitionGroup>
     <ProjectReference>
-      <GlobalPropertiesToRemove>%(GlobalPropertiesToRemove);_ComputeFilesToPublishForRuntimeIdentifiers;_OuterIntermediateAssembly;_OuterIntermediateOutputPath;_OuterCustomViewMapFile;_OuterIntermediateSatelliteAssembliesWithTargetPath;_OuterOutputPath;AppendRuntimeIdentifierToOutputPath;DesignTimeBuild;ResolveAssemblyReferencesFindRelatedSatellites;SkipCompilerExecution;_AndroidNdkDirectory</GlobalPropertiesToRemove>
+      <GlobalPropertiesToRemove>%(GlobalPropertiesToRemove);$(_StrideGlobalPropertiesToRemoveFromReferences)</GlobalPropertiesToRemove>
     </ProjectReference>
   </ItemDefinitionGroup>
   <!-- RuntimeIdentifier* / SelfContained are set on the test app and would otherwise propagate
@@ -267,11 +271,39 @@
   <!-- ================================================================ -->
   <!-- Asset Packing Support (StridePackAssets) -->
   <!-- ================================================================ -->
+  <PropertyGroup>
+    <_StridePackAssetsToolProject>$(StrideRoot)sources/core/Stride.Core.Tasks/Stride.Core.Tasks.csproj</_StridePackAssetsToolProject>
+    <_StridePackAssetsTool>$(StrideRoot)sources/core/Stride.Core.Tasks/bin/$(Configuration)/$(StrideFramework)/Stride.Core.Tasks.dll</_StridePackAssetsTool>
+  </PropertyGroup>
+
+  <!-- Builds Stride.Core.Tasks, which runs pack-assets, when a pack needs it. A project reference would put it (and
+       Stride.Core.Assets) in front of each compile, though most builds never pack. The global properties are those of
+       a project reference without target framework, graphics API and runtime identifier (the pack command runs the tool
+       from its framework folder), so all callers share one build of it. A pack with NoBuild (the redirect stub
+       refresh) uses the tool its build made. -->
+  <Target Name="_StrideBuildPackAssetsTool" Condition="'$(NoBuild)' != 'true' Or !Exists('$(_StridePackAssetsTool)')">
+    <PropertyGroup>
+      <_StridePackAssetsToolUnsetConfiguration Condition="'$(BuildingInsideVisualStudio)' == 'true' Or '$(BuildingSolutionFile)' == 'true'">true</_StridePackAssetsToolUnsetConfiguration>
+    </PropertyGroup>
+    <AssignProjectConfiguration ProjectReferences="$(_StridePackAssetsToolProject)"
+                                CurrentProject="$(MSBuildProjectFullPath)"
+                                CurrentProjectConfiguration="$(Configuration)"
+                                CurrentProjectPlatform="$(Platform)"
+                                ResolveConfigurationPlatformUsingMappings="false"
+                                SolutionConfigurationContents="$(CurrentSolutionConfigurationContents)"
+                                ShouldUnsetParentConfigurationAndPlatform="$(_StridePackAssetsToolUnsetConfiguration)">
+      <Output TaskParameter="AssignedProjects" ItemName="_StridePackAssetsToolReference" />
+      <Output TaskParameter="UnassignedProjects" ItemName="_StridePackAssetsToolReference" />
+    </AssignProjectConfiguration>
+    <MSBuild Projects="@(_StridePackAssetsToolReference)" Targets="Build" BuildInParallel="$(BuildInParallel)"
+             Properties="%(_StridePackAssetsToolReference.SetConfiguration); %(_StridePackAssetsToolReference.SetPlatform)"
+             RemoveProperties="%(_StridePackAssetsToolReference.GlobalPropertiesToRemove);$(_StrideGlobalPropertiesToRemoveFromReferences);TargetFramework;StrideGraphicsApi;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;NoBuild" />
+  </Target>
+
   <!-- The program of the pack target (Stride.PackAssets.targets) in a source build: Stride.Core.Tasks, not the asset
        compiler, which builds after the engine packages. -->
-  <Target Name="_StrideGetPackAssetsCommand">
+  <Target Name="_StrideGetPackAssetsCommand" DependsOnTargets="_StrideBuildPackAssetsTool">
     <PropertyGroup>
-      <_StridePackAssetsTool>$(StrideRoot)sources/core/Stride.Core.Tasks/bin/$(Configuration)/$(StrideFramework)/Stride.Core.Tasks.dll</_StridePackAssetsTool>
       <_StridePackAssetsCommand>dotnet &quot;$(_StridePackAssetsTool)&quot; pack-assets</_StridePackAssetsCommand>
       <_StridePackAssetsToolFiles>$([System.IO.Path]::GetDirectoryName('$(_StridePackAssetsTool)'))/*.dll</_StridePackAssetsToolFiles>
     </PropertyGroup>
