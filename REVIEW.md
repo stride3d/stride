@@ -43,6 +43,7 @@ Apart from the code, judge the change itself, with the rules of [CONTRIBUTING.md
 
 - Where does it belong: the core engine, a first-party plugin, a community plugin in the author's own repository, a sample, or the user's own code? Optional features go in plugins, and a new first-party plugin, or a large feature in one, needs an owner.
 - Was the design agreed? A large change should link a design that the owner of the area agreed to. A large change with no agreed design, or with no owner, is a question to raise before merging, however good the code is. When you can't tell who owns the area, ask: don't conclude that it has no owner.
+- Is the author the owner of the area? Then only what affects others or is hard to undo blocks the merge, as listed in [Owners of an area](.github/CONTRIBUTING.md#owners-of-an-area). Give the other points as follow-ups that don't block, for the owner to plan.
 - Is the plugin unmaintained? A feature for an unmaintained plugin is a question too, unless the author offers to own the plugin.
 - Is there a simpler or more standard way, or does the change duplicate something that exists? Could it be a small extension point in the core plus a community plugin?
 
