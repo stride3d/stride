@@ -257,11 +257,11 @@ namespace Stride.Assets.Editor.Preview
                     var maxPitch = MathUtil.PiOverTwo - 0.01f;
                     pitch = MathUtil.Clamp(pitch, -maxPitch, maxPitch);
 
-                    var offset = new Vector3(0, 0, distance);
-                    var cameraPosition = target + Vector3.Transform(offset, Quaternion.CreateFromYawPitchRoll(yaw, pitch, 0));
+                    var rotation = Quaternion.CreateFromYawPitchRoll(yaw, pitch, 0);
+                    var cameraPosition = target + Vector3.Transform(new Vector3(0, 0, distance), rotation);
 
                     Entity.Transform.UseTRS = false;
-                    Matrix4x4.InvertSafe(Matrix4x4.CreateLookAt(cameraPosition, target, Vector3.UnitY), out Entity.Transform.LocalMatrix);
+                    Entity.Transform.LocalMatrix = Matrix4x4.CreateFromQuaternion(rotation) with { Translation = cameraPosition };
                     cameraComponent.FarClipPlane = 2.5f * Math.Max(distance, previousBoundingSphere.Radius);
                     cameraComponent.NearClipPlane = cameraComponent.FarClipPlane / 1000f;
                 }
