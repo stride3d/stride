@@ -388,17 +388,17 @@ public sealed class EditorViewToolSetTests
         using var tools = CreateToolSet();
         tools.IsRectangleSelectionEnabled = true;
 
-        await tools.Update(Frame(pressed: [MouseButton.Left], down: [MouseButton.Left], at: new(0.6f, 0.2f)));
+        await tools.Update(Frame(pressed: [MouseButton.Left], down: [MouseButton.Left], at: new(0.75f, 0.25f)));
         // Under the click threshold: still a click to come
-        await tools.Update(Frame(down: [MouseButton.Left], move: 3, at: new(0.58f, 0.21f)));
+        await tools.Update(Frame(down: [MouseButton.Left], move: 3, at: new(0.73f, 0.26f)));
         Assert.Null(tools.SelectionRectangle);
         // Past it: the rectangle goes from the press to the cursor, whichever way the drag goes
-        await tools.Update(Frame(down: [MouseButton.Left], move: 30, at: new(0.2f, 0.5f)));
-        Assert.Equal(new RectangleF(0.2f, 0.2f, 0.4f, 0.3f), tools.SelectionRectangle);
+        await tools.Update(Frame(down: [MouseButton.Left], move: 30, at: new(0.25f, 0.5f)));
+        Assert.Equal(new RectangleF(0.25f, 0.25f, 0.5f, 0.25f), tools.SelectionRectangle);
         // The camera stays where it is, and the selection doesn't take the drag as a click
-        var click = Assert.Single(await tools.Update(Frame(released: [MouseButton.Left], at: new(0.1f, 0.6f))));
+        var click = Assert.Single(await tools.Update(Frame(released: [MouseButton.Left], at: new(0.125f, 0.625f))));
 
-        Assert.Equal(new EditorViewToolClick(MouseButton.Left, ToSelection: true) { ToTool = false, Rectangle = new RectangleF(0.1f, 0.2f, 0.5f, 0.4f) }, click);
+        Assert.Equal(new EditorViewToolClick(MouseButton.Left, ToSelection: true) { ToTool = false, Rectangle = new RectangleF(0.125f, 0.25f, 0.625f, 0.375f) }, click);
         Assert.Null(tools.SelectionRectangle);
     }
 
@@ -409,10 +409,10 @@ public sealed class EditorViewToolSetTests
         tools.IsRectangleSelectionEnabled = true;
 
         // A slow frame: the mouse moved on after the press, which its event places
-        await tools.Update(Frame(pressed: [MouseButton.Left], down: [MouseButton.Left], at: new(0.5f, 0.5f)) with { PressPosition = new(0.3f, 0.2f) });
-        await tools.Update(Frame(down: [MouseButton.Left], move: 30, at: new(0.6f, 0.6f)));
+        await tools.Update(Frame(pressed: [MouseButton.Left], down: [MouseButton.Left], at: new(0.5f, 0.5f)) with { PressPosition = new(0.25f, 0.125f) });
+        await tools.Update(Frame(down: [MouseButton.Left], move: 30, at: new(0.75f, 0.5f)));
 
-        Assert.Equal(new RectangleF(0.3f, 0.2f, 0.3f, 0.4f), tools.SelectionRectangle);
+        Assert.Equal(new RectangleF(0.25f, 0.125f, 0.5f, 0.375f), tools.SelectionRectangle);
     }
 
     [Fact]

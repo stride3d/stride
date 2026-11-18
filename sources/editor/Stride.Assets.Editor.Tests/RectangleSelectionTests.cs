@@ -90,7 +90,7 @@ public sealed class RectangleSelectionTests
     [Fact]
     public void TheCornersGiveTheRectangleInAnyOrder()
     {
-        Assert.Equal(new RectangleF(0.2f, 0.1f, 0.4f, 0.5f), RectangleSelection.FromCorners(new Vector2(0.6f, 0.1f), new Vector2(0.2f, 0.6f)));
+        Assert.Equal(new RectangleF(0.25f, 0.125f, 0.25f, 0.5f), RectangleSelection.FromCorners(new Vector2(0.5f, 0.125f), new Vector2(0.25f, 0.625f)));
     }
 
     [Theory]

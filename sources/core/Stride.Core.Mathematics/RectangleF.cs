@@ -416,6 +416,13 @@ public struct RectangleF : IEquatable<RectangleF>, ISpanFormattable
     /// <inheritdoc/>
     public readonly bool Equals(RectangleF other)
     {
+        return X == other.X && Y == other.Y && Width == other.Width && Height == other.Height;
+    }
+
+    /// <summary>Determines whether every side of a rectangle is near the same side of this one, as <see cref="MathUtil.NearEqual(float, float)"/> compares two values.</summary>
+    /// <param name="other">The rectangle to compare with this instance.</param>
+    public readonly bool NearEquals(RectangleF other)
+    {
         return MathUtil.NearEqual(other.Left, Left) &&
                MathUtil.NearEqual(other.Right, Right) &&
                MathUtil.NearEqual(other.Top, Top) &&
