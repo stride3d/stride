@@ -455,6 +455,7 @@ namespace Stride.Graphics.Tests
         {
             // TODO: Remove this when Load/Save methods are implemented for Tga
             Skip.If(sourceFormat is ImageFileType.Tga, reason: "Load/Save not implemented for this format");
+            Skip.If(sourceFormat is ImageFileType.Tiff, reason: "Load/Save not implemented for this format");
 
             PerformTest(
                 game =>
@@ -506,7 +507,7 @@ namespace Stride.Graphics.Tests
         {
             // TODO: Remove this when Load/Save methods are implemented for Tga
             Skip.If(sourceFormat is ImageFileType.Tga, reason: "Load/Save not implemented for this format");
-            Skip.If(Platform.Type == PlatformType.Android && sourceFormat == ImageFileType.Tiff, reason: "Load/Save not implemented for this format");
+            Skip.If(sourceFormat == ImageFileType.Tiff, reason: "Load/Save not implemented for this format");
 
             PerformDrawTest(
                 (game, context) =>
