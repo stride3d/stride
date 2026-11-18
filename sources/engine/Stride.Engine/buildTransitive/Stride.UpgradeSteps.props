@@ -31,5 +31,6 @@
     <StrideUpgradeStep Include="Stride-4.5.10-P1" Upgrader="Stride" Package="Stride.Engine" Gate="4.5.10" Title="Add a `Stride.VirtualReality` reference to a project that uses VR, since VR left `Stride.Engine`" HelpLink="https://doc.stride3d.net/en/upgrade/4.5.html#stride-4.5.10-p1" />
     <StrideUpgradeStep Include="Stride-4.5.11-P1" Upgrader="Stride" Package="Stride.Engine" Gate="4.5.11" Title="Declare the textures, samplers and buffers of a `cbuffer` block in an `rgroup` of the same name in `.sdsl` files" HelpLink="https://doc.stride3d.net/en/upgrade/4.5.html#stride-4.5.11-p1" />
     <StrideUpgradeStep Include="Stride-4.5.12-P1" Upgrader="Stride" Package="Stride.Engine" Gate="4.5.12" Title="Write `SamplerState` in place of the types `sampler` and `Sampler` in `.sdsl` files" HelpLink="https://doc.stride3d.net/en/upgrade/4.5.html#stride-4.5.12-p1" />
+    <StrideUpgradeStep Include="Stride-4.6.1-C1" Upgrader="Stride" Package="Stride.Engine" Gate="4.6.1" Title="Use the `System.Numerics` types for `Vector2`, `Vector3`, `Vector4`, `Quaternion`, `Matrix` %28`Matrix4x4`%29 and `Plane`, and `System.Half` for `Half`" HelpLink="https://doc.stride3d.net/en/upgrade/4.6.html#stride-4.6.1-c1" />
   </ItemGroup>
 </Project>
