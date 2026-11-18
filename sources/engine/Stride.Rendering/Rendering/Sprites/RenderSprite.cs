@@ -94,7 +94,7 @@ namespace Stride.Rendering.Sprites
             var centerOffset = CalculateCenterOffset(Sprite);
 
             // Only calculate if we've changed...
-            if (!lastWorldMatrix.NearEquals(WorldMatrix) || !lastHalfSpriteSize.NearEquals(halfSpriteSize) || !lastCenterOffset.NearEquals(centerOffset) || lastSpriteType != SpriteType)
+            if (lastWorldMatrix != WorldMatrix || lastHalfSpriteSize != halfSpriteSize || lastCenterOffset != centerOffset || lastSpriteType != SpriteType)
             {
                 Vector3 halfBoxSize;
                 var boxWorldPosition = WorldMatrix.Translation;
