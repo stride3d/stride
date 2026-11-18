@@ -28,3 +28,4 @@ Written by `TestUpgradeSteps.StrideStepsMatchTheirList`: run it with `STRIDE_UPD
 | `Stride-4.5.7-P1` | Raise the minimum Android version (`SupportedOSPlatformVersion`) of Android projects to Android 13 (API 33) |
 | `Stride-4.5.8-P1` | Give an executable that names no platform the platform of the machine that upgrades it (`net10.0-windows` on Windows), since such an executable now runs on every desktop OS, with Vulkan only |
 | `Stride-4.5.9-P1` | Set `StrideContainsAssetTypes` on a library that targets Windows only, since the asset compiler and Game Studio now load such a library only when it asks for it |
+| `Stride-4.6.0-C1` | Use the `System.Numerics` types for `Vector2`, `Vector3`, `Vector4`, `Quaternion`, `Matrix` (`Matrix4x4`) and `Plane`, and `System.Half` for `Half` |
