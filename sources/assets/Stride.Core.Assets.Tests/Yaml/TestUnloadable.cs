@@ -14,6 +14,11 @@ public class TestUnloadable
         public object? ObjectMember { get; set; }
     }
 
+    public class Box<T>
+    {
+        public T? Value { get; set; }
+    }
+
     private const string YamlInvalidType = 
         """
         !UnloadableContainerInvalidType
@@ -63,6 +68,28 @@ public class TestUnloadable
         stream.Position = 0;
 
         return (T)AssetYamlSerializer.Default.Deserialize(stream, typeof(T));
+    }
+
+    [Fact]
+    public void AssetsWithTheNamesOfTheReplacedMathTypesLoad()
+    {
+        var plane = Deserialize<UnloadableContainer>("""
+            !UnloadableContainer
+            ObjectMember: !Stride.Core.Mathematics.Plane,Stride.Core.Mathematics
+                Normal: {X: 0.0, Y: 1.0, Z: 0.0}
+                D: 5.0
+
+            """);
+        var box = Deserialize<UnloadableContainer>("""
+            !UnloadableContainer
+            ObjectMember: !Stride.Core.Assets.Tests.Yaml.TestUnloadable+Box%601[[Stride.Core.Mathematics.Vector3,Stride.Core.Mathematics]],Stride.Core.Assets.Tests
+                Value: {X: 1.0, Y: 2.0, Z: 3.0}
+
+            """);
+
+        Assert.Equal(new System.Numerics.Plane(0, 1, 0, 5), plane.ObjectMember);
+        Assert.Equal(new System.Numerics.Vector3(1, 2, 3), Assert.IsType<Box<System.Numerics.Vector3>>(box.ObjectMember).Value);
+        Assert.Equal(new System.Numerics.Vector3(1, 2, 3), Assert.IsType<Box<System.Numerics.Vector3>>(Deserialize<UnloadableContainer>(Serialize(box)).ObjectMember).Value);
     }
 
     [Fact]
