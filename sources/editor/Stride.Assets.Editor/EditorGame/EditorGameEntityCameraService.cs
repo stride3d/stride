@@ -259,6 +259,8 @@ public sealed class EditorGameEntityCameraService : EditorGameCameraService, IEd
         }
 
         var rotation = Quaternion.CreateFromYawPitchRoll(yaw, pitch, 0);
+        // The position and the target give each other each frame: with the same direction both ways, they don't drift
+        var direction = Vector3.Normalize(Vector3.Transform(ForwardVector, rotation));
 
         // If scene has changed since last time
         if (asOrthographic && Game.ContentScene?.Entities != null)
@@ -272,7 +274,7 @@ public sealed class EditorGameEntityCameraService : EditorGameCameraService, IEd
             }
             revolutionRadius = Math.Max(10f, sceneBounds.Radius * 2f);
 
-            position = targetPos - Vector3.NormalizeSafe(Vector3.Transform(ForwardVector, rotation)) * revolutionRadius;
+            position = targetPos - direction * revolutionRadius;
         }
 
         // Dolly (WASD model/arrow keys)
@@ -382,7 +384,6 @@ public sealed class EditorGameEntityCameraService : EditorGameCameraService, IEd
 
         // Orbit
         // The connection between position and target is pretty straight-forward
-        var direction = Vector3.Transform(ForwardVector, rotation);
         if (input.IsOrbiting)
         {
             position = targetPos - direction * revolutionRadius;
