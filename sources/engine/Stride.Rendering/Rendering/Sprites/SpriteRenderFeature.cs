@@ -71,8 +71,7 @@ namespace Stride.Rendering.Sprites
 
             var batchContext = threadContext.Value;
 
-            Matrix4x4 viewInverse;
-            Matrix4x4.InvertSafe(renderView.View, out viewInverse);
+            Matrix4x4.InvertSafe(renderView.View, out Matrix4x4 viewInverse);
 
             uint previousBatchState = uint.MaxValue;
 
@@ -101,8 +100,7 @@ namespace Stride.Rendering.Sprites
                 // TODO: This could be done in a SIMD batch, but we need to figure-out how to plugin in with RenderMesh object
                 var worldPosition = new Vector4(renderSprite.WorldMatrix.Translation, 1.0f);
 
-                Vector4 projectedPosition;
-                projectedPosition = Vector4.Transform(worldPosition, renderView.ViewProjection);
+                Vector4 projectedPosition = Vector4.Transform(worldPosition, renderView.ViewProjection);
                 var projectedZ = projectedPosition.Z / projectedPosition.W;
                 
                 BlendModes blendMode;

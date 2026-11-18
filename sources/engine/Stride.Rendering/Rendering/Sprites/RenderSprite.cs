@@ -84,7 +84,7 @@ namespace Stride.Rendering.Sprites
                 normalizedCenter.Y = oldCenterX;
             }
 
-            return Vector2.Multiply(normalizedCenter, sprite.SizeInternal);
+            return normalizedCenter * sprite.SizeInternal;
         }
 
         internal void CalculateBoundingBox()

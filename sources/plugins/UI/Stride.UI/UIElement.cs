@@ -1246,8 +1246,7 @@ namespace Stride.UI
                 localMatrixCopy.Translation += RenderOffsets + RenderSize / 2;
 
                 // calculate the world matrix of UIElement
-                Matrix4x4 worldMatrix;
-                worldMatrix = Matrix4x4.Multiply(localMatrixCopy, parentWorldMatrix);
+                Matrix4x4 worldMatrix = localMatrixCopy * parentWorldMatrix;
                 WorldMatrix = worldMatrix;
 
                 // Picking rays are in a space whose Z axis is the opposite of the UI's (see UIPicking.GetInverseZViewProjection):
