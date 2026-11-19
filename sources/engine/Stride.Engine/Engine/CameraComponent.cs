@@ -246,7 +246,7 @@ namespace Stride.Engine
             {
                 // Calculates the projection matrix
                 ProjectionMatrix = Projection == CameraProjectionMode.Perspective ?
-                    Matrix4x4.CreatePerspectiveFieldOfView(MathUtil.DegreesToRadians(VerticalFieldOfView), ActuallyUsedAspectRatio, NearClipPlane, FarClipPlane) :
+                    PerspectiveProjection(VerticalFieldOfView, ActuallyUsedAspectRatio, NearClipPlane, FarClipPlane) :
                     Matrix4x4.CreateOrthographic(ActuallyUsedAspectRatio * OrthographicSize, OrthographicSize, NearClipPlane, FarClipPlane);
             }
 
@@ -255,6 +255,30 @@ namespace Stride.Engine
 
             // Update the frustum.
             Frustum = new BoundingFrustum(ref ViewProjectionMatrix);
+        }
+
+        // A scene, the editor or a script can give planes and an angle that have no projection, for which
+        // CreatePerspectiveFieldOfView throws: the camera then takes the nearest ones that have one.
+        // A near plane behind the far one gives a reversed depth: 1 at the far one, 0 at the near one.
+        private static Matrix4x4 PerspectiveProjection(float verticalFieldOfView, float aspectRatio, float nearClipPlane, float farClipPlane)
+        {
+            var isReversed = nearClipPlane > farClipPlane;
+            var (front, back) = isReversed ? (farClipPlane, nearClipPlane) : (nearClipPlane, farClipPlane);
+
+            // Written so that NaN takes the limit too
+            var fieldOfView = MathUtil.DegreesToRadians(verticalFieldOfView);
+            fieldOfView = fieldOfView > MathUtil.ZeroTolerance ? MathF.Min(fieldOfView, MathF.PI - MathUtil.ZeroTolerance) : MathUtil.ZeroTolerance;
+            front = front > MathUtil.ZeroTolerance ? front : MathUtil.ZeroTolerance;
+            back = back > front ? back : MathF.BitIncrement(front);
+
+            var projection = Matrix4x4.CreatePerspectiveFieldOfView(fieldOfView, aspectRatio, front, back);
+            if (isReversed)
+            {
+                // z / w becomes 1 - z / w
+                projection.M33 = projection.M34 - projection.M33;
+                projection.M43 = -projection.M43;
+            }
+            return projection;
         }
 
         private class Factory : IObjectFactory

@@ -374,6 +374,8 @@ namespace Stride.VirtualReality
             {
                 views[i].Type = StructureType.View;
                 views[i].Next = null;
+                // The first frames are drawn before the runtime locates the views: they need a projection too
+                views[i].Fov = new Fovf(-MathUtil.PiOverFour, MathUtil.PiOverFour, MathUtil.PiOverFour, -MathUtil.PiOverFour);
             }
 
             projection_views = new CompositionLayerProjectionView[view_count]; //(XrCompositionLayerProjectionView*)malloc(sizeof(XrCompositionLayerProjectionView) * view_count);

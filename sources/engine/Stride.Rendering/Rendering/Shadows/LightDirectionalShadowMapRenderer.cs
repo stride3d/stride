@@ -130,6 +130,10 @@ namespace Stride.Rendering.Shadows
             // Computes the cascade splits
             var minMaxDistance = ComputeCascadeSplits(context, sourceView, ref lightShadowMap);
             var direction = lightShadowMap.RenderLight.Direction;
+            // A scale of zero leaves the light without a direction, and CreateLookAt gives NaN then.
+            // Any direction will do: such a light adds almost nothing to the image.
+            if (direction == Vector3.Zero)
+                direction = -Vector3.UnitZ;
 
             // Fake value
             // It will be setup by next loop

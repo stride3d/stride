@@ -137,6 +137,13 @@ namespace Stride.Rendering.Lights
         [DataMemberIgnore]
         internal float AngleOuterInRadians;
 
+        /// <summary>
+        /// The field of view of the projection of the light: <see cref="AngleOuterInRadians"/>, or the nearest angle that has one.
+        /// </summary>
+        // A script can set an angle of 0 or 180 degrees, for which CreatePerspectiveFieldOfView throws
+        [DataMemberIgnore]
+        internal float ProjectionFieldOfView => Math.Clamp(AngleOuterInRadians, MathUtil.ZeroTolerance, MathF.PI - MathUtil.ZeroTolerance);
+
         [DataMemberIgnore]
         internal float LightAngleOffset;
 
