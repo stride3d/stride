@@ -41,6 +41,16 @@ public static class Vector2Extensions
 {
     extension(Vector2)
     {
+        /// <summary>Scales a vector to a length of one; a vector too short to have a direction gives zero.</summary>
+        /// <param name="value">The vector to scale.</param>
+        /// <param name="tolerance">The length up to which a vector is too short.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector2 NormalizeSafe(Vector2 value, float tolerance = MathUtil.ZeroTolerance)
+        {
+            float lengthSquared = value.LengthSquared();
+            return lengthSquared > tolerance * tolerance ? value * (1.0f / MathF.Sqrt(lengthSquared)) : default;
+        }
+
         /// <summary>
         /// Moves the first vector2 to the second one in a straight line.
         /// </summary>
@@ -424,17 +434,13 @@ public static class Vector2Extensions
             return [vector2.X, vector2.Y];
         }
 
-        /// <summary>
-        /// Determines whether the specified <see cref="System.Numerics.Vector2"/> is within <see cref="MathUtil.ZeroTolerance"/> for equality to this instance.
-        /// </summary>
-        /// <param name="other">The <see cref="System.Numerics.Vector2"/> to compare with this instance.</param>
-        /// <returns>
-        /// <c>true</c> if the specified <see cref="System.Numerics.Vector2"/> is equal or almost equal to this instance; otherwise, <c>false</c>.
-        /// </returns>
-        public bool NearEquals(Vector2 other)
+        /// <summary>Determines whether every component of a vector differs from the same component of this one by less than a tolerance.</summary>
+        /// <param name="other">The vector to compare with this instance.</param>
+        /// <param name="tolerance">The difference of a component from which the two are not near.</param>
+        public bool NearEquals(Vector2 other, float tolerance = MathUtil.ZeroTolerance)
         {
-            return MathF.Abs(other.X - vector2.X) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.Y - vector2.Y) < MathUtil.ZeroTolerance;
+            return MathF.Abs(other.X - vector2.X) < tolerance &&
+                MathF.Abs(other.Y - vector2.Y) < tolerance;
         }
 
         /// <summary>

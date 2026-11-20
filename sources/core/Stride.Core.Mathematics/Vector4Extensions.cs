@@ -41,6 +41,24 @@ public static class Vector4Extensions
 {
     extension(Vector4)
     {
+        /// <summary>Scales a vector to a length of one; a vector too short to have a direction gives zero.</summary>
+        /// <param name="value">The vector to scale.</param>
+        /// <param name="tolerance">The length up to which a vector is too short.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector4 NormalizeSafe(Vector4 value, float tolerance = MathUtil.ZeroTolerance)
+        {
+            float lengthSquared = value.LengthSquared();
+            return lengthSquared > tolerance * tolerance ? value * (1.0f / MathF.Sqrt(lengthSquared)) : default;
+        }
+
+        /// <summary>Raises each component of a vector to a power.</summary>
+        /// <param name="value">The vector.</param>
+        /// <param name="exponent">The exponent.</param>
+        public static Vector4 Pow(Vector4 value, float exponent)
+        {
+            return new Vector4(MathF.Pow(value.X, exponent), MathF.Pow(value.Y, exponent), MathF.Pow(value.Z, exponent), MathF.Pow(value.W, exponent));
+        }
+
         /// <summary>
         /// Moves the first vector4 to the second one in a straight line.
         /// </summary>
@@ -346,19 +364,15 @@ public static class Vector4Extensions
             return [vector4.X, vector4.Y, vector4.Z, vector4.W];
         }
 
-        /// <summary>
-        /// Determines whether the specified <see cref="Vector4"/> is within <see cref="MathUtil.ZeroTolerance"/> for equality to this instance.
-        /// </summary>
-        /// <param name="other">The <see cref="Vector4"/> to compare with this instance.</param>
-        /// <returns>
-        /// <c>true</c> if the specified <see cref="Vector4"/> is equal or almost equal to this instance; otherwise, <c>false</c>.
-        /// </returns>
-        public bool NearEquals(Vector4 other)
+        /// <summary>Determines whether every component of a vector differs from the same component of this one by less than a tolerance.</summary>
+        /// <param name="other">The vector to compare with this instance.</param>
+        /// <param name="tolerance">The difference of a component from which the two are not near.</param>
+        public bool NearEquals(Vector4 other, float tolerance = MathUtil.ZeroTolerance)
         {
-            return MathF.Abs(other.X - vector4.X) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.Y - vector4.Y) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.Z - vector4.Z) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.W - vector4.W) < MathUtil.ZeroTolerance;
+            return MathF.Abs(other.X - vector4.X) < tolerance &&
+                MathF.Abs(other.Y - vector4.Y) < tolerance &&
+                MathF.Abs(other.Z - vector4.Z) < tolerance &&
+                MathF.Abs(other.W - vector4.W) < tolerance;
         }
 
         /// <summary>

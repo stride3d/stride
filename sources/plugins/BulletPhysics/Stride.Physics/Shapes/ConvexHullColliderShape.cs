@@ -68,7 +68,8 @@ namespace Stride.Physics
                 var b = verts[i2];
                 var c = verts[i3];
                 var n = Vector3.Cross((b.Position - a.Position), (c.Position - a.Position));
-                n = Vector3.NormalizeSafe(n);
+                // The edges of a small triangle have a cross product below the default tolerance
+                n = Vector3.NormalizeSafe(n, 0);
                 verts[i1].Normal = verts[i2].Normal = verts[i3].Normal = n;
             }
 

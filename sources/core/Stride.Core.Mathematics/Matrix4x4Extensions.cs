@@ -44,6 +44,24 @@ public static class Matrix4x4Extensions
 {
     extension(Matrix4x4)
     {
+        /// <summary>Calculates the inverse of a matrix; a matrix that has none gives the zero matrix, and <c>false</c>.</summary>
+        /// <remarks>The same variable can be given as both arguments.</remarks>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool InvertSafe(in Matrix4x4 matrix, out Matrix4x4 result)
+        {
+            if (Matrix4x4.Invert(matrix, out result))
+                return true;
+            result = default;
+            return false;
+        }
+
+        /// <summary>Creates a matrix from its 16 elements, row by row.</summary>
+        public static Matrix4x4 Create(ReadOnlySpan<float> values)
+        {
+            ArgumentOutOfRangeException.ThrowIfNotEqual(values.Length, 16);
+            return MemoryMarshal.Read<Matrix4x4>(MemoryMarshal.AsBytes(values));
+        }
+
         /// <summary>
         /// Scales a matrix by the given value.
         /// </summary>
@@ -800,6 +818,15 @@ public static class Matrix4x4Extensions
 
     extension(in Matrix4x4 matrix)
     {
+        /// <summary>Returns the text System.Numerics gives for a matrix, with each number formatted as asked.</summary>
+        public string ToString(string format, IFormatProvider formatProvider)
+        {
+            string Row(char row, Vector4 values)
+                => $"{{M{row}1:{values.X.ToString(format, formatProvider)} M{row}2:{values.Y.ToString(format, formatProvider)} M{row}3:{values.Z.ToString(format, formatProvider)} M{row}4:{values.W.ToString(format, formatProvider)}}}";
+
+            return $"{{ {Row('1', matrix.X)} {Row('2', matrix.Y)} {Row('3', matrix.Z)} {Row('4', matrix.W)} }}";
+        }
+
         /// <summary>
         /// Gets or sets the first column in the matrix; that is M11, M21, M31, and M41.
         /// </summary>
@@ -1130,34 +1157,30 @@ public static class Matrix4x4Extensions
             return [matrix.M11, matrix.M12, matrix.M13, matrix.M14, matrix.M21, matrix.M22, matrix.M23, matrix.M24, matrix.M31, matrix.M32, matrix.M33, matrix.M34, matrix.M41, matrix.M42, matrix.M43, matrix.M44];
         }
 
-        /// <summary>
-        /// Determines whether the specified <see cref="Matrix4x4"/> is equal to this instance.
-        /// </summary>
-        /// <param name="other">The <see cref="Matrix4x4"/> to compare with this instance.</param>
-        /// <returns>
-        /// <c>true</c> if the specified <see cref="Matrix4x4"/> is equal to this instance; otherwise, <c>false</c>.
-        /// </returns>
-        public bool NearEquals(in Matrix4x4 other)
+        /// <summary>Determines whether every element of a matrix differs from the same element of this one by less than a tolerance.</summary>
+        /// <param name="other">The matrix to compare with this instance.</param>
+        /// <param name="tolerance">The difference of an element from which the two are not near.</param>
+        public bool NearEquals(in Matrix4x4 other, float tolerance = MathUtil.ZeroTolerance)
         {
-            return MathF.Abs(other.M11 - matrix.M11) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M12 - matrix.M12) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M13 - matrix.M13) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M14 - matrix.M14) < MathUtil.ZeroTolerance &&
+            return MathF.Abs(other.M11 - matrix.M11) < tolerance &&
+                MathF.Abs(other.M12 - matrix.M12) < tolerance &&
+                MathF.Abs(other.M13 - matrix.M13) < tolerance &&
+                MathF.Abs(other.M14 - matrix.M14) < tolerance &&
 
-                MathF.Abs(other.M21 - matrix.M21) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M22 - matrix.M22) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M23 - matrix.M23) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M24 - matrix.M24) < MathUtil.ZeroTolerance &&
+                MathF.Abs(other.M21 - matrix.M21) < tolerance &&
+                MathF.Abs(other.M22 - matrix.M22) < tolerance &&
+                MathF.Abs(other.M23 - matrix.M23) < tolerance &&
+                MathF.Abs(other.M24 - matrix.M24) < tolerance &&
 
-                MathF.Abs(other.M31 - matrix.M31) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M32 - matrix.M32) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M33 - matrix.M33) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M34 - matrix.M34) < MathUtil.ZeroTolerance &&
+                MathF.Abs(other.M31 - matrix.M31) < tolerance &&
+                MathF.Abs(other.M32 - matrix.M32) < tolerance &&
+                MathF.Abs(other.M33 - matrix.M33) < tolerance &&
+                MathF.Abs(other.M34 - matrix.M34) < tolerance &&
 
-                MathF.Abs(other.M41 - matrix.M41) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M42 - matrix.M42) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M43 - matrix.M43) < MathUtil.ZeroTolerance &&
-                MathF.Abs(other.M44 - matrix.M44) < MathUtil.ZeroTolerance;
+                MathF.Abs(other.M41 - matrix.M41) < tolerance &&
+                MathF.Abs(other.M42 - matrix.M42) < tolerance &&
+                MathF.Abs(other.M43 - matrix.M43) < tolerance &&
+                MathF.Abs(other.M44 - matrix.M44) < tolerance;
         }
 
     }
