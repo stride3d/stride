@@ -1426,10 +1426,18 @@ namespace Stride.Graphics
             if (sourceData.IsEmpty)
                 return;
 
+            int rowPitch = 0;
+            int slicePitch = 0;
+            if (resource is Texture texture)
+            {
+                var region = GetWholeSubResourceRegion(resource, subResourceIndex);
+                GetPackedPitches(texture, region, sourceData.Length, out rowPitch, out slicePitch);
+            }
+
             fixed (byte* sourceDataPtr = sourceData)
             {
                 nativeDeviceContext->UpdateSubresource(resource.NativeResource, (uint)subResourceIndex, pDstBox: null,
-                                                       sourceDataPtr, SrcRowPitch: 0, SrcDepthPitch: 0);
+                                                       sourceDataPtr, (uint) rowPitch, (uint) slicePitch);
             }
         }
 
@@ -1476,12 +1484,17 @@ namespace Stride.Graphics
             if (sourceData.IsEmpty)
                 return;
 
+            int rowPitch = 0;
+            int slicePitch = 0;
+            if (resource is Texture texture)
+                GetPackedPitches(texture, region, sourceData.Length, out rowPitch, out slicePitch);
+
             ref Box destBox = ref region.As<ResourceRegion, Box>();
 
             fixed (byte* sourceDataPtr = sourceData)
             {
                 nativeDeviceContext->UpdateSubresource(resource.NativeResource, (uint) subResourceIndex, in destBox,
-                                                       sourceDataPtr, SrcRowPitch: 0, SrcDepthPitch: 0);
+                                                       sourceDataPtr, (uint) rowPitch, (uint) slicePitch);
             }
         }
 
