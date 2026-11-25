@@ -116,6 +116,7 @@ namespace Stride.Graphics
             boundDescriptorSets.Clear();
             currentCbLayouts.Clear();
             currentCbBufferLayouts.Clear();
+            ClearBoundBuffers();
             pendingMemoryBarriers.Clear();
             pendingBufferBarriers.Clear();
             pendingImageBarriers.Clear();
@@ -165,6 +166,7 @@ namespace Stride.Graphics
             }
 
             activePipeline = null;
+            ClearBoundBuffers();
 
             var result = currentCommandList;
             currentCommandList = default;
@@ -523,6 +525,8 @@ namespace Stride.Graphics
             //if (index != 0)
             //    throw new NotImplementedException();
 
+            TrackVertexBuffer(index, buffer, offset, stride);
+
             var bufferCopy = buffer.NativeBuffer;
             var offsetCopy = (ulong) offset;
 
@@ -531,6 +535,8 @@ namespace Stride.Graphics
 
         public void SetIndexBuffer(Buffer buffer, int offset, bool is32bits)
         {
+            TrackIndexBuffer(buffer, offset, is32bits);
+
             GraphicsDevice.NativeDeviceApi.vkCmdBindIndexBuffer(currentCommandList.NativeCommandBuffer, buffer.NativeBuffer, (ulong) offset, is32bits ? VkIndexType.Uint32 : VkIndexType.Uint16);
         }
 
@@ -2048,7 +2054,18 @@ namespace Stride.Graphics
                     throw new InvalidOperationException();
             }
 
-            if (mapMode != MapMode.WriteNoOverwrite && mapMode != MapMode.Write)
+            // Discarding gives a buffer new memory: commands that are recorded or in flight keep reading the old one.
+            // Dynamic Textures are not renamed: their image is device-local and not mappable.
+            var isDiscard = mapMode == MapMode.WriteDiscard && usage != GraphicsResourceUsage.Staging && resource is Buffer;
+            if (isDiscard)
+            {
+                var discardedBuffer = (Buffer) resource;
+                discardedBuffer.Rename();
+                currentCbBufferLayouts.Remove(discardedBuffer);
+                RebindBuffer(discardedBuffer);
+            }
+
+            if (mapMode != MapMode.WriteNoOverwrite && mapMode != MapMode.Write && !isDiscard)
             {
                 // Need to wait?
                 if (
