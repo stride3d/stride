@@ -66,13 +66,13 @@ namespace Stride.Graphics
             // Create the default instance to enumerate physical devices
             defaultInstance = new GraphicsAdapterFactoryInstance(false, CreationHook);
             uint physicalDevicesCount = 0;
-            defaultInstance.NativeInstanceApi.vkEnumeratePhysicalDevices(defaultInstance.NativeInstance, &physicalDevicesCount, null).CheckResult();
+            defaultInstance.NativeInstanceApi.vkEnumeratePhysicalDevices(&physicalDevicesCount, null).CheckResult();
 
             if (physicalDevicesCount == 0)
                 throw new Exception("Vulkan: Failed to find GPUs with Vulkan support");
 
             Span<VkPhysicalDevice> nativePhysicalDevices = stackalloc VkPhysicalDevice[(int)physicalDevicesCount];
-            defaultInstance.NativeInstanceApi.vkEnumeratePhysicalDevices(defaultInstance.NativeInstance, nativePhysicalDevices).CheckResult();
+            defaultInstance.NativeInstanceApi.vkEnumeratePhysicalDevices(nativePhysicalDevices).CheckResult();
             
             var physicalDevices = new List<(VkPhysicalDevice Device, VkPhysicalDeviceProperties Properties, VkPhysicalDeviceDriverProperties DriverProperties, long AdapterUid, int EnumerationIndex, bool HasValidLuid)>();
             for (int index = 0; index < nativePhysicalDevices.Length; index++)
@@ -411,8 +411,6 @@ namespace Stride.Graphics
             if (enableGpuValidation)
                 Log.Info("Vulkan GPU-assisted validation enabled");
 
-            // Not Vulkan.GetApi: it caches a table per handle and never drops it, and a new instance
-            // can get the handle of a destroyed one that had other extensions enabled.
             NativeInstanceApi = new VkInstanceApi(NativeInstance);
 
             // Create debug messenger only if the extension was actually enabled and the function is available.
@@ -428,7 +426,7 @@ namespace Stride.Graphics
                     pfnUserCallback = &DebugReport
                 };
 
-                NativeInstanceApi.vkCreateDebugUtilsMessengerEXT(NativeInstance, &createInfo, null, out debugReportCallback).CheckResult();
+                NativeInstanceApi.vkCreateDebugUtilsMessengerEXT(&createInfo, null, out debugReportCallback).CheckResult();
             }
         }
 
@@ -575,11 +573,11 @@ namespace Stride.Graphics
         {
             if (debugReportCallback != VkDebugUtilsMessengerEXT.Null)
             {
-                NativeInstanceApi.vkDestroyDebugUtilsMessengerEXT(NativeInstance, debugReportCallback, null);
+                NativeInstanceApi.vkDestroyDebugUtilsMessengerEXT(debugReportCallback, null);
                 debugReportCallback = VkDebugUtilsMessengerEXT.Null;
             }
 
-            NativeInstanceApi.vkDestroyInstance(NativeInstance, null);
+            NativeInstanceApi.vkDestroyInstance(null);
         }
     }
 }
