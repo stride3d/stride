@@ -35,7 +35,7 @@ public class TestVulkanCreationHook
 
         // The instance works: it lists the GPUs
         uint physicalDeviceCount = 0;
-        Assert.Equal(VkResult.Success, instance.NativeInstanceApi.vkEnumeratePhysicalDevices(instance.NativeInstance, &physicalDeviceCount, null));
+        Assert.Equal(VkResult.Success, instance.NativeInstanceApi.vkEnumeratePhysicalDevices(&physicalDeviceCount, null));
         Assert.True(physicalDeviceCount > 0);
     }
 
