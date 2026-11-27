@@ -151,6 +151,7 @@ namespace Stride.Assets
             registry.Project("4.3.0.0", UpgradeProjectTo43);
             registry.Project("4.4.0.0", UpgradeProjectTo44);
             registry.Project("4.4.2.0", UpgradeEffectShaderKeywords);
+            registry.Project("4.4.4.0", UpgradeMacOSToArm64);
         }
 
         private static bool IsSkippedPackage(string packageName)
