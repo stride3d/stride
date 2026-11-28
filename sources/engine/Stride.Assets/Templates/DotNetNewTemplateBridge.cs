@@ -561,14 +561,11 @@ public static class DotNetNewTemplateBridge
         // Skip the install when the bootstrapper's recorded LastChangeTime is at or after the
         // .nupkg's on-disk mtime — same content as last session, no need to spend a few hundred
         // ms re-indexing. Dev rebuilds bump the .nupkg mtime and re-trigger.
-        var nupkgFile = Directory.EnumerateFiles(installSource, "*.nupkg", SearchOption.TopDirectoryOnly).FirstOrDefault();
-        var nupkgMtime = nupkgFile != null ? File.GetLastWriteTimeUtc(nupkgFile) : DateTime.MinValue;
         try
         {
-            var lastInstalled = registry!.GetLastChangeTimeAsync(installSource).GetAwaiter().GetResult();
-            if (lastInstalled.HasValue && lastInstalled.Value >= nupkgMtime)
+            if (registry!.IsUnchangedAsync(installSource).GetAwaiter().GetResult())
             {
-                logger.Info($"{packageId} unchanged since {lastInstalled.Value:O}; skipping reinstall.");
+                logger.Info($"{packageId} unchanged since its last install; skipping reinstall.");
             }
             else
             {
