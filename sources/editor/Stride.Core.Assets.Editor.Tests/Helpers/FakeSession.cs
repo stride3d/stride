@@ -245,7 +245,7 @@ public sealed class FakePluginService : IAssetsPluginService
 
     public bool HasEditorView(ISessionViewModel session, Type viewModelType) => false;
 
-    public Type? GetAssetViewModelType(Type assetType) => null;
+    public Type? GetAssetViewModelType(Type assetType) => assetType == typeof(TestFailingAsset) ? typeof(TestFailingAssetViewModel) : null;
 
     public Type? GetEditorViewModelType(Type viewModelType) => null;
 

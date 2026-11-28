@@ -151,22 +151,30 @@ partial class SessionViewModel
                 throw;
             }
 
-            // Load assets from packages
-            sessionViewModel.LoadAssetsFromPackages(loggerResult, workProgress);
+            try
+            {
+                // Load assets from packages
+                sessionViewModel.LoadAssetsFromPackages(loggerResult, workProgress);
 
-            // Automatically select a start-up package.
-            sessionViewModel.AutoSelectCurrentProject();
+                // Automatically select a start-up package.
+                sessionViewModel.AutoSelectCurrentProject();
 
-            sessionViewModel.LoadDocumentation();
+                sessionViewModel.LoadDocumentation();
 
-            // Copy the result of the asset loading to the log panel.
-            sessionViewModel.AssetLog.AddLogger(LogKey.Get(AssetLogViewModel.SessionLogName), loggerResult);
+                // Copy the result of the asset loading to the log panel.
+                sessionViewModel.AssetLog.AddLogger(LogKey.Get(AssetLogViewModel.SessionLogName), loggerResult);
 
-            // Now resize the undo stack to the correct size.
-            undoRedoService.Resize(200);
+                // Now resize the undo stack to the correct size.
+                undoRedoService.Resize(200);
 
-            // And initialize the actions view model
-            sessionViewModel.ActionHistory.Initialize();
+                // And initialize the actions view model
+                sessionViewModel.ActionHistory.Initialize();
+            }
+            catch
+            {
+                sessionViewModel.Destroy();
+                throw;
+            }
         }
         finally
         {
@@ -258,6 +266,8 @@ partial class SessionViewModel
 
         // Whether the user agreed to upgrade a package during the load (the upgrade question)
         var upgradeAccepted = false;
+        // Whether the load threw, maybe once the session view model was made
+        var loadFailed = false;
 
         // Ensure the loading is finished
         SessionViewModel? sessionViewModel;
@@ -330,13 +340,14 @@ partial class SessionViewModel
                 catch (Exception ex)
                 {
                     sessionResult.Error(Tr._p("Log", "There was a problem opening the solution."), ex);
-                    result = null;
+                    loadFailed = true;
                 }
                 return result;
             }, token);
 
-            if (sessionViewModel is null || token.IsCancellationRequested)
+            if (sessionViewModel is null || loadFailed || token.IsCancellationRequested)
             {
+                // A view model made for a failed or cancelled open goes, with what it subscribed to and its session
                 sessionViewModel?.Destroy();
                 sessionResult.OperationCancelled = token.IsCancellationRequested;
                 return null;
