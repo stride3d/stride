@@ -74,8 +74,7 @@ namespace Stride.Rendering.Sprites
             // Only calculate if we've changed...
             if (lastWorldMatrix != WorldMatrix || lastHalfSpriteSize != halfSpriteSize 
             || lastSpriteType != SpriteType
-+           || lastSpriteCenter != (Sprite?.Center ?? Vector2.Zero))
-
+            || lastSpriteCenter != (Sprite?.Center ?? Vector2.Zero))
             {
                 Vector3 halfBoxSize;
                 var boxWorldPosition = WorldMatrix.TranslationVector;
