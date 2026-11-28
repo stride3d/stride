@@ -212,19 +212,31 @@ public sealed class EditorSessionFixture : IAsyncDisposable
         ServiceProvider.Get<IDispatcherService>().EnsureAccess();
         var session = await SessionViewModel.OpenSessionAsync(path, loadParameters => load(path, Result, loadParameters), Result, new TestMainViewModel(ServiceProvider), ServiceProvider);
         if (session is null)
+        {
+            // The test gets no fixture to dispose
+            DeleteDirectory();
             throw new InvalidOperationException("The session could not be opened:" + Environment.NewLine + Log);
+        }
         Session = session;
-        // The asset view of the session restores the filters of the editor's settings, which every session of the test process
-        // shares: a filter that a test left (or is using in parallel) would hide the assets of this one
-        session.AssetCollection.ClearAssetFilters();
+        try
+        {
+            // The asset view of the session restores the filters of the editor's settings, which every session of the test process
+            // shares: a filter that a test left (or is using in parallel) would hide the assets of this one
+            session.AssetCollection.ClearAssetFilters();
 
-        // The paste processors of the core assets, registered by the view plugin in the editor
-        var copyPaste = session.ServiceProvider.Get<ICopyPasteService>();
-        copyPaste.RegisterProcessor(new AssetPropertyPasteProcessor());
-        copyPaste.RegisterProcessor(new AssetItemPasteProcessor(session));
+            // The paste processors of the core assets, registered by the view plugin in the editor
+            var copyPaste = session.ServiceProvider.Get<ICopyPasteService>();
+            copyPaste.RegisterProcessor(new AssetPropertyPasteProcessor());
+            copyPaste.RegisterProcessor(new AssetItemPasteProcessor(session));
 
-        // What the session does in the background once open, so that the tests start from a session at rest
-        await session.Initialization;
+            // What the session does in the background once open, so that the tests start from a session at rest
+            await session.Initialization;
+        }
+        catch
+        {
+            await DisposeAsync();
+            throw;
+        }
     }
 
     private static async Task<EditorSessionFixture> OpenCoreAsync(PlatformType? executablePlatform, (string Location, string Value)[] assets, Action<UFile, PackageSessionResult, PackageLoadParameters> load, PlatformType[]? heads = null)
@@ -258,6 +270,11 @@ public sealed class EditorSessionFixture : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await DestroyAsync();
+        DeleteDirectory();
+    }
+
+    private void DeleteDirectory()
+    {
         if (!ownsDirectory)
             return;
         try
