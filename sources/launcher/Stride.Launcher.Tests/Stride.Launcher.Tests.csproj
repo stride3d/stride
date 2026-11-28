@@ -27,5 +27,6 @@
     <Compile Include="..\Stride.Cli\Core\VersionFilter.cs" Link="Cli\VersionFilter.cs" />
     <Compile Include="..\..\engine\Stride.Assets\Templates\AssetPackPlacement.cs" Link="Cli\AssetPackPlacement.cs" />
     <Compile Include="..\Stride.Launcher.Bootstrapper\StartRules.cs" Link="Bootstrapper\StartRules.cs" />
+    <Compile Include="..\..\engine\Stride.Assets\Templates\TemplatePackageRule.cs" Link="Cli\TemplatePackageRule.cs" />
   </ItemGroup>
 </Project>
