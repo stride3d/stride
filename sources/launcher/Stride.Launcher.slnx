@@ -26,6 +26,9 @@
   <Folder Name="/90-Tools/">
     <Project Path="Stride.VisualStudio.Commands.Interfaces.Client/Stride.VisualStudio.Commands.Interfaces.Client.csproj" />
   </Folder>
+  <Folder Name="/Shared/">
+    <Project Path="../shared/Stride.DotNetEnvironment/Stride.DotNetEnvironment.shproj" />
+  </Folder>
   <Project Path="Stride.Cli/Stride.Cli.csproj" />
   <Project Path="Stride.Launcher.Tests/Stride.Launcher.Tests.csproj" />
   <Project Path="Stride.Launcher/Stride.Launcher.csproj" />

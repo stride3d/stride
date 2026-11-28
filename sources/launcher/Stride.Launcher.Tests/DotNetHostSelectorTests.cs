@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core.Assets;
+using Stride.DotNetEnvironment;
 using Xunit;
 using static Stride.Core.Assets.DotNetHostSelector;
 

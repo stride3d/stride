@@ -93,6 +93,7 @@
   </ItemGroup>
 
   <Import Project="..\..\editor\Stride.Core.MostRecentlyUsedFiles\Stride.Core.MostRecentlyUsedFiles.projitems" Label="Shared" />
+  <Import Project="..\..\shared\Stride.DotNetEnvironment\Stride.DotNetEnvironment.projitems" Label="Shared" />
 
   <ItemGroup>
     <InternalsVisibleTo Include="Stride.Launcher.Tests" />

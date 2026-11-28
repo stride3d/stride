@@ -3,7 +3,6 @@
 
 using System.Diagnostics;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Stride.Core;
@@ -11,6 +10,7 @@ using Stride.Core.Extensions;
 using Stride.Core.Packages;
 using Stride.Core.Presentation.Services;
 using Stride.Core.Presentation.ViewModels;
+using Stride.DotNetEnvironment;
 using Stride.Launcher.Assets.Localization;
 
 namespace Stride.Launcher.Services;
@@ -154,30 +154,14 @@ public static class SelfUpdater
         static bool IsRelease(PackageVersion version) => version.SpecialVersion.Length == 0;
     }
 
-    /// <summary>
-    /// The update rules of a package, from the <c>update:</c> line of its description:
-    /// <c>update: [checkpoint] [reinstall-below=&lt;version&gt;] [setup=&lt;url&gt;]</c>.
-    /// </summary>
-    /// <param name="Checkpoint">Every older launcher updates to this package before any newer one.</param>
-    /// <param name="ReinstallBelow">Launchers below this version install <paramref name="Setup"/> instead of swapping their files.</param>
-    /// <param name="Setup">The setup of this package.</param>
+    /// <summary>The rules of <see cref="UpdateLine"/> that a launcher which swaps its files uses, with its version parsed.</summary>
     internal sealed record UpdateRules(bool Checkpoint, PackageVersion? ReinstallBelow, string? Setup)
     {
         public static UpdateRules Parse(string? description)
         {
-            var match = Regex.Match(description ?? "", @"^update:(.*)$", RegexOptions.Multiline);
-            var (checkpoint, reinstallBelow, setup) = (false, default(PackageVersion), default(string));
-            // Unknown words are skipped, so that a later launcher version can add rules
-            foreach (var word in match.Groups[1].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (word == "checkpoint")
-                    checkpoint = true;
-                else if (word.StartsWith("reinstall-below=", StringComparison.Ordinal) && PackageVersion.TryParse(word["reinstall-below=".Length..], out var version))
-                    reinstallBelow = version;
-                else if (word.StartsWith("setup=", StringComparison.Ordinal))
-                    setup = word["setup=".Length..];
-            }
-            return new(checkpoint, reinstallBelow, setup);
+            var line = UpdateLine.Parse(description);
+            var reinstallBelow = line.ReinstallBelow is { } text && PackageVersion.TryParse(text, out var version) ? version : null;
+            return new(line.Checkpoint, reinstallBelow, line.Setup);
         }
     }
 
