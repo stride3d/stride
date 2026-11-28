@@ -48,6 +48,8 @@ update: [checkpoint] [reinstall-below=<version>] setup=<url>
 
 Unknown words are skipped, so that a later launcher can add rules without breaking the older ones.
 
+The [.NET tool packages](packaging.md#the-net-tool), from 7.0, have `update: reinstall-below=7.0.0` and no `setup=`. A 6.x launcher sees them among its candidates, since they have the same id, but it can't swap its files for a tool: it must reinstall, has no setup to run, and so stays as it is.
+
 ### Launchers before 6.0.1
 
 Older launchers don't read the `update:` line. They read two older mechanisms, which the packages keep for them:

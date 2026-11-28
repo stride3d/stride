@@ -20,7 +20,7 @@ sources/launcher/
 ├── Stride.Launcher/         Avalonia MVVM application
 ├── Stride.Launcher.Tests/   Launcher unit tests
 ├── Setup/                   Advanced Installer project producing StrideSetup
-└── Stride.Launcher.Release.targets   Release build (exe, NuGet package, StrideSetup), imported by build/package.proj
+└── Stride.Launcher.Release.targets   Release build (exe, NuGet package, StrideSetup, .NET tool), imported by build/package.proj
 ```
 
 See [docs/launcher/](../../docs/launcher/) for contributor-oriented documentation on the launcher's internals.
@@ -31,6 +31,12 @@ Build the launcher exe, its NuGet package and StrideSetup into `bin\launcher\` (
 
 ```
 msbuild build\package.proj /t:FullBuildLauncher /p:StrideSign=false [/p:VersionSuffix=beta1]
+```
+
+Pack the launcher as a .NET tool (`stride-launcher`, a pointer package plus one package per RID) into `bin\launcher-tool\`:
+
+```
+dotnet msbuild build\package.proj -t:PackageLauncherTool -p:StrideSign=false [-p:VersionSuffix=beta1]
 ```
 
 Releases go through [release-launcher.yml](../../.github/workflows/release-launcher.yml). See [docs/launcher/packaging.md](../../docs/launcher/packaging.md) for the details.
@@ -89,7 +95,7 @@ dotnet build build/package.proj -t:PackageCli   # -> bin/cli/Stride.Cli.<version
 
 # Versioning
 
-The launcher version is the single source of truth in [Stride.Launcher.nuspec](Stride.Launcher/Stride.Launcher.nuspec). The csproj and the build read the `<version>` element, so bump the version there to release a new launcher; the StrideSetup version and ProductCode are derived from it. A pre-release adds `-p:VersionSuffix=beta1`, and only launchers that opted in update to it. See [docs/launcher/packaging.md](../../docs/launcher/packaging.md#versions).
+The launcher version is the single source of truth in [Stride.Launcher.nuspec](Stride.Launcher/Stride.Launcher.nuspec). The csproj and the build read the `<version>` element, so bump the version there to release a new launcher; the StrideSetup version and ProductCode are derived from it. A pre-release adds `-p:VersionSuffix=beta1`, and only launchers that opted in update to it. The .NET tool has its own version, `StrideLauncherToolVersion` in [Stride.Launcher.Version.props](Stride.Launcher/Stride.Launcher.Version.props). See [docs/launcher/packaging.md](../../docs/launcher/packaging.md#versions).
 
 The CLI is versioned independently of the engine (SemVer in [`Stride.Cli/Stride.Cli.csproj`](Stride.Cli/Stride.Cli.csproj)) and released by [`.github/workflows/release-cli.yml`](../../.github/workflows/release-cli.yml). See [docs/build/versioning.md](../../docs/build/versioning.md#stride-cli).
 

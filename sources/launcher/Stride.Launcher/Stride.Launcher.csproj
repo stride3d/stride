@@ -10,7 +10,6 @@
     <DebugType>embedded</DebugType>
     <RuntimeIdentifiers>linux-x64;win-x64</RuntimeIdentifiers>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationIcon>Assets\Launcher.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -25,6 +24,36 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
+
+  <!-- -p:StrideLauncherTool=true: the .NET tool (PackageLauncherTool in Stride.Launcher.Release.targets), framework-dependent,
+       as a pointer package plus one package per RID that `dotnet tool install` picks from -->
+  <PropertyGroup Condition="'$(StrideLauncherTool)' == 'true'">
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>stride-launcher</ToolCommandName>
+    <ToolPackageRuntimeIdentifiers>win-x64;win-arm64;linux-x64;osx-arm64</ToolPackageRuntimeIdentifiers>
+    <RuntimeIdentifiers>$(ToolPackageRuntimeIdentifiers)</RuntimeIdentifiers>
+    <Version>$(StrideLauncherToolVersion)</Version>
+    <!-- The update rules (docs/launcher/self-update.md). 6.x launchers read them too, as on any newer Stride.Launcher: they
+         can't swap their files for a tool, so they must reinstall, and with no setup= they skip the package. -->
+    <Description>Stride Launcher%0a%0aupdate: reinstall-below=7.0.0</Description>
+    <PackageTags>stride;gamedev;launcher;dotnet-tool</PackageTags>
+  </PropertyGroup>
+  <Import Project="..\..\sdk\Stride.Build.Sdk\Stride.PackageMetadata.props" Condition="'$(StrideLauncherTool)' == 'true'" />
+
+  <!-- -p:StrideLauncherSetupDir=<folder with StrideSetup-win-x64.msi and StrideSetup-win-arm64.msi>: each Windows package of
+       the tool carries the setup of the bootstrapper for its architecture, next to the launcher exe -->
+  <ItemGroup Condition="'$(StrideLauncherTool)' == 'true' and '$(StrideLauncherSetupDir)' != '' and $(RuntimeIdentifier.StartsWith('win-'))">
+    <None Include="$([System.IO.Path]::Combine('$(StrideLauncherSetupDir)', 'StrideSetup-$(RuntimeIdentifier).msi'))" Link="StrideSetup.msi" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The .pdb files of the native libraries (SkiaSharp and HarfBuzzSharp ship about 100 MB of them per Windows RID) stay out
+       of the output: nothing debugs them, and the single-file exe leaves them out too -->
+  <Target Name="_StrideLauncherRemoveNativePdbs" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(Extension)' == '.pdb'" />
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />

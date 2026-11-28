@@ -30,7 +30,7 @@ The launcher itself has no prerequisites. The ones Game Studio needs are install
 
 The version is set in one place: the `<version>` element of [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec). A pre-release adds `-p:VersionSuffix=beta1` (alpha, beta, preview or rc, numbered 1 to 9: NuGet compares `beta10` before `beta2`).
 
-[Stride.Launcher.Version.props](../../sources/launcher/Stride.Launcher/Stride.Launcher.Version.props) reads it and appends the suffix, into `StrideLauncherVersion`, for both of the following.
+[Stride.Launcher.Version.props](../../sources/launcher/Stride.Launcher/Stride.Launcher.Version.props) reads it and appends the suffix, into `StrideLauncherVersion`, for the following. The [.NET tool](#the-net-tool) has its own version, `StrideLauncherToolVersion` in the same file, with the same suffix.
 
 - **Launcher exe.** [Stride.Launcher.csproj](../../sources/launcher/Stride.Launcher/Stride.Launcher.csproj) uses it as its `Version`. `SelfUpdater` compares the exe's `AssemblyInformationalVersion` against NuGet.
 - **NuGet package.** [Stride.Launcher.Release.targets](../../sources/launcher/Stride.Launcher.Release.targets) packs it with the version `$(StrideLauncherVersion)`. It also fills the update lines of the description: `$SetupUrl$`, the package's setup on its GitHub release, and `$UpdateRules$` (see [self-update.md](self-update.md#update-rules)).
@@ -49,6 +49,19 @@ The version values in the committed `setup.aip` are placeholders: `PackageInstal
 Everything that must land next to the exe goes under `tools/`: `SelfUpdater.UpdateLauncherFiles` hard-codes `const string directoryRoot = "tools/"` and ignores anything outside it.
 
 The `<description>` element is special: launchers read their update rules from it, the `update:` line from 6.0.1 and the `force-reinstall:` line before. See [self-update.md](self-update.md#update-rules). Launchers already installed read these lines; do not remove them.
+
+## The .NET tool
+
+From 7.0, the launcher is a framework-dependent .NET tool on the same package id, command `stride-launcher`. [Stride.Launcher.csproj](../../sources/launcher/Stride.Launcher/Stride.Launcher.csproj) packs it with `-p:StrideLauncherTool=true`, as a pointer package plus one package per RID:
+
+| Package | Content |
+|---|---|
+| `Stride.Launcher` | `DotnetToolSettings.xml` only, a few KB: it names the RID packages. |
+| `Stride.Launcher.<rid>`, for `win-x64`, `win-arm64`, `linux-x64` and `osx-arm64` | The launcher and its dependencies, with the native libraries of that RID only, about 25 MB. `dotnet tool install` downloads the package of the machine's RID. |
+
+- The `.pdb` files of the native libraries (SkiaSharp, HarfBuzzSharp) stay out of every build of the launcher: they are about 100 MB per Windows RID.
+- With `-p:StrideLauncherSetupDir=<folder>`, the Windows packages carry the setup of the bootstrapper for their architecture, `StrideSetup-<rid>.msi` of that folder, as `StrideSetup.msi` next to the launcher exe.
+- The description has no `force-reinstall:` line, so launchers before 6.0.1 never see the tool. Its `update:` line has `reinstall-below=7.0.0` and no `setup=`, so 6.x launchers skip it too (see [self-update.md](self-update.md#update-rules)).
 
 ## Setup/
 
@@ -70,7 +83,13 @@ msbuild build\package.proj /t:FullBuildLauncher /p:StrideSign=false [/p:VersionS
 
 `FullBuildLauncher` publishes the exe (`BuildLauncher`), packs the nupkg (`PackageLauncher`) and builds the setup (`PackageInstaller`), all into `bin\launcher\`. `_StrideSetupVersion` only prints the computed versions, without Advanced Installer.
 
-Releases go through [release-launcher.yml](../../.github/workflows/release-launcher.yml) (manual run, optional `version-suffix` and `checkpoint`). It creates a `launcher/<version>` GitHub release with the setup (a pre-release is marked as one), then pushes the nupkg to NuGet.org, whose update lines point to that setup.
+`PackageLauncherTool` packs and signs the [.NET tool](#the-net-tool) into `bin\launcher-tool\`, without Advanced Installer:
+
+```
+dotnet msbuild build\package.proj -t:PackageLauncherTool -p:StrideSign=false [-p:StrideLauncherSetupDir=<folder>]
+```
+
+Releases go through [release-launcher.yml](../../.github/workflows/release-launcher.yml) (manual run, optional `version-suffix` and `checkpoint`). It creates a `launcher/<version>` GitHub release with the setup (a pre-release is marked as one), then pushes the nupkg to NuGet.org, whose update lines point to that setup. It also packs the tool, and uploads its packages as an artifact of the run without pushing them.
 
 If the deploy fails, e.g. on the NuGet push, use "Re-run failed jobs": the deploy runs again with the same build, the existing GitHub release gets the setup again, and NuGet skips the packages it already has. "Re-run all jobs" stops at the version check, as the `launcher/<version>` tag exists.
 

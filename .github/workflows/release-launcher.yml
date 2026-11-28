@@ -80,6 +80,7 @@ jobs:
     environment: ${{ inputs.sign && 'production' || '' }}
     outputs:
       version: ${{ steps.version.outputs.version }}
+      tool-version: ${{ steps.version.outputs.tool-version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -109,6 +110,12 @@ jobs:
           $version = $Matches[1]
           echo "Launcher $version"
           echo "version=$version" >> $env:GITHUB_OUTPUT
+          if (-not (($out -join "`n") -match 'Stride.Launcher tool (\S+)')) {
+            echo "::error::Could not determine the launcher tool version"
+            exit 1
+          }
+          echo "Launcher tool $($Matches[1])"
+          echo "tool-version=$($Matches[1])" >> $env:GITHUB_OUTPUT
           if ('${{ inputs.deploy }}' -ne 'true') { exit 0 }
 
           $release = $version -replace '-.*$', ''
@@ -134,7 +141,7 @@ jobs:
         shell: pwsh
         run: |
           msbuild build\package.proj `
-            /t:FullBuildLauncher `
+            "/t:FullBuildLauncher;PackageLauncherTool" `
             ${{ inputs.upload-binlog && !inputs.sign && '/bl' || '' }} /m /nr:false `
             /p:StrideSentryDsn=${{ vars.STRIDE_SENTRY_DSN }} `
             /p:StrideSentryEnvironment=${{ vars.STRIDE_SENTRY_DSN != '' && 'release' || '' }} `
@@ -160,10 +167,10 @@ jobs:
             "- Deploy: $(& $yesNo '${{ inputs.deploy }}') · Signed: $(& $yesNo '${{ inputs.sign }}') · Pre-release: $(& $yesNo '${{ inputs.version-suffix != '' }}')"
             "- Checkpoint: $(& $yesNo '${{ inputs.checkpoint }}')"
           )
-          foreach ($nupkg in Get-ChildItem -Path bin/launcher -Filter "*.nupkg") {
+          foreach ($nupkg in Get-ChildItem -Path bin/launcher, bin/launcher-tool -Filter "*.nupkg") {
             $zip = [System.IO.Compression.ZipFile]::OpenRead($nupkg.FullName)
             try {
-              $reader = [System.IO.StreamReader]::new(($zip.Entries | Where-Object Name -eq 'Stride.Launcher.nuspec').Open())
+              $reader = [System.IO.StreamReader]::new(($zip.Entries | Where-Object { $_.FullName -eq $_.Name -and $_.Name -like '*.nuspec' }).Open())
               $description = ([xml]$reader.ReadToEnd()).package.metadata.description
               $reader.Dispose()
             } finally {
@@ -183,6 +190,15 @@ jobs:
           path: |
             bin/launcher/*.nupkg
             bin/launcher/*.exe
+          retention-days: 30
+
+      # Not pushed yet: a tool on nuget.org needs the tool mode of the launcher and the 6.0.x checkpoint of the migration
+      - name: Upload launcher tool artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: stride-launcher-tool-${{ steps.version.outputs.tool-version }}
+          path: bin/launcher-tool/*.nupkg
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload build log
