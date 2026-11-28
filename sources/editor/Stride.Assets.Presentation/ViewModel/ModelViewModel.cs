@@ -30,7 +30,7 @@ namespace Stride.Assets.Presentation.ViewModel
             CreateSkeletonCommand = new AnonymousCommand(ServiceProvider, CreateSkeleton);
 
             // FIXME: tooltip, icons, etc. should not be created on the view model side (see PDX-2952)
-            Dispatcher.Invoke(() => assetCommands.Add(new MenuCommandInfo(ServiceProvider, CreateSkeletonCommand)
+            Dispatcher.Invoke(() => AddAssetCommand(new MenuCommandInfo(ServiceProvider, CreateSkeletonCommand)
             {
                 DisplayName = "Create Skeleton",
                 Tooltip = "Create a skeleton asset",

@@ -70,7 +70,8 @@ namespace Stride.Core.Assets.Editor.ViewModel
     public abstract class AssetViewModel : SessionObjectViewModel, IChildViewModel, ISessionObjectViewModel, IAssetPropertyProviderViewModel, IDisposable
     {
         protected internal IAssetObjectNode AssetRootNode => PropertyGraph?.RootNode;
-        protected readonly ObservableList<MenuCommandInfo> assetCommands;
+        private readonly ObservableList<MenuCommandInfo> assetCommands;
+        private int typeCommandCount;
         protected readonly SessionNodeContainer NodeContainer;
         protected readonly bool Initializing;
         private readonly AnonymousCommand clearArchetypeCommand;
@@ -115,6 +116,7 @@ namespace Stride.Core.Assets.Editor.ViewModel
             clearArchetypeCommand = new AnonymousCommand(ServiceProvider, ClearArchetype) { IsEnabled = Asset.Archetype != null };
             clearReplacesCommand = new AnonymousCommand(ServiceProvider, ClearReplaces) { IsEnabled = IsReplacing };
             // TODO: make the view model independent of the view (ie. MenuCommandInfo.Icon and remove this dispatcher call.
+            // The list only changes on the UI thread: AddAssetCommand also posts there, so the commands of the asset type keep coming first.
             Dispatcher.InvokeAsync(() =>
             {
                 assetCommands.Add(new MenuCommandInfo(ServiceProvider, createDerivedAssetCommand)
@@ -287,6 +289,15 @@ namespace Stride.Core.Assets.Editor.ViewModel
         }
 
         public IReadOnlyObservableCollection<MenuCommandInfo> AssetCommands => assetCommands;
+
+        /// <summary>
+        /// Adds a command of the asset type to <see cref="AssetCommands"/>: they come in the order they are added, before the commands of every asset.
+        /// </summary>
+        /// <remarks>The command is added on the UI thread, as the commands of every asset.</remarks>
+        protected void AddAssetCommand([NotNull] MenuCommandInfo command)
+        {
+            Dispatcher.InvokeAsync(() => assetCommands.Insert(typeCommandCount++, command)).Forget();
+        }
 
         public override IEnumerable<IDirtiable> Dirtiables => Directory != null ? base.Dirtiables.Concat(Directory.Dirtiables) : base.Dirtiables;
 
