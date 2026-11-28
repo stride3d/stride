@@ -72,6 +72,8 @@ internal static class Launcher
                 }
                 else
                 {
+                    // This message is the window of this start: the bootstrapper that started it has nothing to add.
+                    StartHandshake.SignalStarted();
                     DisplayError("An instance of Stride Launcher is already running.", MessageBoxImage.Warning);
                     result = LauncherErrorCode.ServerAlreadyRunning;
                 }

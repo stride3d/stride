@@ -19,6 +19,8 @@ internal sealed record ShimLookup(ShimState State, string ShimPath, string? Exec
 /// </summary>
 internal static class ToolShim
 {
+    public const string LauncherPackageId = "Stride.Launcher";
+
     public const string LauncherCommand = "stride-launcher";
 
     /// <summary>The folder of the global tools: <c>.dotnet/tools</c> under <c>DOTNET_CLI_HOME</c> when it is set, else under the user's home.</summary>

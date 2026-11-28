@@ -14,4 +14,7 @@ internal static class BootstrapperContract
 
     /// <summary>The launcher runs it after it installed the bootstrapper: it finds dotnet and the tool's executable, and exits with 0.</summary>
     public const string SelfTestArgument = "/self-test";
+
+    /// <summary>The launcher's exit code when the user cancelled <c>/uninstall</c>: the bootstrapper then keeps the tool.</summary>
+    public const int UninstallCancelledExitCode = -201;
 }

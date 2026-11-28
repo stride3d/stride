@@ -240,6 +240,51 @@ public class DotNetEnvironmentTests
     }
 
     [Fact]
+    public void A_tool_moved_aside_is_put_back_in_place_of_a_failed_install()
+    {
+        using var temp = new TempDirectory();
+        var (store, shim) = FakeTool(temp.Path, "old");
+
+        var backup = ToolBackup.MoveAside(temp.Path, "Stride.Launcher", shim);
+        Assert.False(Directory.Exists(store));
+        Assert.False(File.Exists(shim));
+
+        // What a failed install leaves: part of a store, no command.
+        Directory.CreateDirectory(Path.Combine(store, "7.1.0"));
+        backup.Restore();
+
+        Assert.Equal("old", File.ReadAllText(Path.Combine(store, "7.0.0", "Stride.Launcher.dll")));
+        Assert.False(Directory.Exists(Path.Combine(store, "7.1.0")));
+        Assert.Equal("old command", File.ReadAllText(shim));
+        Assert.False(Directory.Exists(ToolBackup.BackupDirectory(temp.Path)));
+    }
+
+    [Fact]
+    public void A_tool_moved_aside_replaces_an_older_backup_and_is_discarded_after_the_install()
+    {
+        using var temp = new TempDirectory();
+        var (_, shim) = FakeTool(temp.Path, "first");
+        ToolBackup.MoveAside(temp.Path, "Stride.Launcher", shim);
+        var (_, shim2) = FakeTool(temp.Path, "second");
+
+        var backup = ToolBackup.MoveAside(temp.Path, "Stride.Launcher", shim2);
+        Assert.Equal("second", File.ReadAllText(Path.Combine(ToolBackup.BackupDirectory(temp.Path), "store", "7.0.0", "Stride.Launcher.dll")));
+
+        backup.Discard();
+        Assert.False(Directory.Exists(ToolBackup.BackupDirectory(temp.Path)));
+    }
+
+    static (string Store, string Shim) FakeTool(string toolsDirectory, string content)
+    {
+        var store = Path.Combine(toolsDirectory, ".store", "stride.launcher");
+        Directory.CreateDirectory(Path.Combine(store, "7.0.0"));
+        File.WriteAllText(Path.Combine(store, "7.0.0", "Stride.Launcher.dll"), content);
+        var shim = Path.Combine(toolsDirectory, "stride-launcher.cmd");
+        File.WriteAllText(shim, content + " command");
+        return (store, shim);
+    }
+
+    [Fact]
     public async Task A_global_json_above_the_tool_folder_does_not_get_in_the_way()
     {
         using var temp = new TempDirectory();

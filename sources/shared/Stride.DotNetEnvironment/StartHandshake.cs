@@ -16,9 +16,9 @@ internal sealed record StartResult(StartOutcome Outcome, int? ExitCode = null);
 
 /// <summary>
 /// Tells whoever starts the launcher whether its window came up. The starter creates a token file and passes its path in
-/// <see cref="TokenVariable"/>; the launcher deletes it once its main window is shown. A launcher that exits first, or a
-/// token still there at the timeout, is a failed start. Failed starts in a row are counted until the next good one, so
-/// that a starter can offer a repair.
+/// <see cref="TokenVariable"/>; the launcher deletes it once it shows its main window, or its message that another
+/// launcher already runs. A launcher that exits first, or a token still there at the timeout, is a failed start. Failed
+/// starts in a row are counted until the next good one, so that a starter can offer a repair.
 /// </summary>
 internal static class StartHandshake
 {
@@ -109,7 +109,7 @@ internal static class StartHandshake
     }
 
     /// <summary>
-    /// Launcher side, once its main window is shown: deletes the token of its starter, if any, and resets the count of
+    /// Launcher side, once it shows a window: deletes the token of its starter, if any, and resets the count of
     /// failed starts. The variable is cleared, so that the processes the launcher starts don't see it.
     /// </summary>
     public static void SignalStarted()

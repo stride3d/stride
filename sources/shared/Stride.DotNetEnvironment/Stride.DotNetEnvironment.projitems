@@ -17,6 +17,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)DotNetVersion.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)StartHandshake.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)StrideLog.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ToolBackup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ToolShim.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)UpdateLine.cs" />
   </ItemGroup>
