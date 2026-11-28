@@ -202,7 +202,7 @@ namespace Stride.Samples.Tests
         }
 
         /// <summary>Walk up from the cwd until we hit a <c>NuGet.config</c> — the worktree root.</summary>
-        private static string WorktreeRoot()
+        internal static string WorktreeRoot()
         {
             var dir = new DirectoryInfo(Environment.CurrentDirectory);
             while (dir is not null)

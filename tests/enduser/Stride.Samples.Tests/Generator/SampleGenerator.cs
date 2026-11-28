@@ -174,13 +174,13 @@ public static class SampleGenerator
             && line.Contains("Unable to find package Stride", StringComparison.Ordinal)
             || line.Contains("NU1103", StringComparison.Ordinal) && line.Contains("Unable to find a stable package Stride", StringComparison.Ordinal);
 
-    private static string Tail(IReadOnlyList<string> lines) => string.Join('\n', lines.Skip(Math.Max(0, lines.Count - 40)));
+    internal static string Tail(IReadOnlyList<string> lines) => string.Join('\n', lines.Skip(Math.Max(0, lines.Count - 40)));
 
     /// <summary>
     /// The asset compiler this test project builds with its references, in the same configuration: the cross-platform
     /// build, which <c>net*.0</c> selects.
     /// </summary>
-    private static string FindAssetCompiler()
+    internal static string FindAssetCompiler()
     {
         var configuration = typeof(SampleGenerator).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration ?? "Debug";
         for (var root = new DirectoryInfo(AppContext.BaseDirectory); root is not null; root = root.Parent)

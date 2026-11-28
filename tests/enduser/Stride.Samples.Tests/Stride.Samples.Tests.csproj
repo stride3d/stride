@@ -22,6 +22,8 @@
   <ItemGroup>
     <!-- Fixtures are scanned as text and compiled into generated samples, not this harness. -->
     <Compile Remove="Fixtures\**\*.cs" />
+    <!-- Old projects that the upgrade tests copy and upgrade, each as its release made it. -->
+    <Compile Remove="UpgradeCorpus\**\*.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\infra\Shared\RedirectedProcess.cs" Link="Shared\RedirectedProcess.cs" />

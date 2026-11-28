@@ -91,6 +91,7 @@ settings
 sh
 sha512
 shproj
+sln
 slnf
 slnx
 snk

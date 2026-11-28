@@ -196,6 +196,7 @@ jobs:
       # so the nupkgs only contain binaries for that API; StrideGraphicsApi (singular) selects the test SDK
       # output path. With coverage, ContinuousIntegrationBuild=false keeps the real source paths in the pdbs.
       - name: Build test project
+        id: build
         run: |
           dotnet build tests/enduser/Stride.Samples.Tests/Stride.Samples.Tests.csproj \
             -nr:false -v:m -p:WarningLevel=0 \
@@ -227,6 +228,27 @@ jobs:
             -p:StrideGraphicsApi=${{ matrix.graphics-api }} \
             "${COVERAGE_ARG[@]}"
 
+      # The old projects of tests/enduser/Stride.Samples.Tests/UpgradeCorpus, upgraded to this engine. One leg is enough: the
+      # upgrade doesn't depend on the graphics API. The code upgrade restores and loads the old Android and iOS projects,
+      # which needs their workloads.
+      - name: Install the Android and iOS workloads (upgrade corpus)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.platform == 'Windows' && matrix.graphics-api == 'Direct3D11' && !inputs.capture-shader-corpus }}
+        uses: ./.github/actions/stride-workload
+        with:
+          workloads: android ios
+
+      - name: Run upgrade corpus tests
+        id: corpus
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.platform == 'Windows' && matrix.graphics-api == 'Direct3D11' && !inputs.capture-shader-corpus }}
+        run: |
+          dotnet test tests/enduser/Stride.Samples.Tests/Stride.Samples.Tests.csproj \
+            --no-build \
+            --filter "FullyQualifiedName~Stride.Samples.Tests.UpgradeCorpusTests" \
+            --logger "trx;LogFileName=upgrade-corpus.trx" \
+            --results-directory TestResults \
+            -p:Configuration=${{ inputs.build-type || 'Debug' }} \
+            -p:StrideGraphicsApi=${{ matrix.graphics-api }}
+
       - uses: ./.github/actions/effect-cache
         if: success() || failure()
         with:
@@ -245,7 +267,7 @@ jobs:
           list-tests: 'failed'
 
       - name: Failed tests
-        if: failure() && steps.test.outcome == 'failure'
+        if: failure() && (steps.test.outcome == 'failure' || steps.corpus.outcome == 'failure')
         shell: pwsh
         run: ./.github/scripts/show-failed-tests.ps1
 
@@ -268,6 +290,18 @@ jobs:
             !screenshot-out/**/*.dmp
             !screenshot-out-aot/**/*.dmp
           if-no-files-found: warn
+
+      # The logs and reports of each upgrade, and the upgraded copy of the projects whose test failed
+      - name: Upload upgrade corpus output
+        if: always() && steps.corpus.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: upgrade-corpus
+          path: |
+            upgrade-corpus-out/
+            !upgrade-corpus-out/**/[Bb]in/**
+            !upgrade-corpus-out/**/obj/**
+          if-no-files-found: ignore
 
       - name: Upload shader corpus capture
         if: always() && inputs.capture-shader-corpus && matrix.graphics-api == 'Direct3D11'
