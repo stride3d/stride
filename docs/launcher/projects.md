@@ -27,10 +27,12 @@ sources/launcher/
 │   ├── Properties/PublishProfiles/ dotnet publish profiles
 │   ├── Stride.Launcher.csproj      net10.0, linux-x64 + win-x64
 │   └── Stride.Launcher.nuspec      NuGet package definition (single source of truth for version)
+├── Stride.Launcher.Bootstrapper/  Windows bootstrapper (NativeAOT), installed as Stride.Launcher.exe
 ├── Prerequisites/
 │   └── launcher-prerequisites.aip  Advanced Installer project → launcher-prerequisites.exe
 └── Setup/
-    ├── setup.aip                   Advanced Installer project → StrideSetup.exe
+    ├── setup.aip                   Advanced Installer project → StrideSetup-<rid>.msi (the bootstrapper)
+    ├── GetStrideSetupVersion.cs    MSBuild task: MSI versions and ProductCodes
     ├── Launcher.ico
     ├── StrideLogoNoTextWhite.png
     └── DirectX11/                  DirectX redistributable cabs shipped inside the installer

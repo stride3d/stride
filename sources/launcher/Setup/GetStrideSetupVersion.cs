@@ -11,13 +11,16 @@ using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
 /// <summary>
-/// StrideSetup's MSI version and ProductCode for a launcher version.
+/// StrideSetup's MSI version and ProductCode for a launcher version, and the ProductCode of a setup of the bootstrapper.
 /// </summary>
 public class GetStrideSetupVersion : Task
 {
     /// <summary>The launcher version, e.g. 6.0.1 or 6.0.1-beta1.</summary>
     [Required]
     public string Version { get; set; }
+
+    /// <summary>The RID of a setup of the bootstrapper, e.g. win-arm64: each architecture has its own ProductCode.</summary>
+    public string RuntimeIdentifier { get; set; }
 
     /// <summary>The MSI version, e.g. 6.0.199 or 6.0.131.</summary>
     [Output]
@@ -59,13 +62,13 @@ public class GetStrideSetupVersion : Task
             rank += int.Parse(match.Groups[5].Value);
         MsiVersion = major + "." + minor + "." + (patch * 100 + rank);
 
-        // Name-based UUID (RFC 4122 version 5) of the version: a new ProductCode for each version
+        // Name-based UUID (RFC 4122 version 5) of the version and RID: a new ProductCode for each version
         // (MSI major upgrade), the same one when a version is built again
         var namespaceBytes = new Guid("A74B936D-BB1A-4633-A140-A51FCFD372EA").ToByteArray();
         Array.Reverse(namespaceBytes, 0, 4);
         Array.Reverse(namespaceBytes, 4, 2);
         Array.Reverse(namespaceBytes, 6, 2);
-        var nameBytes = Encoding.UTF8.GetBytes("Stride.Launcher.Setup/" + Version);
+        var nameBytes = Encoding.UTF8.GetBytes("Stride.Launcher.Setup/" + Version + (string.IsNullOrEmpty(RuntimeIdentifier) ? "" : "/" + RuntimeIdentifier));
         var data = new byte[namespaceBytes.Length + nameBytes.Length];
         Buffer.BlockCopy(namespaceBytes, 0, data, 0, namespaceBytes.Length);
         Buffer.BlockCopy(nameBytes, 0, data, namespaceBytes.Length, nameBytes.Length);
