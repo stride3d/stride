@@ -68,10 +68,8 @@ namespace Stride.Rendering.Sprites
 
         internal void CalculateBoundingBox()
         {
-            // update the sprite bounding box
             var halfSpriteSize = Sprite?.Size / 2 ?? Vector2.Zero;
 
-            // Only calculate if we've changed...
             if (lastWorldMatrix != WorldMatrix || lastHalfSpriteSize != halfSpriteSize 
             || lastSpriteType != SpriteType
             || lastSpriteCenter != (Sprite?.Center ?? Vector2.Zero))
@@ -79,22 +77,9 @@ namespace Stride.Rendering.Sprites
                 Vector3 halfBoxSize;
                 var boxWorldPosition = WorldMatrix.TranslationVector;
 
-                if (SpriteType == SpriteType.Billboard)
-                {
-                    // Make a gross estimation here as we don't have access to the camera view matrix
-                    // TODO: move this code or grant camera view matrix access to this processor
-                    var maxScale = Math.Max(WorldMatrix.Row1.Length(), Math.Max(WorldMatrix.Row2.Length(), WorldMatrix.Row3.Length()));
-                    halfBoxSize = maxScale * halfSpriteSize.Length() * Vector3.One;
-                }
-                else
-                {
-                    halfBoxSize = new Vector3(
-                        Math.Abs(WorldMatrix.M11 * halfSpriteSize.X) + Math.Abs(WorldMatrix.M21 * halfSpriteSize.Y),
-                        Math.Abs(WorldMatrix.M12 * halfSpriteSize.X) + Math.Abs(WorldMatrix.M22 * halfSpriteSize.Y),
-                        Math.Abs(WorldMatrix.M13 * halfSpriteSize.X) + Math.Abs(WorldMatrix.M23 * halfSpriteSize.Y));
-                }
-
                 // Account for Sprite.Center (pivot offset) — same logic as SpriteRenderFeature.Draw()
+                var centerOffset = Vector2.Zero;
+
                 if (Sprite != null)
                 {
                     var sourceRegion = Sprite.Region;
@@ -109,7 +94,23 @@ namespace Stride.Rendering.Sprites
                         normalizedCenter.Y = oldCenterX;
                     }
 
-                    var centerOffset = Vector2.Modulate(normalizedCenter, Sprite.SizeInternal);
+                    centerOffset = Vector2.Modulate(normalizedCenter, Sprite.SizeInternal);
+                }
+
+                if (SpriteType == SpriteType.Billboard)
+                {
+                    // Make a gross estimation here as we don't have access to the camera view matrix
+                    // TODO: move this code or grant camera view matrix access to this processor
+                    var maxScale = Math.Max(WorldMatrix.Row1.Length(), Math.Max(WorldMatrix.Row2.Length(), WorldMatrix.Row3.Length()));
+                    halfBoxSize = maxScale * (halfSpriteSize.Length() + centerOffset.Length()) * Vector3.One;
+                }
+                else
+                {
+                    halfBoxSize = new Vector3(
+                        Math.Abs(WorldMatrix.M11 * halfSpriteSize.X) + Math.Abs(WorldMatrix.M21 * halfSpriteSize.Y),
+                        Math.Abs(WorldMatrix.M12 * halfSpriteSize.X) + Math.Abs(WorldMatrix.M22 * halfSpriteSize.Y),
+                        Math.Abs(WorldMatrix.M13 * halfSpriteSize.X) + Math.Abs(WorldMatrix.M23 * halfSpriteSize.Y));
+
                     boxWorldPosition -= new Vector3(
                         centerOffset.X * WorldMatrix.M11 + centerOffset.Y * WorldMatrix.M21,
                         centerOffset.X * WorldMatrix.M12 + centerOffset.Y * WorldMatrix.M22,
@@ -119,7 +120,6 @@ namespace Stride.Rendering.Sprites
                 // Update bounding box
                 BoundingBox = new BoundingBoxExt(boxWorldPosition - halfBoxSize, boxWorldPosition + halfBoxSize);
 
-                // Save current state for next check
                 lastWorldMatrix = WorldMatrix;
                 lastHalfSpriteSize = halfSpriteSize;
                 lastSpriteType = SpriteType;
