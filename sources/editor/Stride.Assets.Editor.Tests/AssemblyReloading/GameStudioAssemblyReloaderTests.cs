@@ -4,6 +4,7 @@
 using Stride.Assets.Editor.AssemblyReloading;
 using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Assets.Entities;
+using Stride.Assets.Models;
 using Stride.Assets.Presentation.ViewModels;
 using Stride.Core.Assets;
 using Stride.Core.Assets.Quantum;
@@ -55,6 +56,35 @@ public sealed class GameStudioAssemblyReloaderTests
         var redone = ProbeComponent(fixture);
         Assert.NotSame(probe.FirstVersion, redone.GetType().Assembly);
         Assert.Equal(7, redone.GetType().GetField("Speed")!.GetValue(redone));
+    }
+
+    [Fact]
+    public async Task APolymorphicMemberOfAReloadedAssemblyTakesTheNewType()
+    {
+        await using var probe = new ProbeAssemblies();
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: false, [("Model", new ProceduralModelAsset())]);
+        Assert.False(fixture.Result.HasErrors, fixture.Log);
+        var loadedAssembly = probe.LoadFirstVersion(fixture);
+
+        var model = Activator.CreateInstance(loadedAssembly.Assembly!.GetType(ProbeAssemblies.ModelTypeName)!)!;
+        model.GetType().GetField("Size")!.SetValue(model, 7);
+        using (fixture.Session.UndoRedoService.CreateTransaction())
+        {
+            fixture.Asset("Model").PropertyGraph!.RootNode[nameof(ProceduralModelAsset.Type)].Update(model);
+        }
+
+        var log = new LoggerResult();
+        using (fixture.Session.UndoRedoService.CreateTransaction())
+        {
+            GameStudioAssemblyReloader.Reload(fixture.Session, log, () => { }, () => { }, new() { [loadedAssembly] = probe.SecondVersionPath });
+        }
+        Assert.DoesNotContain(log.Messages, x => x.Type >= LogMessageType.Warning);
+
+        var reloaded = ((ProceduralModelAsset)fixture.Asset("Model").Asset).Type;
+        Assert.NotNull(reloaded);
+        Assert.NotSame(probe.FirstVersion, reloaded.GetType().Assembly);
+        Assert.NotNull(reloaded.GetType().GetField("Range"));
+        Assert.Equal(7, reloaded.GetType().GetField("Size")!.GetValue(reloaded));
     }
 
     private static void AddEntity(AssetsSessionFixture fixture, Entity entity)

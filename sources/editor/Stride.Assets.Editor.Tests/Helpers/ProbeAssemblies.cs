@@ -9,6 +9,7 @@ using Stride.Core.Reflection;
 using Stride.Core.Serialization;
 using Stride.Core.Storage;
 using Stride.Engine;
+using Stride.Rendering.ProceduralModels;
 
 namespace Stride.Assets.Editor.Tests.Helpers;
 
@@ -26,6 +27,7 @@ internal sealed class ProbeAssemblies : IAsyncDisposable
     /// The full name of the probe component.
     /// </summary>
     public const string TypeName = "ReloadProbe.ProbeComponent";
+    public const string ModelTypeName = "ReloadProbe.ProbeModel";
 
     private readonly string name = "Stride.ReloadProbe" + Guid.NewGuid().ToString("N");
     private readonly string directory;
@@ -101,10 +103,33 @@ internal sealed class ProbeAssemblies : IAsyncDisposable
         type.DefineDefaultConstructor(MethodAttributes.Public);
         type.CreateType();
 
+        var model = module.DefineType(ModelTypeName, TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class, typeof(object), [typeof(IProceduralModel)]);
+        model.SetCustomAttribute(new CustomAttributeBuilder(typeof(DataContractAttribute).GetConstructor([typeof(string)])!, [name + ".Model"]));
+        model.DefineField("Size", typeof(int), FieldAttributes.Public);
+        if (withRange)
+            model.DefineField("Range", typeof(float), FieldAttributes.Public);
+        model.DefineDefaultConstructor(MethodAttributes.Public);
+        foreach (var method in typeof(IProceduralModel).GetMethods())
+        {
+            if (method.ReturnType.IsValueType && method.ReturnType != typeof(void))
+                throw new NotSupportedException($"The probe model can only stub methods of IProceduralModel that return void or a reference type: {method}");
+            var stub = model.DefineMethod(method.Name,
+                MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.HideBySig | MethodAttributes.NewSlot,
+                method.ReturnType, method.GetParameters().Select(x => x.ParameterType).ToArray());
+            var stubIl = stub.GetILGenerator();
+            if (method.ReturnType != typeof(void))
+                stubIl.Emit(OpCodes.Ldnull);
+            stubIl.Emit(OpCodes.Ret);
+        }
+        model.CreateType();
+
         var initializer = module.DefineGlobalMethod(".cctor", MethodAttributes.Private | MethodAttributes.Static | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName | MethodAttributes.HideBySig, typeof(void), Type.EmptyTypes);
         var il = initializer.GetILGenerator();
+        var getTypeFromHandle = typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!;
         il.Emit(OpCodes.Ldtoken, type);
-        il.Emit(OpCodes.Call, typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!);
+        il.Emit(OpCodes.Call, getTypeFromHandle);
+        il.Emit(OpCodes.Ldtoken, model);
+        il.Emit(OpCodes.Call, getTypeFromHandle);
         il.Emit(OpCodes.Ldstr, name);
         il.Emit(OpCodes.Call, typeof(ReloadProbeModule).GetMethod(nameof(ReloadProbeModule.Initialize))!);
         il.Emit(OpCodes.Ret);
@@ -152,15 +177,35 @@ public sealed class ProbeSerializer<T> : ClassDataSerializer<T> where T : Entity
 /// </summary>
 public static class ReloadProbeModule
 {
-    public static void Initialize(Type componentType, string alias)
+    public static void Initialize(Type componentType, Type modelType, string alias)
     {
         var serializers = new AssemblySerializers(componentType.Assembly);
         serializers.DataContractAliases.Add(new AssemblySerializers.DataContractAlias(alias, componentType, false));
+        serializers.DataContractAliases.Add(new AssemblySerializers.DataContractAlias(alias + ".Model", modelType, false));
         serializers.Profiles["Default"] =
         [
             new AssemblySerializerEntry(ObjectId.FromBytes(System.Text.Encoding.UTF8.GetBytes(componentType.FullName!)), componentType, typeof(ProbeSerializer<>).MakeGenericType(componentType)),
-        ];
+        new AssemblySerializerEntry(ObjectId.FromBytes(System.Text.Encoding.UTF8.GetBytes(modelType.FullName!)), modelType, typeof(ProbeModelSerializer<>).MakeGenericType(modelType)),
+    ];
         DataSerializerFactory.RegisterSerializationAssembly(serializers);
         AssemblyRegistry.Register(componentType.Assembly, AssemblyCommonCategories.Engine);
+    }
+
+}
+public sealed class ProbeModelSerializer<T> : ClassDataSerializer<T> where T : class, new()
+{
+    private SerializerSelector? selector;
+
+    public override void Initialize(SerializerSelector serializerSelector) => selector = serializerSelector;
+
+    public override void Serialize(ref T obj, ArchiveMode mode, SerializationStream stream)
+    {
+        foreach (var field in typeof(T).GetFields(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var value = field.GetValue(obj);
+            selector!.GetSerializer(field.FieldType)!.Serialize(ref value!, mode, stream);
+            if (mode == ArchiveMode.Deserialize)
+                field.SetValue(obj, value);
+        }
     }
 }
