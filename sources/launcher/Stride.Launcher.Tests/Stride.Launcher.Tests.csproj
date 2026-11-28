@@ -28,5 +28,6 @@
     <Compile Include="..\..\engine\Stride.Assets\Templates\AssetPackPlacement.cs" Link="Cli\AssetPackPlacement.cs" />
     <Compile Include="..\Stride.Launcher.Bootstrapper\StartRules.cs" Link="Bootstrapper\StartRules.cs" />
     <Compile Include="..\..\engine\Stride.Assets\Templates\TemplatePackageRule.cs" Link="Cli\TemplatePackageRule.cs" />
+    <Compile Include="..\..\engine\Stride.Assets\Templates\TemplatePackageInstaller.cs" Link="Cli\TemplatePackageInstaller.cs" />
   </ItemGroup>
 </Project>
