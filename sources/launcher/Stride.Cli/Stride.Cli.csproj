@@ -84,5 +84,6 @@
     <Compile Include="..\..\engine\Stride.Assets\Templates\ContentTemplateResolver.cs" Link="Core\Templates\ContentTemplateResolver.cs" />
     <Compile Include="..\..\engine\Stride.Assets\Templates\DotNetNewTemplateRegistry.cs" Link="Core\Templates\DotNetNewTemplateRegistry.cs" />
     <Compile Include="..\..\engine\Stride.Assets\Templates\StrideTemplateEngineEnvironment.cs" Link="Core\Templates\StrideTemplateEngineEnvironment.cs" />
+    <Compile Include="..\..\engine\Stride.Assets\Templates\TemplatePackageRule.cs" Link="Core\Templates\TemplatePackageRule.cs" />
   </ItemGroup>
 </Project>
