@@ -56,11 +56,32 @@ internal sealed class DotNetTool
     /// <paramref name="version"/>, installs that version, also below the installed one (a checkpoint).
     /// </summary>
     public Task<ToolCommandResult> UpdateAsync(string packageId, string? version = null, CancellationToken cancellationToken = default)
+        => RunWithSourcesAsync(UpdateArguments(packageId, version), cancellationToken);
+
+    /// <summary>
+    /// The command lines of <see cref="UpdateAsync"/>, for a script that runs it after this process has exited: with nuget.org
+    /// alone, then with the user's NuGet config. They run in <see cref="WorkDirectory"/>, with <see cref="Variables"/>.
+    /// </summary>
+    /// <param name="toolPath">The folder of a tool installed with <c>--tool-path</c>, or null for a global tool.</param>
+    public (IReadOnlyList<string> NuGetOrg, IReadOnlyList<string> UserConfig) UpdateCommandLines(string packageId, string? version = null, string? toolPath = null)
     {
-        List<string> arguments = ["tool", "update", "--global", packageId];
+        PrepareFolders();
+        var arguments = UpdateArguments(packageId, version, toolPath);
+        return ([.. arguments, "--configfile", configFile], arguments);
+    }
+
+    /// <summary>The variables of every command: no first-run banner.</summary>
+    public static IReadOnlyList<KeyValuePair<string, string>> Variables { get; } = [new("DOTNET_NOLOGO", "1"), new("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1")];
+
+    /// <summary>The folder the commands run in, whose global.json takes the newest SDK.</summary>
+    public string WorkDirectory => workDirectory;
+
+    static List<string> UpdateArguments(string packageId, string? version, string? toolPath = null)
+    {
+        List<string> arguments = toolPath != null ? ["tool", "update", "--tool-path", toolPath, packageId] : ["tool", "update", "--global", packageId];
         if (version != null)
             arguments.AddRange(["--version", version, "--allow-downgrade"]);
-        return RunWithSourcesAsync(arguments, cancellationToken);
+        return arguments;
     }
 
     public async Task<ToolCommandResult> UninstallAsync(string packageId, CancellationToken cancellationToken = default)
@@ -147,8 +168,8 @@ internal sealed class DotNetTool
             startInfo.ArgumentList.Add("--configfile");
             startInfo.ArgumentList.Add(configFile);
         }
-        startInfo.Environment["DOTNET_NOLOGO"] = "1";
-        startInfo.Environment["DOTNET_SKIP_FIRST_TIME_EXPERIENCE"] = "1";
+        foreach (var (name, value) in Variables)
+            startInfo.Environment[name] = value;
         return startInfo;
     }
 

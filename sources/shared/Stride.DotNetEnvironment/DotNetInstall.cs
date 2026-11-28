@@ -308,9 +308,13 @@ public sealed class DotNetInstall
     /// </summary>
     internal void SetRootVariables(ProcessStartInfo startInfo)
     {
-        startInfo.Environment["DOTNET_ROOT"] = Root;
-        startInfo.Environment["DOTNET_ROOT_" + MachineArchitecture().ToString().ToUpperInvariant()] = Root;
+        foreach (var (name, value) in RootVariables())
+            startInfo.Environment[name] = value;
     }
+
+    /// <summary>The variables of <see cref="SetRootVariables"/>, for a script that starts the tool.</summary>
+    internal IReadOnlyList<KeyValuePair<string, string>> RootVariables()
+        => [new("DOTNET_ROOT", Root), new("DOTNET_ROOT_" + MachineArchitecture().ToString().ToUpperInvariant(), Root)];
 
     public bool HasSdk(int major) => Sdks.Any(s => s.Major == major);
 

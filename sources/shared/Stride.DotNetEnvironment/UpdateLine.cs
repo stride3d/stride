@@ -16,6 +16,12 @@ namespace Stride.DotNetEnvironment;
 /// <param name="RequiresDotnet">The lowest .NET SDK major that installs this package: the release that drops a TFM sets it.</param>
 internal sealed record UpdateLine(bool Checkpoint, string? ReinstallBelow, string? Setup, int? RequiresDotnet)
 {
+    /// <summary>The lowest SDK major that installs the tool: its pointer package is format 2, which SDK 10 introduced.</summary>
+    public const int MinimumSdkMajor = 10;
+
+    /// <summary>The lowest SDK major that installs this package.</summary>
+    public int RequiredSdkMajor => RequiresDotnet ?? MinimumSdkMajor;
+
     public static UpdateLine Parse(string? description)
     {
         var (checkpoint, reinstallBelow, setup, requiresDotnet) = (false, default(string), default(string), default(int?));

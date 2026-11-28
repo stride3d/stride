@@ -575,7 +575,104 @@ namespace Stride.Launcher.Assets.Localization {
                 return ResourceManager.GetString("NewVersionDownloadError", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to The launcher could not update itself, and still runs version {0}.
+        ///
+        ///The details are in {1}.
+        /// </summary>
+        public static string ToolUpdateFailed {
+            get {
+                return ResourceManager.GetString("ToolUpdateFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The launcher updates itself to version {0}. It closes now, and starts again by itself in a moment..
+        /// </summary>
+        public static string ToolUpdateRestart {
+            get {
+                return ResourceManager.GetString("ToolUpdateRestart", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The launcher could not start its update to version {0}.
+        ///
+        ///The details are in {1}.
+        /// </summary>
+        public static string ToolUpdateNotStarted {
+            get {
+                return ResourceManager.GetString("ToolUpdateNotStarted", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Version {0} of the launcher needs the .NET {1} SDK, which is not installed.
+        ///
+        ///Install it now? Otherwise, the launcher stays on version {2}..
+        /// </summary>
+        public static string ToolUpdateNeedsSdk {
+            get {
+                return ResourceManager.GetString("ToolUpdateNeedsSdk", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Version {0} of the launcher needs the .NET {1} SDK, which is not installed. Install it from {3}, then start the launcher again.
+        ///
+        ///Until then, the launcher stays on version {2}..
+        /// </summary>
+        public static string ToolUpdateNeedsSdkManual {
+            get {
+                return ResourceManager.GetString("ToolUpdateNeedsSdkManual", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The .NET {0} SDK could not be installed ({1}).
+        ///
+        ///The details are in {2}.
+        /// </summary>
+        public static string SdkInstallFailed {
+            get {
+                return ResourceManager.GetString("SdkInstallFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to An update of the Stride starter needs administrator rights.
+        ///
+        ///Install it now?.
+        /// </summary>
+        public static string SetupNeedsAdministrator {
+            get {
+                return ResourceManager.GetString("SetupNeedsAdministrator", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The update of the Stride starter failed (exit code {0}).
+        ///
+        ///The details are in {1}.
+        /// </summary>
+        public static string SetupFailed {
+            get {
+                return ResourceManager.GetString("SetupFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The Stride starter that was just installed doesn&apos;t work (exit code {0}).
+        ///
+        ///The details are in {1} and {2}.
+        /// </summary>
+        public static string SetupSelfTestFailed {
+            get {
+                return ResourceManager.GetString("SetupSelfTestFailed", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Unable to fetch documentation.
         /// </summary>

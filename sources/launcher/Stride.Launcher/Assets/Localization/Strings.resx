@@ -652,4 +652,56 @@ Do you want to close anyway?</value>
     <value>Game Studio runs on this .NET version, or on a newer one when the project needs it.</value>
     <comment>Tooltip of the runtime selector.</comment>
   </data>
+  <data name="ToolUpdateFailed" xml:space="preserve">
+    <value>The launcher could not update itself, and still runs version {0}.
+
+The details are in {1}</value>
+    <comment>MessageBox at the start after a failed update of the .NET tool. {0}: launcher version; {1}: path of the log</comment>
+  </data>
+  <data name="ToolUpdateRestart" xml:space="preserve">
+    <value>The launcher updates itself to version {0}. It closes now, and starts again by itself in a moment.</value>
+    <comment>MessageBox before the .NET tool exits for its update. {0}: new version</comment>
+  </data>
+  <data name="ToolUpdateNotStarted" xml:space="preserve">
+    <value>The launcher could not start its update to version {0}.
+
+The details are in {1}</value>
+    <comment>MessageBox when the update script of the .NET tool could not start. {0}: new version; {1}: path of the log</comment>
+  </data>
+  <data name="ToolUpdateNeedsSdk" xml:space="preserve">
+    <value>Version {0} of the launcher needs the .NET {1} SDK, which is not installed.
+
+Install it now? Otherwise, the launcher stays on version {2}.</value>
+    <comment>Yes/No question before installing a .NET SDK on Windows. {0}: new version; {1}: .NET major version; {2}: current version</comment>
+  </data>
+  <data name="ToolUpdateNeedsSdkManual" xml:space="preserve">
+    <value>Version {0} of the launcher needs the .NET {1} SDK, which is not installed. Install it from {3}, then start the launcher again.
+
+Until then, the launcher stays on version {2}.</value>
+    <comment>MessageBox on Linux and macOS. {0}: new version; {1}: .NET major version; {2}: current version; {3}: download page</comment>
+  </data>
+  <data name="SdkInstallFailed" xml:space="preserve">
+    <value>The .NET {0} SDK could not be installed ({1}).
+
+The details are in {2}</value>
+    <comment>{0}: .NET major version; {1}: exit code or error message; {2}: path of the log</comment>
+  </data>
+  <data name="SetupNeedsAdministrator" xml:space="preserve">
+    <value>An update of the Stride starter needs administrator rights.
+
+Install it now?</value>
+    <comment>Yes/No question before the setup of the bootstrapper runs per-machine, with a UAC prompt.</comment>
+  </data>
+  <data name="SetupFailed" xml:space="preserve">
+    <value>The update of the Stride starter failed (exit code {0}).
+
+The details are in {1}</value>
+    <comment>{0}: exit code of msiexec; {1}: path of the setup log</comment>
+  </data>
+  <data name="SetupSelfTestFailed" xml:space="preserve">
+    <value>The Stride starter that was just installed doesn't work (exit code {0}).
+
+The details are in {1} and {2}</value>
+    <comment>{0}: exit code of its self-test; {1}: path of the launcher log; {2}: path of the setup log</comment>
+  </data>
 </root>

@@ -10,6 +10,7 @@
     <Import_RootNamespace>Stride.DotNetEnvironment</Import_RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)BootstrapperContract.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)DotNetInstall.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)DotNetSdkInstaller.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)DotNetTool.cs" />

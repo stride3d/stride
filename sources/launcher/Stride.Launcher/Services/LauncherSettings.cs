@@ -23,6 +23,7 @@ public static class LauncherSettings
     private static readonly SettingsKey<string> ActiveVersionKey = new("Internal/Launcher/ActiveVersion", SettingsContainer, "");
     private static readonly SettingsKey<int> CurrentTabKey = new("Internal/Launcher/CurrentTabSessions", SettingsContainer, 0);
     private static readonly SettingsKey<List<string>> CompletedTasksKey = new("Internal/Launcher/CompletedTasks", SettingsContainer, () => new List<string>());
+    private static readonly SettingsKey<string> SkippedSetupVersionKey = new("Internal/Launcher/SkippedSetupVersion", SettingsContainer, "");
 
     // Before 6.0.1: read when the new key isn't saved yet, e.g. after an update from 5.x, and removed at the next save
     private static readonly SettingsKey<bool> LegacyCloseLauncherAutomaticallyKey = new("Internal/Launcher/CloseLauncherAutomatically", SettingsContainer, false);
@@ -44,6 +45,7 @@ public static class LauncherSettings
         DeveloperVersions = DeveloperVersionsKey.GetValue();
         completedTasks = CompletedTasksKey.GetValue();
         IncludePrereleaseUpdates = IncludePrereleaseUpdatesKey.GetValue();
+        SkippedSetupVersion = SkippedSetupVersionKey.GetValue();
         ThemeVariant = SettingsContainer.CurrentProfile.ContainsKey(ThemeVariantKey) ? ThemeVariantKey.GetValue() : null;
     }
 
@@ -56,6 +58,7 @@ public static class LauncherSettings
         CurrentTabKey.SetValue(CurrentTab);
         CompletedTasksKey.SetValue(completedTasks);
         IncludePrereleaseUpdatesKey.SetValue(IncludePrereleaseUpdates);
+        SkippedSetupVersionKey.SetValue(SkippedSetupVersion);
         if (ThemeVariant is not null)
             ThemeVariantKey.SetValue(ThemeVariant);
         else
@@ -86,6 +89,12 @@ public static class LauncherSettings
     /// reaches them, as it isn't saved.
     /// </summary>
     public static string? ThemeVariant { get; set; }
+
+    /// <summary>
+    /// The version of the bootstrapper's setup that the user refused, or whose install failed: the tool installs only a newer
+    /// one (<see cref="BootstrapperSetup"/>). Empty when there is none.
+    /// </summary>
+    public static string SkippedSetupVersion { get; set; }
 
     public static IReadOnlyCollection<string> CompletedTasks => completedTasks;
 

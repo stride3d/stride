@@ -58,6 +58,11 @@ public static class SelfUpdater
     {
         return Task.Run(async () =>
         {
+            if (ToolMode.Current is { } tool)
+            {
+                await ToolUpdater.RunAsync(services, store, tool, includePrerelease);
+                return;
+            }
             DeleteOldFiles();
             var dispatcher = services.Get<IDispatcherService>();
             try
@@ -154,21 +159,36 @@ public static class SelfUpdater
         static bool IsRelease(PackageVersion version) => version.SpecialVersion.Length == 0;
     }
 
-    /// <summary>The rules of <see cref="UpdateLine"/> that a launcher which swaps its files uses, with its version parsed.</summary>
-    internal sealed record UpdateRules(bool Checkpoint, PackageVersion? ReinstallBelow, string? Setup)
+    /// <summary>
+    /// The rules of <see cref="UpdateLine"/>, with the version parsed. <see cref="ReinstallBelow"/> and <see cref="Setup"/> are
+    /// for a launcher that swaps its files, <see cref="RequiredSdkMajor"/> for the tool.
+    /// </summary>
+    internal sealed record UpdateRules(bool Checkpoint, PackageVersion? ReinstallBelow, string? Setup, int RequiredSdkMajor)
     {
         public static UpdateRules Parse(string? description)
         {
             var line = UpdateLine.Parse(description);
             var reinstallBelow = line.ReinstallBelow is { } text && PackageVersion.TryParse(text, out var version) ? version : null;
-            return new(line.Checkpoint, reinstallBelow, line.Setup);
+            return new(line.Checkpoint, reinstallBelow, line.Setup, line.RequiredSdkMajor);
         }
+    }
+
+    /// <summary>The update candidates of the launcher at <paramref name="current"/> on the feeds, oldest first, with their rules.</summary>
+    internal static async Task<(List<NugetPackage> Packages, List<UpdateRules> Rules)> FindUpdatesAsync(NugetStore store, PackageVersion current, bool includePrerelease, CancellationToken cancellationToken)
+    {
+        var productAttribute = typeof(SelfUpdater).Assembly.GetCustomAttribute<AssemblyProductAttribute>();
+        var packageId = productAttribute!.Product;
+        var packages = (await store.GetUpdates(new(packageId, current), true, true, cancellationToken))
+            .Where(x => x.Version > current && IsUpdateCandidate(x.Version, current, includePrerelease))
+            .OrderBy(x => x.Version)
+            .ToList();
+        return (packages, packages.Select(x => UpdateRules.Parse(x.Description)).ToList());
     }
 
     /// <summary>
     /// Chooses the update among <paramref name="candidates"/> (the rules of the update candidates, oldest first): the
-    /// first checkpoint, otherwise the newest. It is reached by installing its setup when its rules say that
-    /// <paramref name="current"/> can't swap to it, otherwise by swapping the launcher files.
+    /// first checkpoint, otherwise the newest. A launcher that swaps its files reaches it by installing its setup when its
+    /// rules say that <paramref name="current"/> can't swap to it, otherwise by swapping. The tool always updates.
     /// </summary>
     /// <returns>The index of the chosen candidate and whether to install its setup, or null when there is none.</returns>
     internal static (int Index, bool Reinstall)? ChooseUpdate(IReadOnlyList<UpdateRules> candidates, PackageVersion current)
@@ -192,14 +212,7 @@ public static class SelfUpdater
     private static async Task UpdateLauncherFiles(IDispatcherService dispatcher, IDialogService dialogService, NugetStore store, bool includePrerelease, CancellationToken cancellationToken)
     {
         var version = new PackageVersion(Version);
-        var productAttribute = (typeof(SelfUpdater).Assembly).GetCustomAttribute<AssemblyProductAttribute>();
-        var packageId = productAttribute!.Product;
-        var packages = (await store.GetUpdates(new(packageId, version), true, true, cancellationToken))
-            .Where(x => x.Version > version && IsUpdateCandidate(x.Version, version, includePrerelease))
-            .OrderBy(x => x.Version)
-            .ToList();
-
-        var rules = packages.Select(x => UpdateRules.Parse(x.Description)).ToList();
+        var (packages, rules) = await FindUpdatesAsync(store, version, includePrerelease, cancellationToken);
         if (ChooseUpdate(rules, version) is not { } update)
             return;
 
