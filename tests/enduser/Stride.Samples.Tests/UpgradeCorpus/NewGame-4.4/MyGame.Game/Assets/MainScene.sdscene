@@ -1,0 +1,101 @@
+!SceneAsset
+Id: B81E611E-C4E4-4AED-B42C-662E31D767BF
+SerializedVersion: {Stride: 3.1.0.1}
+Tags: []
+ChildrenIds: []
+Offset: {X: 0.0, Y: 0.0, Z: 0.0}
+Hierarchy:
+    RootParts:
+        - ref!! 3081353C-30AE-4612-BF46-E0E5F1ED0BE6
+        - ref!! 5CE982A7-1D77-4063-99BA-D15F42CF32D7
+        - ref!! E1AC7B2E-F980-45F5-860F-F23B83054D40
+        - ref!! 5D8D6CE2-E204-417F-9F1D-0E334177B908
+        - ref!! CF4CB903-86D3-4E68-9E20-6DC72F14C1EF
+    Parts:
+        -   Entity:
+                Id: 3081353C-30AE-4612-BF46-E0E5F1ED0BE6
+                Name: Camera
+                Components:
+                    36b359e68b0290ee214d73ef7f738119: !TransformComponent
+                        Id: 38C78804-5681-4474-9DD7-81DC7C0F14A9
+                        Position: {X: 2.6, Y: 0.6, Z: -1.0}
+                        Rotation: {X: 0.0, Y: 0.82903755, Z: 0.0, W: 0.5591929}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    b726fc1f69cda6d15dd325f4bcba02c6: !CameraComponent
+                        Id: CC6FD34D-07CC-4E62-8931-9228C2113D3B
+                        Name: null
+                        Projection: Perspective
+                        Slot: E1A87A36-7146-4643-9606-826E07F6F884
+                    ca3e7a5c012aff45b1d7e89014bd58cf: !MyGame.BasicCameraController,MyGame.Game
+                        Id: 7100F80C-E919-4644-BA34-825C724009C6
+        -   Entity:
+                Id: E1AC7B2E-F980-45F5-860F-F23B83054D40
+                Name: Skybox
+                Components:
+                    206c788bf63948dea65f1aa997f4c95f: !TransformComponent
+                        Id: 0457568B-0BE0-4CEE-BEB3-62F358CBC597
+                        Position: {X: 0.0, Y: 2.0, Z: -2.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    50ab9d07393b0d80a6cff9ffb3104e4a: !BackgroundComponent
+                        Id: E21EE344-BB3A-4764-8E12-ED46A73C71B5
+                        Texture: E2DFE49E-8187-4D21-8406-37B9D8CE4D24:Skybox texture
+                    5733ca1e623fcf399f389e2b0e7c54ec: !LightComponent
+                        Id: 144F0441-5712-4238-8FD8-DB9CF93D6C95
+                        Type: !LightSkybox
+                            Skybox: 772E6C77-D539-4CF7-984D-DDBECAFC1F4B:Skybox
+        -   Entity:
+                Id: 5CE982A7-1D77-4063-99BA-D15F42CF32D7
+                Name: Directional light
+                Components:
+                    a3294146fd186c7e2c4ba3f89c23bda9: !TransformComponent
+                        Id: D429B3FB-7D1F-41BC-894A-C864744339E7
+                        Position: {X: 0.0, Y: 2.0, Z: 0.0}
+                        Rotation: {X: 1.131334E-08, Y: -0.9659258, Z: -0.25881904, W: -4.222196E-08}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    1392ba253a6ff62041052ab2bd43f031: !LightComponent
+                        Id: 73344225-9D33-4657-865B-F50DB9135BD4
+                        Type: !LightDirectional
+                            Color: !ColorRgbProvider
+                                Value: {R: 1.0, G: 1.0, B: 1.0}
+                            Shadow:
+                                Enabled: true
+                                Filter: !LightShadowMapFilterTypePcf
+                                    FilterSize: Filter5x5
+                                Size: Large
+                                DepthRange: {}
+                                PartitionMode: !LightDirectionalShadowMap.PartitionLogarithmic {}
+                                ComputeTransmittance: false
+                                BiasParameters: {}
+                        Intensity: 20.0
+        -   Entity:
+                Id: 5D8D6CE2-E204-417F-9F1D-0E334177B908
+                Name: Ground
+                Components:
+                    d5c7ca36f804083db3f15ac9ab641c02: !TransformComponent
+                        Id: 87F1B7C7-09A0-48CD-88B0-34FC9C607278
+                        Position: {X: 0.0, Y: 0.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    deb336a23085d13904bc8d091ff606d6: !ModelComponent
+                        Id: 241DBC9F-AF2D-4AE0-B3CF-7DF16B372C92
+                        Model: 42E8D568-5E4B-4026-87E2-FEEDDEEFCC9B:Ground
+                        Materials: {}
+        -   Entity:
+                Id: CF4CB903-86D3-4E68-9E20-6DC72F14C1EF
+                Name: Sphere
+                Components:
+                    2d1d22ce4d18e913447be67497aeb7e7: !TransformComponent
+                        Id: 890806C1-1F24-4B24-A1F6-2345E4C564DA
+                        Position: {X: 0.0, Y: 0.5, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    2bc6cbcb769b386cc620e7fd8d6de816: !ModelComponent
+                        Id: CDBA5E24-6BF5-4934-9F62-8690DBEEB127
+                        Model: F2F68144-DFFC-4688-ABD6-E5098B22449F:Sphere
+                        Materials: {}
