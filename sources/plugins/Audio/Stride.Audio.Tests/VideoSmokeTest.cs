@@ -52,12 +52,11 @@ namespace Stride.Audio.Tests
             {
                 if (factory.Name == "FFmpeg")
                 {
-                    // SW path is always exercisable; HW path only when STRIDE_GRAPHICS_API_DIRECT3D11
-                    // is the active API at runtime (D3D11VA is the only hwaccel wired today).
+                    // SW path is always exercisable; HW path only when Direct3D 11 is the API the run
+                    // loads (D3D11VA is the only hwaccel wired today).
                     yield return [factory.Name, /*forceSW*/ true];
-#if STRIDE_GRAPHICS_API_DIRECT3D11
-                    yield return [factory.Name, /*forceSW*/ false];
-#endif
+                    if (GraphicsDevice.Platform == GraphicsPlatform.Direct3D11)
+                        yield return [factory.Name, /*forceSW*/ false];
                 }
                 else
                 {

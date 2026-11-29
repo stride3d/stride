@@ -13,7 +13,7 @@ namespace Stride.Graphics.Tests;
 /// The obsolete <see cref="GraphicsResourceState"/> overload of <see cref="CommandList.ResourceBarrierTransition(GraphicsResource, GraphicsResourceState)"/>
 /// transitions to the matching <see cref="BarrierLayout"/>, on every graphics API.
 /// </summary>
-public class TestResourceStateTransition : GraphicTestGameBase
+public class TestResourceStateTransition : BackendTestGameBase
 {
     [SkippableFact]
     public void AStateMovesTheTextureToItsLayout()

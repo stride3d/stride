@@ -18,7 +18,7 @@ namespace Stride.Graphics.Tests;
 /// The importer here is a second, raw Vulkan device that imports the memory and the semaphores the way Avalonia's Vulkan
 /// compositor does (same image parameters, transfer source layout, binary semaphores), and reads a pixel of each frame.
 /// </summary>
-public class TestExportableTexture : GraphicTestGameBase
+public class TestExportableTexture : BackendTestGameBase
 {
     private const int Width = 64;
     private const int Height = 32;

@@ -1,8 +1,6 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
-#if STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
-
 using System;
 
 using Xunit;
@@ -14,9 +12,11 @@ namespace Stride.Graphics.Tests
     /// </summary>
     public class TestAdapterUnsupportedReason
     {
-        [Fact]
+        [SkippableFact]
         public void TheReasonAgreesWithTheDevice()
         {
+            Skip.If(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Direct3D 11 has no unsupported adapters.");
+
             foreach (var adapter in GraphicsAdapterFactory.Adapters)
             {
                 if (adapter.UnsupportedReason is null)
@@ -30,9 +30,11 @@ namespace Stride.Graphics.Tests
             }
         }
 
-        [Fact]
+        [SkippableFact]
         public void TheDefaultAndSoftwareAdaptersAreSupported()
         {
+            Skip.If(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Direct3D 11 has no unsupported adapters.");
+
             Assert.Null(GraphicsAdapterFactory.DefaultAdapter.UnsupportedReason);
 
             foreach (var adapter in GraphicsAdapterFactory.Adapters)
@@ -43,5 +45,3 @@ namespace Stride.Graphics.Tests
         }
     }
 }
-
-#endif

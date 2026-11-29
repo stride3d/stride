@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Stride.Graphics.Tests;
 
-public class TestTextureViewBarriers : GraphicTestGameBase
+public class TestTextureViewBarriers : BackendTestGameBase
 {
     /// <summary>
     /// A barrier on a single-mip view moves that mip only, so a mip chain can read one mip while it writes the next.

@@ -6,6 +6,7 @@
       "sources\\engine\\Stride.Engine.Tests\\Stride.Engine.Tests.csproj",
       "sources\\engine\\Stride.Graphics.Tests.10_0\\Stride.Graphics.Tests.10_0.csproj",
       "sources\\engine\\Stride.Graphics.Tests.11_0\\Stride.Graphics.Tests.11_0.csproj",
+      "sources\\engine\\Stride.Graphics.Tests.Backend\\Stride.Graphics.Tests.Backend.csproj",
       "sources\\engine\\Stride.Graphics.Tests\\Stride.Graphics.Tests.csproj",
       "sources\\engine\\Stride.Input.Tests\\Stride.Input.Tests.csproj",
       "sources\\plugins\\Audio\\Stride.Audio.Tests\\Stride.Audio.Tests.csproj",

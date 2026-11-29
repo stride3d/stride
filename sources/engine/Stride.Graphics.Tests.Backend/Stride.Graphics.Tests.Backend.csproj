@@ -1,0 +1,24 @@
+<Project>
+  <Import Project="$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'Directory.Build.props'))/sdk/Stride.Build.Sdk.MultiPlatform.Tests/Sdk/Sdk.props" />
+  <PropertyGroup>
+    <TargetFrameworks>$(StrideTestTargetFrameworks)</TargetFrameworks>
+  </PropertyGroup>
+  <!-- The tests of one graphics backend: they read its internals or its native objects, so this assembly is built
+       once per graphics API. Tests that use only the public API go in Stride.Graphics.Tests. -->
+  <PropertyGroup>
+    <AssemblyName>Stride.Graphics.Tests.Backend</AssemblyName>
+    <RootNamespace>Stride.Graphics.Tests</RootNamespace>
+    <StrideCompileAssets>false</StrideCompileAssets>
+    <StrideGraphicsRegression>true</StrideGraphicsRegression>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\tests\Stride.XunitRunner\Stride.XunitRunner.csproj" />
+    <ProjectReference Include="..\Stride.Engine\Stride.Engine.csproj" />
+    <ProjectReference Include="..\Stride.Graphics.Regression\Stride.Graphics.Regression.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(StrideGraphicsApi)' == 'Vulkan'">
+    <!-- Native calls in Vulkan-only tests -->
+    <PackageReference Include="Vortice.Vulkan" />
+  </ItemGroup>
+  <Import Project="$(StrideRoot)sources/sdk/Stride.Build.Sdk.MultiPlatform.Tests/Sdk/Sdk.targets" />
+</Project>

@@ -199,6 +199,7 @@ jobs:
               echo "Stride.Graphics.Tests"
               echo "Stride.Graphics.Tests.10_0"
               echo "Stride.Graphics.Tests.11_0"
+              echo "Stride.Graphics.Tests.Backend"
               echo "EOF"
             } >> "$GITHUB_ENV"
           fi

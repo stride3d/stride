@@ -12,7 +12,7 @@ namespace Stride.Graphics.Tests;
 /// be written, a transition to shader resource the compute unordered access views that write what is about to be read,
 /// and only those: reading mip-level N while writing mip-level N + 1 stays possible.
 /// </summary>
-public class TestUnorderedAccessTransitionUnbind : GraphicTestGameBase
+public class TestUnorderedAccessTransitionUnbind : BackendTestGameBase
 {
     [Fact]
     public void ViewSubResourceRanges()
