@@ -157,11 +157,11 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Install Apple Workloads
-        # VS provisions the android workload but not ios/macos.
+      - name: Install Workloads
+        # The android workload of the image's VS can be for a newer .NET than the SDK used here (VS 18.12 has .NET 11's).
         uses: ./.github/actions/stride-workload
         with:
-          workloads: ios macos
+          workloads: android ios macos
 
       - name: Build Package
         run: |
