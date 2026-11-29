@@ -9,9 +9,10 @@ on:
   schedule:
     # 19:23 UTC daily (04:23 JST), off the top of the hour.
     - cron: '23 19 * * *'
-  # Each CI run that ends on master or on a branch of NIGHTLY_BRANCHES checks that branch again: the nightly publishes
-  # as soon as CI passes, including when a failed CI passes in a rerun of its failed jobs. These runs always use
-  # master's copy of this file, which starts the branch's own.
+  # Each CI run that ends on master or on a branch of NIGHTLY_BRANCHES catches up on a day the schedule didn't build
+  # that branch (its CI was red or still running, then passes, a rerun of its failed jobs included): it builds only
+  # when no nightly of the branch reached Package since the last schedule. These runs always use master's copy of this
+  # file, which starts the branch's own.
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -79,7 +80,10 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
           FORCE: ${{ inputs.force }}
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
           RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SCHEDULE_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           skip() {
             echo "::$1::$2"
@@ -87,10 +91,28 @@ jobs:
             exit 0
           }
 
+          # Whether a nightly of branch $1 reached Package, passed or failed, since the last scheduled run
+          built_since_schedule() {
+            local since ids id conclusion
+            since=$(gh api "repos/$REPO/actions/workflows/nightly.yml/runs?branch=$SCHEDULE_BRANCH&event=schedule&per_page=1" \
+              --jq '.workflow_runs[0].created_at // empty')
+            [ -n "$since" ] || return 1
+            ids=$(gh api -X GET "repos/$REPO/actions/workflows/nightly.yml/runs" -f branch="$1" -f created=">=$since" \
+              -f per_page=50 --jq ".workflow_runs[] | select(.id != $RUN_ID) | .id")
+            for id in $ids; do
+              conclusion=$(gh api "repos/$REPO/actions/runs/$id/jobs" --jq '.jobs[] | select(.name == "Package") | .conclusion')
+              case "$conclusion" in success|failure) return 0 ;; esac
+            done
+            return 1
+          }
+
           # A CI run that ended on another branch: that branch's own copy of this workflow checks it
           if [ -n "$RUN_BRANCH" ] && [ "$RUN_BRANCH" != "$BRANCH" ]; then
             case " $NIGHTLY_BRANCHES " in
               *" $RUN_BRANCH "*)
+                if built_since_schedule "$RUN_BRANCH"; then
+                  skip notice "A nightly of $RUN_BRANCH was built since the last schedule: the next schedule builds it."
+                fi
                 gh workflow run nightly.yml -R "$REPO" --ref "$RUN_BRANCH" \
                   || echo "::warning::Could not start the nightly of $RUN_BRANCH (does the branch have this workflow?)"
                 skip notice "The run ended on $RUN_BRANCH: the nightly of $RUN_BRANCH checks it." ;;
@@ -113,6 +135,10 @@ jobs:
           done <<< "$deployments"
           if [ "$LAST_SHA" = "$SHA" ] && [ "$FORCE" != "true" ]; then
             skip notice "$BRANCH is at $SHA, already published by its last nightly: nothing to do."
+          fi
+
+          if [ "$EVENT" = "workflow_run" ] && built_since_schedule "$BRANCH"; then
+            skip notice "A nightly of $BRANCH was built since the last schedule: the next schedule builds it."
           fi
 
           # CI of the newest push it ran for, which runs all the tests, must have passed: the commits after it only
