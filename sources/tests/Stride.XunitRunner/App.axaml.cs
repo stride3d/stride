@@ -161,10 +161,12 @@ public partial class App : Avalonia.Application
         return sb.ToString();
     }
 
-    // Bin layout for tests is bin/Tests/<TestProject>/<Platform>-<Api>/<Config>/<asm>.dll, so
-    // walk upward looking for the "<Platform>-<Api>" segment.
+    // A test built for every API has no API in its path: GraphicsApiHostResolver (compiled into it) names the API it
+    // loads. A test built for one API is in bin/Tests/<TestProject>/<Platform>-<Api>/<Config>/<asm>.dll, so walk upward
+    // looking for the "<Platform>-<Api>" segment.
     static string? InferGraphicsApi(string? path)
     {
+        if (AppContext.GetData("Stride.GraphicsApi") is string loadedApi) return loadedApi;
         if (string.IsNullOrEmpty(path)) return null;
         var dir = Path.GetDirectoryName(path);
         while (!string.IsNullOrEmpty(dir))
