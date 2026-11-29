@@ -31,9 +31,11 @@ New-Item -ItemType Directory -Force "$env:APPDATA\NuGet" | Out-Null
 Copy-Item "$Sbx\NuGet.Config.sandbox" "$env:APPDATA\NuGet\NuGet.Config" -Force
 
 # For what starts outside the jobs too: Game Studio starts MSBuild, the asset compiler and the game
-[Environment]::SetEnvironmentVariable('DOTNET_ROOT', $Sandbox.dotnetRoot, 'User')
-$userPath = [Environment]::GetEnvironmentVariable('PATH', 'User')
-if (($userPath -split ';') -notcontains $Sandbox.dotnetRoot) { [Environment]::SetEnvironmentVariable('PATH', "$($Sandbox.dotnetRoot);$userPath", 'User') }
+if (-not $Sandbox.noSystemDotnet) {
+    [Environment]::SetEnvironmentVariable('DOTNET_ROOT', $Sandbox.dotnetRoot, 'User')
+    $userPath = [Environment]::GetEnvironmentVariable('PATH', 'User')
+    if (($userPath -split ';') -notcontains $Sandbox.dotnetRoot) { [Environment]::SetEnvironmentVariable('PATH', "$($Sandbox.dotnetRoot);$userPath", 'User') }
+}
 [Environment]::SetEnvironmentVariable('NUGET_PACKAGES', "$Sbx\nuget-packages", 'User')
 if (Test-Path "$Sbx\repo-packages.props") { [Environment]::SetEnvironmentVariable('CustomBeforeDirectoryBuildProps', "$Sbx\repo-packages.props", 'User') }
 [Environment]::SetEnvironmentVariable('DOTNET_CLI_TELEMETRY_OPTOUT', '1', 'User')

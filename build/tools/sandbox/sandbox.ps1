@@ -34,6 +34,8 @@ param(
     [double]$MemoryGB = 16,
     [switch]$NoGpu,
     [switch]$NoHostCache,
+    # start: the host's .NET at C:\sbx-dotnet instead of its own path, so that only the jobs find it, as on a Windows without .NET
+    [switch]$NoSystemDotnet,
     # start: the sandbox window on the user's desktop, instead of a hidden desktop
     [switch]$ShowWindow,
     [switch]$Fresh,
@@ -299,7 +301,10 @@ function Invoke-Start {
     }
     $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
     if (-not $dotnet) { Fail 'no dotnet on PATH: install the .NET SDK of global.json.' }
-    $state.dotnetRoot = Split-Path $dotnet.Source
+    $hostDotnet = Split-Path $dotnet.Source
+    # Where the sandbox sees it
+    $state.dotnetRoot = if ($NoSystemDotnet) { 'C:\sbx-dotnet' } else { $hostDotnet }
+    $state.noSystemDotnet = [bool]$NoSystemDotnet
     if ($fromRepo) {
         $state.repo = $Repo
         $state.version = Get-DevVersion $Repo
@@ -327,8 +332,8 @@ function Invoke-Start {
                     $wait = "another start of this owner is still running (pid $($lock.pid))"
                 } elseif (-not $Fresh) {
                     $previous = Read-Json $StatePath
-                    if ($previous.repo -ne $state.repo -or $previous.configuration -ne $state.configuration -or $previous.gameStudioVersion -ne $state.gameStudioVersion) {
-                        Fail "the running sandbox has other settings (repo $($previous.repo), $($previous.configuration), version '$($previous.gameStudioVersion)'): start -Fresh replaces it."
+                    if ($previous.repo -ne $state.repo -or $previous.configuration -ne $state.configuration -or $previous.gameStudioVersion -ne $state.gameStudioVersion -or $previous.dotnetRoot -ne $state.dotnetRoot) {
+                        Fail "the running sandbox has other settings (repo $($previous.repo), $($previous.configuration), version '$($previous.gameStudioVersion)', .NET at $($previous.dotnetRoot)): start -Fresh replaces it."
                     }
                     $lock.lastUsed = Now
                     Write-Json $LockPath $lock
@@ -420,7 +425,7 @@ function Invoke-Start {
             [void]$maps.Add("<MappedFolder><HostFolder>$hostPath</HostFolder><SandboxFolder>$guestPath</SandboxFolder><ReadOnly>$($readOnly.ToString().ToLower())</ReadOnly></MappedFolder>")
         }
         Map $WorkDir 'C:\sbx' $false
-        Map $state.dotnetRoot $state.dotnetRoot $true
+        Map $hostDotnet $state.dotnetRoot $true
         if ($fromRepo) {
             Map $Repo $Repo $true
             if (Test-Path $NugetDev) {
