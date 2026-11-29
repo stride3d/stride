@@ -23,5 +23,5 @@ dotnet test tests/enduser/Stride.Samples.Tests/Stride.Samples.Tests.csproj --fil
 ## Add a folder
 
 1. Make the project with the release itself (its Game Studio, or its templates), in a clean environment: its own `APPDATA` and `NUGET_PACKAGES`, every package from nuget.org.
-2. Copy it here without its build output (`bin`, `obj`, `Bin`), and change none of its files.
+2. Copy it here without its build output (`bin`, `obj`, `Bin`), and change none of its files. The project's own `.gitignore` can hide some of them, such as `*.manifest`: add these with `git add -f`.
 3. Add a `README.md` that says the release, how the project was made, when, and what is unusual about it.
