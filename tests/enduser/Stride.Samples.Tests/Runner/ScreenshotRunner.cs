@@ -13,6 +13,7 @@ using Stride.Core.Diagnostics;
 using Stride.Core.IO;
 using Stride.Graphics;
 using Stride.Samples.Generator;
+using Stride.Tests;
 using Xunit;
 
 namespace Stride.SampleScreenshotRunner;
@@ -398,30 +399,21 @@ public static class ScreenshotRunner
 
     private static bool RunProcess(string fileName, string arguments, string logPath, string workingDir, IDictionary<string, string>? env, int timeoutSeconds)
     {
-        var psi = new ProcessStartInfo(fileName, arguments)
-        {
-            WorkingDirectory = workingDir,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
+        var psi = new ProcessStartInfo(fileName, arguments) { WorkingDirectory = workingDir };
         if (env is not null)
         {
             foreach (var (k, v) in env)
                 psi.Environment[k] = v;
         }
 
-        using var process = Process.Start(psi)!;
         // The two streams are read on different threads
         using var log = TextWriter.Synchronized(new StreamWriter(File.Create(logPath)));
-        process.OutputDataReceived += (_, e) => { if (e.Data is not null) log.WriteLine(e.Data); };
-        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) log.WriteLine("[stderr] " + e.Data); };
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
+        using var run = RedirectedProcess.Start(psi, log.WriteLine, line => log.WriteLine("[stderr] " + line));
+        var process = run.Process;
         // A cancelled run stops the process with its children, and the test
         using var stop = TestContext.Current.CancellationToken.Register(() => { try { process.Kill(entireProcessTree: true); } catch { } });
 
-        if (!process.WaitForExit(TimeSpan.FromSeconds(timeoutSeconds)))
+        if (!run.WaitForExit(TimeSpan.FromSeconds(timeoutSeconds), warning => log.WriteLine("[runner] " + warning)))
         {
             // A hang here is almost always a teardown deadlock (the sample wrote done.json then
             // failed to exit). Snapshot the hung process's thread stacks before killing it so the
@@ -436,8 +428,6 @@ public static class ScreenshotRunner
             log.WriteLine($"[runner] killed after {timeoutSeconds}s timeout");
             return false;
         }
-        // The timed wait can return before the handlers got the last lines: this one waits for the end of both streams
-        process.WaitForExit();
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         return process.ExitCode == 0;
     }

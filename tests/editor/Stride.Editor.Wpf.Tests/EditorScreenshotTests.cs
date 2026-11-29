@@ -16,6 +16,7 @@ using Stride.Core.Diagnostics;
 using Stride.Core.IO;
 using Stride.CrashReport;
 using Stride.GameStudio.AutoTesting;
+using Stride.Tests;
 using Stride.Tests.ScreenshotComparator;
 using Xunit;
 using Xunit.Abstractions;
@@ -80,31 +81,20 @@ public class EditorScreenshotTests
         var runnerOut = Path.Combine(Path.GetDirectoryName(dll)!, "ui-test-out-" + Dpi);
         if (Directory.Exists(runnerOut)) Directory.Delete(runnerOut, recursive: true);
 
-        var psi = new ProcessStartInfo(exe)
-        {
-            UseShellExecute = false,
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            WorkingDirectory = worktree,
-        };
+        var psi = new ProcessStartInfo(exe) { WorkingDirectory = worktree };
         foreach (var a in args) psi.ArgumentList.Add(a);
 
         // The runner inherits STRIDE_CRASH_DIR, so its Game Studio crash reports land in this store
         var crashStore = new CrashStore("GameStudio");
         var crashRunsBefore = crashStore.ListRuns().Select(r => r.Directory).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        using var proc = Process.Start(psi)!;
-        proc.OutputDataReceived += (_, e) => { if (e.Data != null) output.WriteLine($"[stdout] {e.Data}"); };
-        proc.ErrorDataReceived += (_, e) => { if (e.Data != null) output.WriteLine($"[stderr] {e.Data}"); };
-        proc.BeginOutputReadLine();
-        proc.BeginErrorReadLine();
-
-        if (!proc.WaitForExit(timeoutMin * 60_000))
+        using var runner = RedirectedProcess.Start(psi, line => output.WriteLine($"[stdout] {line}"), line => output.WriteLine($"[stderr] {line}"));
+        var proc = runner.Process;
+        if (!runner.WaitForExit(TimeSpan.FromMinutes(timeoutMin), warning => output.WriteLine($"[warning] {warning}")))
         {
             try { proc.Kill(); } catch { }
             throw new TimeoutException($"{fixtureName} timed out after {timeoutMin}min");
         }
-        proc.WaitForExit(); // flush async readers
         // Snapshot per-fixture: the runner writes to <test-dll-dir>/ui-test-out-dpi100/{screenshots,
         // log.txt, done.json}; relocate that into <worktree>/ui-test-out-dpi100/<fixture>/ so the
         // comparator can find <newDir>/<sample>/screenshots/<frame>.png. Done before the exit checks

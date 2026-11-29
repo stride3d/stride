@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Xml.Linq;
+using Stride.Tests;
 using Xunit;
 
 namespace Stride.Packaging.Tests;
@@ -75,13 +76,7 @@ internal static class Dotnet
     {
         var caseDir = TestEnvironment.CaseDirectory(workingDir);
         TestEnvironment.WriteGlobalJson(caseDir);
-        var psi = new ProcessStartInfo("dotnet")
-        {
-            UseShellExecute = false,
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            WorkingDirectory = workingDir,
-        };
+        var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = workingDir };
         // The test process holds the paths of the SDK that runs it (from `dotnet test`, and from FindAndSetMSBuildVersion):
         // a child build would load parts of that SDK into the one it runs on
         psi.Environment.Remove("MSBUILD_EXE_PATH");
@@ -100,27 +95,22 @@ internal static class Dotnet
         }
 
         var captured = new List<string>();
-        void Sink(string tag, string? data)
+        void Sink(string tag, string data)
         {
-            if (data is null) return;
             lock (captured) captured.Add(data);
             output.WriteLine($"[{tag}] {data}");
         }
 
-        using var proc = Process.Start(psi)!;
-        proc.OutputDataReceived += (_, e) => Sink("stdout", e.Data);
-        proc.ErrorDataReceived += (_, e) => Sink("stderr", e.Data);
-        proc.BeginOutputReadLine();
-        proc.BeginErrorReadLine();
+        using var run = RedirectedProcess.Start(psi, line => Sink("stdout", line), line => Sink("stderr", line));
+        var proc = run.Process;
         // A cancelled run stops the process with its children, and the test
         using var stop = TestContext.Current.CancellationToken.Register(() => { try { proc.Kill(entireProcessTree: true); } catch { } });
 
-        if (!proc.WaitForExit(timeoutMin * 60_000))
+        if (!run.WaitForExit(TimeSpan.FromMinutes(timeoutMin), warning => output.WriteLine($"[warning] {warning}")))
         {
             try { proc.Kill(entireProcessTree: true); } catch { }
             throw new TimeoutException($"`dotnet {string.Join(' ', args)}` timed out after {timeoutMin}min");
         }
-        proc.WaitForExit(); // flush async readers
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         string text;
         lock (captured) text = string.Join('\n', captured);

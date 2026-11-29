@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System.Diagnostics;
+using System.Text;
+using Stride.Tests;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -374,37 +376,23 @@ public class StrideGameTemplateSmokeTests
 
     private (int exitCode, string output) RunDotnet(string workingDir, params string[] args)
     {
-        var psi = new ProcessStartInfo
-        {
-            FileName = "dotnet",
-            WorkingDirectory = workingDir,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        // A reused MSBuild node or the MSBuild server inherits the redirected pipes and keeps them open after dotnet
-        // exits, so the reads below would wait until it times out (about 15 minutes).
+        var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = workingDir };
+        // No node kept for reuse and no MSBuild server: they would outlive the test, with the DLLs they loaded locked
         psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
         foreach (var a in args)
             psi.ArgumentList.Add(a);
 
-        using var proc = Process.Start(psi)!;
-        // Read stdout and stderr concurrently. Sequentially reading ReadToEnd on one stream
-        // then the other deadlocks once the un-read stream's pipe buffer fills (`dotnet pack`
-        // produces enough output to hit this in seconds — symptom: pack appears to take
-        // forever, because the child is stalled mid-write, not actually compiling).
-        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
-        var stderrTask = proc.StandardError.ReadToEndAsync();
-        proc.WaitForExit();
-        var stdout = stdoutTask.GetAwaiter().GetResult();
-        var stderr = stderrTask.GetAwaiter().GetResult();
-        var combined = (stdout + stderr).Trim();
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        using var proc = RedirectedProcess.Start(psi, line => stdout.AppendLine(line), line => stderr.AppendLine(line));
+        proc.WaitForExit(Timeout.InfiniteTimeSpan, output.WriteLine);
+        var combined = (stdout.ToString() + stderr).Trim();
         output.WriteLine($"$ dotnet {string.Join(' ', args)}");
-        output.WriteLine($"  → exit {proc.ExitCode}");
+        output.WriteLine($"  → exit {proc.Process.ExitCode}");
         if (combined.Length > 0)
             output.WriteLine(combined);
-        return (proc.ExitCode, combined);
+        return (proc.Process.ExitCode, combined);
     }
 
     /// <summary>

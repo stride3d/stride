@@ -222,6 +222,7 @@
   <!-- Shared headless sample generator (also used by Stride.Samples.Tests). -->
   <ItemGroup>
     <Compile Include="..\Stride.Samples.Tests\Generator\SampleGenerator.cs" Link="Generator\SampleGenerator.cs" />
+    <Compile Include="..\..\infra\Shared\RedirectedProcess.cs" Link="Shared\RedirectedProcess.cs" />
   </ItemGroup>
   <!-- NuGet resolver needed for StrideDefaultTemplates.Load() -->
   <Import Project="..\..\..\sources\shared\Stride.NuGetResolver.Targets\Stride.NuGetResolver.Targets.projitems" Label="Shared" />
