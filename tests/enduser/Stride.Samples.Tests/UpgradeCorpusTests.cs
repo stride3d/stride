@@ -144,9 +144,15 @@ namespace Stride.Samples.Tests
                 yield return $"{after.Name} targets {string.Join(";", after.Frameworks)}, not {UpgradedFramework}.";
             if (after.IsExecutable)
             {
-                var lost = before.Frameworks.Select(PlatformOf).OfType<string>().Except(after.Frameworks.Select(PlatformOf).OfType<string>()).ToList();
+                var platformsBefore = before.Frameworks.Select(PlatformOf).OfType<string>().ToList();
+                var platformsAfter = after.Frameworks.Select(PlatformOf).OfType<string>().ToList();
+                var lost = platformsBefore.Except(platformsAfter).ToList();
                 if (lost.Count > 0)
                     yield return $"{after.Name} targets {string.Join(";", after.Frameworks)}: the executable lost its platform {string.Join(", ", lost)} of {string.Join(";", before.Frameworks)}.";
+                // Only a Windows executable gets a platform, -windows, when its framework had none
+                var gained = platformsAfter.Except(platformsBefore).Where(x => x != "windows" || after.RuntimeIdentifier?.StartsWith("win", StringComparison.Ordinal) != true).ToList();
+                if (gained.Count > 0)
+                    yield return $"{after.Name} targets {string.Join(";", after.Frameworks)}: the executable for {after.RuntimeIdentifier ?? "no runtime"} got the platform {string.Join(", ", gained)}, which {string.Join(";", before.Frameworks)} did not have.";
             }
         }
 
