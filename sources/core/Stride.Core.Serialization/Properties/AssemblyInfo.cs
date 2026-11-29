@@ -7,3 +7,4 @@ using System.Runtime.CompilerServices;
 
 // Make internals Stride.Framework.visible to all Stride.Framework.assemblies
 [assembly: InternalsVisibleTo("Stride.Core.Serialization.Serializers" + Stride.PublicKeys.Default)]
+[assembly: InternalsVisibleTo("Stride.Core.Tests" + Stride.PublicKeys.Default)]
