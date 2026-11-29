@@ -325,6 +325,7 @@
     <ROW Action="AI_DetectSoftware" Sequence="101"/>
     <ROW Action="AI_AiRemoveFilesRebootImmediate" Sequence="3498"/>
     <ROW Action="STRIDE_KEEP_PER_MACHINE" Condition="STRIDE_PER_MACHINE_PATH AND NOT STRIDE_PER_USER_PATH AND NOT Installed" Sequence="150"/>
+    <ROW Action="RemoveExistingProducts" Sequence="1510" SeqType="0" MsiKey="RemoveExistingProducts"/>
     <ROW Action="AI_AiRemoveFilesImmediate" Sequence="3499"/>
   </COMPONENT>
   <COMPONENT cid="caphyon.advinst.msicomp.MsiInstallUISequenceComponent">
