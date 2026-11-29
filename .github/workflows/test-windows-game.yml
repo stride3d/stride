@@ -14,11 +14,12 @@ on:
           - Debug
           - Release
       graphics-api:
-        description: Graphics API (blank = all)
-        default: ''
+        description: Graphics API (each = all three in a job each, all = all three in one job)
+        default: each
         type: choice
         options:
-          - ''
+          - each
+          - all
           - Direct3D11
           - Direct3D12
           - Vulkan
@@ -47,7 +48,7 @@ on:
         default: false
         type: boolean
       capture-shader-corpus:
-        description: Record every compiled mixin tree for the shader corpus (Direct3D11 leg only, artifact shader-corpus-game)
+        description: Record every compiled mixin tree for the shader corpus (Direct3D11 tests only, artifact shader-corpus-game)
         type: boolean
         default: false
       coverage:
@@ -59,8 +60,9 @@ on:
       build-type:
         default: Debug
         type: string
+      # As in the dispatch input: each (also when blank), all, or one API
       graphics-api:
-        default: ''
+        default: each
         type: string
       test-filter:
         default: ''
@@ -97,27 +99,29 @@ on:
 
 concurrency:
   # A manual run, direct or through test-gold-gen, never cancels or queues behind another one
-  group: test-windows-game-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}-${{ github.event.inputs.graphics-api || inputs.graphics-api || 'all' }}
+  group: test-windows-game-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}-${{ github.event.inputs.graphics-api || inputs.graphics-api || 'each' }}
   cancel-in-progress: true
 
 jobs:
   #
   # Game tests - Graphics API-dependent projects (run per API).
   # API-independent tests live in test-windows-game-api-neutral.yml so they run once.
+  # A job builds the test assemblies once for its APIs, with the engine assemblies of each API in a subfolder,
+  # then runs them once per API (STRIDE_GRAPHICS_API). By default (`each`) each API gets a job of its own;
+  # `all` has one job do the three APIs, which builds once but runs longer.
   #
   Game-GraphicsApi:
-    name: Windows (${{ matrix.graphics-api }}, ${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }})
+    name: Windows (${{ matrix.graphics-apis }}, ${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }})
     runs-on: windows-2025-vs2026
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        graphics-api: ${{ (github.event.inputs.graphics-api || inputs.graphics-api) != '' && fromJson(format('["{0}"]', github.event.inputs.graphics-api || inputs.graphics-api)) || fromJson('["Direct3D11","Direct3D12","Vulkan"]') }}
+        graphics-apis: ${{ fromJson((github.event.inputs.graphics-api || inputs.graphics-api || 'each') == 'each' && '["Direct3D11","Direct3D12","Vulkan"]' || format('["{0}"]', (github.event.inputs.graphics-api || inputs.graphics-api) == 'all' && 'Direct3D11, Direct3D12, Vulkan' || github.event.inputs.graphics-api || inputs.graphics-api)) }}
     env:
       STRIDE_GRAPHICS_SOFTWARE_RENDERING: "1"
       STRIDE_TESTS_RENDERDOC: "error"
       STRIDE_MAX_PARALLELISM: "8"
-      STRIDE_VULKAN_SYNC_VALIDATION: ${{ matrix.graphics-api == 'Vulkan' && '1' || '' }}
       # Crash dump collection (covers 3 crash types) — all dumps land under TestResults/
       # alongside the .trx logs and the blame-hang dumps from `dotnet test`.
       STRIDE_TESTS_CRASH_DUMPS: "1"                                                   # Type 1: SEHException logging + minidump via FirstChanceException
@@ -127,11 +131,9 @@ jobs:
       DOTNET_DbgMiniDumpType: "4"                                                    # MiniDumpWithFullMemory
       DOTNET_DbgMiniDumpName: "${{ github.workspace }}\\TestResults\\dotnet_%p.dmp"  # Type 2: dump path
       # Shader corpus refresh (sources/shaders/Stride.Shaders.Tests/Corpus/README.md): the test suites record their
-      # mixin trees. One leg is enough, the corpus test compiles each tree for every graphics API.
-      STRIDE_SHADER_CORPUS_CAPTURE: ${{ inputs.capture-shader-corpus && matrix.graphics-api == 'Direct3D11' && format('{0}\shader-corpus', github.workspace) || '' }}
-      # Coverage over all the Stride assemblies on Direct3D11; on the other APIs only over Stride.Graphics and
-      # Stride.Games, where nearly all the code they run beyond Direct3D11 is (tests/COVERAGE.md)
-      COVERAGE_SETTINGS: ${{ inputs.coverage && (matrix.graphics-api == 'Direct3D11' && 'tests/coverage.runsettings' || 'tests/coverage-graphics.runsettings') || '' }}
+      # mixin trees. The Direct3D11 tests are enough (the Test step clears it for the others), the corpus test
+      # compiles each tree for every graphics API.
+      STRIDE_SHADER_CORPUS_CAPTURE: ${{ inputs.capture-shader-corpus && contains(matrix.graphics-apis, 'Direct3D11') && format('{0}\shader-corpus', github.workspace) || '' }}
     steps:
       # Bootstrap .github so the local composite action below is resolvable pre-checkout.
       - uses: actions/checkout@v7
@@ -146,11 +148,18 @@ jobs:
           exclude: samples
       - uses: ./.github/actions/runner-folders
       - uses: ./.github/actions/unpublished-packages
+      - name: Graphics APIs
+        shell: pwsh
+        run: |
+          # MSBuild takes the list with ";"; cache keys and artifact names have no comma
+          $apis = '${{ matrix.graphics-apis }}' -split ',\s*'
+          Add-Content $env:GITHUB_ENV "STRIDE_TEST_APIS=$($apis -join ';')"
+          Add-Content $env:GITHUB_ENV "STRIDE_TEST_LANE=$($apis -join '-')"
       - uses: ./.github/actions/effect-cache
         with:
           mode: restore
-          lane: ${{ matrix.graphics-api }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
-          fxc: ${{ matrix.graphics-api == 'Direct3D11' }}
+          lane: ${{ env.STRIDE_TEST_LANE }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+          fxc: ${{ contains(matrix.graphics-apis, 'Direct3D11') }}
       - name: Configure crash dumps
         shell: pwsh
         run: |
@@ -165,30 +174,50 @@ jobs:
       # The runtime tests get Lavapipe from its module initializer; the asset compiler run before them
       # (skybox compilation needs a device) and the validation layers need the loader set up
       - name: Set up Vulkan
-        if: matrix.graphics-api == 'Vulkan'
+        if: contains(matrix.graphics-apis, 'Vulkan')
         uses: ./.github/actions/setup-vulkan-windows
       - name: Resolve build/test target
         shell: pwsh
         run: |
           # The solution narrowed to the suites this run needs: the `projects` list if given, else the
           # ones `test-filter` can hit, else the whole solution. See build/tools/Stride.TestSuites.
-          # The API-neutral suites only ever run on Direct3D11: that job takes the whole game test
-          # solution when narrowed or asked for them, the other APIs stay on the GPU solution. A job
-          # whose solution has none of the needed suites gets an empty target and builds nothing.
+          # The API-neutral suites only ever run on Direct3D11: its tests take the whole game test
+          # solution when narrowed or asked for them, the other APIs stay on the GPU solution. The build
+          # takes the larger of the two. An API whose solution has none of the needed suites gets an
+          # empty target and runs nothing; a job with none builds nothing.
           $projects = "${{ github.event.inputs.projects || inputs.projects }}"
           $filter = "${{ github.event.inputs.test-filter || inputs.test-filter }}"
-          $neutral = '${{ matrix.graphics-api }}' -eq 'Direct3D11' -and ($projects -or $filter -or '${{ inputs.api-neutral-suites }}' -eq 'true')
-          $slnf = if ($neutral) { 'sources/Stride.Tests.Game.Desktop.slnf' } else { 'sources/Stride.Tests.Game.GPU.slnf' }
-          # Nothing to narrow (every PR and push run): the whole solution, without building the tool.
-          $target = if (-not $projects -and -not $filter) { $slnf } else {
+          $apis = $env:STRIDE_TEST_APIS -split ';'
+          function Resolve-Target([string]$slnf) {
+            # Nothing to narrow (every PR and push run): the whole solution, without building the tool.
+            if (-not $projects -and -not $filter) { return $slnf }
             dotnet run --project build/tools/Stride.TestSuites -- `
               --projects "$projects" --filter "$filter" --slnf $slnf
           }
-          Write-Host "Build/test target: $(if ($target) { $target } else { '(nothing)' })"
-          Add-Content $env:GITHUB_ENV "STRIDE_TEST_TARGET=$target"
+          $gpu = Resolve-Target 'sources/Stride.Tests.Game.GPU.slnf'
+          $neutral = $apis -contains 'Direct3D11' -and ($projects -or $filter -or '${{ inputs.api-neutral-suites }}' -eq 'true')
+          $desktop = if ($neutral) { Resolve-Target 'sources/Stride.Tests.Game.Desktop.slnf' }
+          foreach ($api in $apis) {
+            $target = if ($api -eq 'Direct3D11' -and $neutral) { $desktop } else { $gpu }
+            Write-Host "$api tests: $(if ($target) { $target } else { '(nothing)' })"
+            Add-Content $env:GITHUB_ENV "STRIDE_TEST_TARGET_$api=$target"
+          }
+          # The whole game test solution holds the GPU one
+          $build = if ($desktop) { $desktop } else { $gpu }
+          Write-Host "Build target: $(if ($build) { $build } else { '(nothing)' })"
+          Add-Content $env:GITHUB_ENV "STRIDE_TEST_TARGET=$build"
+          # Stride.Graphics.Tests.Backend is built once per API: the build gets it for the first API only
+          $backend = 'sources\engine\Stride.Graphics.Tests.Backend\Stride.Graphics.Tests.Backend.csproj'
+          if ($build -and (Get-Content -Raw $build | ConvertFrom-Json).solution.projects -contains $backend) {
+            Add-Content $env:GITHUB_ENV "STRIDE_TEST_BACKEND=$backend"
+          }
           Add-Content $env:GITHUB_ENV "STRIDE_TEST_FILTER=${{ github.event.inputs.test-filter || inputs.test-filter }}"
       - name: Build
         if: env.STRIDE_TEST_TARGET != ''
+        env:
+          # As in build/Stride.Local.props, not as a global property: a project of one API (the backend tests) takes
+          # its API from StrideGraphicsApisTest, which a global StrideGraphicsApis would override
+          StrideGraphicsApis: ${{ env.STRIDE_TEST_APIS }}
         run: |
           dotnet build $env:STRIDE_TEST_TARGET `
             -p:StrideTestRuntimeIdentifier=win-x64 `
@@ -198,16 +227,30 @@ jobs:
             -v:m -p:WarningLevel=0 `
             -p:Configuration=${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }} `
             -p:StridePlatforms=Windows `
-            -p:StrideGraphicsApis=${{ matrix.graphics-api }} `
-            -p:StrideGraphicsApi=${{ matrix.graphics-api }} `
             ${{ inputs.coverage && '-p:ContinuousIntegrationBuild=false' || '' }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $env:STRIDE_TEST_BACKEND) { exit 0 }
+          foreach ($api in $env:STRIDE_TEST_APIS -split ';' | Select-Object -Skip 1) {
+            Write-Host "=== $env:STRIDE_TEST_BACKEND for $api ==="
+            dotnet build $env:STRIDE_TEST_BACKEND `
+              -p:StrideGraphicsApisTest=$api `
+              -p:StrideTestRuntimeIdentifier=win-x64 `
+              -p:StrideSkipAutoPack=true `
+              -nr:false `
+              ${{ inputs.upload-binlog && '-bl:build-backend-$($api).binlog' || '' }} `
+              -v:m -p:WarningLevel=0 `
+              -p:Configuration=${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }} `
+              -p:StridePlatforms=Windows `
+              ${{ inputs.coverage && '-p:ContinuousIntegrationBuild=false' || '' }}
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Upload build binlog
         # failure() so we still get the binlog when Build dies (most useful case)
         if: failure() || inputs.upload-binlog
         uses: actions/upload-artifact@v7
         with:
-          name: build-binlog-game-${{ matrix.graphics-api }}
-          path: build.binlog
+          name: build-binlog-game-${{ env.STRIDE_TEST_LANE }}
+          path: build*.binlog
           if-no-files-found: ignore
       - name: Test
         id: test
@@ -220,35 +263,57 @@ jobs:
           $parallelism = [int]("${{ github.event.inputs.test-parallelism || '2' }}")
           # Quoted below: a splatted "-m:N" reaches dotnet as "-m:" and "N"
           if ($parallelism -le 0) { $parallelism = [Environment]::ProcessorCount }
-          $coverageArgs = if ($env:COVERAGE_SETTINGS) { @('--settings', $env:COVERAGE_SETTINGS) } else { @() }
-          for ($i = 1; $i -le $repeat; $i++) {
-            Write-Host "=== Test run $i / $repeat ==="
-            dotnet test $env:STRIDE_TEST_TARGET `
-              --no-build `
-              --logger:"trx;LogFilePrefix=run-$i" --results-directory TestResults `
-              --blame-hang-timeout 5m --blame-hang-dump-type full `
-              -p:Configuration=${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }} `
-              -p:StrideGraphicsApis=${{ matrix.graphics-api }} `
-              -p:StrideGraphicsApi=${{ matrix.graphics-api }} `
-              @filterArgs "-m:$parallelism" `
-              @coverageArgs `
-              -- RunConfiguration.MaxCpuCount=1
-            if ($LASTEXITCODE -ne 0) {
-              Write-Host "Run $i failed (exit $LASTEXITCODE); stopping."
-              exit $LASTEXITCODE
+          $corpus = $env:STRIDE_SHADER_CORPUS_CAPTURE
+          $failed = @()
+          # One API after the other: software rendering takes every core. A failure stops the repeats of
+          # its API, not the other APIs.
+          foreach ($api in $env:STRIDE_TEST_APIS -split ';') {
+            $target = [Environment]::GetEnvironmentVariable("STRIDE_TEST_TARGET_$api")
+            if (-not $target) { Write-Host "=== $api`: no suite to run ==="; continue }
+            # The shared test assemblies load the engine assemblies of this API; StrideGraphicsApisTest below
+            # picks the backend tests built for it
+            $env:STRIDE_GRAPHICS_API = $api
+            $env:STRIDE_VULKAN_SYNC_VALIDATION = if ($api -eq 'Vulkan') { '1' } else { '' }
+            $env:STRIDE_SHADER_CORPUS_CAPTURE = if ($api -eq 'Direct3D11') { $corpus } else { '' }
+            # Coverage over all the Stride assemblies on Direct3D11; on the other APIs only over Stride.Graphics and
+            # Stride.Games, where nearly all the code they run beyond Direct3D11 is (tests/COVERAGE.md)
+            $coverageArgs = @()
+            if ('${{ inputs.coverage }}' -eq 'true') {
+              $coverageArgs = @('--settings', $(if ($api -eq 'Direct3D11') { 'tests/coverage.runsettings' } else { 'tests/coverage-graphics.runsettings' }))
             }
+            for ($i = 1; $i -le $repeat; $i++) {
+              Write-Host "=== $api test run $i / $repeat ==="
+              dotnet test $target `
+                --no-build `
+                --logger:"trx;LogFilePrefix=$api-run-$i" --results-directory "TestResults/$api" `
+                --blame-hang-timeout 5m --blame-hang-dump-type full `
+                -p:Configuration=${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }} `
+                -p:StrideGraphicsApisTest=$api `
+                @filterArgs "-m:$parallelism" `
+                @coverageArgs `
+                -- RunConfiguration.MaxCpuCount=1
+              if ($LASTEXITCODE -ne 0) {
+                Write-Host "$api run $i failed (exit $LASTEXITCODE); stopping its runs."
+                $failed += $api
+                break
+              }
+            }
+          }
+          if ($failed) {
+            Write-Host "Tests failed on $($failed -join ', ')."
+            exit 1
           }
       - uses: ./.github/actions/effect-cache
         if: success() || failure()
         with:
           mode: save
-          lane: ${{ matrix.graphics-api }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+          lane: ${{ env.STRIDE_TEST_LANE }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
       - name: Publish Test Report
         if: always() && env.STRIDE_TEST_TARGET != ''
         uses: phoenix-actions/test-reporting@v16
         with:
-          name: 'Test Report: Windows Game ${{ matrix.graphics-api }}'
-          path: TestResults/*.trx
+          name: 'Test Report: Windows Game ${{ matrix.graphics-apis }}'
+          path: TestResults/*/*.trx
           reporter: dotnet-trx
           output-to: step-summary
           list-tests: 'failed'
@@ -258,13 +323,37 @@ jobs:
       - name: Failed tests
         if: failure() && steps.test.outcome == 'failure'
         shell: pwsh
-        run: ./.github/scripts/show-failed-tests.ps1
-      - name: Coverage
-        if: ${{ !cancelled() && env.COVERAGE_SETTINGS != '' && env.STRIDE_TEST_TARGET != '' }}
+        run: |
+          $code = 0
+          foreach ($api in $env:STRIDE_TEST_APIS -split ';') {
+            if (-not (Test-Path "TestResults/$api")) { continue }
+            Write-Host "=== $api ==="
+            ./.github/scripts/show-failed-tests.ps1 -Path "TestResults/$api"
+            if ($LASTEXITCODE -ne 0) { $code = $LASTEXITCODE }
+          }
+          exit $code
+      # One coverage lane per API, as coverage-report.yml reads them
+      - name: Coverage (Direct3D11)
+        if: ${{ !cancelled() && inputs.coverage && contains(matrix.graphics-apis, 'Direct3D11') && env.STRIDE_TEST_TARGET_Direct3D11 != '' }}
         uses: ./.github/actions/coverage-lane
         with:
-          lane: game-${{ matrix.graphics-api }}
-          title: Windows Game ${{ matrix.graphics-api }}
+          lane: game-Direct3D11
+          title: Windows Game Direct3D11
+          results-directory: TestResults/Direct3D11
+      - name: Coverage (Direct3D12)
+        if: ${{ !cancelled() && inputs.coverage && contains(matrix.graphics-apis, 'Direct3D12') && env.STRIDE_TEST_TARGET_Direct3D12 != '' }}
+        uses: ./.github/actions/coverage-lane
+        with:
+          lane: game-Direct3D12
+          title: Windows Game Direct3D12
+          results-directory: TestResults/Direct3D12
+      - name: Coverage (Vulkan)
+        if: ${{ !cancelled() && inputs.coverage && contains(matrix.graphics-apis, 'Vulkan') && env.STRIDE_TEST_TARGET_Vulkan != '' }}
+        uses: ./.github/actions/coverage-lane
+        with:
+          lane: game-Vulkan
+          title: Windows Game Vulkan
+          results-directory: TestResults/Vulkan
       - name: Collect symbols for crash analysis
         if: always()
         shell: pwsh
@@ -280,14 +369,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-artifacts-game-${{ matrix.graphics-api }}
+          name: test-artifacts-game-${{ env.STRIDE_TEST_LANE }}
           path: tests/local/
           if-no-files-found: ignore
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results-game-${{ matrix.graphics-api }}
+          name: test-results-game-${{ env.STRIDE_TEST_LANE }}
           # The coverage files are in the coverage artifact
           path: |
             TestResults/
