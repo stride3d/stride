@@ -125,12 +125,12 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Install Apple Workloads
-        # VS provisions the android workload but not ios/macos.
-        if: ${{ inputs.platform-ios || inputs.platform-macos }}
+      - name: Install Workloads
+        # The android workload of the image's VS can be for a newer .NET than the SDK used here (VS 18.12 has .NET 11's).
+        if: ${{ inputs.platform-android || inputs.platform-ios || inputs.platform-macos }}
         uses: ./.github/actions/stride-workload
         with:
-          workloads: ${{ inputs.platform-ios && inputs.platform-macos && 'ios macos' || inputs.platform-ios && 'ios' || 'macos' }}
+          workloads: ${{ format('{0} {1} {2}', inputs.platform-android && 'android' || '', inputs.platform-ios && 'ios' || '', inputs.platform-macos && 'macos' || '') }}
 
       - name: Install Advanced Installer
         if: ${{ inputs.build-prerequisites-installer }}
