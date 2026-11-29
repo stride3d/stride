@@ -64,8 +64,9 @@
     <StrideGraphicsApiDefines>STRIDE_GRAPHICS_API_VULKAN</StrideGraphicsApiDefines>
   </PropertyGroup>
 
-  <!-- Apply graphics API defines to compiler -->
-  <PropertyGroup>
+  <!-- Apply graphics API defines to compiler. StrideGraphicsApiNeutral=true: the assembly runs on every API, so it
+       compiles against StrideGraphicsApi without its defines. -->
+  <PropertyGroup Condition="'$(StrideGraphicsApiNeutral)' != 'true'">
     <DefineConstants Condition="'$(StrideGraphicsApiDefines)' != ''">$(DefineConstants);$(StrideGraphicsApiDefines)</DefineConstants>
   </PropertyGroup>
 

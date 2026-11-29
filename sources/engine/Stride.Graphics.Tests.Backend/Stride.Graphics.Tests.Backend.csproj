@@ -6,6 +6,7 @@
   <!-- The tests of one graphics backend: they read its internals or its native objects, so this assembly is built
        once per graphics API. Tests that use only the public API go in Stride.Graphics.Tests. -->
   <PropertyGroup>
+    <StrideTestPerGraphicsApi>true</StrideTestPerGraphicsApi>
     <AssemblyName>Stride.Graphics.Tests.Backend</AssemblyName>
     <RootNamespace>Stride.Graphics.Tests</RootNamespace>
     <StrideCompileAssets>false</StrideCompileAssets>

@@ -3,7 +3,7 @@
   <!--
     Stride.MultiGraphicsApiHost.targets - Local multi-API bin layout (StrideMultiGraphicsApiHost=true).
 
-    For hosts that pick the graphics API at launch (GameStudio, AssetCompiler), lay API-dependent
+    For hosts that pick the graphics API at launch (GameStudio, AssetCompiler, the Windows game tests), lay API-dependent
     runtime assemblies into per-API subfolders (bin/.../Vulkan/Stride.Graphics.dll) instead of flat;
     GraphicsApiHostResolver loads the selected one. Routed in: (1) Stride.* graphics assemblies (same identity across APIs, so must be
     isolated; detected by their bin/<cfg>[/<tfm>]/<Api>/ path), with the natives their .ssdeps lists outside
@@ -109,7 +109,8 @@
                 continue;
             }
 
-            // (2) API-exclusive interop/native package: route this single file into its one API folder.
+            // (2) API-exclusive interop/native package: route this single file into its one API folder,
+            // or drop it when this build doesn't lay that API out (the folder would look like a built API).
             // Match by NuGet package id (package-origin copy-local) or, as a fallback, by file name
             // (package id == assembly name for these interop packages).
             var pkgId = item.GetMetadata("NuGetPackageId");
@@ -119,7 +120,8 @@
                 || exclusive.TryGetValue(nameNoExt, out owningApi))
             {
                 flat.Add(item);
-                stageInto(path, owningApi);
+                if (System.Array.Exists(apis, a => string.Equals(a, owningApi, System.StringComparison.OrdinalIgnoreCase)))
+                    stageInto(path, owningApi);
             }
         }
 
@@ -155,10 +157,43 @@
     </ItemGroup>
   </Target>
 
-  <!-- Copy each API variant into its subfolder. -->
+  <!-- The project references build the API-dependent libraries for the current API only: build them for the other
+       laid out APIs too, so that no subfolder gets a variant an earlier build left. The references come with their
+       transitive ones, as the .NET SDK adds those to the ProjectReference items. -->
+  <Target Name="_StrideMultiApiBuildVariants"
+          AfterTargets="_StrideAnnotateProjectReferences"
+          BeforeTargets="ResolveProjectReferences"
+          Condition="'$(DesignTimeBuild)' != 'true' And '$(BuildingInsideVisualStudio)' != 'true' And '$(BuildProjectReferences)' != 'false' And '$(StrideMultiGraphicsApiHostApis)' != ''">
+    <ItemGroup>
+      <_StrideMultiApiOtherApi Include="$(StrideMultiGraphicsApiHostApis)" Exclude="$(_StrideGraphicsApiCurrent)" />
+      <_StrideMultiApiReference Include="@(_MSBuildProjectReferenceExistent)"
+          Condition="$([System.String]::Copy('%(_MSBuildProjectReferenceExistent.AdditionalProperties)').Contains('StrideGraphicsApi=$(_StrideGraphicsApiCurrent)'))" />
+      <!-- One item per reference and API: only the API list is batched here. With no other API, batching would
+           still make one item, with an empty API. -->
+      <_StrideMultiApiVariant Include="@(_StrideMultiApiReference)" Condition="'@(_StrideMultiApiOtherApi)' != ''">
+        <StrideVariantApi>%(_StrideMultiApiOtherApi.Identity)</StrideVariantApi>
+      </_StrideMultiApiVariant>
+      <_StrideMultiApiVariant Update="@(_StrideMultiApiVariant)">
+        <AdditionalProperties>$([System.String]::Copy('%(AdditionalProperties)').Replace('StrideGraphicsApi=$(_StrideGraphicsApiCurrent)', 'StrideGraphicsApi=%(StrideVariantApi)'))</AdditionalProperties>
+      </_StrideMultiApiVariant>
+    </ItemGroup>
+    <!-- Same dispatch as ResolveProjectReferences, so that each variant shares the build of its API -->
+    <MSBuild Projects="@(_StrideMultiApiVariant)"
+             Condition="'@(_StrideMultiApiVariant)' != ''"
+             Targets="Build"
+             BuildInParallel="$(BuildInParallel)"
+             Properties="%(_StrideMultiApiVariant.SetConfiguration); %(_StrideMultiApiVariant.SetPlatform); %(_StrideMultiApiVariant.SetTargetFramework)"
+             RemoveProperties="%(_StrideMultiApiVariant.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)" />
+  </Target>
+
+  <!-- Copy each API variant into its subfolder, and remove the subfolders of the APIs this build doesn't lay out. -->
   <Target Name="_StrideMultiApiStage"
           AfterTargets="CopyFilesToOutputDirectory"
           Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_StrideMultiApiStaleFolder Include="Direct3D11;Direct3D12;Vulkan" Exclude="$(StrideMultiGraphicsApiHostApis)" />
+    </ItemGroup>
+    <RemoveDir Directories="@(_StrideMultiApiStaleFolder->'$(OutDir)%(Identity)')" Condition="Exists('$(OutDir)%(Identity)')" />
     <Copy SourceFiles="@(_StrideMultiApiStaged)"
           DestinationFiles="@(_StrideMultiApiStaged->'$(OutDir)%(StageSubPath)')"
           SkipUnchangedFiles="true"

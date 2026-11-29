@@ -25,10 +25,9 @@
   <!-- Test projects build for a single graphics API at a time.         -->
   <!-- ================================================================ -->
   <!-- Disable cross-targeting dispatch — test projects use StrideGraphicsApi (singular)
-       for output path and engine DLL selection. On Windows/Linux, build per-API via command
-       line:
-         dotnet build -p:StrideGraphicsApi=Direct3D11
-         dotnet build -p:StrideGraphicsApi=Vulkan
+       for engine DLL selection. Windows game tests then lay every API of StrideGraphicsApis out
+       next to it (see "One output for every graphics API" below); the others build per API:
+         dotnet build -p:StrideGraphicsApisTest=Vulkan
        Android/iOS are pinned to Vulkan below (their only runtime API), regardless of -p:.
        Engine libraries still cross-target internally and produce all API variants. -->
   <PropertyGroup>
@@ -168,16 +167,44 @@
   </PropertyGroup>
 
   <!-- ================================================================ -->
+  <!-- One output for every graphics API (Windows game tests)           -->
+  <!-- ================================================================ -->
+  <!-- A Windows game test builds once for all the APIs of StrideGraphicsApis: its assembly is the
+       same for each API, and the engine assemblies of each API go in a subfolder of its output
+       (Direct3D11\, Direct3D12\, Vulkan\), as for Game Studio (Stride.MultiGraphicsApiHost.targets).
+       The resolver compiled into it below loads the subfolder that STRIDE_GRAPHICS_API or the
+       graphics-api option names, else Direct3D11, else the first API it holds. The assembly gets no
+       STRIDE_GRAPHICS_API_* define: a test of one backend's internals goes in a project that sets
+       StrideTestPerGraphicsApi=true, which is built once per API into <Platform>-<Api>\. -->
+  <PropertyGroup Condition="'$(StridePlatform)' == 'Windows' And '$(StrideMultiPlatformTest)' == 'true' And '$(StrideTestPerGraphicsApi)' != 'true'">
+    <StrideTestSharedGraphicsApis>true</StrideTestSharedGraphicsApis>
+    <StrideMultiGraphicsApiHost>true</StrideMultiGraphicsApiHost>
+    <StrideGraphicsApiNeutral>true</StrideGraphicsApiNeutral>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(StridePlatform)\$(Configuration)\</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(StrideTestSharedGraphicsApis)' == 'true'">
+    <Compile Include="$(StrideRoot)sources\shared\Stride.NuGetResolver\GraphicsApiSelector.cs" Link="GraphicsApiSelector.cs" Visible="false" />
+    <Compile Include="$(StrideRoot)sources\shared\Stride.NuGetResolver\GraphicsApiHostResolver.cs" Link="GraphicsApiHostResolver.cs" Visible="false" />
+    <Compile Include="$(MSBuildThisFileDirectory)GraphicsApiTestFramework.cs" Link="GraphicsApiTestFramework.cs" Visible="false" />
+    <!-- xunit creates the test framework before it discovers the tests, which loads the engine -->
+    <AssemblyAttribute Include="Xunit.TestFrameworkAttribute">
+      <_Parameter1>Stride.XunitRunner.GraphicsApiTestFramework</_Parameter1>
+      <_Parameter2>$(AssemblyName)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- ================================================================ -->
   <!-- Test-Specific Output Paths (must be set BEFORE .NET SDK import) -->
   <!-- ================================================================ -->
   <!-- Set OutputPath here in targets (not props) so that $(AssemblyName) from the csproj body
        is available. This must happen before the .NET SDK Sdk.targets import which freezes
        TargetDir. Layout mirrors IntermediateOutputPath (obj\<Platform>-<Api>\<Config>): the
        graphics-API folder hyphen-joins with platform and the configuration becomes a leaf,
-       so e.g. bin\Tests\<Name>\Windows-Direct3D11\Debug\ pairs with obj\Windows-Direct3D11\Debug\. -->
+       so e.g. bin\Tests\<Name>\Windows-Direct3D11\Debug\ pairs with obj\Windows-Direct3D11\Debug\.
+       A test built for every API has no API folder: bin\Tests\<Name>\Windows\Debug\. -->
   <PropertyGroup>
-    <OutputPath Condition="'$(StrideGraphicsApi)' == ''">$(StrideRoot)bin\Tests\$(AssemblyName)\$(StridePlatform)\$(Configuration)\</OutputPath>
-    <OutputPath Condition="'$(StrideGraphicsApi)' != ''">$(StrideRoot)bin\Tests\$(AssemblyName)\$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\</OutputPath>
+    <OutputPath Condition="'$(StrideGraphicsApi)' == '' Or '$(StrideTestSharedGraphicsApis)' == 'true'">$(StrideRoot)bin\Tests\$(AssemblyName)\$(StridePlatform)\$(Configuration)\</OutputPath>
+    <OutputPath Condition="'$(StrideGraphicsApi)' != '' And '$(StrideTestSharedGraphicsApis)' != 'true'">$(StrideRoot)bin\Tests\$(AssemblyName)\$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\</OutputPath>
   </PropertyGroup>
 
   <!-- ================================================================ -->

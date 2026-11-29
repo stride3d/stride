@@ -9,7 +9,9 @@ Test projects have two kinds of launch profiles:
 - **GPU profiles** (Direct3D11, Direct3D12, Vulkan) — run on your actual GPU. Results depend on your specific GPU and driver version, so gold images may not match. These are useful for local development and visual inspection, but are not used in CI.
 - **Software profiles** (D3D11 WARP, D3D12 WARP, Vulkan Lavapipe) — run on CPU-based software renderers. These produce nearly deterministic output regardless of GPU hardware, making them suitable for CI. Gold images in the repository are generated with these renderers.
 
-To select a profile, use the `STRIDE_GRAPHICS_API` environment variable or the launch profile in your IDE.
+To select a profile, use the launch profile in your IDE. On Windows, one build of a test project holds every graphics API of `StrideGraphicsApis` (in `build/Stride.Local.props`): the `STRIDE_GRAPHICS_API` environment variable picks the API of a run, Direct3D11 by default, for example `dotnet test -e STRIDE_GRAPHICS_API=Vulkan`.
+
+In Visual Studio, choose the API in `build/Stride.Local.props` instead, for example `<StrideGraphicsApisTest>Vulkan</StrideGraphicsApisTest>`. The test projects then build for that API only, and their runs take it. This rebuilds the test projects, not the engine packages. It is also how to choose the API of `Stride.Graphics.Tests.Backend`, which is built for one API. A Visual Studio build only updates the engine assemblies of the first API of the list: the subfolders of the other APIs keep what an earlier `dotnet build` put there.
 
 ### Running Tests in Batch (Test Explorer / CLI)
 
@@ -31,7 +33,7 @@ This sets `STRIDE_TESTS_GPU=1`, which skips software rendering. Note that GPU re
 
 Gold images are stored under `tests/baselines/<TestProject>/Windows.Vulkan/Lavapipe/` (and `Linux.Vulkan/Lavapipe/`, plus `Android.Vulkan/Lavapipe-LinuxHost/` and `Lavapipe-WindowsHost/` for the emulator).
 
-Lavapipe is included automatically when building with `StrideGraphicsApi=Vulkan`. When software rendering is active (the default), the test framework invokes the package's module initializer, which sets `VK_DRIVER_FILES` so the Vulkan loader picks Lavapipe — no registry or environment setup needed locally. This path is desktop-only (Windows/Linux/macOS); Android and iOS get Vulkan from the emulator/device.
+Lavapipe is included automatically when the build holds Vulkan. When software rendering is active (the default), the test framework invokes the package's module initializer, which sets `VK_DRIVER_FILES` so the Vulkan loader picks Lavapipe — no registry or environment setup needed locally. This path is desktop-only (Windows/Linux/macOS); Android and iOS get Vulkan from the emulator/device.
 
 ### macOS / iOS — MoltenVK
 

@@ -33,6 +33,9 @@ public class AssemblyContainer
     private readonly HashSet<string> dependencies = new(StringComparer.InvariantCultureIgnoreCase);
     private static readonly string[] KnownAssemblyExtensions = [".dll", ".exe"];
 
+    // Set by GraphicsApiHostResolver (Stride.NuGetResolver) to the graphics API whose subfolder it loads from
+    private const string GraphicsApiDataName = "Stride.GraphicsApi";
+
     [ThreadStatic]
     private static LoggerResult? log;
 
@@ -207,12 +210,17 @@ public class AssemblyContainer
 
         var searchDirectory = Path.GetDirectoryName(requestingPath)!;
 
-        // Look in search paths
-        foreach (var knownExtension in KnownAssemblyExtensions)
+        // Look in search paths: next to the assembly, then in the subfolder of the graphics API this process loads, where
+        // a build for every API (StrideMultiGraphicsApiHost) puts the assemblies that depend on the API
+        string[] directories = AppContext.GetData(GraphicsApiDataName) is string graphicsApi ? [searchDirectory, Path.Combine(searchDirectory, graphicsApi)] : [searchDirectory];
+        foreach (var directory in directories)
         {
-            var assemblyFullPath = Path.Combine(searchDirectory, assemblyName.Name + knownExtension);
-            if (File.Exists(assemblyFullPath))
-                return assemblyFullPath;
+            foreach (var knownExtension in KnownAssemblyExtensions)
+            {
+                var assemblyFullPath = Path.Combine(directory, assemblyName.Name + knownExtension);
+                if (File.Exists(assemblyFullPath))
+                    return assemblyFullPath;
+            }
         }
 
         // See if it was registered

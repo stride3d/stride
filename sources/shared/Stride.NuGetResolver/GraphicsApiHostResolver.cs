@@ -1,6 +1,9 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+// Linked into projects that may not enable nullable annotations (the test SDK compiles it into the game tests)
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -96,6 +99,9 @@ public static class GraphicsApiHostResolver
 
     static void InstallHooks(string apiDir)
     {
+        // AssemblyContainer (Stride.Core.Design) reads it to find the API-dependent assemblies of the projects it loads
+        AppContext.SetData("Stride.GraphicsApi", Path.GetFileName(apiDir));
+
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
             var candidate = Path.Combine(apiDir, name.Name + ".dll");
