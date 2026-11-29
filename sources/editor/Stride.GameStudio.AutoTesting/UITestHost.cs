@@ -196,6 +196,7 @@ internal sealed class UITestHost
             finally
             {
                 WriteDoneJson(status, exceptionInfo);
+                ctx.StopGames();
                 ctx.ShutdownInternal();
             }
         });
@@ -232,6 +233,7 @@ internal sealed class UITestHost
     private sealed class Context : IUITestContext
     {
         private readonly UITestHost host;
+        private readonly List<Process> games = new();
         public Context(UITestHost host) { this.host = host; }
 
         public Task OpenProject() => Task.CompletedTask; // project is loaded by GameStudio's positional-arg path before the test runs
@@ -809,8 +811,34 @@ internal sealed class UITestHost
                 var (ok, pid) = await debugging.RunProjectAsync().ConfigureAwait(true);
                 if (!ok || pid is not { } processId) { host.Log("RunProject: failed"); return -1; }
                 host.Log($"RunProject: launched pid={processId}");
+                try
+                {
+                    lock (games)
+                        games.Add(Process.GetProcessById(processId));
+                }
+                catch (ArgumentException) { /* already exited */ }
                 return processId;
             }).Task.Unwrap();
+
+        /// <summary>Kills the games that <see cref="RunProject"/> started and that still run, once the test has ended.</summary>
+        /// <remarks>Game Studio leaves a game running when it exits, and the game keeps the output of the runner open.</remarks>
+        public void StopGames()
+        {
+            lock (games)
+            {
+                foreach (var game in games)
+                {
+                    using (game)
+                    {
+                        if (game.HasExited)
+                            continue;
+                        host.Log($"StopGames: pid={game.Id} still runs after the test, killing");
+                        try { game.Kill(entireProcessTree: true); } catch (Exception ex) { host.Log($"Kill failed: {ex.Message}"); }
+                    }
+                }
+                games.Clear();
+            }
+        }
 
         public async Task<IntPtr> WaitForGameWindow(int pid, double timeoutSeconds = 60)
         {
