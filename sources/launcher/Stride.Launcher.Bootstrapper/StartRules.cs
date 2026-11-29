@@ -14,12 +14,14 @@ internal static class StartRules
 {
     public const string UninstallArgument = "/uninstall";
     public const string QuietArgument = "/quiet";
+    /// <summary>What a 6.x launcher adds when it restarts after swapping its files, here for this bootstrapper.</summary>
+    public const string UpdateTargetsArgument = "/UpdateTargets";
 
     public static bool Has(IEnumerable<string> arguments, string argument) => arguments.Any(x => x.Equals(argument, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The arguments the launcher gets: the bootstrapper's own, less <c>/UpdateTargets</c>, which a 6.x launcher adds after swapping its files.</summary>
     public static IReadOnlyList<string> LauncherArguments(IEnumerable<string> arguments)
-        => [.. arguments.Where(x => !x.Equals("/UpdateTargets", StringComparison.OrdinalIgnoreCase))];
+        => [.. arguments.Where(x => !x.Equals(UpdateTargetsArgument, StringComparison.OrdinalIgnoreCase))];
 
     /// <summary>
     /// The .NET major of the tool's executable, from the TFM folder of its path in the store (<c>…\tools\net10.0\win-x64\Stride.Launcher.exe</c>),

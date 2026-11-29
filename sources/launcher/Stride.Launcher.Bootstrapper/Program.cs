@@ -52,7 +52,7 @@ internal static partial class Program
                 ShowOtherInstance();
                 return Succeeded;
             }
-            DeleteSwapLeftovers();
+            DeleteSwapLeftovers(afterSwap: StartRules.Has(args, StartRules.UpdateTargetsArgument));
             return Start(args);
         }
         catch (Exception e)
@@ -186,29 +186,37 @@ internal static partial class Program
         return (Succeeded, null);
     }
 
-    /// <summary>Deletes the files that a 6.x launcher renamed to <c>.old</c> when it swapped itself for this bootstrapper.</summary>
-    static void DeleteSwapLeftovers()
+    /// <summary>
+    /// Deletes the files that a 6.x launcher renamed to <c>.old</c> when it swapped itself for this bootstrapper: its exe and
+    /// its <c>.config</c>, the migration package having no other file. Right after the swap, that launcher is still exiting
+    /// and its exe stays locked for a moment: it waits for it. A file left there would keep the setup's upgrade from removing
+    /// the folder, and with it the write access for everyone of 6.x setups.
+    /// </summary>
+    static void DeleteSwapLeftovers(bool afterSwap)
     {
-        var directory = Path.GetDirectoryName(Environment.ProcessPath!)!;
-        try
+        var executable = Environment.ProcessPath!;
+        foreach (var file in new[] { executable + ".old", executable + ".config.old" })
         {
-            foreach (var file in Directory.EnumerateFiles(directory, "*.old"))
+            for (var attempt = 1; File.Exists(file); attempt++)
             {
                 try
                 {
                     File.Delete(file);
-                    Log.Write($"Deleted {file}");
+                    Log.Write($"Deleted {file}{(attempt > 1 ? $" after {attempt} attempts" : "")}");
+                    break;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    // A per-machine install: only an administrator can; or the 6.x launcher still exits.
+                    if (afterSwap && attempt < 20)
+                    {
+                        Thread.Sleep(500);
+                        continue;
+                    }
+                    // The next start tries again
                     Log.Write($"Could not delete {file}: {e.Message}");
+                    break;
                 }
             }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Write($"Could not list {directory}: {e.Message}");
         }
     }
 
