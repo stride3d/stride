@@ -29,16 +29,19 @@ public class DataContentSerializerHelper<T>
         // Get serializer
         // Note: Currently registered serializer is the content reference one
         // However, we would like to serialize the actual type here
-        if (dataSerializer == null)
+        var serializer = Volatile.Read(ref dataSerializer);
+        if (serializer == null)
         {
             var dataSerializerType = DataSerializerFactory.GetSerializer("Default", typeof(T)).SerializerType;
             if (dataSerializerType == null)
                 throw new InvalidOperationException($"Could not find a serializer for type {typeof(T)}");
-            dataSerializer = (DataSerializer<T>)Activator.CreateInstance(dataSerializerType)!;
-            dataSerializer.Initialize(stream.Context.SerializerSelector);
+            serializer = (DataSerializer<T>)Activator.CreateInstance(dataSerializerType)!;
+            // Shared by the threads that load content: publish it only once initialized.
+            serializer.Initialize(stream.Context.SerializerSelector);
+            Volatile.Write(ref dataSerializer, serializer);
         }
 
         // Serialize object
-        stream.SerializeExtended(ref obj, context.Mode, dataSerializer);
+        stream.SerializeExtended(ref obj, context.Mode, serializer);
     }
 }
