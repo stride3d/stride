@@ -1,49 +1,50 @@
 # Packaging & Distribution
 
-The launcher ships as a NuGet package (for self-updates), as a [.NET tool](#the-net-tool), and on Windows as a setup that installs its bootstrapper (for first installs). This file describes what is produced, where it comes from, and how versions are set.
+The launcher ships as a [.NET tool](#the-net-tool), and on Windows as a setup that installs its bootstrapper (for first installs). A last package of the old kind, the [migration package](#the-migration-package), moves the 6.x launchers to the tool. This file describes what is produced, where it comes from, and how versions are set.
 
 ## Artifacts
 
 ```mermaid
 flowchart LR
     src["sources/launcher/Stride.Launcher/"]
-    exe["Stride.Launcher.exe<br/>(self-contained single file)"]
-    nupkg["Stride.Launcher.nupkg<br/>(NuGet, tools/Stride.Launcher.exe)"]
+    tool["Stride.Launcher 7.x + Stride.Launcher.&lt;rid&gt;<br/>(.NET tool)"]
     boot["sources/launcher/Stride.Launcher.Bootstrapper/"]
     bootexe["Stride.Launcher.exe<br/>(bootstrapper, NativeAOT, per RID)"]
     setup["StrideSetup-&lt;rid&gt;.msi<br/>(Advanced Installer)"]
+    migration["Stride.Launcher 6.0.10<br/>(migration package, tools/Stride.Launcher.exe)"]
 
-    src --> exe
-    exe --> nupkg
+    src --> tool
     boot --> bootexe
     bootexe --> setup
+    setup -- "carried by the Windows packages" --> tool
+    bootexe -- "x64" --> migration
 ```
 
 | Artifact | Source | Consumed by |
 |---|---|---|
-| `Stride.Launcher.exe` | `dotnet publish` with [FolderProfile.pubxml](../../sources/launcher/Stride.Launcher/Properties/PublishProfiles/FolderProfile.pubxml) | `Stride.Launcher.nuspec` |
-| `Stride.Launcher.nupkg` | [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec), packed by [Stride.Launcher.Release.targets](../../sources/launcher/Stride.Launcher.Release.targets) | `SelfUpdater`, for in-place updates |
+| The tool packages | [Stride.Launcher.csproj](../../sources/launcher/Stride.Launcher/Stride.Launcher.csproj) with `-p:StrideLauncherTool=true` | `dotnet tool install` and `update`, the bootstrapper |
+| The migration package, `Stride.Launcher.6.0.10.nupkg` | [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec), packed by [Stride.Launcher.Release.targets](../../sources/launcher/Stride.Launcher.Release.targets) | `SelfUpdater` of the 6.x launchers, which swap their exe for it |
 | `Stride.Launcher.exe`, the bootstrapper | [Stride.Launcher.Bootstrapper](../../sources/launcher/Stride.Launcher.Bootstrapper), published for `win-x64` and `win-arm64` | `StrideSetup-<rid>.msi` |
 | `StrideSetup-<rid>.msi` | [Setup/setup.aip](../../sources/launcher/Setup/setup.aip) | End users (first install), winget, and the Windows packages of the tool, which install it |
-
-The exe is self-contained and single-file: it needs no .NET install and no VC++ runtime. On first start it unpacks its content to `%TEMP%\.net\Stride.Launcher\`. Only PDBs stay outside the exe, so `tools/Stride.Launcher.exe` is the whole package.
 
 The launcher itself has no prerequisites. The ones Game Studio needs are installed per Stride version, by `Bin\Prerequisites\install-prerequisites.exe` inside that version's package.
 
 ## Versions
 
-The version is set in one place: the `<version>` element of [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec). A pre-release adds `-p:VersionSuffix=beta1` (alpha, beta, preview or rc, numbered 1 to 9: NuGet compares `beta10` before `beta2`).
+The versions are in [Stride.Launcher.Version.props](../../sources/launcher/Stride.Launcher/Stride.Launcher.Version.props). A pre-release adds `-p:VersionSuffix=beta1` to the tool and the migration package (alpha, beta, preview or rc, numbered 1 to 9: NuGet compares `beta10` before `beta2`).
 
-[Stride.Launcher.Version.props](../../sources/launcher/Stride.Launcher/Stride.Launcher.Version.props) reads it and appends the suffix, into `StrideLauncherVersion`, for the following. The [.NET tool](#the-net-tool) has its own version, `StrideLauncherToolVersion` in the same file, with the same suffix.
-
-- **Launcher exe.** [Stride.Launcher.csproj](../../sources/launcher/Stride.Launcher/Stride.Launcher.csproj) uses it as its `Version`. `SelfUpdater` compares the exe's `AssemblyInformationalVersion` against NuGet.
-- **NuGet package.** [Stride.Launcher.Release.targets](../../sources/launcher/Stride.Launcher.Release.targets) packs it with the version `$(StrideLauncherVersion)`. It also fills the update lines of the description: `$SetupUrl$`, the package's setup on its GitHub release, and `$UpdateRules$` (see [self-update.md](self-update.md#update-rules)).
+- **The tool.** `StrideLauncherToolVersion`, bumped for each release. The tool compares its `AssemblyInformationalVersion` against NuGet.
+- **The migration package.** `StrideLauncherVersion`, read from the `<version>` element of [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec): 6.0.10. It is also the `Version` of a build of the launcher without `-p:StrideLauncherTool=true`, which only developers run.
 - **StrideSetup.** Its version is the bootstrapper's own, `StrideLauncherBootstrapperVersion` in the same file, without a suffix. It is the bootstrapper's file version, the MSI's ProductVersion and the version Add/Remove Programs shows (`StrideVersion` property). The tool compares it with the installed one to decide whether to run the setup it carries, so bump it only when the bootstrapper changes. The ProductCode is a name-based UUID of that version and the RID (the `GetStrideSetupVersion` task, [Setup/GetStrideSetupVersion.cs](../../sources/launcher/Setup/GetStrideSetupVersion.cs)): a new one for each version and architecture (MSI major upgrade), the same one when a version is built again.
-- **6.x setups.** They installed the self-contained launcher, with the MSI version `major.minor.(patch * 100 + rank)` of the launcher version (`GetStrideSetupVersion`), the rank sorting pre-releases before their release: `6.0.9` was `6.0.999`. The first bootstrapper's setup, 7.0.0, upgrades them. `_StrideSetupVersion` still computes it, to reject a launcher version that NuGet or MSI can't order.
+- **6.x setups.** They installed the self-contained launcher, with the MSI version `major.minor.(patch * 100 + rank)` of the launcher version, the rank sorting pre-releases before their release: `6.0.9` was `6.0.999`. The first bootstrapper's setup, 7.0.0, upgrades them.
+
+`_StrideLauncherVersions` prints the three versions, and rejects one that NuGet can't order, before anything is built.
 
 The version values in the committed `setup.aip` are placeholders: `PackageInstaller` sets them on a copy per RID (`setup-generated-<rid>.aip`, git-ignored) and builds that.
 
-## Stride.Launcher.nuspec
+## The migration package
+
+[Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec) packs the last `Stride.Launcher` before the tool, 6.0.10. Its `tools/Stride.Launcher.exe` is the `win-x64` bootstrapper: the 6.x launchers are x64 only.
 
 ```xml
 <files>
@@ -53,7 +54,7 @@ The version values in the committed `setup.aip` are placeholders: `PackageInstal
 
 Everything that must land next to the exe goes under `tools/`: `SelfUpdater.UpdateLauncherFiles` hard-codes `const string directoryRoot = "tools/"` and ignores anything outside it.
 
-The `<description>` element is special: launchers read their update rules from it, the `update:` line from 6.0.1 and the `force-reinstall:` line before. See [self-update.md](self-update.md#update-rules). Launchers already installed read these lines; do not remove them.
+The `<description>` element is special: launchers read their update rules from it, the `update:` line from 6.0.1 and the `force-reinstall:` line before. Here the `update:` line is `checkpoint setup=<StrideSetup-6.0.9.exe>`, and the `force-reinstall:` line names the same setup. See [self-update.md](self-update.md#the-migration-to-the-tool).
 
 ## The .NET tool
 
@@ -78,7 +79,7 @@ From 7.0, the launcher is a framework-dependent .NET tool on the same package id
 
 It installs per-user by default (`ALLUSERS=2` and `MSIINSTALLPERUSER=1`): into `%LocalAppData%\Programs\Stride`, without administrator rights. `ALLUSERS=1` installs per-machine, into `C:\Program Files\Stride`, with UAC. No folder is writable by every user: the bootstrapper never replaces its own files, the tool runs a newer setup instead. Windows Installer upgrades only the products of the install's own context (`FindRelatedProducts`), so a per-user run over a per-machine install would add a second one. Before it, in both sequences, `STRIDE_KEEP_PER_MACHINE` switches to per-machine when `HKLM\Software\Stride\Path` exists and `HKCU\Software\Stride\Path` doesn't: every setup since 2018 writes its folder there, per-machine in the 32-bit view. That is the tool's choice too (`BootstrapperSetup.Choose`): per-user first.
 
-The build names the setups `StrideSetup-win-x64.msi` and `StrideSetup-win-arm64.msi`, in `bin\launcher-setup\`. The 6.x setups were `StrideSetup-<version>.exe` (e.g. `StrideSetup-6.0.1.exe`), on the GitHub release (`launcher/<version>`). A launcher that must reinstall downloads it from there (`setup=` of the update rules). The download button of the website is `links.stride-download-url` in `_data/site.json` of the [stride-website](https://github.com/stride3d/stride-website) repository: on a release (not a pre-release), `release-launcher.yml` points it to the new setup and pushes to stride-website master with the `stride-release` app's token (the app is installed on stride-website too). The site is deployed from its `release` branch, so the button changes with the next website release; to change it before, cherry-pick that commit to `release`.
+The build names the setups `StrideSetup-win-x64.msi` and `StrideSetup-win-arm64.msi`, in `bin\launcher-setup\`. They are published once per bootstrapper version, on the GitHub release `launcher-setup/<version>`: the website, winget and every tool release use those files. The 6.x setups were `StrideSetup-<version>.exe` (e.g. `StrideSetup-6.0.1.exe`), on the GitHub release `launcher/<version>`. The older launchers that must reinstall download `StrideSetup-6.0.9.exe` (`setup=` and `force-reinstall:`): they save the download as an `.exe`, so they can't run an MSI. The download button of the website is `links.stride-download-url` in `_data/site.json` of the [stride-website](https://github.com/stride3d/stride-website) repository: on a release (not a pre-release), `release-launcher.yml` points it to `StrideSetup-win-x64.msi` and pushes to stride-website master with the `stride-release` app's token (the app is installed on stride-website too). The site is deployed from its `release` branch, so the button changes with the next website release; to change it before, cherry-pick that commit to `release`.
 
 ## Building
 
@@ -88,7 +89,7 @@ The targets are in [Stride.Launcher.Release.targets](../../sources/launcher/Stri
 msbuild build\package.proj /t:FullBuildLauncher /p:StrideSign=false [/p:VersionSuffix=beta1]
 ```
 
-`FullBuildLauncher` publishes the exe (`BuildLauncher`) and packs the nupkg (`PackageLauncher`) into `bin\launcher\`. Then it publishes the bootstrapper for both RIDs (`BuildLauncherBootstrapper`, NativeAOT: it needs the MSVC linker and its ARM64 tools) and builds its setups (`PackageInstaller`) into `bin\launcher-setup\`. `_StrideSetupVersion` only prints the computed versions, without Advanced Installer.
+`FullBuildLauncher` publishes the bootstrapper for both RIDs (`BuildLauncherBootstrapper`, NativeAOT: it needs the MSVC linker and its ARM64 tools) and builds its setups (`PackageInstaller`) into `bin\launcher-setup\`. Then it packs the tool with those setups (`PackageLauncherTool`) into `bin\launcher-tool\`, and the migration package (`PackageLauncher`) into `bin\launcher\`. `_StrideLauncherVersions` only prints the versions, without Advanced Installer.
 
 `PackageLauncherTool` packs and signs the [.NET tool](#the-net-tool) into `bin\launcher-tool\`, without Advanced Installer. With `-p:StrideLauncherSetupDir=bin\launcher-setup`, its Windows packages carry the setups:
 
@@ -96,8 +97,12 @@ msbuild build\package.proj /t:FullBuildLauncher /p:StrideSign=false [/p:VersionS
 dotnet msbuild build\package.proj -t:PackageLauncherTool -p:StrideSign=false [-p:StrideLauncherSetupDir=<folder>]
 ```
 
-Releases go through [release-launcher.yml](../../.github/workflows/release-launcher.yml) (manual run, optional `version-suffix` and `checkpoint`). It creates a `launcher/<version>` GitHub release with the setup (a pre-release is marked as one), then pushes the nupkg to NuGet.org, whose update lines point to that setup. It also packs the tool, and uploads its packages as an artifact of the run without pushing them.
+Releases go through [release-launcher.yml](../../.github/workflows/release-launcher.yml) (manual run, optional `version-suffix` and `migration-package`):
 
-If the deploy fails, e.g. on the NuGet push, use "Re-run failed jobs": the deploy runs again with the same build, the existing GitHub release gets the setup again, and NuGet skips the packages it already has. "Re-run all jobs" stops at the version check, as the `launcher/<version>` tag exists.
+1. The setups: when the `launcher-setup/<bootstrapper version>` release exists, the run takes its MSIs. Otherwise it builds them and creates that release. A pre-release marks it as one, and the next release of the tool marks it as released. A deploy stops when the bootstrapper or `Setup` changed since that release: bump `StrideLauncherBootstrapperVersion`. A change of `Stride.DotNetEnvironment` alone only gets a warning, since it is usually for the tool and a new setup asks per-machine installs for UAC; with the migration package, whose bootstrapper is built by the run, it stops too.
+2. The tool, packed with those MSIs: a `launcher/<tool version>` GitHub release with the notes, then NuGet.org. The RID packages go first, and the pointer package once nuget.org serves them, so that `dotnet tool install` never finds a pointer without its RID packages.
+3. With `migration-package`, once: the migration package, after nuget.org lists the tool, since the bootstrapper installs the tool's latest version. It goes with a release of the tool, or in a later run on the same launcher sources: the version check then lets the released `launcher/<tool version>` through, NuGet skips the tool packages it has, and the release notes stay.
+
+If the deploy fails, e.g. on the NuGet push, use "Re-run failed jobs": the deploy runs again with the same build, an existing setups release gets the same MSIs again, and NuGet skips the packages it already has. "Re-run all jobs" stops at the version check, as the `launcher/<tool version>` tag exists.
 
 On Linux and macOS there is no installer: the launcher is run from a `dotnet publish -r linux-x64 --self-contained` output.

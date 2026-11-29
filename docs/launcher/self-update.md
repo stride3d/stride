@@ -40,22 +40,32 @@ Each package carries its rules in an `update:` line of its description, filled b
 update: [checkpoint] [reinstall-below=<version>] setup=<url>
 ```
 
-- **`checkpoint`**: every older launcher updates to this package before any newer one, e.g. a version that migrates something the next ones need. Set with the `checkpoint` input of `release-launcher.yml`.
-- **`reinstall-below`**: launchers below this version can't reach this package by swapping their files, so they install its setup. Set `StrideLauncherReinstallBelow` in `Stride.Launcher.Release.targets` for such a release, and keep it for the next ones.
-- **`setup`**: the setup of this package, on its GitHub release.
+- **`checkpoint`**: every older launcher updates to this package before any newer one. The [migration package](#the-migration-to-the-tool) has it.
+- **`reinstall-below`**: launchers below this version can't reach this package by swapping their files, so they install its setup. The tool packages have it.
+- **`setup`**: the setup that a launcher below `reinstall-below` installs. It must be an `.exe`: launchers save the download as `StrideSetup-<guid>.exe` and start it.
 
 `SelfUpdater.ChooseUpdate` takes the first candidate with `checkpoint`, otherwise the newest one. Only the rules of that package count: if the current version is below its `reinstall-below`, the launcher installs its setup (Windows only), otherwise it swaps its files. The rules only apply to the candidates the pre-release filter kept: a pre-release that needs a reinstall only reaches the users who opted in, with its own setup.
 
 Unknown words are skipped, so that a later launcher can add rules without breaking the older ones.
 
-The [.NET tool packages](packaging.md#the-net-tool), from 7.0, have `update: reinstall-below=7.0.0` and no `setup=`. A 6.x launcher sees them among its candidates, since they have the same id, but it can't swap its files for a tool: it must reinstall, has no setup to run, and so stays as it is.
+The [.NET tool packages](packaging.md#the-net-tool), from 7.0, have `update: reinstall-below=7.0.0` and no `setup=`. A 6.x launcher sees them among its candidates, since they have the same id, but it can't swap its files for a tool: it must reinstall, has no setup to run, and so stays as it is. The migration package, a checkpoint below them, takes it to the tool instead.
 
 ### Launchers before 6.0.1
 
 Older launchers don't read the `update:` line. They read two older mechanisms, which the packages keep for them:
 
-- **`force-reinstall: 5.0.1 <setup>`**: the updater takes the newest package that has this line. Launchers below 5.0.1 install its setup. Every package keeps it with `5.0.1`, which rescues the 4.x launchers (the 5.x packages point to a URL that no longer exists).
+- **`force-reinstall: 5.0.1 <setup>`**: the updater takes the newest package that has this line. Launchers below 5.0.1 install its setup. Every package up to the migration package has it with `5.0.1`, which rescues the 4.x launchers (the 5.x packages point to a URL that no longer exists). The tool packages don't, so the newest one with it is the migration package, which names `StrideSetup-6.0.9.exe`.
 - **`-req` versions**: the updater takes the first `-req` version above it before any other one. These launchers have no pre-release filter, so `6.0.1-req` on NuGet (the same exe as 6.0.1) takes them to 6.0.1 before they see a pre-release. The exe says 6.0.1, so they don't update again to 6.0.1. It must stay listed: newer versions don't publish a `-req`.
+
+## The migration to the tool
+
+The migration package, `Stride.Launcher` 6.0.10, is the last package of this kind (see [packaging.md](packaging.md#the-migration-package)). Its `tools/Stride.Launcher.exe` is the bootstrapper, and its rules are `update: checkpoint setup=<StrideSetup-6.0.9.exe>`.
+
+- **6.x launchers** take it before any newer package (`checkpoint`), and swap their exe for it as for any update. The bootstrapper starts at the same path, with `/UpdateTargets`, which it ignores. It deletes the `.old` files of the swap, installs the .NET SDK when needed and the tool, then starts the tool. The tool then runs the setup it carries: per-user silently, per-machine after a question and UAC.
+- **5.x launchers** take `6.0.1-req` first, then the migration package as 6.x launchers.
+- **4.x launchers** install `StrideSetup-6.0.9.exe` (`force-reinstall:`), whose launcher then takes the migration package. No reinstall path can run an MSI: they all save the download as an `.exe`.
+
+`release-launcher.yml` pushes it once, with `migration-package`, after nuget.org lists the tool: the bootstrapper installs the tool's latest version. See [packaging.md](packaging.md#building).
 
 ## Pre-releases
 
@@ -96,4 +106,4 @@ Self-update is hard to test end-to-end. For local iteration:
 2. Point a local NuGet feed at the output.
 3. Add the feed in `nuget.config` and relaunch the installed launcher.
 
-For a reinstall, pack with `UpdateRules=reinstall-below=<version> setup=<url>` and host the setup on a local HTTP server. The choice itself is unit-tested in `SelfUpdaterTests`.
+For a reinstall, pack with `UpdateRules=reinstall-below=<version> setup=<url>` and host the setup on a local HTTP server. The choice itself is unit-tested in `SelfUpdaterTests`. For the migration, put the migration package (`PackageLauncher`) and the tool packages (`PackageLauncherTool`) in the feed.

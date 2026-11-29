@@ -11,22 +11,18 @@ using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
 /// <summary>
-/// StrideSetup's MSI version and ProductCode for a launcher version, and the ProductCode of a setup of the bootstrapper.
+/// Checks that NuGet orders a launcher version as intended, and gives the ProductCode of the bootstrapper's setup for it.
 /// </summary>
 public class GetStrideSetupVersion : Task
 {
-    /// <summary>The launcher version, e.g. 6.0.1 or 6.0.1-beta1.</summary>
+    /// <summary>The version, e.g. 7.0.1 or 7.0.1-beta1.</summary>
     [Required]
     public string Version { get; set; }
 
     /// <summary>The RID of a setup of the bootstrapper, e.g. win-arm64: each architecture has its own ProductCode.</summary>
     public string RuntimeIdentifier { get; set; }
 
-    /// <summary>The MSI version, e.g. 6.0.199 or 6.0.131.</summary>
-    [Output]
-    public string MsiVersion { get; set; }
-
-    /// <summary>The ProductCode, e.g. {886E469F-B132-5811-BF4B-9049A12F5A08} for 6.0.1.</summary>
+    /// <summary>The ProductCode, e.g. {09258CCE-DD8B-5D9C-9923-1517620CF070} for 7.0.0 and win-x64.</summary>
     [Output]
     public string ProductCode { get; set; }
 
@@ -39,28 +35,12 @@ public class GetStrideSetupVersion : Task
             Log.LogError("Launcher version '" + Version + "' must be X.Y.Z or X.Y.Z-(alpha|beta|preview|rc)N, with N from 1 to 9.");
             return false;
         }
-        int major = int.Parse(match.Groups[1].Value);
-        int minor = int.Parse(match.Groups[2].Value);
-        int patch = int.Parse(match.Groups[3].Value);
-        if (major > 255 || minor > 255 || patch > 654)
+        // An MSI version: major and minor up to 255, build up to 65535
+        if (int.Parse(match.Groups[1].Value) > 255 || int.Parse(match.Groups[2].Value) > 255 || int.Parse(match.Groups[3].Value) > 65535)
         {
-            Log.LogError("Launcher version '" + Version + "' doesn't fit in an MSI version (major and minor up to 255, patch up to 654).");
+            Log.LogError("Launcher version '" + Version + "' doesn't fit in an MSI version (major and minor up to 255, patch up to 65535).");
             return false;
         }
-
-        // MSI versions are numbers only: build = patch * 100 + rank, with the rank sorting pre-releases
-        // before their release (alpha 11-19, beta 31-39, preview 51-59, rc 71-79, release 99)
-        int rank = 99;
-        switch (match.Groups[4].Value)
-        {
-            case "alpha": rank = 10; break;
-            case "beta": rank = 30; break;
-            case "preview": rank = 50; break;
-            case "rc": rank = 70; break;
-        }
-        if (rank != 99)
-            rank += int.Parse(match.Groups[5].Value);
-        MsiVersion = major + "." + minor + "." + (patch * 100 + rank);
 
         // Name-based UUID (RFC 4122 version 5) of the version and RID: a new ProductCode for each version
         // (MSI major upgrade), the same one when a version is built again

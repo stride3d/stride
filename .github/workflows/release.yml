@@ -665,6 +665,9 @@ jobs:
         . :(exclude)sources/launcher/Stride.Cli
         :(exclude)sources/tools/Stride.VisualStudio.*
         :(exclude)sources/launcher/Stride.Launcher
+        :(exclude)sources/launcher/Stride.Launcher.Bootstrapper
+        :(exclude)sources/launcher/Setup
+        :(exclude)sources/shared/Stride.DotNetEnvironment
       apply: true
       add-contributors: true    # engine release only: New Contributors is repo-wide
       docs-notes: true          # engine release only: stride-docs has the engine's release notes
