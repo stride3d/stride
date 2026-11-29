@@ -92,7 +92,7 @@ public class EditorScreenshotTests
         var proc = runner.Process;
         if (!runner.WaitForExit(TimeSpan.FromMinutes(timeoutMin), warning => output.WriteLine($"[warning] {warning}")))
         {
-            try { proc.Kill(); } catch { }
+            try { proc.Kill(entireProcessTree: true); } catch { }
             throw new TimeoutException($"{fixtureName} timed out after {timeoutMin}min");
         }
         // Snapshot per-fixture: the runner writes to <test-dll-dir>/ui-test-out-dpi100/{screenshots,
