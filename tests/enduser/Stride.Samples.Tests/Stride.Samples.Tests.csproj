@@ -24,6 +24,9 @@
     <Compile Remove="Fixtures\**\*.cs" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\..\infra\Shared\RedirectedProcess.cs" Link="Shared\RedirectedProcess.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- ExcludeAssets="runtime": compile-time refs only; at runtime PackageSessionPublicHelper
          redirects MSBuild loads to whatever the user's .NET SDK ships. -->
     <PackageReference Include="Microsoft.Build" Version="18.3.3" ExcludeAssets="runtime" />

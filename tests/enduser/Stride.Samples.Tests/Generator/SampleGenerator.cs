@@ -14,6 +14,7 @@ using Stride.Core.Assets;
 using Stride.Core.Assets.Templates;
 using Stride.Core.Diagnostics;
 using Stride.Core.IO;
+using Stride.Tests;
 using Xunit;
 
 namespace Stride.Samples.Generator;
@@ -199,44 +200,28 @@ public static class SampleGenerator
     /// <param name="nodeReuse">Whether MSBuild may keep its nodes for reuse: only for a program that shuts them down when it ends.</param>
     internal static (int ExitCode, IReadOnlyList<string> Output) RunDotnet(IReadOnlyList<string> arguments, string workingDirectory, string logPath, int timeoutSeconds, bool nodeReuse = false)
     {
-        var startInfo = new ProcessStartInfo("dotnet")
-        {
-            WorkingDirectory = workingDirectory,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
+        var startInfo = new ProcessStartInfo("dotnet") { WorkingDirectory = workingDirectory };
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
-        // A node that MSBuild keeps for reuse holds the output streams open, so the wait for their end below would last
-        // as long as the node idles. The variable also reaches the builds that a program runs inside, which an argument does not.
+        // A node kept for reuse would outlive the run, with the DLLs it loaded locked. The variable also reaches the builds
+        // that a program runs inside, which an argument does not.
         if (!nodeReuse)
             startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
 
         var output = new List<string> { $"> dotnet {string.Join(' ', arguments)}" };
-        void Collect(string? line)
+        void Collect(string line)
         {
-            if (line is null)
-                return;
             lock (output)
                 output.Add(line);
         }
 
-        using var process = Process.Start(startInfo)!;
-        process.OutputDataReceived += (_, e) => Collect(e.Data);
-        process.ErrorDataReceived += (_, e) => Collect(e.Data);
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
+        using var run = RedirectedProcess.Start(startInfo, Collect, Collect);
+        var process = run.Process;
         // A cancelled run stops the process with its children, and the test
         using var stop = TestContext.Current.CancellationToken.Register(() => { try { process.Kill(entireProcessTree: true); } catch { } });
 
-        var exited = process.WaitForExit(TimeSpan.FromSeconds(timeoutSeconds));
-        if (exited)
-        {
-            // Lets the readers of the two streams finish
-            process.WaitForExit();
-        }
-        else
+        var exited = run.WaitForExit(TimeSpan.FromSeconds(timeoutSeconds), Collect);
+        if (!exited)
         {
             try { process.Kill(entireProcessTree: true); } catch (Exception e) { Collect($"kill failed: {e.Message}"); }
             Collect($"killed after {timeoutSeconds} s");
