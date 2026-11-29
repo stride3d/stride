@@ -170,19 +170,18 @@ public sealed class ToolModeTests
     [InlineData("7.2.0", nameof(SetupAction.None))]
     public void Decide_PerUser_UpgradesAnOlderOne(string installed, string expected)
     {
-        Assert.Equal(Enum.Parse<SetupAction>(expected), BootstrapperSetup.Decide(Carried, Installed(installed, perMachine: false, bootstrapper: installed), null));
+        Assert.Equal(Enum.Parse<SetupAction>(expected), BootstrapperSetup.Decide(Carried, Installed(installed, perMachine: false), null));
     }
 
     [Theory]
-    // Migrated by swap: a 6.0.x product with the current bootstrapper, no question.
-    [InlineData("6.0.199", "7.1.0.0", nameof(SetupAction.None))]
-    [InlineData("6.0.199", "7.0.0.0", nameof(SetupAction.AskPerMachine))]
-    // A 6.x launcher there, not a bootstrapper.
-    [InlineData("6.0.199", "6.0.9.0", nameof(SetupAction.AskPerMachine))]
-    [InlineData("6.0.199", null, nameof(SetupAction.AskPerMachine))]
-    public void Decide_PerMachine_AsksForAnOlderBootstrapper(string product, string? bootstrapper, string expected)
+    // A 6.x launcher, or migrated by swap: the current bootstrapper in a 6.0.x product.
+    [InlineData("6.0.199", nameof(SetupAction.AskPerMachine))]
+    [InlineData("7.0.0", nameof(SetupAction.AskPerMachine))]
+    [InlineData("7.1.0", nameof(SetupAction.None))]
+    [InlineData("7.2.0", nameof(SetupAction.None))]
+    public void Decide_PerMachine_AsksForAnOlderOne(string installed, string expected)
     {
-        Assert.Equal(Enum.Parse<SetupAction>(expected), BootstrapperSetup.Decide(Carried, Installed(product, perMachine: true, bootstrapper), null));
+        Assert.Equal(Enum.Parse<SetupAction>(expected), BootstrapperSetup.Decide(Carried, Installed(installed, perMachine: true), null));
     }
 
     [Theory]
@@ -190,14 +189,14 @@ public sealed class ToolModeTests
     [InlineData("7.0.0", nameof(SetupAction.AskPerMachine))]
     public void Decide_SkippedVersion_IsNotAskedAgain(string skipped, string expected)
     {
-        Assert.Equal(Enum.Parse<SetupAction>(expected), BootstrapperSetup.Decide(Carried, Installed("6.0.199", perMachine: true, "6.0.9.0"), new Version(skipped)));
+        Assert.Equal(Enum.Parse<SetupAction>(expected), BootstrapperSetup.Decide(Carried, Installed("6.0.199", perMachine: true), new Version(skipped)));
     }
 
     [Fact]
     public void Choose_PrefersThePerUserInstall()
     {
-        var perMachine = Installed("6.0.199", perMachine: true, null);
-        var perUser = Installed("7.0.0", perMachine: false, null);
+        var perMachine = Installed("6.0.199", perMachine: true);
+        var perUser = Installed("7.0.0", perMachine: false);
 
         Assert.Same(perUser, BootstrapperSetup.Choose([perMachine, perUser]));
         Assert.Same(perMachine, BootstrapperSetup.Choose([perMachine]));
@@ -258,8 +257,8 @@ public sealed class ToolModeTests
         Assert.Equal(png, icns[16..]);
     }
 
-    static InstalledSetup Installed(string product, bool perMachine, string? bootstrapper)
-        => new("{00000000-0000-0000-0000-000000000000}", new Version(product), perMachine, bootstrapper != null ? @"C:\Stride\Stride.Launcher.exe" : null, bootstrapper != null ? new Version(bootstrapper) : null);
+    static InstalledSetup Installed(string product, bool perMachine)
+        => new("{00000000-0000-0000-0000-000000000000}", new Version(product), perMachine, @"C:\Stride\Stride.Launcher.exe");
 
     static ToolUpdateScript.ScriptInput Input(string command, IReadOnlyList<string> relaunch)
         => new(42, "/usr/share/dotnet/dotnet", "/home/u/.local/share/stride/dotnet-tool", [new("DOTNET_ROOT", "/usr/share/dotnet")],

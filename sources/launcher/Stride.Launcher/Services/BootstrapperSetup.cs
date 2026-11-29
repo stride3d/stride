@@ -15,14 +15,13 @@ namespace Stride.Launcher.Services;
 internal enum SetupAction { None, InstallPerUser, UpgradePerUser, AskPerMachine }
 
 /// <summary>An installed product of the setup's UpgradeCode.</summary>
-/// <param name="BootstrapperVersion">The file version of its bootstrapper executable, when it is there.</param>
-internal sealed record InstalledSetup(string ProductCode, Version Version, bool PerMachine, string? BootstrapperPath, Version? BootstrapperVersion);
+internal sealed record InstalledSetup(string ProductCode, Version Version, bool PerMachine, string? BootstrapperPath);
 
 /// <summary>
 /// Keeps the Windows bootstrapper up to date from the tool: each Windows package of the tool carries the bootstrapper's
 /// setup, <c>StrideSetup.msi</c>, next to the launcher executable. With no setup installed (a tool installed with
-/// <c>dotnet tool install</c>) or an older one per-user, it installs it per-user, silently. A per-machine install with an
-/// older bootstrapper needs administrator rights: it asks first. The MSI makes the Start Menu and apps-list entries, and
+/// <c>dotnet tool install</c>) or an older one per-user, it installs it per-user, silently. An older per-machine install
+/// needs administrator rights: it asks first. The MSI makes the Start Menu and apps-list entries, and
 /// the bootstrapper needs no update mechanism of its own.
 /// </summary>
 internal static partial class BootstrapperSetup
@@ -36,9 +35,9 @@ internal static partial class BootstrapperSetup
     static readonly Version FirstBootstrapperVersion = new(7, 0, 0);
 
     /// <summary>
-    /// Decides what to do with the setup of <paramref name="carried"/> given the installed one, if any. Only the
-    /// bootstrapper's file version counts per-machine: installs migrated by swapping the 6.x launcher's files still have a
-    /// 6.0.x product, and get no question until the bootstrapper changes.
+    /// Decides what to do with the setup of <paramref name="carried"/> given the installed one, if any. An install migrated
+    /// by swapping the 6.x launcher's files has the current bootstrapper but still a 6.0.x product, whose folder every user
+    /// can write: it is asked too.
     /// </summary>
     /// <param name="skipped">The version the user refused, or whose install failed: nothing is done again up to it.</param>
     internal static SetupAction Decide(Version carried, InstalledSetup? installed, Version? skipped)
@@ -47,9 +46,9 @@ internal static partial class BootstrapperSetup
             return SetupAction.None;
         if (installed == null)
             return SetupAction.InstallPerUser;
-        if (!installed.PerMachine)
-            return Normalize(installed.Version) < Normalize(carried) ? SetupAction.UpgradePerUser : SetupAction.None;
-        return installed.BootstrapperVersion is not { } bootstrapper || Normalize(bootstrapper) < Normalize(carried) ? SetupAction.AskPerMachine : SetupAction.None;
+        if (Normalize(installed.Version) >= Normalize(carried))
+            return SetupAction.None;
+        return installed.PerMachine ? SetupAction.AskPerMachine : SetupAction.UpgradePerUser;
     }
 
     /// <summary>The per-user install when there is one, since it needs no administrator rights, else the per-machine one.</summary>
@@ -81,7 +80,7 @@ internal static partial class BootstrapperSetup
         var installed = Choose(FindInstalled(package.UpgradeCode, package.BootstrapperComponent));
         var skipped = Version.TryParse(LauncherSettings.SkippedSetupVersion, out var version) ? version : null;
         var action = Decide(package.Version, installed, skipped);
-        log.Write($"Setup {package.Version} carried; installed: {(installed != null ? $"{installed.Version} {(installed.PerMachine ? "per-machine" : "per-user")}, bootstrapper {installed.BootstrapperVersion?.ToString() ?? "missing"}" : "none")}; skipped: {skipped?.ToString() ?? "none"}: {action}.");
+        log.Write($"Setup {package.Version} carried; installed: {(installed != null ? $"{installed.Version} {(installed.PerMachine ? "per-machine" : "per-user")}, bootstrapper {installed.BootstrapperPath ?? "missing"}" : "none")}; skipped: {skipped?.ToString() ?? "none"}: {action}.");
         if (action == SetupAction.None)
             return;
 
@@ -309,9 +308,8 @@ internal static partial class BootstrapperSetup
                     _ => 1u,
                 })
                 : null;
-            var bootstrapperVersion = bootstrapper != null && File.Exists(bootstrapper) && Version.TryParse(FileVersionInfo.GetVersionInfo(bootstrapper).FileVersion, out var fileVersion) ? fileVersion : null;
             if (Version.TryParse(version, out var productVersion))
-                products.Add(new InstalledSetup(code, productVersion, perMachine, bootstrapper, bootstrapperVersion));
+                products.Add(new InstalledSetup(code, productVersion, perMachine, bootstrapper));
         }
         return products;
 
