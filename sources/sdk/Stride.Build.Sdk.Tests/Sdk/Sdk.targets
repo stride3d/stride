@@ -61,6 +61,21 @@
     <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFramework)' And $(_StrideTestPlatforms.Contains(';Game;')) And !$(_StrideTestPlatforms.Contains(';Linux;')) And !$(_StrideTestPlatforms.Contains(';macOS;')) And !($(_StrideTestPlatforms.Contains(';Windows;')) And !($(_StrideTestPlatforms.Contains(';Android;')) Or $(_StrideTestPlatforms.Contains(';iOS;')))) ">Game</StridePlatform>
   </PropertyGroup>
 
+  <!-- StrideTestRuntimeIdentifier is the RID of the test builds, as -r or a global RuntimeIdentifier can't be given to a
+       solution build (NETSDK1134). It applies to the frameworks of its OS only, or to all but Game for an OS not listed
+       here: the Game framework, which the asset compiler loads, stays AnyCPU when the tests target android-arm64.
+       A RuntimeIdentifier of the .csproj wins. -->
+  <PropertyGroup Condition="'$(StrideTestRuntimeIdentifier)' != ''">
+    <_StrideTestRuntimeIdentifierPlatform Condition="$(StrideTestRuntimeIdentifier.StartsWith('win-'))">Windows</_StrideTestRuntimeIdentifierPlatform>
+    <_StrideTestRuntimeIdentifierPlatform Condition="$(StrideTestRuntimeIdentifier.StartsWith('linux-'))">Linux</_StrideTestRuntimeIdentifierPlatform>
+    <_StrideTestRuntimeIdentifierPlatform Condition="$(StrideTestRuntimeIdentifier.StartsWith('osx-'))">macOS</_StrideTestRuntimeIdentifierPlatform>
+    <_StrideTestRuntimeIdentifierPlatform Condition="$(StrideTestRuntimeIdentifier.StartsWith('android-'))">Android</_StrideTestRuntimeIdentifierPlatform>
+    <_StrideTestRuntimeIdentifierPlatform Condition="$(StrideTestRuntimeIdentifier.StartsWith('ios-')) Or $(StrideTestRuntimeIdentifier.StartsWith('iossimulator-'))">iOS</_StrideTestRuntimeIdentifierPlatform>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(_StrideTestRuntimeIdentifierPlatform)' == '$(StridePlatform)'">$(StrideTestRuntimeIdentifier)</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(_StrideTestRuntimeIdentifierPlatform)' == '' And '$(StridePlatform)' != 'Game'">$(StrideTestRuntimeIdentifier)</RuntimeIdentifier>
+    <SelfContained Condition="'$(RuntimeIdentifier)' == '$(StrideTestRuntimeIdentifier)'">false</SelfContained>
+  </PropertyGroup>
+
   <!-- The APIs this test builds, now that the framework and the platform are known: the output paths below need them.
        It also corrects StrideGraphicsApi, which Sdk.props took from the request before the platform was known. -->
   <Import Project="$(MSBuildThisFileDirectory)..\..\Stride.Build.Sdk\Sdk\Stride.GraphicsApis.targets" />
