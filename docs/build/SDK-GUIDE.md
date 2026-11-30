@@ -286,7 +286,7 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 | Property | Purpose | Set by |
 |----------|---------|--------|
 | `StrideGraphicsApi` | Current API (Direct3D11, Direct3D12, Vulkan) | Stride.Graphics.props (platform default) |
-| `StrideGraphicsApis` | Semicolon-separated list of target APIs | Stride.Graphics.props |
+| `StrideGraphicsApis` | Semicolon-separated list of target APIs; a name Stride doesn't build is a build error | Stride.Graphics.props |
 | `StrideDefaultGraphicsApi` | Default/fallback API for the platform | Stride.Graphics.props |
 | `StrideGraphicsApiDependent` | Enable multi-API inner builds | Project (.csproj) |
 | `StrideGraphicsApiDependentBuildAll` | Force building all APIs (CI mode) | Command line / build script |

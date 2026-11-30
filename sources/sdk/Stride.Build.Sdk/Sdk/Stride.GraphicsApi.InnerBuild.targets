@@ -27,7 +27,7 @@
   <!-- ================================================================ -->
   <!-- Query target: returns graphics APIs for current TFM              -->
   <!-- ================================================================ -->
-  <Target Name="_StrideQueryGraphicsApis" Returns="@(_StrideGraphicsApisItemsInternal)" Condition="'$(StrideProjectType)' != 'Cpp'">
+  <Target Name="_StrideQueryGraphicsApis" Returns="@(_StrideGraphicsApisItemsInternal)" DependsOnTargets="_StrideCheckGraphicsApis" Condition="'$(StrideProjectType)' != 'Cpp'">
     <ItemGroup Condition="'$(StrideGraphicsApis)' != ''">
       <!-- Unescape first so a command-line '%3B' separator survives as real item splits. -->
       <_StrideGraphicsApisItemsInternal Include="$([MSBuild]::Unescape($(StrideGraphicsApis)))" TargetFramework="$(TargetFramework)" StrideGraphicsApiDependent="$(StrideGraphicsApiDependent)" />
