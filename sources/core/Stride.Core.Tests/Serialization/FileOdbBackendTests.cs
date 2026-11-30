@@ -8,8 +8,6 @@ using Stride.Core.Storage;
 
 namespace Stride.Core.Tests.Serialization;
 
-// Mounts its own file system: the provider registry of VirtualFileSystem isn't thread-safe
-[Collection("Non-Parallel Collection")]
 public sealed class FileOdbBackendTests : IDisposable
 {
     private const int WriterCount = 16;
