@@ -43,6 +43,9 @@ namespace Stride.Graphics
         private bool deviceLost;
         private string rendererName;
 
+        private bool serializeImageCreation;
+        private readonly Lock imageCreationLock = new();
+
         // The instance-level VK_EXT_debug_utils messenger doesn't know which device a validation
         // message belongs to, so we keep a single weak reference and route through it. Stride
         // typically runs one device; multi-device debugging would need per-device messengers.
@@ -205,6 +208,20 @@ namespace Stride.Graphics
         internal VkDeviceApi NativeDeviceApi
         {
             get { return nativeDeviceApi; }
+        }
+
+        /// <summary>
+        ///   Creates a native image, one at a time on the drivers that need it.
+        /// </summary>
+        internal unsafe VkResult CreateNativeImage(VkImageCreateInfo* createInfo, out VkImage image)
+        {
+            if (serializeImageCreation)
+            {
+                lock (imageCreationLock)
+                    return NativeDeviceApi.vkCreateImage(NativeDevice, createInfo, allocator: null, out image);
+            }
+
+            return NativeDeviceApi.vkCreateImage(NativeDevice, createInfo, allocator: null, out image);
         }
 
         /// <summary>
@@ -503,6 +520,12 @@ namespace Stride.Graphics
             NativeInstanceApi.vkGetPhysicalDeviceProperties(NativePhysicalDevice, out var physicalDeviceProperties);
             ConstantBufferDataPlacementAlignment = (int)physicalDeviceProperties.limits.minUniformBufferOffsetAlignment;
             TimestampFrequency = (long)(1.0e9 / physicalDeviceProperties.limits.timestampPeriod); // Resolution in nanoseconds
+
+            // Apple's paravirtual Metal driver (macOS VMs, such as CI runners) can free the answer of a texture size query
+            // while another thread still reads it, when several threads ask at once. MoltenVK asks in vkCreateImage.
+            serializeImageCreation = Marshal.PtrToStringAnsi((IntPtr)physicalDeviceProperties.deviceName) == "Apple Paravirtual device";
+            if (serializeImageCreation)
+                Log.Info("Vulkan: Apple Paravirtual device, vkCreateImage calls are made one at a time (its driver isn't thread-safe there)");
 
             // Configure descriptor type max counts
             void SetMaxDescriptorTypeCount(VkDescriptorType type, uint limit)

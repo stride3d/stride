@@ -130,8 +130,7 @@ namespace Stride.Graphics
                 sharingMode = VkSharingMode.Exclusive,
                 initialLayout = VkImageLayout.Undefined,
             };
-            VkImage image;
-            device.CheckResult(device.NativeDeviceApi.vkCreateImage(device.NativeDevice, &imageCreateInfo, null, &image));
+            device.CheckResult(device.CreateNativeImage(&imageCreateInfo, out var image));
 
             var dedicatedInfo = new VkMemoryDedicatedAllocateInfo
             {
