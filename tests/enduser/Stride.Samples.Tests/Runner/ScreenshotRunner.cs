@@ -430,6 +430,9 @@ public static class ScreenshotRunner
             return false;
         }
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        // On Linux and macOS, a code above 128 is the number of the signal that ended the process, plus 128
+        var signal = !OperatingSystem.IsWindows() && process.ExitCode > 128 ? $" (signal {process.ExitCode - 128})" : "";
+        log.WriteLine($"[runner] exited with code {process.ExitCode}{signal}");
         return process.ExitCode == 0;
     }
 
