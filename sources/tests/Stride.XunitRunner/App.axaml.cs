@@ -100,11 +100,11 @@ public partial class App : Avalonia.Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    // Bypasses TestsViewModel — its single-assembly discovery (App.TestAssembly = entry) misses
-    // inner suites in the Combined host. RunHeadless walks every loaded *.Tests assembly and
-    // honours --filter (we forward HeadlessFilter as the args RunHeadless's ParseVstestFilter
-    // expects). The try/catch keeps a crash from being swallowed as an unobserved Task
-    // exception — without it the process stays alive until CI's inactivity guard fires.
+    // Runs StrideXunitRunner.RunHeadless, not TestsViewModel: it is the one headless run of every
+    // platform (--filter, --repeat, a TRX per suite, the run-end file). HeadlessFilter and
+    // HeadlessRepeat go to it as the arguments it parses. The try/catch keeps a crash from being
+    // swallowed as an unobserved Task exception — without it the process stays alive until CI's
+    // inactivity guard fires.
     public static void TryStartHeadlessRun()
     {
         if (!HeadlessMode || singleViewVm is null) return;
