@@ -14,8 +14,9 @@ using Stride.Rendering.ProceduralModels;
 namespace Stride.Assets.Editor.Tests.Helpers;
 
 /// <summary>
-/// Two builds of one game assembly: a component with a field, then the same component with one more field. Each test
-/// gets its own assembly name and data contract alias, so that no other test sees its types.
+/// Two builds of one game assembly: a component and a procedural model, each with a field, then the same types
+/// with one more field. Each test gets its own assembly name and data contract aliases, so that no other test sees
+/// its types.
 /// </summary>
 /// <remarks>
 /// The assembly processor gives a game assembly the binary serializers of its types and a module initializer that
@@ -27,6 +28,10 @@ internal sealed class ProbeAssemblies : IAsyncDisposable
     /// The full name of the probe component.
     /// </summary>
     public const string TypeName = "ReloadProbe.ProbeComponent";
+
+    /// <summary>
+    /// The full name of the probe procedural model.
+    /// </summary>
     public const string ModelTypeName = "ReloadProbe.ProbeModel";
 
     private readonly string name = "Stride.ReloadProbe" + Guid.NewGuid().ToString("N");
@@ -173,7 +178,8 @@ public sealed class ProbeSerializer<T> : ClassDataSerializer<T> where T : Entity
 
 /// <summary>
 /// What the module initializer of a processed game assembly does, for the probes of <see cref="ProbeAssemblies"/>:
-/// it registers the binary serializers and the data contract alias of its component, then the assembly as Engine.
+/// it registers the binary serializers and the data contract aliases of its component and its procedural model,
+/// then the assembly as Engine.
 /// </summary>
 public static class ReloadProbeModule
 {
