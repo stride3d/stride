@@ -27,7 +27,8 @@ namespace Stride.Editor.Wpf.Tests;
 /// xunit orchestrator for the GameStudio editor screenshot regression pipeline. Each [Theory] entry
 /// spawns Stride.GameStudio.AutoTesting.exe in a subprocess (one fixture per process for WPF
 /// singleton-state isolation), waits for it to exit, then runs <see cref="ScreenshotComparator"/>
-/// against committed baselines under <c>tests/editor/Stride.Editor.Wpf.Tests/baselines/dpi100/&lt;fixture&gt;/&lt;frame&gt;.png</c>.
+/// against committed baselines under <c>tests/editor/Stride.Editor.Wpf.Tests/baselines/dpi&lt;N&gt;/&lt;fixture&gt;/&lt;frame&gt;.png</c>,
+/// where N is the display scale. The captures use Windows Graphics Capture, which needs a visible interactive desktop.
 /// </summary>
 [CollectionDefinition("EditorScreenshots", DisableParallelization = true)]
 public class EditorScreenshotsCollection { }
@@ -127,16 +128,32 @@ public class EditorScreenshotTests
             output.WriteLine($"[crash] {crash}");
         Assert.True(crashes.Count == 0, $"{fixtureName} crashed: {string.Join(" | ", crashes)}");
 
+        // Checked before the exit code: a failed capture doesn't stop the fixture, but it is often why a later step failed
+        var donePath = Path.Combine(fixtureCapture, "done.json");
+        Assert.True(File.Exists(donePath), $"{fixtureName} wrote no done.json (exit={proc.ExitCode}): it didn't run to its end, see log.txt and autotest-diag.log in {fixtureCapture}");
+        var failedCaptures = ReadFailedCaptures(donePath);
+        Assert.True(failedCaptures.Count == 0,
+            $"{fixtureName}: {failedCaptures.Count} capture(s) failed: {string.Join(" | ", failedCaptures)}. " +
+            "Windows Graphics Capture needs a visible interactive desktop and fails on a hidden one (0x8007139F in CreateCaptureSession): " +
+            "run these tests on a visible desktop. The sandbox kit (build/tools/sandbox) can't run them yet.");
+
         Assert.True(proc.ExitCode == 0, $"{fixtureName} exit={proc.ExitCode}");
-        if (!Directory.Exists(runnerOut))
-            throw new DirectoryNotFoundException($"Runner output dir not found: {runnerOut}");
+
+        var baselineRoot = Path.Combine(worktree, "tests", "editor", "Stride.Editor.Wpf.Tests", "baselines");
+        var baselineDir = Path.Combine(baselineRoot, Dpi);
+        if (!Directory.Exists(baselineDir))
+        {
+            var present = Directory.Exists(baselineRoot) ? Directory.GetDirectories(baselineRoot).Select(Path.GetFileName) : [];
+            Assert.Fail($"No baselines for {Dpi}, the display scale of this machine; baselines exist for: {string.Join(", ", present)}. " +
+                        $"Run at one of these scales, or add baselines/{Dpi}/{fixtureName}/ from the pictures of {Path.Combine(fixtureCapture, "screenshots")}.");
+        }
 
         // Compare against baselines. Filter to this fixture so the same captureRoot can host
         // multiple fixtures' captures across test invocations.
-        var baselineDir = Path.Combine(worktree, "tests", "editor", "Stride.Editor.Wpf.Tests", "baselines", Dpi);
         var results = ScreenshotComparator.Compare(captureRoot, baselineDir,
             sampleFilter: fixtureName, defaultPrompt: prompt,
             deferWhenVisionUnavailable: true);
+        Assert.True(results.Count > 0, $"{fixtureName} has neither captures nor baselines in {Path.Combine(baselineDir, fixtureName)}: nothing was compared");
 
         foreach (var r in results)
         {
@@ -162,6 +179,15 @@ public class EditorScreenshotTests
         if (deferred.Count > 0)
             output.WriteLine($"[compare] DEFERRED {deferred.Count} frame(s) to the vision gate " +
                              $"(no Anthropic API key in this run): {string.Join(", ", deferred.Select(r => r.Frame))}");
+    }
+
+    /// <summary>Reads the <c>failedScreenshots</c> of the runner's <c>done.json</c>, as "name: error".</summary>
+    private static List<string> ReadFailedCaptures(string donePath)
+    {
+        using var done = JsonDocument.Parse(File.ReadAllText(donePath));
+        return done.RootElement.GetProperty("failedScreenshots").EnumerateArray()
+            .Select(f => $"{f.GetProperty("name").GetString()}: {f.GetProperty("error").GetString()}")
+            .ToList();
     }
 
     /// <summary>
