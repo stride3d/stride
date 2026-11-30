@@ -18,6 +18,7 @@ namespace Stride.Input
 
         private readonly List<InputEvent> events = new List<InputEvent>();
         private readonly ButtonCaptureTracker<int> buttonTracker;
+        private AnalogCaptureTracker analogTracker;
 
         protected bool[] ButtonStates;
         protected float[] AxisStates;
@@ -58,8 +59,18 @@ namespace Stride.Input
             ButtonStates = new bool[ButtonInfos.Count];
             AxisStates = new float[AxisInfos.Count];
             DirectionStates = new Direction[DirectionInfos.Count];
+            analogTracker ??= CaptureState.TrackAnalog(AxisInfos.Count + DirectionInfos.Count, ReadAnalogMagnitude);
         }
-        
+
+        // The channels of the analog tracker: the axes, then one channel per direction controller
+        private float ReadAnalogMagnitude(int channel)
+        {
+            if (channel < AxisStates.Length)
+                return Math.Abs(AxisStates[channel]);
+
+            return DirectionStates[channel - AxisStates.Length] == Direction.None ? 0f : 1f;
+        }
+
         public virtual float GetAxis(int index)
         {
             if (CaptureState.IsMasked)
@@ -68,14 +79,18 @@ namespace Stride.Input
             if (index < 0 || index > AxisStates.Length)
                 return 0.0f;
 
+            if (analogTracker != null && analogTracker.IsHidden(index))
+                return 0.0f;
             return AxisStates[index];
         }
-        
+
         public virtual Direction GetDirection(int index)
         {
             if (CaptureState.IsMasked)
                 return Direction.None;
 
+            if (analogTracker != null && analogTracker.IsHidden(AxisStates.Length + index))
+                return Direction.None;
             return DirectionStates[index];
         }
 
