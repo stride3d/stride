@@ -74,12 +74,11 @@ public static partial class Program
     private static readonly string AppDllPath = typeof(Program).Assembly.Location;
 
     // Startup checkpoints for the AutoTesting runner, which hosts us and collects the file; off otherwise.
-    private static bool diagLogEnabled;
-    private static readonly string DiagLogPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gs-diag.log");
+    private static string? diagLogPath;
     private static void DiagLog(string message)
     {
-        if (!diagLogEnabled) return;
-        try { System.IO.File.AppendAllText(DiagLogPath, $"{DateTime.UtcNow:HH:mm:ss.fff} [tid={Thread.CurrentThread.ManagedThreadId}] GS: {message}\n"); }
+        if (diagLogPath is null) return;
+        try { System.IO.File.AppendAllText(diagLogPath, $"{DateTime.UtcNow:HH:mm:ss.fff} [tid={Thread.CurrentThread.ManagedThreadId}] GS: {message}\n"); }
         catch { /* best-effort */ }
     }
 
@@ -131,11 +130,11 @@ public static partial class Program
     /// <summary>
     /// Editor entry point body. <paramref name="appHosted"/> fires after
     /// <c>InitializeComponent</c> and before <c>app.Run</c>, giving the AutoTesting runner
-    /// access to the WPF Application + dispatcher.
+    /// access to the WPF Application + dispatcher. <paramref name="diagLogPath"/> receives the startup checkpoints.
     /// </summary>
-    public static void Run(IList<string> args, Action<Application, Dispatcher>? appHosted = null)
+    public static void Run(IList<string> args, Action<Application, Dispatcher>? appHosted = null, string? diagLogPath = null)
     {
-        diagLogEnabled = appHosted != null;
+        Program.diagLogPath = diagLogPath;
         offerSafeMode = appHosted == null;
         DiagLog($"Run entered. args=[{string.Join(", ", args)}]");
         AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;

@@ -65,12 +65,16 @@ public class EditorScreenshotTests
         if (Directory.Exists(fixtureCapture))
             Directory.Delete(fixtureCapture, recursive: true);
 
+        // The games, the runner's settings and its logs: in the checkout (on CI, on its drive), out of git
+        var testsDir = Path.Combine(worktree, "bin", "editor-tests");
+        var runDir = Path.Combine(testsDir, fixtureName + "-gamestudio");
+
         var dll = typeof(EditorScreenshotTests).Assembly.Location;
         var exe = ResolveAutoTestingExe(dll, worktree);
-        var args = new List<string> { "--test-dll", dll, "--test-name", fixtureName };
+        var args = new List<string> { "--test-dll", dll, "--test-name", fixtureName, "--run-dir", runDir };
         if (templateGuid is { } guid)
         {
-            var generated = GenerateSampleFromTemplate(guid, fixtureName);
+            var generated = GenerateSampleFromTemplate(guid, fixtureName, Path.Combine(testsDir, fixtureName));
             args.Add(generated);
         }
         // Debug graphics devices: the validation layers report to the log (see the test host)
@@ -103,12 +107,10 @@ public class EditorScreenshotTests
         if (Directory.Exists(runnerOut))
             CopyAll(runnerOut, fixtureCapture);
 
-        // Diag logs live in $TEMP and are overwritten by each fixture's runner — copy them into
-        // the per-fixture capture dir before the next [Theory] entry runs.
-        var temp = Path.GetTempPath();
+        // The runner's logs go with the capture, which CI uploads
         foreach (var diag in new[] { "autotest-diag.log", "gs-diag.log" })
         {
-            var src = Path.Combine(temp, diag);
+            var src = Path.Combine(runDir, diag);
             if (File.Exists(src))
             {
                 try { File.Copy(src, Path.Combine(fixtureCapture, diag), overwrite: true); } catch { }
@@ -181,13 +183,12 @@ public class EditorScreenshotTests
     }
 
     /// <summary>
-    /// Instantiates a template sample (by .sdtpl Id GUID) into a per-fixture temp dir via
+    /// Instantiates a template sample (by .sdtpl Id GUID) into <paramref name="outputDir"/> via
     /// <see cref="DotNetNewTemplateGenerator"/> — the same path GS's New Project wizard takes
     /// at runtime. Returns the absolute .slnx path the AutoTesting runner should open.
     /// </summary>
-    internal static string GenerateSampleFromTemplate(Guid templateGuid, string sampleName)
+    internal static string GenerateSampleFromTemplate(Guid templateGuid, string sampleName, string outputDir)
     {
-        var outputDir = Path.Combine(Path.GetTempPath(), "stride-editor-tests", sampleName);
         if (Directory.Exists(outputDir))
             Directory.Delete(outputDir, recursive: true);
         Directory.CreateDirectory(outputDir);
