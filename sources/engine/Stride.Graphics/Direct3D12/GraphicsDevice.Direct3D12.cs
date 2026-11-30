@@ -577,10 +577,6 @@ namespace Stride.Graphics
                             MessageID.CleardepthstencilviewMismatchingclearvalue,
                             MessageID.ClearrendertargetviewMismatchingclearvalue,
 
-                            // This occurs when there are uninitialized Descriptors in a Descriptor Table,
-                            // even when a Shader does not access the missing descriptors
-                            MessageID.InvalidDescriptorHandle,
-
                             // These happen when capturing with VS diagnostics
                             MessageID.MapInvalidNullrange,
                             MessageID.UnmapInvalidNullrange,
@@ -597,7 +593,7 @@ namespace Stride.Graphics
                             AllowList = new Silk.NET.Direct3D12.InfoQueueFilterDesc(),
                             DenyList = new Silk.NET.Direct3D12.InfoQueueFilterDesc
                             {
-                                NumIDs = 6,
+                                NumIDs = 5,
                                 PIDList = disabledMessages
                             }
                         };

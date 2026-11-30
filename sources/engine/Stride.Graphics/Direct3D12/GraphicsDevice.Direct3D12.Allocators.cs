@@ -66,7 +66,7 @@ public unsafe partial class GraphicsDevice
             // If no current heap or not enough remaining handles, create a new heap
             if (currentHeap.IsNull() || remainingHandles < count)
             {
-               CreateNewHeap();
+               CreateNewHeap(Math.Max(count, DescriptorPerHeap));
             }
 
             // The handle we return, pointing to the first allocated descriptor
@@ -80,7 +80,7 @@ public unsafe partial class GraphicsDevice
             //
             // Creates a new Descriptor heap.
             //
-            void CreateNewHeap()
+            void CreateNewHeap(int descriptorCount)
             {
                 Debug.Assert(device is not null, "Graphics Device must not be null.");
 
@@ -88,7 +88,7 @@ public unsafe partial class GraphicsDevice
                 {
                     Flags = DescriptorHeapFlags.None,
                     Type = descriptorHeapType,
-                    NumDescriptors = DescriptorPerHeap,
+                    NumDescriptors = (uint) descriptorCount,
                     NodeMask = 1
                 };
 
@@ -100,7 +100,7 @@ public unsafe partial class GraphicsDevice
                 allocatedHeaps.Add(descriptorHeap);
                 currentHeap = descriptorHeap;
 
-                remainingHandles = DescriptorPerHeap;
+                remainingHandles = descriptorCount;
                 currentHandle = descriptorHeap.GetCPUDescriptorHandleForHeapStart();
             }
         }
