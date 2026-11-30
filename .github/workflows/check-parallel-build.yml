@@ -40,22 +40,49 @@ jobs:
       - name: Build Stride.slnx (capturing binlog)
         # Continue on build error: even partial binlog data is enough for leak detection
         # (and Stride.slnx contains native vcxproj projects that may fail under dotnet build).
+        # -check runs the BuildCheck analyzers next to the auditor; their findings are reported, not failing.
         continue-on-error: true
         run: |
           dotnet build Stride.slnx `
             -bl:parallel-audit.binlog `
+            -check `
             -nr:false `
             -v:m -p:WarningLevel=0 `
             -p:StrideSkipUnitTests=true `
-            -p:StrideSkipAutoPack=true
+            -p:StrideSkipAutoPack=true | Tee-Object build-default.log
 
       - name: Run ParallelBuildAuditor
         run: dotnet run --project build\tools\ParallelBuildAuditor\ParallelBuildAuditor.csproj -c Release --no-build -- parallel-audit.binlog
+
+      - name: Build Stride.slnx for every graphics API (capturing binlog)
+        # The default build has Direct3D11 only, so it never dispatches the per-API builds: this one does.
+        continue-on-error: true
+        run: |
+          dotnet build Stride.slnx `
+            -bl:parallel-audit-all.binlog `
+            -check `
+            -nr:false `
+            -v:m -p:WarningLevel=0 `
+            -p:StrideGraphicsApis=All `
+            -p:StrideSkipUnitTests=true `
+            -p:StrideSkipAutoPack=true | Tee-Object build-all.log
+
+      - name: Run ParallelBuildAuditor (every graphics API)
+        run: dotnet run --project build\tools\ParallelBuildAuditor\ParallelBuildAuditor.csproj -c Release --no-build -- parallel-audit-all.binlog
+
+      - name: Report BuildCheck findings
+        if: always()
+        run: |
+          $findings = Select-String -Path build-default.log, build-all.log -Pattern 'BC0\d{3}' -ErrorAction SilentlyContinue |
+            ForEach-Object { "$($_.Filename): $($_.Line.Trim())" } | Sort-Object -Unique
+          "### BuildCheck: $(@($findings).Count) findings" >> $env:GITHUB_STEP_SUMMARY
+          if ($findings) { '```' >> $env:GITHUB_STEP_SUMMARY; $findings >> $env:GITHUB_STEP_SUMMARY; '```' >> $env:GITHUB_STEP_SUMMARY }
+          $findings
 
       - name: Upload binlog on failure
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: parallel-audit-binlog
-          path: parallel-audit.binlog
+          path: parallel-audit*.binlog
           retention-days: 14
