@@ -285,23 +285,23 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 
 | Property | Purpose | Set by |
 |----------|---------|--------|
-| `StrideGraphicsApi` | Current API (Direct3D11, Direct3D12, Vulkan) | Stride.Graphics.props (platform default) |
-| `StrideGraphicsApis` | Semicolon-separated list of target APIs; a name Stride doesn't build is a build error | Stride.Graphics.props |
-| `StrideDefaultGraphicsApi` | Default/fallback API for the platform | Stride.Graphics.props |
+| `StrideGraphicsApi` | Current API (Direct3D11, Direct3D12, Vulkan, Null): the per-API inner build's, else `StrideDefaultGraphicsApi` | Stride.Graphics.props, corrected in Stride.GraphicsApis.targets |
+| `StrideGraphicsApis` | The APIs to build on the desktop frameworks (`net10.0`, `net10.0-windows`), semicolon-separated, or `All` (Direct3D11, Direct3D12, Vulkan: what the packages hold). The SDK only reads it; a name Stride doesn't build is a build error | `build/Stride.Local.props` / environment / command line |
+| `StrideDefaultGraphicsApi` | The API of an evaluation that isn't dispatched per API: the first API of `StrideGraphicsApis` that its framework builds | Stride.GraphicsApis.targets |
 | `StrideGraphicsApiDependent` | Enable multi-API inner builds | Project (.csproj) |
-| `StrideGraphicsApiDependentBuildAll` | Force building all APIs (CI mode) | Command line / build script |
-| `StrideTestGraphicsApis` | APIs the test projects build, in place of `StrideGraphicsApis` and `StrideGraphicsApiDependentBuildAll` (former name: `StrideGraphicsApisTest`) | `build/Stride.Local.props` / command line |
+| `StrideTestGraphicsApis` | APIs the test projects build, in place of `StrideGraphicsApis` | `build/Stride.Local.props` / command line |
 | `StrideTestDefaultGraphicsApi` | API a Windows game test runs on when `STRIDE_GRAPHICS_API` doesn't name one, one of the APIs it builds | `build/Stride.Local.props` |
 
-**Default graphics APIs per platform:**
+**APIs each framework builds** (Stride.GraphicsApis.targets): each evaluation builds the APIs of `StrideGraphicsApis` that its framework can build, the same whether the list comes from `build/Stride.Local.props`, an environment variable or `-p:`. A framework of one API always builds it, so one list serves a build that also has Android. A list a framework can meet only in part builds what it can; one it can't meet at all (`Direct3D12` on Linux) is a build error.
 
-| Platform | Default | Available |
-|----------|---------|-----------|
-| Windows | Direct3D11 | Direct3D11, Direct3D12,Vulkan |
-| Linux | Vulkan | Vulkan |
-| macOS | Vulkan | Vulkan |
-| Android | Vulkan | Vulkan |
-| iOS | Vulkan | Vulkan |
+| Framework | Can build | Default (empty list) | `All` |
+|-----------|-----------|----------------------|-------|
+| `net10.0`, `net10.0-windows`, built on and for Windows | Direct3D11, Direct3D12, Vulkan, Null | Direct3D11 | Direct3D11, Direct3D12, Vulkan |
+| `net10.0` built on Linux or macOS, or for Linux or macOS (a `linux-*`/`osx-*` RID) | Vulkan, Null | Vulkan | Vulkan |
+| Android, iOS, `net10.0-macos` | Vulkan | Vulkan | Vulkan |
+| UWP | Direct3D11 | Direct3D11 | Direct3D11 |
+
+Null is built only when the list names it.
 
 **Graphics API defines** (added to `DefineConstants`):
 

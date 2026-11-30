@@ -10,7 +10,7 @@ Example: dotnet build build/package.proj -t:Package
     <StrideVisualStudioSolution>$(StrideRoot)sources\tools\Stride.VisualStudio.slnx</StrideVisualStudioSolution>
     <StrideSolutionLauncher>$(StrideRoot)sources\launcher\Stride.Launcher.slnx</StrideSolutionLauncher>
     <StridePlatforms Condition="'$(StridePlatforms)' == ''">Windows</StridePlatforms>
-    <BuildProperties>Configuration=Release;DeployExtension=false;StridePlatforms=$([MSBuild]::Escape('$(StridePlatforms)'));StrideGraphicsApiDependentBuildAll=$(StrideGraphicsApiDependentBuildAll)</BuildProperties>
+    <BuildProperties>Configuration=Release;DeployExtension=false;StridePlatforms=$([MSBuild]::Escape('$(StridePlatforms)'))</BuildProperties>
     <StrideSign Condition="'$(StrideSign)' == ''">true</StrideSign>
     <BuildProperties Condition="'$(StrideSign)' != ''">$(BuildProperties);StrideSign=$(StrideSign)</BuildProperties>
     <AdvancedInstallerPath Condition="'$(AdvancedInstallerPath)' == '' And Exists('$(MSBuildProgramFiles32)\Caphyon\Advanced Installer 22.0\bin\x86\AdvancedInstaller.com')">$(MSBuildProgramFiles32)\Caphyon\Advanced Installer 22.0\bin\x86\AdvancedInstaller.com</AdvancedInstallerPath>
@@ -68,7 +68,7 @@ Example: dotnet build build/package.proj -t:Package
   </Target>
 
   <Target Name="Help">
-    <Message Importance="high" Text="Stride build targets (run: dotnet build build/package.proj -t:&lt;Target&gt;)%0a%0a  Build         - build the full Stride solution (Windows)%0a  Package       - build + pack + sign NuGet packages (BuildPackages = build only, SignPackage = sign only)%0a  PackageSamples - pack the content template packs%0a  VSIXPlugin    - build + pack the Visual Studio extension%0a  FullBuildLauncher - build the launcher + installer%0a  PackageCli    - build + pack + sign the Stride CLI dotnet tool (Stride.Cli)%0a%0aThe release workflows push the packages.%0a%0aCommon properties: -p:StrideSign=false  -p:StrideGraphicsApiDependentBuildAll=true" />
+    <Message Importance="high" Text="Stride build targets (run: dotnet build build/package.proj -t:&lt;Target&gt;)%0a%0a  Build         - build the full Stride solution (Windows)%0a  Package       - build + pack + sign NuGet packages (BuildPackages = build only, SignPackage = sign only)%0a  PackageSamples - pack the content template packs%0a  VSIXPlugin    - build + pack the Visual Studio extension%0a  FullBuildLauncher - build the launcher + installer%0a  PackageCli    - build + pack + sign the Stride CLI dotnet tool (Stride.Cli)%0a%0aThe release workflows push the packages.%0a%0aCommon properties: -p:StrideSign=false  -p:StrideGraphicsApis=All" />
   </Target>
 
   <!--
@@ -196,11 +196,11 @@ Example: dotnet build build/package.proj -t:Package
        dotnet msbuild build/samples.proj -t:PrepareSamplesForRelease. See docs/build/versioning.md. -->
 
   <Target Name="Restore">
-    <MSBuild Targets="Restore" Projects="$(StrideSolution)" Properties="StrideGraphicsApiDependentBuildAll=$(StrideGraphicsApiDependentBuildAll);StrideGraphicsApis=$(StrideGraphicsApis);StridePlatforms=$(StridePlatforms)" />
+    <MSBuild Targets="Restore" Projects="$(StrideSolution)" Properties="StridePlatforms=$(StridePlatforms)" />
   </Target>
 
   <Target Name="Build">
-    <MSBuild Targets="Restore" Projects="$(MSBuildThisFileFullPath)" Properties="StridePlatforms=$(StridePlatforms);StrideSolution=$(StrideSolution);StrideGraphicsApiDependentBuildAll=$(StrideGraphicsApiDependentBuildAll)"/>
+    <MSBuild Targets="Restore" Projects="$(MSBuildThisFileFullPath)" Properties="StridePlatforms=$(StridePlatforms);StrideSolution=$(StrideSolution)"/>
     <MSBuild Targets="Build" Projects="$(StrideSolution)" Properties="$(BuildProperties);Platform=Any CPU"/>
   </Target>
 

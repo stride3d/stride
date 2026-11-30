@@ -13,11 +13,10 @@
   -->
 
   <PropertyGroup>
-    <!-- APIs laid out = the APIs this build produces. $(StrideGraphicsApis) is final here:
-         platform default, single-API override (e.g. per-API CI jobs), or the full set on
-         package builds (StrideGraphicsApiDependentBuildAll). The launch-time choice is
+    <!-- APIs laid out = the APIs this build produces (Stride.GraphicsApis.targets): the framework's default, the
+         requested list (e.g. per-API CI jobs), or All on package builds. The launch-time choice is
          limited to this set; a variant that wasn't built can't be staged. -->
-    <StrideMultiGraphicsApiHostApis Condition="'$(StrideMultiGraphicsApiHostApis)' == ''">$(StrideGraphicsApis)</StrideMultiGraphicsApiHostApis>
+    <StrideMultiGraphicsApiHostApis Condition="'$(StrideMultiGraphicsApiHostApis)' == ''">$(_StrideGraphicsApis)</StrideMultiGraphicsApiHostApis>
   </PropertyGroup>
 
   <!-- Inline task: classify copy-local items and compute their per-API siblings. -->
@@ -27,6 +26,8 @@
     <ParameterGroup>
       <CopyLocalItems ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
       <Apis ParameterType="System.String" Required="true" />
+      <!-- Every API name, to tell a per-API output folder (bin/<cfg>[/<tfm>]/<Api>/) -->
+      <KnownApis ParameterType="System.String" Required="true" />
       <!-- API-exclusive interop packages, as "PackageId=Api;PackageId=Api" (single API each). -->
       <ExclusiveApiPackages ParameterType="System.String" Required="false" />
       <!-- Graphics-API-dependent copy-local items to strip from the flat output. -->
@@ -38,7 +39,7 @@
       <Code Type="Fragment" Language="cs"><![CDATA[
         var apis = Apis.Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries);
         var known = new System.Collections.Generic.HashSet<string>(
-            new[] { "Direct3D11", "Direct3D12", "Vulkan", "OpenGL", "OpenGLES", "Null" },
+            KnownApis.Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries),
             System.StringComparer.OrdinalIgnoreCase);
 
         // PackageId -> single owning API (Silk.NET.Direct3D12=Direct3D12, Vortice.Vulkan=Vulkan, ...).
@@ -146,7 +147,7 @@
     <PropertyGroup>
       <_StrideExclusiveApiPackagesStr>@(_StrideExclusiveApiPackage->'%(Identity)=%(GraphicsApis)', ';')</_StrideExclusiveApiPackagesStr>
     </PropertyGroup>
-    <_StrideComputeMultiApiLayout CopyLocalItems="@(ReferenceCopyLocalPaths)" Apis="$(StrideMultiGraphicsApiHostApis)" ExclusiveApiPackages="$(_StrideExclusiveApiPackagesStr)">
+    <_StrideComputeMultiApiLayout CopyLocalItems="@(ReferenceCopyLocalPaths)" Apis="$(StrideMultiGraphicsApiHostApis)" KnownApis="$(_StrideKnownGraphicsApis)" ExclusiveApiPackages="$(_StrideExclusiveApiPackagesStr)">
       <Output TaskParameter="FlatToRemove" ItemName="_StrideMultiApiFlat" />
       <Output TaskParameter="Staged" ItemName="_StrideMultiApiStaged" />
     </_StrideComputeMultiApiLayout>
@@ -191,7 +192,7 @@
           AfterTargets="CopyFilesToOutputDirectory"
           Condition="'$(DesignTimeBuild)' != 'true'">
     <ItemGroup>
-      <_StrideMultiApiStaleFolder Include="Direct3D11;Direct3D12;Vulkan" Exclude="$(StrideMultiGraphicsApiHostApis)" />
+      <_StrideMultiApiStaleFolder Include="$(_StrideKnownGraphicsApis)" Exclude="$(StrideMultiGraphicsApiHostApis)" />
     </ItemGroup>
     <RemoveDir Directories="@(_StrideMultiApiStaleFolder->'$(OutDir)%(Identity)')" Condition="Exists('$(OutDir)%(Identity)')" />
     <Copy SourceFiles="@(_StrideMultiApiStaged)"

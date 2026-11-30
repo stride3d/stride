@@ -25,7 +25,7 @@
   <!-- Test projects build for a single graphics API at a time.         -->
   <!-- ================================================================ -->
   <!-- Disable cross-targeting dispatch — test projects use StrideGraphicsApi (singular)
-       for engine DLL selection. Windows game tests then lay every API of StrideGraphicsApis out
+       for engine DLL selection. Windows game tests then lay every API of their list out
        next to it (see "One output for every graphics API" below); the others build per API:
          dotnet build -p:StrideTestGraphicsApis=Vulkan
        Android/iOS are pinned to Vulkan below (their only runtime API), regardless of -p:.
@@ -60,6 +60,10 @@
          redundant and would clobber the runnable's StridePlatform identity. -->
     <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFramework)' And $(_StrideTestPlatforms.Contains(';Game;')) And !$(_StrideTestPlatforms.Contains(';Linux;')) And !$(_StrideTestPlatforms.Contains(';macOS;')) And !($(_StrideTestPlatforms.Contains(';Windows;')) And !($(_StrideTestPlatforms.Contains(';Android;')) Or $(_StrideTestPlatforms.Contains(';iOS;')))) ">Game</StridePlatform>
   </PropertyGroup>
+
+  <!-- The APIs this test builds, now that the framework and the platform are known: the output paths below need them.
+       It also corrects StrideGraphicsApi, which Sdk.props took from the request before the platform was known. -->
+  <Import Project="$(MSBuildThisFileDirectory)..\..\Stride.Build.Sdk\Sdk\Stride.GraphicsApis.targets" />
 
   <!-- Game is a host-loadable library shadow with no runner / no entry point. Override the
        props default (WinExe) so CoreCompile doesn't demand a Main. -->
@@ -146,30 +150,19 @@
   <!-- ================================================================ -->
   <!-- Correct graphics API once the platform is known                  -->
   <!-- ================================================================ -->
-  <!-- Android and iOS always render with Vulkan. Sdk.props computes StrideGraphicsApi from
-       StridePlatform, but at props time StridePlatform is still the host default (TargetFramework
-       is set in the csproj body, after the props import), so an Android head csproj on a Windows
-       host ends up with Direct3D11. Correct it now that StridePlatform is resolved — otherwise
-       output paths land under the host API and _StrideFilterGraphicsApiSpecificPackages strips
-       Vortice.Vulkan from the device runtime. The host-side AssetCompiler is unaffected: it uses
-       StrideHostGraphicsApi (derived from the build OS in Stride.AssetCompiler.targets),
-       not this device value. -->
-  <PropertyGroup Condition=" '$(StridePlatform)' == 'Android' Or '$(StridePlatform)' == 'iOS' ">
-    <StrideGraphicsApi>Vulkan</StrideGraphicsApi>
-    <StrideGraphicsApis>Vulkan</StrideGraphicsApis>
-    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\</IntermediateOutputPath>
-  </PropertyGroup>
-  <!-- Game's StridePlatform is set above in this file (after Sdk.props ran), so Sdk.props's
-       IntermediateOutputPath used the host fallback (e.g. obj/macOS-Vulkan/) which collides with
-       the real net10.0-macos TFM. Recompute now that StridePlatform=Game is resolved. -->
-  <PropertyGroup Condition=" '$(StridePlatform)' == 'Game' ">
+  <!-- Sdk.props set IntermediateOutputPath with the platform and the API it knew then: TargetFramework is set in the
+       csproj body, after the props import, so StridePlatform was still the host default (obj/macOS-Vulkan/ for Game,
+       which collides with the real net10.0-macos TFM; the host API for Android and iOS, which render with Vulkan).
+       Recompute it with the final ones. The host-side AssetCompiler is unaffected: it uses StrideHostGraphicsApi
+       (derived from the build OS in Stride.AssetCompiler.targets), not this device value. -->
+  <PropertyGroup Condition="'$(StrideGraphicsApi)' != ''">
     <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\</IntermediateOutputPath>
   </PropertyGroup>
 
   <!-- ================================================================ -->
   <!-- One output for every graphics API (Windows game tests)           -->
   <!-- ================================================================ -->
-  <!-- A Windows game test builds once for all the APIs of StrideGraphicsApis: its assembly is the
+  <!-- A Windows game test builds once for all the APIs of its list (_StrideGraphicsApis): its assembly is the
        same for each API, and the engine assemblies of each API go in a subfolder of its output
        (Direct3D11\, Direct3D12\, Vulkan\), as for Game Studio (Stride.MultiGraphicsApiHost.targets).
        The resolver compiled into it below loads the subfolder that STRIDE_GRAPHICS_API or the
@@ -184,13 +177,13 @@
     <!-- StrideTestDefaultGraphicsApi (Stride.Local.props) is also the API the project references build first, the only
          one a Visual Studio build updates. An API the build doesn't hold is ignored (warning below), so that a build
          for other APIs (-p:StrideTestGraphicsApis=Vulkan) still works. -->
-    <_StrideTestDefaultGraphicsApiBuilt Condition="'$(StrideTestDefaultGraphicsApi)' != '' And $([MSBuild]::Unescape(';$(StrideGraphicsApis);').ToUpperInvariant().Contains(';$(StrideTestDefaultGraphicsApi.ToUpperInvariant());'))">true</_StrideTestDefaultGraphicsApiBuilt>
+    <_StrideTestDefaultGraphicsApiBuilt Condition="'$(StrideTestDefaultGraphicsApi)' != '' And $(_StrideGraphicsApisList.ToUpperInvariant().Contains(';$(StrideTestDefaultGraphicsApi.ToUpperInvariant());'))">true</_StrideTestDefaultGraphicsApiBuilt>
     <StrideGraphicsApi Condition="'$(_StrideTestDefaultGraphicsApiBuilt)' == 'true'">$(StrideTestDefaultGraphicsApi)</StrideGraphicsApi>
     <DefineConstants Condition="'$(_StrideTestDefaultGraphicsApiBuilt)' == 'true'">$(DefineConstants);STRIDE_TEST_DEFAULT_GRAPHICS_API_$(StrideTestDefaultGraphicsApi.ToUpperInvariant())</DefineConstants>
   </PropertyGroup>
   <Target Name="_StrideCheckTestDefaultGraphicsApi" BeforeTargets="PrepareForBuild"
           Condition="'$(StrideTestSharedGraphicsApis)' == 'true' And '$(StrideTestDefaultGraphicsApi)' != '' And '$(_StrideTestDefaultGraphicsApiBuilt)' != 'true'">
-    <Warning Text="StrideTestDefaultGraphicsApi '$(StrideTestDefaultGraphicsApi)' is ignored: this build of the tests holds $([MSBuild]::Unescape($(StrideGraphicsApis))) only." />
+    <Warning Text="StrideTestDefaultGraphicsApi '$(StrideTestDefaultGraphicsApi)' is ignored: this build of the tests holds $(_StrideGraphicsApis) only." />
   </Target>
   <ItemGroup Condition="'$(StrideTestSharedGraphicsApis)' == 'true'">
     <Compile Include="$(StrideRoot)sources\shared\Stride.NuGetResolver\GraphicsApiSelector.cs" Link="GraphicsApiSelector.cs" Visible="false" />

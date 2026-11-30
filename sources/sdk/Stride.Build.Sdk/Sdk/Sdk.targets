@@ -30,6 +30,8 @@
   <!-- ================================================================ -->
   <Import Project="Stride.Frameworks.targets" />
   <Import Project="Stride.Platform.targets" />
+  <!-- The test SDK imports it earlier, for its output paths -->
+  <Import Project="Stride.GraphicsApis.targets" Condition="'$(_StrideGraphicsApisTargetsImported)' != 'true'" />
   <Import Project="Stride.Graphics.targets" />
   <Import Project="Stride.AssemblyProcessor.targets" />
   <Import Project="Stride.CodeAnalysis.targets" />

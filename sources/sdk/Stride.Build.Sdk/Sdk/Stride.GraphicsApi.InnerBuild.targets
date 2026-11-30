@@ -28,12 +28,8 @@
   <!-- Query target: returns graphics APIs for current TFM              -->
   <!-- ================================================================ -->
   <Target Name="_StrideQueryGraphicsApis" Returns="@(_StrideGraphicsApisItemsInternal)" DependsOnTargets="_StrideCheckGraphicsApis" Condition="'$(StrideProjectType)' != 'Cpp'">
-    <ItemGroup Condition="'$(StrideGraphicsApis)' != ''">
-      <!-- Unescape first so a command-line '%3B' separator survives as real item splits. -->
-      <_StrideGraphicsApisItemsInternal Include="$([MSBuild]::Unescape($(StrideGraphicsApis)))" TargetFramework="$(TargetFramework)" StrideGraphicsApiDependent="$(StrideGraphicsApiDependent)" />
-    </ItemGroup>
-    <ItemGroup Condition="'$(StrideGraphicsApis)' == ''">
-      <_StrideGraphicsApisItemsInternal Include="$(StrideGraphicsApi)" TargetFramework="$(TargetFramework)" StrideGraphicsApiDependent="$(StrideGraphicsApiDependent)" />
+    <ItemGroup>
+      <_StrideGraphicsApisItemsInternal Include="$(_StrideGraphicsApis)" TargetFramework="$(TargetFramework)" StrideGraphicsApiDependent="$(StrideGraphicsApiDependent)" />
     </ItemGroup>
   </Target>
 
@@ -142,10 +138,10 @@
     <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Games.AutoTesting;</_StrideGraphicsApiDependentProjectList>
     <!-- Current API for this evaluation. In an API-dep inner build this is the dispatched
          API (set via global from _ComputeTargetFrameworkItems); in a non-API-dep build it
-         falls back to the first entry of StrideGraphicsApis so A(API-dep)→B(non-API-dep)→
-         C(API-dep) chains still route with a valid API. -->
+         falls back to StrideDefaultGraphicsApi, an API of the referenced library's own list, so
+         A(API-dep)→B(non-API-dep)→C(API-dep) chains still route with a valid API. -->
     <_StrideGraphicsApiCurrent>$(StrideGraphicsApi)</_StrideGraphicsApiCurrent>
-    <_StrideGraphicsApiCurrent Condition="'$(_StrideGraphicsApiCurrent)' == '' And '$(StrideGraphicsApis)' != ''">$([MSBuild]::Unescape($(StrideGraphicsApis)).Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</_StrideGraphicsApiCurrent>
+    <_StrideGraphicsApiCurrent Condition="'$(_StrideGraphicsApiCurrent)' == ''">$(StrideDefaultGraphicsApi)</_StrideGraphicsApiCurrent>
     <!-- TFMs where Stride.Graphics.targets disables per-API dispatch (single inner build,
          no StrideGraphicsApi in cache key). Consumer refs at these TFMs must NOT add
          StrideGraphicsApi, or they'd diverge from the callee's own outer→inner dispatch. -->
@@ -337,7 +333,6 @@
   <Target Name="_StridePackageReferenceResolveGraphicsApi" AfterTargets="ResolvePackageAssets">
     <PropertyGroup>
       <_StrideGraphicsApiCurrent>$(StrideGraphicsApi)</_StrideGraphicsApiCurrent>
-      <_StrideGraphicsApiCurrent Condition="'$(_StrideGraphicsApiCurrent)' == '' And '$(StrideGraphicsApis)' != ''">$(StrideGraphicsApis.Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</_StrideGraphicsApiCurrent>
       <_StrideGraphicsApiCurrent Condition="'$(_StrideGraphicsApiCurrent)' == ''">$(StrideDefaultGraphicsApi)</_StrideGraphicsApiCurrent>
       <_StrideGraphicsApiCurrent Condition="'$(_StrideGraphicsApiCurrent)' == ''">Direct3D11</_StrideGraphicsApiCurrent>
     </PropertyGroup>

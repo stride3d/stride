@@ -25,13 +25,13 @@
          checkout's -devN copy (which then wins locally); the next build after turning it off removes that copy.
          See docs/build/versioning.md. -->
     <!--<StridePackContentTemplates Condition="'$(StridePackContentTemplates)' == ''">true</StridePackContentTemplates>-->
+    <!-- Graphics APIs the engine builds on Windows, Direct3D11 when not set: Direct3D11, Direct3D12, Vulkan, Null,
+         semicolon-separated, or All for the first three, as in this example. Android, iOS, Linux and macOS builds take
+         Vulkan, whatever the list. -->
+    <!--<StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">All</StrideGraphicsApis>-->
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(StridePlatform)' == 'Windows'">
-    <!-- Graphics APIs the engine builds, Direct3D11 when not set. Valid values: Direct3D11, Direct3D12, Vulkan, Null.
-         Semicolon-separated for multi-API builds, as in this example for every API. A single value skips the
-         multi-API loop. -->
-    <!--<StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">Direct3D11;Direct3D12;Vulkan</StrideGraphicsApis>-->
     <!-- API a Windows game test runs on when STRIDE_GRAPHICS_API doesn't name one (default: Direct3D11), one of
          StrideGraphicsApis. As for any setting here, a change compiles every project again; an environment variable
          of the same name only rebuilds the test projects. See tests/GPU-TESTING.md. -->

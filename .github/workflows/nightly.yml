@@ -196,7 +196,7 @@ jobs:
             --no-restore `
             -m -nr:false `
             -p:StridePlatforms=Windows%3BLinux%3BAndroid%3BiOS%3BmacOS `
-            -p:StrideGraphicsApiDependentBuildAll=true `
+            -p:StrideGraphicsApis=All `
             -p:StrideSign=false `
             -p:StrideBuildPrerequisitesInstaller=false `
             -p:StrideNightlyLabel=${{ needs.Check.outputs.label }} `

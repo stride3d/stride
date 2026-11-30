@@ -217,7 +217,7 @@ jobs:
             --no-restore `
             ${{ inputs.upload-binlog && '-bl' || '' }} -m -nr:false `
             -p:StridePlatforms=$($platforms.Replace(';','%3B')) `
-            -p:StrideGraphicsApiDependentBuildAll=true `
+            -p:StrideGraphicsApis=All `
             -p:StrideSign=false `
             -p:StrideBuildPrerequisitesInstaller=${{ inputs.build-prerequisites-installer }} `
             -p:StrideSentryDsn=${{ vars.STRIDE_SENTRY_DSN }} `
