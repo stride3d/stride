@@ -113,6 +113,8 @@ public sealed class ToolModeTests
         Assert.Contains("export DOTNET_ROOT='/usr/share/dotnet'\n", withoutBundle);
         Assert.Contains("while kill -0 42 2>/dev/null; do\n", withoutBundle);
         Assert.StartsWith("#!/bin/sh\necho 42 > '/home/u/.local/share/stride/update/started'\n", withoutBundle);
+        Assert.Contains("if [ \"$code\" -ne 0 ] && [ ! -L '/home/u/.dotnet/tools/stride-launcher' ]; then\n", withoutBundle);
+        Assert.Contains("  ln -sf '.store/stride.launcher/7.0.0/stride.launcher.linux-x64/7.0.0/tools/net10.0/linux-x64/Stride.Launcher' '/home/u/.dotnet/tools/stride-launcher'\n", withoutBundle);
     }
 
     /// <summary>The Windows script in cmd.exe: it says that it started, waits for the process, retries with the user's config, writes the result and starts the command.</summary>
@@ -129,7 +131,7 @@ public sealed class ToolModeTests
         // A real dotnet: an unknown option fails, as the first update would, then --version succeeds.
         var input = new ToolUpdateScript.ScriptInput(waited.Id, DotNetInstall.Current()!.MuxerPath, folder.Path, [new("STRIDE_TEST", "x%y")],
             NuGetOrgArguments: ["--no-such-option"], UserConfigArguments: ["--version"],
-            Path.Combine(folder.Path, "update.log"), Path.Combine(folder.Path, "result"), Path.Combine(folder.Path, "started"), command, ["a b", "100%"]);
+            Path.Combine(folder.Path, "update.log"), Path.Combine(folder.Path, "result"), Path.Combine(folder.Path, "started"), command, "", ["a b", "100%"]);
         var script = Path.Combine(folder.Path, "update.cmd");
         File.WriteAllText(script, ToolUpdateScript.WindowsScript(input), new System.Text.UTF8Encoding(false));
 
@@ -291,7 +293,7 @@ public sealed class ToolModeTests
     static ToolUpdateScript.ScriptInput Input(string command, IReadOnlyList<string> relaunch)
         => new(42, "/usr/share/dotnet/dotnet", "/home/u/.local/share/stride/dotnet-tool", [new("DOTNET_ROOT", "/usr/share/dotnet")],
             ["tool", "update", "--configfile", "/c/nuget.config"], ["tool", "update"], "/home/u/.local/share/stride/logs/update.log", "/home/u/.local/share/stride/update/result",
-            "/home/u/.local/share/stride/update/started", command, relaunch);
+            "/home/u/.local/share/stride/update/started", command, ".store/stride.launcher/7.0.0/stride.launcher.linux-x64/7.0.0/tools/net10.0/linux-x64/Stride.Launcher", relaunch);
 
     static string SourceDirectory([System.Runtime.CompilerServices.CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 

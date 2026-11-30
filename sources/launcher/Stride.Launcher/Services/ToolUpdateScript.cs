@@ -51,6 +51,7 @@ internal static class ToolUpdateScript
     /// <param name="UserConfigArguments">The update again with the user's NuGet config, when the first one failed.</param>
     /// <param name="StartedPath">Written first, to tell the launcher that the script runs.</param>
     /// <param name="CommandPath">The command of the tool, which starts the launcher at the end.</param>
+    /// <param name="CommandTarget">On Linux and macOS, what the command links to for this version, relative to its folder.</param>
     /// <param name="Relaunch">The arguments of that start.</param>
     internal sealed record ScriptInput(
         int ProcessId,
@@ -63,6 +64,7 @@ internal static class ToolUpdateScript
         string ResultPath,
         string StartedPath,
         string CommandPath,
+        string CommandTarget,
         IReadOnlyList<string> Relaunch);
 
     /// <summary>The result of the update that the previous run started; null when none ran since. It is removed, so that the next start says nothing.</summary>
@@ -99,7 +101,8 @@ internal static class ToolUpdateScript
             var dotnetTool = new DotNetTool(dotnet);
             var (nuGetOrg, userConfig) = dotnetTool.UpdateCommandLines(packageId, version, tool.ToolPath);
             var input = new ScriptInput(Environment.ProcessId, dotnet.MuxerPath, dotnetTool.WorkDirectory, [.. DotNetTool.Variables, .. dotnet.RootVariables()],
-                nuGetOrg, userConfig, Log.Path, ResultPath, StartedPath, tool.CommandPath, relaunch);
+                nuGetOrg, userConfig, Log.Path, ResultPath, StartedPath, tool.CommandPath,
+                Path.GetRelativePath(Path.GetDirectoryName(tool.CommandPath)!, Environment.ProcessPath!), relaunch);
 
             var start = new ProcessStartInfo { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Folder };
             string script;
@@ -244,6 +247,13 @@ internal static class ToolUpdateScript
         Line($"  echo \"Trying again with the user's NuGet config.\" >> {log}");
         Line($"  {dotnet}{ShellArguments(input.UserConfigArguments)} >> {log} 2>&1");
         Line("  code=$?");
+        Line("fi");
+        // A failed update puts the command back as an apphost of a DLL that a tool of one RID doesn't have (SDK 10.0.201),
+        // not as the link to the executable it was. Not needed once the SDK keeps the link.
+        var command = ShellQuote(input.CommandPath);
+        Line($"if [ \"$code\" -ne 0 ] && [ ! -L {command} ]; then");
+        Line($"  echo {ShellQuote($"Linking {input.CommandPath} to {input.CommandTarget} again.")} >> {log}");
+        Line($"  ln -sf {ShellQuote(input.CommandTarget)} {command}");
         Line("fi");
         Line($"echo \"$code\" > {result}");
         if (bundle != null)
