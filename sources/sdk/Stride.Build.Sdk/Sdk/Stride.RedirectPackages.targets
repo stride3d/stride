@@ -155,7 +155,7 @@
     </ItemGroup>
     <MSBuild Projects="@(_StrideMultiTargetReference)" Targets="_StrideStaleStubOfReference" BuildInParallel="$(BuildInParallel)"
              Properties="%(_StrideMultiTargetReference.SetConfiguration); %(_StrideMultiTargetReference.SetPlatform);  %(_StrideMultiTargetReference.SetTargetFramework)"
-             RemoveProperties="%(_StrideMultiTargetReference.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)"
+             RemoveProperties="%(_StrideMultiTargetReference.GlobalPropertiesToRemove)"
              SkipNonexistentTargets="true"
              Condition="'@(_StrideMultiTargetReference)' != ''">
       <Output TaskParameter="TargetOutputs" ItemName="_StrideStaleStubReferencePath" />
@@ -165,7 +165,7 @@
       <_StrideStaleStubReference Include="@(_StrideMultiTargetReference)" Exclude="@(_StrideFreshStubReference)" />
     </ItemGroup>
     <MSBuild Projects="@(_StrideStaleStubReference)" BuildInParallel="$(BuildInParallel)"
-             RemoveProperties="%(_StrideStaleStubReference.GlobalPropertiesToRemove);TargetFramework;StrideGraphicsApi$(_GlobalPropertiesToRemoveFromProjectReferences)"
+             RemoveProperties="%(_StrideStaleStubReference.GlobalPropertiesToRemove);TargetFramework;StrideGraphicsApi"
              Condition="'@(_StrideStaleStubReference)' != ''" />
   </Target>
 

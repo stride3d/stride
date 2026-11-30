@@ -71,7 +71,7 @@
     <ProjectReference Include="..\..\tools\Stride.PackageInstall\Stride.PackageInstall.csproj">
       <Private>false</Private>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <GlobalPropertiesToRemove>TargetFramework</GlobalPropertiesToRemove>
+      <GlobalPropertiesToRemove>%(GlobalPropertiesToRemove);TargetFramework</GlobalPropertiesToRemove>
       <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
     </ProjectReference>
     <!-- Soft references to the plugins so their dev packages are up to date on every editor build -->
