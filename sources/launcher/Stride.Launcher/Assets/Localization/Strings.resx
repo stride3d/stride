@@ -370,7 +370,7 @@
     <comment>Verb used in a sentence to indicate that the VSIX can be updated.</comment>
   </data>
   <data name="LauncherTitle" xml:space="preserve">
-    <value>Stride launcher</value>
+    <value>Stride Launcher</value>
     <comment>Title of the launcher window</comment>
   </data>
   <data name="NoProjectCreated" xml:space="preserve">
@@ -532,6 +532,14 @@ Its checkout is kept: building it again brings the version back. Until then, pro
   </data>
   <data name="ToolTipReleaseNotes" xml:space="preserve">
     <value>Display release notes for this version</value>
+  </data>
+  <data name="ToolTipReleaseNotesOutline" xml:space="preserve">
+    <value>Table of contents</value>
+    <comment>Tooltip of the button that lists the sections of the release notes</comment>
+  </data>
+  <data name="ToolTipCloseReleaseNotes" xml:space="preserve">
+    <value>Close the release notes</value>
+    <comment>Tooltip of the × button of the release notes</comment>
   </data>
   <data name="ToolTipReconnect" xml:space="preserve">
     <value>Click to reconnect…</value>

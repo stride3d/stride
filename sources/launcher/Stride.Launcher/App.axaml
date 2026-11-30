@@ -111,6 +111,11 @@
     <Style Selector="ToggleButton.transparentButton">
       <Setter Property="Background" Value="Transparent" />
     </Style>
+    <!-- For screen readers, Avalonia names a button after its content, which for an icon is its type name: a button that
+         shows only an icon is named by its tooltip -->
+    <Style Selector="Button.icon, ToggleButton.icon">
+      <Setter Property="AutomationProperties.Name" Value="{Binding $self.(ToolTip.Tip)}" />
+    </Style>
   </Application.Styles>
 
   <Application.DataTemplates>

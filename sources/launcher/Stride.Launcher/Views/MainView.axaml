@@ -54,6 +54,7 @@
                         HorizontalAlignment="Stretch"
                         Command="{Binding OpenUrlCommand}"
                         CommandParameter="{x:Static l:Urls.Issues}"
+                        AutomationProperties.Name="{x:Static l:Strings.ButtonIssues}"
                         ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}">
                   <Interaction.Behaviors>
                     <sd:BindCurrentToolTipStringBehavior ToolTipTarget="{Binding CurrentToolTip}"
@@ -70,6 +71,7 @@
                         HorizontalAlignment="Stretch"
                         Command="{Binding OpenUrlCommand}"
                         CommandParameter="{x:Static l:Urls.Forums}"
+                        AutomationProperties.Name="{x:Static l:Strings.ButtonForums}"
                         ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}">
                   <Interaction.Behaviors>
                     <sd:BindCurrentToolTipStringBehavior ToolTipTarget="{Binding CurrentToolTip}"
@@ -86,6 +88,7 @@
                         HorizontalAlignment="Stretch"
                         Command="{Binding OpenUrlCommand}"
                         CommandParameter="{x:Static l:Urls.GitHub}"
+                        AutomationProperties.Name="{x:Static l:Strings.ButtonGitHub}"
                         ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}">
                   <Interaction.Behaviors>
                     <sd:BindCurrentToolTipStringBehavior ToolTipTarget="{Binding CurrentToolTip}"
@@ -102,6 +105,7 @@
                         HorizontalAlignment="Stretch"
                         Command="{Binding OpenUrlCommand}"
                         CommandParameter="{x:Static l:Urls.Roadmap}"
+                        AutomationProperties.Name="{x:Static l:Strings.ButtonRoadmap}"
                         ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}">
                   <Interaction.Behaviors>
                     <sd:BindCurrentToolTipStringBehavior ToolTipTarget="{Binding CurrentToolTip}"
@@ -124,6 +128,7 @@
                         HorizontalAlignment="Stretch"
                         Command="{Binding OpenUrlCommand}"
                         CommandParameter="{x:Static l:Urls.Discord}"
+                        AutomationProperties.Name="Discord"
                         ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}">
                 <PathIcon Width="24" Height="24"
                         Data="{StaticResource GeometryDiscord}"/>
@@ -135,6 +140,7 @@
                 <Button Classes="transparentButton mediaButton"
                         Command="{Binding OpenUrlCommand}"
                         CommandParameter="{x:Static l:Urls.XTwitter}"
+                        AutomationProperties.Name="X"
                         ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}">
                   <PathIcon Width="24" Height="24"
                             Data="{StaticResource GeometryXTwitter}" />
@@ -146,6 +152,7 @@
                 <Button Classes="transparentButton mediaButton"
                         Command="{Binding OpenUrlCommand}"
                         CommandParameter="{x:Static l:Urls.Facebook}"
+                        AutomationProperties.Name="Facebook"
                         ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}">
                   <PathIcon Width="24" Height="24"
                             Data="{StaticResource GeometryFacebook}" />
@@ -157,6 +164,7 @@
                 <Button Classes="transparentButton mediaButton"
                         Command="{Binding OpenUrlCommand}"
                         CommandParameter="{x:Static l:Urls.Reddit}"
+                        AutomationProperties.Name="Reddit"
                         ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}">
                   <PathIcon Width="24" Height="24"
                             Data="{StaticResource GeometryRedditSquare}" />
@@ -168,6 +176,7 @@
                 <Button Classes="transparentButton mediaButton"
                         Command="{Binding OpenUrlCommand}"
                         CommandParameter="{x:Static l:Urls.OpenCollective}"
+                        AutomationProperties.Name="Open Collective"
                         ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}">
                   <PathIcon Width="24" Height="24"
                             Data="{StaticResource GeometryOpenCollective}" />
@@ -200,6 +209,7 @@
                           HorizontalAlignment="Center"
                           Command="{Binding OpenUrlCommand}"
                           CommandParameter="{x:Static l:Urls.VisualStudio}"
+                          AutomationProperties.Name="{x:Static l:Strings.VisualStudioDownloadPage}"
                           ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}"
                           Loaded="VisualStudioDownloadPage_Button_Loaded">
                     <TextBlock Text="{x:Static l:Strings.VisualStudioDownloadPage}"
@@ -318,7 +328,7 @@
                     BorderBrush="{StaticResource TileBorderBrush}" BorderThickness="8,4">
               <DockPanel Height="32">
                 <!-- The icon of the title refreshes the list: greyed while the versions are being listed -->
-                <Button Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsSynchronizing}"
+                <Button Classes="icon" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsSynchronizing}"
                         Padding="2" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
                         ToolTip.Tip="{x:Static l:Strings.ToolTipRefreshVersions}">
                   <Interaction.Behaviors>
@@ -351,7 +361,7 @@
                                         MinWidth="32" Orientation="Horizontal"
                                         IsEnabled="{Binding !IsProcessing}">
                               <!-- Remove button: disabled rather than hidden, to keep the slot -->
-                              <Button Margin="4,0,0,0" Width="32" Height="32"
+                              <Button Classes="icon" Margin="4,0,0,0" Width="32" Height="32"
                                       Command="{Binding DeleteCommand}"
                                       IsEnabled="{Binding CanDelete}"
                                       ToolTip.Tip="{Binding FullName, StringFormat={x:Static l:Strings.ToolTipRemoveDevVersion}}">
@@ -363,7 +373,7 @@
                                           Data="{StaticResource GeometryTrash}" />
                               </Button>
                               <!-- Open the solution, in place of the alternate versions -->
-                              <Button Margin="4,0,0,0" Width="32" Height="32"
+                              <Button Classes="icon" Margin="4,0,0,0" Width="32" Height="32"
                                       Command="{Binding OpenSolutionCommand}"
                                       ToolTip.Tip="{Binding FullName, StringFormat={x:Static l:Strings.ToolTipOpenSolution}}">
                                 <Interaction.Behaviors>
@@ -375,7 +385,7 @@
                               </Button>
                             </StackPanel>
                             <!-- Open the checkout, in place of the release notes -->
-                            <Button DockPanel.Dock="Left"
+                            <Button Classes="icon" DockPanel.Dock="Left"
                                     Margin="0,0,4,0" Width="32" Height="32"
                                     Command="{Binding OpenCheckoutCommand}"
                                     ToolTip.Tip="{Binding OpenCheckoutToolTip}">
@@ -398,6 +408,7 @@
                                 <!-- The checkout path only goes to the status bar, through the behavior: no popup over the list -->
                                 <Button Command="{Binding SetAsActiveCommand}"
                                         ToolTip.Tip="{Binding SetActiveToolTip}" ToolTip.ServiceEnabled="False"
+                                        AutomationProperties.Name="{Binding SetActiveToolTip}"
                                         HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                                   <Interaction.Behaviors>
                                     <sd:BindCurrentToolTipStringBehavior ToolTipTarget="{Binding Launcher.CurrentToolTip}"
@@ -430,7 +441,7 @@
                                         MinWidth="32" Orientation="Horizontal"
                                         IsEnabled="{Binding !IsProcessing}">
                               <!-- Update button -->
-                              <Button Margin="4,0,0,0" Width="32" Height="32"
+                              <Button Classes="icon" Margin="4,0,0,0" Width="32" Height="32"
                                       Command="{Binding DownloadCommand}"
                                       IsVisible="{sd:MultiBinding {Binding CanBeDownloaded}, {Binding CanDelete}, Converter={sd:AndMulti}}"
                                       ToolTip.Tip="{Binding ServerVersionFullName, StringFormat={x:Static l:Strings.ToolTipUpdate}}">
@@ -442,7 +453,7 @@
                                           Data="{StaticResource GeometryUpdate}"/>
                               </Button>
                               <!-- Download button -->
-                              <Button Margin="4,0,0,0" Width="32" Height="32"
+                              <Button Classes="icon" Margin="4,0,0,0" Width="32" Height="32"
                                       Command="{Binding DownloadCommand}"
                                       IsVisible="{sd:MultiBinding {Binding CanBeDownloaded}, {Binding !CanDelete}, Converter={sd:AndMulti}}"
                                       ToolTip.Tip="{Binding FullName, StringFormat={x:Static l:Strings.ToolTipDownload}}">
@@ -454,7 +465,7 @@
                                           Data="{StaticResource GeometryDownload}"/>
                               </Button>
                               <!-- Delete button -->
-                              <Button Margin="4,0,0,0" Width="32" Height="32"
+                              <Button Classes="icon" Margin="4,0,0,0" Width="32" Height="32"
                                       Command="{Binding DeleteCommand}"
                                       IsVisible="{Binding CanDelete}"
                                       ToolTip.Tip="{Binding FullName, StringFormat={x:Static l:Strings.ToolTipUninstall}}">
@@ -466,7 +477,7 @@
                                           Data="{StaticResource GeometryTrash}"/>
                               </Button>
                               <!-- Alternate versions -->
-                              <ToggleButton x:Name="AlternateVersionToggle" Margin="4,0,0,0" Width="32" Height="32"
+                              <ToggleButton Classes="icon" x:Name="AlternateVersionToggle" Margin="4,0,0,0" Width="32" Height="32"
                                             ToolTip.Tip="{x:Static l:Strings.ToolTipInstallAnotherVersion}">
                                 <Interaction.Behaviors>
                                   <sd:BindCurrentToolTipStringBehavior ToolTipTarget="{Binding Launcher.CurrentToolTip}"
@@ -521,7 +532,7 @@
                               </Popup>
                             </StackPanel>
                             <!-- Release notes button -->
-                            <Button DockPanel.Dock="Left"
+                            <Button Classes="icon" DockPanel.Dock="Left"
                                     Margin="0,0,4,0" Width="32" Height="32"
                                     Command="{Binding ReleaseNotes.ToggleCommand}"
                                     IsVisible="{Binding !IsNightly}"
@@ -534,7 +545,7 @@
                                         Data="{StaticResource GeometryNotes}"/>
                             </Button>
                             <!-- What's new, in place of the release notes of a nightly: its changes on GitHub -->
-                            <Button DockPanel.Dock="Left"
+                            <Button Classes="icon" DockPanel.Dock="Left"
                                     Margin="0,0,4,0" Width="32" Height="32"
                                     Command="{Binding WhatsNewCommand}"
                                     IsVisible="{Binding IsNightly}"
@@ -560,7 +571,8 @@
                                         HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                         IsVisible="{Binding SetAsActiveCommand.IsEnabled}"
                                         Classes.uninstalled="{Binding !CanDelete}"
-                                        ToolTip.Tip="{Binding FullName, StringFormat={x:Static l:Strings.ToolTipSetActiveVersion}}">
+                                        ToolTip.Tip="{Binding FullName, StringFormat={x:Static l:Strings.ToolTipSetActiveVersion}}"
+                                        AutomationProperties.Name="{Binding $self.(ToolTip.Tip)}">
                                   <Button.Styles>
                                     <!-- Not installed: flat, to tell at a glance what's installed; the hover still shows it's clickable -->
                                     <Style Selector="Button.uninstalled">
@@ -723,7 +735,7 @@
                                     <!-- Open with another version: a newer one, a dev build, or the release a dev project was on -->
                                     <!-- An upgrade arrow when one of the versions upgrades the project, in the accent color
                                          unless open (the button is then in the accent color) -->
-                                    <ToggleButton DockPanel.Dock="Right" x:Name="CompatibleVersionToggle"
+                                    <ToggleButton Classes="icon" DockPanel.Dock="Right" x:Name="CompatibleVersionToggle"
                                                   Padding="2"
                                                   IsVisible="{Binding CompatibleVersions.Count}"
                                                   ToolTip.Tip="{Binding OpenWithToolTip}">
@@ -837,7 +849,7 @@
                 </ItemsPanelTemplate>
               </TabControl.ItemsPanel>
               <!-- Getting started -->
-              <TabItem>
+              <TabItem AutomationProperties.Name="{x:Static l:Strings.TabGettingStarted}">
                   <TabItem.Header>
                     <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
                         <PathIcon Width="16" Height="16"
@@ -858,6 +870,7 @@
                         <DataTemplate DataType="{x:Type vm:DocumentationPageViewModel}">
                           <Border Classes="card" Margin="0 0 0 12">
                             <Button Command="{Binding OpenUrlCommand}"
+                                    AutomationProperties.Name="{Binding Title}"
                                     HorizontalAlignment="Stretch"
                                     HorizontalContentAlignment="Stretch"
                                     Background="{DynamicResource NeutralBackgroundBrush}">
@@ -876,7 +889,7 @@
                 </ScrollViewer>
               </TabItem>
               <!-- News -->
-              <TabItem>
+              <TabItem AutomationProperties.Name="{x:Static l:Strings.TabNews}">
                 <TabItem.Header>
                     <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
                         <PathIcon Width="16" Height="16"
@@ -897,6 +910,7 @@
                         <DataTemplate DataType="{x:Type vm:NewsPageViewModel}">
                           <Border Classes="card" Margin="0 0 0 12">
                             <Button Command="{Binding OpenUrlCommand}"
+                                    AutomationProperties.Name="{Binding Title}"
                                     HorizontalAlignment="Stretch"
                                     HorizontalContentAlignment="Stretch"
                                     Background="{DynamicResource NeutralBackgroundBrush}">
@@ -953,12 +967,14 @@
             <DockPanel>
                   <DockPanel DockPanel.Dock="Top">
                     <Button DockPanel.Dock="Right"
-                            Classes="transparentButton"
+                            Classes="transparentButton icon"
                             Margin="8"
                             Command="{Binding ActiveReleaseNotes?.ToggleCommand}"
+                            ToolTip.Tip="{x:Static l:Strings.ToolTipCloseReleaseNotes}"
                             Content="×" FontSize="20" />
-                    <ToggleButton DockPanel.Dock="Left" x:Name="OutlineToggle"
-                                  Margin="12 0 0 0">
+                    <ToggleButton DockPanel.Dock="Left" x:Name="OutlineToggle" Classes="icon"
+                                  Margin="12 0 0 0"
+                                  ToolTip.Tip="{x:Static l:Strings.ToolTipReleaseNotesOutline}">
                       <PathIcon Width="20" Height="20"
                                 Data="{StaticResource GeometryListUnordered}"/>
                     </ToggleButton>

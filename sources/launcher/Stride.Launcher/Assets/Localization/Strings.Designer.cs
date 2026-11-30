@@ -555,7 +555,7 @@ namespace Stride.Launcher.Assets.Localization {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Stride launcher.
+        ///   Looks up a localized string similar to Stride Launcher.
         /// </summary>
         public static string LauncherTitle {
             get {
@@ -1269,6 +1269,24 @@ namespace Stride.Launcher.Assets.Localization {
         public static string ToolTipReleaseNotes {
             get {
                 return ResourceManager.GetString("ToolTipReleaseNotes", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Table of contents.
+        /// </summary>
+        public static string ToolTipReleaseNotesOutline {
+            get {
+                return ResourceManager.GetString("ToolTipReleaseNotesOutline", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Close the release notes.
+        /// </summary>
+        public static string ToolTipCloseReleaseNotes {
+            get {
+                return ResourceManager.GetString("ToolTipCloseReleaseNotes", resourceCulture);
             }
         }
 

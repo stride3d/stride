@@ -44,7 +44,7 @@
   </Window.Styles>
   <!-- Launcher settings: a gear in the title bar, left of the window buttons -->
   <w:WindowTitleBar.Content>
-    <ToggleButton x:Name="SettingsButton" Classes="transparentButton"
+    <ToggleButton x:Name="SettingsButton" Classes="transparentButton icon"
                   Width="46" Height="32" Padding="0"
                   HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                   ToolTip.Tip="{x:Static l:Strings.LauncherSettings}"
