@@ -7,7 +7,7 @@ using Avalonia.Controls;
 namespace Stride.Core.Presentation.Avalonia.Windows;
 
 /// <summary>
-/// Extra content of the title bar drawn by TitleBar.axaml, left of the window buttons.
+/// Extra content of the title bar drawn by TitleBar.axaml, left of the window buttons; on macOS, on the right of <see cref="MacTitleBar"/>.
 /// </summary>
 /// <remarks>
 /// The title bar is drawn above the window content, so a control of the content can't receive clicks there: the title

@@ -13,7 +13,7 @@
         x:DataType="vm:MainViewModel"
         Icon="/Assets/Launcher.ico"
         Title="{x:Static l:Strings.LauncherTitle}"
-        WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True">
+        WindowDecorations="{OnPlatform BorderOnly, macOS=Full}" ExtendClientAreaToDecorationsHint="True">
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
@@ -54,6 +54,7 @@
   </w:WindowTitleBar.Content>
   <Grid>
     <vw:MainView Margin="0,32,0,0" />
+    <w:MacTitleBar />
     <!-- Where the settings open: a flyout can't open from the title bar layer, so it opens from this anchor of the
          content, which the click on the gear places right under it -->
     <Border x:Name="SettingsAnchor"
