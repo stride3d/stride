@@ -293,8 +293,8 @@ public class TestUpgradedVersionRecord : IDisposable
 
         LoadAndSave(game);
 
-        var record = "  </ItemGroup>\r\n  <ItemGroup>\r\n    <StridePackageUpgradeRecord Include=\"Succeeds\" Version=\"2.0.0\" />\r\n  </ItemGroup>\r\n";
-        Assert.Equal(FormattedProject("2.0.0").Replace("  </ItemGroup>\r\n\r\n</Project>", record + "\r\n</Project>"), File.ReadAllText(game));
+        var record = "  </ItemGroup>\n  <ItemGroup>\n    <StridePackageUpgradeRecord Include=\"Succeeds\" Version=\"2.0.0\" />\n  </ItemGroup>\n\n</Project>".ReplaceLineEndings();
+        Assert.Equal(FormattedProject("2.0.0").Replace("  </ItemGroup>\n\n</Project>".ReplaceLineEndings(), record), File.ReadAllText(game));
     }
 
     [Fact]
@@ -1519,10 +1519,11 @@ public class TestUpgradedVersionRecord : IDisposable
         return path;
     }
 
-    // A project file with blank lines, a comment and a final new line, which an upgrade keeps
+    // A project file with blank lines, a comment and a final new line, which an upgrade keeps.
+    // In the platform's line endings: MSBuild writes the lines it adds with those (\n on Linux)
     private static string FormattedProject(string version)
-        => "<Project>\r\n\r\n  <PropertyGroup>\r\n    <TargetFramework>net10.0</TargetFramework>\r\n  </PropertyGroup>\r\n\r\n"
-            + $"  <!-- The packages -->\r\n  <ItemGroup>\r\n    <PackageReference Include=\"UpgradeRecord.Succeeds\" Version=\"{version}\" />\r\n  </ItemGroup>\r\n\r\n</Project>\r\n";
+        => ("<Project>\n\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n\n"
+            + $"  <!-- The packages -->\n  <ItemGroup>\n    <PackageReference Include=\"UpgradeRecord.Succeeds\" Version=\"{version}\" />\n  </ItemGroup>\n\n</Project>\n").ReplaceLineEndings();
 
     // A nuget.config for the projects of the test: a local feed with these empty packages, and nothing else
     private void WriteLocalFeed(params (string Id, string Version)[] packages)
