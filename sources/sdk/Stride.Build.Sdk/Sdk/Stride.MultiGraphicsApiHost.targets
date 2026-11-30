@@ -187,7 +187,9 @@
              RemoveProperties="%(_StrideMultiApiVariant.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)" />
   </Target>
 
-  <!-- Copy each API variant into its subfolder, and remove the subfolders of the APIs this build doesn't lay out. -->
+  <!-- Copy each API variant into its subfolder, and remove the subfolders of the APIs this build doesn't lay out.
+       Also remove the flat copies of the files laid out per API, which a flat build left in the same folder: the
+       runtime would load them before the resolver of the selected API runs. -->
   <Target Name="_StrideMultiApiStage"
           AfterTargets="CopyFilesToOutputDirectory"
           Condition="'$(DesignTimeBuild)' != 'true'">
@@ -195,6 +197,7 @@
       <_StrideMultiApiStaleFolder Include="$(_StrideKnownGraphicsApis)" Exclude="$(StrideMultiGraphicsApiHostApis)" />
     </ItemGroup>
     <RemoveDir Directories="@(_StrideMultiApiStaleFolder->'$(OutDir)%(Identity)')" Condition="Exists('$(OutDir)%(Identity)')" />
+    <Delete Files="@(_StrideMultiApiFlat->'$(OutDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(_StrideMultiApiStaged)"
           DestinationFiles="@(_StrideMultiApiStaged->'$(OutDir)%(StageSubPath)')"
           SkipUnchangedFiles="true"
