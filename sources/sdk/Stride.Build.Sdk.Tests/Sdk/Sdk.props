@@ -105,12 +105,16 @@
   <!-- ================================================================ -->
   <!-- Graphics API Configuration for Tests -->
   <!-- ================================================================ -->
-  <!-- StrideGraphicsApisTest (set in Stride.Local.props) overrides both list + singular so
-       tests pick the requested API even when Stride.Graphics.props has already set
-       StrideGraphicsApi from StridePlatform via the engine SDK import chain. -->
-  <PropertyGroup Condition="'$(StrideGraphicsApisTest)' != ''">
-    <StrideGraphicsApis>$(StrideGraphicsApisTest)</StrideGraphicsApis>
-    <StrideGraphicsApi>$(StrideGraphicsApisTest.Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</StrideGraphicsApi>
+  <!-- StrideTestGraphicsApis (in Stride.Local.props or on the command line) is the list of APIs the test projects
+       build, in place of StrideGraphicsApis. It overrides both list + singular so tests pick the requested API even
+       when Stride.Graphics.props has already set StrideGraphicsApi from StridePlatform via the engine SDK import
+       chain. StrideGraphicsApisTest is its former name. -->
+  <PropertyGroup>
+    <StrideTestGraphicsApis Condition="'$(StrideTestGraphicsApis)' == ''">$(StrideGraphicsApisTest)</StrideTestGraphicsApis>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(StrideTestGraphicsApis)' != ''">
+    <StrideGraphicsApis>$(StrideTestGraphicsApis)</StrideGraphicsApis>
+    <StrideGraphicsApi>$(StrideTestGraphicsApis.Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</StrideGraphicsApi>
   </PropertyGroup>
 
   <PropertyGroup>

@@ -11,7 +11,7 @@ Test projects have two kinds of launch profiles:
 
 To select a profile, use the launch profile in your IDE. On Windows, one build of a test project holds every graphics API of `StrideGraphicsApis` (in `build/Stride.Local.props`): the `STRIDE_GRAPHICS_API` environment variable picks the API of a run, Direct3D11 by default, for example `dotnet test -e STRIDE_GRAPHICS_API=Vulkan`.
 
-In Visual Studio, choose the API in `build/Stride.Local.props` instead, for example `<StrideGraphicsApisTest>Vulkan</StrideGraphicsApisTest>`. The test projects then build for that API only, and their runs take it. This rebuilds the test projects, not the engine packages. It is also how to choose the API of `Stride.Graphics.Tests.Backend`, which is built for one API. A Visual Studio build only updates the engine assemblies of the first API of the list: the subfolders of the other APIs keep what an earlier `dotnet build` put there.
+In Visual Studio, choose the API in `build/Stride.Local.props` instead, for example `<StrideTestGraphicsApis>Vulkan</StrideTestGraphicsApis>`. The test projects then build for that API only, and their runs take it. This rebuilds the test projects, not the engine packages. It is also how to choose the API of `Stride.Graphics.Tests.Backend`, which is built for one API. A Visual Studio build only updates the engine assemblies of the first API of the list: the subfolders of the other APIs keep what an earlier `dotnet build` put there.
 
 ### Running Tests in Batch (Test Explorer / CLI)
 

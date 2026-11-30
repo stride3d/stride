@@ -216,7 +216,7 @@ jobs:
         if: env.STRIDE_TEST_TARGET != ''
         env:
           # As in build/Stride.Local.props, not as a global property: a project of one API (the backend tests) takes
-          # its API from StrideGraphicsApisTest, which a global StrideGraphicsApis would override
+          # its API from StrideTestGraphicsApis, which a global StrideGraphicsApis would override
           StrideGraphicsApis: ${{ env.STRIDE_TEST_APIS }}
         run: |
           dotnet build $env:STRIDE_TEST_TARGET `
@@ -233,7 +233,7 @@ jobs:
           foreach ($api in $env:STRIDE_TEST_APIS -split ';' | Select-Object -Skip 1) {
             Write-Host "=== $env:STRIDE_TEST_BACKEND for $api ==="
             dotnet build $env:STRIDE_TEST_BACKEND `
-              -p:StrideGraphicsApisTest=$api `
+              -p:StrideTestGraphicsApis=$api `
               -p:StrideTestRuntimeIdentifier=win-x64 `
               -p:StrideSkipAutoPack=true `
               -nr:false `
@@ -270,7 +270,7 @@ jobs:
           foreach ($api in $env:STRIDE_TEST_APIS -split ';') {
             $target = [Environment]::GetEnvironmentVariable("STRIDE_TEST_TARGET_$api")
             if (-not $target) { Write-Host "=== $api`: no suite to run ==="; continue }
-            # The shared test assemblies load the engine assemblies of this API; StrideGraphicsApisTest below
+            # The shared test assemblies load the engine assemblies of this API; StrideTestGraphicsApis below
             # picks the backend tests built for it
             $env:STRIDE_GRAPHICS_API = $api
             $env:STRIDE_VULKAN_SYNC_VALIDATION = if ($api -eq 'Vulkan') { '1' } else { '' }
@@ -288,7 +288,7 @@ jobs:
                 --logger:"trx;LogFilePrefix=$api-run-$i" --results-directory "TestResults/$api" `
                 --blame-hang-timeout 5m --blame-hang-dump-type full `
                 -p:Configuration=${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }} `
-                -p:StrideGraphicsApisTest=$api `
+                -p:StrideTestGraphicsApis=$api `
                 @filterArgs "-m:$parallelism" `
                 @coverageArgs `
                 -- RunConfiguration.MaxCpuCount=1

@@ -289,6 +289,7 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 | `StrideDefaultGraphicsApi` | Default/fallback API for the platform | Stride.Graphics.props |
 | `StrideGraphicsApiDependent` | Enable multi-API inner builds | Project (.csproj) |
 | `StrideGraphicsApiDependentBuildAll` | Force building all APIs (CI mode) | Command line / build script |
+| `StrideTestGraphicsApis` | APIs the test projects build, in place of `StrideGraphicsApis` (former name: `StrideGraphicsApisTest`) | `build/Stride.Local.props` / command line |
 
 **Default graphics APIs per platform:**
 

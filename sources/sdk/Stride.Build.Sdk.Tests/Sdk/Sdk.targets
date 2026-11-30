@@ -27,7 +27,7 @@
   <!-- Disable cross-targeting dispatch — test projects use StrideGraphicsApi (singular)
        for engine DLL selection. Windows game tests then lay every API of StrideGraphicsApis out
        next to it (see "One output for every graphics API" below); the others build per API:
-         dotnet build -p:StrideGraphicsApisTest=Vulkan
+         dotnet build -p:StrideTestGraphicsApis=Vulkan
        Android/iOS are pinned to Vulkan below (their only runtime API), regardless of -p:.
        Engine libraries still cross-target internally and produce all API variants. -->
   <PropertyGroup>
