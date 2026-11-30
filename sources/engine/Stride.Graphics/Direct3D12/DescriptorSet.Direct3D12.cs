@@ -107,6 +107,10 @@ namespace Stride.Graphics
             pool.SrvOffset += layout.SrvCount;
             pool.SamplerOffset += layout.SamplerCount;
 
+            // Start every SRV, UAV and CBV slot as a null Descriptor, so a slot never set does not keep a stale one
+            if (layout.SrvCount > 0)
+                nativeDevice.CopyDescriptorsSimple((uint) layout.SrvCount, SrvStart, layout.NullDescriptorsStart, DescriptorHeapType.CbvSrvUav);
+
             // Initialize all sampler slots with LinearClamp as a default fallback.
             // Unlike D3D11, D3D12 has no default sampler — uninitialized sampler descriptors cause undefined behavior.
             if (layout.SamplerCount > 0)
@@ -157,13 +161,14 @@ namespace Stride.Graphics
 
         private void WriteShaderResourceView(int bindingOffset, GraphicsResource shaderResourceView)
         {
-            if (shaderResourceView.NativeShaderResourceView.Ptr == 0)
-                return;
+            // A Graphics Resource without a Shader Resource View binds as null
+            var source = shaderResourceView.NativeShaderResourceView.Ptr != 0
+                ? shaderResourceView.NativeShaderResourceView
+                : new CpuDescriptorHandle(Description!.NullDescriptorsStart.Ptr + (nuint) bindingOffset);
 
             var destDescriptorRangeStart = new CpuDescriptorHandle(SrvStart.Ptr + (nuint) bindingOffset);
 
-            nativeDevice.CopyDescriptorsSimple(NumDescriptors: 1, destDescriptorRangeStart,
-                                               shaderResourceView.NativeShaderResourceView, DescriptorHeapType.CbvSrvUav);
+            nativeDevice.CopyDescriptorsSimple(NumDescriptors: 1, destDescriptorRangeStart, source, DescriptorHeapType.CbvSrvUav);
         }
 
         /// <summary>
