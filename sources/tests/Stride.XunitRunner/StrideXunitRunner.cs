@@ -72,17 +72,10 @@ public static class StrideXunitRunner
     {
         var filter = ParseVstestFilter(args);
         var repeat = ParseRepeat(args);
-        // Always discover: a single-suite host has just the entry assembly; the Combined host
-        // (Stride.Tests.Combined) has 0 [Fact]s of its own and must load every inner suite.
-        IReadOnlyList<Assembly> assemblies = DiscoverTestAssemblies();
-#if ANDROID
-        if (Type.GetType("Mono.RuntimeStructs") is not null)
-            PreloadReferencedAssemblies(assemblies);
-#endif
 
         int total = 0, passed = 0, failed = 0, skipped = 0;
         decimal totalTime = 0m;
-        foreach (var testAssembly in assemblies)
+        foreach (var testAssembly in TestAssemblies)
         {
             // No bundle setup here: GameTestBase resolves AssetBundleName from its concrete
             // subclass's assembly, which lives in the per-suite .Tests.dll. The Combined host
@@ -174,6 +167,20 @@ public static class StrideXunitRunner
         Console.WriteLine($"Preloaded {visited.Count} assemblies (Mono)");
     }
 #endif
+
+    /// <summary>The host assembly and every test suite it carries, loaded once for the headless run and the interactive view.</summary>
+    /// <remarks>A single-suite host has just the entry assembly; the Combined host (Stride.Tests.Combined) has no tests of its own.</remarks>
+    internal static IReadOnlyList<Assembly> TestAssemblies => testAssemblies.Value;
+
+    private static readonly Lazy<IReadOnlyList<Assembly>> testAssemblies = new(() =>
+    {
+        var assemblies = DiscoverTestAssemblies();
+#if ANDROID
+        if (Type.GetType("Mono.RuntimeStructs") is not null)
+            PreloadReferencedAssemblies(assemblies);
+#endif
+        return assemblies;
+    });
 
     // Discover test assemblies whose name contains ".Tests". Two passes because the Combined host
     // (Stride.Tests.Combined) has no code using inner-suite types, so the C# compiler drops the
@@ -293,7 +300,7 @@ public static class StrideXunitRunner
 
     // Headless trx: mobile writes under MobileResultsRoot. Desktop drops it beside the test
     // binary so `dotnet test --logger trx` parity tools find it without extra config.
-    internal static string GetTrxPath(Assembly testAssembly)
+    private static string GetTrxPath(Assembly testAssembly)
     {
         var name = testAssembly.GetName().Name ?? "tests";
 #if ANDROID || IOS
@@ -304,7 +311,7 @@ public static class StrideXunitRunner
 #endif
     }
 
-    internal sealed class CompositeSink : IMessageSinkWithTypes
+    private sealed class CompositeSink : IMessageSinkWithTypes
     {
         private readonly IMessageSinkWithTypes[] inners;
         public CompositeSink(params IMessageSinkWithTypes[] inners) => this.inners = inners;
