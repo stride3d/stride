@@ -41,7 +41,8 @@ bash tests/infra/android/emulator-crash-capture.sh arm
 
 for SUITE in "${SUITES[@]}"; do
   [ -z "$SUITE" ] && continue
-  APK=$(ls "bin/Tests/$SUITE/Android-Vulkan/$CONFIGURATION/"*-Signed.apk 2>/dev/null | head -1)
+  # android-x64: the emulator's ABI, the RID the test SDK pins
+  APK=$(ls "bin/Tests/$SUITE/Android-Vulkan/$CONFIGURATION/android-x64/"*-Signed.apk 2>/dev/null | head -1)
   if [ -z "$APK" ] || [ ! -f "$APK" ]; then
     echo "::warning::APK not built for $SUITE"
     echo "$SUITE (no APK)" >> /tmp/failed_suites

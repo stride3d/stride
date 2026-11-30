@@ -95,16 +95,15 @@
   <PropertyGroup Condition=" '$(StridePlatform)' == 'Android' And '$(IncludeXunitLauncher)' != 'false' ">
     <OutputType>Exe</OutputType>
     <AndroidApplication>true</AndroidApplication>
-    <!-- Pin a default RID so Microsoft.Android.Sdk doesn't dispatch its per-RID inner-build
-         MSBuilds (which set SkipCompilerExecution=true, leaving downstream targets like
-         CopyFilesToOutputDirectory / StrideRunAssemblyProcessor without the compiled
-         assembly to operate on — errors get swallowed and the APK packaging pipeline
-         silently fails, never injecting MainActivity's JNI activation constructor). Tests
-         normally run on a single emulator/device; override via StrideTestRuntimeIdentifier
-         (which Sdk.props already wires to RuntimeIdentifier) or set RuntimeIdentifier
-         directly in the .csproj to target a different RID. -->
+    <!-- An APK for one ABI, the emulator's, unless StrideTestRuntimeIdentifier (android-arm64 for a phone) or the
+         .csproj names another -->
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(RuntimeIdentifiers)' == ''">android-x64</RuntimeIdentifier>
     <SelfContained Condition="'$(RuntimeIdentifier)' != '' And '$(SelfContained)' == ''">false</SelfContained>
+  </PropertyGroup>
+  <!-- Builds for two RIDs (emulator and phone, simulator and device) get output folders of their own: the .NET SDK
+       appends the RID to the output paths set below. Otherwise the second build links the natives the first one left. -->
+  <PropertyGroup Condition=" '$(StridePlatform)' == 'Android' Or '$(StridePlatform)' == 'iOS' ">
+    <AppendRuntimeIdentifierToOutputPath>true</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(StridePlatform)' == 'iOS' ">
     <OutputType>Exe</OutputType>

@@ -80,28 +80,30 @@
           AfterTargets="ResolveProjectReferences"
           BeforeTargets="_CollectBundleResources;_GenerateAndroidAssetsDir">
     <ItemGroup>
-      <_StrideSuiteBundle Include="$(StrideRoot)bin\Tests\%(ProjectReference.Filename)\$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\data\db\bundles\default.bundle"
-                          Condition="$([System.String]::Copy('%(ProjectReference.Filename)').Contains('.Tests'))">
-        <SuiteName>%(ProjectReference.Filename)</SuiteName>
+      <!-- The output folder of each suite, where its asset compile wrote data\: the folder of the assembly its build
+           returned, whatever RID or API folders its path has -->
+      <_StrideSuiteOutput Include="@(_ResolvedProjectReferencePaths->'%(RootDir)%(Directory)')"
+                          Condition="$([System.String]::Copy('%(Filename)').Contains('.Tests'))">
+        <SuiteName>%(Filename)</SuiteName>
+      </_StrideSuiteOutput>
+      <_StrideSuiteBundle Include="%(_StrideSuiteOutput.Identity)data\db\bundles\default.bundle">
+        <SuiteName>%(_StrideSuiteOutput.SuiteName)</SuiteName>
       </_StrideSuiteBundle>
       <!-- SuiteName captured so the incremental siblings rename to match the main bundle below. -->
-      <_StrideSuiteDepBundle Include="$(StrideRoot)bin\Tests\%(ProjectReference.Filename)\$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\data\db\bundles\default.*.bundle"
-                             Condition="$([System.String]::Copy('%(ProjectReference.Filename)').Contains('.Tests'))">
-        <SuiteName>%(ProjectReference.Filename)</SuiteName>
+      <_StrideSuiteDepBundle Include="%(_StrideSuiteOutput.Identity)data\db\bundles\default.*.bundle">
+        <SuiteName>%(_StrideSuiteOutput.SuiteName)</SuiteName>
       </_StrideSuiteDepBundle>
       <!-- Update pass: computing DestPath inside the Include above (or inline on the Copy) binds
-           %(Filename) to the ProjectReference batch qualifier, not the matched bundle file.
+           %(Filename) to the _StrideSuiteOutput batch, not the matched bundle file.
            Replace strips the "default." prefix from "default.<hash>" to recover the hash. -->
       <_StrideSuiteDepBundle Update="@(_StrideSuiteDepBundle)">
         <DestPath>$(OutputPath)data\db\bundles\%(SuiteName).$([System.String]::Copy('%(Filename)').Replace('default.', ''))%(Extension)</DestPath>
       </_StrideSuiteDepBundle>
-      <_StrideSuiteIndex Include="$(StrideRoot)bin\Tests\%(ProjectReference.Filename)\$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\data\db\index"
-                         Condition="$([System.String]::Copy('%(ProjectReference.Filename)').Contains('.Tests'))" />
+      <_StrideSuiteIndex Include="%(_StrideSuiteOutput.Identity)data\db\index" />
       <!-- Each suite's bare->canonical alias table, renamed to <SuiteName>.aliases (ObjectDatabase loads
            it by bundle name) so every suite's bare URLs resolve in the merged host, which ships none of its own. -->
-      <_StrideSuiteAliases Include="$(StrideRoot)bin\Tests\%(ProjectReference.Filename)\$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\data\db\aliases"
-                           Condition="$([System.String]::Copy('%(ProjectReference.Filename)').Contains('.Tests'))">
-        <SuiteName>%(ProjectReference.Filename)</SuiteName>
+      <_StrideSuiteAliases Include="%(_StrideSuiteOutput.Identity)data\db\aliases">
+        <SuiteName>%(_StrideSuiteOutput.SuiteName)</SuiteName>
       </_StrideSuiteAliases>
     </ItemGroup>
     <Copy SourceFiles="@(_StrideSuiteBundle)"

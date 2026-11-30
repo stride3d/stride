@@ -107,6 +107,8 @@ jobs:
         with:
           mode: restore
           lane: Android-Vulkan-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+          # The RID folder of the app: bin/Tests/<Suite>/<Platform>-Vulkan/<Config>/<RID>/cache
+          path: bin/Tests/*/*/*/*/cache
 
       - name: Setup Android SDK
         # NDK: not installed/pinned — the runner image preinstalls NDKs and each project's
@@ -176,14 +178,14 @@ jobs:
             echo "ANDROID_RUN_SCRIPT=tests/infra/android/run-combined.sh" >> "$GITHUB_ENV"
           elif [ -n "$SUITES" ]; then
             # The Android solution filter narrowed to the needed suites; per-suite APKs land under
-            # bin/Tests/<Suite>/Android-Vulkan/<Config>/. Run step iterates ANDROID_TEST_SUITES.
+            # bin/Tests/<Suite>/Android-Vulkan/<Config>/android-x64/. Run step iterates ANDROID_TEST_SUITES.
             TARGET=$(dotnet run --project build/tools/Stride.TestSuites -- --projects "$SUITES" --slnf sources/Stride.Tests.Game.Android.slnf)
             echo "ANDROID_BUILD_TARGET=$TARGET" >> "$GITHUB_ENV"
             echo "ANDROID_RUN_SCRIPT=tests/infra/android/run-suites.sh" >> "$GITHUB_ENV"
             { echo "ANDROID_TEST_SUITES<<EOF"; echo $SUITES | tr ' ' '\n'; echo "EOF"; } >> "$GITHUB_ENV"
           else
             # slnf path: one build evaluates the graph once; per-suite APKs land under
-            # bin/Tests/<Suite>/Android-Vulkan/<Config>/. Run step iterates ANDROID_TEST_SUITES.
+            # bin/Tests/<Suite>/Android-Vulkan/<Config>/android-x64/. Run step iterates ANDROID_TEST_SUITES.
             echo "ANDROID_BUILD_TARGET=sources/Stride.Tests.Game.Android.slnf" >> "$GITHUB_ENV"
             echo "ANDROID_RUN_SCRIPT=tests/infra/android/run-suites.sh" >> "$GITHUB_ENV"
             {
@@ -285,6 +287,8 @@ jobs:
         with:
           mode: save
           lane: Android-Vulkan-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+          # The RID folder of the app: bin/Tests/<Suite>/<Platform>-Vulkan/<Config>/<RID>/cache
+          path: bin/Tests/*/*/*/*/cache
 
       - name: Publish Test Report
         if: always()
