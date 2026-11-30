@@ -27,7 +27,8 @@ namespace Stride.SampleScreenshotRunner;
 /// </summary>
 public static class ScreenshotRunner
 {
-    private const int LaunchTimeoutSeconds = 120;
+    // CI renders with WARP (no GPU): the heaviest scenes (BepuSample's tessellated heightfield) take over 100 s there.
+    private const int LaunchTimeoutSeconds = 180;
     private const int BuildTimeoutSeconds = 300;
     private const int BuildSamplesTimeoutSeconds = 1800;
     // A cold NativeAOT publish (ILC compile + native link) is far slower than a JIT build.
