@@ -80,6 +80,29 @@
        It also corrects StrideGraphicsApi, which Sdk.props took from the request before the platform was known. -->
   <Import Project="$(MSBuildThisFileDirectory)..\..\Stride.Build.Sdk\Sdk\Stride.GraphicsApis.targets" />
 
+  <!-- StrideTestGraphicsApis picks among the APIs of StrideGraphicsApis, which the engine and its tools are built for:
+       the asset compiler of a test runs one of its own APIs and loads the engine assemblies of that API from the test.
+       The engine's list is read as Stride.GraphicsApis.targets reads a request; an empty one is the first API this
+       framework builds. A single-API framework builds its API whatever the lists name. -->
+  <Target Name="_StrideCheckTestGraphicsApis" BeforeTargets="PrepareForBuild" DependsOnTargets="_StrideCheckGraphicsApis"
+          Condition="'$(_StrideGraphicsApisRequestSource)' == 'StrideTestGraphicsApis' And '$(_StrideGraphicsApisSingle)' != 'true'">
+    <PropertyGroup>
+      <_StrideEngineGraphicsApisRequest>$([MSBuild]::Unescape($(StrideGraphicsApis)).Trim())</_StrideEngineGraphicsApisRequest>
+      <_StrideEngineGraphicsApisText>StrideGraphicsApis is $(_StrideEngineGraphicsApisRequest.Replace(';', ', '))</_StrideEngineGraphicsApisText>
+      <_StrideEngineGraphicsApisText Condition="'$(_StrideEngineGraphicsApisRequest)' == ''">StrideGraphicsApis is not set, so it is $(_StrideGraphicsApisBuildable.Split(';')[0])</_StrideEngineGraphicsApisText>
+      <_StrideEngineGraphicsApisRequest Condition="'$(_StrideEngineGraphicsApisRequest)' == ''">$(_StrideGraphicsApisBuildable.Split(';')[0])</_StrideEngineGraphicsApisRequest>
+      <_StrideEngineGraphicsApisUpper>;$(_StrideEngineGraphicsApisRequest.ToUpperInvariant().Replace(' ', ''));</_StrideEngineGraphicsApisUpper>
+      <_StrideEngineGraphicsApisUpper>$(_StrideEngineGraphicsApisUpper.Replace(';ALL;', ';DIRECT3D11;DIRECT3D12;VULKAN;'))</_StrideEngineGraphicsApisUpper>
+    </PropertyGroup>
+    <ItemGroup>
+      <_StrideTestGraphicsApi Include="$(_StrideGraphicsApis)" />
+      <_StrideTestGraphicsApiNotInEngine Include="@(_StrideTestGraphicsApi)"
+                                         Condition="!$(_StrideEngineGraphicsApisUpper.Contains(';$([System.String]::Copy('%(Identity)').ToUpperInvariant());'))" />
+    </ItemGroup>
+    <Error Condition="'@(_StrideTestGraphicsApiNotInEngine)' != ''"
+           Text="StrideTestGraphicsApis asks for @(_StrideTestGraphicsApiNotInEngine, ', '), which the engine is not built for: $(_StrideEngineGraphicsApisText). StrideTestGraphicsApis only narrows the tests to some APIs of StrideGraphicsApis: add @(_StrideTestGraphicsApiNotInEngine, ', ') to StrideGraphicsApis in build/Stride.Local.props, or set StrideGraphicsApis to it and leave StrideTestGraphicsApis out." />
+  </Target>
+
   <!-- Game is a host-loadable library shadow with no runner / no entry point. Override the
        props default (WinExe) so CoreCompile doesn't demand a Main. -->
   <PropertyGroup Condition="'$(StridePlatform)' == 'Game'">
@@ -190,7 +213,7 @@
     <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(StridePlatform)\$(Configuration)\</IntermediateOutputPath>
     <!-- StrideTestDefaultGraphicsApi (Stride.Local.props) is also the API the project references build first, the only
          one a Visual Studio build updates. An API the build doesn't hold is ignored (warning below), so that a build
-         for other APIs (-p:StrideTestGraphicsApis=Vulkan) still works. -->
+         for some APIs only (-p:StrideTestGraphicsApis=Vulkan) still works. -->
     <_StrideTestDefaultGraphicsApiBuilt Condition="'$(StrideTestDefaultGraphicsApi)' != '' And $(_StrideGraphicsApisList.ToUpperInvariant().Contains(';$(StrideTestDefaultGraphicsApi.ToUpperInvariant());'))">true</_StrideTestDefaultGraphicsApiBuilt>
     <StrideGraphicsApi Condition="'$(_StrideTestDefaultGraphicsApiBuilt)' == 'true'">$(StrideTestDefaultGraphicsApi)</StrideGraphicsApi>
     <DefineConstants Condition="'$(_StrideTestDefaultGraphicsApiBuilt)' == 'true'">$(DefineConstants);STRIDE_TEST_DEFAULT_GRAPHICS_API_$(StrideTestDefaultGraphicsApi.ToUpperInvariant())</DefineConstants>

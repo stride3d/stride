@@ -13,7 +13,7 @@ To select a profile, use the launch profile in your IDE. On Windows, one build o
 
 In Visual Studio (Test Explorer and the launch profiles), and for a test executable you start yourself, choose the API with `StrideTestDefaultGraphicsApi`, for example `<StrideTestDefaultGraphicsApi>Vulkan</StrideTestDefaultGraphicsApi>`. It must be one of `StrideGraphicsApis`. Like any change of `build/Stride.Local.props`, a change there makes the next build compile every project again, as the file is imported by all of them. An environment variable of the same name only rebuilds the test projects (restart Visual Studio after you set it). A Visual Studio build only updates the engine assemblies of that API: the subfolders of the other APIs keep what an earlier `dotnet build` put there.
 
-To build the test projects for other APIs than `StrideGraphicsApis`, set `StrideTestGraphicsApis`, for example `-p:StrideTestGraphicsApis=Vulkan`. It wins over `StrideGraphicsApis` in the test projects, wherever each is set. It is also how to choose the API of `Stride.Graphics.Tests.Backend`, which is built for one API.
+To build the test projects for some APIs of `StrideGraphicsApis` only, set `StrideTestGraphicsApis`, for example `-p:StrideTestGraphicsApis=Vulkan`. It wins over `StrideGraphicsApis` in the test projects, wherever each is set, but each of its APIs must be in `StrideGraphicsApis`: the engine and the asset compiler are built for that list, and another API is an error. It is also how to choose the API of `Stride.Graphics.Tests.Backend`, which is built for one API.
 
 ### Running Tests in Batch (Test Explorer / CLI)
 
