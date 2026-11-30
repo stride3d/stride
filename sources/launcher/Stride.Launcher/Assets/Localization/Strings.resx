@@ -725,4 +725,20 @@ The details are in {1}</value>
 The details are in {1} and {2}</value>
     <comment>{0}: exit code of its self-test; {1}: path of the launcher log; {2}: path of the setup log</comment>
   </data>
+  <data name="MenuAbout" xml:space="preserve">
+    <value>About {0}</value>
+    <comment>First item of the application menu of macOS. {0}: application name</comment>
+  </data>
+  <data name="MenuWindow" xml:space="preserve">
+    <value>Window</value>
+    <comment>Window menu of macOS</comment>
+  </data>
+  <data name="MenuEnterFullScreen" xml:space="preserve">
+    <value>Enter Full Screen</value>
+    <comment>Item of the Window menu of macOS (Control-Command-F)</comment>
+  </data>
+  <data name="MenuExitFullScreen" xml:space="preserve">
+    <value>Exit Full Screen</value>
+    <comment>Item of the Window menu of macOS (Control-Command-F), in full screen</comment>
+  </data>
 </root>

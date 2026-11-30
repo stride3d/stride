@@ -1,10 +1,14 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Stride.Core.Presentation.Avalonia.Windows;
+using Stride.Launcher.Assets.Localization;
 using Stride.Launcher.ViewModels;
 
 namespace Stride.Launcher.Views;
@@ -18,6 +22,28 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        if (OperatingSystem.IsMacOS())
+            NativeMenu.SetMenu(this, CreateMacMenu());
+    }
+
+    /// <summary>
+    /// The menus of macOS for this window: a Window menu, whose full screen item makes ⌃⌘F work.
+    /// </summary>
+    [SupportedOSPlatform("macos")]
+    private NativeMenu CreateMacMenu()
+    {
+        var fullScreen = new NativeMenuItem(Strings.MenuEnterFullScreen) { Gesture = new KeyGesture(Key.F, KeyModifiers.Control | KeyModifiers.Meta) };
+        fullScreen.Click += (_, _) => MacTitleBar.ToggleFullScreen(this);
+        PropertyChanged += (_, args) =>
+        {
+            if (args.Property == WindowStateProperty)
+                fullScreen.Header = WindowState == WindowState.FullScreen ? Strings.MenuExitFullScreen : Strings.MenuEnterFullScreen;
+        };
+        var windowMenu = new NativeMenu { fullScreen };
+        // As in native applications, no full screen while a dialog is open: the window would go to a Space of its own, without the
+        // dialog. NeedsUpdate comes before the menu opens and before ⌃⌘F runs.
+        windowMenu.NeedsUpdate += (_, _) => fullScreen.IsEnabled = !OwnedWindows.Any(owned => owned.IsVisible);
+        return new NativeMenu { new NativeMenuItem(Strings.MenuWindow) { Menu = windowMenu } };
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)

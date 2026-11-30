@@ -1,6 +1,8 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Chrome;
@@ -68,6 +70,19 @@ public sealed class MacTitleBar : Border
     }
 
     /// <summary>
+    /// Enters or leaves full screen as the green window button does.
+    /// </summary>
+    /// <remarks>
+    /// Not through <see cref="Window.WindowState"/>, which leaves the title bar of macOS opaque after full screen (see <see cref="UpdateRole"/>).
+    /// </remarks>
+    [SupportedOSPlatform("macos")]
+    public static void ToggleFullScreen(Window window)
+    {
+        if (window.TryGetPlatformHandle() is { HandleDescriptor: "NSWindow", Handle: not 0 } nsWindow)
+            objc_msgSend(nsWindow.Handle, sel_registerName("toggleFullScreen:"), 0);
+    }
+
+    /// <summary>
     /// Gives the bar the TitleBar role, except in full screen.
     /// </summary>
     /// <remarks>
@@ -78,4 +93,10 @@ public sealed class MacTitleBar : Border
     /// </remarks>
     void UpdateRole(WindowState state)
         => WindowDecorationProperties.SetElementRole(this, state == WindowState.FullScreen ? WindowDecorationsElementRole.None : WindowDecorationsElementRole.TitleBar);
+
+    [DllImport("/usr/lib/libobjc.dylib")]
+    static extern nint sel_registerName(string name);
+
+    [DllImport("/usr/lib/libobjc.dylib")]
+    static extern void objc_msgSend(nint receiver, nint selector, nint argument);
 }

@@ -564,6 +564,42 @@ namespace Stride.Launcher.Assets.Localization {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to About {0}.
+        /// </summary>
+        public static string MenuAbout {
+            get {
+                return ResourceManager.GetString("MenuAbout", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Enter Full Screen.
+        /// </summary>
+        public static string MenuEnterFullScreen {
+            get {
+                return ResourceManager.GetString("MenuEnterFullScreen", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Exit Full Screen.
+        /// </summary>
+        public static string MenuExitFullScreen {
+            get {
+                return ResourceManager.GetString("MenuExitFullScreen", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Window.
+        /// </summary>
+        public static string MenuWindow {
+            get {
+                return ResourceManager.GetString("MenuWindow", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Posted on {0:d MMM yyyy}.
         /// </summary>
         public static string NewsDate {

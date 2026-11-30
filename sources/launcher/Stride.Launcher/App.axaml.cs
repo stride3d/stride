@@ -3,13 +3,17 @@
 
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
 using MarkView.Avalonia;
 using MarkView.Avalonia.Rendering;
 using Stride.Core.Presentation.Avalonia.Services;
+using Stride.Core.Presentation.Avalonia.Windows;
+using Stride.Core.Presentation.Services;
 using Stride.Core.Presentation.ViewModels;
+using Stride.Launcher.Assets.Localization;
 using Stride.Launcher.Services;
 using Stride.Launcher.ViewModels;
 using Stride.Launcher.Views;
@@ -27,8 +31,16 @@ public partial class App : Application
         AvaloniaXamlLoader.Load(this);
         // The name of the application menu on macOS.
         Name = Launcher.ApplicationName;
-        if (OperatingSystem.IsMacOS() && DesktopEntry.IconPng() is { } icon)
-            MacDockIcon.Set(icon);
+        if (OperatingSystem.IsMacOS())
+        {
+            // Its first item, in the place of the About Avalonia that Avalonia puts there when the application has no menu
+            var about = new NativeMenuItem(string.Format(Strings.MenuAbout, Launcher.ApplicationName));
+            about.Click += (_, _) => _ = MessageBox.ShowAsync(Launcher.ApplicationName, $"{Launcher.ApplicationName} {SelfUpdater.DisplayVersion}",
+                IDialogService.GetButtons(MessageBoxButton.OK), MessageBoxImage.Information, DialogService.ActiveWindow);
+            NativeMenu.SetMenu(this, new NativeMenu { about });
+            if (DesktopEntry.IconPng() is { } icon)
+                MacDockIcon.Set(icon);
+        }
         RequestedThemeVariant = GetSavedThemeVariant();
 
 #if DEBUG
