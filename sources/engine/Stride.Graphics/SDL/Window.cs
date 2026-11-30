@@ -48,6 +48,13 @@ namespace Stride.Graphics.SDL
 
             sdl.Init(Sdl.InitEverything);
 
+#if STRIDE_GRAPHICS_API_VULKAN
+            // SDL looks for Vulkan only by bare library names, which dyld does not find in the app's
+            // runtimes folder nor in /opt/homebrew/lib. Windows created with WindowFlags.Vulkan reuse this library.
+            if (OperatingSystem.IsMacOS() && sdl.VulkanLoadLibrary(BundledMoltenVK.LibraryPath) != 0)
+                throw new Exception($"Cannot load Vulkan library {BundledMoltenVK.LibraryPath}: {sdl.GetErrorS()}");
+#endif
+
             // Pass first mouse event when user clicked on window
             sdl.SetHint(Sdl.HintMouseFocusClickthrough, "1");
 
