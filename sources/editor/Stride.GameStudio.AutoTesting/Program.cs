@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using Stride.Core.Assets.Editor;
+using Stride.Core.Assets.Editor.Settings;
 
 namespace Stride.GameStudio.AutoTesting;
 
@@ -42,16 +44,6 @@ internal static class Program
             return 2;
         }
 
-        // Clear the "last startup-session load crashed" sticky flag — a previous AutoTesting run
-        // that timed out / was killed leaves it on, which makes OpenInitialSession pop a "try
-        // again?" MessageBox with no one to click. Always reset before launching GS.
-        try
-        {
-            Stride.Core.Assets.Editor.Settings.InternalSettings.LoadingStartupSession.SetValue(false);
-            Stride.Core.Assets.Editor.Settings.InternalSettings.Save();
-        }
-        catch { /* best-effort — at worst we re-prompt on the next run */ }
-
         // Parse our own args. Anything we don't recognise is forwarded to Stride.GameStudio.Run.
         string? testDll = null;
         string? testName = null;
@@ -81,6 +73,14 @@ internal static class Program
             Console.Error.WriteLine($"Test DLL not found: {testDll}");
             return 2;
         }
+
+        // Each run starts from no settings, as on CI, and creates its projects in an empty folder: the user's settings
+        // stay as they are, and a new project gets the name of its template, without a number.
+        var runDir = Path.Combine(Path.GetTempPath(), "stride-editor-tests", (testName ?? "default") + "-gamestudio");
+        if (Directory.Exists(runDir))
+            Directory.Delete(runDir, recursive: true);
+        EditorPath.UserDataPath = Directory.CreateDirectory(Path.Combine(runDir, "settings")).FullName;
+        InternalSettings.TemplatesWindowDialogLastNewSessionTemplateDirectory.SetValue(Directory.CreateDirectory(Path.Combine(runDir, "projects")).FullName);
 
         // GS's crash handler only exits with a code; capture every exception (including the swallowed ones) to a diag log.
         var diagPath = Path.Combine(Path.GetTempPath(), "autotest-diag.log");
