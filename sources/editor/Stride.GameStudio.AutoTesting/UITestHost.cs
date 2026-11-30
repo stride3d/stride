@@ -71,6 +71,8 @@ internal sealed class UITestHost
     private readonly string outputDir;
     private StreamWriter? logWriter;
     private readonly List<string> capturedNames = new();
+    // A failed capture doesn't stop the fixture; done.json lists it and the test fails on it
+    private readonly List<(string Name, string Error)> failedCaptures = new();
     private string lastSeenWindowsSummary = "";
 
     public int ExitCode { get; private set; }
@@ -114,6 +116,18 @@ internal sealed class UITestHost
             }
             Log("Poll: gave up after 1500 iterations (~5min).");
         });
+    }
+
+    private void CaptureFailed(string name, string error)
+    {
+        Log($"Capture '{name}' failed: {error}");
+        failedCaptures.Add((name, error));
+    }
+
+    private void CaptureFailed(string name, Exception ex)
+    {
+        Log($"Capture '{name}' failed: {ex}");
+        failedCaptures.Add((name, $"{ex.GetType().Name} (0x{ex.HResult:X8}): {ex.Message}"));
     }
 
     private void Log(string message)
@@ -213,6 +227,7 @@ internal sealed class UITestHost
             {
                 status,
                 screenshots = capturedNames.Select(n => new { name = n, claudeFallback = true }),
+                failedScreenshots = failedCaptures.Select(f => new { name = f.Name, error = f.Error }),
                 exception = exceptionInfo,
             };
             File.WriteAllText(donePath, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
@@ -506,7 +521,7 @@ internal sealed class UITestHost
             var window = await host.dispatcher.InvokeAsync(ResolveCaptureWindow).Task.ConfigureAwait(false);
             if (window is null)
             {
-                host.Log("Screenshot: no window to capture.");
+                host.CaptureFailed(name, "no window to capture");
                 return;
             }
             var (winInfo, hwnd) = await host.dispatcher.InvokeAsync(() =>
@@ -533,7 +548,7 @@ internal sealed class UITestHost
             }
             catch (Exception ex)
             {
-                host.Log($"Screenshot('{name}') failed: {ex}");
+                host.CaptureFailed(name, ex);
             }
         }
 
@@ -679,7 +694,7 @@ internal sealed class UITestHost
             try
             {
                 anchorable = await host.dispatcher.InvokeAsync(() => FindAnchorable(idOrTitle)).Task.ConfigureAwait(false);
-                if (anchorable is null) { host.Log($"CapturePanel: '{idOrTitle}' not found."); return; }
+                if (anchorable is null) { host.CaptureFailed(name, $"panel '{idOrTitle}' not found"); return; }
 
                 originalState = await host.dispatcher.InvokeAsync(() => FloatAnchorable(anchorable, width, height)).Task.ConfigureAwait(false);
 
@@ -713,7 +728,7 @@ internal sealed class UITestHost
             }
             catch (Exception ex)
             {
-                host.Log($"CapturePanel('{idOrTitle}','{name}') failed: {ex}");
+                host.CaptureFailed(name, ex);
             }
             finally
             {
@@ -873,7 +888,7 @@ internal sealed class UITestHost
 
         public async Task ScreenshotHwnd(IntPtr hwnd, string name)
         {
-            if (hwnd == IntPtr.Zero) { host.Log($"ScreenshotHwnd('{name}'): hwnd is zero"); return; }
+            if (hwnd == IntPtr.Zero) { host.CaptureFailed(name, "window handle is zero"); return; }
             var path = Path.Combine(host.outputDir, ScreenshotsDir, name + ".png");
             try
             {
@@ -881,7 +896,7 @@ internal sealed class UITestHost
                 host.capturedNames.Add(name);
                 host.Log($"ScreenshotHwnd: wrote → {path}");
             }
-            catch (Exception ex) { host.Log($"ScreenshotHwnd('{name}') failed: {ex}"); }
+            catch (Exception ex) { host.CaptureFailed(name, ex); }
         }
 
         public async Task CloseGameWindow(int pid, double timeoutSeconds = 30)
