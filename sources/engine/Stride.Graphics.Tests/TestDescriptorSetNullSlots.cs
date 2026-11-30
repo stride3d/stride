@@ -97,6 +97,7 @@ public class TestDescriptorSetNullSlots : GraphicTestGameBase
             target = Texture.New2D(device, TargetSize, TargetSize, PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget);
             Red = Buffer.Raw.New(device, 4 * sizeof(float), BufferFlags.ShaderResource);
             Red.SetData(commandList, new[] { new Color4(1, 0, 0, 1) });
+            commandList.ResourceBarrierTransition(Red, BarrierLayout.ShaderResource);
             Second = second;
 
             effect = new EffectInstance(game.EffectSystem.LoadEffect("SimpleBufferEffect").WaitForResult());
