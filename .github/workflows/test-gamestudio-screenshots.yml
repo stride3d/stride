@@ -247,10 +247,10 @@ jobs:
         with:
           name: editor-sample-obj-${{ matrix.graphics-api }}
           path: |
-            C:\Users\runneradmin\AppData\Local\Temp\stride-editor-tests\**\obj\project.assets.json
-            C:\Users\runneradmin\AppData\Local\Temp\stride-editor-tests\**\*.csproj
-            C:\Users\runneradmin\AppData\Local\Temp\stride-editor-tests\**\*.sln
-            C:\Users\runneradmin\AppData\Local\Temp\stride-editor-tests\**\bin\**\Stride.Engine.dll
-            C:\Users\runneradmin\AppData\Local\Temp\stride-editor-tests\**\bin\**\Stride.Core.Serialization.dll
+            bin/editor-tests/**/obj/project.assets.json
+            bin/editor-tests/**/*.csproj
+            bin/editor-tests/**/*.slnx
+            bin/editor-tests/**/bin/**/Stride.Engine.dll
+            bin/editor-tests/**/bin/**/Stride.Core.Serialization.dll
           if-no-files-found: warn
           retention-days: 7
