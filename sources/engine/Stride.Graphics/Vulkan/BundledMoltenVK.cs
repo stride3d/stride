@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 #if STRIDE_GRAPHICS_API_VULKAN
+#nullable enable
 using System;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -10,9 +11,9 @@ using System.Runtime.InteropServices;
 namespace Stride.Graphics;
 
 /// <summary>
-/// macOS Vulkan environment bootstrap: pins our bundled MoltenVK ICD, and rewrites
-/// brew's validation layer manifest with an absolute library_path so the loader can
-/// dlopen it without /opt/homebrew/lib being on dyld's search path.
+/// macOS Vulkan environment bootstrap: picks the Vulkan library that Stride and SDL load, pins our
+/// bundled MoltenVK ICD, and rewrites brew's validation layer manifest with an absolute library_path
+/// so the loader can dlopen it without /opt/homebrew/lib being on dyld's search path.
 /// </summary>
 internal static class BundledMoltenVK
 {
@@ -22,6 +23,19 @@ internal static class BundledMoltenVK
 
     private const string ValidationLayerDylib = "libVkLayer_khronos_validation.dylib";
 
+    private static string? libraryPath;
+
+    /// <summary>
+    /// Gets the path of the Vulkan library to load on macOS: a Vulkan loader when one is installed,
+    /// else the bundled MoltenVK.
+    /// </summary>
+    /// <remarks>
+    /// SDL and Stride must load the same library: SDL creates the window surface with the instance Stride created.
+    /// Only the loader chains validation layers; bundled MoltenVK alone is an ICD and ignores VK_LAYER_*.
+    /// The loader finds MoltenVK as its driver through the VK_DRIVER_FILES this class sets.
+    /// </remarks>
+    internal static string LibraryPath => libraryPath ??= ResolveLibraryPath();
+
     [ModuleInitializer]
     internal static void AutoInit()
     {
@@ -30,10 +44,29 @@ internal static class BundledMoltenVK
         PinBrewValidationLayer();
     }
 
-    private static void PinBundledIcd()
+    private static string ResolveLibraryPath()
     {
-        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VK_DRIVER_FILES"))) return;
+        var vulkanSdk = Environment.GetEnvironmentVariable("VULKAN_SDK");
+        var loaders = new[]
+        {
+            string.IsNullOrEmpty(vulkanSdk) ? null : Path.Combine(vulkanSdk, "lib", DylibName),
+            "/opt/homebrew/lib/libvulkan.1.dylib",
+            "/opt/homebrew/lib/libvulkan.dylib",
+            "/usr/local/lib/libvulkan.1.dylib",
+            "/usr/local/lib/libvulkan.dylib",
+        };
+        foreach (var loader in loaders)
+        {
+            if (loader is not null && File.Exists(loader))
+                return loader;
+        }
 
+        // Else the bundled MoltenVK, or as a last resort the bare name, which dyld looks for in its default paths
+        return FindBundledDylib() ?? DylibName;
+    }
+
+    private static string? FindBundledDylib()
+    {
         var asmDir = Path.GetDirectoryName(typeof(BundledMoltenVK).Assembly.Location);
         if (string.IsNullOrEmpty(asmDir)) asmDir = AppContext.BaseDirectory;
         // Host tool .exes (CompilerApp etc.) get runtimes/ next to the entry-point dll via
@@ -42,16 +75,22 @@ internal static class BundledMoltenVK
         var searchDirs = (asmDir == AppContext.BaseDirectory)
             ? new[] { asmDir }
             : new[] { asmDir, AppContext.BaseDirectory };
-        // Locate the dylib; we always synthesize the ICD JSON ourselves with an absolute
-        // library_path. The bundled JSON's bare "libvulkan.1.dylib" name dlopens via DYLD
-        // and finds brew's loader instead of our MoltenVK → infinite-recursion / wrong driver.
-        string? dylib = null;
         foreach (var dir in searchDirs)
         {
             foreach (var candidate in new[] { Path.Combine(dir, DylibName), Path.Combine(dir, "runtimes", rid, "native", DylibName) })
-                if (File.Exists(candidate)) { dylib = candidate; break; }
-            if (dylib is not null) break;
+                if (File.Exists(candidate)) return candidate;
         }
+        return null;
+    }
+
+    private static void PinBundledIcd()
+    {
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VK_DRIVER_FILES"))) return;
+
+        // We always synthesize the ICD JSON ourselves with an absolute library_path. The bundled
+        // JSON's bare "libvulkan.1.dylib" name dlopens via DYLD and finds brew's loader instead
+        // of our MoltenVK → infinite-recursion / wrong driver.
+        var dylib = FindBundledDylib();
         if (dylib is null) return;
 
         var tmpDir = Path.Combine(Path.GetTempPath(), "stride-moltenvk");
