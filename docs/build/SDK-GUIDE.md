@@ -289,7 +289,7 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 | `StrideGraphicsApis` | The APIs to build on the desktop frameworks (`net10.0`, `net10.0-windows`), semicolon-separated, or `All` (Direct3D11, Direct3D12, Vulkan: what the packages hold). The SDK only reads it; a name Stride doesn't build is a build error | `build/Stride.Local.props` / environment / command line |
 | `StrideDefaultGraphicsApi` | The API of an evaluation that isn't dispatched per API: the first API of `StrideGraphicsApis` that its framework builds | Stride.GraphicsApis.targets |
 | `StrideGraphicsApiDependent` | Enable multi-API inner builds | Project (.csproj) |
-| `StrideTestGraphicsApis` | APIs the test projects build, in place of `StrideGraphicsApis` | `build/Stride.Local.props` / command line |
+| `StrideTestGraphicsApis` | APIs the test projects build, among those of `StrideGraphicsApis` | `build/Stride.Local.props` / command line |
 | `StrideTestDefaultGraphicsApi` | API a Windows game test runs on when `STRIDE_GRAPHICS_API` doesn't name one, one of the APIs it builds | `build/Stride.Local.props` |
 
 **APIs each framework builds** (Stride.GraphicsApis.targets): each evaluation builds the APIs of `StrideGraphicsApis` that its framework can build, the same whether the list comes from `build/Stride.Local.props`, an environment variable or `-p:`. A framework of one API always builds it, so one list serves a build that also has Android. A list a framework can meet only in part builds what it can; one it can't meet at all (`Direct3D12` on Linux) is a build error.

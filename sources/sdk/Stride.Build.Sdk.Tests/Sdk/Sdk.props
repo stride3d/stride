@@ -101,7 +101,7 @@
   <!-- Graphics API Configuration for Tests -->
   <!-- ================================================================ -->
   <!-- StrideTestGraphicsApis (in Stride.Local.props or on the command line) is the list of APIs the test projects
-       build, in place of StrideGraphicsApis (Stride.GraphicsApis.targets). Its first API is the early StrideGraphicsApi
+       build, among those of StrideGraphicsApis (Sdk.targets checks it). Its first API is the early StrideGraphicsApi
        of a test, in place of the one Stride.Graphics.props took from StrideGraphicsApis. -->
   <PropertyGroup>
     <_StrideTestGraphicsApiFirst Condition="'$(StrideTestGraphicsApis)' != ''">$([MSBuild]::Unescape($(StrideTestGraphicsApis)).Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</_StrideTestGraphicsApiFirst>
