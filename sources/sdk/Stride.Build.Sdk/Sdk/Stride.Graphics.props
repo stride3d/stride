@@ -18,8 +18,10 @@
   <!-- Default Graphics API per Platform -->
   <!-- ================================================================ -->
   <PropertyGroup>
-    <!-- Default graphics API: the first requested API, else the platform's native default. -->
-    <StrideGraphicsApi Condition="'$(StrideGraphicsApi)' == '' And '$(StrideGraphicsApis)' != ''">$(StrideGraphicsApis.Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</StrideGraphicsApi>
+    <!-- Default graphics API: the first requested API, else the platform's native default. An early value for the csproj
+         bodies: Stride.GraphicsApis.targets corrects it once the framework is known. -->
+    <_StrideGraphicsApiFirstRequested Condition="'$(StrideGraphicsApis)' != ''">$([MSBuild]::Unescape($(StrideGraphicsApis)).Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</_StrideGraphicsApiFirstRequested>
+    <StrideGraphicsApi Condition="'$(StrideGraphicsApi)' == '' And '$(_StrideGraphicsApiFirstRequested)' != '' And '$(_StrideGraphicsApiFirstRequested)' != 'All'">$(_StrideGraphicsApiFirstRequested)</StrideGraphicsApi>
     <StrideGraphicsApi Condition="'$(StrideGraphicsApi)' == '' And '$(StridePlatform)' == 'Windows'">Direct3D11</StrideGraphicsApi>
     <StrideGraphicsApi Condition="'$(StrideGraphicsApi)' == '' And '$(StridePlatform)' == 'Linux'">Vulkan</StrideGraphicsApi>
     <StrideGraphicsApi Condition="'$(StrideGraphicsApi)' == '' And '$(StridePlatform)' == 'macOS'">Vulkan</StrideGraphicsApi>

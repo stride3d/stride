@@ -215,8 +215,8 @@ jobs:
       - name: Build
         if: env.STRIDE_TEST_TARGET != ''
         env:
-          # As in build/Stride.Local.props, not as a global property: a project of one API (the backend tests) takes
-          # its API from StrideTestGraphicsApis, which a global StrideGraphicsApis would override
+          # As in build/Stride.Local.props. A project of one API (the backend tests) takes its API from
+          # StrideTestGraphicsApis, which wins over this list in the test projects
           StrideGraphicsApis: ${{ env.STRIDE_TEST_APIS }}
         run: |
           dotnet build $env:STRIDE_TEST_TARGET `

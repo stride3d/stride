@@ -3,7 +3,7 @@
 
 # Checks that the Direct3D 11, Direct3D 12, Vulkan and Null builds of Stride.Graphics have the same public API: a game
 # compiles against one and runs on any, so a member missing on one is a MissingMethodException at run time. Run it after
-# building the first three (-p:StrideGraphicsApiDependentBuildAll=true); the script builds Null itself. The members that
+# building the first three (-p:StrideGraphicsApis=All); the script builds Null itself. The members that
 # differ on purpose are in the suppression file next to Stride.Graphics.csproj; -GenerateSuppressionFile writes all the
 # differences found to a new file to compare.
 param(
@@ -53,7 +53,7 @@ $arguments = [System.Collections.Generic.List[string]]::new()
 foreach ($pair in $pairs) {
     foreach ($side in @(@{ Name = $pair[0]; Assembly = '-l'; References = '--lref' }, @{ Name = $pair[1]; Assembly = '-r'; References = '--rref' })) {
         $assembly = Join-Path $bin "$($side.Name)/Stride.Graphics.dll"
-        if (-not (Test-Path $assembly)) { throw "$assembly is missing: build Stride.Graphics with -p:StrideGraphicsApiDependentBuildAll=true first." }
+        if (-not (Test-Path $assembly)) { throw "$assembly is missing: build Stride.Graphics with -p:StrideGraphicsApis=All first." }
         $arguments.Add($side.Assembly); $arguments.Add($assembly)
         $arguments.Add($side.References); $arguments.Add((@(Join-Path $bin $side.Name) + $references) -join ',')
     }

@@ -56,8 +56,8 @@
        from NuGet, so the import no-ops there. The file is gitignored at build/Stride.Local.props
        and gets auto-created from Stride.Local.props.template by the _StrideBootstrapLocalProps
        target in Sdk.targets — so the first build runs with SDK defaults and the local file
-       is picked up from the second build onward. CI builds don't create it. Imports here so its
-       values can override the $(StridePlatform)-keyed StrideGraphicsApis defaults below. -->
+       is picked up from the second build onward. CI builds don't create it. Imports here so that
+       the StridePlatforms default below and the csproj files see its values. -->
   <PropertyGroup>
     <_StrideRepoRoot>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildThisFileDirectory)', 'crowdin.yml'))</_StrideRepoRoot>
     <_StrideLocalProps Condition="'$(_StrideRepoRoot)' != ''">$(_StrideRepoRoot)\build\Stride.Local.props</_StrideLocalProps>
@@ -123,19 +123,6 @@
     <StrideRuntimeTargetFrameworksWindows>$(StrideFramework)$(_StrideRuntimeWindowsFramework)$(_StrideRuntimeMobileFrameworks)</StrideRuntimeTargetFrameworksWindows>
     <!-- + macOS desktop (e.g. AVFoundation / Metal) -->
     <StrideRuntimeTargetFrameworksMacOS>$(StrideFramework)$(_StrideRuntimeMacOSFramework)$(_StrideRuntimeMobileFrameworks)</StrideRuntimeTargetFrameworksMacOS>
-  </PropertyGroup>
-
-  <!-- ================================================================ -->
-  <!-- Graphics API Defaults per Platform -->
-  <!-- ================================================================ -->
-  <PropertyGroup Condition="'$(StridePlatform)' == 'Windows'">
-    <StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">Direct3D11</StrideGraphicsApis>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(StridePlatform)' == 'Linux'">
-    <StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">Vulkan</StrideGraphicsApis>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(StridePlatform)' == 'macOS'">
-    <StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">Vulkan</StrideGraphicsApis>
   </PropertyGroup>
 
   <!-- ================================================================ -->
