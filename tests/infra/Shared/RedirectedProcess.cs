@@ -9,7 +9,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Threading.Tasks;
+using System.Threading;
 
 namespace Stride.Tests;
 
@@ -19,15 +19,21 @@ internal sealed partial class RedirectedProcess : IDisposable
     // Once the program has exited, only a process it left running can still write to its output
     private static readonly TimeSpan OutputEndTimeout = TimeSpan.FromSeconds(10);
 
-    private readonly TaskCompletionSource outputEnd = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly TaskCompletionSource errorEnd = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly object linesLock = new();
+    private readonly Thread outputReader;
+    private readonly Thread errorReader;
     private bool stopped;
 
     /// <summary>The running program.</summary>
     public Process Process { get; }
 
-    private RedirectedProcess(Process process) => Process = process;
+    private RedirectedProcess(ProcessStartInfo startInfo, Action<string> onOutput, Action<string> onError)
+    {
+        Process = new Process { StartInfo = startInfo };
+        Process.Start();
+        outputReader = StartReader(Process.StandardOutput, onOutput);
+        errorReader = StartReader(Process.StandardError, onError);
+    }
 
     /// <summary>Starts <paramref name="startInfo"/>, and gives each line the program writes to <paramref name="onOutput"/> or <paramref name="onError"/>.</summary>
     /// <remarks>The callbacks run on other threads, and never after <see cref="WaitForExit"/> stopped reading or <see cref="Dispose"/> ran.</remarks>
@@ -40,13 +46,7 @@ internal sealed partial class RedirectedProcess : IDisposable
         // MSBuild then gives its nodes the output of the process that builds, and a node kept for reuse holds it open while it idles.
         startInfo.Environment.Remove("MSBUILDENSURESTDOUTFORTASKPROCESSES");
 
-        var result = new RedirectedProcess(new Process { StartInfo = startInfo });
-        result.Process.OutputDataReceived += (_, e) => result.Receive(e.Data, onOutput, result.outputEnd);
-        result.Process.ErrorDataReceived += (_, e) => result.Receive(e.Data, onError, result.errorEnd);
-        result.Process.Start();
-        result.Process.BeginOutputReadLine();
-        result.Process.BeginErrorReadLine();
-        return result;
+        return new RedirectedProcess(startInfo, onOutput, onError);
     }
 
     /// <summary>Waits for the program to exit, then for the end of its output.</summary>
@@ -55,12 +55,11 @@ internal sealed partial class RedirectedProcess : IDisposable
     /// <returns><see langword="false"/> when the program still runs after <paramref name="timeout"/>.</returns>
     public bool WaitForExit(TimeSpan timeout, Action<string> onWarning)
     {
-        // Always a finite wait: the infinite one of Process also waits for the end of the output
-        var milliseconds = timeout == System.Threading.Timeout.InfiniteTimeSpan ? int.MaxValue : (int)timeout.TotalMilliseconds;
-        if (!Process.WaitForExit(milliseconds))
+        if (!Process.WaitForExit(timeout))
             return false;
 
-        if (!Task.WaitAll([outputEnd.Task, errorEnd.Task], OutputEndTimeout))
+        var outputEnd = Environment.TickCount64 + (long)OutputEndTimeout.TotalMilliseconds;
+        if (!outputReader.Join(OutputEndTimeout) || !errorReader.Join(TimeSpan.FromMilliseconds(Math.Max(0, outputEnd - Environment.TickCount64))))
         {
             var holders = OperatingSystem.IsWindows() ? DescribeDescendants() : null;
             StopReading();
@@ -77,18 +76,34 @@ internal sealed partial class RedirectedProcess : IDisposable
         Process.Dispose();
     }
 
-    private void Receive(string? line, Action<string> onLine, TaskCompletionSource end)
+    // A thread of its own, not the thread pool: each read of a redirected output blocks a thread until the program writes,
+    // and when the tests keep the CPU busy the pool adds a thread only every few seconds.
+    private Thread StartReader(StreamReader reader, Action<string> onLine)
     {
-        if (line is null)
+        var thread = new Thread(() =>
         {
-            end.TrySetResult();
-            return;
-        }
-        lock (linesLock)
+            try
+            {
+                while (reader.ReadLine() is { } line)
+                {
+                    lock (linesLock)
+                    {
+                        if (!stopped)
+                            onLine(line);
+                    }
+                }
+            }
+            // Dispose closed the output while a process the program left running still held it open
+            catch (Exception) when (Volatile.Read(ref stopped))
+            {
+            }
+        })
         {
-            if (!stopped)
-                onLine(line);
-        }
+            IsBackground = true,
+            Name = $"{Path.GetFileName(Process.StartInfo.FileName)} output reader",
+        };
+        thread.Start();
+        return thread;
     }
 
     private void StopReading()
