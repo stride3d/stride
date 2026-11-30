@@ -175,14 +175,28 @@
          each sample's committed version, migrates assets, rewrites the Stride.* references to this checkout's dev
          build and restores from the local dev feed. Override SampleUpgradeTarget for a single .slnx/.sdpkg (a .csproj
          upgrades its whole solution). -p:SampleResaveAll=true also writes the assets the upgrade did not change, with
-         no backup folder: git holds the originals. -->
+         no backup folder: git holds the originals. no-record: the samples commit no upgrade record, the template
+         preprocessor writes it when it packs them (sources/templates/README.md). -->
     <PropertyGroup>
       <SampleUpgradeTarget Condition="'$(SampleUpgradeTarget)' == ''">$(StrideRoot)samples\StrideSamples.slnx</SampleUpgradeTarget>
-      <_SampleUpgradeArgs Condition="'$(SampleResaveAll)' == 'true'">--resave-all --no-backup</_SampleUpgradeArgs>
+      <_SampleUpgradeArgs>--no-record</_SampleUpgradeArgs>
+      <_SampleUpgradeArgs Condition="'$(SampleResaveAll)' == 'true'">$(_SampleUpgradeArgs) --resave-all --no-backup</_SampleUpgradeArgs>
     </PropertyGroup>
     <Message Importance="high" Text="UpgradeSamples: upgrading $(SampleUpgradeTarget)" />
     <Exec WorkingDirectory="$(StrideRoot)"
           Command="dotnet &quot;@(_StrideCompilerAppDll)&quot; upgrade &quot;$(SampleUpgradeTarget)&quot; $(_SampleUpgradeArgs)" />
+
+    <!-- An upgrade that left items to do by hand lists them in an upgrade-report.md next to the solution or the project (a
+         clean upgrade writes none). The samples don't commit it: fix the upgrader or the sample, restore the samples from
+         git, delete the report and upgrade again. The backup folders keep the reports of reverted upgrades. -->
+    <ItemGroup>
+      <_SampleUpgradeReport Include="$(StrideRoot)samples\**\upgrade-report.md" Exclude="$(StrideRoot)samples\**\.stride-backup-*\**" />
+    </ItemGroup>
+    <ReadLinesFromFile File="%(_SampleUpgradeReport.FullPath)" Condition="'@(_SampleUpgradeReport)' != ''">
+      <Output TaskParameter="Lines" ItemName="_SampleUpgradeReportLine" />
+    </ReadLinesFromFile>
+    <Message Importance="high" Condition="'@(_SampleUpgradeReport)' != ''" Text="@(_SampleUpgradeReportLine->'%(Identity)', '%0A')" />
+    <Error Condition="'@(_SampleUpgradeReport)' != ''" Text="The upgrade of the samples left items to do by hand, listed above and in @(_SampleUpgradeReport->'%(FullPath)', ', '). Fix the upgrader or the sample, restore the samples from git, delete the report and upgrade again." />
     <Message Importance="high" Text="UpgradeSamples: done (samples at $(SamplesDevEngineVersion))" />
   </Target>
 

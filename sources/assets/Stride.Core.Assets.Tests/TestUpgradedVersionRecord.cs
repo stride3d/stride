@@ -286,6 +286,36 @@ public class TestUpgradedVersionRecord : IDisposable
     }
 
     [Fact]
+    public void AnUpgradeKeepsTheFormattingOfTheProject()
+    {
+        var game = WriteProject("Game", "");
+        File.WriteAllText(game, FormattedProject("1.0.0"));
+
+        LoadAndSave(game);
+
+        var record = "  </ItemGroup>\r\n  <ItemGroup>\r\n    <StridePackageUpgradeRecord Include=\"Succeeds\" Version=\"2.0.0\" />\r\n  </ItemGroup>\r\n";
+        Assert.Equal(FormattedProject("2.0.0").Replace("  </ItemGroup>\r\n\r\n</Project>", record + "\r\n</Project>"), File.ReadAllText(game));
+    }
+
+    [Fact]
+    public void AnUpgradeWithoutRecordsChangesOnlyTheReferences()
+    {
+        var game = WriteProject("Game", "");
+        File.WriteAllText(game, FormattedProject("1.0.0"));
+        var windows = WriteProject("Game.Windows", """<ProjectReference Include="..\Game\Game.csproj" />""");
+        var windowsBefore = ReadFiles(windows);
+
+        LoadAndSave(WriteSolution(game, windows), parameters =>
+        {
+            parameters.AutoCompileProjects = true;
+            parameters.RecordUpgradedVersions = false;
+        });
+
+        Assert.Equal(FormattedProject("2.0.0"), File.ReadAllText(game));
+        Assert.Equal(windowsBefore, ReadFiles(windows));
+    }
+
+    [Fact]
     public void AProjectGettingThePackageThroughAProjectReferenceRecordsTheVersion()
     {
         var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.Succeeds" Version="1.0.0" />""");
@@ -1488,6 +1518,11 @@ public class TestUpgradedVersionRecord : IDisposable
         project.Save(path);
         return path;
     }
+
+    // A project file with blank lines, a comment and a final new line, which an upgrade keeps
+    private static string FormattedProject(string version)
+        => "<Project>\r\n\r\n  <PropertyGroup>\r\n    <TargetFramework>net10.0</TargetFramework>\r\n  </PropertyGroup>\r\n\r\n"
+            + $"  <!-- The packages -->\r\n  <ItemGroup>\r\n    <PackageReference Include=\"UpgradeRecord.Succeeds\" Version=\"{version}\" />\r\n  </ItemGroup>\r\n\r\n</Project>\r\n";
 
     // A nuget.config for the projects of the test: a local feed with these empty packages, and nothing else
     private void WriteLocalFeed(params (string Id, string Version)[] packages)

@@ -2747,7 +2747,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 }
             }
 
-            if (project is not null)
+            if (project is not null && loadParameters.RecordUpgradedVersions)
             {
                 foreach (var pendingPackageUpgrade in pendingPackageUpgrades)
                 {

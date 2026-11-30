@@ -186,6 +186,15 @@ public sealed class PackageLoadParameters
     public bool RetryUnfinishedUpgrades { get; set; }
 
     /// <summary>
+    /// Whether a project whose upgrade completed records the version the upgrade moved it to (see <see cref="PackageUpgrader.UpgradeRecordItem"/>).
+    /// </summary>
+    /// <remarks>
+    /// Off for projects that never keep a record, such as the samples of the Stride repository: the template preprocessor writes
+    /// theirs. An upgrade that left steps unfinished still records them.
+    /// </remarks>
+    public bool RecordUpgradedVersions { get; set; } = true;
+
+    /// <summary>
     /// Set by the in-place upgrade flow to tolerate transient NU1605 downgrades when restoring a solution from a
     /// mixed state. Off for normal loads (GameStudio, build), where a downgrade is a real error.
     /// </summary>
