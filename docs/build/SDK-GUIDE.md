@@ -261,7 +261,8 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 | `StridePlatform` | Current platform (Windows, Linux, macOS, Android, iOS) | Auto-detected in Stride.Platform.props |
 | `StridePlatformOriginal` | Original platform value before TFM-based override | Stride.Platform.props |
 | `StridePlatformFullName` | Platform name + optional `StrideBuildDirExtension` suffix | Stride.Platform.props |
-| `StridePlatforms` | Semicolon-separated list of target platforms | Auto-detected per OS |
+| `StridePlatforms` | Semicolon-separated list of target platforms | `StrideHostPlatform` when not set |
+| `StrideHostPlatform` | Desktop platform of the build machine (Windows, macOS, Linux) | Stride.Platform.props, before `build/Stride.Local.props` |
 | `StridePlatformDeps` | Platform identifier for native deps (dotnet, Android, iOS) | Stride.Platform.props |
 
 **Platform defines** (added to `DefineConstants`):

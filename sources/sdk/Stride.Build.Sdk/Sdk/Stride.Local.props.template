@@ -7,9 +7,9 @@
   -->
 
   <PropertyGroup>
-    <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(Windows))' == 'true'">Windows</StridePlatforms>
-    <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(OSX))' == 'true'">macOS</StridePlatforms>
-    <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(Linux))' == 'true'">Linux</StridePlatforms>
+    <!-- Platforms the engine builds, StrideHostPlatform (Windows, macOS or Linux, the OS of this machine) when not set.
+         Add Android or iOS to build them too, as in this example. -->
+    <!--<StridePlatforms Condition="'$(StridePlatforms)' == ''">$(StrideHostPlatform);Android</StridePlatforms>-->
     <!-- Dev build version. Defaults to "last release tag + 1" so a local build sits just above the
          latest release. Set this to force a higher PublicVersion ceiling, e.g. while authoring
          several asset upgraders in sequence (each upgrader needs a distinct target version). -->
