@@ -25,6 +25,10 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        // The name of the application menu on macOS.
+        Name = Launcher.ApplicationName;
+        if (OperatingSystem.IsMacOS() && DesktopEntry.IconPng() is { } icon)
+            MacDockIcon.Set(icon);
         RequestedThemeVariant = GetSavedThemeVariant();
 
 #if DEBUG

@@ -36,9 +36,7 @@ internal static class DesktopEntry
     {
         try
         {
-            byte[]? icon;
-            using (var stream = AssetLoader.Open(new Uri("avares://Stride.Launcher/Assets/Launcher.ico")))
-                icon = LargestPng(stream);
+            var icon = IconPng();
             if (OperatingSystem.IsMacOS())
                 RegisterMac(tool, dotnet, icon, log);
             else if (OperatingSystem.IsLinux())
@@ -136,6 +134,13 @@ internal static class DesktopEntry
         foreach (var (name, value) in variables)
             script.Append("export ").Append(name).Append('=').Append(ToolUpdateScript.ShellQuote(value)).Append('\n');
         return script.Append("exec ").Append(ToolUpdateScript.ShellQuote(command)).Append(" \"$@\"\n").ToString();
+    }
+
+    /// <summary>The largest PNG image of the launcher icon.</summary>
+    public static byte[]? IconPng()
+    {
+        using var stream = AssetLoader.Open(new Uri("avares://Stride.Launcher/Assets/Launcher.ico"));
+        return LargestPng(stream);
     }
 
     /// <summary>The largest PNG image of an <c>.ico</c> file, or null when it has none: its 256-pixel image is usually one.</summary>
