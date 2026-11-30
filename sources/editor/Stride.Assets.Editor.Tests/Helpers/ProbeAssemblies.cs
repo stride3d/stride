@@ -185,8 +185,8 @@ public static class ReloadProbeModule
         serializers.Profiles["Default"] =
         [
             new AssemblySerializerEntry(ObjectId.FromBytes(System.Text.Encoding.UTF8.GetBytes(componentType.FullName!)), componentType, typeof(ProbeSerializer<>).MakeGenericType(componentType)),
-        new AssemblySerializerEntry(ObjectId.FromBytes(System.Text.Encoding.UTF8.GetBytes(modelType.FullName!)), modelType, typeof(ProbeModelSerializer<>).MakeGenericType(modelType)),
-    ];
+            new AssemblySerializerEntry(ObjectId.FromBytes(System.Text.Encoding.UTF8.GetBytes(modelType.FullName!)), modelType, typeof(ProbeModelSerializer<>).MakeGenericType(modelType)),
+        ];
         DataSerializerFactory.RegisterSerializationAssembly(serializers);
         AssemblyRegistry.Register(componentType.Assembly, AssemblyCommonCategories.Engine);
     }
