@@ -84,8 +84,7 @@ namespace Stride.Graphics
                 sharingMode = VkSharingMode.Exclusive,
                 initialLayout = VkImageLayout.Undefined,
             };
-            VkImage image;
-            var imageResult = device.NativeDeviceApi.vkCreateImage(device.NativeDevice, &imageCreateInfo, null, &image);
+            var imageResult = device.CreateNativeImage(&imageCreateInfo, out var image);
             if (imageResult != VkResult.Success)
             {
                 CFRelease(ioSurface);
