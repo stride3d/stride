@@ -719,6 +719,7 @@ namespace Stride.Assets.Editor.AssemblyReloading
 
                 base.VisitObject(obj, descriptor, visitMembers);
             }
+
             public override void VisitObjectMember(object container, ObjectDescriptor containerDescriptor, IMemberDescriptor member, object value)
             {
                 // Use the declared type of the member, not the runtime type of its value: when they are equal the Yaml gets no tag,
