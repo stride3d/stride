@@ -116,10 +116,10 @@
   <!-- ================================================================ -->
   <!-- Main Assembly Processor Target -->
   <!-- ================================================================ -->
-  <!-- Uses BeforeTargets="CopyFilesToOutputDirectory" to run after compilation
-       but before output copy. This matches the old build system and avoids
-       import-order issues with PrepareForRunDependsOn (which gets overwritten
-       by Microsoft.NET.Sdk Sdk.targets when imported after this file).
+  <!-- Runs after compilation, before _CreateAppHost and the output copy. Before _CreateAppHost:
+       otherwise the processed assembly is newer than apphost.exe, and the next build creates and
+       copies the apphost again. BeforeTargets avoids import-order issues with PrepareForRunDependsOn
+       (which gets overwritten by Microsoft.NET.Sdk Sdk.targets when imported after this file).
 
        Skipped in the Android SDK's per-RID inner builds (Microsoft.Android.Sdk dispatches
        one of these per Android RID when RuntimeIdentifiers isn't pinned), which run with
@@ -130,7 +130,7 @@
        activation-ctor injection for the test APK. Stride.AssetCompiler.targets
        uses the same gate via StrideCompilerSkipAndroidInnerBuild. -->
   <Target Name="StrideRunAssemblyProcessor"
-          BeforeTargets="CopyFilesToOutputDirectory"
+          BeforeTargets="_CreateAppHost;CopyFilesToOutputDirectory"
           DependsOnTargets="ResolveAssemblyReferences"
           Inputs="$(IntermediateOutputPath)$(TargetName)$(TargetExt);@(ReferencePath);$(StrideAssemblyProcessorPath)"
           Outputs="$(IntermediateOutputPath)$(TargetName).asmproc.marker"
