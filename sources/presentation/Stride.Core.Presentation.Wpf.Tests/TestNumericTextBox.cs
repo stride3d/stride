@@ -11,6 +11,8 @@ namespace Stride.Core.Presentation.Tests
     /// <summary>
     /// Tests the <see cref="NumericTextBox.ValueChanged"/> routed event (see GitHub issue #3488).
     /// The event must be raisable and subscribable with the nullable <see cref="NumericTextBox.Value"/> payload.
+    /// Also tests the <see cref="NumericTextBox.AllowNull"/> behavior: when set, an empty text commits a null value
+    /// and is not reported as an invalid value (see GitHub issue #3014).
     /// </summary>
     public class TestNumericTextBox
     {
@@ -157,6 +159,7 @@ namespace Stride.Core.Presentation.Tests
             bool notAllowNullNumber = false;
             bool notAllowNullText = false;
             string coercedValue = null;
+            string coercedValueWithAllowNull = null;
             var dispatcher = await WindowManagerHelper.CreateUIThread();
             try
             {
@@ -173,6 +176,9 @@ namespace Stride.Core.Presentation.Tests
 
                     textBox.Value = 5.0;
                     coercedValue = textBox.Coerce("");
+
+                    textBox.AllowNull = true;
+                    coercedValueWithAllowNull = textBox.Coerce("");
                 });
                 await operation.Task;
             }
@@ -186,6 +192,7 @@ namespace Stride.Core.Presentation.Tests
             Assert.True(notAllowNullNumber);
             Assert.False(notAllowNullText);
             Assert.Equal("5", coercedValue);
+            Assert.Equal(string.Empty, coercedValueWithAllowNull);
         }
 
         private record CapturedEvent(double? Old, double? New);

@@ -35,8 +35,9 @@ public class TestTypeConverterHelper
         double expectedValue;
         if (sourceType == typeof(string))
         {
-            source = destinationType == typeof(int?) ? "4" : "4.5";
-            expectedValue = source == "4" ? 4 : 4.5;
+            var isIntCase = destinationType == typeof(int?);
+            source = isIntCase ? "4" : "4.5";
+            expectedValue = isIntCase ? 4 : 4.5;
         }
         else
         {
@@ -49,8 +50,8 @@ public class TestTypeConverterHelper
 
         // The result must be a boxed instance of the underlying (non-nullable) type
         var underlyingType = Nullable.GetUnderlyingType(destinationType);
-        Assert.IsType(underlyingType, target);
-        Assert.Equal(expectedValue, Convert.ToDouble(target), precision: 15);
+        Assert.IsType(underlyingType!, target);
+        Assert.Equal(expectedValue, Convert.ToDouble(target));
     }
 
     [Fact]

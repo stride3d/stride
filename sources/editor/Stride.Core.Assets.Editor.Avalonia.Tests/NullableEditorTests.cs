@@ -7,7 +7,6 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-
 using Stride.Core.Assets.Editor.Avalonia.Tests.Helpers;
 using Stride.Core.Assets.Editor.Avalonia.Views;
 using Stride.Core.Presentation.Avalonia.Controls;
@@ -17,8 +16,9 @@ using Stride.Core.Presentation.Quantum.ViewModels;
 namespace Stride.Core.Assets.Editor.Avalonia.Tests;
 
 /// <summary>
-/// The editors of nullable value type members (float?, int?) accept an empty text and commit a null value.
-/// On WPF, the empty text is not reported as an invalid value by the text box validation.
+/// The Avalonia property grid arms the number editors of nullable value type members (float?, int?) with
+/// <c>AllowNull</c>, so that clearing the text commits a null value; a non-nullable member keeps its value.
+/// The WPF counterpart is covered by TestNumericTextBox in Stride.Core.Presentation.Wpf.Tests.
 /// See https://github.com/stride3d/stride/issues/3014
 /// </summary>
 public sealed class NullableEditorTests
@@ -113,11 +113,11 @@ public sealed class NullableEditorTests
     }
 
     private static string? Text(NumericTextBox box) => box.GetVisualDescendants().OfType<TextBox>().First().Text;
-}
 
-public sealed class NullableHolder
-{
-    public float? NullableFloat { get; set; }
-    public int? NullableInt { get; set; }
-    public float PlainFloat { get; set; }
+    private class NullableHolder
+    {
+        public float? NullableFloat { get; set; }
+        public int? NullableInt { get; set; }
+        public float PlainFloat { get; set; }
+    }
 }
