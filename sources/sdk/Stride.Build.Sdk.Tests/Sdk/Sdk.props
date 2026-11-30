@@ -109,17 +109,6 @@
   </PropertyGroup>
 
   <!-- ================================================================ -->
-  <!-- Test-Specific Output Paths -->
-  <!-- ================================================================ -->
-  <!-- Output path set in props so dotnet test can resolve the DLL. -->
-  <PropertyGroup>
-    <!-- OutputPath is set in Sdk.targets (before .NET SDK import) where $(AssemblyName) is available. -->
-
-    <IntermediateOutputPath Condition="'$(StrideGraphicsApi)' == ''">$(BaseIntermediateOutputPath)$(StridePlatform)\$(Configuration)\</IntermediateOutputPath>
-    <IntermediateOutputPath Condition="'$(StrideGraphicsApi)' != ''">$(BaseIntermediateOutputPath)$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\</IntermediateOutputPath>
-  </PropertyGroup>
-
-  <!-- ================================================================ -->
   <!-- Asset Compilation Settings -->
   <!-- ================================================================ -->
   <PropertyGroup>

@@ -38,28 +38,15 @@
   <!-- Resolve StrideTargetFramework / StridePlatform from TargetFramework -->
   <!-- ================================================================ -->
   <!-- Stride.Frameworks.targets does this too, but it imports later (via base SDK), and the
-       OutputPath below needs the correct $(StridePlatform) before that. Mirror the per-TFM
-       derivation here so projects that set TargetFramework in the csproj body get the right
-       platform for output path / launcher gating. -->
+       OutputPath below needs the correct $(StridePlatform) before that. -->
   <PropertyGroup>
     <StrideTargetFramework>$(TargetFramework)</StrideTargetFramework>
     <StrideTargetFramework Condition="$(TargetFramework.StartsWith('$(StrideFrameworkWindows)'))">$(StrideFrameworkWindows)</StrideTargetFramework>
     <StrideTargetFramework Condition="$(TargetFramework.StartsWith('$(StrideFrameworkAndroid)'))">$(StrideFrameworkAndroid)</StrideTargetFramework>
     <StrideTargetFramework Condition="$(TargetFramework.StartsWith('$(StrideFrameworkiOS)'))">$(StrideFrameworkiOS)</StrideTargetFramework>
     <StrideTargetFramework Condition="$(TargetFramework.StartsWith('$(StrideFrameworkmacOS)'))">$(StrideFrameworkmacOS)</StrideTargetFramework>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkAndroid)' ">Android</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkiOS)' ">iOS</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkmacOS)' ">macOS</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkUWP)' ">UWP</StridePlatform>
-    <!-- net10.0 + Game in test platforms: tag StridePlatform=Game so the host-loadable
-         library TFM gets its own output folder (bin/Tests/.../Game-Vulkan/) instead of
-         colliding with net10.0-macos on darwin host (which would otherwise both resolve
-         StridePlatform=macOS via Stride.Platform.props's host fallback). Game is suppressed
-         when a runnable host (Linux/macOS/Windows-without-mobile) is also in the list: the
-         runnable's net10.0 .dll is already host-loadable by CompilerApp, so Game would be
-         redundant and would clobber the runnable's StridePlatform identity. -->
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFramework)' And $(_StrideTestPlatforms.Contains(';Game;')) And !$(_StrideTestPlatforms.Contains(';Linux;')) And !$(_StrideTestPlatforms.Contains(';macOS;')) And !($(_StrideTestPlatforms.Contains(';Windows;')) And !($(_StrideTestPlatforms.Contains(';Android;')) Or $(_StrideTestPlatforms.Contains(';iOS;')))) ">Game</StridePlatform>
   </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)..\..\..\core\Stride.Core\build\Stride.Core.Platform.targets" />
 
   <!-- StrideTestRuntimeIdentifier is the RID of the test builds, as -r or a global RuntimeIdentifier can't be given to a
        solution build (NETSDK1134). It applies to the frameworks of its OS only, or to all but Game for an OS not listed
@@ -71,6 +58,21 @@
     <_StrideTestRuntimeIdentifierPlatform Condition="$(StrideTestRuntimeIdentifier.StartsWith('osx-'))">macOS</_StrideTestRuntimeIdentifierPlatform>
     <_StrideTestRuntimeIdentifierPlatform Condition="$(StrideTestRuntimeIdentifier.StartsWith('android-'))">Android</_StrideTestRuntimeIdentifierPlatform>
     <_StrideTestRuntimeIdentifierPlatform Condition="$(StrideTestRuntimeIdentifier.StartsWith('ios-')) Or $(StrideTestRuntimeIdentifier.StartsWith('iossimulator-'))">iOS</_StrideTestRuntimeIdentifierPlatform>
+  </PropertyGroup>
+
+  <!-- A test that names no platform still has one. net10.0 + Game in the test platforms: Game, so that the host-loadable
+       library framework gets its own output folder (bin/Tests/.../Game-Vulkan/) instead of colliding with net10.0-macos
+       on a Mac. Game is suppressed when a runnable host (Linux/macOS/Windows-without-mobile) is also in the list: the
+       runnable's net10.0 .dll is already host-loadable by CompilerApp. Otherwise a desktop test runs where it is built:
+       the desktop OS of StrideTestRuntimeIdentifier, else of the machine that builds. -->
+  <PropertyGroup>
+    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFramework)' And $(_StrideTestPlatforms.Contains(';Game;')) And !$(_StrideTestPlatforms.Contains(';Linux;')) And !$(_StrideTestPlatforms.Contains(';macOS;')) And !($(_StrideTestPlatforms.Contains(';Windows;')) And !($(_StrideTestPlatforms.Contains(';Android;')) Or $(_StrideTestPlatforms.Contains(';iOS;')))) ">Game</StridePlatform>
+    <StridePlatform Condition="'$(StridePlatform)' == '' And ('$(_StrideTestRuntimeIdentifierPlatform)' == 'Windows' Or '$(_StrideTestRuntimeIdentifierPlatform)' == 'Linux' Or '$(_StrideTestRuntimeIdentifierPlatform)' == 'macOS')">$(_StrideTestRuntimeIdentifierPlatform)</StridePlatform>
+    <StridePlatform Condition="'$(StridePlatform)' == ''">$(StrideHostPlatform)</StridePlatform>
+    <StridePlatformPortable></StridePlatformPortable>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(StrideTestRuntimeIdentifier)' != ''">
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(_StrideTestRuntimeIdentifierPlatform)' == '$(StridePlatform)'">$(StrideTestRuntimeIdentifier)</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(_StrideTestRuntimeIdentifierPlatform)' == '' And '$(StridePlatform)' != 'Game'">$(StrideTestRuntimeIdentifier)</RuntimeIdentifier>
     <SelfContained Condition="'$(RuntimeIdentifier)' == '$(StrideTestRuntimeIdentifier)'">false</SelfContained>
@@ -162,15 +164,13 @@
 
 
   <!-- ================================================================ -->
-  <!-- Correct graphics API once the platform is known                  -->
+  <!-- Intermediate output path, once the platform and the API are known -->
   <!-- ================================================================ -->
-  <!-- Sdk.props set IntermediateOutputPath with the platform and the API it knew then: TargetFramework is set in the
-       csproj body, after the props import, so StridePlatform was still the host default (obj/macOS-Vulkan/ for Game,
-       which collides with the real net10.0-macos TFM; the host API for Android and iOS, which render with Vulkan).
-       Recompute it with the final ones. The host-side AssetCompiler is unaffected: it uses StrideHostGraphicsApi
+  <!-- obj\<Platform>-<Api>\<Config>\. The host-side AssetCompiler is unaffected: it uses StrideHostGraphicsApi
        (derived from the build OS in Stride.AssetCompiler.targets), not this device value. -->
-  <PropertyGroup Condition="'$(StrideGraphicsApi)' != ''">
-    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\</IntermediateOutputPath>
+  <PropertyGroup>
+    <IntermediateOutputPath Condition="'$(StrideGraphicsApi)' == ''">$(BaseIntermediateOutputPath)$(StridePlatform)\$(Configuration)\</IntermediateOutputPath>
+    <IntermediateOutputPath Condition="'$(StrideGraphicsApi)' != ''">$(BaseIntermediateOutputPath)$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\</IntermediateOutputPath>
   </PropertyGroup>
 
   <!-- ================================================================ -->

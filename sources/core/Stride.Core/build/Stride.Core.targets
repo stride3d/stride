@@ -33,22 +33,7 @@
   Platform Detection
   *****************************************************************************************************************************
   -->
-  <PropertyGroup>
-    <!-- Default mappings -->
-    <StridePlatform Condition="'$(StridePlatform)' == '' And '$(TargetPlatformIdentifier)' == 'Windows'">Windows</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And '$(TargetPlatformIdentifier)' == 'macOS'">macOS</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And '$(TargetPlatformIdentifier)' == 'UAP'">UWP</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And '$(TargetPlatformIdentifier)' == 'Android'">Android</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And '$(TargetPlatformIdentifier)' == 'iOS'">iOS</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And $(RuntimeIdentifier.StartsWith('osx'))">macOS</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And $(RuntimeIdentifier.StartsWith('linux'))">Linux</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And $(RuntimeIdentifier.StartsWith('win'))">Windows</StridePlatform>
-    <!-- No platform in the target framework or the runtime identifier: the host's, as Stride's own build does -->
-    <_StridePlatformFromHost Condition="'$(StridePlatform)' == ''">true</_StridePlatformFromHost>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">Linux</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">macOS</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == ''">Windows</StridePlatform>
-  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Stride.Core.Platform.targets" Condition="'$(_StridePlatformDetected)' != 'true'" />
 
   <!-- 
   *****************************************************************************************************************************
@@ -97,7 +82,10 @@
       <!-- Please keep in sync with AssemblyRecompiler.cs -->
       <StrideAssemblyProcessorOptions>$(StrideAssemblyProcessorOptions) @(StrideAddReference->'--add-reference=%22%(Identity)%22',' ')</StrideAssemblyProcessorOptions>
       <StrideAssemblyProcessorOptions>$(StrideAssemblyProcessorOptions) --references-file="$(IntermediateOutputPath)StrideReferences.cache"</StrideAssemblyProcessorOptions>
-      <StrideAssemblyProcessorOptions>$(StrideAssemblyProcessorOptions) --platform=$(StridePlatform) "$(IntermediateOutputPath)$(TargetName)$(TargetExt)"</StrideAssemblyProcessorOptions>
+      <!-- A portable build has no platform: Shared -->
+      <_StrideAssemblyProcessorPlatform>$(StridePlatform)</_StrideAssemblyProcessorPlatform>
+      <_StrideAssemblyProcessorPlatform Condition="'$(StridePlatform)' == ''">Shared</_StrideAssemblyProcessorPlatform>
+      <StrideAssemblyProcessorOptions>$(StrideAssemblyProcessorOptions) --platform=$(_StrideAssemblyProcessorPlatform) "$(IntermediateOutputPath)$(TargetName)$(TargetExt)"</StrideAssemblyProcessorOptions>
       <StrideAssemblyProcessorOptions Condition="'$(AssemblyOriginatorKeyFile)' != ''">$(StrideAssemblyProcessorOptions) --delete-output-on-error</StrideAssemblyProcessorOptions>
     </PropertyGroup>
 
@@ -145,7 +133,8 @@
        self-build path in Stride.Build.Sdk's Stride.Dependencies.targets share one impl. -->
   <PropertyGroup>
     <_StrideListDepsFilesDependsOn>ResolveAssemblyReferences</_StrideListDepsFilesDependsOn>
-    <_StrideListDepsFilesDependsOn Condition="'$(StridePlatform)' == 'Windows' Or '$(StridePlatform)' == 'Linux' Or '$(StridePlatform)' == 'macOS'">$(_StrideListDepsFilesDependsOn);ResolvePackageAssets</_StrideListDepsFilesDependsOn>
+    <!-- Desktop, portable builds included -->
+    <_StrideListDepsFilesDependsOn Condition="'$(StridePlatform)' != 'Android' And '$(StridePlatform)' != 'iOS' And '$(StridePlatform)' != 'UWP'">$(_StrideListDepsFilesDependsOn);ResolvePackageAssets</_StrideListDepsFilesDependsOn>
   </PropertyGroup>
   <Target Name="_StrideListDepsFiles" DependsOnTargets="$(_StrideListDepsFilesDependsOn)">
     <ItemGroup>

@@ -226,7 +226,10 @@
     <PropertyGroup>
       <StrideCompileAssetCommandProxy>$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; build</StrideCompileAssetCommandProxy>
 
-      <StrideCompileAssetCommandProxy>$(StrideCompileAssetCommandProxy) $(StrideCompileAssetOptions) --disable-auto-compile --project-configuration &quot;$(Configuration)&quot; --platform=$(StridePlatform) --project-configuration=$(Configuration) --compile-property:StrideGraphicsApi=$(StrideHostGraphicsApi) --output-path=&quot;$(StrideCompileAssetOutputPath)&quot; --build-path=&quot;$(StrideCompileAssetBuildPath)&quot; --msbuild-uptodatecheck-filebase=&quot;$(StrideCompileAssetUpToDateCheckFileBase)&quot;</StrideCompileAssetCommandProxy>
+      <!-- The assets of a portable build are those of the desktop OS that builds: desktop assets are the same on each -->
+      <_StrideAssetCompilerPlatform Condition="'$(_StrideAssetCompilerPlatform)' == ''">$(StridePlatform)</_StrideAssetCompilerPlatform>
+      <_StrideAssetCompilerPlatform Condition="'$(_StrideAssetCompilerPlatform)' == ''">$(StrideHostPlatform)</_StrideAssetCompilerPlatform>
+      <StrideCompileAssetCommandProxy>$(StrideCompileAssetCommandProxy) $(StrideCompileAssetOptions) --disable-auto-compile --project-configuration &quot;$(Configuration)&quot; --platform=$(_StrideAssetCompilerPlatform) --project-configuration=$(Configuration) --compile-property:StrideGraphicsApi=$(StrideHostGraphicsApi) --output-path=&quot;$(StrideCompileAssetOutputPath)&quot; --build-path=&quot;$(StrideCompileAssetBuildPath)&quot; --msbuild-uptodatecheck-filebase=&quot;$(StrideCompileAssetUpToDateCheckFileBase)&quot;</StrideCompileAssetCommandProxy>
       <!-- Load the session from the .sdbuild manifest chain (positional input). -->
       <StrideCompileAssetCommandProxy>$(StrideCompileAssetCommandProxy) &quot;$(StrideAssetBuildManifestPath)&quot;</StrideCompileAssetCommandProxy>
       <StrideCompileAssetCommandProxy Condition="'$(StrideBuildEngineLogVerbose)' != ''">$(StrideCompileAssetCommandProxy) --verbose</StrideCompileAssetCommandProxy>
@@ -300,7 +303,7 @@
     <Exec Condition="'@(_StrideNativeCrashDump)' != ''"
           WorkingDirectory="$(TargetDir)"
           EnvironmentVariables="$(_StrideCompileAssetAdoptEnvVars)"
-          Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; crash-adopt --dump-dir=&quot;$([System.IO.Path]::TrimEndingDirectorySeparator('$(_StrideCompileAssetNativeDumpDir)'))&quot; --platform=$(StridePlatform) --project-configuration=&quot;$(Configuration)&quot; --compile-property:StrideGraphicsApi=$(StrideHostGraphicsApi)"
+          Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; crash-adopt --dump-dir=&quot;$([System.IO.Path]::TrimEndingDirectorySeparator('$(_StrideCompileAssetNativeDumpDir)'))&quot; --platform=$(_StrideAssetCompilerPlatform) --project-configuration=&quot;$(Configuration)&quot; --compile-property:StrideGraphicsApi=$(StrideHostGraphicsApi)"
           ContinueOnError="true" />
 
     <!-- A native crash that produced a dump is already reported by crash-adopt above; otherwise (a crash with no

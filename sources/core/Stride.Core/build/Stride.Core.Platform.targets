@@ -1,0 +1,45 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <!--
+    The platform a project builds for (StridePlatform), worked out after the project body, when TargetFramework and
+    RuntimeIdentifier are final. Imported once by Stride.Core.targets (projects that reference Stride's packages) and
+    by Stride.Build.Sdk (Stride's own build), each import guarded by _StridePlatformDetected.
+
+    1. A framework that names an OS (net10.0-windows, -android, -ios, -macos, uap) gives that platform, whatever
+       StridePlatform says (_StrideCheckPlatform warns when it said another).
+    2. Else the StridePlatform the project sets.
+    3. Else the OS of the RuntimeIdentifier (win-*, linux-*, osx-*).
+    4. Else none: the build is portable (StridePlatformPortable=true) and runs on every desktop OS. A portable
+       executable must set StrideGraphicsApi to Vulkan (Stride.Graphics.targets).
+
+    StrideHostPlatform is the desktop OS of the machine that builds: only for what runs there (the asset compiler,
+    tests, Game Studio). It never stands in for StridePlatform without saying so.
+  -->
+  <PropertyGroup>
+    <_StridePlatformDetected>true</_StridePlatformDetected>
+    <_StridePlatformRequested>$(StridePlatform)</_StridePlatformRequested>
+
+    <_StrideFrameworkOS Condition="'$(TargetFramework)' != ''">$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_StrideFrameworkOS>
+    <_StrideFrameworkPlatform Condition="'$(_StrideFrameworkOS)' == 'windows'">Windows</_StrideFrameworkPlatform>
+    <_StrideFrameworkPlatform Condition="'$(_StrideFrameworkOS)' == 'android'">Android</_StrideFrameworkPlatform>
+    <_StrideFrameworkPlatform Condition="'$(_StrideFrameworkOS)' == 'ios'">iOS</_StrideFrameworkPlatform>
+    <_StrideFrameworkPlatform Condition="'$(_StrideFrameworkOS)' == 'macos'">macOS</_StrideFrameworkPlatform>
+    <_StrideFrameworkPlatform Condition="$(TargetFramework.StartsWith('uap')) Or '$(TargetPlatformIdentifier)' == 'UAP'">UWP</_StrideFrameworkPlatform>
+
+    <StridePlatform Condition="'$(_StrideFrameworkPlatform)' != ''">$(_StrideFrameworkPlatform)</StridePlatform>
+    <StridePlatform Condition="'$(StridePlatform)' == '' And $(RuntimeIdentifier.StartsWith('win'))">Windows</StridePlatform>
+    <StridePlatform Condition="'$(StridePlatform)' == '' And $(RuntimeIdentifier.StartsWith('linux'))">Linux</StridePlatform>
+    <StridePlatform Condition="'$(StridePlatform)' == '' And $(RuntimeIdentifier.StartsWith('osx'))">macOS</StridePlatform>
+    <StridePlatformPortable Condition="'$(StridePlatform)' == ''">true</StridePlatformPortable>
+
+    <StrideHostPlatform Condition="'$(StrideHostPlatform)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">Windows</StrideHostPlatform>
+    <StrideHostPlatform Condition="'$(StrideHostPlatform)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">Linux</StrideHostPlatform>
+    <StrideHostPlatform Condition="'$(StrideHostPlatform)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">macOS</StrideHostPlatform>
+  </PropertyGroup>
+
+  <Target Name="_StrideCheckPlatform" BeforeTargets="Build"
+          Condition="'$(_StrideFrameworkPlatform)' != '' And '$(_StridePlatformRequested)' != '' And '$(_StridePlatformRequested)' != '$(_StrideFrameworkPlatform)'">
+    <Warning Text="StridePlatform is $(_StridePlatformRequested), but the framework $(TargetFramework) is for $(_StrideFrameworkPlatform): the project builds for $(_StrideFrameworkPlatform). Remove StridePlatform from the project, or change its TargetFramework." />
+  </Target>
+
+</Project>

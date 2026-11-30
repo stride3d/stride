@@ -17,7 +17,7 @@
     <IncludeXunitLauncher>false</IncludeXunitLauncher>
     <SkipSourceLink>true</SkipSourceLink>
     <!-- Override SDK test output path since this project is outside sources/ -->
-    <OutputPath>$(MSBuildThisFileDirectory)..\..\..\bin\Tests\$(MSBuildProjectName)\$(StridePlatform)\</OutputPath>
+    <OutputPath>$(MSBuildThisFileDirectory)..\..\..\bin\Tests\$(MSBuildProjectName)\$(StrideHostPlatform)\</OutputPath>
     <DefineConstants Condition="'$(StrideRedirectPackages)' == 'true'">$(DefineConstants);STRIDE_REDIRECT_PACKAGES</DefineConstants>
   </PropertyGroup>
   <ItemGroup>

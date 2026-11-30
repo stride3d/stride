@@ -15,29 +15,15 @@
   <!-- Framework constants are defined in Stride.Frameworks.props -->
 
   <!-- ================================================================ -->
-  <!-- Platform Auto-Detection -->
+  <!-- Platform of the machine that builds -->
   <!-- ================================================================ -->
+  <!-- StridePlatform, the platform a project builds for, is only known after the project body:
+       Stride.Frameworks.targets imports Stride.Core.Platform.targets for it. -->
   <PropertyGroup>
     <!-- Desktop platform of the machine that builds, set before Stride.Local.props so that it can use it -->
     <StrideHostPlatform Condition="$([MSBuild]::IsOSPlatform(Windows))">Windows</StrideHostPlatform>
     <StrideHostPlatform Condition="$([MSBuild]::IsOSPlatform(OSX))">macOS</StrideHostPlatform>
     <StrideHostPlatform Condition="$([MSBuild]::IsOSPlatform(Linux))">Linux</StrideHostPlatform>
-
-    <!-- Preserve original platform if already set -->
-    <StridePlatformOriginal>$(StridePlatform)</StridePlatformOriginal>
-
-    <!-- Detect platform from RuntimeIdentifier first, then TargetFramework, then OS -->
-    <StridePlatform></StridePlatform>
-    <StridePlatform Condition=" '$(RuntimeIdentifier.StartsWith(win))' ">Windows</StridePlatform>
-    <StridePlatform Condition=" '$(RuntimeIdentifier.StartsWith(osx))' ">macOS</StridePlatform>
-    <StridePlatform Condition=" '$(RuntimeIdentifier.StartsWith(linux))' ">Linux</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkWindows)' ">Windows</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkmacOS)' ">macOS</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkUWP)' ">UWP</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkAndroid)' ">Android</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkiOS)' ">iOS</StridePlatform>
-    <StridePlatform Condition=" '$(StridePlatform)' == '' ">$(StrideHostPlatform)</StridePlatform>
-    <StridePlatform Condition=" '$(StridePlatform)' == '' ">Windows</StridePlatform>
 
     <!-- Platform full name (may be extended with build dir suffix) -->
     <StridePlatformFullName Condition="'$(StridePlatformFullName)' == ''">$(StridePlatform)</StridePlatformFullName>
@@ -65,7 +51,18 @@
     <_StrideCIBuild Condition="'$(CI)' == 'true' Or '$(GITHUB_ACTIONS)' == 'true' Or '$(TF_BUILD)' == 'true'">true</_StrideCIBuild>
   </PropertyGroup>
 
+  <!-- Stride.Local.props files made from older templates test StridePlatform == 'Windows' for the settings of a Windows
+       machine (the template now tests StrideHostPlatform): StridePlatform is the host's while the file is read, and empty
+       again after it. -->
+  <PropertyGroup Condition="'$(StridePlatform)' == ''">
+    <StridePlatform>$(StrideHostPlatform)</StridePlatform>
+    <_StridePlatformForLocalProps>true</_StridePlatformForLocalProps>
+  </PropertyGroup>
   <Import Project="$(_StrideLocalProps)" Condition="'$(_StrideLocalProps)' != '' And Exists('$(_StrideLocalProps)')" />
+  <PropertyGroup Condition="'$(_StridePlatformForLocalProps)' == 'true'">
+    <StridePlatform></StridePlatform>
+    <_StridePlatformForLocalProps></_StridePlatformForLocalProps>
+  </PropertyGroup>
 
   <!-- Dev-redirect packages (Stride.RedirectPackages.targets) are the default of a developer's build in a checkout. CI and
        the release's package build (package.proj) keep real packages: their tests and outputs are the packages.
