@@ -256,7 +256,11 @@
       <BuildOutputInPackage Include="$(TargetDir)Stride.Core.AssemblyProcessor.*" />
     </ItemGroup>
   </Target>
-  <Target Name="_StrideGameStudioCopyPackageInstall" BeforeTargets="_GetPackageFiles">
+  <!-- Before the Sdk.targets import, which reads BeforePack into PackDependsOn -->
+  <PropertyGroup>
+    <BeforePack>$(BeforePack);_StrideGameStudioCopyPackageInstall</BeforePack>
+  </PropertyGroup>
+  <Target Name="_StrideGameStudioCopyPackageInstall" DependsOnTargets="$(_StridePackBuildFirst)">
     <ItemGroup>
       <None Include="..\..\tools\Stride.PackageInstall\bin\$(Configuration)\*.*" PackagePath="tools/" Pack="true" />
     </ItemGroup>
