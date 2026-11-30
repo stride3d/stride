@@ -261,7 +261,8 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 | `StridePlatform` | Current platform (Windows, Linux, macOS, Android, iOS) | Auto-detected in Stride.Platform.props |
 | `StridePlatformOriginal` | Original platform value before TFM-based override | Stride.Platform.props |
 | `StridePlatformFullName` | Platform name + optional `StrideBuildDirExtension` suffix | Stride.Platform.props |
-| `StridePlatforms` | Semicolon-separated list of target platforms | Auto-detected per OS |
+| `StridePlatforms` | Semicolon-separated list of target platforms | `StrideHostPlatform` when not set |
+| `StrideHostPlatform` | Desktop platform of the build machine (Windows, macOS, Linux) | Stride.Platform.props, before `build/Stride.Local.props` |
 | `StridePlatformDeps` | Platform identifier for native deps (dotnet, Android, iOS) | Stride.Platform.props |
 
 **Platform defines** (added to `DefineConstants`):
@@ -285,10 +286,12 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 | Property | Purpose | Set by |
 |----------|---------|--------|
 | `StrideGraphicsApi` | Current API (Direct3D11, Direct3D12, Vulkan) | Stride.Graphics.props (platform default) |
-| `StrideGraphicsApis` | Semicolon-separated list of target APIs | Stride.Graphics.props |
+| `StrideGraphicsApis` | Semicolon-separated list of target APIs; a name Stride doesn't build is a build error | Stride.Graphics.props |
 | `StrideDefaultGraphicsApi` | Default/fallback API for the platform | Stride.Graphics.props |
 | `StrideGraphicsApiDependent` | Enable multi-API inner builds | Project (.csproj) |
 | `StrideGraphicsApiDependentBuildAll` | Force building all APIs (CI mode) | Command line / build script |
+| `StrideTestGraphicsApis` | APIs the test projects build, in place of `StrideGraphicsApis` and `StrideGraphicsApiDependentBuildAll` (former name: `StrideGraphicsApisTest`) | `build/Stride.Local.props` / command line |
+| `StrideTestDefaultGraphicsApi` | API a Windows game test runs on when `STRIDE_GRAPHICS_API` doesn't name one, one of the APIs it builds | `build/Stride.Local.props` |
 
 **Default graphics APIs per platform:**
 

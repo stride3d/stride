@@ -52,6 +52,9 @@
     <ProjectReference Include="..\..\..\sources\engine\Stride.Graphics.Tests.11_0\Stride.Graphics.Tests.11_0.csproj"
                       Properties="$(_StrideSuiteRefProperties)"
                       StrideTestSuiteRef="true" />
+    <ProjectReference Include="..\..\..\sources\engine\Stride.Graphics.Tests.Backend\Stride.Graphics.Tests.Backend.csproj"
+                      Properties="$(_StrideSuiteRefProperties)"
+                      StrideTestSuiteRef="true" />
   </ItemGroup>
   <!-- -p:StrideCombinedSuites="<name> <name> ..." keeps only those suites (by project file name), so a
        run that only needs a few tests builds and bundles a few suites. build/tools/Stride.TestSuites

@@ -1,6 +1,9 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+// Linked into projects that may not enable nullable annotations (the test SDK compiles it into the game tests)
+#nullable enable
+
 using System;
 using System.Linq;
 

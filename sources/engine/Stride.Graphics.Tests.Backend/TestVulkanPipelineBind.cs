@@ -8,7 +8,7 @@ using Stride.Rendering;
 
 namespace Stride.Graphics.Tests;
 
-public class TestVulkanPipelineBind : GraphicTestGameBase
+public class TestVulkanPipelineBind : BackendTestGameBase
 {
     private struct Vertex
     {

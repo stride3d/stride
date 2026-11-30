@@ -18,7 +18,7 @@ namespace Stride.Graphics.Tests;
 /// <see cref="CommandList.Flush"/> on Direct3D 11 sends what the immediate context recorded to the GPU, as a frame
 /// with no swap-chain present (headless) has nothing else to send it.
 /// </summary>
-public class TestCommandListFlush : GraphicTestGameBase
+public class TestCommandListFlush : BackendTestGameBase
 {
     [SkippableFact]
     public unsafe void FlushedCommandsReachTheGpuWithoutAnotherFlush()

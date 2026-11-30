@@ -20,8 +20,9 @@
   <!-- Graphics API Lists for Multi-API Builds -->
   <!-- ================================================================ -->
   <PropertyGroup>
-    <!-- Build all graphics APIs when StrideGraphicsApiDependent or building all -->
-    <StrideGraphicsApis Condition="('$(StrideGraphicsApis)' == '' Or '$(StrideGraphicsApiDependentBuildAll)' == 'true') And ('$(StrideTargetFramework)' == '$(StrideFramework)' Or '$(StrideTargetFramework)' == '$(StrideFrameworkWindows)')">Direct3D11;Direct3D12;Vulkan</StrideGraphicsApis>
+    <!-- Build all graphics APIs when StrideGraphicsApiDependent or building all, except in a test project that
+         StrideTestGraphicsApis gave its own list (Stride.Build.Sdk.Tests) -->
+    <StrideGraphicsApis Condition="('$(StrideGraphicsApis)' == '' Or ('$(StrideGraphicsApiDependentBuildAll)' == 'true' And !('$(IsTestProject)' == 'true' And '$(StrideTestGraphicsApis)' != ''))) And ('$(StrideTargetFramework)' == '$(StrideFramework)' Or '$(StrideTargetFramework)' == '$(StrideFrameworkWindows)')">Direct3D11;Direct3D12;Vulkan</StrideGraphicsApis>
 
     <StrideDefaultGraphicsApi Condition="'$(StrideGraphicsApis)' != ''">$(StrideGraphicsApis.Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</StrideDefaultGraphicsApi>
     <StrideDefaultGraphicsApi Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkUWP)'">Direct3D11</StrideDefaultGraphicsApi>
@@ -64,8 +65,25 @@
     <StrideGraphicsApiDefines>STRIDE_GRAPHICS_API_VULKAN</StrideGraphicsApiDefines>
   </PropertyGroup>
 
-  <!-- Apply graphics API defines to compiler -->
+  <!-- An API this version doesn't build (a removed one, a typo) would build without defines, as if it were none.
+       Checked where the list is used: API-dependent libraries (also before their per-API builds are dispatched, see
+       _StrideQueryGraphicsApis), multi-API hosts and test projects. -->
   <PropertyGroup>
+    <_StrideKnownGraphicsApis>Direct3D11;Direct3D12;Vulkan;Null</_StrideKnownGraphicsApis>
+  </PropertyGroup>
+  <Target Name="_StrideCheckGraphicsApis" BeforeTargets="PrepareForBuild"
+          Condition="'$(StrideGraphicsApiDependent)' == 'true' Or '$(StrideMultiGraphicsApiHost)' == 'true' Or '$(IsTestProject)' == 'true'">
+    <ItemGroup>
+      <_StrideUnknownGraphicsApi Include="$([MSBuild]::Unescape($(StrideGraphicsApis)));$(StrideGraphicsApi)" Exclude="$(_StrideKnownGraphicsApis)" />
+      <_StrideUnknownGraphicsApiName Include="@(_StrideUnknownGraphicsApi->Distinct())" />
+    </ItemGroup>
+    <Error Condition="'@(_StrideUnknownGraphicsApiName)' != ''"
+           Text="Unknown graphics API: @(_StrideUnknownGraphicsApiName, ', '). This version of Stride builds $(_StrideKnownGraphicsApis.Replace(';', ', ')). Correct StrideGraphicsApis, StrideGraphicsApi or, for the test projects, StrideTestGraphicsApis where it is set: build/Stride.Local.props, an environment variable or -p: on the command line." />
+  </Target>
+
+  <!-- Apply graphics API defines to compiler. StrideGraphicsApiNeutral=true: the assembly runs on every API, so it
+       compiles against StrideGraphicsApi without its defines. -->
+  <PropertyGroup Condition="'$(StrideGraphicsApiNeutral)' != 'true'">
     <DefineConstants Condition="'$(StrideGraphicsApiDefines)' != ''">$(DefineConstants);$(StrideGraphicsApiDefines)</DefineConstants>
   </PropertyGroup>
 

@@ -10,7 +10,7 @@ using Stride.Graphics;
 using Stride.Graphics.Regression;
 using Stride.VirtualReality;
 
-namespace Stride.Engine.Tests
+namespace Stride.Graphics.Tests
 {
     /// <summary>
     /// Checks that the frame rendered for the headset reaches the OpenXR swapchain image. A swapchain image is created by

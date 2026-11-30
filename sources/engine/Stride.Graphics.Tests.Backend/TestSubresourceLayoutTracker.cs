@@ -9,7 +9,7 @@ namespace Stride.Graphics.Tests;
 /// The layout tracker goes back to a single layout after a whole-resource transition, and a whole-resource
 /// transition emits one barrier when the sub-resources share a layout again.
 /// </summary>
-public class TestSubresourceLayoutTracker : GraphicTestGameBase
+public class TestSubresourceLayoutTracker : BackendTestGameBase
 {
     [Fact]
     public void WholeTransitionAfterPerSubresourceGoesBackToOneLayout()

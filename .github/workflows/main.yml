@@ -174,31 +174,13 @@ jobs:
       build-type: Debug
       coverage: true
 
-  Windows-Tests-Game-D3D11:
+  # A job per graphics API
+  Windows-Tests-Game:
     needs: changes
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/test-windows-game.yml
     with:
       build-type: Debug
-      graphics-api: Direct3D11
-      coverage: true
-
-  Windows-Tests-Game-D3D12:
-    needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
-    uses: ./.github/workflows/test-windows-game.yml
-    with:
-      build-type: Debug
-      graphics-api: Direct3D12
-      coverage: true
-
-  Windows-Tests-Game-Vulkan:
-    needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
-    uses: ./.github/workflows/test-windows-game.yml
-    with:
-      build-type: Debug
-      graphics-api: Vulkan
       coverage: true
 
   Linux-Tests-Simple:
@@ -468,9 +450,7 @@ jobs:
       - Windows-Full
       - Windows-Tests-Game-ApiNeutral
       - Windows-Tests-Simple
-      - Windows-Tests-Game-D3D11
-      - Windows-Tests-Game-D3D12
-      - Windows-Tests-Game-Vulkan
+      - Windows-Tests-Game
       - Linux-Tests-Simple
       - Shader-Corpus-D3D11
       - Shader-Corpus-Vulkan

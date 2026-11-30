@@ -1,6 +1,9 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+// Linked into projects that may not enable nullable annotations (the test SDK compiles it into the game tests)
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -30,7 +33,7 @@ public static class GraphicsApiHostResolver
     /// <summary>API <see cref="UseFallback"/> would load instead of <see cref="UnavailablePreference"/>.</summary>
     public static string? FallbackApi { get; private set; }
 
-    /// <param name="explicitApi">API explicitly chosen at launch (see <see cref="GraphicsApiSelector"/>),
+    /// <param name="explicitApi">API explicitly chosen at launch (see <see cref="GraphicsApiSelector"/>) or by the build,
     /// or null to use the platform default, falling back to an API the build actually staged.</param>
     /// <returns>The API this process loads.</returns>
     public static string Setup(string? explicitApi)
@@ -96,6 +99,9 @@ public static class GraphicsApiHostResolver
 
     static void InstallHooks(string apiDir)
     {
+        // AssemblyContainer (Stride.Core.Design) reads it to find the API-dependent assemblies of the projects it loads
+        AppContext.SetData("Stride.GraphicsApi", Path.GetFileName(apiDir));
+
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
             var candidate = Path.Combine(apiDir, name.Name + ".dll");

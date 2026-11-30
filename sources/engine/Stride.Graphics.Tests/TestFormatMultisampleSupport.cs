@@ -1,8 +1,6 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
-#if STRIDE_GRAPHICS_API_DIRECT3D12
-
 using Xunit;
 
 using Stride.Graphics.Regression;
@@ -18,6 +16,8 @@ namespace Stride.Graphics.Tests
         [SkippableFact]
         public void TypelessFormatsKeepTheirMultisampleCount()
         {
+            Skip.IfNot(GraphicsDevice.Platform == GraphicsPlatform.Direct3D12, "Checks the format queries of the Direct3D 12 device.");
+
             PerformTest(
                 game =>
                 {
@@ -35,5 +35,3 @@ namespace Stride.Graphics.Tests
         }
     }
 }
-
-#endif

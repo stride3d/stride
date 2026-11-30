@@ -105,19 +105,24 @@
   <!-- ================================================================ -->
   <!-- Graphics API Configuration for Tests -->
   <!-- ================================================================ -->
-  <!-- StrideGraphicsApisTest (set in Stride.Local.props) overrides both list + singular so
-       tests pick the requested API even when Stride.Graphics.props has already set
-       StrideGraphicsApi from StridePlatform via the engine SDK import chain. -->
-  <PropertyGroup Condition="'$(StrideGraphicsApisTest)' != ''">
-    <StrideGraphicsApis>$(StrideGraphicsApisTest)</StrideGraphicsApis>
-    <StrideGraphicsApi>$(StrideGraphicsApisTest.Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</StrideGraphicsApi>
+  <!-- StrideTestGraphicsApis (in Stride.Local.props or on the command line) is the list of APIs the test projects
+       build, in place of StrideGraphicsApis. It overrides both list + singular so tests pick the requested API even
+       when Stride.Graphics.props has already set StrideGraphicsApi from StridePlatform via the engine SDK import
+       chain. StrideGraphicsApisTest is its former name. -->
+  <PropertyGroup>
+    <StrideTestGraphicsApis Condition="'$(StrideTestGraphicsApis)' == ''">$(StrideGraphicsApisTest)</StrideTestGraphicsApis>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(StrideTestGraphicsApis)' != ''">
+    <StrideGraphicsApis>$(StrideTestGraphicsApis)</StrideGraphicsApis>
+    <StrideGraphicsApi>$(StrideTestGraphicsApis.Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</StrideGraphicsApi>
   </PropertyGroup>
 
   <PropertyGroup>
-    <!-- Build list of Graphics API for platforms that support multiple -->
-    <StrideGraphicsApis Condition="'$(StridePlatform)' == 'Linux' And '$(StrideGraphicsApiDependentBuildAll)' == 'true'">Vulkan</StrideGraphicsApis>
+    <!-- Build list of Graphics API for platforms that support multiple. StrideTestGraphicsApis, which only concerns
+         the test projects, wins over StrideGraphicsApiDependentBuildAll. -->
+    <StrideGraphicsApis Condition="'$(StridePlatform)' == 'Linux' And '$(StrideGraphicsApiDependentBuildAll)' == 'true' And '$(StrideTestGraphicsApis)' == ''">Vulkan</StrideGraphicsApis>
     <StrideGraphicsApis Condition="'$(StridePlatform)' == 'Linux' And '$(StrideGraphicsApis)' == ''">Vulkan</StrideGraphicsApis>
-    <StrideGraphicsApis Condition="'$(StridePlatform)' == 'Windows' And '$(StrideGraphicsApiDependentBuildAll)' == 'true'">Direct3D11;Direct3D12;Vulkan</StrideGraphicsApis>
+    <StrideGraphicsApis Condition="'$(StridePlatform)' == 'Windows' And '$(StrideGraphicsApiDependentBuildAll)' == 'true' And '$(StrideTestGraphicsApis)' == ''">Direct3D11;Direct3D12;Vulkan</StrideGraphicsApis>
     <StrideGraphicsApis Condition="'$(StridePlatform)' == 'Windows' And '$(StrideGraphicsApis)' == ''">Direct3D11</StrideGraphicsApis>
 
     <!-- Setup default GraphicsApi -->

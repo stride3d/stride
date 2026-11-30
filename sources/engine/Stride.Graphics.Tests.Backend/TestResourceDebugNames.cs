@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Stride.Graphics.Tests;
 
-public class TestResourceDebugNames : GraphicTestGameBase
+public class TestResourceDebugNames : BackendTestGameBase
 {
     // WKPDID_D3DDebugObjectNameW, where ID3D12Object::SetName stores the name
     private static readonly Guid DebugObjectNameW = new(0x4cca5fd8, 0x921f, 0x42c8, 0x85, 0x66, 0x70, 0xca, 0xf2, 0xa9, 0xb7, 0x41);
@@ -75,7 +75,7 @@ using Xunit;
 
 namespace Stride.Graphics.Tests;
 
-public class TestResourceDebugNames : GraphicTestGameBase
+public class TestResourceDebugNames : BackendTestGameBase
 {
     private const string ImageLayoutError = "VUID-vkGetImageSubresourceLayout-image-07790";
     private const string TexelBufferUsageError = "VUID-VkBufferViewCreateInfo-buffer-00932";

@@ -11,7 +11,7 @@ namespace Stride.Graphics.Tests;
 /// On Vulkan, the barriers asked for before a command go into the command buffer together, right before it, and two
 /// transitions of the same sub-resources merge into one barrier.
 /// </summary>
-public class TestVulkanBarrierBatching : GraphicTestGameBase
+public class TestVulkanBarrierBatching : BackendTestGameBase
 {
     [SkippableFact]
     public void TransitionsBeforeACommandAreOneBarrierCommand()
