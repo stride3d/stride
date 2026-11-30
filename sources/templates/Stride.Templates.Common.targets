@@ -242,7 +242,13 @@
     <UpToDateCheckBuilt Include="$(MSBuildProjectDirectory)\obj\content-pack-removed.never" Condition="'@(_StrideLeftoverContentPack)' != ''" />
   </ItemGroup>
 
-  <Target Name="StrideGenerateTemplateContent" BeforeTargets="_GetPackageFiles;GenerateNuspec" Condition="'$(IsPackable)' == 'true'">
+  <!-- This file is imported before NuGet's pack targets, which read BeforePack into PackDependsOn.
+       BeforePack runs before Build in a dotnet pack, so the target builds first (the template generator), as GenerateNuspec does. -->
+  <PropertyGroup>
+    <BeforePack>$(BeforePack);StrideGenerateTemplateContent</BeforePack>
+    <_StridePackBuildFirst Condition="'$(NoBuild)' != 'true'">Build</_StridePackBuildFirst>
+  </PropertyGroup>
+  <Target Name="StrideGenerateTemplateContent" DependsOnTargets="$(_StridePackBuildFirst)" Condition="'$(IsPackable)' == 'true'">
     <RemoveDir Directories="$(TemplateContentRoot)" Condition="Exists('$(TemplateContentRoot)')" />
 
     <Message Text="StrideTemplates [$(PackageId)]: pack mode = $(StrideTemplatesPackMode), templates = @(StrideSampleTemplate->Count()), version = $(PackageVersion), engine = $(_StrideTemplatesEngineVersion)" Importance="high" />
@@ -269,10 +275,11 @@
       <!-- nuget.config is preprocessor staging machinery for `dotnet restore` against sample
            templates; sources/modifiers strips it on instantiation. -->
       <_StrideTemplateFiles Include="$(TemplateContentRoot)/**/*" Exclude="$(TemplateContentRoot)/**/nuget.config;$(TemplateContentRoot)/**/bin/**;$(TemplateContentRoot)/**/obj/**" />
-      <_PackageFiles Include="@(_StrideTemplateFiles)">
+      <None Include="@(_StrideTemplateFiles)">
+        <Pack>true</Pack>
         <BuildAction>Content</BuildAction>
         <PackagePath>content/%(RecursiveDir)%(Filename)%(Extension)</PackagePath>
-      </_PackageFiles>
+      </None>
     </ItemGroup>
     <Message Text="StrideTemplates [$(PackageId)]: collected @(_StrideTemplateFiles->Count()) files for packing" Importance="high" />
   </Target>
