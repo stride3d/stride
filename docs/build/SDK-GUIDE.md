@@ -140,8 +140,8 @@ sources/sdk/
 |       +-- Sdk.props                          # Entry point (before project file)
 |       +-- Sdk.targets                        # Entry point (after project file)
 |       +-- Stride.Frameworks.props            # Framework constants (net10.0, net10.0-android, ...)
-|       +-- Stride.Frameworks.targets          # Per-TFM StrideTargetFramework/StridePlatform re-derivation
-|       +-- Stride.Platform.props              # Platform detection, output paths, runtime TargetFrameworks sets
+|       +-- Stride.Frameworks.targets          # Per-TFM StrideTargetFramework; StridePlatform from Stride.Core.Platform.targets
+|       +-- Stride.Platform.props              # StrideHostPlatform, output paths, runtime TargetFrameworks sets
 |       +-- Stride.Platform.targets            # Platform-specific compiler defines
 |       +-- Stride.Graphics.props              # Default graphics APIs per platform
 |       +-- Stride.Graphics.targets            # Graphics API defines and UI framework
@@ -229,7 +229,7 @@ Phase 3: Stride.Build.Sdk/Sdk/Sdk.targets     <-- AFTER project file
 ```
 Stride.Build.Sdk/Sdk/Sdk.props (top)
   +-- Stride.Frameworks.props       (framework constants)
-  +-- Stride.Platform.props         (platform detection, output paths)
+  +-- Stride.Platform.props         (StrideHostPlatform, output paths)
   +-- Stride.Graphics.props         (default graphics APIs)
   +-- Stride.NativeBuildMode.props   (Clang/MSVC)
   +-- Microsoft.NET.Sdk/Sdk.props   (base .NET SDK)
@@ -240,7 +240,7 @@ YourProject.csproj
 Stride.Build.Sdk/Sdk/Sdk.targets (top)
   +-- Microsoft.NET.Sdk/Sdk.targets (base .NET SDK)
   +-- Stride.Platform.targets       (platform defines, mobile properties)
-  +-- Stride.Frameworks.targets     (per-TFM StrideTargetFramework/StridePlatform)
+  +-- Stride.Frameworks.targets     (per-TFM StrideTargetFramework; StridePlatform from Stride.Core.Platform.targets)
   +-- Stride.Graphics.targets       (API defines, UI framework)
   +-- Stride.GraphicsApi.InnerBuild.targets (multi-API dispatch)
   +-- Stride.Dependencies.targets   (native .ssdeps system)
@@ -258,11 +258,11 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 
 | Property | Purpose | Set by |
 |----------|---------|--------|
-| `StridePlatform` | Current platform (Windows, Linux, macOS, Android, iOS) | Auto-detected in Stride.Platform.props |
-| `StridePlatformOriginal` | Original platform value before TFM-based override | Stride.Platform.props |
+| `StridePlatform` | Platform the project builds for (Windows, Linux, macOS, Android, iOS, UWP); empty for a portable build. In order: the OS the framework names (`net10.0-windows`, `-android`, `-ios`, `-macos`), else the value the project sets, else the OS of `RuntimeIdentifier` (`win-*`, `linux-*`, `osx-*`). Only known after the project body: don't read it in props files or in a csproj body | `Stride.Core.Platform.targets` (in the Stride.Core package; the SDK imports it from the checkout) |
+| `StridePlatformPortable` | `true` when the build names no platform (`net10.0` with no `StridePlatform` and no `RuntimeIdentifier`): it runs on every desktop OS, with Vulkan and the native libraries of each. A portable executable must set `StrideGraphicsApi` to `Vulkan`, else its build fails (`Stride.Graphics.targets`) | `Stride.Core.Platform.targets` |
 | `StridePlatformFullName` | Platform name + optional `StrideBuildDirExtension` suffix | Stride.Platform.props |
 | `StridePlatforms` | Semicolon-separated list of target platforms | `StrideHostPlatform` when not set |
-| `StrideHostPlatform` | Desktop platform of the build machine (Windows, macOS, Linux) | Stride.Platform.props, before `build/Stride.Local.props` |
+| `StrideHostPlatform` | Desktop platform of the build machine (Windows, macOS, Linux), for what runs there: the asset compiler, tests, `build/Stride.Local.props` | Stride.Platform.props, before `build/Stride.Local.props`; `Stride.Core.Platform.targets` for package consumers |
 | `StridePlatformDeps` | Platform identifier for native deps (dotnet, Android, iOS) | Stride.Platform.props |
 
 **Platform defines** (added to `DefineConstants`):
@@ -402,7 +402,7 @@ Native C++ projects (`.vcxproj` under `sources/native/`) are built using one of 
 Auto-selection rules (in order):
 
 1. Explicit override via `-p:StrideNativeBuildMode=Clang|MSVC`, env var, or property → wins.
-2. Cross-compile (`StridePlatform` set to anything but `Windows`) → **Clang** (MSVC linker can't produce ELF/Mach-O).
+2. Cross-compile (`StridePlatform` set to anything but `Windows`; a portable build, with none, is not one) → **Clang** (MSVC linker can't produce ELF/Mach-O).
 3. `VCINSTALLDIR` set (VS Developer Command Prompt) **AND** `MSBuildRuntimeType == Full` (running under `MSBuild.exe`, not `dotnet build`) → **MSVC**.
 4. Everything else → **Clang**.
 

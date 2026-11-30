@@ -9,7 +9,7 @@
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
     <StrideGraphicsApiDependent>false</StrideGraphicsApiDependent>
-    <OutputPath>$(StrideRoot)bin\Tests\$(MSBuildProjectName)\$(StridePlatform)\</OutputPath>
+    <OutputPath>$(StrideRoot)bin\Tests\$(MSBuildProjectName)\$(StrideHostPlatform)\</OutputPath>
     <StrideEnableTestLauncher>false</StrideEnableTestLauncher>
     <SkipXunitReference>true</SkipXunitReference>
     <IncludeXunitLauncher>false</IncludeXunitLauncher>

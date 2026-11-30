@@ -31,7 +31,7 @@
     <!--<StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">All</StrideGraphicsApis>-->
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(StridePlatform)' == 'Windows'">
+  <PropertyGroup Condition="'$(StrideHostPlatform)' == 'Windows'">
     <!-- API a Windows game test runs on when STRIDE_GRAPHICS_API doesn't name one (default: Direct3D11), one of
          StrideGraphicsApis. As for any setting here, a change compiles every project again; an environment variable
          of the same name only rebuilds the test projects. See tests/GPU-TESTING.md. -->

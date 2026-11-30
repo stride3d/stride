@@ -1,6 +1,7 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!-- Choose GraphicsApi if not specified by user -->
   <PropertyGroup>
+    <_StrideGraphicsApiRequested>$(StrideGraphicsApi)</_StrideGraphicsApiRequested>
     <!-- Defaults for CPU and GraphicsApi based on platform-->
     <StrideDefaultGraphicsApi Condition="'$(StridePlatform)' == 'Windows'">Direct3D11</StrideDefaultGraphicsApi>
     <StrideDefaultGraphicsApi Condition="'$(StridePlatform)' == 'UWP'">Direct3D11</StrideDefaultGraphicsApi>
@@ -8,8 +9,21 @@
     <StrideDefaultGraphicsApi Condition="'$(StridePlatform)' == 'iOS'">Vulkan</StrideDefaultGraphicsApi>
     <StrideDefaultGraphicsApi Condition="'$(StridePlatform)' == 'Linux'">Vulkan</StrideDefaultGraphicsApi>
     <StrideDefaultGraphicsApi Condition="'$(StridePlatform)' == 'macOS'">Vulkan</StrideDefaultGraphicsApi>
+    <!-- A portable library builds against Vulkan, the API every desktop OS has. A portable executable must ask for it
+         (_StrideCheckPortableGraphicsApi). -->
+    <StrideDefaultGraphicsApi Condition="'$(StridePlatformPortable)' == 'true'">Vulkan</StrideDefaultGraphicsApi>
     <StrideGraphicsApi Condition="'$(StrideGraphicsApi)' == '' and '$(StrideDefaultGraphicsApi)' != ''">$(StrideDefaultGraphicsApi)</StrideGraphicsApi>
   </PropertyGroup>
+
+  <!-- An executable that names no platform runs on every desktop OS, and only with Vulkan. It says so itself: a default
+       would silently turn a game written on Windows into a Vulkan one. -->
+  <Target Name="_StrideCheckPortableGraphicsApi" BeforeTargets="BeforeBuild"
+          Condition="'$(StridePlatformPortable)' == 'true' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">
+    <Error Condition="'$(_StrideGraphicsApiRequested)' == ''"
+           Text="$(MSBuildProjectName) is an executable that names no platform: its framework $(TargetFramework) names no OS, and it sets neither StridePlatform nor a RuntimeIdentifier. Name its platform (a framework such as net10.0-windows, StridePlatform or RuntimeIdentifier), or set StrideGraphicsApi to Vulkan for one build that runs on every desktop OS." />
+    <Error Condition="'$(_StrideGraphicsApiRequested)' != '' And '$(_StrideGraphicsApiRequested)' != 'Vulkan'"
+           Text="$(MSBuildProjectName) names no platform, so it runs on every desktop OS, but its StrideGraphicsApi is $(_StrideGraphicsApiRequested), which they don't all have. Set StrideGraphicsApi to Vulkan, or name its platform (a framework such as net10.0-windows, StridePlatform or RuntimeIdentifier)." />
+  </Target>
 
   <!-- Consume packages with StrideGraphicsApi -->
   <Import Project="$(MSBuildThisFileDirectory)Stride.GraphicsApiSpecificPackages.targets" />

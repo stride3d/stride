@@ -492,8 +492,6 @@
            Text="StrideGraphicsApi must be set when StrideGraphicsApiDependent is true. Set a default in your project or use Stride.Graphics.props." />
     <Error Condition="'$(StrideAssemblyProcessor)' == 'true' And '$(StrideAssemblyProcessorPath)' != '' And !Exists('$(StrideAssemblyProcessorPath)')"
            Text="StrideAssemblyProcessorPath '$(StrideAssemblyProcessorPath)' does not exist. Rebuild the assembly processor or check the path." />
-    <Warning Condition="'$(StridePlatform)' == ''"
-             Text="StridePlatform is not set. Platform-specific features may not work correctly. Check Stride.Platform.props." />
   </Target>
 
 </Project>
