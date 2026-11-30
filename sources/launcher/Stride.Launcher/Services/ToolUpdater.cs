@@ -7,6 +7,7 @@ using Stride.Core;
 using Stride.Core.Packages;
 using Stride.Core.Presentation.Services;
 using Stride.Core.Presentation.ViewModels;
+using Stride.Core.Presentation.Windows;
 using Stride.DotNetEnvironment;
 using Stride.Launcher.Assets.Localization;
 
@@ -28,13 +29,16 @@ internal static class ToolUpdater
         Log.Write($"Stride Launcher {SelfUpdater.Version} runs as a .NET tool from {Environment.ProcessPath}.");
         if (ToolUpdateScript.ConsumeResult() is { } previous)
         {
-            Log.Write($"The update of the previous run ended with {previous.Code}.");
+            Log.Write($"The update of the previous run to {previous.Version} ended with {previous.Code}.");
             if (!previous.Succeeded)
             {
+                if (previous.Version is { } failedVersion)
+                    SaveFailure(new FailedUpdate(failedVersion));
                 // No new attempt in this run: the script would start the launcher again, which would try again.
                 await dialogs.MessageBoxAsync(string.Format(Strings.ToolUpdateFailed, SelfUpdater.DisplayVersion, ToolUpdateScript.Log.Path), MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
+            ClearFailure();
         }
 
         if (DotNetInstall.Current() is not { } dotnet)
@@ -47,8 +51,24 @@ internal static class ToolUpdater
         var (packages, rules) = await SelfUpdater.FindUpdatesAsync(store, version, includePrerelease, CancellationToken.None);
         if (SelfUpdater.ChooseUpdate(rules, version) is { } update)
         {
-            await UpdateAsync(dialogs, tool, dotnet, packages[update.Index], rules[update.Index].RequiredSdkMajor);
-            return;
+            var package = packages[update.Index];
+            var failed = FailedUpdate.Read(ToolUpdateScript.FailurePath);
+            switch (FailedUpdate.Offer(failed, package.Version.ToString(), DateTime.UtcNow))
+            {
+                case UpdateOffer.Mandatory:
+                    await UpdateAsync(dialogs, tool, dotnet, package, rules[update.Index].RequiredSdkMajor, askedAfterFailure: false);
+                    return;
+                case UpdateOffer.Ask when await AskRetryAsync(dialogs, package.Version):
+                    await UpdateAsync(dialogs, tool, dotnet, package, rules[update.Index].RequiredSdkMajor, askedAfterFailure: true);
+                    return;
+                case UpdateOffer.Ask:
+                    SaveFailure(failed! with { PutOffUntil = DateTime.UtcNow + FailedUpdate.PutOffTime });
+                    Log.Write($"The user put the update to {package.Version} off for {FailedUpdate.PutOffTime.Days} days.");
+                    break;
+                case UpdateOffer.PutOff:
+                    Log.Write($"The update to {package.Version} failed on this machine and is put off until {failed!.PutOffUntil:u}.");
+                    break;
+            }
         }
 
         // Neither step may stop the launcher: they are done again at the next start.
@@ -65,8 +85,11 @@ internal static class ToolUpdater
         }
     }
 
-    /// <summary>Starts the update script and exits, once the .NET SDK that <paramref name="package"/> needs is there.</summary>
-    static async Task UpdateAsync(IDialogService dialogs, ToolMode tool, DotNetInstall dotnet, NugetPackage package, int requiredSdkMajor)
+    /// <summary>
+    /// Starts the update script and exits, once the .NET SDK that <paramref name="package"/> needs is there.
+    /// <paramref name="askedAfterFailure"/>: the user already chose to try again, in a box that says the launcher closes.
+    /// </summary>
+    static async Task UpdateAsync(IDialogService dialogs, ToolMode tool, DotNetInstall dotnet, NugetPackage package, int requiredSdkMajor, bool askedAfterFailure)
     {
         // The newest SDK runs dotnet tool (global.json of DotNetTool).
         if (!dotnet.Sdks.Any(sdk => sdk.Major >= requiredSdkMajor))
@@ -78,7 +101,8 @@ internal static class ToolUpdater
         }
 
         // The update runs after the launcher has exited, without a window: without a word, it would look like a crash.
-        await dialogs.MessageBoxAsync(string.Format(Strings.ToolUpdateRestart, package.Version), MessageBoxButton.OK, MessageBoxImage.Information);
+        if (!askedAfterFailure)
+            await dialogs.MessageBoxAsync(string.Format(Strings.ToolUpdateRestart, package.Version), MessageBoxButton.OK, MessageBoxImage.Information);
 
         // A 6.x launcher that swapped its files passed /UpdateTargets; a quote can't go through the Windows script.
         var relaunch = Environment.GetCommandLineArgs().Skip(1)
@@ -86,6 +110,7 @@ internal static class ToolUpdater
             .ToList();
         if (!await ToolUpdateScript.StartAsync(tool, dotnet, package.Id, package.Version.ToString(), relaunch, OperatingSystem.IsMacOS() ? DesktopEntry.MacBundlePath : null))
         {
+            SaveFailure(new FailedUpdate(package.Version.ToString()));
             await dialogs.MessageBoxAsync(string.Format(Strings.ToolUpdateNotStarted, package.Version, ToolUpdateScript.Log.Path), MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
@@ -93,6 +118,44 @@ internal static class ToolUpdater
         Log.Write($"Exiting for the update to {package.Version}.");
         Launcher.Mutex?.Dispose();
         Environment.Exit(0);
+    }
+
+    /// <summary>Asks whether to try again the update to <paramref name="version"/>, which failed on this machine. "Not now" puts it off.</summary>
+    static async Task<bool> AskRetryAsync(IDialogService dialogs, PackageVersion version)
+    {
+        const int TryAgain = 1;
+        const int NotNow = 2;
+        var buttons = new[]
+        {
+            new DialogButtonInfo { Content = Strings.ToolUpdateTryAgain, IsDefault = true, Result = TryAgain },
+            new DialogButtonInfo { Content = Strings.ToolUpdateNotNow, IsCancel = true, Key = "Escape", Result = NotNow },
+        };
+        var message = string.Format(Strings.ToolUpdateFailedBefore, version, FailedUpdate.PutOffTime.Days, ToolUpdateScript.Log.Path);
+        return await dialogs.MessageBoxAsync(message, buttons, MessageBoxImage.Question) == TryAgain;
+    }
+
+    static void SaveFailure(FailedUpdate failed)
+    {
+        try
+        {
+            failed.Write(ToolUpdateScript.FailurePath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"Could not write {ToolUpdateScript.FailurePath}: {e.Message}");
+        }
+    }
+
+    static void ClearFailure()
+    {
+        try
+        {
+            File.Delete(ToolUpdateScript.FailurePath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"Could not delete {ToolUpdateScript.FailurePath}: {e.Message}");
+        }
     }
 
     /// <summary>

@@ -254,7 +254,7 @@
                           HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
                           IsEnabled="{Binding !ActiveVersion?.IsProcessing}"
                           IsVisible="{Binding ActiveVersion?.CanStart, TargetNullValue={x:False}}" />
-                  <!-- Install specific version -->
+                  <!-- Install specific version (not installed: an installed one without an editor shows the button below) -->
                   <Button Classes="accent" Command="{Binding ActiveVersion?.DownloadCommand}"
                           Content="{Binding ActiveVersion?.InstallCaption}" FontSize="24"
                           ToolTip.Tip="{Binding ActiveVersion?.DatedFullName}"
@@ -262,8 +262,21 @@
                           HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
                           IsEnabled="{Binding !ActiveVersion?.IsProcessing}"
                           IsVisible="{sd:MultiBinding {Binding ActiveVersion?.DownloadCommand.IsEnabled},
-                                                      {Binding !ActiveVersion?.CanStart},
+                                                      {Binding !ActiveVersion?.CanDelete},
                                                       Converter={sd:AndMulti}}" />
+                  <!-- Installed, but no editor for this OS (macOS and Linux before 4.5): says why there is no Start. The text
+                       shrinks only when it doesn't fit, as on the Start button -->
+                  <Button Classes="accent" IsEnabled="False" FontSize="24"
+                          AutomationProperties.Name="{Binding ActiveVersion?.WindowsOnlyCaption}"
+                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                          IsVisible="{sd:MultiBinding {Binding ActiveVersion?.CanDelete},
+                                                      {Binding !ActiveVersion?.CanStart},
+                                                      Converter={sd:AndMulti}}">
+                    <Viewbox HorizontalAlignment="Center" StretchDirection="DownOnly">
+                      <TextBlock Text="{Binding ActiveVersion?.WindowsOnlyCaption}" />
+                    </Viewbox>
+                  </Button>
                   <!-- Install latest version (nothing installed) -->
                   <Button Classes="accent" Command="{Binding InstallLatestVersionCommand}"
                           Content="{x:Static l:Strings.InstallLatestVersion}" FontSize="24"

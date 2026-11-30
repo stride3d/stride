@@ -609,6 +609,10 @@ Its checkout is kept: building it again brings the version back. Until then, pro
     <value>Open '{0}'</value>
     <comment>The tooltip for website links.</comment>
   </data>
+  <data name="GameStudioWindowsOnly" xml:space="preserve">
+    <value>Game Studio {0} runs on Windows only</value>
+    <comment>In the place of the Start button, for an installed version without an editor for macOS or Linux. {0}: version name</comment>
+  </data>
   <data name="InstallVersion" xml:space="preserve">
     <value>Install {0}</value>
     <comment>{0}: long version name</comment>
@@ -661,6 +665,23 @@ The details are in {1}</value>
   <data name="ToolUpdateRestart" xml:space="preserve">
     <value>The launcher updates itself to version {0}. It closes now, and starts again by itself in a moment.</value>
     <comment>MessageBox before the .NET tool exits for its update. {0}: new version</comment>
+  </data>
+  <data name="ToolUpdateFailedBefore" xml:space="preserve">
+    <value>The update of the launcher to version {0} failed on this computer last time.
+
+Try again: the launcher closes, and starts again by itself in a moment.
+Not now: you'll be asked again in {1} days.
+
+The details of the last attempt are in {2}</value>
+    <comment>MessageBox when the .NET tool would update to a version whose update failed before. {0}: new version; {1}: days; {2}: path of the log</comment>
+  </data>
+  <data name="ToolUpdateTryAgain" xml:space="preserve">
+    <value>Try again</value>
+    <comment>Button of ToolUpdateFailedBefore</comment>
+  </data>
+  <data name="ToolUpdateNotNow" xml:space="preserve">
+    <value>Not now</value>
+    <comment>Button of ToolUpdateFailedBefore</comment>
   </data>
   <data name="ToolUpdateNotStarted" xml:space="preserve">
     <value>The launcher could not start its update to version {0}.

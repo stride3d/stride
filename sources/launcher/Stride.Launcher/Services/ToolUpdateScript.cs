@@ -45,6 +45,12 @@ internal static class ToolUpdateScript
 
     static string StartedPath => Path.Combine(Folder, "started");
 
+    /// <summary>The version that the script updates to, for the start that reads its result.</summary>
+    static string VersionPath => Path.Combine(Folder, "version");
+
+    /// <summary>Where the launcher keeps the update that failed on this machine (<see cref="FailedUpdate"/>).</summary>
+    public static string FailurePath => Path.Combine(Folder, "failed");
+
     /// <summary>What a script does, whatever the shell it is written for.</summary>
     /// <param name="Variables">Set first: the launcher it starts and <c>dotnet</c> see them.</param>
     /// <param name="NuGetOrgArguments">The update with nuget.org alone.</param>
@@ -75,8 +81,10 @@ internal static class ToolUpdateScript
             if (!File.Exists(ResultPath))
                 return null;
             var code = File.ReadAllText(ResultPath).Trim();
+            var version = File.Exists(VersionPath) ? File.ReadAllText(VersionPath).Trim() : null;
             File.Delete(ResultPath);
-            return new ToolUpdateResult(code);
+            File.Delete(VersionPath);
+            return new ToolUpdateResult(code, string.IsNullOrEmpty(version) ? null : version);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -97,6 +105,7 @@ internal static class ToolUpdateScript
             Directory.CreateDirectory(Folder);
             File.Delete(ResultPath);
             File.Delete(StartedPath);
+            File.WriteAllText(VersionPath, version);
             Log.Write($"Updating {packageId} from {tool.Version} to {version} with {dotnet.MuxerPath}, once process {Environment.ProcessId} has exited.");
             var dotnetTool = new DotNetTool(dotnet);
             var (nuGetOrg, userConfig) = dotnetTool.UpdateCommandLines(packageId, version, tool.ToolPath);
@@ -305,8 +314,11 @@ internal static class ToolUpdateScript
     static string ShellArguments(IEnumerable<string> arguments) => string.Concat(arguments.Select(a => " " + ShellQuote(a)));
 }
 
-/// <summary>How an update script ended: the exit code of <c>dotnet tool update</c>, or <see cref="ToolUpdateScript.TimedOut"/>.</summary>
-internal sealed record ToolUpdateResult(string Code)
+/// <summary>
+/// How an update script ended: the exit code of <c>dotnet tool update</c>, or <see cref="ToolUpdateScript.TimedOut"/>; and the
+/// version it updated to, null when that file is missing.
+/// </summary>
+internal sealed record ToolUpdateResult(string Code, string? Version = null)
 {
     public bool Succeeded => Code == "0";
 }
