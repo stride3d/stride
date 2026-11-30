@@ -209,7 +209,7 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
       <SetTargetFramework>TargetFramework=$(StrideFramework)</SetTargetFramework>
-      <GlobalPropertiesToRemove>RuntimeIdentifier;RuntimeIdentifiers;SelfContained;OutputType;StrideIsExecutable</GlobalPropertiesToRemove>
+      <GlobalPropertiesToRemove>%(GlobalPropertiesToRemove);RuntimeIdentifier;RuntimeIdentifiers;SelfContained;OutputType;StrideIsExecutable</GlobalPropertiesToRemove>
     </ProjectReference>
   </ItemGroup>
 

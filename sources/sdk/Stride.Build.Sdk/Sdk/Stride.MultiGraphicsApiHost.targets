@@ -184,7 +184,7 @@
              Targets="Build"
              BuildInParallel="$(BuildInParallel)"
              Properties="%(_StrideMultiApiVariant.SetConfiguration); %(_StrideMultiApiVariant.SetPlatform); %(_StrideMultiApiVariant.SetTargetFramework)"
-             RemoveProperties="%(_StrideMultiApiVariant.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)" />
+             RemoveProperties="%(_StrideMultiApiVariant.GlobalPropertiesToRemove)" />
   </Target>
 
   <!-- Copy each API variant into its subfolder, and remove the subfolders of the APIs this build doesn't lay out.
