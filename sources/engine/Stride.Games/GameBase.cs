@@ -41,11 +41,8 @@ namespace Stride.Games
     {
         #region Fields
         /// <summary>
-        /// When a frame takes longer than this span of time, the elapsed time the game reports and advances by is clamped to this value
+        /// The default value of <see cref="MaximumElapsedTime"/>.
         /// </summary>
-        /// <remarks>
-        /// This value is used in the base <see cref="RawTickProducer"/>, games overriding that method may ignore this value
-        /// </remarks>
         public static readonly TimeSpan DefaultMaximumElapsedTime = TimeSpan.FromMilliseconds(500.0);
 
         private readonly GamePlatform gamePlatform;
@@ -55,7 +52,6 @@ namespace Stride.Games
         private bool suppressDraw;
         private bool beginDrawOk;
 
-        private readonly TimeSpan maximumElapsedTime;
         private TimeSpan accumulatedElapsedGameTime;
         private bool forceElapsedTimeToZero;
 
@@ -82,7 +78,6 @@ namespace Stride.Games
             DrawTime = new GameTime();
             autoTickTimer = new TimerTick();
             IsFixedTimeStep = false;
-            maximumElapsedTime = DefaultMaximumElapsedTime;
             TargetElapsedTime = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60); // target elapsed time is by default 60Hz
             
             TreatNotFocusedLikeMinimized = true;
@@ -281,6 +276,24 @@ namespace Stride.Games
         /// </summary>
         /// <value>The target elapsed time.</value>
         public TimeSpan TargetElapsedTime { get; set; }
+
+        /// <summary>
+        /// Gets or sets the longest time one tick advances the game by: when a frame takes longer, the elapsed time the game reports is clamped to this value.
+        /// </summary>
+        /// <remarks>
+        /// With <see cref="IsFixedTimeStep"/>, it also limits how many updates one tick runs to catch up, to <c>MaximumElapsedTime / TargetElapsedTime</c>.
+        /// The base <see cref="RawTickProducer"/> applies it: a game that overrides that method applies it itself.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+        public TimeSpan MaximumElapsedTime
+        {
+            get;
+            set
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero);
+                field = value;
+            }
+        } = DefaultMaximumElapsedTime;
 
         /// <summary>
         /// Access to the throttler used to set the minimum time allowed between each updates.
@@ -551,9 +564,9 @@ namespace Stride.Games
                     forceElapsedTimeToZero = false;
                 }
 
-                if (elapsedAdjustedTime > maximumElapsedTime)
+                if (elapsedAdjustedTime > MaximumElapsedTime)
                 {
-                    elapsedAdjustedTime = maximumElapsedTime;
+                    elapsedAdjustedTime = MaximumElapsedTime;
                 }
 
                 bool drawFrame = true;
