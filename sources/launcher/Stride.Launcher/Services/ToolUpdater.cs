@@ -84,7 +84,7 @@ internal static class ToolUpdater
         var relaunch = Environment.GetCommandLineArgs().Skip(1)
             .Where(x => !x.Equals("/UpdateTargets", StringComparison.OrdinalIgnoreCase) && !x.Contains('"'))
             .ToList();
-        if (!ToolUpdateScript.Start(tool, dotnet, package.Id, package.Version.ToString(), relaunch, OperatingSystem.IsMacOS() ? DesktopEntry.MacBundlePath : null))
+        if (!await ToolUpdateScript.StartAsync(tool, dotnet, package.Id, package.Version.ToString(), relaunch, OperatingSystem.IsMacOS() ? DesktopEntry.MacBundlePath : null))
         {
             await dialogs.MessageBoxAsync(string.Format(Strings.ToolUpdateNotStarted, package.Version, ToolUpdateScript.Log.Path), MessageBoxButton.OK, MessageBoxImage.Error);
             return;

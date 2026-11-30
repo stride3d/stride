@@ -14,10 +14,17 @@ namespace Stride.Launcher.Services;
 /// that the next start reads (<see cref="ConsumeResult"/>), and starts the launcher again through its command. The command
 /// starts the version that is installed then: the new one, or the old one after a failed update.
 /// </summary>
+/// <remarks>
+/// The launcher exits only once the script has written its first file: a policy that blocks scripts (AppLocker, a disabled
+/// cmd.exe) would otherwise end the launcher at every start, with no result to report.
+/// </remarks>
 internal static class ToolUpdateScript
 {
     /// <summary>How long the script waits for the launcher to exit, in seconds.</summary>
     const int WaitSeconds = 900;
+
+    /// <summary>How long the launcher waits for the script to start; <c>open</c> may take a few seconds on macOS.</summary>
+    static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(20);
 
     /// <summary>The result when the launcher still ran at the end of the wait. Otherwise the result is the exit code of <c>dotnet tool update</c>.</summary>
     internal const string TimedOut = "timeout";
@@ -36,10 +43,13 @@ internal static class ToolUpdateScript
 
     static string ResultPath => Path.Combine(Folder, "result");
 
+    static string StartedPath => Path.Combine(Folder, "started");
+
     /// <summary>What a script does, whatever the shell it is written for.</summary>
     /// <param name="Variables">Set first: the launcher it starts and <c>dotnet</c> see them.</param>
     /// <param name="NuGetOrgArguments">The update with nuget.org alone.</param>
     /// <param name="UserConfigArguments">The update again with the user's NuGet config, when the first one failed.</param>
+    /// <param name="StartedPath">Written first, to tell the launcher that the script runs.</param>
     /// <param name="CommandPath">The command of the tool, which starts the launcher at the end.</param>
     /// <param name="Relaunch">The arguments of that start.</param>
     internal sealed record ScriptInput(
@@ -51,6 +61,7 @@ internal static class ToolUpdateScript
         IReadOnlyList<string> UserConfigArguments,
         string LogPath,
         string ResultPath,
+        string StartedPath,
         string CommandPath,
         IReadOnlyList<string> Relaunch);
 
@@ -77,17 +88,18 @@ internal static class ToolUpdateScript
     /// <paramref name="dotnet"/> once this process has exited. Returns whether the script runs; why not is in <see cref="Log"/>.
     /// </summary>
     /// <param name="macBundle">On macOS, the bundle of the menu entry, which starts the launcher again when it exists.</param>
-    public static bool Start(ToolMode tool, DotNetInstall dotnet, string packageId, string version, IReadOnlyList<string> relaunch, string? macBundle)
+    public static async Task<bool> StartAsync(ToolMode tool, DotNetInstall dotnet, string packageId, string version, IReadOnlyList<string> relaunch, string? macBundle)
     {
         try
         {
             Directory.CreateDirectory(Folder);
             File.Delete(ResultPath);
+            File.Delete(StartedPath);
             Log.Write($"Updating {packageId} from {tool.Version} to {version} with {dotnet.MuxerPath}, once process {Environment.ProcessId} has exited.");
             var dotnetTool = new DotNetTool(dotnet);
             var (nuGetOrg, userConfig) = dotnetTool.UpdateCommandLines(packageId, version, tool.ToolPath);
             var input = new ScriptInput(Environment.ProcessId, dotnet.MuxerPath, dotnetTool.WorkDirectory, [.. DotNetTool.Variables, .. dotnet.RootVariables()],
-                nuGetOrg, userConfig, Log.Path, ResultPath, tool.CommandPath, relaunch);
+                nuGetOrg, userConfig, Log.Path, ResultPath, StartedPath, tool.CommandPath, relaunch);
 
             var start = new ProcessStartInfo { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Folder };
             string script;
@@ -129,9 +141,7 @@ internal static class ToolUpdateScript
             }
 
             using var process = Process.Start(start) ?? throw new InvalidOperationException($"{start.FileName} did not start.");
-            // open and sh -c return at once; the script goes on without them.
-            if (!OperatingSystem.IsWindows() && (!process.WaitForExit(TimeSpan.FromSeconds(10)) || process.ExitCode != 0))
-                throw new InvalidOperationException($"{start.FileName} {string.Join(' ', start.ArgumentList)} did not start the script.");
+            await WaitForScriptAsync(process, $"{start.FileName} {string.Join(' ', start.ArgumentList)}", StartedPath);
             Log.Write($"Started {script}.");
             return true;
         }
@@ -139,6 +149,26 @@ internal static class ToolUpdateScript
         {
             Log.Write($"The update could not be started: {e}");
             return false;
+        }
+    }
+
+    /// <summary>Waits for the script started by <paramref name="process"/> to write <paramref name="startedPath"/>, and throws when it doesn't.</summary>
+    internal static async Task WaitForScriptAsync(Process process, string commandLine, string startedPath)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (!File.Exists(startedPath))
+        {
+            // cmd.exe runs the script to its end, so it can't end first. open and sh -c return at once, with 0 when the script goes on.
+            if (process.HasExited && (OperatingSystem.IsWindows() || process.ExitCode != 0) && !File.Exists(startedPath))
+                throw new InvalidOperationException($"{commandLine} ended with {process.ExitCode} before the script started.");
+            if (elapsed.Elapsed > StartTimeout)
+            {
+                // A script that starts late would update after the launcher said that it could not.
+                if (OperatingSystem.IsWindows())
+                    process.Kill(entireProcessTree: true);
+                throw new InvalidOperationException($"{commandLine} did not start the script within {StartTimeout.TotalSeconds} seconds.");
+            }
+            await Task.Delay(100);
         }
     }
 
@@ -155,6 +185,7 @@ internal static class ToolUpdateScript
         Line("@echo off");
         // The file is UTF-8: paths keep their characters whatever the code page of the console.
         Line($"{system}chcp.com\" 65001 >nul");
+        Line($">{BatchArgument(input.StartedPath)} echo {input.ProcessId}");
         Line("setlocal enableextensions");
         foreach (var (name, value) in input.Variables)
             Line($"set \"{name}={value.Replace("%", "%%", StringComparison.Ordinal)}\"");
@@ -196,6 +227,7 @@ internal static class ToolUpdateScript
         var result = ShellQuote(input.ResultPath);
 
         Line("#!/bin/sh");
+        Line($"echo {input.ProcessId} > {ShellQuote(input.StartedPath)}");
         // Set here, not inherited: on macOS the script runs in a bundle that open starts with an environment of its own.
         foreach (var (name, value) in input.Variables)
             Line($"export {name}={ShellQuote(value)}");

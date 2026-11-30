@@ -112,23 +112,24 @@ public sealed class ToolModeTests
         Assert.DoesNotContain("/usr/bin/open", withoutBundle);
         Assert.Contains("export DOTNET_ROOT='/usr/share/dotnet'\n", withoutBundle);
         Assert.Contains("while kill -0 42 2>/dev/null; do\n", withoutBundle);
+        Assert.StartsWith("#!/bin/sh\necho 42 > '/home/u/.local/share/stride/update/started'\n", withoutBundle);
     }
 
-    /// <summary>The Windows script in cmd.exe: it waits for the process, retries with the user's config, writes the result and starts the command.</summary>
+    /// <summary>The Windows script in cmd.exe: it says that it started, waits for the process, retries with the user's config, writes the result and starts the command.</summary>
     [Fact]
     public async Task WindowsScript_WaitsUpdatesAndStartsTheCommand()
     {
         if (!OperatingSystem.IsWindows())
             return;
         using var folder = new TempFolder("with space %PATH% é ");
-        var marker = Path.Combine(folder.Path, "started.txt");
+        var marker = Path.Combine(folder.Path, "relaunched.txt");
         var command = Path.Combine(folder.Path, "stride-launcher.cmd");
         File.WriteAllText(command, $"@echo off\r\nchcp 65001 >nul\r\n> \"{marker.Replace("%", "%%")}\" echo %* %STRIDE_TEST%\r\n", new System.Text.UTF8Encoding(false));
         using var waited = Process.Start(new ProcessStartInfo("ping", "-n 3 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
         // A real dotnet: an unknown option fails, as the first update would, then --version succeeds.
         var input = new ToolUpdateScript.ScriptInput(waited.Id, DotNetInstall.Current()!.MuxerPath, folder.Path, [new("STRIDE_TEST", "x%y")],
             NuGetOrgArguments: ["--no-such-option"], UserConfigArguments: ["--version"],
-            Path.Combine(folder.Path, "update.log"), Path.Combine(folder.Path, "result"), command, ["a b", "100%"]);
+            Path.Combine(folder.Path, "update.log"), Path.Combine(folder.Path, "result"), Path.Combine(folder.Path, "started"), command, ["a b", "100%"]);
         var script = Path.Combine(folder.Path, "update.cmd");
         File.WriteAllText(script, ToolUpdateScript.WindowsScript(input), new System.Text.UTF8Encoding(false));
 
@@ -143,9 +144,36 @@ public sealed class ToolModeTests
         }
 
         Assert.True(waited.HasExited);
+        Assert.Equal(waited.Id.ToString(), File.ReadAllText(input.StartedPath).Trim());
         Assert.Equal("0", File.ReadAllText(input.ResultPath).Trim());
         Assert.Contains("Trying again with the user's NuGet config.", File.ReadAllText(input.LogPath));
         Assert.Equal("\"a b\" \"100%\" x%y", File.ReadAllText(marker).Trim());
+    }
+
+    /// <summary>A cmd.exe that ends without the file, as when a policy blocks the script, fails at once; one that writes it succeeds.</summary>
+    [Fact]
+    public async Task WaitForScript_FailsWhenTheShellEndsWithoutStarting()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        using var folder = new TempFolder();
+        var started = Path.Combine(folder.Path, "started");
+        Process Cmd(string command)
+        {
+            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe")) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder.Path };
+            foreach (var argument in new[] { "/d", "/c", command })
+                start.ArgumentList.Add(argument);
+            return Process.Start(start)!;
+        }
+
+        using (var blocked = Cmd("exit 1"))
+        {
+            var elapsed = Stopwatch.StartNew();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => ToolUpdateScript.WaitForScriptAsync(blocked, "cmd", started));
+            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(10));
+        }
+        using (var runs = Cmd("type nul >started& ping -n 2 127.0.0.1 >nul"))
+            await ToolUpdateScript.WaitForScriptAsync(runs, "cmd", started);
     }
 
     [Fact]
@@ -262,7 +290,8 @@ public sealed class ToolModeTests
 
     static ToolUpdateScript.ScriptInput Input(string command, IReadOnlyList<string> relaunch)
         => new(42, "/usr/share/dotnet/dotnet", "/home/u/.local/share/stride/dotnet-tool", [new("DOTNET_ROOT", "/usr/share/dotnet")],
-            ["tool", "update", "--configfile", "/c/nuget.config"], ["tool", "update"], "/home/u/.local/share/stride/logs/update.log", "/home/u/.local/share/stride/update/result", command, relaunch);
+            ["tool", "update", "--configfile", "/c/nuget.config"], ["tool", "update"], "/home/u/.local/share/stride/logs/update.log", "/home/u/.local/share/stride/update/result",
+            "/home/u/.local/share/stride/update/started", command, relaunch);
 
     static string SourceDirectory([System.Runtime.CompilerServices.CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
