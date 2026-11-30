@@ -324,7 +324,7 @@ namespace Stride.Graphics
 
             // Create native image
             // TODO: flags, usage, etc.
-            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateImage(GraphicsDevice.NativeDevice, &createInfo, allocator: null, out NativeImage));
+            GraphicsDevice.CheckResult(GraphicsDevice.CreateNativeImage(&createInfo, out NativeImage));
 
             // Allocate and bind memory
             GraphicsDevice.NativeDeviceApi.vkGetImageMemoryRequirements(GraphicsDevice.NativeDevice, NativeImage, out var memoryRequirements);
