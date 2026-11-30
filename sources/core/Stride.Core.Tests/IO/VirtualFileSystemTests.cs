@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Stride.Core.IO;
 using Xunit;
 
@@ -242,6 +243,44 @@ public class VirtualFileSystemTests
         VirtualFileSystem.FileDelete(tempPath);
 
         Assert.False(VirtualFileSystem.FileExists(tempPath));
+    }
+
+    [Fact]
+    public void Providers_CanBeRegisteredAndUnregisteredFromSeveralThreads()
+    {
+        // As test classes running in parallel do: each thread mounts, finds, lists and disposes providers of its own
+        const int ThreadCount = 8;
+        const int Rounds = 2000;
+        var prefix = $"/vfs_race_{Guid.NewGuid():N}";
+        var errors = new ConcurrentQueue<Exception>();
+        var start = new Barrier(ThreadCount);
+
+        var threads = Enumerable.Range(0, ThreadCount).Select(thread => new Thread(() =>
+        {
+            start.SignalAndWait();
+            try
+            {
+                for (var round = 0; round < Rounds; round++)
+                {
+                    var rootPath = $"{prefix}_{thread}_{round}";
+                    using var provider = new MemoryFileProvider(rootPath);
+                    Assert.Same(provider, VirtualFileSystem.ResolveProvider(rootPath + "/file", true).Provider);
+                    Assert.Contains(provider, VirtualFileSystem.Providers);
+                }
+            }
+            catch (Exception e)
+            {
+                errors.Enqueue(e);
+            }
+        })).ToList();
+
+        foreach (var thread in threads)
+            thread.Start();
+        foreach (var thread in threads)
+            thread.Join();
+
+        Assert.True(errors.IsEmpty, string.Join(Environment.NewLine, errors));
+        Assert.DoesNotContain(VirtualFileSystem.Providers, x => x.RootPath?.StartsWith(prefix, StringComparison.Ordinal) == true);
     }
 
     [Fact]
