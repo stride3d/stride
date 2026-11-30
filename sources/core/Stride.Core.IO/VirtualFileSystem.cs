@@ -1,5 +1,6 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -25,7 +26,8 @@ public static partial class VirtualFileSystem
     // However, if activated, it would probably test too many files in the same order, if some already exists.
     private static readonly Random tempFileRandom = new(Environment.TickCount);
 
-    private static readonly Dictionary<string, IVirtualFileProvider> providers = [];
+    // Providers are created and disposed on any thread, and every file access looks them up
+    private static readonly ConcurrentDictionary<string, IVirtualFileProvider> providers = new();
 
     /// <summary>
     /// The application data file provider.
@@ -97,7 +99,7 @@ public static partial class VirtualFileSystem
     }
 
     /// <summary>
-    /// Gets the registered providers.
+    /// Gets a snapshot of the registered providers.
     /// </summary>
     /// <value>The providers.</value>
     public static IEnumerable<IVirtualFileProvider> Providers
@@ -128,9 +130,8 @@ public static partial class VirtualFileSystem
     /// <param name="dispose">Indicate that the provider should be disposed, if it inherits from IDisposable interface.</param>
     public static void UnregisterProvider(IVirtualFileProvider provider, bool dispose = true)
     {
-        var mountPoints = providers.Where(x => x.Value == provider).ToArray();
-        foreach (var mountPoint in mountPoints)
-            providers.Remove(mountPoint.Key);
+        if (provider.RootPath != null)
+            providers.TryRemove(KeyValuePair.Create(provider.RootPath, provider));
     }
 
     /// <summary>
@@ -155,11 +156,10 @@ public static partial class VirtualFileSystem
             mountPoint += DirectorySeparatorChar;
 
         // Find existing provider
-        var provider = providers.FirstOrDefault(x => x.Key == mountPoint);
-        if (provider.Value != null)
+        if (providers.TryGetValue(mountPoint, out var provider))
         {
-            ((FileSystemProvider)provider.Value).ChangeBasePath(path);
-            return provider.Value;
+            ((FileSystemProvider)provider).ChangeBasePath(path);
+            return provider;
         }
 
         // Otherwise create new one
