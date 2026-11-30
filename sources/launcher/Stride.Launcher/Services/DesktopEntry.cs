@@ -17,6 +17,12 @@ internal static class DesktopEntry
 {
     public const string MacBundleIdentifier = "com.stride3d.launcher";
 
+    /// <summary>
+    /// The <c>Info.plist</c> key of a bundle whose executable is a script. A script has no architecture, so LaunchServices
+    /// would take the bundle for x86_64, and refuse it (-10669) on a Mac without Rosetta.
+    /// </summary>
+    internal const string MacArm64Key = "<key>LSArchitecturePriority</key><array><string>arm64</string></array>";
+
     const string Name = "Stride Launcher";
     const string FileName = "stride-launcher";
 
@@ -116,6 +122,7 @@ internal static class DesktopEntry
           <key>CFBundleExecutable</key><string>{FileName}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+          {MacArm64Key}
           <key>NSHighResolutionCapable</key><true/>{(hasIcon ? $"\n  <key>CFBundleIconFile</key><string>{FileName}</string>" : "")}
         </dict>
         </plist>

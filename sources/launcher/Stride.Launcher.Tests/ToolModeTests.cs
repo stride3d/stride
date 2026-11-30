@@ -259,6 +259,21 @@ public sealed class ToolModeTests
             DesktopEntry.MacExecutable("/Users/u/.dotnet/tools/stride-launcher", [new("DOTNET_ROOT", "/usr/local/share/dotnet")]));
     }
 
+    /// <summary>Both bundles run a script: they are valid plists that ask for arm64, which needs no Rosetta.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MacInfoPlists_AskForArm64(bool helper)
+    {
+        var plist = helper ? ToolUpdateScript.MacHelperInfoPlist() : DesktopEntry.MacInfoPlist(hasIcon: true);
+        using var reader = System.Xml.XmlReader.Create(new StringReader(plist), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Ignore });
+        var keys = System.Xml.Linq.XDocument.Load(reader).Root!.Element("dict")!.Elements().ToList();
+
+        var index = keys.FindIndex(e => e.Name == "key" && e.Value == "LSArchitecturePriority");
+        Assert.True(index >= 0);
+        Assert.Equal(["arm64"], keys[index + 1].Elements("string").Select(e => e.Value));
+    }
+
     [Fact]
     public void LargestPng_TakesTheLargestPngImage_OfTheLauncherIcon()
     {

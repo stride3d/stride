@@ -248,8 +248,8 @@ internal static class ToolUpdateScript
         Line($"  {dotnet}{ShellArguments(input.UserConfigArguments)} >> {log} 2>&1");
         Line("  code=$?");
         Line("fi");
-        // A failed update puts the command back as an apphost of a DLL that a tool of one RID doesn't have (SDK 10.0.201),
-        // not as the link to the executable it was. Not needed once the SDK keeps the link.
+        // A failed update puts the command back as an apphost of a DLL that a tool of one RID doesn't have, not as the link
+        // to the executable it was (SDK 10.0.201 on Linux; the macOS SDKs keep the link). Not needed once the SDK keeps it.
         var command = ShellQuote(input.CommandPath);
         Line($"if [ \"$code\" -ne 0 ] && [ ! -L {command} ]; then");
         Line($"  echo {ShellQuote($"Linking {input.CommandPath} to {input.CommandTarget} again.")} >> {log}");
@@ -277,6 +277,7 @@ internal static class ToolUpdateScript
           <key>CFBundleExecutable</key><string>{MacHelperExecutable}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+          {DesktopEntry.MacArm64Key}
           <key>LSBackgroundOnly</key><true/>
         </dict>
         </plist>
