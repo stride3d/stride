@@ -190,8 +190,11 @@ public static class ReloadProbeModule
         DataSerializerFactory.RegisterSerializationAssembly(serializers);
         AssemblyRegistry.Register(componentType.Assembly, AssemblyCommonCategories.Engine);
     }
-
 }
+
+/// <summary>
+/// The binary serializer the assembly processor would generate for a probe model: its fields.
+/// </summary>
 public sealed class ProbeModelSerializer<T> : ClassDataSerializer<T> where T : class, new()
 {
     private SerializerSelector? selector;
