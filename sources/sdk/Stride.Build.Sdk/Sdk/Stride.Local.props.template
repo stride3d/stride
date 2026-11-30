@@ -32,5 +32,9 @@
     <!-- Valid values: Direct3D11, Direct3D12, Vulkan, Null. Semicolon-separated for
          multi-API builds (e.g. Direct3D11;Vulkan); single value skips the multi-API loop. -->
     <StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">Direct3D11</StrideGraphicsApis>
+    <!-- API a Windows game test runs on when STRIDE_GRAPHICS_API doesn't name one (default: Direct3D11), one of
+         StrideGraphicsApis. As for any setting here, a change compiles every project again; an environment variable
+         of the same name only rebuilds the test projects. See tests/GPU-TESTING.md. -->
+    <!--<StrideTestDefaultGraphicsApi Condition="'$(StrideTestDefaultGraphicsApi)' == ''">Direct3D12</StrideTestDefaultGraphicsApi>-->
   </PropertyGroup>
 </Project>

@@ -33,7 +33,7 @@ public static class GraphicsApiHostResolver
     /// <summary>API <see cref="UseFallback"/> would load instead of <see cref="UnavailablePreference"/>.</summary>
     public static string? FallbackApi { get; private set; }
 
-    /// <param name="explicitApi">API explicitly chosen at launch (see <see cref="GraphicsApiSelector"/>),
+    /// <param name="explicitApi">API explicitly chosen at launch (see <see cref="GraphicsApiSelector"/>) or by the build,
     /// or null to use the platform default, falling back to an API the build actually staged.</param>
     /// <returns>The API this process loads.</returns>
     public static string Setup(string? explicitApi)

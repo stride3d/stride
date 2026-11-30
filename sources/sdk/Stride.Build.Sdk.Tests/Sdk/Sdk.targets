@@ -173,15 +173,25 @@
        same for each API, and the engine assemblies of each API go in a subfolder of its output
        (Direct3D11\, Direct3D12\, Vulkan\), as for Game Studio (Stride.MultiGraphicsApiHost.targets).
        The resolver compiled into it below loads the subfolder that STRIDE_GRAPHICS_API or the
-       graphics-api option names, else Direct3D11, else the first API it holds. The assembly gets no
-       STRIDE_GRAPHICS_API_* define: a test of one backend's internals goes in a project that sets
-       StrideTestPerGraphicsApi=true, which is built once per API into <Platform>-<Api>\. -->
+       graphics-api option names, else StrideTestDefaultGraphicsApi, else Direct3D11, else the first API
+       it holds. The assembly gets no STRIDE_GRAPHICS_API_* define: a test of one backend's internals goes
+       in a project that sets StrideTestPerGraphicsApi=true, which is built once per API into <Platform>-<Api>\. -->
   <PropertyGroup Condition="'$(StridePlatform)' == 'Windows' And '$(StrideMultiPlatformTest)' == 'true' And '$(StrideTestPerGraphicsApi)' != 'true'">
     <StrideTestSharedGraphicsApis>true</StrideTestSharedGraphicsApis>
     <StrideMultiGraphicsApiHost>true</StrideMultiGraphicsApiHost>
     <StrideGraphicsApiNeutral>true</StrideGraphicsApiNeutral>
     <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(StridePlatform)\$(Configuration)\</IntermediateOutputPath>
+    <!-- StrideTestDefaultGraphicsApi (Stride.Local.props) is also the API the project references build first, the only
+         one a Visual Studio build updates. An API the build doesn't hold is ignored (warning below), so that a build
+         for other APIs (-p:StrideTestGraphicsApis=Vulkan) still works. -->
+    <_StrideTestDefaultGraphicsApiBuilt Condition="'$(StrideTestDefaultGraphicsApi)' != '' And $([MSBuild]::Unescape(';$(StrideGraphicsApis);').ToUpperInvariant().Contains(';$(StrideTestDefaultGraphicsApi.ToUpperInvariant());'))">true</_StrideTestDefaultGraphicsApiBuilt>
+    <StrideGraphicsApi Condition="'$(_StrideTestDefaultGraphicsApiBuilt)' == 'true'">$(StrideTestDefaultGraphicsApi)</StrideGraphicsApi>
+    <DefineConstants Condition="'$(_StrideTestDefaultGraphicsApiBuilt)' == 'true'">$(DefineConstants);STRIDE_TEST_DEFAULT_GRAPHICS_API_$(StrideTestDefaultGraphicsApi.ToUpperInvariant())</DefineConstants>
   </PropertyGroup>
+  <Target Name="_StrideCheckTestDefaultGraphicsApi" BeforeTargets="PrepareForBuild"
+          Condition="'$(StrideTestSharedGraphicsApis)' == 'true' And '$(StrideTestDefaultGraphicsApi)' != '' And '$(_StrideTestDefaultGraphicsApiBuilt)' != 'true'">
+    <Warning Text="StrideTestDefaultGraphicsApi '$(StrideTestDefaultGraphicsApi)' is ignored: this build of the tests holds $([MSBuild]::Unescape($(StrideGraphicsApis))) only." />
+  </Target>
   <ItemGroup Condition="'$(StrideTestSharedGraphicsApis)' == 'true'">
     <Compile Include="$(StrideRoot)sources\shared\Stride.NuGetResolver\GraphicsApiSelector.cs" Link="GraphicsApiSelector.cs" Visible="false" />
     <Compile Include="$(StrideRoot)sources\shared\Stride.NuGetResolver\GraphicsApiHostResolver.cs" Link="GraphicsApiHostResolver.cs" Visible="false" />
