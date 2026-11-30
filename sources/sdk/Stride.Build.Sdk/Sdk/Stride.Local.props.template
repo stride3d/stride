@@ -10,7 +10,6 @@
     <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(Windows))' == 'true'">Windows</StridePlatforms>
     <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(OSX))' == 'true'">macOS</StridePlatforms>
     <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(Linux))' == 'true'">Linux</StridePlatforms>
-    <StrideGraphicsApiDependentBuildAll Condition="'$(StrideGraphicsApiDependentBuildAll)' == ''">false</StrideGraphicsApiDependentBuildAll>
     <!-- Dev build version. Defaults to "last release tag + 1" so a local build sits just above the
          latest release. Set this to force a higher PublicVersion ceiling, e.g. while authoring
          several asset upgraders in sequence (each upgrader needs a distinct target version). -->
@@ -29,9 +28,10 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(StridePlatform)' == 'Windows'">
-    <!-- Valid values: Direct3D11, Direct3D12, Vulkan, Null. Semicolon-separated for
-         multi-API builds (e.g. Direct3D11;Vulkan); single value skips the multi-API loop. -->
-    <StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">Direct3D11</StrideGraphicsApis>
+    <!-- Graphics APIs the engine builds, Direct3D11 when not set. Valid values: Direct3D11, Direct3D12, Vulkan, Null.
+         Semicolon-separated for multi-API builds, as in this example for every API. A single value skips the
+         multi-API loop. -->
+    <!--<StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">Direct3D11;Direct3D12;Vulkan</StrideGraphicsApis>-->
     <!-- API a Windows game test runs on when STRIDE_GRAPHICS_API doesn't name one (default: Direct3D11), one of
          StrideGraphicsApis. As for any setting here, a change compiles every project again; an environment variable
          of the same name only rebuilds the test projects. See tests/GPU-TESTING.md. -->
