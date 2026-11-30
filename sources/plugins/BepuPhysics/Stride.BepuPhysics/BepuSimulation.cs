@@ -178,7 +178,7 @@ public sealed class BepuSimulation : IDisposable
     /// Internally, this time is rounded down to the closest multiple of <see cref="FixedTimeStep"/>
     /// to ensure that dropped ticks retain the same time interval.
     /// <para/>
-    /// In a default game setup, this property's upper limit would be constrained by <see cref="Stride.Games.GameBase.DefaultMaximumElapsedTime"/>;
+    /// In a default game setup, this property's upper limit would be constrained by <see cref="Stride.Games.GameBase.MaximumElapsedTime"/>;
     /// frames won't report a longer delta time than that span.
     /// When <see cref="MaximumTimeSpanToProcess"/> equals or exceeds that value, physics and game-time are guaranteed to be synchronized,
     /// behaving essentially like an unlimited cap on the amount of ticks that can be processed per frame.
