@@ -289,7 +289,7 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 | `StrideDefaultGraphicsApi` | Default/fallback API for the platform | Stride.Graphics.props |
 | `StrideGraphicsApiDependent` | Enable multi-API inner builds | Project (.csproj) |
 | `StrideGraphicsApiDependentBuildAll` | Force building all APIs (CI mode) | Command line / build script |
-| `StrideTestGraphicsApis` | APIs the test projects build, in place of `StrideGraphicsApis` (former name: `StrideGraphicsApisTest`) | `build/Stride.Local.props` / command line |
+| `StrideTestGraphicsApis` | APIs the test projects build, in place of `StrideGraphicsApis` and `StrideGraphicsApiDependentBuildAll` (former name: `StrideGraphicsApisTest`) | `build/Stride.Local.props` / command line |
 | `StrideTestDefaultGraphicsApi` | API a Windows game test runs on when `STRIDE_GRAPHICS_API` doesn't name one, one of the APIs it builds | `build/Stride.Local.props` |
 
 **Default graphics APIs per platform:**

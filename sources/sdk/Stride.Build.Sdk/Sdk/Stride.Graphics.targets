@@ -20,8 +20,9 @@
   <!-- Graphics API Lists for Multi-API Builds -->
   <!-- ================================================================ -->
   <PropertyGroup>
-    <!-- Build all graphics APIs when StrideGraphicsApiDependent or building all -->
-    <StrideGraphicsApis Condition="('$(StrideGraphicsApis)' == '' Or '$(StrideGraphicsApiDependentBuildAll)' == 'true') And ('$(StrideTargetFramework)' == '$(StrideFramework)' Or '$(StrideTargetFramework)' == '$(StrideFrameworkWindows)')">Direct3D11;Direct3D12;Vulkan</StrideGraphicsApis>
+    <!-- Build all graphics APIs when StrideGraphicsApiDependent or building all, except in a test project that
+         StrideTestGraphicsApis gave its own list (Stride.Build.Sdk.Tests) -->
+    <StrideGraphicsApis Condition="('$(StrideGraphicsApis)' == '' Or ('$(StrideGraphicsApiDependentBuildAll)' == 'true' And !('$(IsTestProject)' == 'true' And '$(StrideTestGraphicsApis)' != ''))) And ('$(StrideTargetFramework)' == '$(StrideFramework)' Or '$(StrideTargetFramework)' == '$(StrideFrameworkWindows)')">Direct3D11;Direct3D12;Vulkan</StrideGraphicsApis>
 
     <StrideDefaultGraphicsApi Condition="'$(StrideGraphicsApis)' != ''">$(StrideGraphicsApis.Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</StrideDefaultGraphicsApi>
     <StrideDefaultGraphicsApi Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkUWP)'">Direct3D11</StrideDefaultGraphicsApi>
