@@ -22,6 +22,10 @@ public class JumpyJetScreenshots : IScreenshotTest
         // (~150ms post-jump) so the bird is well clear of the start position but pipes haven't
         // had time to enter the play area + collide. Whole sequence under ~1s before exit.
         const string JumpHint = "Side-scroller bird game. Bird is alive, mid-flight (HUD shows Score, no Retry/Menu overlay). Pipe positions and exact bird Y vary; ignore those.";
+
+        // A slow frame (software rendering on CI) advances the game by at most 50 ms instead of 500 ms,
+        // so the captures land at the game times above.
+        ctx.Game.MaximumElapsedTime = TimeSpan.FromMilliseconds(50);
         await ctx.WaitTime(TimeSpan.FromMilliseconds(2000));
         await ctx.Screenshot("menu");
 
