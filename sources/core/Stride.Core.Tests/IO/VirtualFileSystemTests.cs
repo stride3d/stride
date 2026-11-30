@@ -284,6 +284,52 @@ public class VirtualFileSystemTests
     }
 
     [Fact]
+    public void ResolveProvider_FindsTheDeepestMountPoint()
+    {
+        var root = $"/vfs_resolve_{Guid.NewGuid():N}";
+        using var outer = new MemoryFileProvider(root);
+        using var inner = new MemoryFileProvider(root + "/a/b");
+
+        Check(inner, "c/file", root + "/a/b/c/file", false);
+        Check(outer, "a/file", root + "/a/file", false);
+        Check(inner, "", root + "/a/b", true);
+        Check(outer, "a/b", root + "/a/b", false);
+        Check(inner, "", root + "/a/b/", false);
+        Check(inner, "file", (root + "/a/b/file").Replace('/', '\\'), false);
+        Assert.Null(VirtualFileSystem.ResolveProviderUnsafe(root + "_other/file", true).Provider);
+
+        static void Check(IVirtualFileProvider provider, string expectedPath, string path, bool resolveTop)
+        {
+            var result = VirtualFileSystem.ResolveProvider(path, resolveTop);
+            Assert.Same(provider, result.Provider);
+            Assert.Equal(expectedPath, result.Path);
+        }
+    }
+
+    [Fact]
+    public void ResolveProvider_AllocatesOnlyThePathItReturns()
+    {
+        var root = $"/vfs_alloc_{Guid.NewGuid():N}";
+        using var provider = new MemoryFileProvider(root + "/a/b");
+        var mountPoint = root + "/a/b";
+        var unmounted = root + "_other/c/d/e/file";
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            // The first pass warms up the code
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            var top = VirtualFileSystem.ResolveProviderUnsafe(mountPoint, true);
+            var none = VirtualFileSystem.ResolveProviderUnsafe(unmounted, true);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+            Assert.Same(provider, top.Provider);
+            Assert.Null(none.Provider);
+            if (pass == 1)
+                Assert.Equal(0, allocated);
+        }
+    }
+
+    [Fact]
     public void OpenStream_CanReadWrittenData()
     {
         var tempPath = VirtualFileSystem.GetTempFileName();

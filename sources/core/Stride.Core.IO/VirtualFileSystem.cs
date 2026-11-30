@@ -27,7 +27,8 @@ public static partial class VirtualFileSystem
     private static readonly Random tempFileRandom = new(Environment.TickCount);
 
     // Providers are created and disposed on any thread, and every file access looks them up
-    private static readonly ConcurrentDictionary<string, IVirtualFileProvider> providers = new();
+    private static readonly ConcurrentDictionary<string, IVirtualFileProvider> providers = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, IVirtualFileProvider>.AlternateLookup<ReadOnlySpan<char>> providersBySpan = providers.GetAlternateLookup<ReadOnlySpan<char>>();
 
     /// <summary>
     /// The application data file provider.
@@ -533,26 +534,22 @@ public static partial class VirtualFileSystem
             path = path.Replace(AltDirectorySeparatorChar, DirectorySeparatorChar);
         }
 
+        // When resolving top, the whole path can be a mount point, whose root path ends with a /
+        if (resolveTop && path.Length > 0 && path[^1] != DirectorySeparatorChar)
+        {
+            Span<char> top = path.Length < 256 ? stackalloc char[path.Length + 1] : new char[path.Length + 1];
+            path.CopyTo(top);
+            top[^1] = DirectorySeparatorChar;
+            if (providersBySpan.TryGetValue(top, out var provider))
+                return new ResolveProviderResult { Provider = provider, Path = string.Empty };
+        }
+
         // Resolve using providers at every level of the path (deep first)
         // i.e. provider for path /a/b/c/file will be searched in the following order: /a/b/c/ then /a/b/ then /a/.
-        for (int i = path.Length - 1; i >= 0; --i)
+        for (var i = path.LastIndexOf(DirectorySeparatorChar); i >= 0; i = path.AsSpan(0, i).LastIndexOf(DirectorySeparatorChar))
         {
-            var pathChar = path[i];
-            var isResolvingTop = i == path.Length - 1 && resolveTop;
-            if (!isResolvingTop && pathChar != DirectorySeparatorChar)
-            {
-                continue;
-            }
-
-            string providerpath = isResolvingTop && pathChar != DirectorySeparatorChar ? new StringBuilder(path.Length + 1).Append(path).Append(DirectorySeparatorChar).ToString() : (i + 1) == path.Length ? path : path[..(i + 1)];
-
-            if (providers.TryGetValue(providerpath, out var provider))
-            {
-                // If resolving top, we want the / at the end of "path" if it wasn't there already (should be in providerpath).
-                if (isResolvingTop)
-                    path = providerpath;
-                return new ResolveProviderResult { Provider = provider, Path = path[providerpath.Length..] };
-            }
+            if (providersBySpan.TryGetValue(path.AsSpan(0, i + 1), out var provider))
+                return new ResolveProviderResult { Provider = provider, Path = path[(i + 1)..] };
         }
         return new ResolveProviderResult();
     }
