@@ -143,12 +143,20 @@
     </_StrideNativeOutput>
   </ItemGroup>
 
+  <!-- The fast up-to-date check compares the native sources with the native libraries only (set StrideNative),
+       not with the C# outputs: a native change doesn't rebuild the C# assembly, a C# change doesn't relink. -->
   <ItemGroup>
-    <UpToDateCheckInput Include="@(StrideNativeCFile)" />
-    <UpToDateCheckInput Include="@(StrideNativeHFile)" />
-    <UpToDateCheckOutput Include="@(StrideNativeOutput)" />
+    <UpToDateCheckInput Include="@(StrideNativeCFile);@(StrideNativeHFile)" Set="StrideNative" />
   </ItemGroup>
-  
+  <PropertyGroup>
+    <CollectUpToDateCheckOutputDesignTimeDependsOn>$(CollectUpToDateCheckOutputDesignTimeDependsOn);_StrideCollectNativeUpToDateCheckOutput</CollectUpToDateCheckOutputDesignTimeDependsOn>
+  </PropertyGroup>
+  <Target Name="_StrideCollectNativeUpToDateCheckOutput" DependsOnTargets="_StrideRegisterNativeOutputs">
+    <ItemGroup>
+      <UpToDateCheckOutput Include="@(StrideNativeOutput)" Set="StrideNative" />
+    </ItemGroup>
+  </Target>
+
   <!-- Update StrideNativeOutput.Link and add to StrideNativeLib. Runs before _StrideGenerateDependenciesCore
        (not just the targets depending on it) so the .ssdeps generator never sees StrideNativeLib empty and deletes it. -->
   <Target Name="_StrideRegisterNativeOutputs" Condition="'$(TargetFramework)' != ''" BeforeTargets="_StrideGenerateDependenciesCore;_StrideRegisterDependenciesOutputs;_StrideGenerateDependencies" DependsOnTargets="_StrideResolveWindowsArm64Toolchain">
@@ -169,12 +177,6 @@
       </StrideNativeOutput>
       <StrideNativeLib Include="@(StrideNativeOutput)"/>
     </ItemGroup>
-  </Target>
-
-  <Target Name="_StrideNativeTouchAfterCompile" AfterTargets="CoreCompile">
-    <!-- This is necessary for UpToDateCheck: CompileNativeClang is checking only StrideNativeOutput against native sources
-         but FastUpToDateCheck check StrideNativeOutput against various other unrelated files such as C# sources, so we want to mark the file as modified after, even if CompileNativeClang was skipped -->
-    <Touch Files="@(StrideNativeOutput)" />
   </Target>
 
   <!-- Define ItemGroup so that they are properly copied -->
