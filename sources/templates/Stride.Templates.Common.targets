@@ -85,12 +85,13 @@
 
   <!-- Per-checkout NuGet version suffix; mirrors StrideAppendWorktreeVersion in
        Stride.PackageInfo.targets (templates use Microsoft.NET.Sdk so don't get it transitively).
-       Must run before the preprocessor too so $EngineVersion$ matches the engine's suffix. -->
+       Same hook points (pack, a parent's version query, Clean), and before the preprocessor too so
+       $EngineVersion$ matches the engine's suffix. -->
   <Import Project="$(StrideRoot)sources/sdk/Stride.Build.Sdk/Sdk/Stride.WorktreeVersion.targets"
           Condition="'$(_StrideWorktreeVersionTargetsImported)' != 'true'" />
   <Target Name="StrideTemplatesAppendWorktreeVersion"
           DependsOnTargets="StrideEnsureWorktreeVersion"
-          BeforeTargets="StrideGenerateTemplateContent;_GetOutputItemsFromPack;GenerateNuspec;_GetProjectVersion">
+          BeforeTargets="Clean;StrideGenerateTemplateContent">
     <!-- A content pack that is not being produced keeps the exact committed version, so Game Studio's nuspec
          dependency names the published pack. A produced one gets the checkout suffix (4.4.0-dev2), so it can't be
          mistaken for the published one, except in a build with no checkout suffix (CI, or a checkout with the
@@ -108,9 +109,10 @@
     </PropertyGroup>
   </Target>
 
-  <!-- Also suffix during a parent's cross-project version query (_GetProjectVersion), so GameStudio's
-       nuspec <dependency> on a template records the produced -devN version, not the base. -->
+  <!-- GetPackageVersionDependsOn: so GameStudio's nuspec <dependency> on a template records the produced -devN
+       version, not the base. -->
   <PropertyGroup>
+    <GenerateNuspecDependsOn>$(GenerateNuspecDependsOn);StrideTemplatesAppendWorktreeVersion</GenerateNuspecDependsOn>
     <GetPackageVersionDependsOn>$(GetPackageVersionDependsOn);StrideTemplatesAppendWorktreeVersion</GetPackageVersionDependsOn>
   </PropertyGroup>
 
