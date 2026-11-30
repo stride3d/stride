@@ -19,6 +19,8 @@ namespace Stride.AssetCompiler
         public bool NoBackup { get; set; }
         // Upgrade verb only: write every asset in the current format, also the ones the upgrade did not change.
         public bool ResaveAll { get; set; }
+        // Upgrade verb only: don't record in the projects the version a completed upgrade moved them to.
+        public bool NoUpgradeRecord { get; set; }
         // Upgrade verb only: the file the upgrade report is written to, in Markdown, or null.
         public string UpgradeReportPath { get; set; }
         // Upgrade verb only: after a failed step, keep the files as the upgrade left them instead of putting them back.

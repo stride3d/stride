@@ -564,9 +564,7 @@ public static class VSProjectHelper
             }
         }
 
-        var projectCollection = new Microsoft.Build.Evaluation.ProjectCollection(globalProperties);
-        projectCollection.LoadProject(fullProjectLocation);
-        var project = projectCollection.LoadedProjects.First();
+        var project = Open(new Microsoft.Build.Evaluation.ProjectCollection(globalProperties));
 
         // Support for cross-targeting (TargetFrameworks and RuntimeIdentifiers)
         // Reload project with first TargetFramework and/or RuntimeIdentifier
@@ -583,11 +581,13 @@ public static class VSProjectHelper
                 project.ProjectCollection.Dispose();
 
                 globalProperties.Add(valuePropertyName, propertyValues.Split(';').First());
-                projectCollection = new Microsoft.Build.Evaluation.ProjectCollection(globalProperties);
-                projectCollection.LoadProject(fullProjectLocation);
-                project = projectCollection.LoadedProjects.First();
+                project = Open(new Microsoft.Build.Evaluation.ProjectCollection(globalProperties));
             }
         }
+
+        // With its formatting: the callers that change the project save it, and the file is the user's
+        MicrosoftProject Open(Microsoft.Build.Evaluation.ProjectCollection collection)
+            => new(ProjectRootElement.Open(fullProjectLocation, collection, preserveFormatting: true), null, null, collection);
 
         // We need to go through them one by one (because a MSBuild Condition might depend on previous step)
         // TODO: We should deduct TFM from referencing project(s) (if any) rather than default one.
