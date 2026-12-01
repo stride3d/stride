@@ -22,7 +22,8 @@ public sealed class BootstrapperTests
     [InlineData(@"C:\Program Files\Stride\Stride.Launcher.exe", null)]
     public void TargetFrameworkMajor_ReadsTheTfmFolder(string path, int? expected)
     {
-        Assert.Equal(expected, ToolShim.TargetFrameworkMajor(path));
+        // The path is in the form of the OS: on Linux and macOS, the store has the same folders, with '/'.
+        Assert.Equal(expected, ToolShim.TargetFrameworkMajor(path.Replace('\\', Path.DirectorySeparatorChar)));
     }
 
     [Fact]

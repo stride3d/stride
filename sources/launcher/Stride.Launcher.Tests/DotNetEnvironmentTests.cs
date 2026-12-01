@@ -142,6 +142,9 @@ public class DotNetEnvironmentTests
     [Fact]
     public void The_shim_gives_the_store_executable()
     {
+        // The path in a command file has '\', which only Windows reads as a separator; off Windows, the command is a link.
+        if (!OperatingSystem.IsWindows())
+            return;
         var tools = Path.Combine(Path.GetTempPath(), "tools");
 
         Assert.Equal(
