@@ -133,10 +133,12 @@
   </UsingTask>
 
   <!-- Strip the graphics DLLs from the flat copy-local set BEFORE they're copied to the output,
-       and remember the per-API files to stage. Runs after references are resolved. -->
+       and remember the per-API files to stage. Runs after references are resolved, so before the copy.
+       ReferenceCopyLocalPaths, not NuGet's RuntimeCopyLocalItems: the Stride.* graphics assemblies come
+       from project references, which only this list holds. -->
   <Target Name="_StrideMultiApiStripFlat"
           AfterTargets="ResolveReferences"
-          BeforeTargets="GetCopyToOutputDirectoryItems;_CopyFilesMarkedCopyLocal"
+          BeforeTargets="GetCopyToOutputDirectoryItems"
           Condition="'$(DesignTimeBuild)' != 'true' And '$(StrideMultiGraphicsApiHostApis)' != ''">
     <!-- API-exclusive interop packages: those whose GraphicsApis metadata names a single API.
          (Shared ones like Silk.NET.DXGI / DXC list multiple APIs and stay flat.) -->

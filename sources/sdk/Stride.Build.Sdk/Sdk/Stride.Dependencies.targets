@@ -92,9 +92,9 @@
        .NET pipeline picks them up via GetCopyToOutputDirectoryItems, but that creates a cycle
        through our DependsOn chain (_StrideListDepsFiles needs ResolveAssemblyReferences, which
        transitively brings AssignTargetPaths back through it). Instead we wait until GCTODI has
-       run and contribute directly to _SourceItemsToCopyToOutputDirectory — same as the
-       _StrideFilterAndFlattenRuntimes target in Stride.Build.Sdk.Tests does. -->
-  <Target Name="_StrideSetupNativeLibraries" DependsOnTargets="_StrideBuildDependencies;GetCopyToOutputDirectoryItems"
+       run and contribute directly to _SourceItemsToCopyToOutputDirectory. Public items (None, ContentWithTargetPath)
+       would also reach every project that references this one, through its GetCopyToOutputDirectoryItems. -->
+  <Target Name="_StrideSetupNativeLibraries" DependsOnTargets="_StrideBuildDependencies;_StrideComputeKeptRuntimes;GetCopyToOutputDirectoryItems"
           BeforeTargets="_CopyOutOfDateSourceItemsToOutputDirectory;_CopyOutOfDateSourceItemsToOutputDirectoryAlways;_CopyFilesMarkedCopyLocal"
           Condition="'$(StrideDependenciesCopy)' != 'false'">
     <!-- net10.0-macos also copies to the output dir: the .app gets dylibs via NativeReference
@@ -103,11 +103,13 @@
       <!-- When RuntimeIdentifier is set, drop runtimes/<rid'>/native/X items whose <rid'> isn't ours
            and flatten the kept ones to the output root (matching .NET's RID-aware NuGet flattening).
            NativeLibraryHelper probes both the runtimes/<rid>/native/ subdir and the bare root, so
-           both layouts resolve. -->
-      <!-- .ssdeps is normalized to '/' at write time (see _StrideGenerateDependenciesCore), so this
-           is a plain substring check — no path-separator normalization needed at read time. -->
+           both layouts resolve. Without one, keep the runtimes/<rid>/ natives of _StrideKeptRuntimes when it is set
+           (tooling hosts). -->
+      <!-- .ssdeps is normalized to '/' at write time (see _StrideGenerateDependenciesCore), so these
+           are plain string checks — no path-separator normalization needed at read time. -->
       <_StrideDependencyNativeLibFiltered Include="@(_StrideDependencyNativeLib)"
-          Condition="'$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('%(_StrideDependencyNativeLib.Link)').Contains('/$(RuntimeIdentifier)/'))" />
+          Condition="('$(RuntimeIdentifier)' == '' And ('$(_StrideKeptRuntimes)' == '' Or !$([System.Text.RegularExpressions.Regex]::IsMatch('%(_StrideDependencyNativeLib.Link)', '^runtimes/(?!$(_StrideKeptRuntimes))'))))
+                     Or $([System.String]::Copy('%(_StrideDependencyNativeLib.Link)').Contains('/$(RuntimeIdentifier)/'))" />
       <_SourceItemsToCopyToOutputDirectory Include="@(_StrideDependencyNativeLibFiltered)">
         <TargetPath Condition="'$(RuntimeIdentifier)' == ''">%(_StrideDependencyNativeLibFiltered.Link)</TargetPath>
         <TargetPath Condition="'$(RuntimeIdentifier)' != ''">%(_StrideDependencyNativeLibFiltered.Filename)%(_StrideDependencyNativeLibFiltered.Extension)</TargetPath>
@@ -135,11 +137,10 @@
          engine self-build path here and the NuGet PackageReference path. -->
   </Target>
 
-  <!-- Tooling hosts (AssetCompiler, GameStudio) copy only the natives of the OSes they run on:
-       _StrideTrimRuntimeAssets in Stride.Core.NativeLibraries.targets, after the .ssdeps natives are added. -->
+  <!-- Tooling hosts (AssetCompiler, GameStudio) copy only the natives of the OSes they run on: _StrideTrimRuntimeAssets
+       in Stride.Core.NativeLibraries.targets for the NuGet ones, _StrideSetupNativeLibraries above for the .ssdeps ones. -->
   <PropertyGroup>
     <StrideTrimRuntimeAssets Condition="'$(StrideTrimRuntimeAssets)' == ''">$(StrideToolingHost)</StrideTrimRuntimeAssets>
-    <_StrideTrimRuntimeAssetsDependsOn>_StrideSetupNativeLibraries</_StrideTrimRuntimeAssetsDependsOn>
   </PropertyGroup>
 
   <!-- Track deployed native libraries in the fast up-to-date check as copied outputs, each paired with its
@@ -151,7 +152,7 @@
     <CollectUpToDateCheckBuiltDesignTimeDependsOn>$(CollectUpToDateCheckBuiltDesignTimeDependsOn);_StrideCollectNativeUpToDateCheckBuilt</CollectUpToDateCheckBuiltDesignTimeDependsOn>
   </PropertyGroup>
   <Target Name="_StrideCollectNativeUpToDateCheckBuilt"
-          DependsOnTargets="_StrideSetupNativeLibraries;_StrideFilterTransitiveCopyToOutputDirectoryItems;_StrideTrimRuntimeAssets">
+          DependsOnTargets="_StrideSetupNativeLibraries;_StrideFilterTransitiveCopyToOutputDirectoryItems">
     <!-- This project's own StrideNativeLib, deployed to its output by _StrideGenerateDependenciesCore. -->
     <AssignTargetPath RootFolder="$(OutputPath)" Files="@(StrideNativeLib)">
       <Output TaskParameter="AssignedFiles" ItemName="_StrideNativeLibBuiltCheck" />
