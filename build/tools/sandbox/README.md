@@ -81,6 +81,7 @@ A job is a PowerShell script that runs in the desktop session of the sandbox. [i
 | `New-Game <name>` | Makes a game in `C:\sbx\projects\<name>` from the game templates of the Game Studio under test; returns its solution |
 | `Start-Gs <solution> [-FirstChanceLog]` | Starts Game Studio. `-FirstChanceLog` logs every first-chance exception to `logs\fchook-<pid>.log`: the exceptions Game Studio catches and never logs |
 | `Wait-Session <title> [-AllowErrors]` | Waits for the session to open, answers the Upgrade question, fails at any other dialog or a crash. A session that opens with errors fails with them; with `-AllowErrors`, it closes the "Operation failed." window and returns them |
+| `Save-Session <title> [<folder>]` | Presses Ctrl+S and waits for the end of the save: the `*` of unsaved changes leaves the title and the "Saving session" window is gone. A Game Studio without that `*` (4.4) has saved when an asset file under `<folder>` is written. Fails when the save fails |
 | `Clear-Dialogs <title>` | Answers the dialogs that came up: "reload the assemblies" gets Don't reload, others OK |
 | `Shot <name>` | Picture of the screen: `shots\<name>.png` |
 | `Copy-EditorLog <title> <name>` | The Editor tab of the Output panel to `logs\<name>.txt` |
@@ -110,7 +111,7 @@ A job is a PowerShell script that runs in the desktop session of the sandbox. [i
 - Entity rows of the scene tree are `EntityViewModel` DataItems without names: `invoke` them by index, in the order of the tree.
 - Files written from the host into the work folder raise no file-change event in the sandbox: Game Studio doesn't see them. Change project files from a job.
 - `uia text` reads the Editor tab of the Output panel; the Build and Project tabs read back empty, so take a picture. Invoking a tab of that panel keeps the focus there until Game Studio restarts: read it last.
-- Asset rows are selected with `invoke` on a ListItem named `{<type>ViewModel: <url>}` (`uia tree` lists them); clicks don't select them. Save is `ctrl+s` with an asset selected.
+- Asset rows are selected with `invoke` on a ListItem named `{<type>ViewModel: <url>}` (`uia tree` lists them); clicks don't select them. Save with `Save-Session` while an asset is selected: a job that goes on before the save is over (or kills Game Studio) loses the change.
 - A save or an undo that touches a `.cs` file brings a reload question up to 20 seconds later, and it blocks the next step without an error: `Clear-Dialogs` before each step, and check that the step did what you expected.
 - `ctrl+shift+d` (the debug window) does nothing while the scene view has the focus. Close that window before a save: while it is open, a save never finishes.
 - Thumbnails come within about a minute. When all of them stay placeholders, the thumbnail generator failed: that is a real bug.
