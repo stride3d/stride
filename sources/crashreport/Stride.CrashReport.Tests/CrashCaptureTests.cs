@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System.Diagnostics;
+using System.Text;
 using Xunit;
 
 namespace Stride.CrashReport.Tests;
@@ -141,13 +142,62 @@ public class CrashCaptureTests
     }
 
     [Fact]
+    public void ScrubsHomeAndUserOutsideWindows()
+    {
+        // Linux and macOS have HOME and USER, not USERPROFILE and USERNAME: the probe runs with only those.
+        var dir = CreateWorkDirectory("scrub");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "report.txt"), "at Game.Run() in /home/alice/project/Game.cs\nuser alice, malice\n");
+            // A minidump with one memory range: the path in ASCII, then in UTF-16 in another case with the name alone.
+            var data = Encoding.ASCII.GetBytes("/home/alice/project/Game.so\0").Concat(Encoding.Unicode.GetBytes("/HOME/ALICE alice malice")).ToArray();
+            var dump = new byte[64 + data.Length];
+            "MDMP"u8.CopyTo(dump);
+            BitConverter.TryWriteBytes(dump.AsSpan(8), 1);        // one stream
+            BitConverter.TryWriteBytes(dump.AsSpan(12), 32);      // stream directory
+            BitConverter.TryWriteBytes(dump.AsSpan(32), 5);       // MemoryListStream
+            BitConverter.TryWriteBytes(dump.AsSpan(36), 20);
+            BitConverter.TryWriteBytes(dump.AsSpan(40), 44);
+            BitConverter.TryWriteBytes(dump.AsSpan(44), 1);       // one range
+            BitConverter.TryWriteBytes(dump.AsSpan(56), data.Length);
+            BitConverter.TryWriteBytes(dump.AsSpan(60), 64);
+            data.CopyTo(dump, 64);
+            var dumpPath = Path.Combine(dir, "scrub.dmp");
+            File.WriteAllBytes(dumpPath, dump);
+
+            var (exitCode, timedOut, output) = RunProbe(dir, "scrub", new Dictionary<string, string?>
+            {
+                ["USERPROFILE"] = null, ["USERNAME"] = null, ["HOME"] = "/home/alice", ["USER"] = "alice",
+            });
+
+            Assert.False(timedOut, $"probe must terminate, not hang (output: {output})");
+            Assert.True(exitCode == 0, $"the dump must be scrubbed (exit {exitCode}, output: {output})");
+            Assert.Equal("at Game.Run() in %USERPROFILE%/project/Game.cs\nuser %USERNAME%, malice\n", output);
+            var expected = Encoding.ASCII.GetBytes("xxxxxxxxxxx/project/Game.so\0").Concat(Encoding.Unicode.GetBytes("xxxxxxxxxxx xxxxx malice")).ToArray();
+            Assert.Equal(expected, File.ReadAllBytes(dumpPath)[64..]);
+
+            // HOME=/ (some services) is not a home folder to mask: it would mask every path.
+            (exitCode, timedOut, output) = RunProbe(dir, "scrub", new Dictionary<string, string?>
+            {
+                ["USERPROFILE"] = null, ["USERNAME"] = null, ["HOME"] = "/", ["USER"] = null,
+            });
+            Assert.True(exitCode == 0 && !timedOut, $"exit {exitCode}, output: {output}");
+            Assert.Equal("at Game.Run() in /home/alice/project/Game.cs\nuser alice, malice\n", output);
+        }
+        finally
+        {
+            TryDelete(dir);
+        }
+    }
+
+    [Fact]
     public void NativeCrashLandsInStoreAsStoredCrash()
     {
         var dir = CreateWorkDirectory("store");
         try
         {
             var (exitCode, timedOut, output) = RunProbe(dir, "store",
-                extraEnvironment: new Dictionary<string, string> { ["STRIDE_CRASH_DIR"] = dir });
+                extraEnvironment: new Dictionary<string, string?> { ["STRIDE_CRASH_DIR"] = dir });
 
             Assert.False(timedOut, $"probe must terminate, not hang (output: {output})");
             Assert.NotEqual(0, exitCode);
@@ -261,7 +311,8 @@ public class CrashCaptureTests
         return dir;
     }
 
-    private static (int ExitCode, bool TimedOut, string Output) RunProbe(string dir, string mode, Dictionary<string, string>? extraEnvironment)
+    /// <summary>Runs the probe; a null value in <paramref name="extraEnvironment"/> removes that variable.</summary>
+    private static (int ExitCode, bool TimedOut, string Output) RunProbe(string dir, string mode, Dictionary<string, string?>? extraEnvironment)
     {
         var startInfo = CreateProbeStartInfo(dir, mode);
         startInfo.UseShellExecute = false;
@@ -276,7 +327,12 @@ public class CrashCaptureTests
         startInfo.Environment.Remove("STRIDE_CRASH_DIR");
         if (extraEnvironment != null)
             foreach (var (key, value) in extraEnvironment)
-                startInfo.Environment[key] = value;
+            {
+                if (value is null)
+                    startInfo.Environment.Remove(key);
+                else
+                    startInfo.Environment[key] = value;
+            }
 
         using var process = Process.Start(startInfo)!;
         // Both pipes are read in the background: a blocking ReadToEnd only returns once the probe exits, so a hung

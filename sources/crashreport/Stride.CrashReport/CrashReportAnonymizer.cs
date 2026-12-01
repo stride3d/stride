@@ -22,11 +22,11 @@ public static class CrashReportAnonymizer
         if (string.IsNullOrEmpty(text))
             return text;
 
-        var userProfile = Environment.GetEnvironmentVariable("USERPROFILE");
+        var userProfile = UserProfile();
         if (!string.IsNullOrEmpty(userProfile))
             text = Regex.Replace(text, Regex.Escape(userProfile), "%USERPROFILE%", RegexOptions.IgnoreCase);
 
-        var userName = Environment.GetEnvironmentVariable("USERNAME");
+        var userName = UserName();
         if (!string.IsNullOrEmpty(userName))
             text = Regex.Replace(text, $@"\b{Regex.Escape(userName)}\b", "%USERNAME%", RegexOptions.IgnoreCase);
 
@@ -40,17 +40,36 @@ public static class CrashReportAnonymizer
     /// </summary>
     public static void Scrub(byte[] buffer, int offset, int length)
     {
-        Scrub(buffer, offset, length,
-            Environment.GetEnvironmentVariable("USERPROFILE"),
-            Environment.GetEnvironmentVariable("USERNAME"));
+        Scrub(buffer, offset, length, UserProfile(), UserName());
     }
 
-    public static void Scrub(byte[] buffer, int offset, int length, string userProfile, string userName)
+    public static void Scrub(byte[] buffer, int offset, int length, string? userProfile, string? userName)
     {
         if (!string.IsNullOrEmpty(userProfile))
             MaskAllEncodings(buffer, offset, length, userProfile, requireBoundary: false);
         if (!string.IsNullOrEmpty(userName))
             MaskAllEncodings(buffer, offset, length, userName, requireBoundary: true);
+    }
+
+    /// <summary>
+    /// The home folder: USERPROFILE on Windows, HOME elsewhere. Null when it is a file system root (HOME=/ for some
+    /// services), which would mask every path.
+    /// </summary>
+    private static string? UserProfile()
+    {
+        var profile = Variable("USERPROFILE") ?? Variable("HOME");
+        if (profile is null)
+            return null;
+        profile = Path.TrimEndingDirectorySeparator(profile);
+        return profile.Length > Path.TrimEndingDirectorySeparator(Path.GetPathRoot(profile) ?? "").Length ? profile : null;
+    }
+
+    private static string? UserName() => Variable("USERNAME") ?? Variable("USER");
+
+    private static string? Variable(string name)
+    {
+        var value = Environment.GetEnvironmentVariable(name);
+        return string.IsNullOrEmpty(value) ? null : value;
     }
 
     private static void MaskAllEncodings(byte[] buffer, int offset, int length, string text, bool requireBoundary)
