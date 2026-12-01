@@ -129,13 +129,10 @@
          Consistency enforced by _StrideValidateGraphicsApiDependentProjectList below. -->
     <_StrideGraphicsApiDependentProjectList>;</_StrideGraphicsApiDependentProjectList>
     <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Graphics;</_StrideGraphicsApiDependentProjectList>
-    <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Games;</_StrideGraphicsApiDependentProjectList>
-    <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Input;</_StrideGraphicsApiDependentProjectList>
     <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.VirtualReality;</_StrideGraphicsApiDependentProjectList>
     <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Video;</_StrideGraphicsApiDependentProjectList>
     <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Graphics.Regression;</_StrideGraphicsApiDependentProjectList>
     <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Graphics.RenderDocPlugin;</_StrideGraphicsApiDependentProjectList>
-    <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Games.AutoTesting;</_StrideGraphicsApiDependentProjectList>
     <!-- Current API for this evaluation. In an API-dep inner build this is the dispatched
          API (set via global from _ComputeTargetFrameworkItems); in a non-API-dep build it
          falls back to StrideDefaultGraphicsApi, an API of the referenced library's own list, so

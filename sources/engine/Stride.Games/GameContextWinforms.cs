@@ -41,12 +41,7 @@ namespace Stride.Games
 
         private static Form CreateForm()
         {
-#if !STRIDE_GRAPHICS_API_NULL
             return new GameForm();
-#else
-            // Not Reachable.
-            return null;
-#endif
         }
     }
 }
