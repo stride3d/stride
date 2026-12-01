@@ -95,8 +95,6 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - uses: microsoft/setup-msbuild@v3
-
       # The versions the build will use (the build also rejects one NuGet can't order). Before a deploy: a release built
       # again, or a pre-release of an already released X.Y.Z (it would sort below that release), means the version wasn't bumped.
       # The exception is a later run that adds the migration package to a release, on the same launcher sources: its tool
@@ -105,7 +103,7 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          $out = (msbuild build\package.proj /t:_StrideLauncherVersions /nologo /v:m /p:VersionSuffix=${{ inputs.version-suffix }}) -join "`n"
+          $out = (dotnet msbuild build\package.proj -t:_StrideLauncherVersions -nologo -v:m -p:VersionSuffix=${{ inputs.version-suffix }}) -join "`n"
           if ($LASTEXITCODE -ne 0) { $out; exit 1 }
           $versions = @{}
           foreach ($pattern in @{ 'tool-version' = 'Stride.Launcher tool (\S+)'; 'setup-version' = 'StrideSetup (\S+)'; 'migration-version' = 'Stride.Launcher migration package (\S+),' }.GetEnumerator()) {
@@ -188,14 +186,14 @@ jobs:
           if ('${{ steps.setup.outputs.built }}' -eq 'true') { $targets += 'PackageInstaller' }
           $targets += 'PackageLauncherTool'
           if ('${{ inputs.migration-package }}' -eq 'true') { $targets += 'PackageLauncher' }
-          msbuild build\package.proj `
-            "/t:$($targets -join ';')" `
-            ${{ inputs.upload-binlog && !inputs.sign && '/bl' || '' }} /m /nr:false `
-            /p:StrideSentryDsn=${{ vars.STRIDE_SENTRY_DSN }} `
-            /p:StrideSentryEnvironment=${{ vars.STRIDE_SENTRY_DSN != '' && 'release' || '' }} `
-            /p:StrideSign=${{ inputs.sign }} `
-            /p:VersionSuffix=${{ inputs.version-suffix }} `
-            "/p:StrideLauncherSetupDir=$PWD\bin\launcher-setup"
+          dotnet msbuild build\package.proj `
+            "-t:$($targets -join ';')" `
+            ${{ inputs.upload-binlog && !inputs.sign && '-bl' || '' }} -m -nr:false `
+            -p:StrideSentryDsn=${{ vars.STRIDE_SENTRY_DSN }} `
+            -p:StrideSentryEnvironment=${{ vars.STRIDE_SENTRY_DSN != '' && 'release' || '' }} `
+            -p:StrideSign=${{ inputs.sign }} `
+            -p:VersionSuffix=${{ inputs.version-suffix }} `
+            "-p:StrideLauncherSetupDir=$PWD\bin\launcher-setup"
         env:
           StrideSignTenantId: ${{ secrets.STRIDE_SIGN_TENANT_ID }}
           StrideSignClientId: ${{ secrets.STRIDE_SIGN_CLIENT_ID }}

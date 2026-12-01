@@ -86,7 +86,7 @@ The build names the setups `StrideSetup-win-x64.msi` and `StrideSetup-win-arm64.
 The targets are in [Stride.Launcher.Release.targets](../../sources/launcher/Stride.Launcher.Release.targets), run through [package.proj](../../build/package.proj), which imports it. The setup needs Advanced Installer 22.9.1:
 
 ```
-msbuild build\package.proj /t:FullBuildLauncher /p:StrideSign=false [/p:VersionSuffix=beta1]
+dotnet msbuild build\package.proj -t:FullBuildLauncher -p:StrideSign=false [-p:VersionSuffix=beta1]
 ```
 
 `FullBuildLauncher` publishes the bootstrapper for both RIDs (`BuildLauncherBootstrapper`, NativeAOT: it needs the MSVC linker and its ARM64 tools) and builds its setups (`PackageInstaller`) into `bin\launcher-setup\`. Then it packs the tool with those setups (`PackageLauncherTool`) into `bin\launcher-tool\`, and the migration package (`PackageLauncher`) into `bin\launcher\`. `_StrideLauncherVersions` only prints the versions, without Advanced Installer.
