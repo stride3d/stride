@@ -6,7 +6,9 @@
     ================================================================
 
     A project lists the native libraries it ships as StrideNativeLib items. Link is their path in the output:
-    runtimes/<rid>/native/<file>, or another path for a file loaded next to the assembly (D3D12/D3D12Core.dll).
+    runtimes/<rid>/native/<file>, or another path for a file loaded next to the assembly.
+    A project built once per graphics API declares the same natives in each API variant, those of every API: its
+    package has one runtimes/ folder for all the variants.
     - A library copies them to its own output, where a dev-redirect package finds them, and the package gets them under
       runtimes/<rid>/native/ (_StrideRegisterPackageFiles).
     - Nothing reaches the referencing projects through the build: an executable asks its references for their natives
@@ -33,21 +35,19 @@
     <StrideTrimRuntimeAssets Condition="'$(StrideTrimRuntimeAssets)' == ''">$(StrideToolingHost)</StrideTrimRuntimeAssets>
   </PropertyGroup>
 
-  <!-- The StrideNativeLib items with their path in the output (TargetPath, with '/'), the runtime identifier of their
-       runtimes/<rid>/native/ folder (StrideNativeRuntime, empty outside runtimes/), and the graphics API of this build when
-       it has one variant per API. -->
+  <!-- The StrideNativeLib items with their path in the output (TargetPath, with '/') and the runtime identifier of their
+       runtimes/<rid>/native/ folder (StrideNativeRuntime, empty outside runtimes/). -->
   <Target Name="_StrideComputeNativeLibraries" DependsOnTargets="$(StrideComputeNativeLibrariesDependsOn)">
     <AssignTargetPath RootFolder="$(OutputPath)" Files="@(StrideNativeLib)">
       <Output TaskParameter="AssignedFiles" ItemName="_StrideNativeLibraryAssigned" />
     </AssignTargetPath>
     <ItemGroup>
-      <_StrideNativeLibrary Include="@(_StrideNativeLibraryAssigned->'%(FullPath)')" KeepMetadata="TargetPath;Pack">
+      <_StrideNativeLibrary Include="@(_StrideNativeLibraryAssigned->'%(FullPath)')" KeepMetadata="TargetPath">
         <TargetPath>$([System.String]::Copy('%(TargetPath)').Replace('\','/'))</TargetPath>
       </_StrideNativeLibrary>
       <_StrideNativeLibrary Update="@(_StrideNativeLibrary)" Condition="$([System.String]::Copy('%(TargetPath)').StartsWith('runtimes/'))">
         <StrideNativeRuntime>$([System.String]::Copy('%(TargetPath)').Split('/')[1])</StrideNativeRuntime>
       </_StrideNativeLibrary>
-      <_StrideNativeLibrary Update="@(_StrideNativeLibrary)" Condition="'$(StrideGraphicsApiDependent)' == 'true'" StrideGraphicsApi="$(StrideGraphicsApi)" />
       <_StrideNativeLibraryAssigned Remove="@(_StrideNativeLibraryAssigned)" />
     </ItemGroup>
   </Target>
@@ -69,7 +69,7 @@
       <Output TaskParameter="TargetOutputs" ItemName="_StrideReferenceNativeLibrary" />
     </MSBuild>
     <ItemGroup>
-      <_StrideNativeLibraryAll Include="@(_StrideNativeLibrary);@(_StrideReferenceNativeLibrary)" KeepMetadata="TargetPath;StrideNativeRuntime;StrideGraphicsApi" />
+      <_StrideNativeLibraryAll Include="@(_StrideNativeLibrary);@(_StrideReferenceNativeLibrary)" KeepMetadata="TargetPath;StrideNativeRuntime" />
       <_StrideNativeLibraryClosure Include="@(_StrideNativeLibraryAll)" KeepDuplicates="false" />
       <_StrideNativeLibraryAll Remove="@(_StrideNativeLibraryAll)" />
       <_StrideReferenceNativeLibrary Remove="@(_StrideReferenceNativeLibrary)" />
@@ -164,8 +164,8 @@
   <!-- Executables and host libraries: with a runtime identifier, the natives of that RID, else of the next RID it falls
        back to (win-x64, win, any), flat in the output, as the .NET SDK copies the NuGet natives of a RID-specific app;
        without one, under runtimes/<rid>/native/, those of _StridePulledNativeRuntimes. Natives
-       outside runtimes/ keep their path. Of the variants of a library built for several graphics APIs, only that of the
-       API of this build. An iOS app links them instead: _StrideSetupNativeLibrariesiOS in Stride.Core.NativeLibraries.targets. -->
+       outside runtimes/ keep their path. An iOS app links them instead: _StrideSetupNativeLibrariesiOS in
+       Stride.Core.NativeLibraries.targets. -->
   <Target Name="_StridePullNativeLibraries" DependsOnTargets="StrideGetNativeLibraries;_StrideComputeNativeRuntimes"
           Condition="'$(_StridePullsNativeLibraries)' == 'true'">
     <!-- win-x64, win; linux-musl-x64, linux-musl, linux, unix; iossimulator-arm64, iossimulator, unix -->
@@ -174,26 +174,23 @@
       <_StrideRidFallback2>$(RuntimeIdentifier.Substring(0, $(RuntimeIdentifier.IndexOf('-'))))</_StrideRidFallback2>
       <_StrideRidFallback3 Condition="'$(_StrideRidFallback2)' != 'win'">unix</_StrideRidFallback3>
     </PropertyGroup>
-    <ItemGroup>
-      <_StridePulledCandidate Include="@(_StrideNativeLibraryClosure)" Condition="'%(_StrideNativeLibraryClosure.StrideGraphicsApi)' == '' Or '%(_StrideNativeLibraryClosure.StrideGraphicsApi)' == '$(StrideGraphicsApi)'" />
-    </ItemGroup>
     <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
-      <_StridePulledNativeLibrary Include="@(_StridePulledCandidate)"
-          Condition="'%(_StridePulledCandidate.StrideNativeRuntime)' == '' Or $([System.Text.RegularExpressions.Regex]::IsMatch('%(_StridePulledCandidate.StrideNativeRuntime)', '^($(_StridePulledNativeRuntimes))(-|$)'))" />
+      <_StridePulledNativeLibrary Include="@(_StrideNativeLibraryClosure)"
+          Condition="'%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == '' Or $([System.Text.RegularExpressions.Regex]::IsMatch('%(_StrideNativeLibraryClosure.StrideNativeRuntime)', '^($(_StridePulledNativeRuntimes))(-|$)'))" />
     </ItemGroup>
     <!-- One RID after the other: a file the RID before already gave is not taken again -->
     <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
-      <_StridePulledNativeLibrary Include="@(_StridePulledCandidate)" Condition="'%(_StridePulledCandidate.StrideNativeRuntime)' == ''" />
-      <_StridePulledNativeLibrary Include="@(_StridePulledCandidate)" Condition="'%(_StridePulledCandidate.StrideNativeRuntime)' == '$(RuntimeIdentifier)'" TargetPath="%(Filename)%(Extension)" />
-      <_StridePulledFallback Include="@(_StridePulledCandidate)" Condition="'%(_StridePulledCandidate.StrideNativeRuntime)' == '$(_StrideRidFallback1)' And '$(_StrideRidFallback1)' != ''" TargetPath="%(Filename)%(Extension)" />
+      <_StridePulledNativeLibrary Include="@(_StrideNativeLibraryClosure)" Condition="'%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == ''" />
+      <_StridePulledNativeLibrary Include="@(_StrideNativeLibraryClosure)" Condition="'%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == '$(RuntimeIdentifier)'" TargetPath="%(Filename)%(Extension)" />
+      <_StridePulledFallback Include="@(_StrideNativeLibraryClosure)" Condition="'%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == '$(_StrideRidFallback1)' And '$(_StrideRidFallback1)' != ''" TargetPath="%(Filename)%(Extension)" />
       <_StridePulledFallback Remove="@(_StridePulledNativeLibrary)" MatchOnMetadata="TargetPath" MatchOnMetadataOptions="PathLike" />
       <_StridePulledNativeLibrary Include="@(_StridePulledFallback)" />
       <_StridePulledFallback Remove="@(_StridePulledFallback)" />
-      <_StridePulledFallback Include="@(_StridePulledCandidate)" Condition="'%(_StridePulledCandidate.StrideNativeRuntime)' == '$(_StrideRidFallback2)' And '$(_StrideRidFallback2)' != '$(_StrideRidFallback1)'" TargetPath="%(Filename)%(Extension)" />
+      <_StridePulledFallback Include="@(_StrideNativeLibraryClosure)" Condition="'%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == '$(_StrideRidFallback2)' And '$(_StrideRidFallback2)' != '$(_StrideRidFallback1)'" TargetPath="%(Filename)%(Extension)" />
       <_StridePulledFallback Remove="@(_StridePulledNativeLibrary)" MatchOnMetadata="TargetPath" MatchOnMetadataOptions="PathLike" />
       <_StridePulledNativeLibrary Include="@(_StridePulledFallback)" />
       <_StridePulledFallback Remove="@(_StridePulledFallback)" />
-      <_StridePulledFallback Include="@(_StridePulledCandidate)" Condition="('%(_StridePulledCandidate.StrideNativeRuntime)' == '$(_StrideRidFallback3)' And '$(_StrideRidFallback3)' != '') Or '%(_StridePulledCandidate.StrideNativeRuntime)' == 'any'" TargetPath="%(Filename)%(Extension)" />
+      <_StridePulledFallback Include="@(_StrideNativeLibraryClosure)" Condition="('%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == '$(_StrideRidFallback3)' And '$(_StrideRidFallback3)' != '') Or '%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == 'any'" TargetPath="%(Filename)%(Extension)" />
       <_StridePulledFallback Remove="@(_StridePulledNativeLibrary)" MatchOnMetadata="TargetPath" MatchOnMetadataOptions="PathLike" />
       <_StridePulledNativeLibrary Include="@(_StridePulledFallback)" />
       <_StridePulledFallback Remove="@(_StridePulledFallback)" />
@@ -203,7 +200,6 @@
       <Output TaskParameter="Distinct" ItemName="_StridePulledNativeLibraryDistinct" />
     </StrideDistinct>
     <ItemGroup>
-      <_StridePulledCandidate Remove="@(_StridePulledCandidate)" />
       <_StridePulledNativeLibrary Remove="@(_StridePulledNativeLibrary)" />
       <_StridePulledNativeLibrary Include="@(_StridePulledNativeLibraryDistinct)" />
       <_StridePulledNativeLibraryDistinct Remove="@(_StridePulledNativeLibraryDistinct)" />
@@ -220,13 +216,16 @@
 
   <!-- Packaging: every native under runtimes/<rid>/native/, whatever this target framework runs on. PackagePath is the
        target directory (trailing slash required): NuGet reads an extensionless PackagePath as a folder and would nest
-       extensionless natives such as the linux/osx ffmpeg one level too deep. -->
-  <Target Name="_StrideRegisterPackageFiles" Condition="'$(TargetFramework)' != ''" DependsOnTargets="$(StrideComputeNativeLibrariesDependsOn)">
+       extensionless natives such as the linux/osx ffmpeg one level too deep. A project built once per graphics API packs
+       those of one variant, the default API's, as _StridePackUpdateOutputTargetPath puts that variant's assembly at the
+       top of lib/<tfm>/. -->
+  <Target Name="_StrideRegisterPackageFiles" DependsOnTargets="$(StrideComputeNativeLibrariesDependsOn)"
+          Condition="'$(TargetFramework)' != '' And ('$(StrideGraphicsApiDependent)' != 'true' Or '$(StrideGraphicsApi)' == '$(StrideDefaultGraphicsApi)')">
     <AssignTargetPath RootFolder="$(OutputPath)" Files="@(StrideNativeLib)">
       <Output TaskParameter="AssignedFiles" ItemName="_StrideNativeLibraryToPack" />
     </AssignTargetPath>
     <ItemGroup>
-      <_StrideNativeLibraryToPack Remove="@(_StrideNativeLibraryToPack)" Condition="'%(_StrideNativeLibraryToPack.Pack)' == 'false' Or ('$(StridePackageBuild)' == 'true' And '%(Extension)' == '.pdb')" />
+      <_StrideNativeLibraryToPack Remove="@(_StrideNativeLibraryToPack)" Condition="'$(StridePackageBuild)' == 'true' And '%(Extension)' == '.pdb'" />
     </ItemGroup>
     <!-- Without items, the batch below still evaluates PackagePath once, with an empty TargetPath -->
     <ItemGroup Condition="'@(_StrideNativeLibraryToPack)' != ''">

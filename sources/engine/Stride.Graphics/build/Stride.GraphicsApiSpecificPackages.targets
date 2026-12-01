@@ -3,7 +3,7 @@
   <!-- ==================================================================
        Stride graphics API consumer-side targets.
 
-       Two concerns handled here:
+       Three concerns handled here:
        1. _StridePackageReferenceResolveGraphicsApi  - for multi-DLL Stride
           packages (Stride.Graphics, Stride.Games, etc.), pick the sub-folder
           matching the current StrideGraphicsApi instead of the top-level
@@ -14,6 +14,8 @@
           strips when every requester of the package is a Stride contributor
           (listed in @(StrideGraphicsApiFilterContributor)) and the user hasn't asked
           for the package directly.
+       3. _StrideAddD3D12AgilitySDK - the D3D12 Agility SDK next to the
+          Stride.Graphics.dll of Direct3D12.
   -->
 
   <!-- API-specific packages Stride pulls per graphics API.  A package can
@@ -159,6 +161,35 @@
         Condition="'%(NuGetPackageId)' != '' And
                    $(_StrideGraphicsApiStripIds.Contains(';%(NuGetPackageId);')) And
                    !$(_StrideNonStrideRequesterIds.Contains(';%(NuGetPackageId);'))" />
+    </ItemGroup>
+  </Target>
+
+  <!-- ==================================================================
+       D3D12 Agility SDK, for packages and project references alike: the files of the Microsoft.Direct3D.D3D12 version
+       restore resolved (a game can reference a newer one), in the D3D12\ folder next to the Stride.Graphics.dll of
+       Direct3D12, where D3D12Runtime loads them: D3D12\ in a build for Direct3D12, Direct3D12\D3D12\ in a multi-API host
+       that lays Direct3D12 out. Honors the package's own Microsoft_Direct3D_D3D12_Skip*Copy switches. The package is
+       native-only, so NuGet gives no path property for it.
+  -->
+  <Target Name="_StrideAddD3D12AgilitySDK" BeforeTargets="AssignTargetPaths"
+          Condition="'$(Microsoft_Direct3D_D3D12_SkipLibraryCopy)' != 'true' And Exists('$(ProjectAssetsFile)')">
+    <PropertyGroup>
+      <_StrideD3D12AgilitySDKFolder Condition="'$(StrideMultiGraphicsApiHost)' != 'true' And '$(StrideGraphicsApi)' == 'Direct3D12'">D3D12\</_StrideD3D12AgilitySDKFolder>
+      <_StrideD3D12AgilitySDKFolder Condition="'$(StrideMultiGraphicsApiHost)' == 'true' And $([System.String]::Copy(';$(StrideMultiGraphicsApiHostApis);').Contains(';Direct3D12;'))">Direct3D12\D3D12\</_StrideD3D12AgilitySDKFolder>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(_StrideD3D12AgilitySDKFolder)' != ''">
+      <_StrideD3D12AgilitySDKVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ProjectAssetsFile)')), '"Microsoft\.Direct3D\.D3D12/([^"]+)"').get_Groups().get_Item(1).ToString().ToLowerInvariant())</_StrideD3D12AgilitySDKVersion>
+      <_StrideD3D12AgilitySDKArchitecture>x64</_StrideD3D12AgilitySDKArchitecture>
+      <_StrideD3D12AgilitySDKArchitecture Condition="'$(RuntimeIdentifier)' == 'win-arm64'">arm64</_StrideD3D12AgilitySDKArchitecture>
+      <_StrideD3D12AgilitySDKDir>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.direct3d.d3d12\$(_StrideD3D12AgilitySDKVersion)\build\native\bin\$(_StrideD3D12AgilitySDKArchitecture)\</_StrideD3D12AgilitySDKDir>
+    </PropertyGroup>
+    <!-- No version: the project doesn't reference Stride.Graphics -->
+    <Warning Condition="'$(_StrideD3D12AgilitySDKVersion)' != '' And !Exists('$(_StrideD3D12AgilitySDKDir)D3D12Core.dll')"
+             Text="D3D12 Agility SDK not found ('$(_StrideD3D12AgilitySDKDir)'); the game will use the system D3D12 runtime." />
+    <ItemGroup Condition="'$(_StrideD3D12AgilitySDKVersion)' != '' And Exists('$(_StrideD3D12AgilitySDKDir)D3D12Core.dll')">
+      <None Include="$(_StrideD3D12AgilitySDKDir)D3D12Core.dll" Link="$(_StrideD3D12AgilitySDKFolder)D3D12Core.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+      <None Include="$(_StrideD3D12AgilitySDKDir)D3D12SDKLayers.dll" Link="$(_StrideD3D12AgilitySDKFolder)D3D12SDKLayers.dll" CopyToOutputDirectory="PreserveNewest" Visible="false"
+            Condition="'$(Microsoft_Direct3D_D3D12_SkipDebugLayerCopy)' != 'true'" />
     </ItemGroup>
   </Target>
 

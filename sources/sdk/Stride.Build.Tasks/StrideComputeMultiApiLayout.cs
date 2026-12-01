@@ -26,8 +26,6 @@ public class StrideComputeMultiApiLayout : Task
 
     public string ExclusiveApiPackages { get; set; }
 
-    public ITaskItem[] ApiNatives { get; set; }
-
     [Output]
     public ITaskItem[] FlatToRemove { get; set; }
 
@@ -65,19 +63,6 @@ public class StrideComputeMultiApiLayout : Task
                 staged.Add(ti);
             }
         };
-
-        // Natives of an API variant outside runtimes/<rid>/native/ (e.g. Direct3D12/D3D12/D3D12Core.dll): they are looked
-        // up next to the variant's assembly. runtimes/ natives are shared and deployed flat.
-        foreach (var native in ApiNatives ?? new ITaskItem[0])
-        {
-            var api = native.GetMetadata("StrideGraphicsApi");
-            var relativePath = native.GetMetadata("TargetPath").Replace('/', Path.DirectorySeparatorChar);
-            if (!Array.Exists(apis, a => string.Equals(a, api, StringComparison.OrdinalIgnoreCase)) || !seen.Add(api + "|" + relativePath))
-                continue;
-            var ti = new TaskItem(native.ItemSpec);
-            ti.SetMetadata("StageSubPath", Path.Combine(api, relativePath));
-            staged.Add(ti);
-        }
 
         foreach (var item in CopyLocalItems)
         {

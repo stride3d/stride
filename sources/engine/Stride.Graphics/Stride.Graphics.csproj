@@ -12,14 +12,18 @@
   <PropertyGroup Condition=" '$(TargetFramework)' == '$(StrideFrameworkAndroid)' ">
     <AndroidManifest>Platforms\Android\AndroidManifest.xml</AndroidManifest>
   </PropertyGroup>
-  <ItemGroup Condition=" '$(StrideGraphicsApi)' == 'Vulkan' ">
+  <!-- The natives of every graphics API, in each API variant: a package has one runtimes/ folder for all of them -->
+  <ItemGroup>
     <StrideNativeLib Include="..\..\..\deps\MoltenVK\$(StridePlatformDeps)\**\*.*">
       <Link>runtimes\%(RecursiveDir)native\%(Filename)%(Extension)</Link>
       <RelativePath>runtimes\%(RecursiveDir)native\%(Filename)%(Extension)</RelativePath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </StrideNativeLib>
-  </ItemGroup>
-  <ItemGroup>
+    <StrideNativeLib Include="$(PkgWinPixEventRuntime)\bin\x64\WinPixEventRuntime.dll" Condition="'$(TargetFramework)' == '$(StrideFramework)'">
+      <Link>runtimes\win-x64\native\%(Filename)%(Extension)</Link>
+      <RelativePath>runtimes\win-x64\native\%(Filename)%(Extension)</RelativePath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </StrideNativeLib>
     <StrideNativeLib Include="..\..\..\deps\freetype\$(StridePlatformDeps)\**\*.*">
       <Link>runtimes\%(RecursiveDir)native\%(Filename)%(Extension)</Link>
       <RelativePath>runtimes\%(RecursiveDir)native\%(Filename)%(Extension)</RelativePath>
@@ -42,7 +46,7 @@
     </ProjectReference>
     <ProjectReference Include="..\..\shaders\Stride.Shaders.Effects\Stride.Shaders.Effects.csproj" />
     <ProjectReference Include="..\Stride.Foundation\Stride.Foundation.csproj" />
-    <PackageReference Include="WinPixEventRuntime" Condition="'$(TargetFramework)' == '$(StrideFramework)'" />
+    <PackageReference Include="WinPixEventRuntime" Condition="'$(TargetFramework)' == '$(StrideFramework)'" GeneratePathProperty="true" />
     <!-- PrivateAssets="compile": native bindings stay out of consumer compile graphs (analyzer perf);
          consumers calling GraphicsMarshal interop add their own PackageReference. -->
     <PackageReference Include="Vortice.Vulkan" Condition="'$(TargetFramework)' == '$(StrideFramework)' Or '$(TargetFramework)' == '$(StrideFrameworkAndroid)' Or '$(TargetFramework)' == '$(StrideFrameworkiOS)' Or '$(TargetFramework)' == '$(StrideFrameworkmacOS)'" PrivateAssets="compile" />
@@ -51,34 +55,10 @@
     <PackageReference Include="Silk.NET.Direct3D.Compilers" Condition="'$(TargetFramework)' == '$(StrideFramework)' Or '$(TargetFramework)' == '$(StrideFrameworkUWP)'" PrivateAssets="compile" />
     <PackageReference Include="Silk.NET.Sdl" PrivateAssets="compile" />
     <PackageReference Include="Silk.NET.DXGI" Condition="'$(TargetFramework)' == '$(StrideFramework)'" PrivateAssets="compile" />
-    <!-- D3D12 Agility SDK: native-only package, copied by build\Stride.Graphics.targets (and the StrideNativeLib below for engine builds) -->
-    <PackageReference Include="Microsoft.Direct3D.D3D12" Condition="'$(TargetFramework)' == '$(StrideFramework)'" GeneratePathProperty="true" />
+    <!-- D3D12 Agility SDK: native-only package, copied by _StrideAddD3D12AgilitySDK (build\Stride.GraphicsApiSpecificPackages.targets) -->
+    <PackageReference Include="Microsoft.Direct3D.D3D12" Condition="'$(TargetFramework)' == '$(StrideFramework)'" />
     <PackageReference Include="Silk.NET.Windowing.Sdl" Condition="'$(TargetFramework)' == '$(StrideFrameworkAndroid)'" PrivateAssets="compile" />
   </ItemGroup>
-  <Choose>
-    <When Condition=" '$(TargetFramework)' == '$(StrideFramework)' And '$(StrideGraphicsApi)' == 'Direct3D12' ">
-      <ItemGroup>
-        <StrideNativeLib Include="$(NuGetPackageRoot)\winpixeventruntime\1.0.240308001\bin\x64\WinPixEventRuntime.dll">
-          <Link>runtimes\win-x64\native\%(Filename)%(Extension)</Link>
-          <RelativePath>runtimes\win-x64\native\%(Filename)%(Extension)</RelativePath>
-          <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-        </StrideNativeLib>
-        <!-- Loaded by D3D12Runtime from D3D12\ next to Stride.Graphics.dll. Not packed: NuGet consumers get them from the package -->
-        <StrideNativeLib Include="$(PkgMicrosoft_Direct3D_D3D12)\build\native\bin\x64\D3D12Core.dll">
-          <Link>D3D12\D3D12Core.dll</Link>
-          <RelativePath>D3D12\D3D12Core.dll</RelativePath>
-          <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-          <Pack>false</Pack>
-        </StrideNativeLib>
-        <StrideNativeLib Include="$(PkgMicrosoft_Direct3D_D3D12)\build\native\bin\x64\d3d12SDKLayers.dll">
-          <Link>D3D12\D3D12SDKLayers.dll</Link>
-          <RelativePath>D3D12\D3D12SDKLayers.dll</RelativePath>
-          <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-          <Pack>false</Pack>
-        </StrideNativeLib>
-      </ItemGroup>
-    </When>
-  </Choose>
 
   <ItemGroup>
     <EmbeddedResource Update="FrameworkResources.resx">
