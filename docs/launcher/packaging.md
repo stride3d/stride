@@ -105,4 +105,4 @@ Releases go through [release-launcher.yml](../../.github/workflows/release-launc
 
 If the deploy fails, e.g. on the NuGet push, use "Re-run failed jobs": the deploy runs again with the same build, an existing setups release gets the same MSIs again, and NuGet skips the packages it already has. "Re-run all jobs" stops at the version check, as the `launcher/<tool version>` tag exists.
 
-On Linux and macOS there is no installer: the launcher is run from a `dotnet publish -r linux-x64 --self-contained` output.
+On Linux and macOS there is no installer: users install the tool with `dotnet tool install -g Stride.Launcher`, or `stride launcher`, which does it, and the launcher writes its menu entry at its first start (see [cross-platform.md](cross-platform.md#menu-entries)).

@@ -1,6 +1,6 @@
 # Cross-platform notes
 
-The launcher is in the middle of a Windows → Avalonia cross-platform port (`xplat-launcher` stream). It targets `net10.0` with RIDs `linux-x64` and `win-x64`; WPF has been fully replaced by Avalonia 12. This file lists the code paths that still behave differently per OS and what the remaining gaps are.
+The launcher is an Avalonia 12 application for `net10.0`, the same [.NET tool](packaging.md#the-net-tool) on every OS, with a package per RID: `win-x64`, `win-arm64`, `linux-x64` and `osx-arm64`. This file lists the code paths that behave differently per OS and what the remaining gaps are.
 
 ## Executable shape
 
@@ -25,7 +25,14 @@ Searching for `OperatingSystem.IsWindows()` in the launcher shows the remaining 
 
 ### Installers
 
-Advanced Installer projects ([Prerequisites/](../../sources/launcher/Prerequisites/), [Setup/](../../sources/launcher/Setup/)) are Windows-only by construction. The MSBuild `PackageInstaller` target silently skips when `AdvancedInstaller.com` is not on `PATH`. On Linux/macOS, distribute the launcher via `dotnet publish -r {rid} --self-contained`. See [packaging.md](packaging.md).
+The setup ([Setup/](../../sources/launcher/Setup/), Advanced Installer) and its bootstrapper are Windows only. On Linux and macOS the user installs the tool with `dotnet tool install -g Stride.Launcher` (or `stride launcher`, which does it), and the launcher writes its [menu entry](#menu-entries) at its first start. See [packaging.md](packaging.md).
+
+## Menu entries
+
+On Windows the setup makes the Start Menu entry. On Linux and macOS, [DesktopEntry.cs](../../sources/launcher/Stride.Launcher/Services/DesktopEntry.cs) writes one at each start of the tool, when it changed. It starts the tool's command with `DOTNET_ROOT` and `DOTNET_ROOT_<ARCH>` of the .NET the launcher runs on, since an apphost doesn't look at the `PATH`: a .NET only in `~/.dotnet` is found that way.
+
+- **Linux:** `stride-launcher.desktop` in `$XDG_DATA_HOME/applications` (`~/.local/share/applications`), and a 256 px PNG of the icon in `icons/hicolor/256x256/apps`. `StartupWMClass=Stride.Launcher`, the X11 window class that Avalonia gives the windows (the name of the entry assembly), lets GNOME show the windows under the entry's icon.
+- **macOS:** `~/Applications/Stride Launcher.app`, a bundle whose executable is a script that runs the command, with the icon as `.icns`. Its `Info.plist` has `LSArchitecturePriority = (arm64)`: a script has no architecture, so LaunchServices would take the bundle for x86_64 and refuse it on a Mac without Rosetta. The launcher itself runs outside of any bundle, also when the entry starts it, so `MacDockIcon` sets the Dock icon, and the application menu is named Stride Launcher in `App.axaml.cs`.
 
 ## Telemetry and privacy policy
 
@@ -70,9 +77,9 @@ All failures are swallowed silently (no dialog, no crash) since they are not act
 
 ## Testing surface
 
-When exercising changes, run the launcher on both Windows and Linux. Known gaps that will not reproduce on Linux:
+When exercising changes, run the launcher on both Windows and Linux, and on macOS for the menu entry, the Dock and the update script. The update script differs per OS (see [self-update.md](self-update.md#the-update-script)). Known gaps that will not reproduce on Linux:
 
-- Self-update through a reinstall (`reinstall-below`: downloads a `StrideSetup.exe`, Windows only).
+- The bootstrapper and its setup, which the tool runs on Windows.
 - First-install VSIX prompt (no VS instances).
 - Prerequisites installer on first run.
 

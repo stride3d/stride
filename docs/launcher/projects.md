@@ -2,7 +2,7 @@
 
 ## Role
 
-The launcher is deliberately small and self-contained. There is a single application project plus two Advanced Installer projects used to build the Windows distribution. This file maps every folder and external dependency so you can find what you need without grepping.
+The launcher is deliberately small and self-contained. There is the application project, packed as the .NET tool, plus a bootstrapper and an Advanced Installer project for the Windows setup. This file maps every folder and external dependency so you can find what you need without grepping.
 
 ## Directory layout
 
@@ -24,11 +24,9 @@ sources/launcher/
 │   ├── Assets/
 │   │   ├── Images/                Icons, banners, social links
 │   │   └── Localization/          Strings.resx, Urls.resx and .ja-JP variants
-│   ├── Stride.Launcher.csproj      net10.0, linux-x64 + win-x64
+│   ├── Stride.Launcher.csproj      net10.0; the .NET tool with -p:StrideLauncherTool=true
 │   └── Stride.Launcher.nuspec      The migration package, which swaps 6.x launchers to the bootstrapper
 ├── Stride.Launcher.Bootstrapper/  Windows bootstrapper (NativeAOT), installed as Stride.Launcher.exe
-├── Prerequisites/
-│   └── launcher-prerequisites.aip  Advanced Installer project → launcher-prerequisites.exe
 └── Setup/
     ├── setup.aip                   Advanced Installer project → StrideSetup-<rid>.msi (the bootstrapper)
     ├── GetStrideSetupVersion.cs    MSBuild task: version checks and ProductCodes
