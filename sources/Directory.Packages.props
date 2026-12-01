@@ -67,7 +67,6 @@
     <PackageVersion Include="Mono.Cecil" Version="0.11.5" />
     <PackageVersion Include="Mono.Options" Version="6.12.0.148" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
-    <!-- 7.9.0 matches what the .NET 10 SDK 10.0.4xx ships. -->
     <PackageVersion Include="NuGet.Commands" Version="7.9.0" />
     <PackageVersion Include="NuGet.Configuration" Version="7.9.0" />
     <PackageVersion Include="NuGet.Frameworks" Version="7.9.0" />
