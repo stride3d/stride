@@ -91,7 +91,7 @@ dotnet msbuild build\package.proj -t:FullBuildLauncher -p:StrideSign=false [-p:V
 
 `FullBuildLauncher` publishes the bootstrapper for both RIDs (`BuildLauncherBootstrapper`, NativeAOT: it needs the MSVC linker and its ARM64 tools) and builds its setups (`PackageInstaller`) into `bin\launcher-setup\`. Then it packs the tool with those setups (`PackageLauncherTool`) into `bin\launcher-tool\`, and the migration package (`PackageLauncher`) into `bin\launcher\`. `_StrideLauncherVersions` only prints the versions, without Advanced Installer.
 
-`PackageLauncherTool` packs and signs the [.NET tool](#the-net-tool) into `bin\launcher-tool\`, without Advanced Installer. With `-p:StrideLauncherSetupDir=bin\launcher-setup`, its Windows packages carry the setups:
+`PackageLauncherTool` packs and signs the [.NET tool](#the-net-tool) into `bin\launcher-tool\`, without Advanced Installer. The projects it references don't pack themselves there (`StrideSkipAutoPack`), and the pack fails when another package is in that folder. With `-p:StrideLauncherSetupDir=bin\launcher-setup`, its Windows packages carry the setups:
 
 ```
 dotnet msbuild build\package.proj -t:PackageLauncherTool -p:StrideSign=false [-p:StrideLauncherSetupDir=<folder>]

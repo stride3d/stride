@@ -111,7 +111,9 @@ Imported by build\package.proj, which runs these targets, e.g. msbuild build\pac
   <Target Name="PackageLauncherTool" DependsOnTargets="SignCredentialsCheck">
     <PropertyGroup>
       <_StrideLauncherToolProject>$(MSBuildThisFileDirectory)Stride.Launcher\Stride.Launcher.csproj</_StrideLauncherToolProject>
-      <_StrideLauncherToolProperties>Configuration=Release;StrideLauncherTool=true</_StrideLauncherToolProperties>
+      <!-- StrideSkipAutoPack: the referenced projects would pack themselves into PackageOutputPath, which reaches them too.
+           The tool packages carry their DLLs and depend on no package. -->
+      <_StrideLauncherToolProperties>Configuration=Release;StrideLauncherTool=true;StrideSkipAutoPack=true</_StrideLauncherToolProperties>
     </PropertyGroup>
     <ItemGroup>
       <_StrideLauncherToolOldPackages Include="$(StrideLauncherToolPackageDir)\*.nupkg" />
@@ -121,6 +123,12 @@ Imported by build\package.proj, which runs these targets, e.g. msbuild build\pac
     <!-- The restore session id keeps the pack from reusing the evaluation made before the restore -->
     <MSBuild Projects="$(_StrideLauncherToolProject)" Targets="Restore" Properties="$(_StrideLauncherToolProperties);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
     <MSBuild Projects="$(_StrideLauncherToolProject)" Targets="Pack" Properties="$(_StrideLauncherToolProperties);ContinuousIntegrationBuild=true;PackageOutputPath=$(StrideLauncherToolPackageDir)" />
+    <ItemGroup>
+      <_StrideLauncherToolPackages Include="$(StrideLauncherToolPackageDir)\*.nupkg" />
+      <_StrideLauncherToolOtherPackages Include="@(_StrideLauncherToolPackages)" Condition="!$([System.String]::Copy('%(Filename)').StartsWith('Stride.Launcher.'))" />
+    </ItemGroup>
+    <!-- They would be signed and shipped with the tool's artifacts -->
+    <Error Condition="'@(_StrideLauncherToolOtherPackages)' != ''" Text="The pack of the tool made other packages in $(StrideLauncherToolPackageDir): @(_StrideLauncherToolOtherPackages->'%(Filename)%(Extension)', ', ')." />
 
     <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_SignFiles"
              Properties="StrideSign=$(StrideSign);StrideSignDir=$(StrideLauncherToolPackageDir)" />
