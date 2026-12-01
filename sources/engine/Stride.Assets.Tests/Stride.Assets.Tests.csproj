@@ -44,6 +44,7 @@
     <Compile Include="TestMacOSProjectUpgrade.cs" />
     <Compile Include="TestTargetFrameworkUpgrade.cs" />
     <Compile Include="TestAndroidProjectUpgrade.cs" />
+    <Compile Include="TestPortableExecutableUpgrade.cs" />
     <Compile Include="TestAssetCompilerReferenceUpgrade.cs" />
     <Compile Include="TestAssetConstantsTargets.cs" />
     <Compile Include="TestAssetCompilerPathTargets.cs" />
