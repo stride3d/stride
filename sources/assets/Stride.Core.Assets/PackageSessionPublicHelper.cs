@@ -25,28 +25,29 @@ public static class PackageSessionPublicHelper
         "Microsoft.Build.Utilities.Core"
     ];
 
-    private static int MSBuildLocatorCount = 0;
-    private static VisualStudioInstance? MSBuildInstance;
+    private static readonly Lock MSBuildLock = new();
+    private static string? MSBuildPath;
 
     /// <summary>
-    /// This method finds a compatible version of MSBuild.
+    /// Finds a compatible version of MSBuild, from the .NET SDK that <c>dotnet</c> uses in the current folder.
     /// </summary>
-    public static void FindAndSetMSBuildVersion()
-    {
-        // Note: this should be called only once
-        if (MSBuildInstance == null && Interlocked.Increment(ref MSBuildLocatorCount) == 1)
-        {
-            // Detect either .NET Core SDK or Visual Studio depending on current runtime
-            var isNETCore = !RuntimeInformation.FrameworkDescription.StartsWith(".NET Framework", StringComparison.Ordinal);
-            MSBuildInstance = MSBuildLocator.QueryVisualStudioInstances().FirstOrDefault(x => isNETCore
-                ? x.DiscoveryType == DiscoveryType.DotNetSdk && x.Version.Major == NetMajorVersion
-                : (x.DiscoveryType == DiscoveryType.VisualStudioSetup || x.DiscoveryType == DiscoveryType.DeveloperConsole) && x.Version.Major >= 16);
+    public static void FindAndSetMSBuildVersion() => FindAndSetMSBuildVersion(Environment.CurrentDirectory);
 
-            if (MSBuildInstance == null)
-            {
-                throw new InvalidOperationException("Could not find a MSBuild installation (expected 16.0 or later) " +
-                    $"Please ensure you have the .NET {NetMajorVersion} SDK installed from Microsoft's website");
-            }
+    /// <summary>
+    /// Finds a compatible version of MSBuild, from the .NET SDK that <c>dotnet build</c> uses in <paramref name="workingDirectory"/>.
+    /// Only the first call that succeeds loads one; the next ones keep it.
+    /// </summary>
+    /// <remarks>
+    /// The SDK's MSBuild needs a .NET major at least as high as its own. A process on a lower major (Game Studio and the asset
+    /// compiler are moved to the SDK's major before they get here) takes the newest SDK of its own major instead.
+    /// </remarks>
+    public static void FindAndSetMSBuildVersion(string workingDirectory)
+    {
+        lock (MSBuildLock)
+        {
+            if (MSBuildPath != null)
+                return;
+            var msBuildPath = FindMSBuildPath(workingDirectory);
 
             // Make sure it is not already loaded (otherwise MSBuildLocator.RegisterDefaults() throws an exception)
             if (!AppDomain.CurrentDomain.GetAssemblies().Any(IsMSBuildAssembly))
@@ -56,7 +57,7 @@ public static class PackageSessionPublicHelper
                 // This code should be equivalent to MSBuildLocator.RegisterInstance(MSBuildInstance);
                 //  except that we load everything in another context.
 
-                ApplyDotNetSdkEnvironmentVariables(MSBuildInstance.MSBuildPath);
+                ApplyDotNetSdkEnvironmentVariables(msBuildPath);
 
                 var msbuildAssemblyLoadContext = new AssemblyLoadContext("MSBuild");
 
@@ -65,7 +66,7 @@ public static class PackageSessionPublicHelper
                 // On the default context, so that a session's package assemblies get these before their own files.
                 AssemblyLoadContext.Default.Resolving += (_, assemblyName) =>
                 {
-                    string path = Path.Combine(MSBuildInstance.MSBuildPath, assemblyName.Name + ".dll");
+                    string path = Path.Combine(msBuildPath, assemblyName.Name + ".dll");
                     if (File.Exists(path))
                     {
                         return msbuildAssemblyLoadContext.LoadFromAssemblyPath(path);
@@ -74,13 +75,47 @@ public static class PackageSessionPublicHelper
                     return null;
                 };
             }
+
+            SetupMSBuildCurrentHostForOutOfProc(msBuildPath);
+            CheckMSBuildToolset();
+
+            // Reset MSBUILD_EXE_PATH once MSBuild is resolved, to not spook child process (had issues with ThisProcess(MSBuild)->CompilerApp(net472): CompilerApp couldn't load MSBuild project properly)
+            Environment.SetEnvironmentVariable("MSBUILD_EXE_PATH", null);
+            MSBuildPath = msBuildPath;
+        }
+    }
+
+    // The SDK the build gave (asset compiler targets), else the one dotnet resolves, when this process's major can load it;
+    // else the newest SDK of this process's major.
+    private static string FindMSBuildPath(string workingDirectory)
+    {
+        var isNETCore = !RuntimeInformation.FrameworkDescription.StartsWith(".NET Framework", StringComparison.Ordinal);
+        DotNetSdkResolver.Sdk? sdk = null;
+        if (isNETCore)
+        {
+            var given = Environment.GetEnvironmentVariable(DotNetSdkResolver.SdkDirectoryEnv);
+            if (!string.IsNullOrEmpty(given) && Directory.Exists(given))
+                sdk = new DotNetSdkResolver.Sdk(given, null, null);
+            else if (DotNetSdkResolver.CurrentDotNetRoot() is { } root)
+                sdk = DotNetSdkResolver.Resolve(root, workingDirectory);
+            if (sdk?.Directory != null && sdk.Major <= NetMajorVersion)
+                return sdk.Directory;
         }
 
-        SetupMSBuildCurrentHostForOutOfProc(MSBuildInstance.MSBuildPath);
-        CheckMSBuildToolset();
+        var instance = MSBuildLocator.QueryVisualStudioInstances().FirstOrDefault(x => isNETCore
+            ? x.DiscoveryType == DiscoveryType.DotNetSdk && x.Version.Major == NetMajorVersion
+            : (x.DiscoveryType == DiscoveryType.VisualStudioSetup || x.DiscoveryType == DiscoveryType.DeveloperConsole) && x.Version.Major >= 16);
+        if (instance != null)
+            return instance.MSBuildPath;
 
-        // Reset MSBUILD_EXE_PATH once MSBuild is resolved, to not spook child process (had issues with ThisProcess(MSBuild)->CompilerApp(net472): CompilerApp couldn't load MSBuild project properly)
-        Environment.SetEnvironmentVariable("MSBUILD_EXE_PATH", null);
+        var resolved = sdk switch
+        {
+            { Directory: not null } => $"The .NET {sdk.Version} SDK that dotnet uses in {workingDirectory} needs .NET {sdk.Major}, but this process runs on .NET {NetMajorVersion}, and no .NET {NetMajorVersion} SDK is installed. ",
+            { GlobalJsonPath: not null } => $"The global.json file {sdk.GlobalJsonPath} asks for the .NET SDK {sdk.RequestedVersion}, which is not installed. ",
+            _ => "",
+        };
+        throw new InvalidOperationException($"Could not find a MSBuild installation (expected 16.0 or later). {resolved}" +
+            $"Please ensure you have the .NET {NetMajorVersion} SDK installed from Microsoft's website");
     }
 
     // Function copied from MSBuildLocator.ApplyDotNetSdkEnvironmentVariables. Copyright (c) Microsoft. All rights reserved. Licensed under the MIT license.

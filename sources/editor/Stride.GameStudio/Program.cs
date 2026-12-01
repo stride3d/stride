@@ -257,11 +257,11 @@ public static partial class Program
                 }
             }
 
-            // The session may need a newer .NET major than we run on: re-execute on it before any window.
-            // The AutoTesting host stays put.
-            if (appHosted == null && !UPath.IsNullOrEmpty(initialSessionPath))
+            // The session, or the .NET SDK that dotnet uses here, may need another .NET major than we run on: re-execute on
+            // it before any window. The AutoTesting host stays put.
+            if (appHosted == null)
             {
-                var hostDecision = ResolveHost(initialSessionPath.ToOSPath(), args);
+                var hostDecision = ResolveHost(UPath.IsNullOrEmpty(initialSessionPath) ? null : initialSessionPath.ToOSPath(), args);
                 if (hostDecision.Kind == DotNetHostSelector.DecisionKind.Relaunch)
                 {
                     StartRelaunched(hostDecision, args);
@@ -415,7 +415,10 @@ public static partial class Program
 
             try
             {
-                PackageSessionPublicHelper.FindAndSetMSBuildVersion();
+                // The SDK that dotnet uses for the session, as the host decision did
+                PackageSessionPublicHelper.FindAndSetMSBuildVersion(UPath.IsNullOrEmpty(initialSessionPath)
+                    ? Environment.CurrentDirectory
+                    : System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(initialSessionPath.ToOSPath())));
             }
             catch (Exception e)
             {
