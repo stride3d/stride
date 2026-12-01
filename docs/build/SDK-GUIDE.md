@@ -147,7 +147,7 @@ sources/sdk/
 |       +-- Stride.Graphics.targets            # Graphics API defines and UI framework
 |       +-- Stride.GraphicsApi.InnerBuild.targets  # Multi-API inner build dispatch
 |       +-- Stride.AssemblyProcessor.targets   # IL post-processing
-|       +-- Stride.Dependencies.targets        # .ssdeps native dependency system
+|       +-- Stride.Dependencies.targets        # Native libraries (StrideNativeLib)
 |       +-- Stride.CodeAnalysis.targets        # Code analysis rules
 |       +-- Stride.PackageInfo.targets         # NuGet metadata, versioning
 |       +-- Stride.NuGetVersion.props          # Package version from SharedAssemblyInfo.cs
@@ -243,7 +243,7 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
   +-- Stride.Frameworks.targets     (per-TFM StrideTargetFramework; StridePlatform from Stride.Core.Platform.targets)
   +-- Stride.Graphics.targets       (API defines, UI framework)
   +-- Stride.GraphicsApi.InnerBuild.targets (multi-API dispatch)
-  +-- Stride.Dependencies.targets   (native .ssdeps system)
+  +-- Stride.Dependencies.targets   (native libraries)
   +-- Stride.AssemblyProcessor.targets
   +-- Stride.CodeAnalysis.targets
   +-- Stride.PackageInfo.targets
@@ -420,14 +420,16 @@ Practical effect:
 
 ---
 
-## Native Dependencies (.ssdeps)
+## Native Libraries
 
-The `.ssdeps` system (`Stride.Dependencies.targets`) handles native library distribution:
+A project lists the native libraries it ships as `StrideNativeLib` items, with `Link` set to their path in the output: `runtimes/<rid>/native/<file>`, or another path for a file loaded next to the assembly (`D3D12/D3D12Core.dll`). `Stride.Dependencies.targets` gives them to the builds that need them, pointing at the declared file (in `deps/`, a package, or the output of `Stride.Native.targets`):
 
-- `.ssdeps` files sit alongside referenced DLLs, listing native libraries (.dll/.so/.dylib) and content files
-- At build time, native libs are resolved and copied to the output directory
-- During NuGet packaging, native libs are placed in the correct `runtimes/` layout
-- Platform-specific handling for desktop, Android, and iOS
+- The project copies them to its own output, for the OSes of its target framework (a `net10.0` library: the desktop OSes in `StridePlatforms`). A dev-redirect package serves them from there.
+- Nothing reaches the referencing projects through the build. The public target `StrideGetNativeLibraries` returns the natives of a project and of its references, with their runtime identifier (`StrideNativeRuntime`) and, for a library built per graphics API, the API (`StrideGraphicsApi`).
+- An executable calls it and copies the natives to its output with a target. They are not `None` items, which would also reach every project that references the executable. The up-to-date check of Visual Studio compares each copy with its source (`UpToDateCheckBuilt` with `Original`), as for the natives a library copies to its own output. The layout is that of the .NET SDK for NuGet natives: with a `RuntimeIdentifier`, the natives of that RID (else of the RID it falls back to) flat in the output; without one, those of the OSes it runs on under `runtimes/<rid>/native/`. Of a library built per graphics API, it takes the variant of its own API. An iOS app links the `.a` files as `NativeReference` items instead.
+- Android: `AndroidNativeLibrary` items with their `Abi`. The Android SDK packs them in the library's `.aar`, and the app puts them in its APK.
+- The package gets every native under `runtimes/<rid>/native/`. Natives with `Pack="false"` stay out.
+- The multi-API host (`Stride.MultiGraphicsApiHost.targets`) asks each API variant for its natives outside `runtimes/` with `StrideGetNativeLibraries`, and puts them next to that variant's assembly.
 
 ---
 

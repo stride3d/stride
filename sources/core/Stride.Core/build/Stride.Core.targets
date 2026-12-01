@@ -127,27 +127,6 @@
     </ItemGroup>
   </Target>
   
-  <!-- Dependencies reading (from .ssdeps): discover .ssdeps files alongside referenced
-       assemblies. The parse + native-lib wiring lives in Stride.Core.NativeLibraries.targets
-       (imported at the bottom) so the NuGet PackageReference path here and the engine
-       self-build path in Stride.Build.Sdk's Stride.Dependencies.targets share one impl. -->
-  <PropertyGroup>
-    <_StrideListDepsFilesDependsOn>ResolveAssemblyReferences</_StrideListDepsFilesDependsOn>
-    <!-- Desktop, portable builds included -->
-    <_StrideListDepsFilesDependsOn Condition="'$(StridePlatform)' != 'Android' And '$(StridePlatform)' != 'iOS' And '$(StridePlatform)' != 'UWP'">$(_StrideListDepsFilesDependsOn);ResolvePackageAssets</_StrideListDepsFilesDependsOn>
-  </PropertyGroup>
-  <Target Name="_StrideListDepsFiles" DependsOnTargets="$(_StrideListDepsFilesDependsOn)">
-    <ItemGroup>
-      <_StrideDepsFile Include="@(ReferencePath->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="'%(ReferencePath.CopyLocal)' != 'false' And Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-      <_StrideDepsFile Include="@(ReferenceDependencyPaths->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="'%(ReferenceDependencyPaths.CopyLocal)' != 'false' And Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-      <_StrideDepsFile Include="@(RuntimeCopyLocalItems->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-      <_StrideDepsFile Include="@(ReferenceCopyLocalPaths->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-      <!-- Android -->
-      <_StrideDepsFile Include="@(_ReferencesFromNuGetPackages->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-      <None Include="@(_StrideDepsFile)" CopyToOutputDirectory="PreserveNewest" PublishFolderType="None" />
-    </ItemGroup>
-  </Target>
-
   <!-- A game executable copies only the natives of its platform: _StrideTrimRuntimeAssets in Stride.Core.NativeLibraries.targets -->
   <PropertyGroup>
     <StrideTrimRuntimeAssets Condition="'$(StrideTrimRuntimeAssets)' == '' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">true</StrideTrimRuntimeAssets>

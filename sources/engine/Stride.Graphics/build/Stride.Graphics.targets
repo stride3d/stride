@@ -30,7 +30,7 @@
 
   <!-- D3D12 Agility SDK: copy it from the Microsoft.Direct3D.D3D12 version restore resolved (a game can reference a newer
        one) into D3D12\, where D3D12Runtime loads it. Honors the package's own Microsoft_Direct3D_D3D12_Skip*Copy switches.
-       The package is native-only, so NuGet gives no path property for it. Engine builds get it through .ssdeps. -->
+       The package is native-only, so NuGet gives no path property for it. Engine builds get it from the StrideNativeLib of Stride.Graphics.csproj. -->
   <Target Name="_StrideAddD3D12AgilitySDK" BeforeTargets="AssignTargetPaths"
           Condition="'$(StrideGraphicsApi)' == 'Direct3D12' And '$(Microsoft_Direct3D_D3D12_SkipLibraryCopy)' != 'true' And Exists('$(ProjectAssetsFile)')">
     <PropertyGroup>

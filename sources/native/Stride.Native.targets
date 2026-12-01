@@ -157,9 +157,11 @@
     </ItemGroup>
   </Target>
 
-  <!-- Update StrideNativeOutput.Link and add to StrideNativeLib. Runs before _StrideGenerateDependenciesCore
-       (not just the targets depending on it) so the .ssdeps generator never sees StrideNativeLib empty and deletes it. -->
-  <Target Name="_StrideRegisterNativeOutputs" Condition="'$(TargetFramework)' != ''" BeforeTargets="_StrideGenerateDependenciesCore;_StrideRegisterDependenciesOutputs;_StrideGenerateDependencies" DependsOnTargets="_StrideResolveWindowsArm64Toolchain">
+  <!-- Add the native outputs to StrideNativeLib, which Stride.Dependencies.targets gives to the referencing projects -->
+  <PropertyGroup>
+    <StrideComputeNativeLibrariesDependsOn>$(StrideComputeNativeLibrariesDependsOn);_StrideRegisterNativeOutputs</StrideComputeNativeLibrariesDependsOn>
+  </PropertyGroup>
+  <Target Name="_StrideRegisterNativeOutputs" Condition="'$(TargetFramework)' != ''" DependsOnTargets="_StrideResolveWindowsArm64Toolchain">
     <!-- Drop win-arm64 when _StrideResolveWindowsArm64Toolchain found no ARM64 toolset. -->
     <ItemGroup Condition="'$(StrideNativeWindowsArm64Enabled)' == 'false'">
       <StrideNativeCPU Remove="win-arm64" />
@@ -168,14 +170,25 @@
     <PropertyGroup>
       <OutputObjectPath>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)</OutputObjectPath>
       <StrideNativeOutputPath>$([System.IO.Path]::GetFullPath('$(OutputPath)'))</StrideNativeOutputPath>
-      <_OutputPathRelative>$([System.IO.Path]::GetFullPath('$(OutputPath)'))</_OutputPathRelative>
     </PropertyGroup>
     <ItemGroup>
       <StrideNativeOutput Include="@(_StrideNativeOutput->'$(StrideNativeOutputPath)%(Identity)')"/>
       <StrideNativeOutput>
-        <Link>$([MSBuild]::MakeRelative('$(_OutputPathRelative)', '$(StrideNativeOutputPath)'))\%(RelativePath)</Link>
+        <Link>%(RelativePath)</Link>
       </StrideNativeOutput>
       <StrideNativeLib Include="@(StrideNativeOutput)"/>
+    </ItemGroup>
+    <!-- iOS: the prebuilt NativePath libs that CompileNativeClang_iOS stages next to the archive -->
+    <ItemGroup Condition="'$(TargetFramework)' == '$(StrideFrameworkiOS)'">
+      <_StrideNativeStagedLib Include="$(StrideNativeOutputPath)/runtimes/ios-arm64/native/libNativePath.a" />
+      <_StrideNativeStagedLib Include="$(StrideNativeOutputPath)/runtimes/iossimulator-arm64/native/libNativePath.a" />
+      <_StrideNativeStagedLib Include="@(StrideNativePathLibsiOSArm64->'$(StrideNativeOutputPath)/runtimes/ios-arm64/native/%(Filename)%(Extension)')" />
+      <_StrideNativeStagedLib Include="@(StrideNativePathLibsiOSSimulatorArm64->'$(StrideNativeOutputPath)/runtimes/iossimulator-arm64/native/%(Filename)%(Extension)')" />
+      <StrideNativeLib Include="@(_StrideNativeStagedLib)" />
+    </ItemGroup>
+    <!-- Written by this build: IncrementalClean keeps them, Clean deletes them -->
+    <ItemGroup>
+      <FileWrites Include="@(StrideNativeOutput);@(_StrideNativeStagedLib)" />
     </ItemGroup>
   </Target>
 
@@ -266,13 +279,6 @@
          own slice (device vs simulator differ by Mach-O platform tag, not arch). -->
     <Copy SourceFiles="$(MSBuildThisFileDirectory)../../deps/NativePath/dotnet/ios-arm64/libNativePath.a;@(StrideNativePathLibsiOSArm64)" DestinationFolder="$(StrideNativeOutputPath)/runtimes/ios-arm64/native/" />
     <Copy SourceFiles="$(MSBuildThisFileDirectory)../../deps/NativePath/dotnet/iossimulator-arm64/libNativePath.a;@(StrideNativePathLibsiOSSimulatorArm64)" DestinationFolder="$(StrideNativeOutputPath)/runtimes/iossimulator-arm64/native/" />
-
-    <ItemGroup>
-      <StrideNativeLib Include="$(StrideNativeOutputPath)/runtimes/ios-arm64/native/libNativePath.a" />
-      <StrideNativeLib Include="$(StrideNativeOutputPath)/runtimes/iossimulator-arm64/native/libNativePath.a" />
-      <StrideNativeLib Include="@(StrideNativePathLibsiOSArm64->'$(StrideNativeOutputPath)/runtimes/ios-arm64/native/%(Filename)%(Extension)')" />
-      <StrideNativeLib Include="@(StrideNativePathLibsiOSSimulatorArm64->'$(StrideNativeOutputPath)/runtimes/iossimulator-arm64/native/%(Filename)%(Extension)')" />
-    </ItemGroup>
 
   </Target>
 
