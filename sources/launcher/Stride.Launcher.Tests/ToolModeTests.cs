@@ -77,6 +77,33 @@ public sealed class ToolModeTests
         Assert.Equal(Tools, new ToolMode(Tools, "", "7.0.0").ToolPath);
     }
 
+    /// <summary>A DOTNET_CLI_HOME under a link that is not its last part, as /tmp on macOS, still names the global tools.</summary>
+    [Fact]
+    public void ToolPath_ResolvesALinkInAnyPartOfThePath()
+    {
+        using var folder = new TempFolder();
+        var real = Path.Combine(folder.Path, "real");
+        var tools = Path.Combine(real, "clihome", ".dotnet", "tools");
+        Directory.CreateDirectory(tools);
+        var link = Path.Combine(folder.Path, "link");
+        try
+        {
+            Directory.CreateSymbolicLink(link, real);
+        }
+        // Creating a link on Windows needs developer mode or administrator rights.
+        catch (Exception e) when (OperatingSystem.IsWindows() && e is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+        var linkedTools = ToolShim.ToolsDirectory(name => name == "DOTNET_CLI_HOME" ? Path.Combine(link, "clihome") : null, folder.Path);
+        var other = Path.Combine(folder.Path, "other", ".dotnet", "tools");
+        Directory.CreateDirectory(other);
+
+        Assert.Null(new ToolMode(tools, "", "7.0.0").ToolPathFor(linkedTools));
+        Assert.Null(new ToolMode(linkedTools, "", "7.0.0").ToolPathFor(tools));
+        Assert.Equal(tools, new ToolMode(tools, "", "7.0.0").ToolPathFor(other));
+    }
+
     [Theory]
     [InlineData(@"C:\a b\c", "\"C:\\a b\\c\"")]
     [InlineData(@"C:\dir\", "\"C:\\dir\\\\\"")]
