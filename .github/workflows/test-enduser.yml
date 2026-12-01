@@ -94,7 +94,8 @@ jobs:
       # restore which trusts cached results), tripping on legacy 4.3.0/4.7.0 BCL packages
       # whose timestamping CAs have expired.
       DOTNET_NUGET_SIGNATURE_VERIFICATION: "false"
-      # Windows-only crash-dump env vars; harmless when the runner OS doesn't honor them.
+      # On every OS, a crash of a .NET process (sample, asset compiler, test host) makes the runtime's
+      # createdump write crash-dumps/dotnet_<pid>.dmp.
       # NativeCrashHandler (in the harness + Stride.Graphics.Regression) gates on
       # STRIDE_TESTS_CRASH_DUMPS: without it it sets SEM_NOGPFAULTERRORBOX, which suppresses
       # the WER LocalDumps + DOTNET minidump configured here for pure-native crashes.
@@ -125,13 +126,16 @@ jobs:
           fxc: ${{ matrix.graphics-api == 'Direct3D11' }}
           path: samples-effect-cache
 
+      # createdump does not create the folder of DOTNET_DbgMiniDumpName: without it, it writes no dump
+      - name: Create crash dump folder
+        run: mkdir -p crash-dumps
+
       - name: Configure crash dumps (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           reg add "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting" /v DontShowUI /t REG_DWORD /d 1 /f
           $dumpDir = "${{ github.workspace }}\crash-dumps"
-          New-Item -Path $dumpDir -ItemType Directory -Force | Out-Null
           reg add "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps" /v DumpFolder /t REG_EXPAND_SZ /d $dumpDir /f
           reg add "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps" /v DumpType /t REG_DWORD /d 1 /f
           reg add "HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps" /v DumpCount /t REG_DWORD /d 10 /f
@@ -273,8 +277,8 @@ jobs:
           path: shader-corpus/
           if-no-files-found: warn
 
-      - name: Upload crash dumps (Windows)
-        if: always() && runner.os == 'Windows'
+      - name: Upload crash dumps
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: crash-dumps-${{ matrix.platform }}-${{ matrix.graphics-api }}
