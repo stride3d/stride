@@ -4,7 +4,7 @@ Old projects, each as a release of Stride made it, one per folder. `UpgradeCorpu
 
 - `upgrade` of the asset compiler exits with 0 and leaves nothing to do by hand (no `upgrade-report.md`);
 - each project records the upgrade to this engine, with nothing unfinished, and references the `Stride.*` packages of this engine;
-- each project targets `net10.0`, and each executable keeps the platforms it had (`-windows`, `-android`, `-ios`) and gets no other, except `-windows` for a `win-*` runtime;
+- each project targets `net10.0`, and each executable keeps the platforms it had (`-windows`, `-android`, `-ios`) and gets no other, except `-windows` for a `win-*` runtime or none (the targets of 4.1 to 4.4 build such an executable for Windows);
 - the executables of the platform that runs the test build;
 - a second upgrade changes no file.
 

@@ -57,9 +57,11 @@ namespace Stride.Samples.Tests
             // The NuGet config of the repository's samples: the old Stride.* packages come from nuget.org, the new ones from bin/packages
             File.Copy(Path.Combine(worktree, "samples", "nuget.config"), Path.Combine(outputRoot, "nuget.config"), overwrite: true);
 
+            // The solution at the top, else the project there (a code-only game has no solution), as `stride upgrade` takes them
             var solution = Directory.EnumerateFiles(copy)
                 .SingleOrDefault(x => x.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) || x.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase))
-                ?? throw new FileNotFoundException($"{name} has no solution at its top.");
+                ?? Directory.EnumerateFiles(copy, "*.csproj").SingleOrDefault()
+                ?? throw new FileNotFoundException($"{name} has no solution or project at its top.");
             var projectPaths = Directory.EnumerateFiles(copy, "*.csproj", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToList();
             var before = projectPaths.ToDictionary(x => x, ReadProject);
             var what = $"{name} (Stride {before.Values.Select(x => x.StrideVersion).FirstOrDefault(x => x is not null) ?? "?"} to {StridePackageUpgrader.CurrentVersion})";
@@ -149,19 +151,23 @@ namespace Stride.Samples.Tests
                 var lost = platformsBefore.Except(platformsAfter).ToList();
                 if (lost.Count > 0)
                     yield return $"{after.Name} targets {string.Join(";", after.Frameworks)}: the executable lost its platform {string.Join(", ", lost)} of {string.Join(";", before.Frameworks)}.";
-                // Only a Windows executable gets a platform, -windows, when its framework had none
-                var gained = platformsAfter.Except(platformsBefore).Where(x => x != "windows" || after.RuntimeIdentifier?.StartsWith("win", StringComparison.Ordinal) != true).ToList();
+                // Only a Windows executable gets a platform, -windows, when its framework had none: the targets of 4.1 to 4.4 build
+                // an executable for Windows when it has a win runtime or none
+                var gained = platformsAfter.Except(platformsBefore).Where(x => x != "windows" || after.RuntimeIdentifier is not null && !after.RuntimeIdentifier.StartsWith("win", StringComparison.Ordinal)).ToList();
                 if (gained.Count > 0)
                     yield return $"{after.Name} targets {string.Join(";", after.Frameworks)}: the executable for {after.RuntimeIdentifier ?? "no runtime"} got the platform {string.Join(", ", gained)}, which {string.Join(";", before.Frameworks)} did not have.";
             }
         }
 
-        // An executable of this platform: the Android and iOS ones only build with their workloads, and run on a device
+        // An executable of this platform, or a portable one (no platform, no runtime, no StridePlatform): the Android and iOS ones
+        // only build with their workloads, and run on a device
         private static bool BuildsHere(ProjectFile project)
             => project.IsExecutable && project.Frameworks.Any(x => PlatformOf(x) switch
             {
                 "windows" => OperatingSystem.IsWindows(),
-                null => project.RuntimeIdentifier?.StartsWith(OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsLinux() ? "linux" : "osx", StringComparison.Ordinal) == true,
+                null => project.RuntimeIdentifier is null
+                    ? project.StridePlatform is null || project.StridePlatform == (OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsLinux() ? "Linux" : "macOS")
+                    : project.RuntimeIdentifier.StartsWith(OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsLinux() ? "linux" : "osx", StringComparison.Ordinal),
                 _ => false,
             });
 
@@ -196,6 +202,7 @@ namespace Stride.Samples.Tests
                 Property("OutputType") is { } outputType && (outputType.Equals("Exe", StringComparison.OrdinalIgnoreCase) || outputType.Equals("WinExe", StringComparison.OrdinalIgnoreCase)),
                 frameworks,
                 Property("RuntimeIdentifier"),
+                Property("StridePlatform"),
                 references.FirstOrDefault(x => x.Package == "Stride.Engine").Version,
                 references,
                 records);
@@ -231,6 +238,7 @@ namespace Stride.Samples.Tests
             bool IsExecutable,
             IReadOnlyList<string> Frameworks,
             string? RuntimeIdentifier,
+            string? StridePlatform,
             string? StrideVersion,
             IReadOnlyList<(string Package, string? Version)> StrideReferences,
             IReadOnlyList<UpgradeRecord> Records);
