@@ -40,7 +40,7 @@
       <TextBlock Margin="4,0,4,4" TextWrapping="WrapWithOverflow"
                  Opacity="0.7" FontSize="12"
                  IsVisible="{Binding ShowSendControls}"
-                 Text="The report goes to Stride's crash reporting service and contains the crash details below — the error and stack, the names of the failing assets, and your system info, plus any crash dump or asset file you leave checked, and any name, email, or note you enter. Your Windows user name and home-folder path are stripped; you can review the full report before sending. Sending a crash silences its future popups." />
+                 Text="The report goes to Stride's crash reporting service and contains the crash details below — the error and stack, the names of the failing assets, and your system info, plus any crash dump or asset file you leave checked, and any name, email, or note you enter. Your user name and home-folder path are stripped; you can review the full report before sending. Sending a crash silences its future popups." />
       <!-- Tab order (explicit, since focus opens on Send in the middle of the tree): Send, Close, these fields,
            the per-crash checkboxes, and last the rarely used links (one Shift+Tab away from the initial focus). -->
       <StackPanel Margin="4,0,4,8" IsVisible="{Binding ShowSendControls}" IsEnabled="{Binding CanSend}">

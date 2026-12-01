@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Stride.CrashReport;
 
-// Crash probe for Stride.CrashReport.Tests: each mode arms the crash capture and then dies (or survives)
+// Crash probe for Stride.CrashReport.Tests: most modes arm the crash capture and then die (or survive)
 // in a specific way, so the test can assert the capture truth table per platform. The capture behavior
 // depends on runtime internals (corrupted-state fast-fail, vectored handler ordering), so these probes
 // exist to catch silent behavior changes on .NET upgrades.
@@ -37,6 +37,14 @@ if (mode == "dumpself")
     // write one itself. Prints its pid first, so the test can check whose dump it got.
     Console.Out.WriteLine(Environment.ProcessId);
     return NativeCrashReporting.TryDumpThisProcess(Path.Combine(dir, "self.dmp"), fullMemory: false) ? 0 : 4;
+}
+
+if (mode == "scrub")
+{
+    // The scrubbing in this process's environment (the test sets the user variables): prints report.txt scrubbed,
+    // and scrubs scrub.dmp in place.
+    Console.Out.Write(CrashReportAnonymizer.Scrub(File.ReadAllText(Path.Combine(dir, "report.txt"))));
+    return MinidumpScrubber.ScrubOrDelete(Path.Combine(dir, "scrub.dmp")) ? 0 : 5;
 }
 
 if (mode == "record")
