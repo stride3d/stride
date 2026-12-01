@@ -158,8 +158,8 @@
            NativeLibrary.GetExport(handle, "vkGetInstanceProcAddr") → dlsym, which only sees
            dynamically-exported symbols. Static-linked .a symbols are local by default ("t" in
            nm), so without this flag Vortice's vkInitialize returns ErrorInitializationFailed.
-           NativeAOT publish overrides this via mtouch-symbols.list (see _StrideAddVulkanExport
-           below); LinkerFlags here still apply to the Mono/interpreter path. -->
+           NativeAOT publish overrides this via mtouch-symbols.list (see the ReferenceNativeSymbol
+           item below); LinkerFlags here still apply to the Mono/interpreter path. -->
       <!-- MoltenVK's MVKImage::useIOSurface references _IOSurfaceGetHeight et al. from
            IOSurface.framework. Apps not exercising that path link fine via DCE; broader code
            paths (TopDownRPG etc.) pull MVKImage in and need the framework explicit. -->
@@ -172,16 +172,11 @@
 
   <!-- macios passes -exported_symbols_list mtouch-symbols.list when _ExportSymbolsExplicitly is
        true (default). That makes the file the COMPLETE export universe and the NativeReference's
-       -Wl,-exported_symbol flag a no-op. Add _vkGetInstanceProcAddr to the list before macios
-       writes it, so dlsym(__Internal, "vkGetInstanceProcAddr") works in NativeAOT publishes. -->
-  <Target Name="_StrideAddVulkanExportToSymbolsList"
-          BeforeTargets="_ComputeLinkNativeExecutableInputs"
-          DependsOnTargets="_LoadLinkerOutput"
-          Condition=" '$(TargetPlatformIdentifier)' == 'ios' ">
-    <ItemGroup>
-      <_ProcessedReferenceNativeSymbol Include="_vkGetInstanceProcAddr" />
-    </ItemGroup>
-  </Target>
+       -Wl,-exported_symbol flag a no-op. Add _vkGetInstanceProcAddr to the list (SymbolType adds
+       the "_"), so dlsym(__Internal, "vkGetInstanceProcAddr") works in NativeAOT publishes. -->
+  <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'ios' ">
+    <ReferenceNativeSymbol Include="vkGetInstanceProcAddr" SymbolType="Function" />
+  </ItemGroup>
 
   <!-- A desktop app built with no runtime identifier gets the runtimes/<rid>/ assets of every platform, mobile
        included. Keep only those of the OS families it can run on. A portable app (net10.0 with no StridePlatform)
