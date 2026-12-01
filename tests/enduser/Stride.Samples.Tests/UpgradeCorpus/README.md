@@ -18,7 +18,7 @@ dotnet test tests/enduser/Stride.Samples.Tests/Stride.Samples.Tests.csproj --fil
 
 - The upgrade restores the release of each folder from nuget.org.
 - A folder with Android or iOS projects needs the `android` and `ios` workloads: the code upgrade restores and loads these projects at their old framework. Without them, the upgrade stops and the test says which workload is missing.
-- CI runs the test in the Windows Direct3D11 leg of [test-enduser.yml](../../../../.github/workflows/test-enduser.yml).
+- CI runs the test in the API-neutral leg of [test-enduser.yml](../../../../.github/workflows/test-enduser.yml), "Samples (Windows, API-neutral)".
 
 ## Add a folder
 
