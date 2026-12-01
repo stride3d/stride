@@ -72,14 +72,14 @@
     <PackageVersion Include="Mono.Cecil" Version="0.11.5" />
     <PackageVersion Include="Mono.Options" Version="6.12.0.148" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
-    <!-- 7.3.1 matches what .NET 10 SDK 10.0.202 ships. -->
-    <PackageVersion Include="NuGet.Commands" Version="7.3.1" />
-    <PackageVersion Include="NuGet.Configuration" Version="7.3.1" />
-    <PackageVersion Include="NuGet.Frameworks" Version="7.3.1" />
-    <PackageVersion Include="NuGet.PackageManagement" Version="7.3.1" />
-    <PackageVersion Include="NuGet.ProjectModel" Version="7.3.1" />
-    <PackageVersion Include="NuGet.Protocol" Version="7.3.1" />
-    <PackageVersion Include="NuGet.Resolver" Version="7.3.1" />
+    <!-- 7.9.0 matches what the .NET 10 SDK 10.0.4xx ships. -->
+    <PackageVersion Include="NuGet.Commands" Version="7.9.0" />
+    <PackageVersion Include="NuGet.Configuration" Version="7.9.0" />
+    <PackageVersion Include="NuGet.Frameworks" Version="7.9.0" />
+    <PackageVersion Include="NuGet.PackageManagement" Version="7.9.0" />
+    <PackageVersion Include="NuGet.ProjectModel" Version="7.9.0" />
+    <PackageVersion Include="NuGet.Protocol" Version="7.9.0" />
+    <PackageVersion Include="NuGet.Resolver" Version="7.9.0" />
     <PackageVersion Include="Sentry" Version="6.8.0" />
     <PackageVersion Include="Silk.NET.Assimp" Version="$(SilkVersion)" />
     <PackageVersion Include="Ultz.Native.Assimp" Version="6.0.2" />
@@ -91,6 +91,8 @@
     <PackageVersion Include="System.Management" Version="10.0.0" />
     <PackageVersion Include="System.Reactive" Version="6.1.0" />
     <PackageVersion Include="System.Reactive.Linq" Version="6.1.0" />
+    <!-- NuGet.Packaging depends on 8.0.1, which has known vulnerabilities: the projects that use NuGet reference this version directly. -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <PackageVersion Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
     <PackageVersion Include="System.Text.Encoding.CodePages" Version="10.0.0" />
     <PackageVersion Include="System.Text.Encodings.Web" Version="10.0.0" />
