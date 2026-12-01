@@ -32,14 +32,14 @@ internal sealed class LauncherStart(StrideLog log, HttpClient http, IReadOnlyLis
     {
         var shim = ToolShim.Find();
         log.Write($"Tool: {shim.State}, {shim.ExecutablePath ?? shim.ShimPath}{(repair ? "; repairing it" : "")}.");
-        if (!repair && shim.State == ShimState.Found && FindRuntime(log, shim.ExecutablePath!) is { } runtime)
+        if (!repair && shim.State == ShimState.Found && ToolShim.FindRuntime(shim.ExecutablePath!, log) is { } runtime)
             return await StartAsync(progress, shim.ExecutablePath!, runtime, cancellationToken);
 
         progress.Text = "Looking for the latest Stride Launcher";
         var release = await ToolRelease.FindAsync(http, log, cancellationToken);
         var sdkMajor = release?.Rules.RequiredSdkMajor ?? UpdateLine.MinimumSdkMajor;
-        var search = DotNetInstall.Find(x => StartRules.HasUsableSdk(x, sdkMajor));
-        LogSkipped(log, search);
+        var search = DotNetInstall.Find(x => x.HasUsableSdk(sdkMajor));
+        ToolShim.LogSkipped(search, log);
         var dotnet = search.Install;
         if (dotnet == null)
         {
@@ -50,7 +50,7 @@ internal sealed class LauncherStart(StrideLog log, HttpClient http, IReadOnlyLis
         }
 
         // The tool is there, and runs now that an SDK brought a runtime.
-        if (!repair && shim.State == ShimState.Found && StartRules.CanRun(dotnet, StartRules.TargetFrameworkMajor(shim.ExecutablePath!) ?? UpdateLine.MinimumSdkMajor))
+        if (!repair && shim.State == ShimState.Found && dotnet.CanRun(ToolShim.TargetFrameworkMajor(shim.ExecutablePath!) ?? UpdateLine.MinimumSdkMajor))
             return await StartAsync(progress, shim.ExecutablePath!, dotnet, cancellationToken);
 
         var tool = new DotNetTool(dotnet, log);
@@ -112,22 +112,6 @@ internal sealed class LauncherStart(StrideLog log, HttpClient http, IReadOnlyLis
                 result.Output));
         }
         return await StartAsync(progress, shim.ExecutablePath!, dotnet, cancellationToken);
-    }
-
-    /// <summary>A .NET that runs the tool's executable, or null when none does.</summary>
-    public static DotNetInstall? FindRuntime(StrideLog log, string executable)
-    {
-        var major = StartRules.TargetFrameworkMajor(executable) ?? UpdateLine.MinimumSdkMajor;
-        var search = DotNetInstall.Find(x => StartRules.CanRun(x, major));
-        LogSkipped(log, search);
-        log.Write(search.Install != null ? $".NET for {executable}: {search.Install}." : $"No .NET {major} or later runs {executable}.");
-        return search.Install;
-    }
-
-    static void LogSkipped(StrideLog log, DotNetSearch search)
-    {
-        foreach (var skipped in search.Skipped)
-            log.Write($"Skipped {skipped}");
     }
 
     /// <summary>Puts the tool of <paramref name="backup"/> back after a failed install; false when there is none or it failed.</summary>

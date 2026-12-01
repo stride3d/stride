@@ -22,7 +22,7 @@ public sealed class BootstrapperTests
     [InlineData(@"C:\Program Files\Stride\Stride.Launcher.exe", null)]
     public void TargetFrameworkMajor_ReadsTheTfmFolder(string path, int? expected)
     {
-        Assert.Equal(expected, StartRules.TargetFrameworkMajor(path));
+        Assert.Equal(expected, ToolShim.TargetFrameworkMajor(path));
     }
 
     [Fact]
@@ -30,17 +30,17 @@ public sealed class BootstrapperTests
     {
         var dotnet = Install(runtimes: ["9.0.11", "11.0.0"], sdks: []);
 
-        Assert.True(StartRules.CanRun(dotnet, 10));
-        Assert.True(StartRules.CanRun(dotnet, 11));
-        Assert.False(StartRules.CanRun(dotnet, 12));
+        Assert.True(dotnet.CanRun(10));
+        Assert.True(dotnet.CanRun(11));
+        Assert.False(dotnet.CanRun(12));
     }
 
     [Fact]
     public void HasUsableSdk_SkipsPreviews()
     {
-        Assert.False(StartRules.HasUsableSdk(Install(runtimes: [], sdks: ["9.0.300", "11.0.100-preview.1.25451.107"]), 10));
-        Assert.True(StartRules.HasUsableSdk(Install(runtimes: [], sdks: ["11.0.100"]), 10));
-        Assert.False(StartRules.HasUsableSdk(Install(runtimes: [], sdks: ["10.0.404"]), 11));
+        Assert.False(Install(runtimes: [], sdks: ["9.0.300", "11.0.100-preview.1.25451.107"]).HasUsableSdk(10));
+        Assert.True(Install(runtimes: [], sdks: ["11.0.100"]).HasUsableSdk(10));
+        Assert.False(Install(runtimes: [], sdks: ["10.0.404"]).HasUsableSdk(11));
     }
 
     [Theory]

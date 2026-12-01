@@ -156,18 +156,41 @@ public class DotNetEnvironmentTests
     public void Find_says_whether_the_shim_and_its_executable_are_there()
     {
         using var temp = new TempDirectory();
-        Assert.Equal(ShimState.NoShim, ToolShim.Find(toolsDirectory: temp.Path).State);
+        Assert.Equal(ShimState.NoShim, ToolShim.Find(ToolShim.LauncherCommand, temp.Path, windows: true).State);
 
         File.WriteAllText(Path.Combine(temp.Path, "stride-launcher.cmd"), LauncherShim);
-        var missing = ToolShim.Find(toolsDirectory: temp.Path);
+        var missing = ToolShim.Find(ToolShim.LauncherCommand, temp.Path, windows: true);
         Assert.Equal(ShimState.ExecutableMissing, missing.State);
 
         Directory.CreateDirectory(Path.GetDirectoryName(missing.ExecutablePath)!);
         File.WriteAllBytes(missing.ExecutablePath!, []);
-        Assert.Equal(new ShimLookup(ShimState.Found, Path.Combine(temp.Path, "stride-launcher.cmd"), missing.ExecutablePath), ToolShim.Find(toolsDirectory: temp.Path));
+        Assert.Equal(new ShimLookup(ShimState.Found, Path.Combine(temp.Path, "stride-launcher.cmd"), missing.ExecutablePath), ToolShim.Find(ToolShim.LauncherCommand, temp.Path, windows: true));
 
         File.WriteAllText(Path.Combine(temp.Path, "stride-launcher.cmd"), "@echo off\r\nstart something\r\n");
-        Assert.Equal(ShimState.Unrecognized, ToolShim.Find(toolsDirectory: temp.Path).State);
+        Assert.Equal(ShimState.Unrecognized, ToolShim.Find(ToolShim.LauncherCommand, temp.Path, windows: true).State);
+    }
+
+    [Fact]
+    public void Off_windows_the_command_links_to_the_store_executable()
+    {
+        using var temp = new TempDirectory();
+        var command = Path.Combine(temp.Path, "stride-launcher");
+        Assert.Equal(new ShimLookup(ShimState.NoShim, command, null), ToolShim.Find(ToolShim.LauncherCommand, temp.Path, windows: false));
+
+        File.WriteAllBytes(command, []);
+        Assert.Equal(new ShimLookup(ShimState.Unrecognized, command, null), ToolShim.Find(ToolShim.LauncherCommand, temp.Path, windows: false));
+
+        // Creating a link on Windows needs developer mode or administrator rights.
+        if (OperatingSystem.IsWindows())
+            return;
+        File.Delete(command);
+        var executable = Path.Combine(temp.Path, ".store", "stride.launcher", "7.0.0", "Stride.Launcher");
+        File.CreateSymbolicLink(command, executable);
+        Assert.Equal(new ShimLookup(ShimState.ExecutableMissing, command, executable), ToolShim.Find(ToolShim.LauncherCommand, temp.Path, windows: false));
+
+        Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+        File.WriteAllBytes(executable, []);
+        Assert.Equal(new ShimLookup(ShimState.Found, command, executable), ToolShim.Find(ToolShim.LauncherCommand, temp.Path, windows: false));
     }
 
     [Fact]

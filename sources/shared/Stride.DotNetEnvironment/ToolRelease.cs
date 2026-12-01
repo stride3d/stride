@@ -8,17 +8,17 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Stride.DotNetEnvironment;
 
-namespace Stride.Launcher.Bootstrapper;
+namespace Stride.DotNetEnvironment;
 
 /// <summary>A version of the tool on nuget.org, with the rules of its <c>update:</c> line.</summary>
 internal sealed record ToolPackage(DotNetVersion Version, UpdateLine Rules);
 
 /// <summary>
-/// The tool version that the bootstrapper installs, and the SDK it needs. Read from nuget.org's registration, which also says
-/// which versions are unlisted, as <c>dotnet tool</c> skips them. Without it (offline, or a company mirror only),
-/// <c>dotnet tool</c> takes the latest version of the sources it reaches, with the SDK of <see cref="UpdateLine.MinimumSdkMajor"/>.
+/// The tool version that the bootstrapper and <c>stride launcher</c> install, and the SDK it needs. Read from nuget.org's
+/// registration, which also says which versions are unlisted, as <c>dotnet tool</c> skips them. Without it (offline, or a
+/// company mirror only), <c>dotnet tool</c> takes the latest version of the sources it reaches, with the SDK of
+/// <see cref="UpdateLine.MinimumSdkMajor"/>.
 /// </summary>
 internal static class ToolRelease
 {
@@ -28,7 +28,7 @@ internal static class ToolRelease
     /// <summary>The versions before this one are the self-contained launcher, not a .NET tool.</summary>
     const int FirstToolMajor = 7;
 
-    public static async Task<ToolPackage?> FindAsync(HttpClient http, StrideLog log, CancellationToken cancellationToken)
+    public static async Task<ToolPackage?> FindAsync(HttpClient http, StrideLog? log, CancellationToken cancellationToken)
     {
         var url = $"{RegistrationBase}{ToolShim.LauncherPackageId.ToLowerInvariant()}/index.json";
         try
@@ -49,12 +49,12 @@ internal static class ToolRelease
                 }
             }
             var chosen = Choose(entries);
-            log.Write(chosen != null ? $"nuget.org: {ToolShim.LauncherPackageId} {chosen.Version}, SDK {chosen.Rules.RequiredSdkMajor} or later." : $"nuget.org lists no {ToolShim.LauncherPackageId} {FirstToolMajor}.0 or later.");
+            log?.Write(chosen != null ? $"nuget.org: {ToolShim.LauncherPackageId} {chosen.Version}, SDK {chosen.Rules.RequiredSdkMajor} or later." : $"nuget.org lists no {ToolShim.LauncherPackageId} {FirstToolMajor}.0 or later.");
             return chosen;
         }
         catch (Exception e) when (e is HttpRequestException or JsonException || e is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            log.Write($"Could not read {url}: {e.Message}");
+            log?.Write($"Could not read {url}: {e.Message}");
             return null;
         }
     }

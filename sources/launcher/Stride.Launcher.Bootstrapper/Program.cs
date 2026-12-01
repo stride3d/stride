@@ -130,7 +130,7 @@ internal static partial class Program
             Log.Write($"Self-test: the tool is {shim.State}, {shim.ExecutablePath ?? shim.ShimPath}.");
             return Failed;
         }
-        if (LauncherStart.FindRuntime(Log, shim.ExecutablePath!) == null)
+        if (ToolShim.FindRuntime(shim.ExecutablePath!, Log) == null)
             return Failed;
         Log.Write("Self-test passed.");
         return Succeeded;
@@ -149,7 +149,7 @@ internal static partial class Program
             return (Succeeded, null);
         }
 
-        if (shim.State == ShimState.Found && LauncherStart.FindRuntime(Log, shim.ExecutablePath!) is { } runtime)
+        if (shim.State == ShimState.Found && ToolShim.FindRuntime(shim.ExecutablePath!, Log) is { } runtime)
         {
             var startInfo = new ProcessStartInfo(shim.ExecutablePath!) { UseShellExecute = false };
             foreach (var argument in StartRules.LauncherArguments(args))
@@ -174,7 +174,7 @@ internal static partial class Program
                 return (exitCode, null);
         }
 
-        var search = DotNetInstall.Find(x => StartRules.HasUsableSdk(x, 0));
+        var search = DotNetInstall.Find(x => x.HasUsableSdk(0));
         if (search.Install == null)
         {
             Log.Write("Uninstall: no .NET SDK to run dotnet tool uninstall.");

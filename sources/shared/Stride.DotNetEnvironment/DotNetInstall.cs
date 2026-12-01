@@ -318,6 +318,15 @@ public sealed class DotNetInstall
 
     public bool HasSdk(int major) => Sdks.Any(s => s.Major == major);
 
+    /// <summary>
+    /// Whether it runs <c>dotnet tool</c> for a package that needs the SDK <paramref name="major"/>: a release SDK of that
+    /// major or later, since the global.json of <c>DotNetTool</c> takes no preview.
+    /// </summary>
+    public bool HasUsableSdk(int major) => Sdks.Any(x => x.Major >= major && x.Prerelease.Length == 0);
+
+    /// <summary>Whether it runs an app built for .NET <paramref name="major"/> that rolls forward to a newer major, as the launcher does.</summary>
+    public bool CanRun(int major) => Majors().Any(x => x >= major);
+
     /// <summary>Majors with a Microsoft.NETCore.App runtime, ascending.</summary>
     public IEnumerable<int> Majors()
         => Runtimes.TryGetValue("Microsoft.NETCore.App", out var versions) ? versions.Select(v => v.Major).Distinct().OrderBy(m => m) : [];

@@ -32,8 +32,6 @@
     <Compile Include="..\..\shared\Stride.NuGetResolver\GraphicsApiSelector.cs" Link="Legacy\Shared\GraphicsApiSelector.cs" />
     <Compile Include="..\..\shared\Stride.NuGetResolver\DotNetHostSelector.cs" Link="Legacy\Shared\DotNetHostSelector.cs" />
     <Compile Include="..\..\shared\Stride.NuGetResolver\DotNetSdkResolver.cs" Link="Legacy\Shared\DotNetSdkResolver.cs" />
-    <Compile Include="..\..\shared\Stride.DotNetEnvironment\DotNetInstall.cs" Link="Legacy\Shared\DotNetInstall.cs" />
-    <Compile Include="..\..\shared\Stride.DotNetEnvironment\DotNetVersion.cs" Link="Legacy\Shared\DotNetVersion.cs" />
     <Compile Include="..\..\shared\Stride.NuGetResolver\ProjectVersionReader.cs" Link="Legacy\Shared\ProjectVersionReader.cs" />
     <Compile Include="..\..\shared\Stride.NuGetResolver\RestoreHelper.cs" Link="Legacy\Shared\RestoreHelper.cs" />
     <Compile Include="..\..\shared\Stride.NuGetResolver\NuGetResolverCache.cs" Link="Legacy\Shared\NuGetResolverCache.cs" />
@@ -43,6 +41,8 @@
   <ItemGroup>
     <Compile Include="..\..\shared\GameStudioEditor.cs" Link="Shared\GameStudioEditor.cs" />
   </ItemGroup>
+  <!-- The .NET installs and the launcher tool, shared with the launcher and its bootstrapper: 'stride launcher'. -->
+  <Import Project="..\..\shared\Stride.DotNetEnvironment\Stride.DotNetEnvironment.projitems" Label="Shared" />
   <!-- IStrideCommands ABI lives in an assembly named Stride.VisualStudio.Commands.Interfaces so ServiceWire's
        assembly-qualified type keys match the released server. See that project for details. -->
   <ItemGroup>

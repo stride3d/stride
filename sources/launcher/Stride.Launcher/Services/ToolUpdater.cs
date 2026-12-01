@@ -91,8 +91,7 @@ internal static class ToolUpdater
     /// </summary>
     static async Task UpdateAsync(IDialogService dialogs, ToolMode tool, DotNetInstall dotnet, NugetPackage package, int requiredSdkMajor, bool askedAfterFailure)
     {
-        // The newest SDK runs dotnet tool (global.json of DotNetTool).
-        if (!dotnet.Sdks.Any(sdk => sdk.Major >= requiredSdkMajor))
+        if (!dotnet.HasUsableSdk(requiredSdkMajor))
         {
             Log.Write($"{package.Version} needs an SDK {requiredSdkMajor} or later; {dotnet}.");
             if (await InstallSdkAsync(dialogs, package.Version, requiredSdkMajor) is not { } withSdk)
