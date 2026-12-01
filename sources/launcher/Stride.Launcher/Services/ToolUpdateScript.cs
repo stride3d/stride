@@ -31,6 +31,7 @@ internal static class ToolUpdateScript
 
     // No character that cmd.exe or sh would read.
     static readonly string TimedOutMessage = $"The launcher did not exit within {WaitSeconds} seconds: no update.";
+    const string CancelledMessage = "The launcher gave up waiting for this script to start: no update.";
 
     /// <summary>The bundle the macOS script runs in, and its executable.</summary>
     const string MacHelperName = "Stride Launcher Update.app";
@@ -45,6 +46,8 @@ internal static class ToolUpdateScript
 
     static string StartedPath => ToolUpdateState.StartedPath;
 
+    static string CancelledPath => Path.Combine(Folder, "cancelled");
+
     /// <summary>The version that the script updates to, for the start that reads its result.</summary>
     static string VersionPath => Path.Combine(Folder, "version");
 
@@ -56,6 +59,7 @@ internal static class ToolUpdateScript
     /// <param name="NuGetOrgArguments">The update with nuget.org alone.</param>
     /// <param name="UserConfigArguments">The update again with the user's NuGet config, when the first one failed.</param>
     /// <param name="StartedPath">Written first, to tell the launcher that the script runs, and deleted once the update is done (<see cref="ToolUpdateState"/>).</param>
+    /// <param name="CancelledPath">Written by the launcher when the script did not start in time: on Linux and macOS, a script that starts late stops there instead of updating.</param>
     /// <param name="CommandPath">The command of the tool, which starts the launcher at the end.</param>
     /// <param name="CommandTarget">On Linux and macOS, what the command links to for this version, relative to its folder.</param>
     /// <param name="Relaunch">The arguments of that start.</param>
@@ -69,6 +73,7 @@ internal static class ToolUpdateScript
         string LogPath,
         string ResultPath,
         string StartedPath,
+        string CancelledPath,
         string CommandPath,
         string CommandTarget,
         IReadOnlyList<string> Relaunch);
@@ -105,12 +110,13 @@ internal static class ToolUpdateScript
             Directory.CreateDirectory(Folder);
             File.Delete(ResultPath);
             File.Delete(StartedPath);
+            File.Delete(CancelledPath);
             File.WriteAllText(VersionPath, version);
             Log.Write($"Updating {packageId} from {tool.Version} to {version} with {dotnet.MuxerPath}, once process {Environment.ProcessId} has exited.");
             var dotnetTool = new DotNetTool(dotnet);
             var (nuGetOrg, userConfig) = dotnetTool.UpdateCommandLines(packageId, version, tool.ToolPath);
             var input = new ScriptInput(Environment.ProcessId, dotnet.MuxerPath, dotnetTool.WorkDirectory, [.. DotNetTool.Variables, .. dotnet.RootVariables()],
-                nuGetOrg, userConfig, Log.Path, ResultPath, StartedPath, tool.CommandPath,
+                nuGetOrg, userConfig, Log.Path, ResultPath, StartedPath, CancelledPath, tool.CommandPath,
                 Path.GetRelativePath(Path.GetDirectoryName(tool.CommandPath)!, Environment.ProcessPath!), relaunch);
 
             var start = new ProcessStartInfo { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Folder };
@@ -153,7 +159,7 @@ internal static class ToolUpdateScript
             }
 
             using var process = Process.Start(start) ?? throw new InvalidOperationException($"{start.FileName} did not start.");
-            await WaitForScriptAsync(process, $"{start.FileName} {string.Join(' ', start.ArgumentList)}", StartedPath);
+            await WaitForScriptAsync(process, $"{start.FileName} {string.Join(' ', start.ArgumentList)}", StartedPath, CancelledPath, StartTimeout);
             Log.Write($"Started {script}.");
             if (OperatingSystem.IsWindows())
                 WriteScriptProcessId(process.Id);
@@ -180,8 +186,8 @@ internal static class ToolUpdateScript
         }
     }
 
-    /// <summary>Waits for the script started by <paramref name="process"/> to write <paramref name="startedPath"/>, and throws when it doesn't.</summary>
-    internal static async Task WaitForScriptAsync(Process process, string commandLine, string startedPath)
+    /// <summary>Waits up to <paramref name="timeout"/> for the script started by <paramref name="process"/> to write <paramref name="startedPath"/>, and throws when it doesn't.</summary>
+    internal static async Task WaitForScriptAsync(Process process, string commandLine, string startedPath, string cancelledPath, TimeSpan timeout)
     {
         var elapsed = Stopwatch.StartNew();
         while (!File.Exists(startedPath))
@@ -189,12 +195,15 @@ internal static class ToolUpdateScript
             // cmd.exe runs the script to its end, so it can't end first. open and sh -c return at once, with 0 when the script goes on.
             if (process.HasExited && (OperatingSystem.IsWindows() || process.ExitCode != 0) && !File.Exists(startedPath))
                 throw new InvalidOperationException($"{commandLine} ended with {process.ExitCode} before the script started.");
-            if (elapsed.Elapsed > StartTimeout)
+            if (elapsed.Elapsed > timeout)
             {
-                // A script that starts late would update after the launcher said that it could not.
+                // A script that starts late would update after the launcher said that it could not. open and sh -c have
+                // already returned, so there is nothing to kill: the script stops at the file.
                 if (OperatingSystem.IsWindows())
                     process.Kill(entireProcessTree: true);
-                throw new InvalidOperationException($"{commandLine} did not start the script within {StartTimeout.TotalSeconds} seconds.");
+                else
+                    File.WriteAllText(cancelledPath, "");
+                throw new InvalidOperationException($"{commandLine} did not start the script within {timeout.TotalSeconds} seconds.");
             }
             await Task.Delay(100);
         }
@@ -257,6 +266,7 @@ internal static class ToolUpdateScript
         var log = ShellQuote(input.LogPath);
         var result = ShellQuote(input.ResultPath);
         var started = ShellQuote(input.StartedPath);
+        var cancelled = ShellQuote(input.CancelledPath);
 
         Line("#!/bin/sh");
         Line($"echo $$ > {started}");
@@ -265,11 +275,14 @@ internal static class ToolUpdateScript
             Line($"export {name}={ShellQuote(value)}");
         Line($"cd {ShellQuote(input.WorkDirectory)}");
         Line("tries=0");
-        Line($"while kill -0 {input.ProcessId} 2>/dev/null; do");
+        Line($"while kill -0 {input.ProcessId} 2>/dev/null && [ ! -e {cancelled} ]; do");
         Line("  tries=$((tries + 1))");
         Line($"  if [ \"$tries\" -ge {WaitSeconds} ]; then echo \"{TimedOutMessage}\" >> {log}; echo {TimedOut} > {result}; rm -f {started}; exit 2; fi");
         Line("  sleep 1");
         Line("done");
+        // The launcher writes it before it can exit, so after the wait it is there when this script started too late. No
+        // result: the launcher already said that the update could not start.
+        Line($"if [ -e {cancelled} ]; then echo \"{CancelledMessage}\" >> {log}; rm -f {started}; exit 3; fi");
         Line($"{dotnet}{ShellArguments(input.NuGetOrgArguments)} >> {log} 2>&1");
         Line("code=$?");
         Line("if [ \"$code\" -ne 0 ]; then");

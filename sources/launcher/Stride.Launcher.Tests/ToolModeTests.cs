@@ -3,6 +3,7 @@
 
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using Stride.Core;
 using Stride.DotNetEnvironment;
 using Stride.Launcher.Services;
@@ -109,7 +110,7 @@ public sealed class ToolModeTests
         Assert.EndsWith("exec '/home/u/.dotnet/tools/stride-launcher' 'a b' >/dev/null 2>&1\n", withoutBundle);
         Assert.DoesNotContain("/usr/bin/open", withoutBundle);
         Assert.Contains("export DOTNET_ROOT='/usr/share/dotnet'\n", withoutBundle);
-        Assert.Contains("while kill -0 42 2>/dev/null; do\n", withoutBundle);
+        Assert.Contains("while kill -0 42 2>/dev/null && [ ! -e '/home/u/.local/share/stride/update/cancelled' ]; do\n", withoutBundle);
         Assert.StartsWith("#!/bin/sh\necho $$ > '/home/u/.local/share/stride/update/started'\n", withoutBundle);
         Assert.Contains("echo \"$code\" > '/home/u/.local/share/stride/update/result'\nrm -f '/home/u/.local/share/stride/update/started'\n", withoutBundle);
         Assert.Contains("if [ \"$code\" -ne 0 ] && [ ! -L '/home/u/.dotnet/tools/stride-launcher' ]; then\n", withoutBundle);
@@ -133,7 +134,7 @@ public sealed class ToolModeTests
         // A real dotnet: an unknown option fails, as the first update would, then --version succeeds.
         var input = new ToolUpdateScript.ScriptInput(waited.Id, DotNetInstall.Current()!.MuxerPath, folder.Path, [new("STRIDE_TEST", "x%y")],
             NuGetOrgArguments: ["--no-such-option"], UserConfigArguments: ["--version"],
-            Path.Combine(folder.Path, "update.log"), Path.Combine(folder.Path, "result"), Path.Combine(folder.Path, "started"), command, "", ["a b", "100%"]);
+            Path.Combine(folder.Path, "update.log"), Path.Combine(folder.Path, "result"), Path.Combine(folder.Path, "started"), Path.Combine(folder.Path, "cancelled"), command, "", ["a b", "100%"]);
         var script = Path.Combine(folder.Path, "update.cmd");
         File.WriteAllText(script, ToolUpdateScript.WindowsScript(input), new System.Text.UTF8Encoding(false));
 
@@ -170,14 +171,63 @@ public sealed class ToolModeTests
             return Process.Start(start)!;
         }
 
+        var cancelled = Path.Combine(folder.Path, "cancelled");
         using (var blocked = Cmd("exit 1"))
         {
             var elapsed = Stopwatch.StartNew();
-            await Assert.ThrowsAsync<InvalidOperationException>(() => ToolUpdateScript.WaitForScriptAsync(blocked, "cmd", started));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => ToolUpdateScript.WaitForScriptAsync(blocked, "cmd", started, cancelled, TimeSpan.FromSeconds(20)));
             Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(10));
         }
         using (var runs = Cmd("type nul >started& ping -n 2 127.0.0.1 >nul"))
-            await ToolUpdateScript.WaitForScriptAsync(runs, "cmd", started);
+            await ToolUpdateScript.WaitForScriptAsync(runs, "cmd", started, cancelled, TimeSpan.FromSeconds(20));
+        Assert.False(File.Exists(cancelled));
+    }
+
+    /// <summary>
+    /// An sh -c that returns 0 without the script having started, as open and nohup do: the launcher gives up and leaves the
+    /// file that stops the script if it starts later.
+    /// </summary>
+    [Fact]
+    public async Task WaitForScript_TellsALateScriptToStop()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        using var folder = new TempFolder();
+        var cancelled = Path.Combine(folder.Path, "cancelled");
+        using var shell = Process.Start(new ProcessStartInfo("/bin/sh", "-c true") { UseShellExecute = false })!;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ToolUpdateScript.WaitForScriptAsync(shell, "sh", Path.Combine(folder.Path, "started"), cancelled, TimeSpan.FromSeconds(1)));
+
+        Assert.True(File.Exists(cancelled));
+    }
+
+    /// <summary>A Unix script that starts after the launcher gave up stops at once, without an update, a result or a new start.</summary>
+    [Fact]
+    public async Task UnixScript_StopsWhenTheLauncherGaveUp()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        using var folder = new TempFolder();
+        using var launcher = Process.Start(new ProcessStartInfo("sleep", "60") { UseShellExecute = false })!;
+        try
+        {
+            var input = UnixScriptRun(folder.Path, launcher.Id);
+            File.WriteAllText(input.CancelledPath, "");
+
+            var elapsed = Stopwatch.StartNew();
+            await RunUnixScriptAsync(input);
+
+            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(10));
+            Assert.False(File.Exists(input.StartedPath));
+            Assert.False(File.Exists(input.ResultPath));
+            Assert.False(File.Exists(Path.Combine(folder.Path, "dotnet.txt")));
+            Assert.False(File.Exists(Path.Combine(folder.Path, "relaunched.txt")));
+            Assert.Contains("gave up waiting for this script", File.ReadAllText(input.LogPath));
+        }
+        finally
+        {
+            launcher.Kill();
+        }
     }
 
     [Fact]
@@ -279,12 +329,6 @@ public sealed class ToolModeTests
         var command = Path.Combine(folder.Path, "stride-launcher");
         var output = Path.Combine(folder.Path, "output.txt");
         var bin = Path.Combine(folder.Path, "bin");
-        void WriteScript(string path, string content)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, content, new System.Text.UTF8Encoding(false));
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
         async Task<int> Run(params string[] arguments)
         {
             var start = new ProcessStartInfo(executable) { UseShellExecute = false };
@@ -296,9 +340,9 @@ public sealed class ToolModeTests
             await process.WaitForExitAsync(timeout.Token);
             return process.ExitCode;
         }
-        WriteScript(command, $"#!/bin/sh\necho \"$STRIDE_TEST $*\" > {ToolUpdateScript.ShellQuote(output)}\n");
-        WriteScript(Path.Combine(bin, "osascript"), $"#!/bin/sh\nprintf '%s\\n' \"$@\" > {ToolUpdateScript.ShellQuote(output)}\n");
-        WriteScript(executable, DesktopEntry.MacExecutable(command, [new("STRIDE_TEST", "x")], bundle));
+        WriteExecutable(command, $"#!/bin/sh\necho \"$STRIDE_TEST $*\" > {ToolUpdateScript.ShellQuote(output)}\n");
+        WriteExecutable(Path.Combine(bin, "osascript"), $"#!/bin/sh\nprintf '%s\\n' \"$@\" > {ToolUpdateScript.ShellQuote(output)}\n");
+        WriteExecutable(executable, DesktopEntry.MacExecutable(command, [new("STRIDE_TEST", "x")], bundle));
 
         Assert.Equal(0, await Run("a b"));
         Assert.Equal("x a b", File.ReadAllText(output).Trim());
@@ -358,7 +402,42 @@ public sealed class ToolModeTests
     static ToolUpdateScript.ScriptInput Input(string command, IReadOnlyList<string> relaunch)
         => new(42, "/usr/share/dotnet/dotnet", "/home/u/.local/share/stride/dotnet-tool", [new("DOTNET_ROOT", "/usr/share/dotnet")],
             ["tool", "update", "--configfile", "/c/nuget.config"], ["tool", "update"], "/home/u/.local/share/stride/logs/update.log", "/home/u/.local/share/stride/update/result",
-            "/home/u/.local/share/stride/update/started", command, ".store/stride.launcher/7.0.0/stride.launcher.linux-x64/7.0.0/tools/net10.0/linux-x64/Stride.Launcher", relaunch);
+            "/home/u/.local/share/stride/update/started", "/home/u/.local/share/stride/update/cancelled", command, ".store/stride.launcher/7.0.0/stride.launcher.linux-x64/7.0.0/tools/net10.0/linux-x64/Stride.Launcher", relaunch);
+
+    /// <summary>
+    /// The input of a Unix script that runs in <paramref name="folder"/>: its dotnet writes its arguments to <c>dotnet.txt</c>,
+    /// and its command writes its arguments to <c>relaunched.txt</c>.
+    /// </summary>
+    [UnsupportedOSPlatform("windows")]
+    static ToolUpdateScript.ScriptInput UnixScriptRun(string folder, int processId)
+    {
+        var dotnet = Path.Combine(folder, "dotnet");
+        var command = Path.Combine(folder, "stride-launcher");
+        WriteExecutable(dotnet, $"#!/bin/sh\necho \"$*\" >> {ToolUpdateScript.ShellQuote(Path.Combine(folder, "dotnet.txt"))}\n");
+        WriteExecutable(command, $"#!/bin/sh\necho \"$*\" > {ToolUpdateScript.ShellQuote(Path.Combine(folder, "relaunched.txt"))}\n");
+        return new(processId, dotnet, folder, [], ["tool", "update", "nuget.org"], ["tool", "update", "user"], Path.Combine(folder, "update.log"),
+            Path.Combine(folder, "result"), Path.Combine(folder, "started"), Path.Combine(folder, "cancelled"), command, "stride-launcher", ["a b"]);
+    }
+
+    /// <summary>Runs the Unix script of <paramref name="input"/> to its end.</summary>
+    static async Task RunUnixScriptAsync(ToolUpdateScript.ScriptInput input)
+    {
+        var script = Path.Combine(input.WorkDirectory, "update.sh");
+        File.WriteAllText(script, ToolUpdateScript.UnixScript(input, bundle: null), new System.Text.UTF8Encoding(false));
+        var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = input.WorkDirectory };
+        start.ArgumentList.Add(script);
+        using var process = Process.Start(start)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await process.WaitForExitAsync(timeout.Token);
+    }
+
+    [UnsupportedOSPlatform("windows")]
+    static void WriteExecutable(string path, string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content, new System.Text.UTF8Encoding(false));
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
 
     static string SourceDirectory([System.Runtime.CompilerServices.CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
