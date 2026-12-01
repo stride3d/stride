@@ -28,7 +28,7 @@
   <Import Project="$(StrideRoot)sources/core/Stride.Core/build/Stride.Core.UserDocumentation.targets" />
 
   <!-- Tooling hosts (AssetCompiler, GameStudio) copy only the NuGet natives of the OSes they run on: _StrideTrimRuntimeAssets
-       in Stride.Core.NativeLibraries.targets. -->
+       in Stride.Core.NativeLibraries.targets. The test SDK turns it on for desktop tests. -->
   <PropertyGroup>
     <StrideTrimRuntimeAssets Condition="'$(StrideTrimRuntimeAssets)' == ''">$(StrideToolingHost)</StrideTrimRuntimeAssets>
   </PropertyGroup>
@@ -105,14 +105,16 @@
        executable that references another one included. -->
   <Target Name="_StrideComputeOutputNativeLibraries" DependsOnTargets="_StrideComputePullsNativeLibraries;_StrideComputeOwnNativeLibraries;_StridePullNativeLibraries" />
   <!-- A target: Stride.AssetBuildManifest.targets sets StrideContainsAssetTypes after this file -->
-  <Target Name="_StrideComputePullsNativeLibraries" DependsOnTargets="_StrideComputeNativeRuntimes">
+  <Target Name="_StrideComputePullsNativeLibraries" DependsOnTargets="_StrideComputeNativeRuntimes;_StrideComputeKeptRuntimes">
     <PropertyGroup>
       <_StrideIsNativeExecutable Condition="('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe') And '$(TargetPlatformIdentifier)' != 'android' And '$(TargetFramework)' != ''">true</_StrideIsNativeExecutable>
       <_StridePullsNativeLibraries>$(_StrideIsNativeExecutable)</_StridePullsNativeLibraries>
       <_StridePullsNativeLibraries Condition="'$(StrideContainsAssetTypes)' == 'true' And ('$(TargetPlatformIdentifier)' == '' Or '$(TargetPlatformIdentifier)' == 'Windows') And '$(TargetFramework)' != ''">true</_StridePullsNativeLibraries>
-      <!-- A net10.0 executable runs on every desktop OS; a library, where the asset compiler of this build runs -->
+      <!-- A net10.0 executable runs on every desktop OS, or on those it keeps the NuGet natives of; a library, where the
+           asset compiler of this build runs -->
       <_StridePulledNativeRuntimes>$(_StrideNativeRuntimes)</_StridePulledNativeRuntimes>
       <_StridePulledNativeRuntimes Condition="'$(_StrideIsNativeExecutable)' == 'true' And '$(TargetPlatformIdentifier)' == ''">win|linux|osx|unix</_StridePulledNativeRuntimes>
+      <_StridePulledNativeRuntimes Condition="'$(_StrideIsNativeExecutable)' == 'true' And '$(_StrideKeptRuntimes)' != ''">$(_StrideKeptRuntimes)</_StridePulledNativeRuntimes>
     </PropertyGroup>
   </Target>
   <Target Name="_StrideComputeOwnNativeLibraries" DependsOnTargets="_StrideComputeNativeLibraries;_StrideComputeNativeRuntimes"

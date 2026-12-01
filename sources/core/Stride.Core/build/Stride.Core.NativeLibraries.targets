@@ -14,7 +14,7 @@
     _StrideTrimRuntimeAssets keeps the NuGet natives of the OSes an
     executable runs on; each consumer turns it on with
     StrideTrimRuntimeAssets (the package path for executables, the
-    engine self-build for its tooling hosts).
+    engine self-build for its tooling hosts and desktop tests).
 
     iOS: the NuGet natives become NativeReference items (static .a +
     ForceLoad; Microsoft.iOS.Sdk doesn't derive that from

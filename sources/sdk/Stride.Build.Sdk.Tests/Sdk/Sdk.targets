@@ -111,6 +111,12 @@
     <OutputType>Library</OutputType>
   </PropertyGroup>
 
+  <!-- A desktop test runs on the OS of its platform: built with no runtime identifier, it copies only the natives of
+       that OS, NuGet's and Stride's (_StrideComputeKeptRuntimes in Stride.Core.NativeLibraries.targets) -->
+  <PropertyGroup Condition="'$(StridePlatform)' == 'Windows' Or '$(StridePlatform)' == 'Linux' Or '$(StridePlatform)' == 'macOS'">
+    <StrideTrimRuntimeAssets Condition="'$(StrideTrimRuntimeAssets)' == ''">true</StrideTrimRuntimeAssets>
+  </PropertyGroup>
+
   <!-- WinExe (set in props) doesn't trigger APK packaging on Android — switch to Exe.
        .NET-Android also gates APK packaging on AndroidApplication=true; Microsoft.NET.Test.Sdk
        forces it false by default, so override explicitly. IncludeXunitLauncher=false suppresses
