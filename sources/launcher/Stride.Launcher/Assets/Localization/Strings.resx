@@ -381,18 +381,6 @@
     <value>Projects</value>
     <comment>Title of this category</comment>
   </data>
-  <data name="SelfUpdateExit" xml:space="preserve">
-    <value>Exit</value>
-    <comment>The cancel button of the self update window. Pressing it exit the application</comment>
-  </data>
-  <data name="SelfUpdateMessage" xml:space="preserve">
-    <value>A new version of the launcher is being downloaded…</value>
-    <comment>Message of the self-update window</comment>
-  </data>
-  <data name="SelfUpdateTitle" xml:space="preserve">
-    <value>Updating…</value>
-    <comment>Title of the self-update window</comment>
-  </data>
   <data name="AskSurvey" xml:space="preserve">
     <value>Help us improve Stride! We are making an online survey that takes about 5 minutes to complete. Would you like to answer it?</value>
     <comment>Displayed at startup one time</comment>
@@ -624,13 +612,6 @@ Its checkout is kept: building it again brings the version back. Until then, pro
   <data name="InstallVersion" xml:space="preserve">
     <value>Install {0}</value>
     <comment>{0}: long version name</comment>
-  </data>
-  <data name="NewVersionDownloadError" xml:space="preserve">
-    <value>Launcher needs to be updated download or installation failed due to the following reason:
-
-{0}
-
-Please go to Stride website and download a new version.</value>
   </data>
   <data name="CloseAnyway" xml:space="preserve">
     <value>Close anyway</value>

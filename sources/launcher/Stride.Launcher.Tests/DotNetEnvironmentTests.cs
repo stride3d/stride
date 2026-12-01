@@ -205,7 +205,7 @@ public class DotNetEnvironmentTests
     {
         var line = UpdateLine.Parse("Stride launcher\r\nupdate: checkpoint future-rule=1 requires-dotnet=11 reinstall-below=6.0.1 setup=https://example.com/s.msi\r\nforce-reinstall: 5.0.1 x");
 
-        Assert.Equal(new UpdateLine(true, "6.0.1", "https://example.com/s.msi", 11), line);
+        Assert.Equal(new UpdateLine(true, 11), line);
     }
 
     [Theory]
@@ -216,13 +216,13 @@ public class DotNetEnvironmentTests
     [InlineData("update: requires-dotnet=eleven requires-dotnet= setup=")]
     public void Without_a_valid_rule_nothing_is_set(string? description)
     {
-        Assert.Equal(new UpdateLine(false, null, null, null), UpdateLine.Parse(description));
+        Assert.Equal(new UpdateLine(false, null), UpdateLine.Parse(description));
     }
 
     [Fact]
     public void Only_the_first_update_line_counts()
     {
-        Assert.Equal(new UpdateLine(false, null, null, 10), UpdateLine.Parse("update: requires-dotnet=10\nupdate: checkpoint requires-dotnet=11"));
+        Assert.Equal(new UpdateLine(false, 10), UpdateLine.Parse("update: requires-dotnet=10\nupdate: checkpoint requires-dotnet=11"));
     }
 
     [Fact]

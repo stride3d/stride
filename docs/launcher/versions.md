@@ -46,10 +46,9 @@ The same `(Major, Minor, Channel)` key is looked up with `SortedObservableCollec
 |---|---|
 | `GetPackagesInstalled(ids)` | `RetrieveLocalStrideVersions` |
 | `FindSourcePackages(ids, ct)` | `RetrieveServerStrideVersions`, `VsixVersionViewModel.UpdateFromStore` |
-| `InstallPackage(id, version, frameworks, progress)` | `PackageVersionViewModel` download flow, `SelfUpdater` |
+| `InstallPackage(id, version, frameworks, progress)` | `PackageVersionViewModel` download flow |
 | `UninstallPackage(package, progress)` | `PackageVersionViewModel` delete flow, `MainViewModel.RemoveUnusedPackages`, `Launcher.UninstallAsync` |
 | `GetUpdates(identity, …)` | `SelfUpdater` |
-| `PurgeCache()` | `SelfUpdater` after a file swap |
 
 Every call is serialized through `MainViewModel.RunLockTask`, which takes `objectLock` and runs on a background thread.
 

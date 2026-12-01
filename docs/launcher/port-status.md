@@ -13,7 +13,7 @@ All core features are in place and working on both Windows and Linux:
 - `FileLock`-based cross-platform single-instance mutex.
 - `EditorPath`-based config locations (cross-platform by construction).
 - `MarkView.Avalonia` markdown rendering (release notes, news, docs, announcements) with Mermaid + SVG + TextMate highlighting.
-- Self-update flow (NuGet probe → download → file swap → restart); the reinstall (`reinstall-below`) is Windows only.
+- Self-update as a .NET tool: `dotnet tool update` in a script that runs after the launcher exits, then starts it again.
 - Recent projects + MRU integration with Game Studio; *Show in Explorer* is cross-platform.
 - VSIX discovery via `VisualStudioVersions` (no-op on Linux, by design).
 - Preferred-editor selector (`Stride.GameStudio.Avalonia.Desktop` vs `Stride.GameStudio`), persisted as `PreferredEditor`.

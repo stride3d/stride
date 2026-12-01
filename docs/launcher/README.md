@@ -91,7 +91,7 @@ See [projects.md](projects.md) for the full layout and each file's role.
 | [viewmodels.md](viewmodels.md) | `MainViewModel`, version view models, recent projects, news/docs/announcement view models |
 | [views.md](views.md) | XAML views, windows, converters, markdown viewer integration |
 | [versions.md](versions.md) | Version discovery, install/uninstall flow through `NugetStore`, framework selection, beta filter, dev redirects |
-| [self-update.md](self-update.md) | Launcher self-update: update rules, the tool's update script, and the 6.x reinstall and file swap |
+| [self-update.md](self-update.md) | Launcher self-update: update rules, the tool's update script, and how the 6.x launchers update |
 | [settings.md](settings.md) | `LauncherSettings`, `GameStudioSettings`, config file locations |
 | [localization.md](localization.md) | `Strings.resx` / `Urls.resx`, designer classes, adding a new language |
 | [packaging.md](packaging.md) | The .NET tool, the migration package, Advanced Installer projects, `StrideSetup-<rid>.msi`, versioning |

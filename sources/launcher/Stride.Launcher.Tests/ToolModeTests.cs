@@ -43,17 +43,15 @@ public sealed class ToolModeTests
     [InlineData("update: requires-dotnet=11", 11)]
     public void UpdateRules_RequiredSdk_IsTen_UnlessTheRuleSaysOtherwise(string description, int major)
     {
-        Assert.Equal(major, SelfUpdater.UpdateRules.Parse(description).RequiredSdkMajor);
+        Assert.Equal(major, UpdateLine.Parse(description).RequiredSdkMajor);
     }
 
     [Fact]
     public void ChooseUpdate_ForTheTool_TakesTheFirstCheckpoint()
     {
-        var rules = new[] { "update:", "update: checkpoint requires-dotnet=11", "update:" }.Select(SelfUpdater.UpdateRules.Parse).ToList();
+        var rules = new[] { "update:", "update: checkpoint requires-dotnet=11", "update:" }.Select(UpdateLine.Parse).ToList();
 
-        var update = SelfUpdater.ChooseUpdate(rules, new PackageVersion("7.0.0"));
-
-        Assert.Equal(1, update?.Index);
+        Assert.Equal(1, SelfUpdater.ChooseUpdate(rules));
         Assert.Equal(11, rules[1].RequiredSdkMajor);
     }
 

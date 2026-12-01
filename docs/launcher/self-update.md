@@ -1,11 +1,8 @@
 # Launcher Self-Update
 
-The launcher looks for a newer version of itself at each start, before the user can act: `MainViewModel.FetchOnlineData` calls [SelfUpdater.cs](../../sources/launcher/Stride.Launcher/Services/SelfUpdater.cs). How it updates depends on what runs:
+The launcher looks for a newer version of itself at each start, before the user can act: `MainViewModel.FetchOnlineData` calls [SelfUpdater.cs](../../sources/launcher/Stride.Launcher/Services/SelfUpdater.cs). Only the .NET tool (7.x, `ToolMode.Current` is set) updates itself: `dotnet tool update` runs in a script once the launcher has exited. See [The tool](#the-tool). A build that a developer runs from `bin` doesn't update itself.
 
-- **The .NET tool** (7.x, `ToolMode.Current` is set): `dotnet tool update` runs in a script once the launcher has exited. See [The tool](#the-tool).
-- **A launcher that is not a tool:** the 6.x launchers installed by the old setups, and a build that a developer runs from `bin`. It swaps its own files. See [6.x launchers: file swap](#6x-launchers-file-swap).
-
-Both read the same [update rules](#update-rules) and the same [pre-release setting](#pre-releases).
+The 6.x launchers installed by the old setups update with their own code, by swapping their files: see [6.x launchers](#6x-launchers). They read the same [update rules](#update-rules) and the same [pre-release setting](#pre-releases).
 
 ## Version probe
 
@@ -22,11 +19,11 @@ update: [checkpoint] [reinstall-below=<version>] [setup=<url>] [requires-dotnet=
 ```
 
 - **`checkpoint`**: every older launcher updates to this package before any newer one. The [migration package](#the-migration-to-the-tool) has it.
-- **`reinstall-below`**: launchers below this version can't reach this package by swapping their files, so they install its setup. The tool packages have it.
-- **`setup`**: the setup that a launcher below `reinstall-below` installs. It must be an `.exe`: launchers save the download as `StrideSetup-<guid>.exe` and start it.
+- **`reinstall-below`**, read by the 6.x launchers only: launchers below this version can't reach this package by swapping their files, so they install its setup. The tool packages have it.
+- **`setup`**, read by the 6.x launchers only: the setup that a launcher below `reinstall-below` installs. It must be an `.exe`: launchers save the download as `StrideSetup-<guid>.exe` and start it.
 - **`requires-dotnet`**: the lowest .NET SDK major that installs this package, 10 when absent (`UpdateLine.MinimumSdkMajor`). Add it to the tool's description in [Stride.Launcher.csproj](../../sources/launcher/Stride.Launcher/Stride.Launcher.csproj) in the release that drops a TFM: `dotnet tool update` keeps the old version when the SDK is older than every TFM of the package, without a word.
 
-`SelfUpdater.ChooseUpdate` takes the first candidate with `checkpoint`, otherwise the newest one. Only the rules of that package count. Unknown words are skipped, so that a later launcher can add rules without breaking the older ones.
+`UpdateLine` reads the rules of the tool. `SelfUpdater.ChooseUpdate` takes the first candidate with `checkpoint`, otherwise the newest one. Only the rules of that package count. Unknown words are skipped, so that a later launcher can add rules without breaking the older ones.
 
 [Stride.Launcher.Release.targets](../../sources/launcher/Stride.Launcher.Release.targets) fills the line of the migration package. The tool packages have `update: reinstall-below=7.0.0` and no `setup=`. A 6.x launcher sees them among its candidates, since they have the same id, but it can't swap its files for a tool: it must reinstall, has no setup to run, and so stays as it is. The migration package, a checkpoint below them, takes it to the tool instead.
 
@@ -73,10 +70,12 @@ flowchart TD
 ```
 
 1. **The previous update.** `ToolUpdateScript.ConsumeResult` reads the result that the update script wrote, and deletes it. After a failure, the launcher says so, with the path of `update.log`, and doesn't try again in this run: the script would start it again, and it would try again in a loop. The version that failed is kept in `update/failed` (`FailedUpdate`).
-2. **The choice.** The same `FindUpdatesAsync` and `ChooseUpdate` as the 6.x launchers. A tool never reinstalls: every tool version is at least the `reinstall-below` of every tool package.
+2. **The choice.** `FindUpdatesAsync` and `ChooseUpdate`, the same choice as the 6.x launchers make. A tool never reinstalls: every tool version is at least the `reinstall-below` of every tool package.
 3. **A version that failed on this machine before.** `FailedUpdate.Offer` asks whether to try again or to put it off for 7 days, since some machines fail at each attempt. A newer version is offered as any update.
 4. **The SDK.** `dotnet tool update` needs the SDK of the package's `requires-dotnet`. On Windows the launcher offers to install it (Microsoft's installer, machine-wide). Elsewhere it shows where to download it. Without it, the launcher stays on its version.
 5. **The restart.** A box says that the launcher closes for the update: the update runs without a window, and without a word it would look like a crash. Then the launcher starts the update script and exits.
+
+An exception of the update check shows the error with the log, then closes the launcher, except without network (`HttpRequestException`): the launcher then goes on offline (`MainViewModel.FetchOnlineData`).
 
 With no update to run, the launcher brings what the system shows up to date. On Windows that is the bootstrapper's setup that the tool carries (`BootstrapperSetup`, see [packaging.md](packaging.md#setup)). On Linux and macOS it is the menu entry (`DesktopEntry`, see [cross-platform.md](cross-platform.md#menu-entries)). A failure there only goes to the log: the next start does it again.
 
@@ -98,47 +97,14 @@ The script:
 4. On Linux, after a failure, links the command to the old version again: the SDK puts it back as an apphost of a DLL that a tool of one RID doesn't have.
 5. Writes the exit code to `result`, then starts the launcher again through its command, with the same arguments. On macOS it opens the menu entry's bundle when there is one, so that the Dock shows the launcher. The command starts the version that is installed then: the new one, or the old one after a failure, which reports it.
 
-## 6.x launchers: file swap
+## 6.x launchers
 
-```mermaid
-flowchart TD
-    Start["SelfUpdater.SelfUpdate"]
-    Updates["FindUpdatesAsync"]
-    Choose["Chosen package: the first 'checkpoint',<br/>otherwise the newest"]
-    Reinstall["Current version below its<br/>'reinstall-below'?"]
-    DL["Download its setup<br/>('setup' URL)"]
-    RunInstaller["Release launcher.lock,<br/>start installer,<br/>Environment.Exit(0)"]
-    Show["Show SelfUpdateWindow<br/>(modal, locked)"]
-    Install["store.InstallPackage(launcher package)"]
-    Swap["Move current files to .old,<br/>copy new files from tools/"]
-    Restart["RestartApplication<br/>(append /UpdateTargets)"]
-    Skip["Return, continue normal startup"]
+The 6.x launchers update with the code of their version ([SelfUpdater.cs of 6.0.9](https://github.com/stride3d/stride/blob/launcher/6.0.9/sources/launcher/Stride.Launcher/Services/SelfUpdater.cs)). They choose the package as the tool does, then:
 
-    Start --> Updates --> Choose
-    Choose -- "no candidate" --> Skip
-    Choose --> Reinstall
-    Reinstall -- "yes" --> DL --> RunInstaller
-    Reinstall -- "no" --> Show --> Install --> Swap --> Restart
-```
+- **Reinstall.** When their version is below the chosen package's `reinstall-below`, they download its `setup` as `StrideSetup-<guid>.exe`, start it and exit (Windows only). Without `setup=`, they stay as they are.
+- **File swap.** Otherwise they download the package, rename their exe, its `.config` and each file of the package's `tools/` folder to `<file>.old`, and copy the new files in their place. A failed copy renames the `.old` files back. Then they start the new exe with `/UpdateTargets` and exit.
 
-If the current version is below the chosen package's `reinstall-below`, the launcher installs its setup (Windows only). Otherwise it swaps its files. The rules only apply to the candidates the pre-release filter kept: a pre-release that needs a reinstall only reaches the users who opted in, with its own setup.
-
-### File swap
-
-1. A `SelfUpdateWindow` is shown modally on top of the main window; `LockWindow()` disables its close button for the duration.
-2. `NugetStore.InstallPackage` downloads the package.
-3. `package.GetFiles()` is filtered to entries under `tools/` (must match the layout in [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec) — `<file src="Stride.Launcher.exe" target="tools" />`).
-4. Each target file (the launcher exe, its `.config`, and everything in `tools/`) is first moved to `<file>.old`, then replaced. If any copy throws, every `.old` is rolled back. The running exe's `.old` can't be deleted yet: the new launcher deletes it (and the `.config.old`) when its own update check starts.
-5. `store.PurgeCache()` clears NuGet's stream cache so subsequent launches don't reopen the old package.
-6. `RestartApplication` adds `/UpdateTargets` to `args`, releases `Launcher.Mutex`, starts a new process with `UseShellExecute = true`, and calls `Environment.Exit(0)`.
-
-Both the reinstall and the file-swap paths must release `Launcher.Mutex` before spawning the replacement process — otherwise the newly-started launcher would hit `ServerAlreadyRunning` and bail out. Every `Process.Start` call in `SelfUpdater` is immediately preceded by `Launcher.Mutex?.Dispose()`.
-
-### Failure modes
-
-- **HTTP failure in a reinstall.** Shows a `MessageBox` with `Strings.NewVersionDownloadError`; the launcher keeps running against the old version.
-- **Partial file swap.** `.old` files are renamed back and the exception is re-thrown. `SelfUpdateWindow.ForceClose()` drops the modal, then `MainViewModel.FetchOnlineData` shows the full error (with `LogMessages`).
-- **No network at all.** `FetchOnlineData`'s catch swallows `HttpRequestException` so the launcher still starts in offline mode. Any other failure calls `Environment.Exit(1)` — the product decision is that running against a known-broken launcher is worse than not running.
+The rules only apply to the candidates the pre-release filter kept: a pre-release that needs a reinstall only reaches the users who opted in, with its own setup.
 
 ### The migration to the tool
 

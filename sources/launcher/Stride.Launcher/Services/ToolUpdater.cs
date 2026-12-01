@@ -49,17 +49,17 @@ internal static class ToolUpdater
 
         var version = new PackageVersion(SelfUpdater.Version!);
         var (packages, rules) = await SelfUpdater.FindUpdatesAsync(store, version, includePrerelease, CancellationToken.None);
-        if (SelfUpdater.ChooseUpdate(rules, version) is { } update)
+        if (SelfUpdater.ChooseUpdate(rules) is { } index)
         {
-            var package = packages[update.Index];
+            var package = packages[index];
             var failed = FailedUpdate.Read(ToolUpdateScript.FailurePath);
             switch (FailedUpdate.Offer(failed, package.Version.ToString(), DateTime.UtcNow))
             {
                 case UpdateOffer.Mandatory:
-                    await UpdateAsync(dialogs, tool, dotnet, package, rules[update.Index].RequiredSdkMajor, askedAfterFailure: false);
+                    await UpdateAsync(dialogs, tool, dotnet, package, rules[index].RequiredSdkMajor, askedAfterFailure: false);
                     return;
                 case UpdateOffer.Ask when await AskRetryAsync(dialogs, package.Version):
-                    await UpdateAsync(dialogs, tool, dotnet, package, rules[update.Index].RequiredSdkMajor, askedAfterFailure: true);
+                    await UpdateAsync(dialogs, tool, dotnet, package, rules[index].RequiredSdkMajor, askedAfterFailure: true);
                     return;
                 case UpdateOffer.Ask:
                     SaveFailure(failed! with { PutOffUntil = DateTime.UtcNow + FailedUpdate.PutOffTime });
@@ -103,10 +103,8 @@ internal static class ToolUpdater
         if (!askedAfterFailure)
             await dialogs.MessageBoxAsync(string.Format(Strings.ToolUpdateRestart, package.Version), MessageBoxButton.OK, MessageBoxImage.Information);
 
-        // A 6.x launcher that swapped its files passed /UpdateTargets; a quote can't go through the Windows script.
-        var relaunch = Environment.GetCommandLineArgs().Skip(1)
-            .Where(x => !x.Equals("/UpdateTargets", StringComparison.OrdinalIgnoreCase) && !x.Contains('"'))
-            .ToList();
+        // A quote can't go through the Windows script.
+        var relaunch = Environment.GetCommandLineArgs().Skip(1).Where(x => !x.Contains('"')).ToList();
         if (!await ToolUpdateScript.StartAsync(tool, dotnet, package.Id, package.Version.ToString(), relaunch, OperatingSystem.IsMacOS() ? DesktopEntry.MacBundlePath : null))
         {
             SaveFailure(new FailedUpdate(package.Version.ToString()));

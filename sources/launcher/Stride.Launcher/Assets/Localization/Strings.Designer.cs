@@ -609,19 +609,6 @@ namespace Stride.Launcher.Assets.Localization {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Launcher needs to be updated download or installation failed due to the following reason:
-        ///
-        ///{0}
-        ///
-        ///Please go to Stride website and download a new version..
-        /// </summary>
-        public static string NewVersionDownloadError {
-            get {
-                return ResourceManager.GetString("NewVersionDownloadError", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to The launcher could not update itself, and still runs version {0}.
         ///
         ///The details are in {1}.
@@ -984,33 +971,6 @@ namespace Stride.Launcher.Assets.Localization {
             }
         }
 
-        /// <summary>
-        ///   Looks up a localized string similar to Exit.
-        /// </summary>
-        public static string SelfUpdateExit {
-            get {
-                return ResourceManager.GetString("SelfUpdateExit", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to A new version of the launcher is being downloaded….
-        /// </summary>
-        public static string SelfUpdateMessage {
-            get {
-                return ResourceManager.GetString("SelfUpdateMessage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Updating….
-        /// </summary>
-        public static string SelfUpdateTitle {
-            get {
-                return ResourceManager.GetString("SelfUpdateTitle", resourceCulture);
-            }
-        }
-        
         /// <summary>
         ///   Looks up a localized string similar to Show in Explorer.
         /// </summary>

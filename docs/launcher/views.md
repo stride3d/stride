@@ -13,10 +13,6 @@ Splitting the `Window` from a `UserControl` lets Avalonia's designer render `Mai
 
 [Announcement.axaml](../../sources/launcher/Stride.Launcher/Views/Announcement.axaml) is bound to `MainViewModel.Announcement`. When the view model is non-null, the overlay renders its markdown through the shared `MarkdownViewer`. The user can dismiss it or tick "don't show again", which calls back through `MainViewModel.SaveTaskAsDone`.
 
-## Self-update window
-
-[SelfUpdateWindow.axaml](../../sources/launcher/Stride.Launcher/Views/SelfUpdateWindow.axaml) is a small modal progress dialog. `SelfUpdater` creates it via `dispatcher.InvokeAsync`, calls `LockWindow()` to prevent the user from closing it during critical file operations, and calls `ForceClose()` if the update fails. See [self-update.md](self-update.md).
-
 ## Crash report
 
 Under [Crash/](../../sources/launcher/Stride.Launcher/Crash/):
