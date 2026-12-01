@@ -159,8 +159,14 @@
     <PackageVersion Include="RoslynPad.Roslyn.Windows" Version="5.0.0" />
   </ItemGroup>
   <!-- Analyzers -->
-  <ItemGroup>
+  <ItemGroup Condition="'$(EnforceExtendedAnalyzerRules)' != 'true'">
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.3.0" PrivateAssets="all" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.3.0" PrivateAssets="all" />
+  </ItemGroup>
+  <!-- Stride's own analyzers and source generators, which games load in their compiler: the Roslyn of the oldest .NET 10 SDK
+       (10.0.100), as a compiler skips an analyzer built against a newer Roslyn (warning CS9057). 3.11.0 is what Roslyn 5.0.0 depends on. -->
+  <ItemGroup Condition="'$(EnforceExtendedAnalyzerRules)' == 'true'">
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" PrivateAssets="all" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
   </ItemGroup>
 </Project>
