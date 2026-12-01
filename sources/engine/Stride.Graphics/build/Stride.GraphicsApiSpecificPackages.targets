@@ -152,14 +152,10 @@
     </PropertyGroup>
 
     <!-- Final filter: drop copy-local runtime items from stripped packages that
-         no non-Stride source has requested.  Also clear the parallel
-         ReferenceCopyLocalPaths items so nothing falls through to output. -->
+         no non-Stride source has requested.  ReferenceCopyLocalPaths is made
+         from RuntimeCopyLocalItems later, by ResolveLockFileCopyLocalFiles. -->
     <ItemGroup>
       <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)"
-        Condition="'%(NuGetPackageId)' != '' And
-                   $(_StrideGraphicsApiStripIds.Contains(';%(NuGetPackageId);')) And
-                   !$(_StrideNonStrideRequesterIds.Contains(';%(NuGetPackageId);'))" />
-      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
         Condition="'%(NuGetPackageId)' != '' And
                    $(_StrideGraphicsApiStripIds.Contains(';%(NuGetPackageId);')) And
                    !$(_StrideNonStrideRequesterIds.Contains(';%(NuGetPackageId);'))" />

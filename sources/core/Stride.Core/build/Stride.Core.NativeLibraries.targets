@@ -17,7 +17,9 @@
 
     _StrideTrimRuntimeAssets below is shared too: each consumer
     turns it on with StrideTrimRuntimeAssets (the package path for
-    executables, the engine self-build for its tooling hosts).
+    executables, the engine self-build for its tooling hosts), and
+    the engine self-build trims its .ssdeps natives by
+    _StrideKeptRuntimes.
 
     iOS NativeReference shaping is the only platform-specific bit
     here — both consumer paths have identical needs (static .a +
@@ -183,33 +185,29 @@
 
   <!-- A desktop app built with no runtime identifier gets the runtimes/<rid>/ assets of every platform, mobile
        included. Keep only those of the OS families it can run on. A portable app (net10.0 with no StridePlatform)
-       and a net10.0 tooling host such as the asset compiler run on every desktop OS. Covers NuGet assets
-       (ReferenceCopyLocalPaths), .ssdeps natives
-       and Content copies (_SourceItemsToCopyToOutputDirectory[Always|IfDifferent]); items outside runtimes/ are
-       untouched. 'dotnet publish -r' is not affected: it selects one RID already. A consumer that adds runtimes/
-       items in a target of its own runs it first through _StrideTrimRuntimeAssetsDependsOn.
-       These copy lists and targets are MSBuild's private ones: if a .NET SDK renames them, the trim silently stops,
-       and NuGetConsumerTests (tests/enduser/Stride.Packaging.Tests) fails on the extra runtimes/ folders. -->
-  <Target Name="_StrideTrimRuntimeAssets"
-          DependsOnTargets="GetCopyToOutputDirectoryItems;$(_StrideTrimRuntimeAssetsDependsOn)"
-          BeforeTargets="_CopyOutOfDateSourceItemsToOutputDirectory;_CopyOutOfDateSourceItemsToOutputDirectoryAlways;_CopyDifferingSourceItemsToOutputDirectory;_CopyFilesMarkedCopyLocal"
-          Condition="'$(StrideTrimRuntimeAssets)' == 'true' And '$(RuntimeIdentifier)' == ''">
+       and a net10.0 tooling host such as the asset compiler run on every desktop OS. 'dotnet publish -r' is not
+       affected: it selects one RID already. _StrideKeptRuntimes is empty when nothing is trimmed. -->
+  <Target Name="_StrideComputeKeptRuntimes" Condition="'$(StrideTrimRuntimeAssets)' == 'true' And '$(RuntimeIdentifier)' == ''">
     <PropertyGroup>
       <_StrideKeptRuntimes Condition="('$(StrideToolingHost)' == 'true' Or '$(StridePlatform)' == '') And '$(TargetPlatformIdentifier)' != 'Windows'">win|linux|osx|unix</_StrideKeptRuntimes>
       <_StrideKeptRuntimes Condition="'$(_StrideKeptRuntimes)' == '' And ('$(StrideToolingHost)' == 'true' Or '$(StridePlatform)' == 'Windows')">win</_StrideKeptRuntimes>
       <_StrideKeptRuntimes Condition="'$(_StrideKeptRuntimes)' == '' And '$(StridePlatform)' == 'Linux'">linux|unix</_StrideKeptRuntimes>
       <_StrideKeptRuntimes Condition="'$(_StrideKeptRuntimes)' == '' And '$(StridePlatform)' == 'macOS'">osx|unix</_StrideKeptRuntimes>
-      <_StrideDroppedRuntimeAsset>^runtimes[/\\](?!$(_StrideKeptRuntimes))</_StrideDroppedRuntimeAsset>
     </PropertyGroup>
+  </Target>
+
+  <!-- NuGet's runtimes/<rid>/ assets: the build copies them, and the deps.json lists them. The .ssdeps natives of the
+       engine self-build are trimmed where Stride.Dependencies.targets adds them. If a .NET SDK renames
+       RuntimeTargetsCopyLocalItems, the trim stops, and NuGetConsumerTests (tests/enduser/Stride.Packaging.Tests)
+       fails on the extra runtimes/ folders. The .NET SDK property BundledRuntimeAssetRuntimeIdentifiers
+       (https://github.com/dotnet/sdk/pull/53140) would replace this target, once it ships. -->
+  <Target Name="_StrideTrimRuntimeAssets"
+          AfterTargets="ResolvePackageAssets"
+          DependsOnTargets="_StrideComputeKeptRuntimes"
+          Condition="'$(StrideTrimRuntimeAssets)' == 'true' And '$(RuntimeIdentifier)' == ''">
     <ItemGroup Condition="'$(_StrideKeptRuntimes)' != ''">
-      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
-          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(ReferenceCopyLocalPaths.DestinationSubPath)', '$(_StrideDroppedRuntimeAsset)'))" />
-      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)"
-          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_SourceItemsToCopyToOutputDirectory.TargetPath)', '$(_StrideDroppedRuntimeAsset)'))" />
-      <_SourceItemsToCopyToOutputDirectoryAlways Remove="@(_SourceItemsToCopyToOutputDirectoryAlways)"
-          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_SourceItemsToCopyToOutputDirectoryAlways.TargetPath)', '$(_StrideDroppedRuntimeAsset)'))" />
-      <_SourceItemsToCopyToOutputDirectoryIfDifferent Remove="@(_SourceItemsToCopyToOutputDirectoryIfDifferent)"
-          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_SourceItemsToCopyToOutputDirectoryIfDifferent.TargetPath)', '$(_StrideDroppedRuntimeAsset)'))" />
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"
+          Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)', '^($(_StrideKeptRuntimes))'))" />
     </ItemGroup>
   </Target>
 

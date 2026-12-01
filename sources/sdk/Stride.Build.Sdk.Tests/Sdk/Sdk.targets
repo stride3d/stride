@@ -158,7 +158,7 @@
     <OutputType>Exe</OutputType>
     <!-- Pin RID so the macOS SDK's install_name_tool / dylib processing only walks osx-* native libs.
          Otherwise it tries to rewrite Linux .so / Windows .dll files included by cross-platform
-         NuGet packages (Skia, shaderc) and fails. _StrideFilterAndFlattenRuntimes filters by this. -->
+         NuGet packages (Skia, shaderc) and fails. -->
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(RuntimeIdentifiers)' == ''">osx-arm64</RuntimeIdentifier>
     <SelfContained Condition="'$(RuntimeIdentifier)' != '' And '$(SelfContained)' == ''">false</SelfContained>
     <UseInterpreter Condition="'$(UseInterpreter)' == ''">true</UseInterpreter>
@@ -408,40 +408,6 @@
   </Target>
 
   <!-- Shader code generation support is inherited from Stride.Build.Sdk -->
-
-  <!-- ================================================================ -->
-  <!-- Runtime Native Asset Filtering & Flattening -->
-  <!-- ================================================================ -->
-  <!-- When StrideTestRuntimeIdentifier is set, filter out non-matching runtimes/ items
-       and flatten matching ones to the output root. This ensures only the target RID's
-       native libs are copied, and they're placed flat for dlopen to find them. -->
-  <Target Name="_StrideFilterAndFlattenRuntimes"
-          BeforeTargets="_CopyOutOfDateSourceItemsToOutputDirectory;_CopyOutOfDateSourceItemsToOutputDirectoryAlways;_CopyFilesMarkedCopyLocal"
-          DependsOnTargets="GetCopyToOutputDirectoryItems"
-          Condition="'$(RuntimeIdentifier)' != ''">
-    <ItemGroup>
-      <!-- Filter source items (None / Content / etc. with CopyToOutputDirectory) -->
-      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)"
-          Condition="$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectory.TargetPath)').Replace('\','/').StartsWith('runtimes/')) And
-                     !$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectory.TargetPath)').Replace('\','/').StartsWith('runtimes/$(RuntimeIdentifier)/'))" />
-      <_SourceItemsToCopyToOutputDirectory Update="@(_SourceItemsToCopyToOutputDirectory)"
-          Condition="$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectory.TargetPath)').Replace('\','/').StartsWith('runtimes/$(RuntimeIdentifier)/'))"
-          TargetPath="%(Filename)%(Extension)" />
-      <_SourceItemsToCopyToOutputDirectoryAlways Remove="@(_SourceItemsToCopyToOutputDirectoryAlways)"
-          Condition="$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectoryAlways.TargetPath)').Replace('\','/').StartsWith('runtimes/')) And
-                     !$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectoryAlways.TargetPath)').Replace('\','/').StartsWith('runtimes/$(RuntimeIdentifier)/'))" />
-      <_SourceItemsToCopyToOutputDirectoryAlways Update="@(_SourceItemsToCopyToOutputDirectoryAlways)"
-          Condition="$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectoryAlways.TargetPath)').Replace('\','/').StartsWith('runtimes/$(RuntimeIdentifier)/'))"
-          TargetPath="%(Filename)%(Extension)" />
-      <!-- Filter ReferenceCopyLocalPaths (NuGet runtime assets + project-reference copies) -->
-      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
-          Condition="$([System.String]::Copy('%(ReferenceCopyLocalPaths.DestinationSubPath)').Replace('\','/').StartsWith('runtimes/')) And
-                     !$([System.String]::Copy('%(ReferenceCopyLocalPaths.DestinationSubPath)').Replace('\','/').StartsWith('runtimes/$(RuntimeIdentifier)/'))" />
-      <ReferenceCopyLocalPaths Update="@(ReferenceCopyLocalPaths)"
-          Condition="$([System.String]::Copy('%(ReferenceCopyLocalPaths.DestinationSubPath)').Replace('\','/').StartsWith('runtimes/$(RuntimeIdentifier)/'))"
-          DestinationSubPath="%(Filename)%(Extension)" />
-    </ItemGroup>
-  </Target>
 
   <!-- ================================================================ -->
   <!-- Platform Target Metadata -->
