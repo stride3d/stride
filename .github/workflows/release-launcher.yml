@@ -395,14 +395,18 @@ jobs:
             dotnet nuget push $package.FullName --api-key $env:STRIDE_NUGET_API_KEY --source "https://api.nuget.org/v3/index.json" --skip-duplicate
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-          # The flat container serves the package to dotnet tool install; the registration is what the bootstrapper reads
           function Wait-Listed([string]$id, [string]$version, [switch]$Registration) {
             $id = $id.ToLowerInvariant(); $version = $version.ToLowerInvariant()
             $url = if ($Registration) { "https://api.nuget.org/v3/registration5-gz-semver2/$id/$version.json" } else { "https://api.nuget.org/v3-flatcontainer/$id/$version/$id.nuspec" }
             $watch = [Diagnostics.Stopwatch]::StartNew()
+            $report = 0
             while ($true) {
               try { Invoke-WebRequest $url -Method Head | Out-Null; echo "$id $version is on nuget.org after $([int]$watch.Elapsed.TotalSeconds) s"; return } catch { }
               if ($watch.Elapsed.TotalMinutes -ge 60) { echo "::error::$id $version is still not on nuget.org after 60 minutes ($url)"; exit 1 }
+              if ($watch.Elapsed.TotalMinutes -ge $report) {
+                echo $(if ($report -eq 0) { "Waiting for $id $version to be $(if ($Registration) { 'listed in the registration the bootstrapper reads' } else { 'served to dotnet tool install' })..." } else { "Still waiting for $id $version after $report min" })
+                $report += 5
+              }
               Start-Sleep 30
             }
           }
@@ -410,9 +414,11 @@ jobs:
           $pointer = Get-Item "bin/launcher-tool/Stride.Launcher.$env:TOOL_VERSION.nupkg"
           $ridPackages = @(Get-ChildItem bin/launcher-tool -Filter "Stride.Launcher.*.nupkg" | Where-Object { $_.Name -ne $pointer.Name })
           foreach ($package in $ridPackages) { Push $package }
+          echo "The pointer package Stride.Launcher $env:TOOL_VERSION is pushed once nuget.org validates and serves the RID packages it names. This usually takes several minutes: checking every 30 s, up to 60 minutes per package."
           foreach ($package in $ridPackages) { Wait-Listed ($package.Name -replace "\.$([regex]::Escape($env:TOOL_VERSION))\.nupkg$", '') $env:TOOL_VERSION }
           Push $pointer
           if ('${{ inputs.migration-package }}' -eq 'true') {
+            echo "The migration package Stride.Launcher ${{ needs.Package.outputs.migration-version }} is pushed once nuget.org serves the pointer package and lists it in the registration. This usually takes several minutes: checking every 30 s, up to 60 minutes each."
             Wait-Listed Stride.Launcher $env:TOOL_VERSION
             Wait-Listed Stride.Launcher $env:TOOL_VERSION -Registration
             Push (Get-Item "bin/launcher/Stride.Launcher.${{ needs.Package.outputs.migration-version }}.nupkg")
