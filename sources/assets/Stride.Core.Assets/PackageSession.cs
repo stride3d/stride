@@ -1024,6 +1024,9 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
     // project references, assets) goes through here, so nothing is written before the user has answered.
     private PackageUpgradeRequestedAnswer RequestPackageUpgrade(Package package, IList<PendingPackageUpgrade> pendingPackageUpgrades, PackageLoadParameters loadParameters)
     {
+        // A cancelled load asks nothing more and upgrades nothing more: its session is dropped
+        if (loadParameters.CancelToken is { IsCancellationRequested: true })
+            return PackageUpgradeRequestedAnswer.DoNotUpgrade;
         if (packageUpgradeAllowed is { } allowed)
             return allowed ? PackageUpgradeRequestedAnswer.Upgrade : PackageUpgradeRequestedAnswer.DoNotUpgrade;
         if (loadParameters.PackageUpgradeRequested is null)
@@ -1089,6 +1092,9 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 try
                 {
                     var pendingCodeUpgrades = DetectPendingCodeUpgrades(log, loadParameters);
+                    // A load cancelled during the upgrade questions migrates nothing, not even the projects answered before
+                    if (cancelToken is { IsCancellationRequested: true })
+                        return;
                     if (pendingCodeUpgrades.Count > 0)
                         codeUpgradeRunner.Run(HasSolution ? SolutionPath : null, pendingCodeUpgrades, UpgradeBackup, log);
                 }
