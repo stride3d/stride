@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Stride.Core;
+using Stride.Core.Presentation.Avalonia.Windows;
 using Stride.DotNetEnvironment;
 using Stride.Launcher.Services;
 using Xunit;
@@ -424,7 +425,7 @@ public sealed class ToolModeTests
         var icon = Path.Combine(SourceDirectory(), "..", "Stride.Launcher", "Assets", "Launcher.ico");
         using var stream = File.OpenRead(icon);
 
-        var png = DesktopEntry.LargestPng(stream);
+        var png = MacDockIcon.LargestPng(stream);
 
         Assert.NotNull(png);
         Assert.Equal(0x89, png[0]);
