@@ -1,14 +1,15 @@
 name: PR Label Suites Status
 
 # Posts a commit status on the PR head for each suite of pr-label-suites.yml: pending once the suite
-# starts, then its verdict. A commit status shows on the PR as soon as it is posted, while a check run
-# that is not required shows only once it ends. Runs in base context over the run's job list only,
-# so it works on fork PRs too.
+# starts, or starts again in a re-run, then its verdict. A commit status shows on the PR as soon as it
+# is posted, while a check run that is not required shows only once it ends. Runs in base context over
+# the run's job list only, so it works on fork PRs too.
 
+# `in_progress` rather than `requested`: a re-run of some jobs fires no `requested`.
 on:
   workflow_run:
     workflows: ["PR Label Suites"]
-    types: [requested, completed]
+    types: [in_progress, completed]
 
 permissions:
   actions: read     # read the jobs of the triggering run
@@ -27,9 +28,9 @@ env:
 
 jobs:
   # Which suites run is known only once the `changes` job ends, so this waits for each suite to start
-  # or be skipped, and posts pending for each one that starts.
+  # or be skipped, and posts pending for each one that runs in this attempt.
   pending:
-    if: github.event.workflow_run.event == 'pull_request' && github.event.action == 'requested'
+    if: github.event.workflow_run.event == 'pull_request' && github.event.action == 'in_progress'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -43,17 +44,23 @@ jobs:
             const undecided = new Set(Object.keys(suites));
             const deadline = Date.now() + 15 * 60 * 1000;
             while (undecided.size > 0) {
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
-                { ...repo, run_id: run.id, filter: 'latest', per_page: 100 });
-              // A completed run gets its verdict from the `verdict` job; one that never started
-              // (a fork PR waiting for approval) gets nothing
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt,
+                { ...repo, run_id: run.id, attempt_number: run.run_attempt, per_page: 100 });
+              // A completed run gets its verdict from the `verdict` job, and a newer attempt gets
+              // its own `in_progress` event
               const { data: current } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: run.id });
-              if (current.status === 'completed') {
-                core.info(`Run ended (${current.conclusion}) before these suites started or were skipped: ${[...undecided].join(', ')}`);
+              if (current.status === 'completed' || current.run_attempt !== run.run_attempt) {
+                core.info(`Attempt ${run.run_attempt} ended (${current.conclusion ?? 'superseded'}) before these suites started or were skipped: ${[...undecided].join(', ')}`);
                 return;
               }
+              // A re-run lists the jobs it does not run again too, completed, with their old start time,
+              // and may list the jobs it runs again only some seconds after it starts
+              const attemptStart = new Date(current.run_started_at);
+              const runsNow = job => job.status !== 'completed' || new Date(job.started_at) >= attemptStart;
+              const settled = Date.now() - attemptStart.getTime() >= 60 * 1000;
               for (const id of [...undecided]) {
-                if (jobs.some(job => job.name.startsWith(`${id} / `))) {
+                const suiteJobs = jobs.filter(job => job.name.startsWith(`${id} / `));
+                if (suiteJobs.some(runsNow)) {
                   await github.rest.repos.createCommitStatus({
                     ...repo,
                     sha: run.head_sha,
@@ -63,7 +70,7 @@ jobs:
                     description: 'Running',
                   });
                   undecided.delete(id);
-                } else if (jobs.some(job => job.name === id && job.conclusion === 'skipped')) {
+                } else if ((suiteJobs.length > 0 && settled) || jobs.some(job => job.name === id && job.conclusion === 'skipped')) {
                   undecided.delete(id);
                 }
               }
