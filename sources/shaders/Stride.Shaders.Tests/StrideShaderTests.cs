@@ -1139,7 +1139,12 @@ new ShaderMacro("class", "shader"),
 },
         };
 
-        TestCore("StrideTessellation", shaderSource, "./assets/Stride/SDSL");
+        var hlsl = TestCore("StrideTessellation", shaderSource, "./assets/Stride/SDSL");
+
+        // PN-AEN draws 12-point patch lists (IndexExtensions.GenerateIndexBufferAEN): Direct3D 11 refuses the draw
+        // unless the hull shader takes as many control points, not the 3 it outputs.
+        if (SpirvCrossSupport.Available)
+            Assert.Contains("InputPatch<SPIRV_Cross_Input, 12>", hlsl[ExecutionModel.TessellationControl]);
     }
 
     // Issue #3236: the MSAA resolve shaders use Texture2DMS<float4, N>. Make sure the SDSL
@@ -1298,7 +1303,8 @@ new ShaderMacro("class", "shader"),
         return root;
     }
 
-    private static void TestCore(string shaderName, ShaderMixinSource shaderSource, params string[] searchPaths)
+    // Returns the HLSL of each entry point, empty when SPIRV-Cross isn't available.
+    private static Dictionary<ExecutionModel, string> TestCore(string shaderName, ShaderMixinSource shaderSource, params string[] searchPaths)
     {
         var shaderMixer = new ShaderMixer(new ShaderLoader(searchPaths));
         var log = new Stride.Core.Diagnostics.LoggerResult();
@@ -1314,6 +1320,7 @@ new ShaderMacro("class", "shader"),
         var validationResult = Spv.ValidateFile($"{shaderName}.spv");
         Assert.True(validationResult.IsValid, validationResult.Output);
 
+        var result = new Dictionary<ExecutionModel, string>();
         if (SpirvCrossSupport.Available)
         {
             var translator = new SpirvTranslator(bytecode.ToArray().AsMemory().Cast<byte, uint>());
@@ -1322,8 +1329,10 @@ new ShaderMacro("class", "shader"),
             {
                 var hlsl = translator.Translate(Backend.Hlsl, entryPoint);
                 Console.WriteLine(hlsl);
+                result[entryPoint.ExecutionModel] = hlsl;
             }
         }
+        return result;
     }
 
     // A composition whose shader derives from the same base as its host must not contribute that

@@ -85,6 +85,15 @@ public unsafe record struct SpirvTranslator(ReadOnlyMemory<uint> Words)
         if (cross.ContextCreateCompiler(context, backend, ir, CaptureMode.Copy, &compiler) != Result.Success)
             throw new Exception($"{cross.ContextCreateCompiler(context, backend, ir, CaptureMode.Copy, &compiler)} : could not create compiler");
 
+        if (entryPoint != null)
+        {
+            if (cross.CompilerSetEntryPoint(compiler, entryPoint.Value.RealName, entryPoint.Value.ExecutionModel) != Result.Success)
+                throw new Exception($"{cross.CompilerSetEntryPoint(compiler, entryPoint.Value.RealName, entryPoint.Value.ExecutionModel)} : could not set entry point");
+        }
+
+        if (cross.CompilerCreateShaderResources(compiler, &resources) != Result.Success)
+            throw new Exception($"{cross.CompilerCreateShaderResources(compiler, &resources)} : could not create shader resources");
+
         {
             CompilerOptions* compilerOptions = null;
             cross.CompilerCreateCompilerOptions(compiler, ref compilerOptions);
@@ -96,18 +105,14 @@ public unsafe record struct SpirvTranslator(ReadOnlyMemory<uint> Words)
             {
                 cross.CompilerOptionsSetUint(compilerOptions, CompilerOption.HlslShaderModel, 50);
                 cross.CompilerOptionsSetBool(compilerOptions, CompilerOption.HlslPreserveStructuredBuffers, 1);
+                // HLSL fixes the control points per input patch in the hull shader (InputPatch<T, N>), and it has
+                // to match the patch list of the draw. SPIR-V doesn't carry it, so SPIRV-Cross defaults to the
+                // output control points (OutputVertices).
+                if (cross.CompilerGetExecutionModel(compiler) == ExecutionModel.TessellationControl)
+                    cross.CompilerOptionsSetUint(compilerOptions, HlslTessInputControlPoints, GetInputPatchSize(compiler, resources));
             }
             cross.CompilerInstallCompilerOptions(compiler, compilerOptions);
         }
-
-        if (entryPoint != null)
-        {
-            if (cross.CompilerSetEntryPoint(compiler, entryPoint.Value.RealName, entryPoint.Value.ExecutionModel) != Result.Success)
-                throw new Exception($"{cross.CompilerSetEntryPoint(compiler, entryPoint.Value.RealName, entryPoint.Value.ExecutionModel)} : could not set entry point");
-        }
-
-        if (cross.CompilerCreateShaderResources(compiler, &resources) != Result.Success)
-            throw new Exception($"{cross.CompilerCreateShaderResources(compiler, &resources)} : could not create shader resources");
 
         // HLSL: remove type_ prefix from cbuffer (they get names from struct instead of cbuffer variable itself)
         if (backend == Backend.Hlsl)
@@ -172,6 +177,27 @@ public unsafe record struct SpirvTranslator(ReadOnlyMemory<uint> Words)
         cross.ContextReleaseAllocations(context);
         cross.ContextDestroy(context);
         return translatedCode ?? throw new Exception("Could not translate code");
+    }
+
+    // SPVC_COMPILER_OPTION_HLSL_TESS_INPUT_CONTROL_POINTS, which Silk.NET's CompilerOption doesn't have yet.
+    const CompilerOption HlslTessInputControlPoints = (CompilerOption)(97 | 0x4000000);
+
+    // The shader compiler sizes each stage input of a hull shader to the N of its InputPatch<T, N>
+    // (InterfaceProcessor), so that size is read back from the outermost array dimension. 0 (the SPIRV-Cross
+    // default) when there is no such input.
+    static uint GetInputPatchSize(Compiler* compiler, Resources* resources)
+    {
+        ReflectedResource* inputs;
+        nuint inputCount;
+        cross.ResourcesGetResourceListForType(resources, ResourceType.StageInput, &inputs, &inputCount);
+        for (nuint i = 0; i < inputCount; ++i)
+        {
+            var type = cross.CompilerGetTypeHandle(compiler, inputs[i].TypeId);
+            var dimensions = cross.TypeGetNumArrayDimensions(type);
+            if (dimensions > 0 && cross.TypeArrayDimensionIsLiteral(type, dimensions - 1) != 0)
+                return cross.TypeGetArrayDimension(type, dimensions - 1);
+        }
+        return 0;
     }
 }
 
