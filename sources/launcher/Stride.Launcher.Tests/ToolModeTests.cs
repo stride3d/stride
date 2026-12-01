@@ -118,6 +118,29 @@ public sealed class ToolModeTests
     }
 
     /// <summary>
+    /// The Unix script in /bin/sh: it waits for the process, retries with the user's config, writes the result, says that it
+    /// is done and starts the command.
+    /// </summary>
+    [Fact]
+    public async Task UnixScript_WaitsUpdatesAndStartsTheCommand()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        using var folder = new TempFolder("with space ' $x ");
+        using var waited = Process.Start(new ProcessStartInfo("sleep", "2") { UseShellExecute = false })!;
+        var input = UnixScriptRun(folder.Path, waited.Id);
+
+        await RunUnixScriptAsync(input);
+
+        Assert.True(waited.HasExited);
+        Assert.False(File.Exists(input.StartedPath));
+        Assert.Equal("0", File.ReadAllText(input.ResultPath).Trim());
+        Assert.Equal(["tool update nuget.org", "tool update user"], File.ReadAllLines(Path.Combine(folder.Path, "dotnet.txt")));
+        Assert.Contains("Trying again with the user's NuGet config.", File.ReadAllText(input.LogPath));
+        Assert.Equal("a b", File.ReadAllText(Path.Combine(folder.Path, "relaunched.txt")).Trim());
+    }
+
+    /// <summary>
     /// The Windows script in cmd.exe: it says that it started, waits for the process, retries with the user's config, writes
     /// the result, says that it is done and starts the command.
     /// </summary>
@@ -405,15 +428,15 @@ public sealed class ToolModeTests
             "/home/u/.local/share/stride/update/started", "/home/u/.local/share/stride/update/cancelled", command, ".store/stride.launcher/7.0.0/stride.launcher.linux-x64/7.0.0/tools/net10.0/linux-x64/Stride.Launcher", relaunch);
 
     /// <summary>
-    /// The input of a Unix script that runs in <paramref name="folder"/>: its dotnet writes its arguments to <c>dotnet.txt</c>,
-    /// and its command writes its arguments to <c>relaunched.txt</c>.
+    /// The input of a Unix script that runs in <paramref name="folder"/>: its dotnet writes its arguments to <c>dotnet.txt</c>
+    /// and fails with nuget.org alone, and its command writes its arguments to <c>relaunched.txt</c>.
     /// </summary>
     [UnsupportedOSPlatform("windows")]
     static ToolUpdateScript.ScriptInput UnixScriptRun(string folder, int processId)
     {
         var dotnet = Path.Combine(folder, "dotnet");
         var command = Path.Combine(folder, "stride-launcher");
-        WriteExecutable(dotnet, $"#!/bin/sh\necho \"$*\" >> {ToolUpdateScript.ShellQuote(Path.Combine(folder, "dotnet.txt"))}\n");
+        WriteExecutable(dotnet, $"#!/bin/sh\necho \"$*\" >> {ToolUpdateScript.ShellQuote(Path.Combine(folder, "dotnet.txt"))}\n[ \"$3\" = user ]\n");
         WriteExecutable(command, $"#!/bin/sh\necho \"$*\" > {ToolUpdateScript.ShellQuote(Path.Combine(folder, "relaunched.txt"))}\n");
         return new(processId, dotnet, folder, [], ["tool", "update", "nuget.org"], ["tool", "update", "user"], Path.Combine(folder, "update.log"),
             Path.Combine(folder, "result"), Path.Combine(folder, "started"), Path.Combine(folder, "cancelled"), command, "stride-launcher", ["a b"]);
