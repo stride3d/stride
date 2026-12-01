@@ -128,7 +128,7 @@ The rules only apply to the candidates the pre-release filter kept: a pre-releas
 
 ### The migration to the tool
 
-The migration package, `Stride.Launcher` 6.0.10, is the last package of this kind (see [packaging.md](packaging.md#the-migration-package)). Its `tools/Stride.Launcher.exe` is the bootstrapper, and its rules are `update: checkpoint setup=<StrideSetup-6.0.9.exe>`.
+The migration package, `Stride.Launcher` 6.0.99, is the last package of this kind (see [packaging.md](packaging.md#the-migration-package)). Its `tools/Stride.Launcher.exe` is the bootstrapper, and its rules are `update: checkpoint setup=<StrideSetup-6.0.9.exe>`.
 
 - **6.x launchers** take it before any newer package (`checkpoint`), and swap their exe for it as for any update. The bootstrapper starts at the same path, with `/UpdateTargets`, which it ignores. It deletes the `.old` files of the swap, installs the .NET SDK when needed and the tool, then starts the tool. The tool then runs the setup it carries: per-user silently, per-machine after a question and UAC. That run replaces the 6.x entry in Add/Remove Programs and removes the write access that 6.x gives every user on its folder. A user who says no is asked again only for a newer setup.
 - **5.x launchers** take `6.0.1-req` first, then the migration package as 6.x launchers.

@@ -11,7 +11,7 @@ flowchart LR
     boot["sources/launcher/Stride.Launcher.Bootstrapper/"]
     bootexe["Stride.Launcher.exe<br/>(bootstrapper, NativeAOT, per RID)"]
     setup["StrideSetup-&lt;rid&gt;.msi<br/>(Advanced Installer)"]
-    migration["Stride.Launcher 6.0.10<br/>(migration package, tools/Stride.Launcher.exe)"]
+    migration["Stride.Launcher 6.0.99<br/>(migration package, tools/Stride.Launcher.exe)"]
 
     src --> tool
     boot --> bootexe
@@ -23,7 +23,7 @@ flowchart LR
 | Artifact | Source | Consumed by |
 |---|---|---|
 | The tool packages | [Stride.Launcher.csproj](../../sources/launcher/Stride.Launcher/Stride.Launcher.csproj) with `-p:StrideLauncherTool=true` | `dotnet tool install` and `update`, the bootstrapper |
-| The migration package, `Stride.Launcher.6.0.10.nupkg` | [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec), packed by [Stride.Launcher.Release.targets](../../sources/launcher/Stride.Launcher.Release.targets) | `SelfUpdater` of the 6.x launchers, which swap their exe for it |
+| The migration package, `Stride.Launcher.6.0.99.nupkg` | [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec), packed by [Stride.Launcher.Release.targets](../../sources/launcher/Stride.Launcher.Release.targets) | `SelfUpdater` of the 6.x launchers, which swap their exe for it |
 | `Stride.Launcher.exe`, the bootstrapper | [Stride.Launcher.Bootstrapper](../../sources/launcher/Stride.Launcher.Bootstrapper), published for `win-x64` and `win-arm64` | `StrideSetup-<rid>.msi` |
 | `StrideSetup-<rid>.msi` | [Setup/setup.aip](../../sources/launcher/Setup/setup.aip) | End users (first install), winget, and the Windows packages of the tool, which install it |
 
@@ -34,7 +34,7 @@ The launcher itself has no prerequisites. The ones Game Studio needs are install
 The versions are in [Stride.Launcher.Version.props](../../sources/launcher/Stride.Launcher/Stride.Launcher.Version.props). A pre-release adds `-p:VersionSuffix=beta1` to the tool and the migration package (alpha, beta, preview or rc, numbered 1 to 9: NuGet compares `beta10` before `beta2`).
 
 - **The tool.** `StrideLauncherToolVersion`, bumped for each release. The tool compares its `AssemblyInformationalVersion` against NuGet.
-- **The migration package.** `StrideLauncherVersion`, read from the `<version>` element of [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec): 6.0.10. It is also the `Version` of a build of the launcher without `-p:StrideLauncherTool=true`, which only developers run.
+- **The migration package.** `StrideLauncherVersion`, read from the `<version>` element of [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec): 6.0.99. It is also the `Version` of a build of the launcher without `-p:StrideLauncherTool=true`, which only developers run.
 - **StrideSetup.** Its version is the bootstrapper's own, `StrideLauncherBootstrapperVersion` in the same file, without a suffix. It is the bootstrapper's file version, the MSI's ProductVersion and the version Add/Remove Programs shows (`StrideVersion` property). The tool compares it with the installed one to decide whether to run the setup it carries, so bump it only when the bootstrapper changes. The ProductCode is a name-based UUID of that version and the RID (the `GetStrideSetupVersion` task, [Setup/GetStrideSetupVersion.cs](../../sources/launcher/Setup/GetStrideSetupVersion.cs)): a new one for each version and architecture (MSI major upgrade), the same one when a version is built again.
 - **6.x setups.** They installed the self-contained launcher, with the MSI version `major.minor.(patch * 100 + rank)` of the launcher version, the rank sorting pre-releases before their release: `6.0.9` was `6.0.999`. The first bootstrapper's setup, 7.0.0, upgrades them.
 
@@ -44,7 +44,7 @@ The version values in the committed `setup.aip` are placeholders: `PackageInstal
 
 ## The migration package
 
-[Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec) packs the last `Stride.Launcher` before the tool, 6.0.10. Its `tools/Stride.Launcher.exe` is the `win-x64` bootstrapper: the 6.x launchers are x64 only.
+[Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec) packs the last `Stride.Launcher` before the tool, 6.0.99. Its number leaves room for 6.0.x hotfixes until it is published: they sort below it, so their users still migrate. Once it is on nuget.org, every 6.x launcher takes it first (the oldest `checkpoint`), so a later 6.0.x would reach no one. Its `tools/Stride.Launcher.exe` is the `win-x64` bootstrapper: the 6.x launchers are x64 only.
 
 ```xml
 <files>
