@@ -397,8 +397,8 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
             }
         }
 
-        // The session needs MSBuild to load the projects of the solution
-        if (!await EnsureMSBuildAsync())
+        // The session needs MSBuild to load the projects of the solution: the one of the SDK that dotnet uses there, as CheckHost decided
+        if (!await EnsureMSBuildAsync(Path.GetDirectoryName(Path.GetFullPath(filePath.ToOSPath()))!))
             return false;
 
         ProcessService?.NotifySessionLoading();
@@ -445,8 +445,8 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
         if (session is not null)
             throw new InvalidOperationException("A session is open already.");
 
-        // The generator loads the projects it creates
-        if (!await EnsureMSBuildAsync())
+        // The generator loads the projects it creates, with the SDK that this process was started for
+        if (!await EnsureMSBuildAsync(Environment.CurrentDirectory))
             return false;
 
         ProcessService?.NotifySessionLoading();
@@ -650,15 +650,16 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
     ];
 
     /// <summary>
-    /// Locates MSBuild once; a missing one is reported and stops the session from opening.
+    /// Locates MSBuild once, from the .NET SDK that dotnet uses in <paramref name="workingDirectory"/>; a missing one is reported
+    /// and stops the session from opening.
     /// </summary>
-    private async Task<bool> EnsureMSBuildAsync()
+    private async Task<bool> EnsureMSBuildAsync(string workingDirectory)
     {
         if (msBuildFound)
             return true;
         try
         {
-            PackageSessionPublicHelper.FindAndSetMSBuildVersion();
+            PackageSessionPublicHelper.FindAndSetMSBuildVersion(workingDirectory);
             msBuildFound = true;
             return true;
         }

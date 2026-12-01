@@ -166,27 +166,32 @@
 
     <Error Condition="!Exists('$(StrideCompileAssetCommand)')" Text="Stride AssetCompiler could not be found (Command: &quot;$(StrideCompileAssetCommand)&quot;)"/>
 
-    <!-- Host for the compiler process. The compiler loads the project's assemblies, so a project on a newer .NET
-         major than the compiler's own runs the compiler on that major (newest installed minor, previews included):
-         the compiler ships a runtimeconfig template with {MAJOR} in place of the version, filled in here, per
-         project under obj/ so parallel builds never share a file. -->
+    <!-- Host for the compiler process. The compiler loads the project's assemblies and the MSBuild of this build's
+         .NET SDK (STRIDE_MSBUILD_SDK), so it runs on the higher of the project's and the SDK's .NET major when that is
+         newer than its own (newest installed minor, previews included): the compiler ships a runtimeconfig template
+         with {MAJOR} in place of the version, filled in here, per project under obj/ so parallel builds never share a file. -->
     <PropertyGroup>
+      <_StrideAssetCompilerSdkDirectory Condition="'$(NETCoreSdkBundledVersionsProps)' != ''">$([System.IO.Path]::GetDirectoryName($([MSBuild]::NormalizePath('$(NETCoreSdkBundledVersionsProps)'))))</_StrideAssetCompilerSdkDirectory>
+      <_StrideAssetCompilerSdkMajor>$([System.Text.RegularExpressions.Regex]::Match('$(NETCoreSdkVersion)', '^(\d+)\.').Groups[1].Value)</_StrideAssetCompilerSdkMajor>
+      <_StrideAssetCompilerEnvVars Condition="'$(_StrideAssetCompilerSdkDirectory)' != ''">STRIDE_MSBUILD_SDK=$(_StrideAssetCompilerSdkDirectory)</_StrideAssetCompilerEnvVars>
       <_StrideAssetCompilerMajor>$([System.Text.RegularExpressions.Regex]::Match('$(StrideCompileAssetCommand)', '[\\/]net(\d+)\.\d+').Groups[1].Value)</_StrideAssetCompilerMajor>
       <!-- The outer build of a multi-targeting project has no TargetFramework; the editor loads the first one, so do we. -->
       <_StrideProjectTargetFramework>$(TargetFramework)</_StrideProjectTargetFramework>
       <_StrideProjectTargetFramework Condition="'$(_StrideProjectTargetFramework)' == ''">$([System.String]::Copy('$(TargetFrameworks)').Split(';')[0])</_StrideProjectTargetFramework>
       <_StrideProjectNetMajor>$([System.Text.RegularExpressions.Regex]::Match('$(_StrideProjectTargetFramework.Trim())', '^net(\d+)\.\d+').Groups[1].Value)</_StrideProjectNetMajor>
+      <_StrideAssetCompilerHostMajor>$(_StrideProjectNetMajor)</_StrideAssetCompilerHostMajor>
+      <_StrideAssetCompilerHostMajor Condition="'$(_StrideAssetCompilerSdkMajor)' != '' And ('$(_StrideAssetCompilerHostMajor)' == '' Or '$(_StrideAssetCompilerSdkMajor)' &gt; '$(_StrideAssetCompilerHostMajor)')">$(_StrideAssetCompilerSdkMajor)</_StrideAssetCompilerHostMajor>
       <StrideAssetCompilerHost Condition="'$(StrideAssetCompilerHost)' == ''">dotnet</StrideAssetCompilerHost>
     </PropertyGroup>
-    <PropertyGroup Condition="'$(_StrideProjectNetMajor)' != '' And '$(_StrideAssetCompilerMajor)' != '' And '$(_StrideProjectNetMajor)' &gt; '$(_StrideAssetCompilerMajor)'">
+    <PropertyGroup Condition="'$(_StrideAssetCompilerHostMajor)' != '' And '$(_StrideAssetCompilerMajor)' != '' And '$(_StrideAssetCompilerHostMajor)' &gt; '$(_StrideAssetCompilerMajor)'">
       <_StrideAssetCompilerRuntimeConfigTemplate>$([System.IO.Path]::ChangeExtension('$(StrideCompileAssetCommand)', '.runtimeconfig.template.json'))</_StrideAssetCompilerRuntimeConfigTemplate>
-      <_StrideAssetCompilerRuntimeConfig>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'stride', 'Stride.AssetCompiler.net$(_StrideProjectNetMajor).runtimeconfig.json'))</_StrideAssetCompilerRuntimeConfig>
+      <_StrideAssetCompilerRuntimeConfig>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'stride', 'Stride.AssetCompiler.net$(_StrideAssetCompilerHostMajor).runtimeconfig.json'))</_StrideAssetCompilerRuntimeConfig>
       <StrideAssetCompilerHost>dotnet exec --runtimeconfig &quot;$(_StrideAssetCompilerRuntimeConfig)&quot;</StrideAssetCompilerHost>
     </PropertyGroup>
     <Error Condition="'$(_StrideAssetCompilerRuntimeConfig)' != '' And !Exists('$(_StrideAssetCompilerRuntimeConfigTemplate)')"
-           Text="This project targets .NET $(_StrideProjectNetMajor), but the Stride asset compiler has no runtime config template to run on it (expected $(_StrideAssetCompilerRuntimeConfigTemplate))." />
+           Text="The Stride asset compiler must run on .NET $(_StrideAssetCompilerHostMajor) for this project (its .NET or that of the .NET $(NETCoreSdkVersion) SDK), but it has no runtime config template to run on it (expected $(_StrideAssetCompilerRuntimeConfigTemplate))." />
     <PropertyGroup Condition="'$(_StrideAssetCompilerRuntimeConfig)' != ''">
-      <_StrideAssetCompilerRuntimeConfigContent>$([System.IO.File]::ReadAllText('$(_StrideAssetCompilerRuntimeConfigTemplate)').Replace('{MAJOR}', '$(_StrideProjectNetMajor)'))</_StrideAssetCompilerRuntimeConfigContent>
+      <_StrideAssetCompilerRuntimeConfigContent>$([System.IO.File]::ReadAllText('$(_StrideAssetCompilerRuntimeConfigTemplate)').Replace('{MAJOR}', '$(_StrideAssetCompilerHostMajor)'))</_StrideAssetCompilerRuntimeConfigContent>
     </PropertyGroup>
     <WriteLinesToFile Condition="'$(_StrideAssetCompilerRuntimeConfig)' != ''" File="$(_StrideAssetCompilerRuntimeConfig)" Lines="$([MSBuild]::Escape($(_StrideAssetCompilerRuntimeConfigContent)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
@@ -272,6 +277,11 @@
            too (only STRIDE_CRASH_DIR is needed, not the createdump vars) so a GameStudio-triggered build's native
            crash surfaces in that GameStudio like a managed one, instead of only the default store. -->
       <_StrideCompileAssetAdoptEnvVars Condition="'$(StrideCrashDir)' != ''">STRIDE_CRASH_DIR=$(StrideCrashDir)</_StrideCompileAssetAdoptEnvVars>
+
+      <!-- The compiler's environment: the SDK it loads, then the crash capture. -->
+      <_StrideCompileAssetEnvVars>$(_StrideAssetCompilerEnvVars)</_StrideCompileAssetEnvVars>
+      <_StrideCompileAssetEnvVars Condition="'$(_StrideCompileAssetEnvVars)' != '' And '$(_StrideCompileAssetCrashEnvVars)' != ''">$(_StrideCompileAssetEnvVars);$(_StrideCompileAssetCrashEnvVars)</_StrideCompileAssetEnvVars>
+      <_StrideCompileAssetEnvVars Condition="'$(_StrideCompileAssetEnvVars)' == ''">$(_StrideCompileAssetCrashEnvVars)</_StrideCompileAssetEnvVars>
     </PropertyGroup>
 
     <Error Condition="!Exists('$(StrideAssetBuildManifestPath)')"
@@ -286,9 +296,9 @@
          that a crash report was saved. A crash (native access violation or an unhandled exception) exits with an
          abnormal code, unlike a clean asset error (BuildResultCode: 1 build error, 2 command-line error, 100
          cancelled). ErrorAndContinue (not true=WarnAndContinue) keeps the compiler's echoed error lines as errors,
-         not warnings; the <Error> below re-fails the build. EnvironmentVariables carries the crash-capture env
-         (createdump + crash-dir routing), empty only when both are unset. -->
-    <Exec WorkingDirectory="$(TargetDir)" Command="$(StrideCompileAssetCommandProxy)" EnvironmentVariables="$(_StrideCompileAssetCrashEnvVars)" ContinueOnError="ErrorAndContinue" StandardOutputImportance="$(_StrideCompileAssetOutputImportance)">
+         not warnings; the <Error> below re-fails the build. EnvironmentVariables carries the SDK and the crash-capture
+         env (createdump + crash-dir routing). -->
+    <Exec WorkingDirectory="$(TargetDir)" Command="$(StrideCompileAssetCommandProxy)" EnvironmentVariables="$(_StrideCompileAssetEnvVars)" ContinueOnError="ErrorAndContinue" StandardOutputImportance="$(_StrideCompileAssetOutputImportance)">
       <Output TaskParameter="ExitCode" PropertyName="_StrideCompileAssetExitCode" />
     </Exec>
 
@@ -478,7 +488,7 @@
     </PropertyGroup>
     <Error Condition="'$(StrideContainsAssetTypes)' == 'true' And '@(_StrideHostAssetAssembly)' == ''"
            Text="StrideContainsAssetTypes=true but none of the target framework(s) '$(TargetFrameworks)$(TargetFramework)' is host-compatible: the asset compiler needs a base netX.0 or net*-windows* build to load. A mobile-only asset package can't ship a host-loadable assembly." />
-    <Exec Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; pack &quot;$(MSBuildProjectFullPath)&quot; --build-path=&quot;$([MSBuild]::NormalizePath('$(ProjectDir)', '$(BaseIntermediateOutputPath)', 'stride\pack'))&quot;$(_StridePackHostAssembliesArg)$(_StridePackAssetNamespaceArg)$(_StridePackCompanionArg)$(_StridePackKindArg)" ConsoleToMsBuild="true">
+    <Exec Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; pack &quot;$(MSBuildProjectFullPath)&quot; --build-path=&quot;$([MSBuild]::NormalizePath('$(ProjectDir)', '$(BaseIntermediateOutputPath)', 'stride\pack'))&quot;$(_StridePackHostAssembliesArg)$(_StridePackAssetNamespaceArg)$(_StridePackCompanionArg)$(_StridePackKindArg)" EnvironmentVariables="$(_StrideAssetCompilerEnvVars)" ConsoleToMsBuild="true">
       <Output TaskParameter="ConsoleOutput" ItemName="PackAssetsLine" />
     </Exec>
     <ItemGroup>
@@ -494,13 +504,13 @@
   </Target>
 
   <Target Name="StrideAssetUpdateGeneratedFiles" DependsOnTargets="_StridePrepareAssetCompiler" Condition="'$(StrideCompilerSkipBuild)' != 'true'">
-    <Exec Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; generate-code &quot;$(MSBuildProjectFullPath)&quot;"/>
+    <Exec Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; generate-code &quot;$(MSBuildProjectFullPath)&quot;" EnvironmentVariables="$(_StrideAssetCompilerEnvVars)"/>
   </Target>
 
   <!-- Upgrade assets in place to the current SerializedVersion. User invokes manually:
        dotnet build -t:StrideUpgradeAssets
        No-op when assets are already current (PackageSession.Save short-circuits on unmodified packages). -->
   <Target Name="StrideUpgradeAssets" DependsOnTargets="_StridePrepareAssetCompiler" Condition="'$(StrideCompilerSkipBuild)' != 'true'">
-    <Exec Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; upgrade &quot;$(MSBuildProjectFullPath)&quot;"/>
+    <Exec Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; upgrade &quot;$(MSBuildProjectFullPath)&quot;" EnvironmentVariables="$(_StrideAssetCompilerEnvVars)"/>
   </Target>
 </Project>

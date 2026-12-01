@@ -896,7 +896,9 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
             if (SelectedRuntime?.Major is { } runtimeMajor && DotNetHostSelector.SupportsHostSelection(appDll))
             {
                 args.AddRange([DotNetHostSelector.FrameworkArg, $"net{runtimeMajor}.0"]);
-                var decision = DotNetHostSelector.ResolveFor(appDll, DotNetHostSelector.ReadNativeMajor(appDll), null, args);
+                // The re-executed editor doesn't decide again: the session and the SDK it will use (that of the session's folder,
+                // else of the folder it starts in, below) count here
+                var decision = DotNetHostSelector.ResolveFor(appDll, DotNetHostSelector.ReadNativeMajor(appDll), sessionPath, args, Path.GetDirectoryName(mainExecutable));
                 if (decision.Kind == DotNetHostSelector.DecisionKind.Missing)
                 {
                     await ServiceProvider.Get<IDialogService>().MessageBoxAsync(decision.Reason!, MessageBoxButton.OK, MessageBoxImage.Error);
