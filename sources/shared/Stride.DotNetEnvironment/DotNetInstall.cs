@@ -46,15 +46,27 @@ public sealed class DotNetInstall
     }
 
     /// <summary>
-    /// The first install of the machine's architecture in <see cref="CandidateDirectories"/> that <paramref name="fits"/>
-    /// (the first one at all when null), with the reason each other dotnet found was skipped.
+    /// The install an app runs on: one of its apphost's architecture when that is not this process's, as for an x64
+    /// editor started from an arm64 launcher; else <see cref="Detect"/>.
     /// </summary>
-    internal static DotNetSearch Find(Func<DotNetInstall, bool>? fits = null)
+    public static DotNetInstall? ForApp(string appDllPath)
     {
-        var machine = MachineArchitecture();
+        var apphost = Path.ChangeExtension(Path.GetFullPath(appDllPath), OperatingSystem.IsWindows() ? ".exe" : null);
+        return ReadArchitecture(apphost) is { } architecture && architecture != RuntimeInformation.ProcessArchitecture
+            ? Find(architecture: architecture).Install
+            : Detect();
+    }
+
+    /// <summary>
+    /// The first install of <paramref name="architecture"/> (the machine's when null) in <see cref="CandidateDirectories"/>
+    /// that <paramref name="fits"/> (the first one at all when null), with the reason each other dotnet found was skipped.
+    /// </summary>
+    internal static DotNetSearch Find(Func<DotNetInstall, bool>? fits = null, Architecture? architecture = null)
+    {
+        var wanted = architecture ?? MachineArchitecture();
         var skipped = new List<string>();
         var seen = new HashSet<string>(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
-        foreach (var directory in CandidateDirectories(Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), CurrentOS, machine))
+        foreach (var directory in CandidateDirectories(Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), CurrentOS, wanted))
         {
             var muxer = Path.Combine(directory, MuxerName);
             if (!File.Exists(muxer))
@@ -66,9 +78,9 @@ public sealed class DotNetInstall
             }
             if (!seen.Add(Path.GetFullPath(root)))
                 continue;
-            if (ReadArchitecture(Path.Combine(root, MuxerName)) is { } architecture && architecture != machine)
+            if (ReadArchitecture(Path.Combine(root, MuxerName)) is { } found && found != wanted)
             {
-                skipped.Add($"{root}: {architecture}, but this machine is {machine}");
+                skipped.Add($"{root}: {found}, not {wanted}");
                 continue;
             }
             var install = FromRoot(root);
@@ -88,7 +100,7 @@ public sealed class DotNetInstall
     /// variables apphosts read, <c>DOTNET_ROOT_&lt;ARCH&gt;</c> first as they do; the per-user folders of the install
     /// scripts; then the folders of the installers and package managers.
     /// </summary>
-    internal static IEnumerable<string> CandidateDirectories(Func<string, string?> variable, string home, HostOS os, Architecture machine)
+    internal static IEnumerable<string> CandidateDirectories(Func<string, string?> variable, string home, HostOS os, Architecture architecture)
     {
         var separator = os == HostOS.Windows ? '\\' : '/';
         string Join(string directory, params string[] names) => directory.TrimEnd('/', '\\') + separator + string.Join(separator, names);
@@ -96,7 +108,7 @@ public sealed class DotNetInstall
         // Windows allows quoted PATH entries.
         foreach (var directory in (variable("PATH") ?? "").Split(os == HostOS.Windows ? ';' : ':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             yield return directory.Trim('"');
-        if (variable("DOTNET_ROOT_" + machine.ToString().ToUpperInvariant()) is { Length: > 0 } architectureRoot)
+        if (variable("DOTNET_ROOT_" + architecture.ToString().ToUpperInvariant()) is { Length: > 0 } architectureRoot)
             yield return architectureRoot;
         if (variable("DOTNET_ROOT") is { Length: > 0 } root)
             yield return root;
@@ -109,7 +121,11 @@ public sealed class DotNetInstall
                     yield return Join(localAppData, "Microsoft", "dotnet");
                 // ProgramW6432 is the native Program Files, also in an x86 process.
                 if ((variable("ProgramW6432") ?? variable("ProgramFiles")) is { Length: > 0 } programFiles)
+                {
                     yield return Join(programFiles, "dotnet");
+                    if (architecture == Architecture.X64)
+                        yield return Join(programFiles, "dotnet", "x64"); // where Windows on Arm installs the x64 .NET
+                }
                 break;
             case HostOS.MacOS:
                 yield return "/usr/local/share/dotnet";
@@ -303,8 +319,9 @@ public sealed class DotNetInstall
     }
 
     /// <summary>
-    /// Points the apphost of a tool started with <paramref name="startInfo"/> at this install: an apphost does not look
-    /// at the PATH, and it reads <c>DOTNET_ROOT_&lt;ARCH&gt;</c> before <c>DOTNET_ROOT</c>, so both are set.
+    /// Points the apphost of a tool started with <paramref name="startInfo"/> at this install, as an apphost does not look
+    /// at the PATH. Only through <c>DOTNET_ROOT_&lt;ARCH&gt;</c>, which apphosts of other architectures ignore: the tool's
+    /// children inherit it, and an x64 Game Studio started from an arm64 tool must not load the arm64 .NET.
     /// </summary>
     internal void SetRootVariables(ProcessStartInfo startInfo)
     {
@@ -314,7 +331,7 @@ public sealed class DotNetInstall
 
     /// <summary>The variables of <see cref="SetRootVariables"/>, for a script that starts the tool.</summary>
     internal IReadOnlyList<KeyValuePair<string, string>> RootVariables()
-        => [new("DOTNET_ROOT", Root), new("DOTNET_ROOT_" + MachineArchitecture().ToString().ToUpperInvariant(), Root)];
+        => [new("DOTNET_ROOT_" + (ReadArchitecture(MuxerPath) ?? MachineArchitecture()).ToString().ToUpperInvariant(), Root)];
 
     public bool HasSdk(int major) => Sdks.Any(s => s.Major == major);
 

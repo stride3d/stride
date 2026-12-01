@@ -27,12 +27,21 @@ public class DotNetEnvironmentTests
 
         Assert.Equal(
             [@"C:\x86\dotnet", @"C:\Quoted Folder", @"C:\Windows", @"D:\arch", @"D:\root", @"C:\Users\u\.dotnet",
-             @"C:\Users\u\AppData\Local\Microsoft\dotnet", @"C:\Program Files\dotnet"],
+             @"C:\Users\u\AppData\Local\Microsoft\dotnet", @"C:\Program Files\dotnet", @"C:\Program Files\dotnet\x64"],
             CandidateDirectories(variables, @"C:\Users\u", HostOS.Windows, Architecture.X64));
     }
 
     [Fact]
-    public void Only_the_variable_of_the_machine_architecture_is_read()
+    public void Only_the_x64_search_looks_in_the_x64_folder_of_windows_on_arm()
+    {
+        var variables = Variables(("ProgramW6432", @"C:\Program Files"));
+
+        Assert.Equal(@"C:\Program Files\dotnet\x64", CandidateDirectories(variables, @"C:\Users\u", HostOS.Windows, Architecture.X64).Last());
+        Assert.Equal(@"C:\Program Files\dotnet", CandidateDirectories(variables, @"C:\Users\u", HostOS.Windows, Architecture.Arm64).Last());
+    }
+
+    [Fact]
+    public void Only_the_variable_of_the_architecture_searched_is_read()
     {
         var variables = Variables(("DOTNET_ROOT_X64", @"D:\x64"), ("DOTNET_ROOT_ARM64", @"D:\arm64"));
 
@@ -45,7 +54,7 @@ public class DotNetEnvironmentTests
     [Fact]
     public void Windows_takes_program_files_when_there_is_no_native_variable()
     {
-        var candidates = CandidateDirectories(Variables(("ProgramFiles", @"C:\Program Files")), @"C:\Users\u", HostOS.Windows, Architecture.X64);
+        var candidates = CandidateDirectories(Variables(("ProgramFiles", @"C:\Program Files")), @"C:\Users\u", HostOS.Windows, Architecture.Arm64);
 
         Assert.Equal(@"C:\Program Files\dotnet", candidates.Last());
     }
@@ -376,9 +385,9 @@ public class DotNetEnvironmentTests
     {
         Assert.Equal("https://example.com/10.0/releases.json", DotNetSdkInstaller.ChannelReleasesUrl(ReleasesIndex, "10.0"));
         Assert.Null(DotNetSdkInstaller.ChannelReleasesUrl(ReleasesIndex, "9.0"));
-        Assert.Equal(new SdkDownload("10.0.404", "https://example.com/sdk-x64.exe", "cc"), DotNetSdkInstaller.LatestSdk(Releases, "win-x64"));
-        Assert.Equal(new SdkDownload("10.0.404", "https://example.com/sdk-arm64.exe", "bb"), DotNetSdkInstaller.LatestSdk(Releases, "win-arm64"));
-        Assert.Null(DotNetSdkInstaller.LatestSdk(Releases, "win-x86"));
+        Assert.Equal(new SdkDownload("10.0.404", "https://example.com/sdk-x64.exe", "cc", Architecture.X64), DotNetSdkInstaller.LatestSdk(Releases, Architecture.X64));
+        Assert.Equal(new SdkDownload("10.0.404", "https://example.com/sdk-arm64.exe", "bb", Architecture.Arm64), DotNetSdkInstaller.LatestSdk(Releases, Architecture.Arm64));
+        Assert.Null(DotNetSdkInstaller.LatestSdk(Releases, Architecture.X86));
     }
 
     [Fact]
@@ -393,15 +402,22 @@ public class DotNetEnvironmentTests
     }
 
     [Fact]
-    public void A_started_tool_gets_both_root_variables()
+    public void A_started_tool_gets_only_the_root_variable_of_the_install_architecture()
     {
-        var install = new DotNetInstall(@"D:\dotnet", @"D:\dotnet\dotnet.exe", new Dictionary<string, IReadOnlyList<DotNetVersion>>(), []);
+        using var temp = new TempDirectory();
+        var muxer = Path.Combine(temp.Path, "dotnet.exe");
+        File.WriteAllBytes(muxer, Pe(0x8664).ToArray());
+        var install = new DotNetInstall(temp.Path, muxer, new Dictionary<string, IReadOnlyList<DotNetVersion>>(), []);
+
+        Assert.Equal([new KeyValuePair<string, string>("DOTNET_ROOT_X64", temp.Path)], install.RootVariables());
+
+        // An unreadable muxer counts as the machine's architecture.
+        var unknown = new DotNetInstall(@"D:\dotnet", @"D:\dotnet\dotnet.exe", new Dictionary<string, IReadOnlyList<DotNetVersion>>(), []);
         var startInfo = new System.Diagnostics.ProcessStartInfo("tool.exe");
-
-        install.SetRootVariables(startInfo);
-
-        Assert.Equal(@"D:\dotnet", startInfo.Environment["DOTNET_ROOT"]);
+        var inherited = startInfo.Environment.TryGetValue("DOTNET_ROOT", out var value) ? value : null;
+        unknown.SetRootVariables(startInfo);
         Assert.Equal(@"D:\dotnet", startInfo.Environment["DOTNET_ROOT_" + MachineArchitecture().ToString().ToUpperInvariant()]);
+        Assert.Equal(inherited, startInfo.Environment.TryGetValue("DOTNET_ROOT", out value) ? value : null);
     }
 
     [Fact]

@@ -5,6 +5,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -13,8 +14,8 @@ using System.Threading.Tasks;
 
 namespace Stride.DotNetEnvironment;
 
-/// <summary>An SDK installer of Microsoft: its version, where to download it and its SHA-512 hash.</summary>
-internal sealed record SdkDownload(string Version, string Url, string Sha512);
+/// <summary>An SDK installer of Microsoft: its version, where to download it, its SHA-512 hash and the processor it is for.</summary>
+internal sealed record SdkDownload(string Version, string Url, string Sha512, Architecture Architecture);
 
 internal enum SdkInstallOutcome { Installed, RebootRequired, Cancelled, Failed }
 
@@ -30,16 +31,18 @@ internal static class DotNetSdkInstaller
 {
     public const string ReleasesIndexUrl = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json";
 
-    /// <summary>The latest SDK of the <paramref name="major"/>.0 channel for the machine's architecture.</summary>
-    public static async Task<SdkDownload> FindAsync(HttpClient http, int major, CancellationToken cancellationToken = default)
+    /// <summary>The latest SDK of the <paramref name="major"/>.0 channel for <paramref name="architecture"/>, the machine's when null.</summary>
+    public static async Task<SdkDownload> FindAsync(HttpClient http, int major, Architecture? architecture = null, CancellationToken cancellationToken = default)
     {
         var channel = $"{major}.0";
         var index = await http.GetStringAsync(ReleasesIndexUrl, cancellationToken);
         var releasesUrl = ChannelReleasesUrl(index, channel) ?? throw new InvalidDataException($"The .NET release index has no {channel} channel.");
         var releases = await http.GetStringAsync(releasesUrl, cancellationToken);
-        var rid = "win-" + DotNetInstall.MachineArchitecture().ToString().ToLowerInvariant();
-        return LatestSdk(releases, rid) ?? throw new InvalidDataException($"The .NET {channel} releases have no SDK installer for {rid}.");
+        var wanted = architecture ?? DotNetInstall.MachineArchitecture();
+        return LatestSdk(releases, wanted) ?? throw new InvalidDataException($"The .NET {channel} releases have no SDK installer for {Rid(wanted)}.");
     }
+
+    static string Rid(Architecture architecture) => "win-" + architecture.ToString().ToLowerInvariant();
 
     /// <summary>The <c>releases.json</c> URL of <paramref name="channel"/> (<c>10.0</c>) in <c>releases-index.json</c>.</summary>
     internal static string? ChannelReleasesUrl(string indexJson, string channel)
@@ -55,13 +58,14 @@ internal static class DotNetSdkInstaller
         return null;
     }
 
-    /// <summary>The installer of the channel's <c>latest-sdk</c> for <paramref name="rid"/> (<c>win-x64</c>), from a channel's <c>releases.json</c>.</summary>
-    internal static SdkDownload? LatestSdk(string releasesJson, string rid)
+    /// <summary>The Windows installer of the channel's <c>latest-sdk</c> for <paramref name="architecture"/>, from a channel's <c>releases.json</c>.</summary>
+    internal static SdkDownload? LatestSdk(string releasesJson, Architecture architecture)
     {
         using var document = JsonDocument.Parse(releasesJson);
         var root = document.RootElement;
         if (String(root, "latest-sdk") is not { } latest || !root.TryGetProperty("releases", out var releases) || releases.ValueKind != JsonValueKind.Array)
             return null;
+        var rid = Rid(architecture);
         var installerName = $"dotnet-sdk-{rid}.exe";
         foreach (var release in releases.EnumerateArray())
         {
@@ -75,7 +79,7 @@ internal static class DotNetSdkInstaller
                 foreach (var file in files.EnumerateArray())
                 {
                     if (String(file, "name") == installerName && String(file, "rid") == rid && String(file, "url") is { } url && String(file, "hash") is { } hash)
-                        return new SdkDownload(latest, url, hash);
+                        return new SdkDownload(latest, url, hash, architecture);
                 }
             }
         }
@@ -128,6 +132,9 @@ internal static class DotNetSdkInstaller
 
             var major = DotNetVersion.TryParse(sdk.Version, out var version) ? version.Major : 0;
             var machineRoot = Path.Combine(Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
+            // Windows on Arm installs the x64 .NET in a folder of its own.
+            if (sdk.Architecture != DotNetInstall.MachineArchitecture())
+                machineRoot = Path.Combine(machineRoot, sdk.Architecture.ToString().ToLowerInvariant());
             var install = Directory.Exists(machineRoot) ? DotNetInstall.FromRoot(machineRoot) : null;
             if ((outcome is SdkInstallOutcome.Installed or SdkInstallOutcome.RebootRequired) && install?.HasSdk(major) != true)
             {

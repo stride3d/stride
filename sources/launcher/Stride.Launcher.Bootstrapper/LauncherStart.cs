@@ -139,7 +139,7 @@ internal sealed class LauncherStart(StrideLog log, HttpClient http, IReadOnlyLis
         SdkDownload sdk;
         try
         {
-            sdk = await DotNetSdkInstaller.FindAsync(http, major, cancellationToken);
+            sdk = await DotNetSdkInstaller.FindAsync(http, major, cancellationToken: cancellationToken);
         }
         catch (Exception e) when (e is HttpRequestException or InvalidDataException or System.Text.Json.JsonException || e is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {

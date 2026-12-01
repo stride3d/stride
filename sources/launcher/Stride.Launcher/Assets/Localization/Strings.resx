@@ -690,6 +690,12 @@ Install it now? Otherwise, the launcher stays on version {2}.</value>
 Until then, the launcher stays on version {2}.</value>
     <comment>MessageBox on Linux and macOS. {0}: new version; {1}: .NET major version; {2}: current version; {3}: download page</comment>
   </data>
+  <data name="EditorNeedsSdk" xml:space="preserve">
+    <value>This version of Game Studio is an {0} app. On this computer it runs under emulation, on the {0} .NET {1} SDK, which is not installed.
+
+Install it now? You can also install it yourself from {2}</value>
+    <comment>Yes/No question before installing a .NET SDK for Game Studio on Windows on Arm. {0}: processor of Game Studio, such as x64; {1}: .NET major version; {2}: download page</comment>
+  </data>
   <data name="SdkInstallFailed" xml:space="preserve">
     <value>The .NET {0} SDK could not be installed ({1}).
 

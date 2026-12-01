@@ -59,7 +59,7 @@ public static class DotNetHostSelector
     {
         var argList = args.ToList();
         var relaunched = argList.Contains(RelaunchedArg);
-        var install = DotNetInstall.Detect();
+        var install = DotNetInstall.ForApp(appDllPath);
         if (!relaunched && Environment.GetEnvironmentVariable(ForceRelaunchEnv) == "1" && install != null)
             return new Decision(DecisionKind.Relaunch, currentMajor, Install: install);
 

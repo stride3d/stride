@@ -11,6 +11,10 @@ The launcher is an Avalonia 12 application for `net10.0`, the same [.NET tool](p
 
 The choice is in `StrideVersionViewModel.UpdateAvailableEditors` and `DotNetHostSelector.NativeStartInfo`, which invokes `dotnet` when there is no apphost next to the dll.
 
+### Windows on Arm
+
+The launcher runs as `win-arm64` there, but Game Studio is built for `win-x64` only: it runs under emulation, on the x64 .NET, which Windows puts in `Program Files\dotnet\x64`. The prerequisites of a Stride version look for any .NET SDK of their major in `Program Files\dotnet`, so they don't install the x64 one when the arm64 SDK is there. Before it starts an editor of another processor than its own, [EditorDotNet.cs](../../sources/launcher/Stride.Launcher/Services/EditorDotNet.cs) looks for a .NET of that processor with the editor's frameworks and SDK, and offers to install the SDK when there is none. The tool gets only `DOTNET_ROOT_ARM64` (see [menu entries](#menu-entries)): Game Studio inherits it, and an x64 apphost ignores it, while it would load the arm64 .NET from `DOTNET_ROOT`.
+
 ## Windows-only code paths
 
 Searching for `OperatingSystem.IsWindows()` in the launcher shows the remaining divergences.
@@ -29,7 +33,7 @@ The setup ([Setup/](../../sources/launcher/Setup/), Advanced Installer) and its 
 
 ## Menu entries
 
-On Windows the setup makes the Start Menu entry. On Linux and macOS, [DesktopEntry.cs](../../sources/launcher/Stride.Launcher/Services/DesktopEntry.cs) writes one at each start of the tool, when it changed. It starts the tool's command with `DOTNET_ROOT` and `DOTNET_ROOT_<ARCH>` of the .NET the launcher runs on, since an apphost doesn't look at the `PATH`: a .NET only in `~/.dotnet` is found that way.
+On Windows the setup makes the Start Menu entry. On Linux and macOS, [DesktopEntry.cs](../../sources/launcher/Stride.Launcher/Services/DesktopEntry.cs) writes one at each start of the tool, when it changed. It starts the tool's command with `DOTNET_ROOT_<ARCH>` of the .NET the launcher runs on, since an apphost doesn't look at the `PATH`: a .NET only in `~/.dotnet` is found that way. The bootstrapper, `stride launcher` and the update script set the same variable, and never `DOTNET_ROOT`, which apphosts of every processor read.
 
 - **Linux:** `stride-launcher.desktop` in `$XDG_DATA_HOME/applications` (`~/.local/share/applications`), and a 256 px PNG of the icon in `icons/hicolor/256x256/apps`. `StartupWMClass=Stride.Launcher`, the X11 window class that Avalonia gives the windows (the name of the entry assembly), lets GNOME show the windows under the entry's icon.
 - **macOS:** `~/Applications/Stride Launcher.app`, a bundle whose executable is a script that runs the command, with the icon as `.icns`. Its `Info.plist` has `LSArchitecturePriority = (arm64)`: a script has no architecture, so LaunchServices would take the bundle for x86_64 and refuse it on a Mac without Rosetta. The launcher itself runs outside of any bundle, also when the entry starts it, so `MacDockIcon` sets the Dock icon, and the application menu is named Stride Launcher in `App.axaml.cs`.

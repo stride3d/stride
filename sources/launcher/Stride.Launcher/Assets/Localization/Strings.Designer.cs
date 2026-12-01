@@ -694,6 +694,17 @@ namespace Stride.Launcher.Assets.Localization {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to This version of Game Studio is an {0} app. On this computer it runs under emulation, on the {0} .NET {1} SDK, which is not installed.
+        ///
+        ///Install it now? You can also install it yourself from {2}.
+        /// </summary>
+        public static string EditorNeedsSdk {
+            get {
+                return ResourceManager.GetString("EditorNeedsSdk", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The .NET {0} SDK could not be installed ({1}).
         ///
         ///The details are in {2}.
