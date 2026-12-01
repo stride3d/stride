@@ -6,7 +6,7 @@
     For hosts that pick the graphics API at launch (GameStudio, AssetCompiler, the Windows game tests), lay API-dependent
     runtime assemblies into per-API subfolders (bin/.../Vulkan/Stride.Graphics.dll) instead of flat;
     GraphicsApiHostResolver loads the selected one. Routed in: (1) Stride.* graphics assemblies (same identity across APIs, so must be
-    isolated; detected by their bin/<cfg>[/<tfm>]/<Api>/ path), with the natives their .ssdeps lists outside
+    isolated; detected by their bin/<cfg>[/<tfm>]/<Api>/ path), with the natives each variant declares outside
     runtimes/ (Direct3D12/D3D12/D3D12Core.dll), and (2) API-exclusive interop
     (Silk.NET.Direct3D12/WinPixEventRuntime -> Direct3D12/, Vortice.Vulkan -> Vulkan/). Shared interop
     stays flat (DXGI/DXC span D3D11+D3D12; Silk.NET.Direct3D11 is used cross-API by FXC reflection).
@@ -30,6 +30,8 @@
       <KnownApis ParameterType="System.String" Required="true" />
       <!-- API-exclusive interop packages, as "PackageId=Api;PackageId=Api" (single API each). -->
       <ExclusiveApiPackages ParameterType="System.String" Required="false" />
+      <!-- Natives of the API variants outside runtimes/ (StrideGetNativeLibraries): metadata StrideGraphicsApi, TargetPath. -->
+      <ApiNatives ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="false" />
       <!-- Graphics-API-dependent copy-local items to strip from the flat output. -->
       <FlatToRemove ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
       <!-- Per-API files to stage; metadata StageSubPath = "<Api>\<filename>". -->
@@ -67,28 +69,18 @@
             }
         };
 
-        // Natives of an API variant outside runtimes/<rid>/native/ (e.g. Direct3D12/D3D12/D3D12Core.dll), listed in its
-        // .ssdeps: they are looked up next to the variant's assembly. runtimes/ natives are shared and deployed flat.
-        System.Action<string, string> stageApiNatives = (assemblyFile, api) =>
+        // Natives of an API variant outside runtimes/<rid>/native/ (e.g. Direct3D12/D3D12/D3D12Core.dll): they are looked
+        // up next to the variant's assembly. runtimes/ natives are shared and deployed flat.
+        foreach (var native in ApiNatives ?? new Microsoft.Build.Framework.ITaskItem[0])
         {
-            var ssdeps = System.IO.Path.ChangeExtension(assemblyFile, ".ssdeps");
-            if (!System.IO.File.Exists(ssdeps))
-                return;
-            var variantDir = System.IO.Path.GetDirectoryName(assemblyFile);
-            foreach (var line in System.IO.File.ReadAllLines(ssdeps))
-            {
-                var parts = line.Split(';');
-                if (parts.Length < 2 || parts[0] != "NativeLib")
-                    continue;
-                var relativePath = parts[1].TrimStart('.', '/', '\\');
-                var source = System.IO.Path.Combine(variantDir, relativePath);
-                if (relativePath.StartsWith("runtimes/") || !System.IO.File.Exists(source) || !seen.Add(api + "|" + relativePath))
-                    continue;
-                var ti = new Microsoft.Build.Utilities.TaskItem(source);
-                ti.SetMetadata("StageSubPath", System.IO.Path.Combine(api, relativePath.Replace('/', System.IO.Path.DirectorySeparatorChar)));
-                staged.Add(ti);
-            }
-        };
+            var api = native.GetMetadata("StrideGraphicsApi");
+            var relativePath = native.GetMetadata("TargetPath").Replace('/', System.IO.Path.DirectorySeparatorChar);
+            if (!System.Array.Exists(apis, a => string.Equals(a, api, System.StringComparison.OrdinalIgnoreCase)) || !seen.Add(api + "|" + relativePath))
+                continue;
+            var ti = new Microsoft.Build.Utilities.TaskItem(native.ItemSpec);
+            ti.SetMetadata("StageSubPath", System.IO.Path.Combine(api, relativePath));
+            staged.Add(ti);
+        }
 
         foreach (var item in CopyLocalItems)
         {
@@ -103,10 +95,7 @@
                 flat.Add(item);
                 var apiRoot = System.IO.Path.GetDirectoryName(dir); // strip the <Api> segment
                 foreach (var api in apis)
-                {
                     stageInto(System.IO.Path.Combine(apiRoot, api, fileName), api);
-                    stageApiNatives(System.IO.Path.Combine(apiRoot, api, fileName), api);
-                }
                 continue;
             }
 
@@ -139,6 +128,7 @@
   <Target Name="_StrideMultiApiStripFlat"
           AfterTargets="ResolveReferences"
           BeforeTargets="GetCopyToOutputDirectoryItems"
+          DependsOnTargets="_StrideMultiApiCollectNatives"
           Condition="'$(DesignTimeBuild)' != 'true' And '$(StrideMultiGraphicsApiHostApis)' != ''">
     <!-- API-exclusive interop packages: those whose GraphicsApis metadata names a single API.
          (Shared ones like Silk.NET.DXGI / DXC list multiple APIs and stay flat.) -->
@@ -149,7 +139,7 @@
     <PropertyGroup>
       <_StrideExclusiveApiPackagesStr>@(_StrideExclusiveApiPackage->'%(Identity)=%(GraphicsApis)', ';')</_StrideExclusiveApiPackagesStr>
     </PropertyGroup>
-    <_StrideComputeMultiApiLayout CopyLocalItems="@(ReferenceCopyLocalPaths)" Apis="$(StrideMultiGraphicsApiHostApis)" KnownApis="$(_StrideKnownGraphicsApis)" ExclusiveApiPackages="$(_StrideExclusiveApiPackagesStr)">
+    <_StrideComputeMultiApiLayout CopyLocalItems="@(ReferenceCopyLocalPaths)" Apis="$(StrideMultiGraphicsApiHostApis)" KnownApis="$(_StrideKnownGraphicsApis)" ExclusiveApiPackages="$(_StrideExclusiveApiPackagesStr)" ApiNatives="@(_StrideMultiApiNative)">
       <Output TaskParameter="FlatToRemove" ItemName="_StrideMultiApiFlat" />
       <Output TaskParameter="Staged" ItemName="_StrideMultiApiStaged" />
     </_StrideComputeMultiApiLayout>
@@ -157,6 +147,36 @@
       <!-- Absent from the app base so the default-context probe misses and the runtime resolver
            supplies the selected API's copy (no same-identity clash with a flat DLL). -->
       <ReferenceCopyLocalPaths Remove="@(_StrideMultiApiFlat)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The natives that the API-dependent references declare outside runtimes/, for each laid out API: StrideGetNativeLibraries
+       in Stride.Dependencies.targets. The references come with their transitive ones. -->
+  <Target Name="_StrideMultiApiCollectNatives" Condition="'$(DesignTimeBuild)' != 'true' And '$(StrideMultiGraphicsApiHostApis)' != ''">
+    <ItemGroup>
+      <_StrideMultiApiHostApi Include="$(StrideMultiGraphicsApiHostApis)" />
+      <_StrideMultiApiNativeSource Include="@(_MSBuildProjectReferenceExistent)"
+          Condition="$([System.String]::Copy('%(_MSBuildProjectReferenceExistent.AdditionalProperties)').Contains('StrideGraphicsApi=$(_StrideGraphicsApiCurrent)'))" />
+      <!-- One item per reference and API: only the API list is batched here -->
+      <_StrideMultiApiNativeQuery Include="@(_StrideMultiApiNativeSource)" Condition="'@(_StrideMultiApiNativeSource)' != ''">
+        <StrideVariantApi>%(_StrideMultiApiHostApi.Identity)</StrideVariantApi>
+      </_StrideMultiApiNativeQuery>
+      <_StrideMultiApiNativeQuery Update="@(_StrideMultiApiNativeQuery)">
+        <AdditionalProperties>$([System.String]::Copy('%(AdditionalProperties)').Replace('StrideGraphicsApi=$(_StrideGraphicsApiCurrent)', 'StrideGraphicsApi=%(StrideVariantApi)'))</AdditionalProperties>
+      </_StrideMultiApiNativeQuery>
+    </ItemGroup>
+    <MSBuild Projects="@(_StrideMultiApiNativeQuery)"
+             Condition="'@(_StrideMultiApiNativeQuery)' != ''"
+             Targets="StrideGetNativeLibraries"
+             BuildInParallel="$(BuildInParallel)"
+             SkipNonexistentTargets="true"
+             Properties="%(_StrideMultiApiNativeQuery.SetConfiguration); %(_StrideMultiApiNativeQuery.SetPlatform); %(_StrideMultiApiNativeQuery.SetTargetFramework)"
+             RemoveProperties="%(_StrideMultiApiNativeQuery.GlobalPropertiesToRemove)">
+      <Output TaskParameter="TargetOutputs" ItemName="_StrideMultiApiNativeAll" />
+    </MSBuild>
+    <ItemGroup>
+      <_StrideMultiApiNative Include="@(_StrideMultiApiNativeAll)" Condition="'%(_StrideMultiApiNativeAll.StrideNativeRuntime)' == '' And '%(_StrideMultiApiNativeAll.StrideGraphicsApi)' != ''" />
+      <_StrideMultiApiNativeAll Remove="@(_StrideMultiApiNativeAll)" />
     </ItemGroup>
   </Target>
 

@@ -133,7 +133,7 @@
   <Import Project="Stride.MultiGraphicsApiHost.targets" Condition="'$(StrideMultiGraphicsApiHost)' == 'true'" />
 
   <!-- ================================================================ -->
-  <!-- Native dependency system (.ssdeps) -->
+  <!-- Native libraries (StrideNativeLib) -->
   <!-- ================================================================ -->
   <Import Project="Stride.Dependencies.targets" />
 

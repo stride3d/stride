@@ -11,84 +11,23 @@
       - sources/sdk/Stride.Build.Sdk/Sdk/Stride.Dependencies.targets
           (engine self-build / ProjectReference path)
 
-    Each consumer defines its own _StrideListDepsFiles (different
-    item collections matter per context) and depends on the shared
-    _StrideBuildDependencies below to parse them.
+    _StrideTrimRuntimeAssets keeps the NuGet natives of the OSes an
+    executable runs on; each consumer turns it on with
+    StrideTrimRuntimeAssets (the package path for executables, the
+    engine self-build for its tooling hosts).
 
-    _StrideTrimRuntimeAssets below is shared too: each consumer
-    turns it on with StrideTrimRuntimeAssets (the package path for
-    executables, the engine self-build for its tooling hosts), and
-    the engine self-build trims its .ssdeps natives by
-    _StrideKeptRuntimes.
-
-    iOS NativeReference shaping is the only platform-specific bit
-    here — both consumer paths have identical needs (static .a +
-    ForceLoad metadata; Microsoft.iOS.Sdk doesn't auto-derive that
-    from runtimes/<rid>/native/*.a). NuGet consumers source items
-    from @(RuntimeCopyLocalItems); engine self-build sources from
-    .ssdeps via @(_StrideDependencyNativeLib).
-
-    macOS / Android stay in Stride.Dependencies.targets (engine
-    self-build only): macOS dylibs auto-resolve via standard NuGet
-    RID assets, and Microsoft.Android.Sdk auto-converts Android
-    runtime assets to AndroidNativeLibrary — the .ssdeps-based glue
-    is only needed for the engine's in-tree non-RID layouts.
+    iOS: the NuGet natives become NativeReference items (static .a +
+    ForceLoad; Microsoft.iOS.Sdk doesn't derive that from
+    runtimes/<rid>/native/*.a).
     ================================================================
   -->
 
-  <!-- Reads every .ssdeps file in one task call. Returns items with the absolute resolved
-       source path as Include + Type and Link metadata. A single non-batched call keeps the
-       produced items in the project's global scope for downstream targets to pick up.
-
-       Line format: "Type;Path". The Path column is the source path relative to the .ssdeps
-       file's directory; the writer always co-locates natives with the .ssdeps in the producer's
-       bin, so Path.Combine resolves directly for engine self-build / ProjectReference. NuGet
-       PackageReference layout hoists natives to package-root runtimes/<rid>/native/ while the
-       .ssdeps stays under lib/<TFM>/, so the combine points at a non-existent path — those
-       lines are skipped silently; NuGet consumers get items via @(RuntimeCopyLocalItems) in
-       _StrideSetupNativeLibrariesiOS below.
-
-       Back-compat: older .ssdeps files used "Type;Source;Link" (three columns); the reader
-       accepts the extra column but ignores it and derives Link from the source path. -->
-  <UsingTask TaskName="_StrideReadDepsFiles" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
-      <Items ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
-    </ParameterGroup>
-    <Task>
-      <Using Namespace="System.Collections.Generic" />
-      <Using Namespace="System.IO" />
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        var items = new List<Microsoft.Build.Framework.ITaskItem>();
-        foreach (var file in Files)
-        {
-          if (!File.Exists(file.ItemSpec)) continue;
-          var dir = Path.GetDirectoryName(file.ItemSpec) + Path.DirectorySeparatorChar;
-          foreach (var line in File.ReadAllLines(file.ItemSpec))
-          {
-            var parts = line.Split(';');
-            if (parts.Length < 2) continue;
-            var source = parts[1];
-            var resolved = Path.Combine(dir, source);
-            if (!File.Exists(resolved)) continue;
-            var item = new Microsoft.Build.Utilities.TaskItem(resolved);
-            item.SetMetadata("Type", parts[0]);
-            // Link = source with leading "./" stripped — downstream uses it for RID filtering
-            // and as deployment subpath. Always derived from source (not the back-compat 3rd col).
-            item.SetMetadata("Link", source.TrimStart('.', '/', '\\'));
-            items.Add(item);
-          }
-        }
-        Items = items.ToArray();
-      ]]></Code>
-    </Task>
-  </UsingTask>
-
-  <!-- Same .a (libNativePath.a, libCelt.a) often appears in multiple consuming projects'
-       .ssdeps; the iOS linker rejects duplicate symbols. -->
-  <UsingTask TaskName="_StrideDistinctByFilename" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+  <!-- The first item of each file name, or of each value of KeyMetadata. The same .a (libNativePath.a, libCelt.a)
+       often ships in several packages, and the iOS linker rejects duplicate symbols. -->
+  <UsingTask TaskName="_StrideDistinct" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Items ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <KeyMetadata ParameterType="System.String" />
       <Distinct ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
     </ParameterGroup>
     <Task>
@@ -99,7 +38,7 @@
         var result = new List<Microsoft.Build.Framework.ITaskItem>();
         foreach (var item in Items)
         {
-          if (seen.Add(Path.GetFileName(item.ItemSpec)))
+          if (seen.Add(string.IsNullOrEmpty(KeyMetadata) ? Path.GetFileName(item.ItemSpec) : item.GetMetadata(KeyMetadata)))
             result.Add(item);
         }
         Distinct = result.ToArray();
@@ -107,46 +46,26 @@
     </Task>
   </UsingTask>
 
-  <!-- Shared .ssdeps→@(_StrideDependencyNativeLib) parsing. Each consumer file defines its own
-       _StrideListDepsFiles (the discovery step) feeding into this. -->
-  <Target Name="_StrideBuildDependencies" DependsOnTargets="_StrideListDepsFiles">
-    <_StrideReadDepsFiles Files="@(_StrideDepsFile)" Condition="'@(_StrideDepsFile)' != ''">
-      <Output TaskParameter="Items" ItemName="_StrideDependencyFromFile" />
-    </_StrideReadDepsFiles>
-    <ItemGroup>
-      <_StrideDependencyNativeLib Include="@(_StrideDependencyFromFile)" Condition="'%(_StrideDependencyFromFile.Type)' == 'NativeLib'">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </_StrideDependencyNativeLib>
-    </ItemGroup>
-  </Target>
-
   <!-- iOS: static native libs (.a) must be declared via NativeReference; the iOS linker
        doesn't auto-load arbitrary archives. ForceLoad=True is required because our P/Invoke
        entry points are referenced only through DllImport("__Internal") and would otherwise
        be dead-stripped. Filter on RID so a device build doesn't link the simulator slice
-       and vice versa, then dedupe by filename.
-
-       Two sources, populated by the two consumer paths:
-         - @(NativeCopyLocalItems): NuGet's standard RID resolution for PackageReference
-           consumers — absolute, RID-filtered paths into the NuGet cache. ResolvePackageAssets
-           splits managed runtime DLLs into RuntimeCopyLocalItems and native libs into
-           NativeCopyLocalItems; .a files for iOS live in the latter.
-         - @(_StrideDependencyNativeLib): engine self-build (.ssdeps), which carries natives
-           through transitive ProjectReference chains that stock MSBuild doesn't propagate.
-       Either source can be empty for the relevant context; the dedupe step collapses overlap. -->
+       and vice versa, then dedupe by filename. @(NativeCopyLocalItems) holds NuGet's
+       RID-filtered natives (absolute paths into the NuGet cache); in the engine self-build,
+       @(_StridePulledNativeLibrary) holds those of the referenced projects, already for this RID
+       (_StridePullNativeLibraries in Stride.Dependencies.targets). -->
   <Target Name="_StrideSetupNativeLibrariesiOS"
-          DependsOnTargets="_StrideBuildDependencies"
           AfterTargets="ResolveAssemblyReferences"
+          DependsOnTargets="$(_StrideSetupNativeLibrariesiOSDependsOn)"
           Condition=" '$(TargetPlatformIdentifier)' == 'ios' ">
     <ItemGroup>
       <_StrideIOSNativeRef Include="@(NativeCopyLocalItems)"
           Condition="'%(Extension)' == '.a' And ('$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('%(Identity)').Contains('/runtimes/$(RuntimeIdentifier)/native/')))" />
-      <_StrideIOSNativeRef Include="@(_StrideDependencyNativeLib)"
-          Condition="'%(_StrideDependencyNativeLib.Extension)' == '.a' And ('$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('%(_StrideDependencyNativeLib.Link)').Contains('/$(RuntimeIdentifier)/')))" />
+      <_StrideIOSNativeRef Include="@(_StridePulledNativeLibrary)" Condition="'%(Extension)' == '.a'" />
     </ItemGroup>
-    <_StrideDistinctByFilename Items="@(_StrideIOSNativeRef)" Condition="'@(_StrideIOSNativeRef)' != ''">
+    <_StrideDistinct Items="@(_StrideIOSNativeRef)" Condition="'@(_StrideIOSNativeRef)' != ''">
       <Output TaskParameter="Distinct" ItemName="_StrideIOSNativeRefUnique" />
-    </_StrideDistinctByFilename>
+    </_StrideDistinct>
     <ItemGroup>
       <NativeReference Include="@(_StrideIOSNativeRefUnique)">
         <Kind>Static</Kind>
@@ -196,8 +115,8 @@
     </PropertyGroup>
   </Target>
 
-  <!-- NuGet's runtimes/<rid>/ assets: the build copies them, and the deps.json lists them. The .ssdeps natives of the
-       engine self-build are trimmed where Stride.Dependencies.targets adds them. If a .NET SDK renames
+  <!-- NuGet's runtimes/<rid>/ assets: the build copies them, and the deps.json lists them. The engine self-build keeps
+       its own natives to the OSes of each target framework (Stride.Dependencies.targets). If a .NET SDK renames
        RuntimeTargetsCopyLocalItems, the trim stops, and NuGetConsumerTests (tests/enduser/Stride.Packaging.Tests)
        fails on the extra runtimes/ folders. The .NET SDK property BundledRuntimeAssetRuntimeIdentifiers
        (https://github.com/dotnet/sdk/pull/53140) would replace this target, once it ships. -->
