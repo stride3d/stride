@@ -16,6 +16,7 @@ using Stride.Core.Presentation.Windows;
 using Stride.Core.Windows;
 using Stride.Crash;
 using Stride.Crash.ViewModels;
+using Stride.DotNetEnvironment;
 using Stride.Launcher.Services;
 
 namespace Stride.Launcher;
@@ -45,11 +46,10 @@ internal static class Launcher
         }
     }
 
-    internal static NugetStore InitializeNugetStore()
-    {
-        var store = new NugetStore(Program.GetExecutableDirectory());
-        return store;
-    }
+    internal static NugetStore InitializeNugetStore() => new(OldPackagesDirectory);
+
+    // Where the setup of Stride 1.x and 2.x put their packages: next to the launcher it installed. The tool has no such folder.
+    private static string? OldPackagesDirectory => ToolMode.Current == null ? Program.GetExecutableDirectory() : null;
 
     private static LauncherErrorCode ProcessAction(LauncherArguments args)
     {
@@ -57,6 +57,14 @@ internal static class Launcher
         // launcher, and doesn't create the main window, whose view model would look for launcher updates
         if (args.Actions.Contains(LauncherArguments.ActionType.Uninstall))
             return IsQuietUninstall(args.Quiet, Environment.UserInteractive) ? UninstallQuiet() : Uninstall();
+
+        // A menu entry on Linux and macOS starts the tool's command without the bootstrapper, which checks it too.
+        if (ToolMode.Current != null && ToolUpdateState.IsRunning())
+        {
+            StartHandshake.SignalStarted();
+            DisplayError(ToolUpdateState.RunningMessage, MessageBoxImage.Information);
+            return LauncherErrorCode.UpdateRunning;
+        }
 
         var result = LauncherErrorCode.UnknownError;
 
@@ -72,6 +80,8 @@ internal static class Launcher
                 }
                 else
                 {
+                    // This message is the window of this start: the bootstrapper that started it has nothing to add.
+                    StartHandshake.SignalStarted();
                     DisplayError("An instance of Stride Launcher is already running.", MessageBoxImage.Warning);
                     result = LauncherErrorCode.ServerAlreadyRunning;
                 }
@@ -136,6 +146,8 @@ internal static class Launcher
         var mainWindow = ((IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!).MainWindow!;
         mainWindow.Closed += (_, _) => cts.Cancel();
         mainWindow.Show();
+        // Tells the bootstrapper that started the launcher, if any, that it is up.
+        StartHandshake.SignalStarted();
         return LauncherErrorCode.Success;
     }
 
@@ -149,7 +161,8 @@ internal static class Launcher
     // even a window. Only the launcher's own leftovers are deleted.
     private static LauncherErrorCode UninstallQuiet()
     {
-        DeleteLeftoverFiles(Program.GetExecutableDirectory());
+        if (ToolMode.Current == null)
+            DeleteLeftoverFiles(Program.GetExecutableDirectory());
         return LauncherErrorCode.Success;
     }
 
@@ -180,9 +193,11 @@ internal static class Launcher
         }
     }
 
+    // The tool is then uninstalled by whoever runs this: the bootstrapper, or the user with dotnet tool uninstall.
     private static async Task<LauncherErrorCode> UninstallAsync()
     {
-        var path = Program.GetExecutableDirectory();
+        // The tool's launchers of every installed version.
+        var path = ToolMode.Current?.PackageDirectory ?? Program.GetExecutableDirectory();
         NugetStore store;
         (List<PackageVersion> Versions, List<NugetLocalPackage> Packages, long Size)? removable;
         try
@@ -191,9 +206,10 @@ internal static class Launcher
             if (!await UninstallHelper.CloseProcessesInPathsAsync(DisplayMessageAsync, "Stride", [path]))
                 return LauncherErrorCode.UninstallCancelled; // User cancelled
 
-            DeleteLeftoverFiles(path);
+            if (ToolMode.Current == null)
+                DeleteLeftoverFiles(path);
 
-            store = new NugetStore(path);
+            store = new NugetStore(OldPackagesDirectory);
             removable = await Task.Run(() => FindRemovableVersions(store));
         }
         catch (Exception)

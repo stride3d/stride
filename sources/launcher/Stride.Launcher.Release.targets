@@ -1,22 +1,25 @@
 <!--
-Launcher release: publishes the exe, packs the nupkg (the self-update) and builds StrideSetup, into bin\launcher.
+Launcher release: publishes the Windows bootstrapper and builds its setups into bin\launcher-setup; packs the .NET tool into
+bin\launcher-tool; packs the migration package, which swaps 6.x launchers to the bootstrapper, into bin\launcher.
 Imported by build\package.proj, which runs these targets, e.g. msbuild build\package.proj /t:FullBuildLauncher
 -->
 <Project>
   <Import Project="Stride.Launcher\Stride.Launcher.Version.props" />
 
   <PropertyGroup>
-    <StrideSetupFileName>StrideSetup-$(StrideLauncherVersion).exe</StrideSetupFileName>
-    <StrideLauncherSetupUrl>https://github.com/stride3d/stride/releases/download/launcher/$(StrideLauncherVersion)/$(StrideSetupFileName)</StrideLauncherSetupUrl>
+    <!-- The last setup that installs a launcher exe. Launchers that reinstall (4.x through force-reinstall:) save the download
+         as StrideSetup-<guid>.exe, so they can't run an MSI; the 6.0.9 launcher it installs then swaps to the migration
+         package like any 6.x. -->
+    <StrideLauncherLegacySetupUrl>https://github.com/stride3d/stride/releases/download/launcher/6.0.9/StrideSetup-6.0.9.exe</StrideLauncherLegacySetupUrl>
+    <!-- The "update:" line of the migration package, read by launchers from 6.0.1 (see docs/launcher/self-update.md): a
+         checkpoint, so that every 6.x launcher swaps to the bootstrapper before it looks at a newer package -->
+    <StrideLauncherUpdateRules>checkpoint setup=$(StrideLauncherLegacySetupUrl)</StrideLauncherUpdateRules>
 
-    <!-- The "update:" line of the package, read by launchers from 6.0.1 (see docs/launcher/self-update.md) -->
-    <!-- Launchers below this version install the setup instead of swapping their files: set it when a release can't be
-         reached by swapping, and keep it for the next ones -->
-    <StrideLauncherReinstallBelow></StrideLauncherReinstallBelow>
-    <StrideLauncherUpdateRules>setup=$(StrideLauncherSetupUrl)</StrideLauncherUpdateRules>
-    <StrideLauncherUpdateRules Condition="'$(StrideLauncherReinstallBelow)' != ''">reinstall-below=$(StrideLauncherReinstallBelow) $(StrideLauncherUpdateRules)</StrideLauncherUpdateRules>
-    <!-- -p:StrideLauncherUpdateCheckpoint=true: every older launcher updates to this version before any newer one -->
-    <StrideLauncherUpdateRules Condition="'$(StrideLauncherUpdateCheckpoint)' == 'true'">checkpoint $(StrideLauncherUpdateRules)</StrideLauncherUpdateRules>
+    <StrideLauncherToolPackageDir>$(StrideRoot)bin\launcher-tool</StrideLauncherToolPackageDir>
+    <StrideLauncherBootstrapperPublishDir>$(MSBuildThisFileDirectory)Stride.Launcher.Bootstrapper\bin\publish\</StrideLauncherBootstrapperPublishDir>
+    <!-- The setups of the bootstrapper: PackageInstaller builds them here, and PackageLauncherTool packs them from the same
+         -p:StrideLauncherSetupDir -->
+    <StrideLauncherSetupDir Condition="'$(StrideLauncherSetupDir)' == ''">$(StrideRoot)bin\launcher-setup</StrideLauncherSetupDir>
   </PropertyGroup>
 
   <UsingTask TaskName="GetStrideSetupVersion" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
@@ -25,66 +28,118 @@ Imported by build\package.proj, which runs these targets, e.g. msbuild build\pac
     </Task>
   </UsingTask>
 
-  <Target Name="_StrideSetupVersion">
-    <GetStrideSetupVersion Version="$(StrideLauncherVersion)">
-      <Output TaskParameter="MsiVersion" PropertyName="StrideSetupMsiVersion" />
-      <Output TaskParameter="ProductCode" PropertyName="StrideSetupProductCode" />
-    </GetStrideSetupVersion>
-    <Message Importance="high" Text="StrideSetup $(StrideLauncherVersion): MSI version $(StrideSetupMsiVersion), ProductCode $(StrideSetupProductCode), $(StrideSetupFileName)" />
-    <Message Importance="high" Text="update: $(StrideLauncherUpdateRules)" />
+  <!-- Prints the versions (release-launcher.yml reads them) and rejects one that NuGet can't order, before anything is built -->
+  <Target Name="_StrideLauncherVersions">
+    <GetStrideSetupVersion Version="$(StrideLauncherVersion)" />
+    <GetStrideSetupVersion Version="$(StrideLauncherToolVersion)" />
+    <GetStrideSetupVersion Version="$(StrideLauncherBootstrapperVersion)" RuntimeIdentifier="win-x64" />
+    <Message Importance="high" Text="Stride.Launcher tool $(StrideLauncherToolVersion)" />
+    <Message Importance="high" Text="StrideSetup $(StrideLauncherBootstrapperVersion)" />
+    <Message Importance="high" Text="Stride.Launcher migration package $(StrideLauncherVersion), update: $(StrideLauncherUpdateRules)" />
   </Target>
 
   <!--
-  Package Launcher
+  Package Launcher: the migration package, the last Stride.Launcher before the tool, whose tools\Stride.Launcher.exe is the
+  bootstrapper. Every 6.x launcher swaps its exe for it (see docs/launcher/self-update.md).
   -->
-  <!-- _StrideSetupVersion also rejects a version NuGet or MSI can't order, before anything is packed -->
-  <Target Name="PackageLauncher" DependsOnTargets="_StrideSetupVersion">
+  <Target Name="PackageLauncher" DependsOnTargets="_StrideLauncherVersions;BuildLauncherBootstrapper">
     <ItemGroup>
       <FilesToDeleteLauncher Include="$(StrideRoot)bin\launcher\*.nupkg"/>
-      <FilesToDeleteLauncher Include="$(StrideRoot)bin\launcher\*.exe"/>
     </ItemGroup>
-
-    <!-- Note: no build here, BuildLauncher runs before (see FullBuildLauncher) -->
     <Delete Files="@(FilesToDeleteLauncher)"/>
 
-    <!-- Generate the nuget package for the launcher application -->
-    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_PackNuspec" Properties="StrideNuspec=$(MSBuildThisFileDirectory)Stride.Launcher\Stride.Launcher.nuspec;StrideNuspecBasePath=$(MSBuildThisFileDirectory)Stride.Launcher\bin\Release\publish;StrideNuspecVersion=$(StrideLauncherVersion);StrideNuspecProperties=SetupUrl=$(StrideLauncherSetupUrl)%3BUpdateRules=$(StrideLauncherUpdateRules);StrideNuspecOutput=$(StrideRoot)bin\launcher" />
+    <!-- 6.x launchers are x64 only (on arm64 too, emulated): they take the x64 bootstrapper -->
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_PackNuspec" Properties="StrideNuspec=$(MSBuildThisFileDirectory)Stride.Launcher\Stride.Launcher.nuspec;StrideNuspecBasePath=$(StrideLauncherBootstrapperPublishDir)win-x64;StrideNuspecVersion=$(StrideLauncherVersion);StrideNuspecProperties=SetupUrl=$(StrideLauncherLegacySetupUrl)%3BUpdateRules=$(StrideLauncherUpdateRules);StrideNuspecOutput=$(StrideRoot)bin\launcher" />
 
     <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_SignFiles"
              Properties="StrideSign=$(StrideSign);StrideSignDir=$(StrideRoot)bin\launcher" />
   </Target>
 
   <!--
-  Package Installer: StrideSetup.exe
+  The Windows bootstrapper, published per RID into Stride.Launcher.Bootstrapper\bin\publish\<rid>, and its setups,
+  StrideSetup-<rid>.msi
   -->
-  <Target Name="PackageInstaller" DependsOnTargets="PackageLauncher">
+  <ItemGroup>
+    <StrideLauncherBootstrapperRuntime Include="win-x64" MsiPackageType="x64" />
+    <StrideLauncherBootstrapperRuntime Include="win-arm64" MsiPackageType="Arm64" />
+  </ItemGroup>
+
+  <Target Name="BuildLauncherBootstrapper" DependsOnTargets="SignCredentialsCheck;_RestoreSignTool;_PublishLauncherBootstrapper" />
+
+  <Target Name="_PublishLauncherBootstrapper" Outputs="%(StrideLauncherBootstrapperRuntime.Identity)">
     <PropertyGroup>
-      <_StrideSetupDir>$(MSBuildThisFileDirectory)Setup\</_StrideSetupDir>
-      <!-- The version is set on a copy (next to the original, as its paths are relative) so the committed project stays as it is -->
-      <_StrideSetupAip>$(_StrideSetupDir)setup-generated.aip</_StrideSetupAip>
+      <_StrideBootstrapperDir>$(StrideLauncherBootstrapperPublishDir)%(StrideLauncherBootstrapperRuntime.Identity)</_StrideBootstrapperDir>
     </PropertyGroup>
-    <Copy SourceFiles="$(_StrideSetupDir)setup.aip" DestinationFiles="$(_StrideSetupAip)" />
-    <Exec Command='"$(AdvancedInstallerPath)" /edit "$(_StrideSetupAip)" /SetVersion $(StrideSetupMsiVersion) -noprodcode' />
-    <Exec Command='"$(AdvancedInstallerPath)" /edit "$(_StrideSetupAip)" /SetProductCode -langid 1033 -guid $(StrideSetupProductCode)' />
-    <Exec Command='"$(AdvancedInstallerPath)" /edit "$(_StrideSetupAip)" /SetProperty StrideVersion=$(StrideLauncherVersion)' />
-    <Exec Command='"$(AdvancedInstallerPath)" /edit "$(_StrideSetupAip)" /SetPackageName $(StrideSetupFileName) -buildname DefaultBuild' />
-    <Exec Command='"$(AdvancedInstallerPath)" /edit "$(_StrideSetupAip)" /SetOutputLocation -buildname DefaultBuild -path "$(_StrideSetupDir)setup-SetupFiles"' />
-    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_BuildAdvancedInstaller" Properties="StrideInstallerAip=$(_StrideSetupAip)" />
-    <Copy SourceFiles="$(_StrideSetupDir)setup-SetupFiles\$(StrideSetupFileName)" DestinationFolder="$(StrideRoot)bin\launcher"/>
+    <!-- NativeAOT links with the MSVC linker, which the ILCompiler finds through vswhere.exe on PATH -->
+    <Exec Command='dotnet publish "$(MSBuildThisFileDirectory)Stride.Launcher.Bootstrapper\Stride.Launcher.Bootstrapper.csproj" -c Release -r %(StrideLauncherBootstrapperRuntime.Identity) -o "$(_StrideBootstrapperDir)" -nologo'
+          EnvironmentVariables="PATH=$([MSBuild]::Escape('$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer;$(PATH)'))" />
+    <Exec Condition="'$(StrideSign)' == 'true'" Command='$(StrideSignTool) "$(_StrideBootstrapperDir)\Stride.Launcher.exe" $(StrideSignArgs)' WorkingDirectory="$(StrideSignToolDirectory)" EchoOff="true" />
   </Target>
 
   <!--
-  Perform a full build: Build, Package and PackageInstaller
+  Package Installer: StrideSetup-<rid>.msi of the bootstrapper, into bin\launcher-setup. Its version is the bootstrapper's.
   -->
-  <Target Name="FullBuildLauncher">
-    <CallTarget Targets="BuildLauncher"/>
-    <CallTarget Targets="PackageInstaller"/>
+  <Target Name="PackageInstaller" DependsOnTargets="BuildLauncherBootstrapper;_PackageBootstrapperSetup" />
+
+  <Target Name="_PackageBootstrapperSetup" Outputs="%(StrideLauncherBootstrapperRuntime.Identity)">
+    <PropertyGroup>
+      <_StrideBootstrapperRid>%(StrideLauncherBootstrapperRuntime.Identity)</_StrideBootstrapperRid>
+      <_StrideSetupDir>$(MSBuildThisFileDirectory)Setup\</_StrideSetupDir>
+      <!-- The version is set on a copy (next to the original, as its paths are relative) so the committed project stays as it is -->
+      <_StrideSetupAip>$(_StrideSetupDir)setup-generated-$(_StrideBootstrapperRid).aip</_StrideSetupAip>
+    </PropertyGroup>
+    <GetStrideSetupVersion Version="$(StrideLauncherBootstrapperVersion)" RuntimeIdentifier="$(_StrideBootstrapperRid)">
+      <Output TaskParameter="ProductCode" PropertyName="_StrideSetupProductCode" />
+    </GetStrideSetupVersion>
+    <Message Importance="high" Text="StrideSetup-$(_StrideBootstrapperRid).msi: version $(StrideLauncherBootstrapperVersion), ProductCode $(_StrideSetupProductCode)" />
+    <Copy SourceFiles="$(_StrideSetupDir)setup.aip" DestinationFiles="$(_StrideSetupAip)" />
+    <!-- Not in AdvancedInstaller.com /SetPackageType, which has no Arm64 -->
+    <XmlPoke XmlInputPath="$(_StrideSetupAip)" Query="/DOCUMENT/COMPONENT[@cid='caphyon.advinst.msicomp.BuildComponent']/ROW[@BuildKey='DefaultBuild']/@MsiPackageType" Value="%(StrideLauncherBootstrapperRuntime.MsiPackageType)" />
+    <Exec Command='"$(AdvancedInstallerPath)" /edit "$(_StrideSetupAip)" /SetVersion $(StrideLauncherBootstrapperVersion) -noprodcode' />
+    <Exec Command='"$(AdvancedInstallerPath)" /edit "$(_StrideSetupAip)" /SetProductCode -langid 1033 -guid $(_StrideSetupProductCode)' />
+    <Exec Command='"$(AdvancedInstallerPath)" /edit "$(_StrideSetupAip)" /SetProperty StrideVersion=$(StrideLauncherBootstrapperVersion)' />
+    <Exec Command='"$(AdvancedInstallerPath)" /edit "$(_StrideSetupAip)" /UpdateFile APPDIR\Stride.Launcher.exe "$(StrideLauncherBootstrapperPublishDir)$(_StrideBootstrapperRid)\Stride.Launcher.exe"' />
+    <Exec Command='"$(AdvancedInstallerPath)" /edit "$(_StrideSetupAip)" /SetPackageName StrideSetup-$(_StrideBootstrapperRid).msi -buildname DefaultBuild' />
+    <Exec Command='"$(AdvancedInstallerPath)" /edit "$(_StrideSetupAip)" /SetOutputLocation -buildname DefaultBuild -path "$(StrideLauncherSetupDir)"' />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_BuildAdvancedInstaller" Properties="StrideInstallerAip=$(_StrideSetupAip)" />
   </Target>
 
-  <Target Name="BuildLauncher" DependsOnTargets="SignCredentialsCheck;_RestoreSignTool">
-    <MSBuild Targets="Restore" Projects="$(MSBuildProjectFullPath)" Properties="StridePlatforms=Windows;StrideSolution=$(StrideSolutionLauncher);RuntimeIdentifiers=win-x64"/>
-    <MSBuild Projects="$(MSBuildThisFileDirectory)Stride.Launcher\Stride.Launcher.csproj" Targets="Publish" Properties="$(BuildProperties);PublishProfile=FolderProfile;SolutionName=Stride.Launcher" />
-    <!-- StrideSetup takes the exe from here: the nupkg signing only signs the nupkg's own copy -->
-    <Exec Condition="'$(StrideSign)' == 'true'" Command='$(StrideSignTool) "$(MSBuildThisFileDirectory)Stride.Launcher\bin\Release\publish\Stride.Launcher.exe" $(StrideSignArgs)' WorkingDirectory="$(StrideSignToolDirectory)" EchoOff="true" />
+  <!--
+  Package the .NET tool: the pointer package Stride.Launcher and one Stride.Launcher.<rid> package per RID, signed.
+  -p:StrideLauncherSetupDir=<folder> adds the bootstrapper's setups to the Windows packages (see Stride.Launcher.csproj).
+  -->
+  <Target Name="PackageLauncherTool" DependsOnTargets="SignCredentialsCheck">
+    <PropertyGroup>
+      <_StrideLauncherToolProject>$(MSBuildThisFileDirectory)Stride.Launcher\Stride.Launcher.csproj</_StrideLauncherToolProject>
+      <!-- StrideSkipAutoPack: the referenced projects would pack themselves into PackageOutputPath, which reaches them too.
+           The tool packages carry their DLLs and depend on no package. -->
+      <_StrideLauncherToolProperties>Configuration=Release;StrideLauncherTool=true;StrideSkipAutoPack=true</_StrideLauncherToolProperties>
+    </PropertyGroup>
+    <ItemGroup>
+      <_StrideLauncherToolOldPackages Include="$(StrideLauncherToolPackageDir)\*.nupkg" />
+    </ItemGroup>
+    <Delete Files="@(_StrideLauncherToolOldPackages)" />
+
+    <!-- The restore session id keeps the pack from reusing the evaluation made before the restore -->
+    <MSBuild Projects="$(_StrideLauncherToolProject)" Targets="Restore" Properties="$(_StrideLauncherToolProperties);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="$(_StrideLauncherToolProject)" Targets="Pack" Properties="$(_StrideLauncherToolProperties);ContinuousIntegrationBuild=true;PackageOutputPath=$(StrideLauncherToolPackageDir)" />
+    <ItemGroup>
+      <_StrideLauncherToolPackages Include="$(StrideLauncherToolPackageDir)\*.nupkg" />
+      <_StrideLauncherToolOtherPackages Include="@(_StrideLauncherToolPackages)" Condition="!$([System.String]::Copy('%(Filename)').StartsWith('Stride.Launcher.'))" />
+    </ItemGroup>
+    <!-- They would be signed and shipped with the tool's artifacts -->
+    <Error Condition="'@(_StrideLauncherToolOtherPackages)' != ''" Text="The pack of the tool made other packages in $(StrideLauncherToolPackageDir): @(_StrideLauncherToolOtherPackages->'%(Filename)%(Extension)', ', ')." />
+
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_SignFiles"
+             Properties="StrideSign=$(StrideSign);StrideSignDir=$(StrideLauncherToolPackageDir)" />
+  </Target>
+
+  <!--
+  Perform a full build: PackageInstaller, PackageLauncherTool with those setups, and PackageLauncher
+  -->
+  <Target Name="FullBuildLauncher">
+    <CallTarget Targets="PackageInstaller"/>
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="PackageLauncherTool" Properties="StrideLauncherSetupDir=$(StrideLauncherSetupDir)" />
+    <CallTarget Targets="PackageLauncher"/>
   </Target>
 </Project>

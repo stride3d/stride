@@ -40,6 +40,14 @@ public abstract class MessageDialogBase : Window
 
     public int ButtonResult { get; private set; }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        // The menu bar of macOS shows the menus of the key window: a box shows those of its owner, so that they stay while it's open
+        if (change.Property == OwnerProperty && OperatingSystem.IsMacOS() && Owner is { } owner && NativeMenu.GetMenu(owner) is { } menu)
+            NativeMenu.SetMenu(this, menu);
+    }
+
     private void ButtonClick(int parameter)
     {
         ButtonResult = parameter;

@@ -41,6 +41,8 @@
   <ItemGroup>
     <Compile Include="..\..\shared\GameStudioEditor.cs" Link="Shared\GameStudioEditor.cs" />
   </ItemGroup>
+  <!-- The .NET installs and the launcher tool, shared with the launcher and its bootstrapper: 'stride launcher'. -->
+  <Import Project="..\..\shared\Stride.DotNetEnvironment\Stride.DotNetEnvironment.projitems" Label="Shared" />
   <!-- IStrideCommands ABI lives in an assembly named Stride.VisualStudio.Commands.Interfaces so ServiceWire's
        assembly-qualified type keys match the released server. See that project for details. -->
   <ItemGroup>

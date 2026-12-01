@@ -27,12 +27,6 @@ internal sealed class Program
             .LogToTrace();
 
     /// <summary>
-    /// Returns path of Launcher (we can't use Assembly.GetEntryAssembly().Location in .NET Core, especially with self-publish).
-    /// </summary>
-    /// <returns></returns>
-    internal static string? GetExecutablePath() => Environment.ProcessPath;
-
-    /// <summary>
     /// Returns the folder the launcher is installed in (single-file: not the one its content is extracted to).
     /// </summary>
     internal static string GetExecutableDirectory() => Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;

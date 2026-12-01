@@ -10,6 +10,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- DotNetHostSelector finds the .NET installs with them. -->
+    <Compile Include="..\Stride.DotNetEnvironment\DotNetInstall.cs" Link="DotNetInstall.cs" />
+    <Compile Include="..\Stride.DotNetEnvironment\DotNetVersion.cs" Link="DotNetVersion.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="NuGet.Protocol" />
     <PackageReference Include="NuGet.Commands" />
   </ItemGroup>

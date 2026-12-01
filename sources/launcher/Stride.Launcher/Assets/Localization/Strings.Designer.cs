@@ -510,6 +510,15 @@ namespace Stride.Launcher.Assets.Localization {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Game Studio {0} runs on Windows only.
+        /// </summary>
+        public static string GameStudioWindowsOnly {
+            get {
+                return ResourceManager.GetString("GameStudioWindowsOnly", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The installation of this version is already in progress. Please wait a moment..
         /// </summary>
         public static string InstallAlreadyInProgress {
@@ -546,7 +555,7 @@ namespace Stride.Launcher.Assets.Localization {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Stride launcher.
+        ///   Looks up a localized string similar to Stride Launcher.
         /// </summary>
         public static string LauncherTitle {
             get {
@@ -554,6 +563,42 @@ namespace Stride.Launcher.Assets.Localization {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to About {0}.
+        /// </summary>
+        public static string MenuAbout {
+            get {
+                return ResourceManager.GetString("MenuAbout", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Enter Full Screen.
+        /// </summary>
+        public static string MenuEnterFullScreen {
+            get {
+                return ResourceManager.GetString("MenuEnterFullScreen", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Exit Full Screen.
+        /// </summary>
+        public static string MenuExitFullScreen {
+            get {
+                return ResourceManager.GetString("MenuExitFullScreen", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Window.
+        /// </summary>
+        public static string MenuWindow {
+            get {
+                return ResourceManager.GetString("MenuWindow", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Posted on {0:d MMM yyyy}.
         /// </summary>
@@ -564,18 +609,145 @@ namespace Stride.Launcher.Assets.Localization {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Launcher needs to be updated download or installation failed due to the following reason:
+        ///   Looks up a localized string similar to The launcher could not update itself, and still runs version {0}.
         ///
-        ///{0}
-        ///
-        ///Please go to Stride website and download a new version..
+        ///The details are in {1}.
         /// </summary>
-        public static string NewVersionDownloadError {
+        public static string ToolUpdateFailed {
             get {
-                return ResourceManager.GetString("NewVersionDownloadError", resourceCulture);
+                return ResourceManager.GetString("ToolUpdateFailed", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to The update of the launcher to version {0} failed on this computer last time.
+        ///
+        ///Try again: the launcher closes, and starts again by itself in a moment.
+        ///Not now: you&apos;ll be asked again in {1} days.
+        ///
+        ///The details of the last attempt are in {2}.
+        /// </summary>
+        public static string ToolUpdateFailedBefore {
+            get {
+                return ResourceManager.GetString("ToolUpdateFailedBefore", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Not now.
+        /// </summary>
+        public static string ToolUpdateNotNow {
+            get {
+                return ResourceManager.GetString("ToolUpdateNotNow", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Try again.
+        /// </summary>
+        public static string ToolUpdateTryAgain {
+            get {
+                return ResourceManager.GetString("ToolUpdateTryAgain", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The launcher updates itself to version {0}. It closes now, and starts again by itself in a moment..
+        /// </summary>
+        public static string ToolUpdateRestart {
+            get {
+                return ResourceManager.GetString("ToolUpdateRestart", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The launcher could not start its update to version {0}.
+        ///
+        ///The details are in {1}.
+        /// </summary>
+        public static string ToolUpdateNotStarted {
+            get {
+                return ResourceManager.GetString("ToolUpdateNotStarted", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Version {0} of the launcher needs the .NET {1} SDK, which is not installed.
+        ///
+        ///Install it now? Otherwise, the launcher stays on version {2}..
+        /// </summary>
+        public static string ToolUpdateNeedsSdk {
+            get {
+                return ResourceManager.GetString("ToolUpdateNeedsSdk", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Version {0} of the launcher needs the .NET {1} SDK, which is not installed. Install it from {3}, then start the launcher again.
+        ///
+        ///Until then, the launcher stays on version {2}..
+        /// </summary>
+        public static string ToolUpdateNeedsSdkManual {
+            get {
+                return ResourceManager.GetString("ToolUpdateNeedsSdkManual", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This version of Game Studio is an {0} app. On this computer it runs under emulation, on the {0} .NET {1} SDK, which is not installed.
+        ///
+        ///Install it now? You can also install it yourself from {2}.
+        /// </summary>
+        public static string EditorNeedsSdk {
+            get {
+                return ResourceManager.GetString("EditorNeedsSdk", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The .NET {0} SDK could not be installed ({1}).
+        ///
+        ///The details are in {2}.
+        /// </summary>
+        public static string SdkInstallFailed {
+            get {
+                return ResourceManager.GetString("SdkInstallFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to An update of the Stride starter needs administrator rights.
+        ///
+        ///Install it now?.
+        /// </summary>
+        public static string SetupNeedsAdministrator {
+            get {
+                return ResourceManager.GetString("SetupNeedsAdministrator", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The update of the Stride starter failed (exit code {0}).
+        ///
+        ///The details are in {1}.
+        /// </summary>
+        public static string SetupFailed {
+            get {
+                return ResourceManager.GetString("SetupFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The Stride starter that was just installed doesn&apos;t work (exit code {0}).
+        ///
+        ///The details are in {1} and {2}.
+        /// </summary>
+        public static string SetupSelfTestFailed {
+            get {
+                return ResourceManager.GetString("SetupSelfTestFailed", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Unable to fetch documentation.
         /// </summary>
@@ -810,33 +982,6 @@ namespace Stride.Launcher.Assets.Localization {
             }
         }
 
-        /// <summary>
-        ///   Looks up a localized string similar to Exit.
-        /// </summary>
-        public static string SelfUpdateExit {
-            get {
-                return ResourceManager.GetString("SelfUpdateExit", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to A new version of the launcher is being downloaded….
-        /// </summary>
-        public static string SelfUpdateMessage {
-            get {
-                return ResourceManager.GetString("SelfUpdateMessage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Updating….
-        /// </summary>
-        public static string SelfUpdateTitle {
-            get {
-                return ResourceManager.GetString("SelfUpdateTitle", resourceCulture);
-            }
-        }
-        
         /// <summary>
         ///   Looks up a localized string similar to Show in Explorer.
         /// </summary>
@@ -1095,6 +1240,24 @@ namespace Stride.Launcher.Assets.Localization {
         public static string ToolTipReleaseNotes {
             get {
                 return ResourceManager.GetString("ToolTipReleaseNotes", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Table of contents.
+        /// </summary>
+        public static string ToolTipReleaseNotesOutline {
+            get {
+                return ResourceManager.GetString("ToolTipReleaseNotesOutline", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Close the release notes.
+        /// </summary>
+        public static string ToolTipCloseReleaseNotes {
+            get {
+                return ResourceManager.GetString("ToolTipCloseReleaseNotes", resourceCulture);
             }
         }
 

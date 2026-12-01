@@ -2,7 +2,7 @@
 
 ## Role
 
-The launcher is deliberately small and self-contained. There is a single application project plus two Advanced Installer projects used to build the Windows distribution. This file maps every folder and external dependency so you can find what you need without grepping.
+The launcher is deliberately small and self-contained. There is the application project, packed as the .NET tool, plus a bootstrapper and an Advanced Installer project for the Windows setup. This file maps every folder and external dependency so you can find what you need without grepping.
 
 ## Directory layout
 
@@ -24,13 +24,12 @@ sources/launcher/
 │   ├── Assets/
 │   │   ├── Images/                Icons, banners, social links
 │   │   └── Localization/          Strings.resx, Urls.resx and .ja-JP variants
-│   ├── Properties/PublishProfiles/ dotnet publish profiles
-│   ├── Stride.Launcher.csproj      net10.0, linux-x64 + win-x64
-│   └── Stride.Launcher.nuspec      NuGet package definition (single source of truth for version)
-├── Prerequisites/
-│   └── launcher-prerequisites.aip  Advanced Installer project → launcher-prerequisites.exe
+│   ├── Stride.Launcher.csproj      net10.0; the .NET tool with -p:StrideLauncherTool=true
+│   └── Stride.Launcher.nuspec      The migration package, which swaps 6.x launchers to the bootstrapper
+├── Stride.Launcher.Bootstrapper/  Windows bootstrapper (NativeAOT), installed as Stride.Launcher.exe
 └── Setup/
-    ├── setup.aip                   Advanced Installer project → StrideSetup.exe
+    ├── setup.aip                   Advanced Installer project → StrideSetup-<rid>.msi (the bootstrapper)
+    ├── GetStrideSetupVersion.cs    MSBuild task: version checks and ProductCodes
     ├── Launcher.ico
     ├── StrideLogoNoTextWhite.png
     └── DirectX11/                  DirectX redistributable cabs shipped inside the installer

@@ -2,23 +2,23 @@
 
 The Stride Launcher is the entry point end users run after installing Stride. It is an Avalonia MVVM application that manages the locally installed Stride versions (download, update, uninstall), exposes recent projects and VSIX extensions for Visual Studio, surfaces release notes, news and documentation, and finally starts the selected version of Game Studio.
 
-The launcher's sources live in [sources/launcher/](../../sources/launcher/). The application itself is [Stride.Launcher](../../sources/launcher/Stride.Launcher/), built against `net10.0` with RIDs `linux-x64` and `win-x64`. It is distributed as a NuGet package (`Stride.Launcher`) and wrapped by an Advanced Installer setup on Windows.
+The launcher's sources live in [sources/launcher/](../../sources/launcher/). The application itself is [Stride.Launcher](../../sources/launcher/Stride.Launcher/), built against `net10.0`. It is distributed as a .NET tool (`Stride.Launcher`, command `stride-launcher`) on Windows, Linux and macOS. On Windows, an Advanced Installer setup installs a bootstrapper that installs and starts the tool.
 
 ## Big picture
 
 ```mermaid
 flowchart TD
     User["User"]
-    Setup["StrideSetup.exe<br/>Advanced Installer bundle<br/>sources/launcher/Setup/"]
-    Prereq["launcher-prerequisites.exe<br/>sources/launcher/Prerequisites/"]
+    Setup["StrideSetup-&lt;rid&gt;.msi<br/>Advanced Installer<br/>sources/launcher/Setup/"]
+    Boot["Stride.Launcher.exe<br/>bootstrapper, NativeAOT<br/>sources/launcher/Stride.Launcher.Bootstrapper/"]
     Exe["Stride.Launcher.exe<br/>Avalonia MVVM app<br/>sources/launcher/Stride.Launcher/"]
     NuGet["NuGet feed<br/>(nuget.org)"]
     Store["NugetStore<br/>sources/assets/Stride.Core.Packages/"]
     GS["Stride.GameStudio<br/>(selected version)"]
 
     User -- "runs" --> Setup
-    Setup -- "installs" --> Exe
-    Setup -- "installs" --> Prereq
+    Setup -- "installs" --> Boot
+    Boot -- "installs and starts the .NET tool" --> Exe
     Exe -- "uses" --> Store
     Store -- "fetches packages" --> NuGet
     Exe -- "starts" --> GS
@@ -27,7 +27,7 @@ flowchart TD
 
 The launcher has three responsibilities:
 
-1. **Self-update.** On start, check NuGet for a newer `Stride.Launcher` package and optionally replace the current executable before the UI is shown. See [self-update.md](self-update.md).
+1. **Self-update.** On start, check NuGet for a newer `Stride.Launcher` package, and update the tool with `dotnet tool update` once the launcher has exited. See [self-update.md](self-update.md).
 2. **Version management.** List available Stride versions, download/install/uninstall them through `NugetStore`, and track a single "active" version. See [versions.md](versions.md).
 3. **Launch Game Studio.** Locate the main executable of the active version, start it with the right arguments, and optionally auto-close when Game Studio signals back via `/LauncherWindowHandle`. See [lifecycle.md](lifecycle.md).
 
@@ -38,8 +38,8 @@ The launcher codebase is small and self-contained under [sources/launcher/](../.
 | Directory | Role |
 |---|---|
 | [Stride.Launcher/](../../sources/launcher/Stride.Launcher/) | Avalonia MVVM application (`Stride.Launcher.exe`) |
-| [Prerequisites/](../../sources/launcher/Prerequisites/) | Advanced Installer project producing `launcher-prerequisites.exe` (Windows only) |
-| [Setup/](../../sources/launcher/Setup/) | Advanced Installer project producing the user-facing `StrideSetup.exe` bundle (Windows only) |
+| [Stride.Launcher.Bootstrapper/](../../sources/launcher/Stride.Launcher.Bootstrapper/) | Windows bootstrapper (`Stride.Launcher.exe`, NativeAOT): installs a .NET SDK and the launcher tool, then starts it |
+| [Setup/](../../sources/launcher/Setup/) | Advanced Installer project producing the user-facing `StrideSetup-<rid>.msi`, which installs the bootstrapper (Windows only) |
 
 The launcher depends on two Stride libraries:
 
@@ -76,8 +76,8 @@ See [projects.md](projects.md) for the full layout and each file's role.
 > - Adding a new localized string or URL?
 >   → **`Assets/Localization/Strings.resx` / `Urls.resx`** (+ `.ja-JP` variants). See [localization.md](localization.md).
 >
-> - Working on the Windows installer or prerequisites bundle?
->   → **Advanced Installer projects under `Prerequisites/` and `Setup/`.** See [packaging.md](packaging.md).
+> - Working on the Windows setup or its bootstrapper?
+>   → **The Advanced Installer project under `Setup/`, and `Stride.Launcher.Bootstrapper/`.** See [packaging.md](packaging.md).
 >
 > - Running/debugging on Linux and something behaves differently?
 >   → **Platform-specific code paths.** See [cross-platform.md](cross-platform.md).
@@ -91,9 +91,9 @@ See [projects.md](projects.md) for the full layout and each file's role.
 | [viewmodels.md](viewmodels.md) | `MainViewModel`, version view models, recent projects, news/docs/announcement view models |
 | [views.md](views.md) | XAML views, windows, converters, markdown viewer integration |
 | [versions.md](versions.md) | Version discovery, install/uninstall flow through `NugetStore`, framework selection, beta filter, dev redirects |
-| [self-update.md](self-update.md) | Launcher self-update: NuGet update probe, update rules, reinstall, file swap, restart |
+| [self-update.md](self-update.md) | Launcher self-update: update rules, the tool's update script, and how the 6.x launchers update |
 | [settings.md](settings.md) | `LauncherSettings`, `GameStudioSettings`, config file locations |
 | [localization.md](localization.md) | `Strings.resx` / `Urls.resx`, designer classes, adding a new language |
-| [packaging.md](packaging.md) | `Stride.Launcher.nuspec`, Advanced Installer projects, `StrideSetup.exe`, versioning |
-| [cross-platform.md](cross-platform.md) | Windows-only code paths, Registry usage, Linux/macOS porting status (xplat-launcher) |
+| [packaging.md](packaging.md) | The .NET tool, the migration package, Advanced Installer projects, `StrideSetup-<rid>.msi`, versioning |
+| [cross-platform.md](cross-platform.md) | Windows-only code paths, menu entries on Linux and macOS, launcher ↔ Game Studio IPC |
 | [port-status.md](port-status.md) | Full delta vs the WPF launcher on `master` — including silent regressions — and a phased roadmap to close the gap |

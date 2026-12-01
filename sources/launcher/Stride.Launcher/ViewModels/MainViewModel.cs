@@ -13,6 +13,7 @@ using Stride.Core.Presentation.Commands;
 using Stride.Core.Presentation.Services;
 using Stride.Core.Presentation.ViewModels;
 using Stride.Core.Presentation.Windows;
+using Stride.DotNetEnvironment;
 using Stride.Launcher.Assets.Localization;
 using Stride.Launcher.Services;
 
@@ -908,12 +909,12 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
                 {
                     startInfo = decision.Kind == DotNetHostSelector.DecisionKind.Relaunch
                         ? DotNetHostSelector.RelaunchStartInfo(appDll, decision.Major, args, decision.Install)
-                        : DotNetHostSelector.NativeStartInfo(appDll, args);
+                        : await NativeStartInfoAsync(appDll, args);
                 }
             }
             else
             {
-                startInfo = DotNetHostSelector.NativeStartInfo(appDll, args);
+                startInfo = await NativeStartInfoAsync(appDll, args);
             }
 
             if (startInfo is not null)
@@ -941,6 +942,10 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
             _settings.Save();
         });
     }
+
+    // Null when the editor's .NET is missing and was not installed.
+    private async Task<ProcessStartInfo?> NativeStartInfoAsync(string appDll, IReadOnlyList<string> args)
+        => await EditorDotNet.EnsureAsync(ServiceProvider.Get<IDialogService>(), appDll) ? DotNetHostSelector.NativeStartInfo(appDll, args) : null;
 
     /// <summary>
     /// Waits for Game Studio to connect to the named pipe and signal that it has started,

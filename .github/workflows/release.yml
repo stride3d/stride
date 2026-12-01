@@ -182,11 +182,11 @@ jobs:
         if: ${{ inputs.build-prerequisites-installer }}
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://www.advancedinstaller.com/downloads/22.0/advinst.msi" -OutFile advinst.msi
+          Invoke-WebRequest -Uri "https://www.advancedinstaller.com/downloads/22.9.1/advinst.msi" -OutFile advinst.msi
           msiexec /i advinst.msi /qn ADDLOCAL=ALL | Out-Null
           # Register license if provided
           if ("${{ secrets.ADVINST_LICENSE_KEY }}" -ne "") {
-            & "${env:ProgramFiles(x86)}\Caphyon\Advanced Installer 22.0\bin\x86\AdvancedInstaller.com" /register "${{ secrets.ADVINST_LICENSE_KEY }}"
+            & "${env:ProgramFiles(x86)}\Caphyon\Advanced Installer 22.9.1\bin\x86\AdvancedInstaller.com" /register "${{ secrets.ADVINST_LICENSE_KEY }}"
           }
 
       # In this checkout only, so the engine names the packs built here: Deploy commits it once published.
@@ -398,11 +398,11 @@ jobs:
         shell: pwsh
         run: |
           $msi = Join-Path $env:RUNNER_TEMP advinst.msi
-          Invoke-WebRequest -Uri "https://www.advancedinstaller.com/downloads/22.0/advinst.msi" -OutFile $msi
+          Invoke-WebRequest -Uri "https://www.advancedinstaller.com/downloads/22.9.1/advinst.msi" -OutFile $msi
           $install = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", '/qn', 'ADDLOCAL=ALL' -Wait -PassThru
           if ($install.ExitCode -ne 0) { echo "::error::Installing Advanced Installer failed (msiexec exit $($install.ExitCode))"; exit 1 }
           if ("${{ secrets.ADVINST_LICENSE_KEY }}" -ne "") {
-            & "${env:ProgramFiles(x86)}\Caphyon\Advanced Installer 22.0\bin\x86\AdvancedInstaller.com" /register "${{ secrets.ADVINST_LICENSE_KEY }}"
+            & "${env:ProgramFiles(x86)}\Caphyon\Advanced Installer 22.9.1\bin\x86\AdvancedInstaller.com" /register "${{ secrets.ADVINST_LICENSE_KEY }}"
           }
 
       - name: Sign the prerequisites installer
@@ -665,6 +665,9 @@ jobs:
         . :(exclude)sources/launcher/Stride.Cli
         :(exclude)sources/tools/Stride.VisualStudio.*
         :(exclude)sources/launcher/Stride.Launcher
+        :(exclude)sources/launcher/Stride.Launcher.Bootstrapper
+        :(exclude)sources/launcher/Setup
+        :(exclude)sources/shared/Stride.DotNetEnvironment
       apply: true
       add-contributors: true    # engine release only: New Contributors is repo-wide
       docs-notes: true          # engine release only: stride-docs has the engine's release notes

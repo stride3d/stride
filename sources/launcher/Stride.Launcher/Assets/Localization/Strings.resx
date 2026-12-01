@@ -370,7 +370,7 @@
     <comment>Verb used in a sentence to indicate that the VSIX can be updated.</comment>
   </data>
   <data name="LauncherTitle" xml:space="preserve">
-    <value>Stride launcher</value>
+    <value>Stride Launcher</value>
     <comment>Title of the launcher window</comment>
   </data>
   <data name="NoProjectCreated" xml:space="preserve">
@@ -380,18 +380,6 @@
   <data name="Projects" xml:space="preserve">
     <value>Projects</value>
     <comment>Title of this category</comment>
-  </data>
-  <data name="SelfUpdateExit" xml:space="preserve">
-    <value>Exit</value>
-    <comment>The cancel button of the self update window. Pressing it exit the application</comment>
-  </data>
-  <data name="SelfUpdateMessage" xml:space="preserve">
-    <value>A new version of the launcher is being downloaded…</value>
-    <comment>Message of the self-update window</comment>
-  </data>
-  <data name="SelfUpdateTitle" xml:space="preserve">
-    <value>Updating…</value>
-    <comment>Title of the self-update window</comment>
   </data>
   <data name="AskSurvey" xml:space="preserve">
     <value>Help us improve Stride! We are making an online survey that takes about 5 minutes to complete. Would you like to answer it?</value>
@@ -533,6 +521,14 @@ Its checkout is kept: building it again brings the version back. Until then, pro
   <data name="ToolTipReleaseNotes" xml:space="preserve">
     <value>Display release notes for this version</value>
   </data>
+  <data name="ToolTipReleaseNotesOutline" xml:space="preserve">
+    <value>Table of contents</value>
+    <comment>Tooltip of the button that lists the sections of the release notes</comment>
+  </data>
+  <data name="ToolTipCloseReleaseNotes" xml:space="preserve">
+    <value>Close the release notes</value>
+    <comment>Tooltip of the × button of the release notes</comment>
+  </data>
   <data name="ToolTipReconnect" xml:space="preserve">
     <value>Click to reconnect…</value>
     <comment>Tooltip of the Offline indicator</comment>
@@ -609,16 +605,13 @@ Its checkout is kept: building it again brings the version back. Until then, pro
     <value>Open '{0}'</value>
     <comment>The tooltip for website links.</comment>
   </data>
+  <data name="GameStudioWindowsOnly" xml:space="preserve">
+    <value>Game Studio {0} runs on Windows only</value>
+    <comment>In the place of the Start button, for an installed version without an editor for macOS or Linux. {0}: version name</comment>
+  </data>
   <data name="InstallVersion" xml:space="preserve">
     <value>Install {0}</value>
     <comment>{0}: long version name</comment>
-  </data>
-  <data name="NewVersionDownloadError" xml:space="preserve">
-    <value>Launcher needs to be updated download or installation failed due to the following reason:
-
-{0}
-
-Please go to Stride website and download a new version.</value>
   </data>
   <data name="CloseAnyway" xml:space="preserve">
     <value>Close anyway</value>
@@ -651,5 +644,96 @@ Do you want to close anyway?</value>
   <data name="RuntimeSelectorTooltip" xml:space="preserve">
     <value>Game Studio runs on this .NET version, or on a newer one when the project needs it.</value>
     <comment>Tooltip of the runtime selector.</comment>
+  </data>
+  <data name="ToolUpdateFailed" xml:space="preserve">
+    <value>The launcher could not update itself, and still runs version {0}.
+
+The details are in {1}</value>
+    <comment>MessageBox at the start after a failed update of the .NET tool. {0}: launcher version; {1}: path of the log</comment>
+  </data>
+  <data name="ToolUpdateRestart" xml:space="preserve">
+    <value>The launcher updates itself to version {0}. It closes now, and starts again by itself in a moment.</value>
+    <comment>MessageBox before the .NET tool exits for its update. {0}: new version</comment>
+  </data>
+  <data name="ToolUpdateFailedBefore" xml:space="preserve">
+    <value>The update of the launcher to version {0} failed on this computer last time.
+
+Try again: the launcher closes, and starts again by itself in a moment.
+Not now: you'll be asked again in {1} days.
+
+The details of the last attempt are in {2}</value>
+    <comment>MessageBox when the .NET tool would update to a version whose update failed before. {0}: new version; {1}: days; {2}: path of the log</comment>
+  </data>
+  <data name="ToolUpdateTryAgain" xml:space="preserve">
+    <value>Try again</value>
+    <comment>Button of ToolUpdateFailedBefore</comment>
+  </data>
+  <data name="ToolUpdateNotNow" xml:space="preserve">
+    <value>Not now</value>
+    <comment>Button of ToolUpdateFailedBefore</comment>
+  </data>
+  <data name="ToolUpdateNotStarted" xml:space="preserve">
+    <value>The launcher could not start its update to version {0}.
+
+The details are in {1}</value>
+    <comment>MessageBox when the update script of the .NET tool could not start. {0}: new version; {1}: path of the log</comment>
+  </data>
+  <data name="ToolUpdateNeedsSdk" xml:space="preserve">
+    <value>Version {0} of the launcher needs the .NET {1} SDK, which is not installed.
+
+Install it now? Otherwise, the launcher stays on version {2}.</value>
+    <comment>Yes/No question before installing a .NET SDK on Windows. {0}: new version; {1}: .NET major version; {2}: current version</comment>
+  </data>
+  <data name="ToolUpdateNeedsSdkManual" xml:space="preserve">
+    <value>Version {0} of the launcher needs the .NET {1} SDK, which is not installed. Install it from {3}, then start the launcher again.
+
+Until then, the launcher stays on version {2}.</value>
+    <comment>MessageBox on Linux and macOS. {0}: new version; {1}: .NET major version; {2}: current version; {3}: download page</comment>
+  </data>
+  <data name="EditorNeedsSdk" xml:space="preserve">
+    <value>This version of Game Studio is an {0} app. On this computer it runs under emulation, on the {0} .NET {1} SDK, which is not installed.
+
+Install it now? You can also install it yourself from {2}</value>
+    <comment>Yes/No question before installing a .NET SDK for Game Studio on Windows on Arm. {0}: processor of Game Studio, such as x64; {1}: .NET major version; {2}: download page</comment>
+  </data>
+  <data name="SdkInstallFailed" xml:space="preserve">
+    <value>The .NET {0} SDK could not be installed ({1}).
+
+The details are in {2}</value>
+    <comment>{0}: .NET major version; {1}: exit code or error message; {2}: path of the log</comment>
+  </data>
+  <data name="SetupNeedsAdministrator" xml:space="preserve">
+    <value>An update of the Stride starter needs administrator rights.
+
+Install it now?</value>
+    <comment>Yes/No question before the setup of the bootstrapper runs per-machine, with a UAC prompt.</comment>
+  </data>
+  <data name="SetupFailed" xml:space="preserve">
+    <value>The update of the Stride starter failed (exit code {0}).
+
+The details are in {1}</value>
+    <comment>{0}: exit code of msiexec; {1}: path of the setup log</comment>
+  </data>
+  <data name="SetupSelfTestFailed" xml:space="preserve">
+    <value>The Stride starter that was just installed doesn't work (exit code {0}).
+
+The details are in {1} and {2}</value>
+    <comment>{0}: exit code of its self-test; {1}: path of the launcher log; {2}: path of the setup log</comment>
+  </data>
+  <data name="MenuAbout" xml:space="preserve">
+    <value>About {0}</value>
+    <comment>First item of the application menu of macOS. {0}: application name</comment>
+  </data>
+  <data name="MenuWindow" xml:space="preserve">
+    <value>Window</value>
+    <comment>Window menu of macOS</comment>
+  </data>
+  <data name="MenuEnterFullScreen" xml:space="preserve">
+    <value>Enter Full Screen</value>
+    <comment>Item of the Window menu of macOS (Control-Command-F)</comment>
+  </data>
+  <data name="MenuExitFullScreen" xml:space="preserve">
+    <value>Exit Full Screen</value>
+    <comment>Item of the Window menu of macOS (Control-Command-F), in full screen</comment>
   </data>
 </root>

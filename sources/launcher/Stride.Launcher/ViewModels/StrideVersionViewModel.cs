@@ -34,7 +34,7 @@ public abstract class StrideVersionViewModel : PackageVersionViewModel, ICompara
         Major = major;
         Minor = minor;
         Channel = channel;
-        DependentProperties.Add(nameof(FullName), [nameof(StartName), nameof(InstallName), nameof(StartCaption), nameof(InstallCaption), nameof(DatedFullName)]);
+        DependentProperties.Add(nameof(FullName), [nameof(StartName), nameof(InstallName), nameof(StartCaption), nameof(InstallCaption), nameof(DatedFullName), nameof(WindowsOnlyCaption)]);
         SetAsActiveCommand = new AnonymousCommand(ServiceProvider, () => launcher.ActiveVersion = this);
     }
 
@@ -241,6 +241,12 @@ public abstract class StrideVersionViewModel : PackageVersionViewModel, ICompara
     /// </summary>
     public VersionCaption InstallCaption => VersionCaption.Create(Strings.InstallVersion, $"{PackageSimpleName} ", InstallName, LocalPackage?.Version ?? ServerPackage?.Version)
         with { IsBeta = IsBetaVersion(LocalPackage?.Version ?? ServerPackage?.Version), Tag = TagBadge };
+
+    /// <summary>
+    /// Gets the text in the place of the Start button when this version is installed but has no editor for this OS: before
+    /// 4.5, Game Studio is the WPF one only.
+    /// </summary>
+    public string WindowsOnlyCaption => string.Format(Strings.GameStudioWindowsOnly, StartName);
 
     /// <summary>
     /// Gets whether <paramref name="version"/> is a beta, shown with the BETA badge: a prerelease with the releases

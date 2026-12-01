@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Finds and runs .NET for the launcher and its NativeAOT bootstrapper: no reflection, no NuGet client. -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <MSBuildAllProjects>$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
+    <HasSharedItems>true</HasSharedItems>
+    <SharedGUID>7a129d66-236e-413e-b189-4ab1a028bab7</SharedGUID>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration">
+    <Import_RootNamespace>Stride.DotNetEnvironment</Import_RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)BootstrapperContract.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)DotNetInstall.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)DotNetSdkInstaller.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)DotNetTool.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)DotNetVersion.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StartHandshake.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StrideLog.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ToolBackup.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ToolRelease.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ToolShim.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ToolUpdateState.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)UpdateLine.cs" />
+  </ItemGroup>
+</Project>

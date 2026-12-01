@@ -15,6 +15,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml;
+using Stride.DotNetEnvironment;
 
 namespace Stride.Core.Assets;
 
@@ -58,7 +59,7 @@ public static class DotNetHostSelector
     {
         var argList = args.ToList();
         var relaunched = argList.Contains(RelaunchedArg);
-        var install = DotNetInstall.Detect();
+        var install = DotNetInstall.ForApp(appDllPath);
         if (!relaunched && Environment.GetEnvironmentVariable(ForceRelaunchEnv) == "1" && install != null)
             return new Decision(DecisionKind.Relaunch, currentMajor, Install: install);
 
@@ -474,141 +475,4 @@ public static class DotNetHostSelector
         options["frameworks"] = array;
         return array;
     }
-}
-
-/// <summary>A dotnet root: its muxer, shared frameworks and SDKs.</summary>
-public sealed class DotNetInstall
-{
-    public string Root { get; }
-    public string MuxerPath { get; }
-    /// <summary>Installed versions per shared framework name (Microsoft.NETCore.App, Microsoft.WindowsDesktop.App, …).</summary>
-    public IReadOnlyDictionary<string, IReadOnlyList<DotNetVersion>> Runtimes { get; }
-    public IReadOnlyList<DotNetVersion> Sdks { get; }
-
-    public DotNetInstall(string root, string muxerPath, IReadOnlyDictionary<string, IReadOnlyList<DotNetVersion>> runtimes, IReadOnlyList<DotNetVersion> sdks)
-    {
-        Root = root;
-        MuxerPath = muxerPath;
-        Runtimes = runtimes;
-        Sdks = sdks;
-    }
-
-    static string MuxerName => OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
-
-    /// <summary>The install this process runs from, else DOTNET_ROOT, else dotnet on PATH, else the machine default; null when none exists.</summary>
-    public static DotNetInstall? Detect()
-    {
-        foreach (var candidate in CandidateRoots())
-        {
-            if (string.IsNullOrEmpty(candidate))
-                continue;
-            var muxer = Path.Combine(candidate, MuxerName);
-            if (!File.Exists(muxer))
-                continue;
-            // A PATH entry is often a symlink into the real root; a dangling one is skipped.
-            string root;
-            try
-            {
-                root = Path.GetDirectoryName(new FileInfo(muxer).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? muxer)!;
-            }
-            catch (IOException)
-            {
-                continue;
-            }
-            if (Directory.Exists(Path.Combine(root, "shared")))
-                return FromRoot(root);
-        }
-        return null;
-    }
-
-    public static DotNetInstall FromRoot(string root)
-    {
-        var runtimes = new Dictionary<string, IReadOnlyList<DotNetVersion>>(StringComparer.OrdinalIgnoreCase);
-        var shared = Path.Combine(root, "shared");
-        if (Directory.Exists(shared))
-        {
-            foreach (var frameworkDirectory in Directory.GetDirectories(shared))
-                runtimes[Path.GetFileName(frameworkDirectory)] = Versions(frameworkDirectory);
-        }
-        var sdk = Path.Combine(root, "sdk");
-        return new DotNetInstall(root, Path.Combine(root, MuxerName), runtimes, Directory.Exists(sdk) ? Versions(sdk) : []);
-
-        static List<DotNetVersion> Versions(string directory)
-            => Directory.GetDirectories(directory)
-                .Select(d => DotNetVersion.TryParse(Path.GetFileName(d), out var version) ? version : default)
-                .Where(v => v.Major > 0)
-                .OrderBy(v => v)
-                .ToList();
-    }
-
-    static IEnumerable<string?> CandidateRoots()
-    {
-        yield return DotNetSdkResolver.CurrentDotNetRoot();
-        yield return Environment.GetEnvironmentVariable("DOTNET_ROOT_" + RuntimeInformation.ProcessArchitecture.ToString().ToUpperInvariant());
-        yield return Environment.GetEnvironmentVariable("DOTNET_ROOT");
-        foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            yield return directory;
-        if (OperatingSystem.IsWindows())
-        {
-            yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
-        }
-        else if (OperatingSystem.IsMacOS())
-        {
-            yield return "/usr/local/share/dotnet";
-        }
-        else
-        {
-            yield return "/usr/share/dotnet";
-            yield return "/usr/lib/dotnet";
-            yield return "/usr/lib64/dotnet";
-        }
-    }
-
-    /// <summary>Newest installed version of <paramref name="framework"/> within <paramref name="major"/>, or null.</summary>
-    public DotNetVersion? Highest(string framework, int major)
-    {
-        if (!Runtimes.TryGetValue(framework, out var versions))
-            return null;
-        var matching = versions.Where(v => v.Major == major).ToList();
-        return matching.Count > 0 ? matching.Max() : null;
-    }
-
-    public bool HasSdk(int major) => Sdks.Any(s => s.Major == major);
-
-    /// <summary>Majors with a Microsoft.NETCore.App runtime, ascending.</summary>
-    public IEnumerable<int> Majors()
-        => Runtimes.TryGetValue("Microsoft.NETCore.App", out var versions) ? versions.Select(v => v.Major).Distinct().OrderBy(m => m) : [];
-}
-
-/// <summary>A runtime or SDK folder version (<c>11.0.0-rc.1.25451.107</c>); a release orders above any prerelease of the same number.</summary>
-public readonly record struct DotNetVersion(int Major, int Minor, int Patch, string Prerelease, string Text) : IComparable<DotNetVersion>
-{
-    public static bool TryParse(string? text, out DotNetVersion version)
-    {
-        version = default;
-        if (string.IsNullOrEmpty(text))
-            return false;
-        var dash = text.IndexOf('-');
-        var numbers = (dash < 0 ? text : text[..dash]).Split('.');
-        if (numbers.Length is < 2 or > 3 || !int.TryParse(numbers[0], out var major) || !int.TryParse(numbers[1], out var minor))
-            return false;
-        var patch = 0;
-        if (numbers.Length == 3 && !int.TryParse(numbers[2], out patch))
-            return false;
-        version = new DotNetVersion(major, minor, patch, dash < 0 ? "" : text[(dash + 1)..], text);
-        return true;
-    }
-
-    public int CompareTo(DotNetVersion other)
-    {
-        var result = Major.CompareTo(other.Major);
-        if (result == 0) result = Minor.CompareTo(other.Minor);
-        if (result == 0) result = Patch.CompareTo(other.Patch);
-        if (result != 0) return result;
-        if (Prerelease.Length == 0 || other.Prerelease.Length == 0)
-            return other.Prerelease.Length.CompareTo(Prerelease.Length);
-        return string.CompareOrdinal(Prerelease, other.Prerelease);
-    }
-
-    public override string ToString() => Text;
 }
