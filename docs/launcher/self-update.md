@@ -21,7 +21,7 @@ update: [checkpoint] [reinstall-below=<version>] [setup=<url>] [requires-dotnet=
 - **`checkpoint`**: every older launcher updates to this package before any newer one. The [migration package](#the-migration-to-the-tool) has it.
 - **`reinstall-below`**, read by the 6.x launchers only: launchers below this version can't reach this package by swapping their files, so they install its setup. The tool packages have it.
 - **`setup`**, read by the 6.x launchers only: the setup that a launcher below `reinstall-below` installs. It must be an `.exe`: launchers save the download as `StrideSetup-<guid>.exe` and start it.
-- **`requires-dotnet`**: the lowest .NET SDK major that installs this package, 10 when absent (`UpdateLine.MinimumSdkMajor`). Add it to the tool's description in [Stride.Launcher.csproj](../../sources/launcher/Stride.Launcher/Stride.Launcher.csproj) in the release that drops a TFM: `dotnet tool update` keeps the old version when the SDK is older than every TFM of the package, without a word.
+- **`requires-dotnet`**: the lowest .NET SDK major that installs this package, 10 when absent (`UpdateLine.MinimumSdkMajor`). Add it to the tool's description in [Stride.Launcher.csproj](../../sources/launcher/Stride.Launcher/Stride.Launcher.csproj) in the release that drops a TFM (see [A new .NET major](#a-new-net-major)): `dotnet tool update` keeps the old version when the SDK is older than every TFM of the package, without a word.
 
 `UpdateLine` reads the rules of the tool. `SelfUpdater.ChooseUpdate` takes the first candidate with `checkpoint`, otherwise the newest one. Only the rules of that package count. Unknown words are skipped, so that a later launcher can add rules without breaking the older ones.
 
@@ -98,6 +98,24 @@ The script:
 5. Writes the exit code to `result`, deletes `started`, then starts the launcher again through its command, with the same arguments. On macOS it opens the menu entry's bundle when there is one, so that the Dock shows the launcher. The command starts the version that is installed then: the new one, or the old one after a failure, which reports it.
 
 A start during the update would run the old version while `dotnet tool update` replaces it, or install the tool at the same time as the script. So the bootstrapper, `stride launcher` and the tool itself first look at `started` (`ToolUpdateState`): while the process of its ID runs, and for 30 minutes at most, they say that the launcher is updating and exit. The script starts the launcher once it is done.
+
+### A new .NET major
+
+The tool targets `net10.0` and runs on any newer .NET (`RollForward=Major`). It ships no .NET, so a version that needs a newer one reaches a user only once that user has its SDK.
+
+1. **Add the new TFM**, e.g. `net10.0;net12.0`. Users with only SDK 10 keep getting updates. Check first, with a local feed, that `dotnet tool update` takes the highest TFM of the RID packages that the SDK supports.
+2. **Drop the old TFM late**, after its .NET is out of support (November 2028 for .NET 10). Stride versions on the new .NET need its SDK anyway, to build games.
+3. **In the release that drops it**, set `requires-dotnet` to the new major (see [Update rules](#update-rules)).
+
+Before step 3, the launcher should get the SDK ready one release ahead, so that the update goes through at once. This is not built yet:
+
+- **When:** while the SDK of the next major is missing, a notice at start offers to install it, and comes back at each start until it is installed.
+- **Where:** next to the .NET the launcher runs on, so that it never adds a second .NET beside the system's:
+  - A .NET of the user (`~/.dotnet`, `%LOCALAPPDATA%\Microsoft\dotnet`): Microsoft's install script, without a question or administrator rights.
+  - A .NET of the system on Windows or macOS: Microsoft's installer. Windows asks for permission, macOS for an administrator's password (the `.pkg` of `releases.json`, which `DotNetSdkInstaller` already reads).
+  - A .NET of the system on Linux: a link, and the package manager's command for the distro, e.g. `sudo apt install dotnet-sdk-12.0`.
+
+Today, the launcher only asks when the update is due (step 4 of [The tool](#the-tool)), and installs the SDK on Windows only.
 
 ## 6.x launchers
 
