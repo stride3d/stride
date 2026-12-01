@@ -8,7 +8,7 @@
      VersionPrefix: Stride.PackageInfo.targets fills an empty PackageVersion with the engine version. -->
 <Project>
   <PropertyGroup>
-    <StrideCrashReporterVersion Condition="'$(StrideCrashReporterVersion)' == ''">5.0.0</StrideCrashReporterVersion>
+    <StrideCrashReporterVersion Condition="'$(StrideCrashReporterVersion)' == ''">5.1.0</StrideCrashReporterVersion>
   </PropertyGroup>
   <!-- A nightly build appends its label, so a version not released yet never reaches the nightly feed under its
        release number: 5.0.1 -> 5.0.1-nightly.YYYYMMDD.N, 5.0.1-beta1 -> 5.0.1-beta1.nightly.YYYYMMDD.N -->
