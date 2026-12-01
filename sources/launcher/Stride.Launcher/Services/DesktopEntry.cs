@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.Runtime.Versioning;
 using System.Text;
 using Avalonia.Platform;
+using Stride.Core.Presentation.Avalonia.Windows;
 using Stride.DotNetEnvironment;
 
 namespace Stride.Launcher.Services;
@@ -159,37 +160,7 @@ internal static class DesktopEntry
     public static byte[]? IconPng()
     {
         using var stream = AssetLoader.Open(new Uri("avares://Stride.Launcher/Assets/Launcher.ico"));
-        return LargestPng(stream);
-    }
-
-    /// <summary>The largest PNG image of an <c>.ico</c> file, or null when it has none: its 256-pixel image is usually one.</summary>
-    internal static byte[]? LargestPng(Stream ico)
-    {
-        using var memory = new MemoryStream();
-        ico.CopyTo(memory);
-        var data = memory.GetBuffer().AsSpan(0, (int)memory.Length);
-        if (data.Length < 6 || BinaryPrimitives.ReadUInt16LittleEndian(data[2..]) != 1)
-            return null;
-        var count = BinaryPrimitives.ReadUInt16LittleEndian(data[4..]);
-        byte[]? largest = null;
-        var largestWidth = 0;
-        for (var i = 0; i < count && 6 + 16 * (i + 1) <= data.Length; i++)
-        {
-            var entry = data.Slice(6 + 16 * i, 16);
-            // 0 stands for 256.
-            var width = entry[0] == 0 ? 256 : entry[0];
-            var size = BinaryPrimitives.ReadInt32LittleEndian(entry[8..]);
-            var offset = BinaryPrimitives.ReadInt32LittleEndian(entry[12..]);
-            if (width <= largestWidth || size < 8 || offset < 0 || offset > data.Length - size)
-                continue;
-            var image = data.Slice(offset, size);
-            if (image.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]))
-            {
-                largest = image.ToArray();
-                largestWidth = width;
-            }
-        }
-        return largest;
+        return MacDockIcon.LargestPng(stream);
     }
 
     /// <summary>An <c>.icns</c> file of one 256-pixel PNG image (type <c>ic08</c>).</summary>
