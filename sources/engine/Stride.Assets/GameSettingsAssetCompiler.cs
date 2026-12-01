@@ -33,7 +33,10 @@ namespace Stride.Assets
         public override IEnumerable<Type> GetRuntimeTypes(AssetItem assetItem)
         {
             var runtimeTypesCollector = new RuntimeTypesCollector();
-            return runtimeTypesCollector.GetRuntimeTypes(assetItem.Asset);
+            return runtimeTypesCollector
+                .GetRuntimeTypes(assetItem.Asset)
+                .Append(typeof(UrlReferenceBase))
+                .Append(typeof(AssetReference));
         }
 
         private class GameSettingsCompileCommand : AssetCommand<GameSettingsAsset>
