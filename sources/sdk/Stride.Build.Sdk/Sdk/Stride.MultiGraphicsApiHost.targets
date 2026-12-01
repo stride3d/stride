@@ -5,12 +5,12 @@
 
     For hosts that pick the graphics API at launch (GameStudio, AssetCompiler, the Windows game tests), lay API-dependent
     runtime assemblies into per-API subfolders (bin/.../Vulkan/Stride.Graphics.dll) instead of flat;
-    GraphicsApiHostResolver loads the selected one. Routed in: (1) Stride.* graphics assemblies (same identity across APIs, so must be
-    isolated; detected by their bin/<cfg>[/<tfm>]/<Api>/ path), and (2) API-exclusive interop
-    (Silk.NET.Direct3D12/WinPixEventRuntime -> Direct3D12/, Vortice.Vulkan -> Vulkan/). Shared interop
-    stays flat (DXGI/DXC span D3D11+D3D12; Silk.NET.Direct3D11 is used cross-API by FXC reflection).
+    GraphicsApiHostResolver loads the selected one. StrideSelectGraphicsApiFiles (Stride.GraphicsApiSpecificPackages.targets)
+    chooses the files: the Stride.* graphics assemblies (same identity across APIs, so they must be isolated) and the
+    API-exclusive interop (Silk.NET.Direct3D12/WinPixEventRuntime -> Direct3D12/, Vortice.Vulkan -> Vulkan/). Shared
+    interop stays flat (DXGI/DXC span D3D11+D3D12; Silk.NET.Direct3D11 is used cross-API by FXC reflection).
     The natives of every API are flat, as in a game (Stride.Dependencies.targets); the D3D12 Agility SDK goes to
-    Direct3D12/D3D12/ (_StrideAddD3D12AgilitySDK in Stride.GraphicsApiSpecificPackages.targets).
+    Direct3D12/D3D12/ (_StrideAddD3D12AgilitySDK).
   -->
 
   <PropertyGroup>
@@ -20,34 +20,29 @@
     <StrideMultiGraphicsApiHostApis Condition="'$(StrideMultiGraphicsApiHostApis)' == ''">$(_StrideGraphicsApis)</StrideMultiGraphicsApiHostApis>
   </PropertyGroup>
 
-  <!-- Classifies copy-local items and computes their per-API siblings -->
-  <UsingTask TaskName="StrideComputeMultiApiLayout" AssemblyFile="$(StrideBuildTasksAssembly)" />
-
-  <!-- Strip the graphics DLLs from the flat copy-local set BEFORE they're copied to the output,
-       and remember the per-API files to stage. Runs after references are resolved, so before the copy.
-       ReferenceCopyLocalPaths, not NuGet's RuntimeCopyLocalItems: the Stride.* graphics assemblies come
-       from project references, which only this list holds. -->
-  <Target Name="_StrideMultiApiStripFlat"
+  <!-- The project references give the assemblies of the routed API, from bin/<cfg>[/<tfm>]/<Api>/: replace them with
+       the variant of each laid out API, in its subfolder. Absent from the app base, so the default-context probe misses
+       and the runtime resolver supplies the selected API's copy (no same-identity clash with a flat DLL). The package
+       items went through the same task in _StrideSelectGraphicsApiPackageFiles. -->
+  <Target Name="_StrideMultiApiSelectProjectFiles"
           AfterTargets="ResolveReferences"
           BeforeTargets="GetCopyToOutputDirectoryItems"
+          DependsOnTargets="_StrideComputeOutputGraphicsApis"
           Condition="'$(DesignTimeBuild)' != 'true' And '$(StrideMultiGraphicsApiHostApis)' != ''">
-    <!-- API-exclusive interop packages: those whose GraphicsApis metadata names a single API.
-         (Shared ones like Silk.NET.DXGI / DXC list multiple APIs and stay flat.) -->
     <ItemGroup>
-      <_StrideExclusiveApiPackage Include="@(StrideGraphicsApiSpecificPackage)"
-          Condition="!$([System.String]::Copy('%(StrideGraphicsApiSpecificPackage.GraphicsApis)').Contains(';'))" />
+      <_StrideMultiApiProjectItem Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.PathInPackage)' == ''" />
     </ItemGroup>
-    <PropertyGroup>
-      <_StrideExclusiveApiPackagesStr>@(_StrideExclusiveApiPackage->'%(Identity)=%(GraphicsApis)', ';')</_StrideExclusiveApiPackagesStr>
-    </PropertyGroup>
-    <StrideComputeMultiApiLayout CopyLocalItems="@(ReferenceCopyLocalPaths)" Apis="$(StrideMultiGraphicsApiHostApis)" KnownApis="$(_StrideKnownGraphicsApis)" ExclusiveApiPackages="$(_StrideExclusiveApiPackagesStr)">
-      <Output TaskParameter="FlatToRemove" ItemName="_StrideMultiApiFlat" />
-      <Output TaskParameter="Staged" ItemName="_StrideMultiApiStaged" />
-    </StrideComputeMultiApiLayout>
+    <StrideSelectGraphicsApiFiles Items="@(_StrideMultiApiProjectItem)"
+                                  OutputApis="$(_StrideOutputGraphicsApis)"
+                                  KnownApis="$(_StrideGraphicsApiFolders)"
+                                  MultiApiHost="true">
+      <Output TaskParameter="Removed" ItemName="_StrideMultiApiProjectRemoved" />
+      <Output TaskParameter="Added" ItemName="_StrideMultiApiProjectAdded" />
+    </StrideSelectGraphicsApiFiles>
     <ItemGroup>
-      <!-- Absent from the app base so the default-context probe misses and the runtime resolver
-           supplies the selected API's copy (no same-identity clash with a flat DLL). -->
-      <ReferenceCopyLocalPaths Remove="@(_StrideMultiApiFlat)" />
+      <ReferenceCopyLocalPaths Remove="@(_StrideMultiApiProjectRemoved)" />
+      <ReferenceCopyLocalPaths Include="@(_StrideMultiApiProjectAdded)" />
+      <_StrideMultiApiProjectItem Remove="@(_StrideMultiApiProjectItem)" />
     </ItemGroup>
   </Target>
 
@@ -80,24 +75,18 @@
              RemoveProperties="%(_StrideMultiApiVariant.GlobalPropertiesToRemove)" />
   </Target>
 
-  <!-- Copy each API variant into its subfolder, and remove the subfolders of the APIs this build doesn't lay out.
-       Also remove the flat copies of the files laid out per API, which a flat build left in the same folder: the
-       runtime would load them before the resolver of the selected API runs. -->
-  <Target Name="_StrideMultiApiStage"
+  <!-- Remove the subfolders of the APIs this build doesn't lay out, and the flat copies of the files laid out per API,
+       which a flat build left in the same folder: the runtime would load them before the resolver of the selected API
+       runs. -->
+  <Target Name="_StrideMultiApiRemoveStale"
           AfterTargets="CopyFilesToOutputDirectory"
           Condition="'$(DesignTimeBuild)' != 'true'">
     <ItemGroup>
       <_StrideMultiApiStaleFolder Include="$(_StrideKnownGraphicsApis)" Exclude="$(StrideMultiGraphicsApiHostApis)" />
+      <_StrideMultiApiLaidOut Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.StrideGraphicsApi)' != ''" />
     </ItemGroup>
     <RemoveDir Directories="@(_StrideMultiApiStaleFolder->'$(OutDir)%(Identity)')" Condition="Exists('$(OutDir)%(Identity)')" />
-    <Delete Files="@(_StrideMultiApiFlat->'$(OutDir)%(Filename)%(Extension)')" />
-    <Copy SourceFiles="@(_StrideMultiApiStaged)"
-          DestinationFiles="@(_StrideMultiApiStaged->'$(OutDir)%(StageSubPath)')"
-          SkipUnchangedFiles="true"
-          OverwriteReadOnlyFiles="true" />
-    <ItemGroup>
-      <FileWrites Include="@(_StrideMultiApiStaged->'$(OutDir)%(StageSubPath)')" />
-    </ItemGroup>
+    <Delete Files="@(_StrideMultiApiLaidOut->'$(OutDir)%(Filename)%(Extension)')" />
   </Target>
 
 </Project>
