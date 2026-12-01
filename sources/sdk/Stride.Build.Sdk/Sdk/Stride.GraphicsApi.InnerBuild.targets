@@ -14,7 +14,8 @@
        StrideGraphicsApi dimension (TFM x API = separate inner builds)
     2. Propagates StrideGraphicsApi through project references
     3. Adjusts NuGet package layout to include API subfolders
-    4. Resolves correct API-specific DLLs from NuGet packages
+    A consumer takes the DLLs of its API from those subfolders through StrideSelectGraphicsApiFiles
+    (Stride.GraphicsApiSpecificPackages.targets).
 
     Package layout for graphics-API-dependent projects:
        lib/net10.0/Direct3D11/MyAssembly.dll
@@ -323,50 +324,6 @@
           TaskParameter="TargetOutputs"
           ItemName="_FrameworksWithSuppressedDependencies" />
     </MSBuild>
-  </Target>
-
-  <!-- ================================================================ -->
-  <!-- PackageReference consumer: resolve correct API-specific DLLs     -->
-  <!-- ================================================================ -->
-  <!-- When consuming Stride NuGet packages via PackageReference, the
-       package contains API-specific DLLs in subfolders. This target
-       selects the correct variant based on current StrideGraphicsApi. -->
-  <Target Name="_StridePackageReferenceResolveGraphicsApi" AfterTargets="ResolvePackageAssets">
-    <PropertyGroup>
-      <_StrideGraphicsApiCurrent>$(StrideGraphicsApi)</_StrideGraphicsApiCurrent>
-      <_StrideGraphicsApiCurrent Condition="'$(_StrideGraphicsApiCurrent)' == ''">$(StrideDefaultGraphicsApi)</_StrideGraphicsApiCurrent>
-      <_StrideGraphicsApiCurrent Condition="'$(_StrideGraphicsApiCurrent)' == ''">Direct3D11</_StrideGraphicsApiCurrent>
-    </PropertyGroup>
-    <ItemGroup>
-      <!-- Find RuntimeCopyLocalItems that have an API-specific subfolder -->
-      <_StrideGraphicsRuntimeCopyLocalFolders Include="@(RuntimeCopyLocalItems->'%(RootDir)%(Directory)$(_StrideGraphicsApiCurrent)')" Condition="'%(NuGetPackageId)' != '' And Exists('%(RootDir)%(Directory)$(_StrideGraphicsApiCurrent)')">
-      </_StrideGraphicsRuntimeCopyLocalFolders>
-      <!-- Remove the generic (top-level) copies — we'll replace with API-specific -->
-      <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)" Condition="'%(NuGetPackageId)' != '' And Exists('%(RootDir)%(Directory)$(_StrideGraphicsApiCurrent)\')">
-      </RuntimeCopyLocalItems>
-    </ItemGroup>
-
-    <!-- Deduplicate folder entries -->
-    <RemoveDuplicates Inputs="@(_StrideGraphicsRuntimeCopyLocalFolders)">
-      <Output TaskParameter="Filtered" ItemName="_StrideGraphicsRuntimeCopyLocalFoldersFiltered" />
-    </RemoveDuplicates>
-
-    <!-- Expand .dll/.exe specific to this Graphics API -->
-    <CreateItem Include="@(_StrideGraphicsRuntimeCopyLocalFoldersFiltered->'%(Identity)\*.dll')" AdditionalMetadata="CopyLocal=true;AssetType=runtime" PreserveExistingMetadata="false">
-      <Output TaskParameter="Include" ItemName="_StrideGraphicsRuntimeCopyLocal" />
-    </CreateItem>
-    <CreateItem Include="@(_StrideGraphicsRuntimeCopyLocalFoldersFiltered->'%(Identity)\*.exe')" AdditionalMetadata="CopyLocal=true;AssetType=runtime" PreserveExistingMetadata="false">
-      <Output TaskParameter="Include" ItemName="_StrideGraphicsRuntimeCopyLocal" />
-    </CreateItem>
-
-    <ItemGroup>
-      <_StrideGraphicsRuntimeCopyLocal Update="@(_StrideGraphicsRuntimeCopyLocal)">
-        <DestinationSubPath>%(Filename)%(Extension)</DestinationSubPath>
-        <PathInPackage>$([System.Text.RegularExpressions.Regex]::Match('%(PathInPackage)', `(.*)/[^/]*`).get_Groups().get_Item(1).ToString())/$(_StrideGraphicsApiCurrent)/%(Filename)%(Extension)</PathInPackage>
-      </_StrideGraphicsRuntimeCopyLocal>
-
-      <RuntimeCopyLocalItems Include="@(_StrideGraphicsRuntimeCopyLocal)" />
-    </ItemGroup>
   </Target>
 
 </Project>

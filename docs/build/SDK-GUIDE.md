@@ -366,6 +366,12 @@ This is implemented via a custom inner build system (`Stride.GraphicsApi.InnerBu
 3. Propagates `StrideGraphicsApiDependent` through ProjectReference chains
 4. Creates the correct NuGet package layout with API-specific subdirectories
 
+One task, `StrideSelectGraphicsApiFiles` (called from `Stride.GraphicsApiSpecificPackages.targets`, shipped in the `Stride.Graphics` package), chooses the files of the APIs an output holds, from packages and from project references alike:
+
+- An output for one API (a game, a per-API test) gets them flat. A multi-API host (Game Studio, the asset compiler, the Windows game tests, `StrideMultiGraphicsApiHost`) gets each API's files in its `<Api>/` subfolder.
+- A package assembly built per API comes from the `lib/<tfm>/<Api>/` folder of the package.
+- An API-specific interop package (`StrideGraphicsApiSpecificPackage`, such as `Silk.NET.Direct3D12` or `Vortice.Vulkan`) is dropped when the output holds none of its APIs, unless the project asks for it with its own `PackageReference`.
+
 **Note:** This is non-standard MSBuild. IDEs may default IntelliSense to the first API.
 
 ---

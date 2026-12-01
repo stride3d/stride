@@ -1,27 +1,19 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
   <!-- ==================================================================
-       Stride graphics API consumer-side targets.
+       Stride graphics API consumer-side targets, for packages and the SDK alike.
 
-       Three concerns handled here:
-       1. _StridePackageReferenceResolveGraphicsApi  - for multi-DLL Stride
-          packages (Stride.Graphics, Stride.Games, etc.), pick the sub-folder
-          matching the current StrideGraphicsApi instead of the top-level
-          (placeholder) copy.
-       2. _StrideFilterGraphicsApiSpecificPackages            - strip copy-local runtime
-          assets from native/interop packages (Silk.NET.Direct3D12, etc.) that
-          Stride pulls transitively for APIs the consumer isn't using.  Only
-          strips when every requester of the package is a Stride contributor
-          (listed in @(StrideGraphicsApiFilterContributor)) and the user hasn't asked
-          for the package directly.
-       3. _StrideAddD3D12AgilitySDK - the D3D12 Agility SDK next to the
-          Stride.Graphics.dll of Direct3D12.
+       - StrideSelectGraphicsApiFiles chooses the files of the graphics APIs an output holds: one API (a game, a
+         per-API test) flat, several (a multi-API host: Game Studio, the asset compiler, the Windows game tests) each in
+         its <Api>\ subfolder. It is called on the package items here, and on the project items of a host in
+         Stride.MultiGraphicsApiHost.targets (SDK).
+       - _StrideAddD3D12AgilitySDK copies the D3D12 Agility SDK next to the Stride.Graphics.dll of Direct3D12.
   -->
 
   <!-- API-specific packages Stride pulls per graphics API.  A package can
        belong to several APIs (e.g. DXGI is shared between D3D11 and D3D12).
-       The filter strips a package when the current API is NOT in its
-       GraphicsApis metadata AND no non-Stride source requested it. -->
+       An output drops a package when none of its APIs is in GraphicsApis
+       AND no non-Stride source requested it. -->
   <ItemGroup>
     <!-- Silk.NET.Direct3D11 is intentionally kept on every build: the FXC-based
          shader compiler (Stride.Shaders.Compiler.Direct3D.ShaderCompiler) uses
@@ -47,102 +39,31 @@
        from their own buildTransitive targets. -->
   <ItemGroup>
     <StrideGraphicsApiFilterContributor Include="Stride.Graphics" />
-    <StrideGraphicsApiFilterContributor Include="Stride.Games" />
-    <StrideGraphicsApiFilterContributor Include="Stride.Input" />
     <StrideGraphicsApiFilterContributor Include="Stride.Video" />
     <StrideGraphicsApiFilterContributor Include="Stride.VirtualReality" />
   </ItemGroup>
 
-  <!-- ==================================================================
-       Target for PackageReference to properly select .dll from appropriate StrideGraphicsApi
-  -->
-  <Target Name="_StridePackageReferenceResolveGraphicsApi" AfterTargets="ResolvePackageAssets">
+  <!-- The rule for each copy-local item: StrideSelectGraphicsApiFiles.cs in Stride.Build.Tasks -->
+  <UsingTask TaskName="StrideSelectGraphicsApiFiles" AssemblyFile="$(StrideBuildTasksAssembly)" />
+
+  <!-- The graphics APIs the output holds: those a host lays out, else the API of the build. In a target: the SDK
+       defines the host's list after this file. -->
+  <Target Name="_StrideComputeOutputGraphicsApis">
     <PropertyGroup>
-      <!-- Transmit current graphics API. This is useful in case we have transitions such as: Direct3D12->ProjectWithoutGraphicsApi->Direct3D12
-           otherwise it would try to build 3rd project twice (due to the reference from ProjectWithoutGraphicsApi). -->
-      <_StrideGraphicsApiCurrent>$(StrideGraphicsApi)</_StrideGraphicsApiCurrent>
-      <!-- We use a fallback in case the project without graphics API is the project initiating the build. -->
-      <_StrideGraphicsApiCurrent Condition="'$(_StrideGraphicsApiCurrent)' == ''">$(StrideDefaultGraphicsApi)</_StrideGraphicsApiCurrent>
-      <_StrideGraphicsApiCurrent Condition="'$(_StrideGraphicsApiCurrent)' == ''">Direct3D11</_StrideGraphicsApiCurrent>
+      <_StrideOutputGraphicsApis>$(StrideGraphicsApi)</_StrideOutputGraphicsApis>
+      <_StrideOutputGraphicsApis Condition="'$(StrideMultiGraphicsApiHost)' == 'true'">$(StrideMultiGraphicsApiHostApis)</_StrideOutputGraphicsApis>
+      <_StrideGraphicsApiFolders>$(_StrideKnownGraphicsApis)</_StrideGraphicsApiFolders>
+      <_StrideGraphicsApiFolders Condition="'$(_StrideGraphicsApiFolders)' == ''">Direct3D11;Direct3D12;Vulkan;Null</_StrideGraphicsApiFolders>
     </PropertyGroup>
-    <ItemGroup>
-      <_StrideGraphicsRuntimeCopyLocalFolders Include="@(RuntimeCopyLocalItems->'%(RootDir)%(Directory)$(_StrideGraphicsApiCurrent)')" Condition="'%(NuGetPackageId)' != '' And Exists('%(RootDir)%(Directory)$(_StrideGraphicsApiCurrent)')">
-      </_StrideGraphicsRuntimeCopyLocalFolders>
-      <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)" Condition="'%(NuGetPackageId)' != '' And Exists('%(RootDir)%(Directory)$(_StrideGraphicsApiCurrent)\')">
-      </RuntimeCopyLocalItems>
-    </ItemGroup>
-
-    <!-- There might have been multiple RuntimeCopyLocalItems in the same folder, resulting in multiple identical _StrideGraphicsRuntimeCopyLocalFolders -->
-    <RemoveDuplicates Inputs="@(_StrideGraphicsRuntimeCopyLocalFolders)">
-      <Output TaskParameter="Filtered" ItemName="_StrideGraphicsRuntimeCopyLocalFoldersFiltered" />
-    </RemoveDuplicates>
-
-    <!-- Expand .dll/.exe specific to this Graphics API -->
-    <CreateItem Include="@(_StrideGraphicsRuntimeCopyLocalFoldersFiltered->'%(Identity)\*.dll')" AdditionalMetadata="CopyLocal=true;AssetType=runtime" PreserveExistingMetadata="false">
-      <Output TaskParameter="Include" ItemName="_StrideGraphicsRuntimeCopyLocal" />
-    </CreateItem>
-    <CreateItem Include="@(_StrideGraphicsRuntimeCopyLocalFoldersFiltered->'%(Identity)\*.exe')" AdditionalMetadata="CopyLocal=true;AssetType=runtime" PreserveExistingMetadata="false">
-      <Output TaskParameter="Include" ItemName="_StrideGraphicsRuntimeCopyLocal" />
-    </CreateItem>
-
-    <ItemGroup>
-      <_StrideGraphicsRuntimeCopyLocal Update="@(_StrideGraphicsRuntimeCopyLocal)">
-        <DestinationSubPath>%(Filename)%(Extension)</DestinationSubPath>
-        <PathInPackage>$([System.Text.RegularExpressions.Regex]::Match('%(PathInPackage)', `(.*)/[^/]*`).get_Groups().get_Item(1).ToString())/$(_StrideGraphicsApiCurrent)/%(Filename)%(Extension)</PathInPackage>
-      </_StrideGraphicsRuntimeCopyLocal>
-
-      <RuntimeCopyLocalItems Include="@(_StrideGraphicsRuntimeCopyLocal)" />
-    </ItemGroup>
   </Target>
 
-  <!-- ==================================================================
-       Strip copy-local items for API-specific packages Stride pulls for
-       graphics APIs the consumer is not using.
-
-       Runs after _StridePackageReferenceResolveGraphicsApi so we don't fight
-       with its multi-DLL sub-folder mutation.  Preserves a package when any
-       non-Stride source has requested it: either the current project's own
-       <PackageReference> (when the project is not itself a Stride contributor)
-       or a transitive parent not listed in @(StrideGraphicsApiFilterContributor).
-
-       Only affects the bin/ copy of runtime assets.  Restore still downloads
-       the packages (their .nuspec deps are unchanged); we just don't ship
-       the DLLs to the consumer's output directory.
-
-       Skipped for multi-API host exes (StrideMultiGraphicsApiHost=true): they pick the API at
-       launch, so every API's interop must stay. Distinct identities (unlike Stride.Graphics), so
-       keeping all flat is safe — the runtime loads what the chosen Stride.Graphics variant needs.
-  -->
-  <Target Name="_StrideFilterGraphicsApiSpecificPackages"
-          Condition="'$(StrideMultiGraphicsApiHost)' != 'true'"
-          AfterTargets="ResolvePackageAssets"
-          DependsOnTargets="_StridePackageReferenceResolveGraphicsApi">
+  <!-- The packages a non-Stride source asks for, which the output keeps: the project's own <PackageReference> when it
+       is not a Stride contributor, and the packages of a parent that is not one. -->
+  <Target Name="_StrideComputeKeptGraphicsApiPackages">
     <PropertyGroup>
-      <!-- Reuse the API resolution from _StridePackageReferenceResolveGraphicsApi. -->
-      <_StrideGraphicsApiCurrent>$(StrideGraphicsApi)</_StrideGraphicsApiCurrent>
-      <_StrideGraphicsApiCurrent Condition="'$(_StrideGraphicsApiCurrent)' == ''">$(StrideDefaultGraphicsApi)</_StrideGraphicsApiCurrent>
-      <_StrideGraphicsApiCurrent Condition="'$(_StrideGraphicsApiCurrent)' == ''">Direct3D11</_StrideGraphicsApiCurrent>
-
-      <!-- Semicolon-wrapped forms so we can use .Contains(';id;') checks below. -->
       <_StrideContributorIds>;@(StrideGraphicsApiFilterContributor);</_StrideContributorIds>
       <_StrideIsContributorSelf Condition="$(_StrideContributorIds.Contains(';$(MSBuildProjectName);'))">true</_StrideIsContributorSelf>
     </PropertyGroup>
-
-    <!-- Candidate packages: API-specific packages whose GraphicsApis metadata
-         does NOT include the current API.  Everything else is left alone. -->
-    <ItemGroup>
-      <_StrideGraphicsApiStripCandidate Include="@(StrideGraphicsApiSpecificPackage)"
-        Condition="!$([System.String]::Copy(';%(StrideGraphicsApiSpecificPackage.GraphicsApis);').Contains(';$(_StrideGraphicsApiCurrent);'))" />
-    </ItemGroup>
-    <PropertyGroup>
-      <_StrideGraphicsApiStripIds>;@(_StrideGraphicsApiStripCandidate);</_StrideGraphicsApiStripIds>
-    </PropertyGroup>
-
-    <!-- Aggregate of all non-Stride-origin requests for any package id.  A
-         package is considered requested by:
-         - The current project's direct PackageReferences, when the current
-           project is NOT itself a Stride contributor (end-user game project).
-         - Any transitive parent whose name is not in @(StrideGraphicsApiFilterContributor). -->
     <ItemGroup>
       <_StrideNonStrideRequester Include="@(PackageReference)"
         Condition="'$(_StrideIsContributorSelf)' != 'true'" />
@@ -150,17 +71,40 @@
         Condition="'%(PackageDependencies.ParentPackage)' != '' And !$(_StrideContributorIds.Contains(';%(PackageDependencies.ParentPackage);'))" />
     </ItemGroup>
     <PropertyGroup>
-      <_StrideNonStrideRequesterIds>;@(_StrideNonStrideRequester);</_StrideNonStrideRequesterIds>
+      <_StrideKeptGraphicsApiPackages>@(_StrideNonStrideRequester)</_StrideKeptGraphicsApiPackages>
     </PropertyGroup>
+  </Target>
 
-    <!-- Final filter: drop copy-local runtime items from stripped packages that
-         no non-Stride source has requested.  ReferenceCopyLocalPaths is made
-         from RuntimeCopyLocalItems later, by ResolveLockFileCopyLocalFiles. -->
+  <!-- Package items, before the deps.json and ReferenceCopyLocalPaths (ResolveLockFileCopyLocalFiles) are made from
+       them. Restore still downloads every package: only the copy to the output changes. -->
+  <Target Name="_StrideSelectGraphicsApiPackageFiles"
+          AfterTargets="ResolvePackageAssets"
+          BeforeTargets="ResolveLockFileCopyLocalFiles"
+          DependsOnTargets="_StrideComputeOutputGraphicsApis;_StrideComputeKeptGraphicsApiPackages"
+          Condition="'$(StrideGraphicsApi)' != '' Or '$(StrideMultiGraphicsApiHost)' == 'true'">
+    <PropertyGroup>
+      <_StrideGraphicsApiPackageIds>;@(StrideGraphicsApiSpecificPackage);</_StrideGraphicsApiPackageIds>
+    </PropertyGroup>
+    <!-- Only the items a rule can apply to, so that a project without any calls no task. A package built per API has
+         the folder of the API of the build: a host's is one of those it lays out. -->
     <ItemGroup>
-      <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)"
-        Condition="'%(NuGetPackageId)' != '' And
-                   $(_StrideGraphicsApiStripIds.Contains(';%(NuGetPackageId);')) And
-                   !$(_StrideNonStrideRequesterIds.Contains(';%(NuGetPackageId);'))" />
+      <_StrideGraphicsApiCandidate Include="@(RuntimeCopyLocalItems)"
+          Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' != '' And ($(_StrideGraphicsApiPackageIds.Contains(';%(RuntimeCopyLocalItems.NuGetPackageId);')) Or Exists('%(RootDir)%(Directory)$(StrideGraphicsApi)'))" />
+    </ItemGroup>
+    <StrideSelectGraphicsApiFiles Condition="'@(_StrideGraphicsApiCandidate)' != ''"
+                                  Items="@(_StrideGraphicsApiCandidate)"
+                                  OutputApis="$(_StrideOutputGraphicsApis)"
+                                  KnownApis="$(_StrideGraphicsApiFolders)"
+                                  MultiApiHost="$(StrideMultiGraphicsApiHost)"
+                                  ApiPackages="@(StrideGraphicsApiSpecificPackage)"
+                                  KeepPackages="$(_StrideKeptGraphicsApiPackages)">
+      <Output TaskParameter="Removed" ItemName="_StrideGraphicsApiPackageRemoved" />
+      <Output TaskParameter="Added" ItemName="_StrideGraphicsApiPackageAdded" />
+    </StrideSelectGraphicsApiFiles>
+    <ItemGroup>
+      <RuntimeCopyLocalItems Remove="@(_StrideGraphicsApiPackageRemoved)" />
+      <RuntimeCopyLocalItems Include="@(_StrideGraphicsApiPackageAdded)" />
+      <_StrideGraphicsApiCandidate Remove="@(_StrideGraphicsApiCandidate)" />
     </ItemGroup>
   </Target>
 
@@ -171,11 +115,11 @@
        that lays Direct3D12 out. Honors the package's own Microsoft_Direct3D_D3D12_Skip*Copy switches. The package is
        native-only, so NuGet gives no path property for it.
   -->
-  <Target Name="_StrideAddD3D12AgilitySDK" BeforeTargets="AssignTargetPaths"
+  <Target Name="_StrideAddD3D12AgilitySDK" BeforeTargets="AssignTargetPaths" DependsOnTargets="_StrideComputeOutputGraphicsApis"
           Condition="'$(Microsoft_Direct3D_D3D12_SkipLibraryCopy)' != 'true' And Exists('$(ProjectAssetsFile)')">
     <PropertyGroup>
-      <_StrideD3D12AgilitySDKFolder Condition="'$(StrideMultiGraphicsApiHost)' != 'true' And '$(StrideGraphicsApi)' == 'Direct3D12'">D3D12\</_StrideD3D12AgilitySDKFolder>
-      <_StrideD3D12AgilitySDKFolder Condition="'$(StrideMultiGraphicsApiHost)' == 'true' And $([System.String]::Copy(';$(StrideMultiGraphicsApiHostApis);').Contains(';Direct3D12;'))">Direct3D12\D3D12\</_StrideD3D12AgilitySDKFolder>
+      <_StrideD3D12AgilitySDKFolder Condition="$([System.String]::Copy(';$(_StrideOutputGraphicsApis);').Contains(';Direct3D12;'))">D3D12\</_StrideD3D12AgilitySDKFolder>
+      <_StrideD3D12AgilitySDKFolder Condition="'$(_StrideD3D12AgilitySDKFolder)' != '' And '$(StrideMultiGraphicsApiHost)' == 'true'">Direct3D12\D3D12\</_StrideD3D12AgilitySDKFolder>
     </PropertyGroup>
     <PropertyGroup Condition="'$(_StrideD3D12AgilitySDKFolder)' != ''">
       <_StrideD3D12AgilitySDKVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ProjectAssetsFile)')), '"Microsoft\.Direct3D\.D3D12/([^"]+)"').get_Groups().get_Item(1).ToString().ToLowerInvariant())</_StrideD3D12AgilitySDKVersion>
@@ -195,16 +139,16 @@
 
   <!-- ==================================================================
        The deps.json lists the copy-local items selected above, but its inputs (assets file, project files)
-       do not change when only the graphics API does. The API goes in a marker file that joins those inputs.
+       do not change when only the graphics API does. The APIs go in a marker file that joins those inputs.
   -->
   <Target Name="_StrideGraphicsApiDepsFileInput"
           Condition="'$(GenerateDependencyFile)' == 'true'"
-          DependsOnTargets="_StridePackageReferenceResolveGraphicsApi"
+          DependsOnTargets="_StrideComputeOutputGraphicsApis"
           BeforeTargets="GenerateBuildDependencyFile;GeneratePublishDependencyFile">
     <PropertyGroup>
       <_StrideGraphicsApiMarker>$(IntermediateOutputPath)$(MSBuildProjectName).StrideGraphicsApi.cache</_StrideGraphicsApiMarker>
     </PropertyGroup>
-    <WriteLinesToFile File="$(_StrideGraphicsApiMarker)" Lines="$(_StrideGraphicsApiCurrent)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_StrideGraphicsApiMarker)" Lines="$(_StrideOutputGraphicsApis)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <PropertyGroup>
       <MSBuildAllProjects>$(MSBuildAllProjects);$(_StrideGraphicsApiMarker)</MSBuildAllProjects>
     </PropertyGroup>
