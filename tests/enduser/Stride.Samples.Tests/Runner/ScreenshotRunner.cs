@@ -141,7 +141,7 @@ public static class ScreenshotRunner
         var args = $"publish \"{platformCsproj}\" -c {configuration} -r {HostPlatform.Rid} -p:PublishTrimmed=true -p:SelfContained=true -p:StrideGraphicsApi={graphicsApi}";
         try
         {
-            if (!RunProcess("dotnet", args, publishLog, sampleDir, env: null, AotPublishTimeoutSeconds))
+            if (RunProcess("dotnet", args, publishLog, sampleDir, env: null, AotPublishTimeoutSeconds) is not null)
                 throw new InvalidOperationException($"Trimmed publish failed for '{sampleName}'; see {publishLog}");
         }
         finally
@@ -281,7 +281,7 @@ public static class ScreenshotRunner
             Console.WriteLine($"[{sampleName}] AOT publishing (Configuration={configuration}, StrideGraphicsApi={graphicsApi})...");
             var publishArgs = $"publish \"{platformCsproj}\" -c {configuration} -r {HostPlatform.Rid} -p:PublishAot=true -p:SelfContained=true " +
                               $"-p:StrideAutoTesting=true -p:StrideAutoTestingAot=true -p:StrideGraphicsApi={graphicsApi}";
-            buildOk = RunProcess("dotnet", publishArgs, buildLog, sampleDir, AotBuildEnv(), AotPublishTimeoutSeconds);
+            buildOk = RunProcess("dotnet", publishArgs, buildLog, sampleDir, AotBuildEnv(), AotPublishTimeoutSeconds) is null;
         }
         else if (build is not null)
         {
@@ -292,7 +292,7 @@ public static class ScreenshotRunner
         else
         {
             Console.WriteLine($"[{sampleName}] building (Configuration={configuration}, StrideGraphicsApi={graphicsApi})...");
-            buildOk = RunProcess("dotnet", $"build \"{platformCsproj}\" -p:StrideAutoTesting=true -p:Configuration={configuration} -p:StrideGraphicsApi={graphicsApi}", buildLog, sampleDir, env: null, BuildTimeoutSeconds);
+            buildOk = RunProcess("dotnet", $"build \"{platformCsproj}\" -p:StrideAutoTesting=true -p:Configuration={configuration} -p:StrideGraphicsApi={graphicsApi}", buildLog, sampleDir, env: null, BuildTimeoutSeconds) is null;
         }
         if (!buildOk)
         {
@@ -327,7 +327,8 @@ public static class ScreenshotRunner
         var env = new Dictionary<string, string>();
         if (headless)
             env["STRIDE_GRAPHICS_SOFTWARE_RENDERING"] = "1";
-        var launchOk = RunProcess(exePath, "", launchLog, Path.GetDirectoryName(exePath)!, env, LaunchTimeoutSeconds);
+        var launchFailure = RunProcess(exePath, "", launchLog, Path.GetDirectoryName(exePath)!, env, LaunchTimeoutSeconds);
+        var launchOk = launchFailure is null;
 
         // Not after a crash or a kill: a file cut off mid-write would stay in the cache, as effect files are never rewritten
         if (restoredCache is not null)
@@ -368,7 +369,7 @@ public static class ScreenshotRunner
             if (result.Status == "ok" && !launchOk)
             {
                 result.Status = "crashed-after-done";
-                result.Detail = "Process exited non-zero after writing done.json (status=ok); see launch.log.";
+                result.Detail = $"Process {launchFailure} after writing done.json (status=ok); see launch.log.";
             }
         }
         else
@@ -398,7 +399,11 @@ public static class ScreenshotRunner
         };
     }
 
-    private static bool RunProcess(string fileName, string arguments, string logPath, string workingDir, IDictionary<string, string>? env, int timeoutSeconds)
+    /// <summary>
+    /// Runs a process with its output in <paramref name="logPath"/>, and returns null when it exits with code 0,
+    /// else how it ended, as the last line of the log says.
+    /// </summary>
+    private static string? RunProcess(string fileName, string arguments, string logPath, string workingDir, IDictionary<string, string>? env, int timeoutSeconds)
     {
         var psi = new ProcessStartInfo(fileName, arguments) { WorkingDirectory = workingDir };
         if (env is not null)
@@ -426,14 +431,25 @@ public static class ScreenshotRunner
             // handles; without this WaitForExit the caller races the kernel and intermittently
             // fails to copy / overwrite files the killed process had open.
             try { process.WaitForExit(TimeSpan.FromSeconds(10)); } catch { }
-            log.WriteLine($"[runner] killed after {timeoutSeconds}s timeout");
-            return false;
+            var timeout = $"killed after {timeoutSeconds}s timeout";
+            log.WriteLine("[runner] " + timeout);
+            return timeout;
         }
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
-        // On Linux and macOS, a code above 128 is the number of the signal that ended the process, plus 128
-        var signal = !OperatingSystem.IsWindows() && process.ExitCode > 128 ? $" (signal {process.ExitCode - 128})" : "";
-        log.WriteLine($"[runner] exited with code {process.ExitCode}{signal}");
-        return process.ExitCode == 0;
+        var exit = $"exited with code {process.ExitCode}{SignalSuffix(process.ExitCode)}";
+        log.WriteLine("[runner] " + exit);
+        return process.ExitCode == 0 ? null : exit;
+    }
+
+    // On Linux and macOS, a code above 128 is the number of the signal that ended the process, plus 128
+    private static string SignalSuffix(int exitCode)
+    {
+        if (OperatingSystem.IsWindows() || exitCode <= 128)
+            return "";
+        var signal = exitCode - 128;
+        // The numbers Linux and macOS share
+        var name = signal switch { 4 => "SIGILL", 6 => "SIGABRT", 8 => "SIGFPE", 9 => "SIGKILL", 11 => "SIGSEGV", 15 => "SIGTERM", _ => null };
+        return name is null ? $" (signal {signal})" : $" (signal {signal}, {name})";
     }
 
     /// <summary>
