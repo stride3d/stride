@@ -79,13 +79,58 @@ public class TestGameControllerCapture
         Assert.Equal(-0.5f, controller.GetAxis(1));
     }
 
-    private static (HeadlessInput Headless, FakeGameController Controller) Create()
+    [Fact]
+    public void AxisRestingAwayFromZeroIsNotHiddenAtCaptureEnd()
+    {
+        // A raw trigger resting at -1, as many game controller triggers do
+        var (headless, controller) = Create(-1f);
+        using var _ = headless;
+        var owner = new object();
+        headless.Input.TryCapture(controller, owner);
+        headless.Update();
+
+        headless.Input.Release(controller, owner);
+
+        // The axis was never deflected: it keeps reading its rest value, not 0 (half pressed)
+        Assert.Equal(-1f, controller.GetAxis(0));
+    }
+
+    [Fact]
+    public void DeflectedAxisReadsItsRestValueWhileHidden()
+    {
+        var (headless, controller) = Create(-1f);
+        using var _ = headless;
+        var owner = new object();
+        headless.Input.TryCapture(controller, owner);
+        controller.SetAxis(0, 0.5f);
+        headless.Update();
+
+        headless.Input.Release(controller, owner);
+
+        Assert.Equal(-1f, controller.GetAxis(0));
+
+        controller.SetAxis(0, -1f);
+        headless.Update();
+
+        Assert.Equal(-1f, controller.GetAxis(0));
+
+        controller.SetAxis(0, 0.5f);
+        headless.Update();
+
+        Assert.Equal(0.5f, controller.GetAxis(0));
+    }
+
+    private static (HeadlessInput Headless, FakeGameController Controller) Create(params float[] initialAxes)
     {
         var headless = new HeadlessInput();
         var source = new FakeControllerSource();
         headless.Input.Sources.Add(source);
-        var controller = new FakeGameController(source);
+        var controller = new FakeGameController(source, initialAxes);
         source.Add(controller);
+
+        // Real backends poll every frame from the start: the first readings calibrate the rest values
+        headless.Update();
+
         return (headless, controller);
     }
 
@@ -104,10 +149,15 @@ public class TestGameControllerCapture
         private static readonly GameControllerAxisInfo[] Axes = [new GameControllerAxisInfo(), new GameControllerAxisInfo()];
         private static readonly GameControllerDirectionInfo[] Directions = [new GameControllerDirectionInfo()];
 
-        public FakeGameController(IInputSource source)
+        private readonly float[] axisValues = new float[2];
+        private readonly Direction[] directionValues = new Direction[1];
+
+        public FakeGameController(IInputSource source, float[] initialAxes)
         {
             Source = source;
             InitializeButtonStates();
+            for (var i = 0; i < initialAxes.Length; i++)
+                axisValues[i] = initialAxes[i];
         }
 
         public override string Name => "Fake";
@@ -117,8 +167,18 @@ public class TestGameControllerCapture
         public override IReadOnlyList<GameControllerAxisInfo> AxisInfos => Axes;
         public override IReadOnlyList<GameControllerDirectionInfo> DirectionInfos => Directions;
 
-        public void SetAxis(int index, float value) => HandleAxis(index, value);
+        public void SetAxis(int index, float value) => axisValues[index] = value;
 
-        public void SetDirection(int index, Direction direction) => HandleDirection(index, direction);
+        public void SetDirection(int index, Direction direction) => directionValues[index] = direction;
+
+        public override void Update(List<InputEvent> inputEvents)
+        {
+            // Poll like a real backend, so the rest values calibrate from the first frames
+            for (var i = 0; i < axisValues.Length; i++)
+                HandleAxis(i, axisValues[i]);
+            for (var i = 0; i < directionValues.Length; i++)
+                HandleDirection(i, directionValues[i]);
+            base.Update(inputEvents);
+        }
     }
 }

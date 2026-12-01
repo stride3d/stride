@@ -47,7 +47,7 @@ namespace Stride.VirtualReality
         {
             pressTracker = CaptureState.TrackButtons(new ReadOnlySet<TouchControllerButton>(pressedButtons), new ReadOnlySet<TouchControllerButton>(pressedDownButtons), new ReadOnlySet<TouchControllerButton>(pressReleasedButtons));
             touchTracker = CaptureState.TrackButtons(new ReadOnlySet<TouchControllerButton>(touchedButtons), new ReadOnlySet<TouchControllerButton>(touchedDownButtons), new ReadOnlySet<TouchControllerButton>(touchReleasedButtons));
-            analogTracker = CaptureState.TrackAnalog(AnalogChannelCount, ReadAnalogMagnitude);
+            analogTracker = CaptureState.TrackAnalog(AnalogChannelCount, ReadAnalogMagnitude, ReadAnalogThreshold);
         }
 
         private float ReadAnalogMagnitude(int channel) => channel switch
@@ -57,6 +57,10 @@ namespace Stride.VirtualReality
             ThumbAxisChannel => RawThumbAxis.Length(),
             _ => RawThumbstickAxis.Length(),
         };
+
+        // The thumb controls pass their raw values with no deadzone, and a worn thumbstick can rest well above the default threshold
+        private static float ReadAnalogThreshold(int channel) =>
+            channel is ThumbAxisChannel or ThumbstickChannel ? AnalogCaptureTracker.ThumbstickThreshold : AnalogCaptureTracker.NeutralThreshold;
 
         public abstract Vector3 Position { get; }
 

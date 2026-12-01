@@ -170,4 +170,94 @@ public class TestGamePadCapture
 
         Assert.Equal(0.01f, gamePad.State.LeftThumb.X);
     }
+
+    [Fact]
+    public void ThumbstickWithinDeadzoneAtCaptureEndIsNotHidden()
+    {
+        // A worn stick resting at 0.08: below the thumbstick threshold it counts as neutral
+        using var headless = new HeadlessInput();
+        var source = new InputSourceSimulated();
+        headless.Input.Sources.Add(source);
+        var gamePad = source.AddGamePad();
+        var owner = new object();
+        headless.Input.TryCapture(gamePad, owner);
+        gamePad.SetAxis(GamePadAxis.LeftThumbX, 0.08f);
+        headless.Update();
+
+        headless.Input.Release(gamePad, owner);
+
+        Assert.Equal(0.08f, gamePad.State.LeftThumb.X);
+    }
+
+    [Fact]
+    public void HiddenThumbstickComesBackWithinDeadzone()
+    {
+        using var headless = new HeadlessInput();
+        var source = new InputSourceSimulated();
+        headless.Input.Sources.Add(source);
+        var gamePad = source.AddGamePad();
+        var owner = new object();
+        headless.Input.TryCapture(gamePad, owner);
+        gamePad.SetAxis(GamePadAxis.LeftThumbX, 1f);
+        headless.Update();
+
+        headless.Input.Release(gamePad, owner);
+
+        Assert.Equal(0f, gamePad.State.LeftThumb.X);
+
+        // 0.2 is below the thumbstick threshold: near center counts as neutral, suppression ends
+        gamePad.SetAxis(GamePadAxis.LeftThumbX, 0.2f);
+        headless.Update();
+
+        Assert.Equal(0.2f, gamePad.State.LeftThumb.X);
+    }
+
+    [Fact]
+    public void TriggerAboveDeadzoneStaysHiddenUntilReleased()
+    {
+        // The trigger threshold is smaller than the thumbstick one: 0.1 does not count as neutral for a trigger
+        using var headless = new HeadlessInput();
+        var source = new InputSourceSimulated();
+        headless.Input.Sources.Add(source);
+        var gamePad = source.AddGamePad();
+        var owner = new object();
+        headless.Input.TryCapture(gamePad, owner);
+        gamePad.SetAxis(GamePadAxis.LeftTrigger, 1f);
+        headless.Update();
+
+        headless.Input.Release(gamePad, owner);
+
+        gamePad.SetAxis(GamePadAxis.LeftTrigger, 0.1f);
+        headless.Update();
+
+        Assert.Equal(0f, gamePad.State.LeftTrigger);
+    }
+
+    [Fact]
+    public void TriggerHeldWhenMaskingTurnsOffMidCaptureStaysHidden()
+    {
+        using var headless = new HeadlessInput();
+        var source = new InputSourceSimulated();
+        headless.Input.Sources.Add(source);
+        var gamePad = source.AddGamePad();
+        var owner = new object();
+        headless.Input.TryCapture(gamePad, owner);
+        gamePad.SetAxis(GamePadAxis.LeftTrigger, 0.8f);
+        gamePad.SetButton(GamePadButton.A, true);
+        headless.Update();
+
+        headless.Input.MaskCapturedInput = false;
+
+        // Consistent with a held button: the held trigger stays hidden until it returns to neutral
+        Assert.Equal(0f, gamePad.State.LeftTrigger);
+        Assert.False(gamePad.State.Buttons.HasFlag(GamePadButton.A));
+
+        gamePad.SetAxis(GamePadAxis.LeftTrigger, 0f);
+        headless.Update();
+
+        gamePad.SetAxis(GamePadAxis.LeftTrigger, 0.6f);
+        headless.Update();
+
+        Assert.Equal(0.6f, gamePad.State.LeftTrigger);
+    }
 }

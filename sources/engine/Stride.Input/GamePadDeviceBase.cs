@@ -89,7 +89,7 @@ namespace Stride.Input
         protected GamePadDeviceBase()
         {
             buttonTracker = CaptureState.TrackButtons(new ReadOnlySet<GamePadButton>(downButtons), new ReadOnlySet<GamePadButton>(pressedButtons), new ReadOnlySet<GamePadButton>(releasedButtons));
-            analogTracker = CaptureState.TrackAnalog(AnalogChannelCount, ReadAnalogMagnitude);
+            analogTracker = CaptureState.TrackAnalog(AnalogChannelCount, ReadAnalogMagnitude, ReadAnalogThreshold);
 
             PressedButtons = buttonTracker.Pressed;
             ReleasedButtons = buttonTracker.Released;
@@ -107,6 +107,10 @@ namespace Stride.Input
                 _ => Math.Abs(state.RightTrigger),
             };
         }
+
+        // The thumbsticks pass their raw values with no deadzone, and a worn stick can rest well above the default threshold
+        private static float ReadAnalogThreshold(int channel) =>
+            channel is LeftThumbChannel or RightThumbChannel ? AnalogCaptureTracker.ThumbstickThreshold : AnalogCaptureTracker.NeutralThreshold;
 
         protected void SetIndexInternal(int newIndex, bool isDeviceSideChange = true)
         {
