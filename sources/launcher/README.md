@@ -34,7 +34,7 @@ Pack the launcher as a .NET tool (a pointer package plus one package per RID) in
 dotnet msbuild build\package.proj -t:PackageLauncherTool -p:StrideSign=false [-p:VersionSuffix=beta1]
 ```
 
-On Windows, with Advanced Installer 22.0 and the MSVC linker, build everything: the bootstrapper and its setups, then the tool with the setups in its Windows packages, and the migration package for the 6.x launchers:
+On Windows, with Advanced Installer 22.9.1 and the MSVC linker, build everything: the bootstrapper and its setups, then the tool with the setups in its Windows packages, and the migration package for the 6.x launchers:
 
 ```
 msbuild build\package.proj /t:FullBuildLauncher /p:StrideSign=false [/p:VersionSuffix=beta1]

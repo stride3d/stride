@@ -175,10 +175,10 @@ jobs:
         if: ${{ steps.setup.outputs.built == 'true' }}
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://www.advancedinstaller.com/downloads/22.0/advinst.msi" -OutFile advinst.msi
+          Invoke-WebRequest -Uri "https://www.advancedinstaller.com/downloads/22.9.1/advinst.msi" -OutFile advinst.msi
           msiexec /i advinst.msi /qn ADDLOCAL=ALL | Out-Null
           if ("${{ secrets.ADVINST_LICENSE_KEY }}" -ne "") {
-            & "${env:ProgramFiles(x86)}\Caphyon\Advanced Installer 22.0\bin\x86\AdvancedInstaller.com" /register "${{ secrets.ADVINST_LICENSE_KEY }}"
+            & "${env:ProgramFiles(x86)}\Caphyon\Advanced Installer 22.9.1\bin\x86\AdvancedInstaller.com" /register "${{ secrets.ADVINST_LICENSE_KEY }}"
           }
 
       - name: Build and package launcher
