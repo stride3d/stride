@@ -23,18 +23,7 @@ public sealed class TestNugetStore : IDisposable
         Directory.CreateDirectory(GlobalFolder);
     }
 
-    public void Dispose()
-    {
-        ReleaseMirroredNupkgs();
-        Directory.Delete(root, recursive: true);
-    }
-
-    // The stream NuGet returns for a mirrored nupkg is left to its finalizer, and locks the installed file until then
-    private static void ReleaseMirroredNupkgs()
-    {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-    }
+    public void Dispose() => Directory.Delete(root, recursive: true);
 
     private NugetStore CreateStore(string? sourceValue = null)
     {
@@ -293,7 +282,6 @@ public sealed class TestNugetStore : IDisposable
     {
         WriteNupkg("Foo.1.0.0-dev.nupkg", "Foo", "1.0.0-dev");
         Assert.NotNull(FindExact(CreateStore(), "Foo", "1.0.0-dev"));
-        ReleaseMirroredNupkgs();
 
         var older = WriteNupkg("Foo.1.0.0-dev.nupkg", "Foo", "1.0.0-dev", "older");
         File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddHours(-1));
