@@ -249,6 +249,7 @@ public sealed class ToolModeTests
         var entry = DesktopEntry.LinuxDesktopFile("/home/u/.dotnet/tools/stride-launcher", [new("DOTNET_ROOT", "/home/u/.dotnet")], "/home/u/.local/share/icons/stride-launcher.png");
 
         Assert.Contains("\nExec=env \"DOTNET_ROOT=/home/u/.dotnet\" \"/home/u/.dotnet/tools/stride-launcher\"\n", entry);
+        Assert.Contains("\nTryExec=/home/u/.dotnet/tools/stride-launcher\n", entry);
         Assert.Contains("\nIcon=/home/u/.local/share/icons/stride-launcher.png\n", entry);
         Assert.Contains("\nStartupWMClass=Stride.Launcher\n", entry);
         Assert.StartsWith("[Desktop Entry]\n", entry);
@@ -257,8 +258,55 @@ public sealed class ToolModeTests
     [Fact]
     public void MacExecutable_ExportsTheRootAndPassesTheArguments()
     {
-        Assert.Equal("#!/bin/sh\nexport DOTNET_ROOT='/usr/local/share/dotnet'\nexec '/Users/u/.dotnet/tools/stride-launcher' \"$@\"\n",
-            DesktopEntry.MacExecutable("/Users/u/.dotnet/tools/stride-launcher", [new("DOTNET_ROOT", "/usr/local/share/dotnet")]));
+        var script = DesktopEntry.MacExecutable("/Users/u/.dotnet/tools/stride-launcher", [new("DOTNET_ROOT", "/usr/local/share/dotnet")], "/Users/u/Applications/Stride Launcher.app");
+
+        Assert.StartsWith("#!/bin/sh\nif [ ! -x '/Users/u/.dotnet/tools/stride-launcher' ]; then\n  rm -rf '/Users/u/Applications/Stride Launcher.app'\n", script);
+        Assert.EndsWith("\nfi\nexport DOTNET_ROOT='/usr/local/share/dotnet'\nexec '/Users/u/.dotnet/tools/stride-launcher' \"$@\"\n", script);
+    }
+
+    /// <summary>
+    /// The script of the macOS bundle in /bin/sh, with a stand-in for osascript: it starts the command while it exists, then
+    /// removes its bundle and says why.
+    /// </summary>
+    [Fact]
+    public async Task MacExecutable_RemovesItsBundle_OnceTheCommandIsGone()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        using var folder = new TempFolder("with space ' $x ");
+        var bundle = Path.Combine(folder.Path, "Stride Launcher.app");
+        var executable = Path.Combine(bundle, "Contents", "MacOS", "stride-launcher");
+        var command = Path.Combine(folder.Path, "stride-launcher");
+        var output = Path.Combine(folder.Path, "output.txt");
+        var bin = Path.Combine(folder.Path, "bin");
+        void WriteScript(string path, string content)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content, new System.Text.UTF8Encoding(false));
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        async Task<int> Run(params string[] arguments)
+        {
+            var start = new ProcessStartInfo(executable) { UseShellExecute = false };
+            foreach (var argument in arguments)
+                start.ArgumentList.Add(argument);
+            start.Environment["PATH"] = bin + ":/usr/bin:/bin";
+            using var process = Process.Start(start)!;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await process.WaitForExitAsync(timeout.Token);
+            return process.ExitCode;
+        }
+        WriteScript(command, $"#!/bin/sh\necho \"$STRIDE_TEST $*\" > {ToolUpdateScript.ShellQuote(output)}\n");
+        WriteScript(Path.Combine(bin, "osascript"), $"#!/bin/sh\nprintf '%s\\n' \"$@\" > {ToolUpdateScript.ShellQuote(output)}\n");
+        WriteScript(executable, DesktopEntry.MacExecutable(command, [new("STRIDE_TEST", "x")], bundle));
+
+        Assert.Equal(0, await Run("a b"));
+        Assert.Equal("x a b", File.ReadAllText(output).Trim());
+
+        File.Delete(command);
+        Assert.Equal(1, await Run());
+        Assert.False(Directory.Exists(bundle));
+        Assert.Contains($"The command {command} is gone", File.ReadAllText(output));
     }
 
     /// <summary>Both bundles run a script: they are valid plists that ask for arm64, which needs no Rosetta.</summary>

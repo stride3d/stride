@@ -66,11 +66,14 @@ internal static class DesktopEntry
         if (icon != null)
             WriteIfChanged(Path.Combine(contents, "Resources", FileName + ".icns"), Icns(icon), log);
         var executable = Path.Combine(contents, "MacOS", FileName);
-        if (WriteIfChanged(executable, Encoding.UTF8.GetBytes(MacExecutable(tool.CommandPath, dotnet.RootVariables())), log))
+        if (WriteIfChanged(executable, Encoding.UTF8.GetBytes(MacExecutable(tool.CommandPath, dotnet.RootVariables(), MacBundlePath)), log))
             File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
     }
 
-    /// <summary>A <c>.desktop</c> file that starts <paramref name="command"/> with <paramref name="variables"/>.</summary>
+    /// <summary>
+    /// A <c>.desktop</c> file that starts <paramref name="command"/> with <paramref name="variables"/>. Menus hide it once the
+    /// command is gone (<c>TryExec</c>): <c>dotnet tool uninstall</c> runs no code of the tool that could remove it.
+    /// </summary>
     internal static string LinuxDesktopFile(string command, IEnumerable<KeyValuePair<string, string>> variables, string? iconPath)
     {
         var exec = new StringBuilder("env");
@@ -82,9 +85,10 @@ internal static class DesktopEntry
             .Append("Type=Application\n")
             .Append("Name=").Append(Name).Append('\n')
             .Append("Comment=Install Stride versions and start Game Studio\n")
+            .Append("TryExec=").Append(StringValue(command)).Append('\n')
             .Append("Exec=").Append(exec).Append('\n');
         if (iconPath != null)
-            entry.Append("Icon=").Append(iconPath.Replace("\\", "\\\\", StringComparison.Ordinal)).Append('\n');
+            entry.Append("Icon=").Append(StringValue(iconPath)).Append('\n');
         return entry
             .Append("Terminal=false\n")
             .Append("Categories=Development;\n")
@@ -106,8 +110,11 @@ internal static class DesktopEntry
                 quoted.Append('\\');
             quoted.Append(c);
         }
-        return quoted.Append('"').ToString().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "%%", StringComparison.Ordinal);
+        return StringValue(quoted.Append('"').ToString()).Replace("%", "%%", StringComparison.Ordinal);
     }
+
+    /// <summary><paramref name="value"/> as a string value of a <c>.desktop</c> file: each backslash doubled.</summary>
+    static string StringValue(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal);
 
     internal static string MacInfoPlist(bool hasIcon) => $"""
         <?xml version="1.0" encoding="UTF-8"?>
@@ -127,10 +134,22 @@ internal static class DesktopEntry
 
         """.ReplaceLineEndings("\n");
 
-    /// <summary>The executable of the macOS bundle: the command of the tool, with the variables that point it at its .NET.</summary>
-    internal static string MacExecutable(string command, IEnumerable<KeyValuePair<string, string>> variables)
+    /// <summary>
+    /// The executable of the macOS bundle: the command of the tool, with the variables that point it at its .NET. Once the
+    /// command is gone, it removes <paramref name="bundle"/> and says why: <c>dotnet tool uninstall</c> runs no code of the tool.
+    /// </summary>
+    internal static string MacExecutable(string command, IEnumerable<KeyValuePair<string, string>> variables, string bundle)
     {
-        var script = new StringBuilder("#!/bin/sh\n");
+        var script = new StringBuilder("#!/bin/sh\n")
+            .Append("if [ ! -x ").Append(ToolUpdateScript.ShellQuote(command)).Append(" ]; then\n")
+            .Append("  rm -rf ").Append(ToolUpdateScript.ShellQuote(bundle)).Append('\n')
+            // The texts as arguments of the script, which needs no AppleScript quoting.
+            .Append("  osascript -e 'on run argv' -e 'display alert (item 1 of argv) message (item 2 of argv) as warning' -e 'end run' ")
+            .Append(ToolUpdateScript.ShellQuote($"{Name} is no longer installed")).Append(' ')
+            .Append(ToolUpdateScript.ShellQuote($"The command {command} is gone, so this entry was removed. To install the launcher again, run: dotnet tool install -g Stride.Launcher"))
+            .Append(" >/dev/null 2>&1\n")
+            .Append("  exit 1\n")
+            .Append("fi\n");
         foreach (var (name, value) in variables)
             script.Append("export ").Append(name).Append('=').Append(ToolUpdateScript.ShellQuote(value)).Append('\n');
         return script.Append("exec ").Append(ToolUpdateScript.ShellQuote(command)).Append(" \"$@\"\n").ToString();
