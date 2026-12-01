@@ -118,6 +118,44 @@ function Clear-Dialogs([string]$Main) {
     }
 }
 
+# Presses Ctrl+S and waits for the end of the save: the title of the main window loses the * of unsaved changes, and no
+# "Saving session" window is open on two polls in a row (it shows only after half a second). An editor without that * in
+# its title, such as Game Studio 4.4, has saved when an asset file (*.sd*) under -Folder is written after Ctrl+S. Throws
+# when the save fails, with the errors of its log.
+function Save-Session([string]$Title, [string]$Folder, [int]$TimeoutSec = 300) {
+    $mainTitle = {
+        $main = "$(@(Get-GsWindows | Where-Object { $_ -match 'Stride Game Studio' -and $_ -match [regex]::Escape($Title) })[0])"
+        [regex]::Match($main, '"([^"]*)"$').Groups[1].Value
+    }
+    $marked = (& $mainTitle) -match '\*'
+    if (-not $marked -and -not $Folder) { throw "no * in the title of $Title, nothing tells the save is over: pass -Folder" }
+    $since = Get-Date
+    & $Uia key ctrl+s | Out-Null
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $quiet = 0
+    while ($watch.Elapsed.TotalSeconds -lt $TimeoutSec) {
+        Start-Sleep 2
+        $crash = Test-Crash
+        if ($crash -ne 'no crash window') { throw "$crash while saving" }
+        $saving = @(Get-GsWindows | Where-Object { $_ -match 'Saving session' })
+        if ($saving) {
+            $quiet = 0
+            $hwnd = Get-Hwnd $saving[0]
+            if ((& $Uia find $hwnd '=Operation failed.' Text) -match '^Text') {
+                $errors = @(& $Uia text $hwnd PART_LogTextBox Document | Where-Object { $_ -match '^\s*(\[[^\]]*\]: )?(Error|Fatal)' })
+                throw "save of $Title failed with $($errors.Count) error(s):`n$($errors -join "`n")"
+            }
+            continue
+        }
+        $saved = if ($marked) { $now = & $mainTitle; $now -and $now -notmatch '\*' } else {
+            @(Get-ChildItem $Folder -Recurse -File -Filter *.sd* | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' -and $_.LastWriteTime -ge $since }).Count -gt 0
+        }
+        if ($saved) { $quiet++ } else { $quiet = 0 }
+        if ($quiet -ge 2) { return "$(Stamp) $Title saved after $([int]$watch.Elapsed.TotalSeconds) s" }
+    }
+    throw "save of $Title not over after $TimeoutSec s"
+}
+
 # The exception of the newest crash report (written by the crash window of Game Studio or of the asset compiler).
 function Get-CrashReport([string]$Application = 'gamestudio', [int]$Lines = 30) {
     $file = Get-ChildItem "$env:LOCALAPPDATA\stride\crash-reports\$Application" -Recurse -Filter *.json -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
