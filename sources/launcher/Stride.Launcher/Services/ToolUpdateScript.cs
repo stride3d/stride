@@ -291,7 +291,9 @@ internal static class ToolUpdateScript
         Line("  code=$?");
         Line("fi");
         // A failed update puts the command back as an apphost of a DLL that a tool of one RID doesn't have, not as the link
-        // to the executable it was (SDK 10.0.201 on Linux; the macOS SDKs keep the link). Not needed once the SDK keeps it.
+        // to the executable it was (every SDK 10.0 on Linux, 10.0.404 included: https://github.com/dotnet/sdk/issues/57406; on
+        // macOS, 10.0.404 and 10.0.107 keep the link). It can go once the launcher requires an SDK with the fix: today it takes
+        // any 10.0.x that is not a preview.
         var command = ShellQuote(input.CommandPath);
         Line($"if [ \"$code\" -ne 0 ] && [ ! -L {command} ]; then");
         Line($"  echo {ShellQuote($"Linking {input.CommandPath} to {input.CommandTarget} again.")} >> {log}");
