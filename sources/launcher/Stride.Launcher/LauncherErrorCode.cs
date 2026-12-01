@@ -14,6 +14,7 @@ public enum LauncherErrorCode
 
     // Non-error values (positive)
     ServerAlreadyRunning = 1,
+    UpdateRunning = 2,
 
     // RunServer errors: -1 to -100
     ErrorWhileRunningServer = -1, // We don't have a more accurate error for the moment.

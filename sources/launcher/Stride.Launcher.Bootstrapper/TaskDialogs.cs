@@ -168,6 +168,22 @@ internal static unsafe partial class TaskDialogs
         }
     }
 
+    /// <summary>Shows <paramref name="instruction"/> with an information icon and <b>Close</b>.</summary>
+    public static void ShowInformation(string instruction)
+    {
+        using var strings = new NativeStrings();
+        var config = new TASKDIALOGCONFIG
+        {
+            cbSize = (uint)sizeof(TASKDIALOGCONFIG),
+            dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT,
+            dwCommonButtons = TDCBF_CLOSE_BUTTON,
+            pszWindowTitle = strings.Add(Title),
+            pszMainIcon = TD_INFORMATION_ICON,
+            pszMainInstruction = strings.Add(instruction),
+        };
+        Show(&config);
+    }
+
     /// <summary>The text that <b>Copy details</b> copies: everything the dialog shows, without its link markup.</summary>
     internal static string Describe(Failure failure, string logPath)
         => $"{failure.Instruction}\r\n\r\n{failure.Content}\r\n\r\nLog: {logPath}" + (failure.Details != null ? $"\r\n\r\n{failure.Details}" : "");
@@ -274,6 +290,7 @@ internal static unsafe partial class TaskDialogs
 
     // MAKEINTRESOURCE(-2)
     static char* TD_ERROR_ICON => (char*)0xFFFE;
+    static char* TD_INFORMATION_ICON => (char*)0xFFFD;
 
     const uint TDN_CREATED = 0;
     const uint TDN_BUTTON_CLICKED = 2;

@@ -39,11 +39,11 @@ internal static class ToolUpdateScript
     /// <summary>The output of <c>dotnet tool update</c> and why a script could not start.</summary>
     public static StrideLog Log { get; } = new("update");
 
-    static string Folder => Path.Combine(StrideFolders.Data, "update");
+    static string Folder => ToolUpdateState.Folder;
 
     static string ResultPath => Path.Combine(Folder, "result");
 
-    static string StartedPath => Path.Combine(Folder, "started");
+    static string StartedPath => ToolUpdateState.StartedPath;
 
     /// <summary>The version that the script updates to, for the start that reads its result.</summary>
     static string VersionPath => Path.Combine(Folder, "version");
@@ -55,7 +55,7 @@ internal static class ToolUpdateScript
     /// <param name="Variables">Set first: the launcher it starts and <c>dotnet</c> see them.</param>
     /// <param name="NuGetOrgArguments">The update with nuget.org alone.</param>
     /// <param name="UserConfigArguments">The update again with the user's NuGet config, when the first one failed.</param>
-    /// <param name="StartedPath">Written first, to tell the launcher that the script runs.</param>
+    /// <param name="StartedPath">Written first, to tell the launcher that the script runs, and deleted once the update is done (<see cref="ToolUpdateState"/>).</param>
     /// <param name="CommandPath">The command of the tool, which starts the launcher at the end.</param>
     /// <param name="CommandTarget">On Linux and macOS, what the command links to for this version, relative to its folder.</param>
     /// <param name="Relaunch">The arguments of that start.</param>
@@ -155,12 +155,28 @@ internal static class ToolUpdateScript
             using var process = Process.Start(start) ?? throw new InvalidOperationException($"{start.FileName} did not start.");
             await WaitForScriptAsync(process, $"{start.FileName} {string.Join(' ', start.ArgumentList)}", StartedPath);
             Log.Write($"Started {script}.");
+            if (OperatingSystem.IsWindows())
+                WriteScriptProcessId(process.Id);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException)
         {
             Log.Write($"The update could not be started: {e}");
             return false;
+        }
+    }
+
+    /// <summary>Writes the process of the Windows script, which can't tell its own, for the starts that come during the update.</summary>
+    static void WriteScriptProcessId(int processId)
+    {
+        try
+        {
+            File.WriteAllText(StartedPath, processId.ToString());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Those starts then go by the age of the file.
+            Log.Write($"Could not write {StartedPath}: {e.Message}");
         }
     }
 
@@ -191,13 +207,14 @@ internal static class ToolUpdateScript
         void Line(string text) => script.Append(text).Append("\r\n");
         var log = BatchArgument(input.LogPath);
         var result = BatchArgument(input.ResultPath);
+        var started = BatchArgument(input.StartedPath);
 
         // The tools of Windows by their path: a find.exe of another kind may come first in the PATH.
         const string system = "\"%SystemRoot%\\System32\\";
         Line("@echo off");
         // The file is UTF-8: paths keep their characters whatever the code page of the console.
         Line($"{system}chcp.com\" 65001 >nul");
-        Line($">{BatchArgument(input.StartedPath)} echo {input.ProcessId}");
+        Line($"type nul >{started}");
         Line("setlocal enableextensions");
         foreach (var (name, value) in input.Variables)
             Line($"set \"{name}={value.Replace("%", "%%", StringComparison.Ordinal)}\"");
@@ -215,6 +232,7 @@ internal static class ToolUpdateScript
         Line(":timeout");
         Line($">>{log} echo {TimedOutMessage}");
         Line($">{result} echo {TimedOut}");
+        Line($"del /f /q {started} 2>nul");
         Line("exit /b 2");
         Line(":update");
         Line($"{BatchArgument(input.DotnetPath)}{BatchArguments(input.NuGetOrgArguments)} >>{log} 2>&1");
@@ -223,6 +241,7 @@ internal static class ToolUpdateScript
         Line($"{BatchArgument(input.DotnetPath)}{BatchArguments(input.UserConfigArguments)} >>{log} 2>&1");
         Line(":done");
         Line($">{result} echo %errorlevel%");
+        Line($"del /f /q {started} 2>nul");
         // Without call, the script becomes the command: it runs the launcher in this console, which has no window.
         Line(BatchArgument(input.CommandPath) + BatchArguments(input.Relaunch));
         return script.ToString();
@@ -237,9 +256,10 @@ internal static class ToolUpdateScript
         var dotnet = ShellQuote(input.DotnetPath);
         var log = ShellQuote(input.LogPath);
         var result = ShellQuote(input.ResultPath);
+        var started = ShellQuote(input.StartedPath);
 
         Line("#!/bin/sh");
-        Line($"echo {input.ProcessId} > {ShellQuote(input.StartedPath)}");
+        Line($"echo $$ > {started}");
         // Set here, not inherited: on macOS the script runs in a bundle that open starts with an environment of its own.
         foreach (var (name, value) in input.Variables)
             Line($"export {name}={ShellQuote(value)}");
@@ -247,7 +267,7 @@ internal static class ToolUpdateScript
         Line("tries=0");
         Line($"while kill -0 {input.ProcessId} 2>/dev/null; do");
         Line("  tries=$((tries + 1))");
-        Line($"  if [ \"$tries\" -ge {WaitSeconds} ]; then echo \"{TimedOutMessage}\" >> {log}; echo {TimedOut} > {result}; exit 2; fi");
+        Line($"  if [ \"$tries\" -ge {WaitSeconds} ]; then echo \"{TimedOutMessage}\" >> {log}; echo {TimedOut} > {result}; rm -f {started}; exit 2; fi");
         Line("  sleep 1");
         Line("done");
         Line($"{dotnet}{ShellArguments(input.NuGetOrgArguments)} >> {log} 2>&1");
@@ -265,6 +285,7 @@ internal static class ToolUpdateScript
         Line($"  ln -sf {ShellQuote(input.CommandTarget)} {command}");
         Line("fi");
         Line($"echo \"$code\" > {result}");
+        Line($"rm -f {started}");
         if (bundle != null)
         {
             // The bundle shows the launcher in the Dock; started from the helper bundle, which runs in the background, it wouldn't.

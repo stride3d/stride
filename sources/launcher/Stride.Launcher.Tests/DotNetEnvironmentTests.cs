@@ -297,6 +297,28 @@ public class DotNetEnvironmentTests
         Assert.False(Directory.Exists(ToolBackup.BackupDirectory(temp.Path)));
     }
 
+    [Fact]
+    public void An_update_runs_while_its_script_lives_and_for_half_an_hour_at_most()
+    {
+        using var temp = new TempDirectory();
+        var started = Path.Combine(temp.Path, "started");
+        var now = DateTime.UtcNow;
+        bool Running(string content, TimeSpan age, bool scriptLives)
+        {
+            File.WriteAllText(started, content);
+            File.SetLastWriteTimeUtc(started, now - age);
+            return ToolUpdateState.IsRunning(started, now, _ => scriptLives);
+        }
+
+        Assert.False(ToolUpdateState.IsRunning(started, now, _ => true));
+        Assert.True(Running("1234", TimeSpan.FromMinutes(1), scriptLives: true));
+        Assert.False(Running("1234", TimeSpan.FromMinutes(1), scriptLives: false));
+        // The Windows script, before the launcher wrote its process ID.
+        Assert.True(Running("", TimeSpan.FromSeconds(1), scriptLives: false));
+        Assert.False(Running("", TimeSpan.FromMinutes(31), scriptLives: true));
+        Assert.False(Running("1234", TimeSpan.FromMinutes(31), scriptLives: true));
+    }
+
     static (string Store, string Shim) FakeTool(string toolsDirectory, string content)
     {
         var store = Path.Combine(toolsDirectory, ".store", "stride.launcher");

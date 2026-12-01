@@ -53,6 +53,13 @@ internal static partial class Program
                 return Succeeded;
             }
             DeleteSwapLeftovers(afterSwap: StartRules.Has(args, StartRules.UpdateTargetsArgument));
+            if (ToolUpdateState.IsRunning())
+            {
+                Log.Write("The tool's update script runs: it starts the launcher again once it is done.");
+                if (!StartRules.Has(args, StartRules.QuietArgument))
+                    TaskDialogs.ShowInformation(ToolUpdateState.RunningMessage);
+                return Succeeded;
+            }
             return Start(args);
         }
         catch (Exception e)

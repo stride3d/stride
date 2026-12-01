@@ -110,12 +110,16 @@ public sealed class ToolModeTests
         Assert.DoesNotContain("/usr/bin/open", withoutBundle);
         Assert.Contains("export DOTNET_ROOT='/usr/share/dotnet'\n", withoutBundle);
         Assert.Contains("while kill -0 42 2>/dev/null; do\n", withoutBundle);
-        Assert.StartsWith("#!/bin/sh\necho 42 > '/home/u/.local/share/stride/update/started'\n", withoutBundle);
+        Assert.StartsWith("#!/bin/sh\necho $$ > '/home/u/.local/share/stride/update/started'\n", withoutBundle);
+        Assert.Contains("echo \"$code\" > '/home/u/.local/share/stride/update/result'\nrm -f '/home/u/.local/share/stride/update/started'\n", withoutBundle);
         Assert.Contains("if [ \"$code\" -ne 0 ] && [ ! -L '/home/u/.dotnet/tools/stride-launcher' ]; then\n", withoutBundle);
         Assert.Contains("  ln -sf '.store/stride.launcher/7.0.0/stride.launcher.linux-x64/7.0.0/tools/net10.0/linux-x64/Stride.Launcher' '/home/u/.dotnet/tools/stride-launcher'\n", withoutBundle);
     }
 
-    /// <summary>The Windows script in cmd.exe: it says that it started, waits for the process, retries with the user's config, writes the result and starts the command.</summary>
+    /// <summary>
+    /// The Windows script in cmd.exe: it says that it started, waits for the process, retries with the user's config, writes
+    /// the result, says that it is done and starts the command.
+    /// </summary>
     [Fact]
     public async Task WindowsScript_WaitsUpdatesAndStartsTheCommand()
     {
@@ -144,7 +148,7 @@ public sealed class ToolModeTests
         }
 
         Assert.True(waited.HasExited);
-        Assert.Equal(waited.Id.ToString(), File.ReadAllText(input.StartedPath).Trim());
+        Assert.False(File.Exists(input.StartedPath));
         Assert.Equal("0", File.ReadAllText(input.ResultPath).Trim());
         Assert.Contains("Trying again with the user's NuGet config.", File.ReadAllText(input.LogPath));
         Assert.Equal("\"a b\" \"100%\" x%y", File.ReadAllText(marker).Trim());

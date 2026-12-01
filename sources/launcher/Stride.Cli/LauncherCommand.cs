@@ -16,6 +16,11 @@ internal static class LauncherCommand
         command.TreatUnmatchedTokensAsErrors = false;
         command.SetAction(async (parseResult, cancellationToken) =>
         {
+            if (ToolUpdateState.IsRunning())
+            {
+                Console.WriteLine(ToolUpdateState.RunningMessage);
+                return 0;
+            }
             var shim = ToolShim.Find();
             if (shim.State != ShimState.Found)
             {

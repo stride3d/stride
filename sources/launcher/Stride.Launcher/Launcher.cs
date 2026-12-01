@@ -58,6 +58,14 @@ internal static class Launcher
         if (args.Actions.Contains(LauncherArguments.ActionType.Uninstall))
             return IsQuietUninstall(args.Quiet, Environment.UserInteractive) ? UninstallQuiet() : Uninstall();
 
+        // A menu entry on Linux and macOS starts the tool's command without the bootstrapper, which checks it too.
+        if (ToolMode.Current != null && ToolUpdateState.IsRunning())
+        {
+            StartHandshake.SignalStarted();
+            DisplayError(ToolUpdateState.RunningMessage, MessageBoxImage.Information);
+            return LauncherErrorCode.UpdateRunning;
+        }
+
         var result = LauncherErrorCode.UnknownError;
 
         try

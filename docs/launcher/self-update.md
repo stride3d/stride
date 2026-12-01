@@ -91,11 +91,13 @@ The files of the tool can't change while it runs: on Windows `dotnet tool update
 
 The script:
 
-1. Writes `started`. The launcher exits only once that file is there (up to 20 seconds): a policy that blocks scripts (AppLocker, a disabled `cmd.exe`) would otherwise close the launcher at every start, with no result to report.
-2. Waits for the launcher's process to end, up to 15 minutes. After that it writes the result `timeout` and stops.
+1. Writes `started`, with its process ID on Linux and macOS; on Windows the launcher writes the ID of `cmd.exe` there. The launcher exits only once that file is there (up to 20 seconds): a policy that blocks scripts (AppLocker, a disabled `cmd.exe`) would otherwise close the launcher at every start, with no result to report.
+2. Waits for the launcher's process to end, up to 15 minutes. After that it writes the result `timeout`, deletes `started` and stops.
 3. Runs `dotnet tool update` for the global tool, or with the `--tool-path` of the install, as the bootstrapper does (`DotNetTool`): from a folder whose `global.json` takes the newest SDK that is not a preview, with nuget.org alone, then once more with the user's NuGet config when that failed. The output goes to `update.log`.
 4. On Linux, after a failure, links the command to the old version again: the SDK puts it back as an apphost of a DLL that a tool of one RID doesn't have.
-5. Writes the exit code to `result`, then starts the launcher again through its command, with the same arguments. On macOS it opens the menu entry's bundle when there is one, so that the Dock shows the launcher. The command starts the version that is installed then: the new one, or the old one after a failure, which reports it.
+5. Writes the exit code to `result`, deletes `started`, then starts the launcher again through its command, with the same arguments. On macOS it opens the menu entry's bundle when there is one, so that the Dock shows the launcher. The command starts the version that is installed then: the new one, or the old one after a failure, which reports it.
+
+A start during the update would run the old version while `dotnet tool update` replaces it, or install the tool at the same time as the script. So the bootstrapper, `stride launcher` and the tool itself first look at `started` (`ToolUpdateState`): while the process of its ID runs, and for 30 minutes at most, they say that the launcher is updating and exit. The script starts the launcher once it is done.
 
 ## 6.x launchers
 

@@ -20,6 +20,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)ToolBackup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ToolRelease.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ToolShim.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ToolUpdateState.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)UpdateLine.cs" />
   </ItemGroup>
 </Project>
