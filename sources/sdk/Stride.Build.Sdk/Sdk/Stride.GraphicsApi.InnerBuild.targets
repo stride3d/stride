@@ -237,8 +237,20 @@
     </ItemGroup>
   </Target>
 
+  <!-- The same for the .pdb, so that each API folder has the symbols of its assembly -->
+  <Target Name="_StridePackUpdateDebugSymbolsTargetPath">
+    <ItemGroup>
+      <DebugSymbolsProjectOutputGroupOutput Update="@(DebugSymbolsProjectOutputGroupOutput)" Condition="'%(DebugSymbolsProjectOutputGroupOutput.TargetPath)' == ''" TargetPath="%(FileName)%(Extension)" />
+      <_StrideDebugSymbolsInApiFolder Include="@(DebugSymbolsProjectOutputGroupOutput)" TargetPath="$(StrideGraphicsApi)\%(DebugSymbolsProjectOutputGroupOutput.TargetPath)" />
+      <DebugSymbolsProjectOutputGroupOutput Remove="@(DebugSymbolsProjectOutputGroupOutput)" Condition="'$(StrideGraphicsApi)' != '$(StrideDefaultGraphicsApi)'" />
+      <DebugSymbolsProjectOutputGroupOutput Include="@(_StrideDebugSymbolsInApiFolder)" />
+      <_StrideDebugSymbolsInApiFolder Remove="@(_StrideDebugSymbolsInApiFolder)" />
+    </ItemGroup>
+  </Target>
+
   <PropertyGroup Condition="'$(StrideGraphicsApiDependent)' == 'true'">
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);_StridePackUpdateOutputTargetPath</TargetsForTfmSpecificBuildOutput>
+    <TargetsForTfmSpecificDebugSymbolsInPackage>$(TargetsForTfmSpecificDebugSymbolsInPackage);_StridePackUpdateDebugSymbolsTargetPath</TargetsForTfmSpecificDebugSymbolsInPackage>
   </PropertyGroup>
 
   <!-- ================================================================ -->
