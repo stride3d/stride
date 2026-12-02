@@ -1,0 +1,15 @@
+#!/bin/sh
+# Builds stride-app-stub, the executable of the launcher's macOS bundles (see stride-app-stub.c), on a Mac. The result is
+# committed and packed into the osx-arm64 package of the launcher tool: every release then writes the same bytes.
+#
+# Another Xcode gives other bytes, and so a new identity for the bundles. Rebuild only when stride-app-stub.c changes, not for
+# a new Xcode. With the toolchain below, this script gives the committed binary again, which is how to check it.
+# Committed binary: Xcode 26.5 (MacOSX26.5.sdk, Apple clang 21.0.0 clang-2100.1.1.101)
+#   sha256 70ff7a84c3d12d6851361a81a9a6f4cb258923d0205f2d678beb713f20da6553
+set -eu
+cd "$(dirname "$0")"
+xcrun --sdk macosx clang -arch arm64 -mmacosx-version-min=12.0 -Os -Wall -Wextra -Werror \
+    -framework CoreFoundation -o stride-app-stub stride-app-stub.c
+# Built under the name it has in the bundles, which the linker's signature holds; committed as .bin, a known binary type
+mv stride-app-stub stride-app-stub.bin
+shasum -a 256 stride-app-stub.bin
