@@ -142,8 +142,9 @@ public abstract class StrideVersionViewModel : PackageVersionViewModel, ICompara
     internal void UpdateSelectedEditor()
     {
         var preferred = Launcher.Settings.PreferredEditor;
-        // The selector may have lost its selection with its items: raised even when the same editor comes back
-        selectedEditor = null;
+        // When its items are cleared, the selector loses its selection but keeps its SelectedValue, and selects again only
+        // when SelectedValue changes (Avalonia 12): null first, so that the same editor coming back is selected again
+        SetValue(ref selectedEditor, null, nameof(SelectedEditor));
         SetValue(ref selectedEditor, AvailableEditors.Contains(preferred) ? preferred : AllEditorNames().FirstOrDefault(AvailableEditors.Contains), nameof(SelectedEditor));
     }
 
