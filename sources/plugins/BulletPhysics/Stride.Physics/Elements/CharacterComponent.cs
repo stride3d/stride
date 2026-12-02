@@ -271,6 +271,9 @@ namespace Stride.Physics
 
         protected override void OnAttach()
         {
+            if (!TryGetConvexShape(out var convexShape))
+                return;
+
             NativeCollisionObject = new BulletSharp.PairCachingGhostObject
             {
                 CollisionShape = ColliderShape.InternalShape,
@@ -287,7 +290,7 @@ namespace Stride.Physics
             NativeCollisionObject.ContactProcessingThreshold = !Simulation.CanCcd ? 1e18f : 1e30f;
 
             BulletSharp.Math.Vector3 unitY = new BulletSharp.Math.Vector3(0f, 1f, 0f);
-            KinematicCharacter = new BulletSharp.KinematicCharacterController((BulletSharp.PairCachingGhostObject)NativeCollisionObject, (BulletSharp.ConvexShape)ColliderShape.InternalShape, StepHeight, ref unitY);
+            KinematicCharacter = new BulletSharp.KinematicCharacterController((BulletSharp.PairCachingGhostObject)NativeCollisionObject, convexShape, StepHeight, ref unitY);
 
             base.OnAttach();
 
@@ -326,14 +329,36 @@ namespace Stride.Physics
                 BulletSharp.KinematicCharacterController kinematicCharacterProperties = KinematicCharacter;
                 KinematicCharacter.Dispose();
                 KinematicCharacter = null;
+
+                if (!TryGetConvexShape(out var convexShape))
+                {
+                    // The character stays out of the simulation until it is attached again.
+                    base.OnDetach();
+                    return;
+                }
+
                 BulletSharp.Math.Vector3 unitY = new BulletSharp.Math.Vector3(0f, 1f, 0f);
                 //Make new KinematicCharacter
-                KinematicCharacter = new BulletSharp.KinematicCharacterController((BulletSharp.PairCachingGhostObject)NativeCollisionObject, (BulletSharp.ConvexShape)ColliderShape.InternalShape, StepHeight, ref unitY);
+                KinematicCharacter = new BulletSharp.KinematicCharacterController((BulletSharp.PairCachingGhostObject)NativeCollisionObject, convexShape, StepHeight, ref unitY);
                 OverrideKinematicCharacterValues(kinematicCharacterProperties);
 
                 //now we can add these references BACK in Simulation's discreteDynamicsWorld
                 Simulation.AddCharacter(this, (CollisionFilterGroupFlags)CollisionGroup, CanCollideWith);
             }
+        }
+
+        /// <summary>
+        /// Gets the collider as a convex shape, the only kind of shape Bullet's character controller supports.
+        /// </summary>
+        private bool TryGetConvexShape(out BulletSharp.ConvexShape convexShape)
+        {
+            convexShape = ColliderShape?.InternalShape as BulletSharp.ConvexShape;
+            if (convexShape != null)
+                return true;
+
+            var shape = ColliderShape is null ? "no collider shape" : $"a {ColliderShape.GetType().Name}";
+            logger.Error($"Entity {Entity?.Name} has a CharacterComponent with {shape}. A character needs a single convex shape: box, capsule, sphere, cylinder, cone or convex hull.");
+            return false;
         }
 
         /// <summary>
