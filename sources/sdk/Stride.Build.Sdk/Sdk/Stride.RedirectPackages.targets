@@ -36,11 +36,7 @@
     <UpToDateCheckInput Include="$(StrideRoot)build/redirect-packages.cs" />
   </ItemGroup>
 
-  <UsingTask TaskName="StrideCheckDevPackageInputs" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <Task>
-      <Code Type="Class" Source="$(MSBuildThisFileDirectory)StrideRedirectPackagesTasks.cs" Language="cs" />
-    </Task>
-  </UsingTask>
+  <UsingTask TaskName="StrideCheckDevPackageInputs" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <!-- Is this project's stub fresh? It is stale, and _StrideAdoptDevStub below refreshes it right after Build,
        when:

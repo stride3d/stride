@@ -2,3 +2,5 @@
 # a change to them needs a release manager's review.
 /.github/ @stride3d/stride-release-managers
 /build/ @stride3d/stride-release-managers
+# The compiled MSBuild tasks run in every build, the release's too. Review the source: CI checks that the DLL is built from it.
+/deps/Stride.Build.Tasks/ @stride3d/stride-release-managers

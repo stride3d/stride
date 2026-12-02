@@ -1,0 +1,28 @@
+<Project InitialTargets="_StrideEnsureBuildTasks">
+  <!-- The MSBuild tasks of Stride's targets come from one compiled assembly, Stride.Build.Tasks: every UsingTask loads it
+       from $(StrideBuildTasksAssembly), so every file that declares a task needs this one imported: Stride.Core.targets
+       (packages) and the SDK (source builds) import it, as do the files that projects import without the SDK. The
+       first import counts.
+       A checkout (source build, dev-redirect game) uses the DLL committed in deps/Stride.Build.Tasks, through a copy in
+       the temp folder named after its hash: a DLL that a node or Visual Studio has loaded stays locked, and git couldn't
+       check out another one. The folder is found from this file, as a project may import it without $(StrideRoot).
+       A game from the packages uses the DLL of the Stride.Core package: a folder of the NuGet cache never changes. -->
+  <PropertyGroup>
+    <_StrideBuildTasksImported>true</_StrideBuildTasksImported>
+    <_StrideBuildTasksCommittedDir Condition="Exists('$(MSBuildThisFileDirectory)../../../../deps/Stride.Build.Tasks/Stride.Build.Tasks.dll.hash')">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../../../../deps/Stride.Build.Tasks'))</_StrideBuildTasksCommittedDir>
+    <_StrideBuildTasksCopyDir Condition="'$(_StrideBuildTasksCommittedDir)' != ''">$([System.IO.Path]::GetTempPath())stride/BuildTasks/$([System.IO.File]::ReadAllText('$(_StrideBuildTasksCommittedDir)Stride.Build.Tasks.dll.hash').Trim())/</_StrideBuildTasksCopyDir>
+    <StrideBuildTasksAssembly Condition="'$(StrideBuildTasksAssembly)' == '' And '$(_StrideBuildTasksCopyDir)' != ''">$(_StrideBuildTasksCopyDir)Stride.Build.Tasks.dll</StrideBuildTasksAssembly>
+    <StrideBuildTasksAssembly Condition="'$(StrideBuildTasksAssembly)' == ''">$(MSBuildThisFileDirectory)../tools/BuildTasks/Stride.Build.Tasks.dll</StrideBuildTasksAssembly>
+  </PropertyGroup>
+
+  <!-- The copy runs in a task host, which loads the committed DLL and exits after the task: no node keeps it locked.
+       It runs once per change of the DLL; after that, the marker file makes the target a single Exists check. Through
+       InitialTargets, no target of the project can use a task before the copy. -->
+  <UsingTask TaskName="StrideCopyBuildTasks" TaskFactory="TaskHostFactory" AssemblyFile="$(_StrideBuildTasksCommittedDir)Stride.Build.Tasks.dll" Condition="'$(_StrideBuildTasksCopyDir)' != ''" />
+  <Target Name="_StrideEnsureBuildTasks" Condition="'$(_StrideBuildTasksCopyDir)' != '' And !Exists('$(_StrideBuildTasksCopyDir).copy-complete')">
+    <ItemGroup>
+      <_StrideBuildTasksFile Include="$(_StrideBuildTasksCommittedDir)Stride.Build.Tasks.dll" />
+    </ItemGroup>
+    <StrideCopyBuildTasks SourceFiles="@(_StrideBuildTasksFile)" DestinationFolder="$(_StrideBuildTasksCopyDir)" MarkerFile="$(_StrideBuildTasksCopyDir).copy-complete" />
+  </Target>
+</Project>

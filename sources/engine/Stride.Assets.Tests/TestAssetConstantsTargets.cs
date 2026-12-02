@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
+using Stride.Core.Assets.Tests.Helpers;
 using Xunit;
 
 namespace Stride.Assets.Tests
@@ -92,6 +93,7 @@ namespace Stride.Assets.Tests
                   <ItemGroup>
                     {reference}
                   </ItemGroup>
+                  {RepositoryFiles.BuildTasksImport}
                   <Import Project="{TargetsPath}" />
                 </Project>
                 """);

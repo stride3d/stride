@@ -1,8 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 //
-// Dev-packages staleness check, compiled at runtime by RoslynCodeTaskFactory (no prebuilt task assembly).
-// Referenced from Stride.RedirectPackages.targets via <Code Source>.
+// Dev-packages staleness check, used by Stride.RedirectPackages.targets.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,6 +9,8 @@ using System.Security.Cryptography;
 using System.Threading;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
+
+namespace Stride.Build.Tasks;
 
 // Two questions about one project's stub, answered from the generator's files (see build/redirect-packages.cs):
 //  - Changed: the project's own inputs in the manifest ("<sha256>\t<path>" per line: csprojs, packed build/

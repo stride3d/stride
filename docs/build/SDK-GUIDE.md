@@ -155,8 +155,6 @@ sources/sdk/
 |       +-- Stride.WorktreeVersion.targets     # Per-checkout dev version suffix
 |       +-- Stride.RedirectPackages.targets    # Dev-redirect package stubs (StrideRedirectPackages=true)
 |       +-- Stride.AutoPackDeploy.targets      # Auto-pack into bin/packages
-|       +-- StrideVersionTasks.cs              # Inline tasks of the version targets
-|       +-- StrideRedirectPackagesTasks.cs     # Inline tasks of Stride.RedirectPackages.targets
 |       +-- Stride.NativeBuildMode.props       # Clang/MSVC selection
 |       +-- Stride.DisableBuild.targets        # Empty targets for build skip
 |       +-- Stride.ruleset                     # Code analysis ruleset
@@ -170,11 +168,12 @@ sources/sdk/
 |       +-- Sdk.props                          # Sets StrideMultiPlatformTest, imports Stride.Build.Sdk.Tests
 |       +-- Sdk.targets                        # Passthrough to Stride.Build.Sdk.Tests
 +-- Stride.Build.Sdk.Tests/
-    +-- Sdk/
-        +-- Sdk.props                          # Test defaults, output paths
-        +-- Sdk.targets                        # xunit packages, shader support, launchers
-        +-- LauncherGame.Desktop.cs            # Test launcher for graphics tests
-        +-- LauncherSimple.Desktop.cs          # Test launcher for simple tests
+|   +-- Sdk/
+|       +-- Sdk.props                          # Test defaults, output paths
+|       +-- Sdk.targets                        # xunit packages, shader support, launchers
+|       +-- LauncherGame.Desktop.cs            # Test launcher for graphics tests
+|       +-- LauncherSimple.Desktop.cs          # Test launcher for simple tests
++-- Stride.Build.Tasks/                        # The MSBuild tasks of the targets (see "Build Tasks")
 ```
 
 ---
@@ -387,6 +386,25 @@ Common option combinations:
 |-------------|---------|
 | Engine library | `--parameter-key --auto-module-initializer --serialization` |
 | Core library | `--auto-module-initializer --serialization` |
+
+---
+
+## Build Tasks
+
+The MSBuild tasks of Stride's targets (the SDK, and the `build/` files of the packages) are classes of one assembly, [Stride.Build.Tasks](../../sources/sdk/Stride.Build.Tasks). Every `UsingTask` loads it from `$(StrideBuildTasksAssembly)`, which [Stride.BuildTasks.targets](../../sources/core/Stride.Core/build/Stride.BuildTasks.targets) sets:
+
+- **In a checkout** (the engine build, and a game on the dev packages), from the DLL committed in `deps/Stride.Build.Tasks`, through a copy in `%TEMP%\stride\BuildTasks\<hash>\`. The copy runs once per change of the DLL, in a task host that exits afterwards, so no MSBuild node or Visual Studio keeps the committed file locked.
+- **In a game that uses the packages**, from `tools/BuildTasks/` of the `Stride.Core` package.
+
+Don't write inline tasks (`RoslynCodeTaskFactory`): MSBuild compiles one again in each node that uses it, 0.5 to 1.4 s each time. CI fails on one.
+
+To add or change a task:
+
+1. Add or change its class in `sources/sdk/Stride.Build.Tasks`, and declare it with `<UsingTask TaskName="..." AssemblyFile="$(StrideBuildTasksAssembly)" />`.
+2. Raise the `Version` of `Stride.Build.Tasks.csproj`. Visual Studio's MSBuild loads an assembly once per name and version, so with the same version it would keep running the old tasks after a checkout.
+3. Build it in Release: `dotnet build sources/sdk/Stride.Build.Tasks -c Release`. This writes `deps/Stride.Build.Tasks/Stride.Build.Tasks.dll` and its `.hash`. Commit both with the source.
+
+CI builds the DLL again and fails when its bytes differ from the committed ones, or when the DLL changed and the version didn't. The build is reproducible (pinned compiler, path map, no PDB), but with another .NET SDK you may get other bytes: then take the DLL that the failed CI job uploads.
 
 ---
 

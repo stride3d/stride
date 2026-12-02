@@ -88,28 +88,9 @@
     <StrideHostGraphicsApi Condition="'$(StrideHostGraphicsApi)' == ''">Vulkan</StrideHostGraphicsApi>
   </PropertyGroup>
 
-  <!-- Inline task: the state of each file as "full path|last write time (UTC)|size", a missing file as its path alone.
+  <!-- The state of each file as "full path|last write time (UTC)|size", a missing file as its path alone.
        Ordinal-sorted, so the list changes only when a file does (glob enumeration order is unspecified). -->
-  <UsingTask TaskName="StrideGetFileStates"
-             TaskFactory="RoslynCodeTaskFactory"
-             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <Files  ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
-      <States ParameterType="System.String[]" Output="true" />
-    </ParameterGroup>
-    <Task>
-      <Using Namespace="System.Globalization" />
-      <Using Namespace="System.IO" />
-      <Using Namespace="System.Linq" />
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        States = Files
-          .Select(x => new FileInfo(x.GetMetadata("FullPath")))
-          .Select(x => x.Exists ? x.FullName + "|" + x.LastWriteTimeUtc.ToString("o", CultureInfo.InvariantCulture) + "|" + x.Length.ToString(CultureInfo.InvariantCulture) : x.FullName)
-          .OrderBy(x => x, System.StringComparer.Ordinal)
-          .ToArray();
-      ]]></Code>
-    </Task>
-  </UsingTask>
+  <UsingTask TaskName="StrideGetFileStates" AssemblyFile="$(StrideBuildTasksAssembly)" />
   <!-- Up-to-date check of the asset build: it runs when an input differs from the last successful build (another date, older or newer,
        or another size) or an output is missing. After a successful build, the asset compiler lists its inputs (wildcards included) in
        .inputs and its outputs in .outputs; the targets then write .inputs.expanded, the state of each input file, and touch .stamp.

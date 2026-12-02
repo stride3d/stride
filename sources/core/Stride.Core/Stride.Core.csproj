@@ -26,6 +26,8 @@
     <None Include="build\**\*.props" PackagePath="buildTransitive/" Pack="true" />
     <None Include="build\**\*.plist" PackagePath="build/;buildTransitive/" Pack="true" />
     <None Include="..\..\..\deps\AssemblyProcessor\**\*.*" Exclude="..\..\..\deps\AssemblyProcessor\.gitignore" PackagePath="tools/AssemblyProcessor/" Pack="true" />
+    <!-- The tasks of the targets: build/Stride.BuildTasks.targets loads them from there in a game that uses the packages -->
+    <None Include="..\..\..\deps\Stride.Build.Tasks\Stride.Build.Tasks.dll" PackagePath="tools/BuildTasks/" Pack="true" Visible="false" />
 
     <!-- The following line packages up the analyzer into Stride.Core - this way it will be transiently invoked in packages that depend on Stride.Core -->
     <!-- You need to rebuild this project if the file changes (VS caches it somewhere) -->

@@ -1,8 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 //
-// Build version generators, compiled at runtime by RoslynCodeTaskFactory (no prebuilt task assembly).
-// Referenced from both Stride.WorktreeVersion.targets and Stride.GitVersion.targets via <Code Source>.
+// Build version generators, used by Stride.WorktreeVersion.targets and Stride.GitVersion.targets.
 //
 // The version is the committed value in SharedAssemblyInfo.cs (MajorMinor.Patch + NuGetVersionSuffix); it is
 // bumped per release rather than derived from git tags. Both generators
@@ -18,6 +17,8 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
+
+namespace Stride.Build.Tasks;
 
 // Shared version logic for both the dev and release generators.
 internal static class StrideVersionUtil
@@ -239,8 +240,8 @@ public class ResolveStrideWorktreeVersion : Task
     {
         try
         {
-            // FNV-1a: a change detector, not a signature. The task is compiled by RoslynCodeTaskFactory, so it can
-            // only use what the MSBuild host ships (no System.IO.Hashing).
+            // FNV-1a: a change detector, not a signature. The task assembly ships alone, so it can only use what the
+            // MSBuild host ships (no System.IO.Hashing).
             ulong hash = 14695981039346656037;
             foreach (var b in File.ReadAllBytes(SourceVersionFile))
                 hash = (hash ^ b) * 1099511628211;

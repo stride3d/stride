@@ -630,7 +630,7 @@ static IEnumerable<string> RunnableOutputs(string pkgPath, string pkgId, Project
 }
 
 // SHA-256 of a file's content with CRLF folded to LF, lowercase hex. Mirrored by StrideCheckDevPackageInputs
-// (sources/sdk/Stride.Build.Sdk/Sdk/StrideRedirectPackagesTasks.cs); keep the two in step.
+// (sources/sdk/Stride.Build.Tasks/StrideCheckDevPackageInputs.cs); keep the two in step.
 static string ContentHash(string path)
 {
     var bytes = File.ReadAllBytes(path);
@@ -771,8 +771,8 @@ static void ProcessPackage(string pkgPath, string pkgId, ProjectInfo projInfo, D
     // included our package's compile/runtime asset for the consumer).
 
     // Dead weight under the redirect goes: assets and shaders are read from the checkout (the
-    // StrideDevProjectDirectory hint in the props), and the assembly processor / asset compiler
-    // from $(StrideRoot) (seeded by the props), so their stride/ content and tools/ closures are
+    // StrideDevProjectDirectory hint in the props), and the assembly processor, the build tasks and the
+    // asset compiler from $(StrideRoot) (seeded by the props), so their stride/ content and tools/ closures are
     // never opened. The .sdpkg stays: it is how a package is recognized as a Stride package.
     var deadTools = pkgId is "Stride.Core" or "Stride.AssetCompiler";
     foreach (var entry in zip.Entries.Where(e =>

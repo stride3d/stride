@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
+using Stride.Core.Assets.Tests.Helpers;
 using Xunit;
 
 namespace Stride.Assets.Tests
@@ -70,21 +71,11 @@ namespace Stride.Assets.Tests
                     <GenerateDocumentationFile>{(generateDocumentationFile ? "true" : "false")}</GenerateDocumentationFile>
                     <DocumentationFile Condition="'$(GenerateDocumentationFile)' == 'true' And {(documentationFile ? "true" : "false")}">obj{Path.DirectorySeparatorChar}Plugin.xml</DocumentationFile>
                   </PropertyGroup>
-                  <Import Project="{TargetsPath()}" />
+                  {RepositoryFiles.BuildTasksImport}
+                  <Import Project="{RepositoryFiles.Find("sources", "core", "Stride.Core", "build", "Stride.Core.UserDocumentation.targets")}" />
                 </Project>
                 """);
             return new ProjectInstance(path, null, null, new ProjectCollection());
-        }
-
-        private static string TargetsPath()
-        {
-            for (var current = new DirectoryInfo(AppContext.BaseDirectory); current is not null; current = current.Parent)
-            {
-                var targets = Path.Combine(current.FullName, "sources", "core", "Stride.Core", "build", "Stride.Core.UserDocumentation.targets");
-                if (File.Exists(targets))
-                    return targets;
-            }
-            throw new InvalidOperationException($"Could not find Stride.Core.UserDocumentation.targets above {AppContext.BaseDirectory}.");
         }
     }
 }

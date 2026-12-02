@@ -29,6 +29,9 @@
     <Compile Include="..\..\assets\Stride.Core.Assets.Tests\Helpers\GuidGenerator.cs">
       <Link>GuidGenerator.cs</Link>
     </Compile>
+    <Compile Include="..\..\assets\Stride.Core.Assets.Tests\Helpers\RepositoryFiles.cs">
+      <Link>RepositoryFiles.cs</Link>
+    </Compile>
     <Compile Include="TestAssetFileExtensionDeclarations.cs" />
     <Compile Include="TestModelTextureImport.cs" />
     <Compile Include="TestHeightmapAssetCompatibility.cs" />
