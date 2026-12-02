@@ -278,8 +278,9 @@
          abnormal code, unlike a clean asset error (BuildResultCode: 1 build error, 2 command-line error, 100
          cancelled). ErrorAndContinue (not true=WarnAndContinue) keeps the compiler's echoed error lines as errors,
          not warnings; the <Error> below re-fails the build. EnvironmentVariables carries the SDK and the crash-capture
-         env (createdump + crash-dir routing). -->
-    <Exec WorkingDirectory="$(TargetDir)" Command="$(StrideCompileAssetCommandProxy)" EnvironmentVariables="$(_StrideCompileAssetEnvVars)" ContinueOnError="ErrorAndContinue" StandardOutputImportance="$(_StrideCompileAssetOutputImportance)">
+         env (createdump + crash-dir routing). YieldDuringToolExecution lets the node build other projects while the
+         compiler runs, as Csc does. -->
+    <Exec WorkingDirectory="$(TargetDir)" Command="$(StrideCompileAssetCommandProxy)" EnvironmentVariables="$(_StrideCompileAssetEnvVars)" ContinueOnError="ErrorAndContinue" StandardOutputImportance="$(_StrideCompileAssetOutputImportance)" YieldDuringToolExecution="$(YieldDuringToolExecution)">
       <Output TaskParameter="ExitCode" PropertyName="_StrideCompileAssetExitCode" />
     </Exec>
 
