@@ -10,7 +10,7 @@
     <!-- Visual Studio's MSBuild (.NET Framework) loads an assembly once per name and version, even from another path:
          raise the version with each change of the tasks, or Visual Studio runs the old ones until it restarts.
          CI checks it (build-build-tasks.yml). -->
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
   </PropertyGroup>
 
   <!-- Reproducible build, as Stride.Core.AssemblyProcessor's: the committed DLL is the same bytes on any machine and any

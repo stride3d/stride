@@ -37,6 +37,7 @@
   </ItemGroup>
 
   <UsingTask TaskName="StrideCheckDevPackageInputs" AssemblyFile="$(StrideBuildTasksAssembly)" />
+  <UsingTask TaskName="StrideBuildScriptOnce" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <!-- Is this project's stub fresh? It is stale, and _StrideAdoptDevStub below refreshes it right after Build,
        when:
@@ -126,9 +127,12 @@
     <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Pack"
              Properties="NoBuild=true;BuildProjectReferences=false;PackageOutputPath=$(_StrideAdoptPackDir);StridePackAssets=false;StrideSkipAutoPack=true;StrideDevPackagesGenerating=true;Configuration=$(Configuration)"
              Condition="'$(_StrideStubStale)' == 'true'" />
-    <!-- The script's output is normal importance: nothing more at minimal verbosity, the details from normal on.
+    <!-- The projects adopting in parallel would all compile the script into the same cache, and fail: it is compiled
+         once, under a mutex, and they start it with no build.
+         The script's output is normal importance: nothing more at minimal verbosity, the details from normal on.
          The root is passed explicitly (the script's fallback is the current directory). -->
-    <Exec Command="dotnet run --file &quot;$(StrideRoot)build/redirect-packages.cs&quot; -- --stride-root &quot;$(StrideRoot.TrimEnd('\').TrimEnd('/'))&quot; --configuration $(Configuration) --adopt &quot;$(_StrideAdoptPackDir)$(_StrideOwnStub)&quot;"
+    <StrideBuildScriptOnce Script="$(StrideRoot)build/redirect-packages.cs" WorkingDirectory="$(StrideRoot)" Condition="'$(_StrideStubStale)' == 'true'" />
+    <Exec Command="dotnet run --no-build --file &quot;$(StrideRoot)build/redirect-packages.cs&quot; -- --stride-root &quot;$(StrideRoot.TrimEnd('\').TrimEnd('/'))&quot; --configuration $(Configuration) --adopt &quot;$(_StrideAdoptPackDir)$(_StrideOwnStub)&quot;"
           WorkingDirectory="$(StrideRoot)" StandardOutputImportance="normal" StandardErrorImportance="high"
           Condition="'$(_StrideStubStale)' == 'true'" />
   </Target>
