@@ -1,0 +1,15 @@
+{
+  "os": "Microsoft Windows 10.0.26100",
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "cpuFeatures": "AVX2 FMA",
+  "gpu": "Mesa llvmpipe (LLVM 23.1.6, 256 bits)",
+  "gpuVendorId": "0x10005",
+  "gpuDeviceId": "0x0000",
+  "vendorName": "Mesa",
+  "driverId": "MesaLLVMPipe",
+  "driverName": "llvmpipe",
+  "driverInfo": "Mesa 26.3.1 (git-fec8830e9c) (LLVM 23.1.6)",
+  "driverVersion": "26.3.1",
+  "apiName": "Vulkan",
+  "apiVersion": "1.4.363"
+}

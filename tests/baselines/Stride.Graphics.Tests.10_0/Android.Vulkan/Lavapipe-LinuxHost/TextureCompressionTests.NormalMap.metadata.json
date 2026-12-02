@@ -1,0 +1,15 @@
+{
+  "os": "Android (API level 34)",
+  "cpu": "Android virtual processor",
+  "cpuFeatures": "",
+  "gpu": "Mesa llvmpipe (LLVM 23.1.6, 256 bits) StrideHost=Linux",
+  "gpuVendorId": "0x10005",
+  "gpuDeviceId": "0x0000",
+  "vendorName": "Mesa",
+  "driverId": "MesaLLVMPipe",
+  "driverName": "llvmpipe",
+  "driverInfo": "Mesa 26.3.1 (git-fec8830e9c) (LLVM 23.1.6)",
+  "driverVersion": "26.3.1",
+  "apiName": "Vulkan",
+  "apiVersion": "1.3.0"
+}
