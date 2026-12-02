@@ -956,7 +956,7 @@ namespace Stride.Launcher.Assets.Localization {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to .NET {0} or newer (default).
+        ///   Looks up a localized string similar to .NET {0}+ (default).
         /// </summary>
         public static string RuntimeDefaultMajor {
             get {
@@ -965,7 +965,7 @@ namespace Stride.Launcher.Assets.Localization {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to .NET {0} or newer.
+        ///   Looks up a localized string similar to .NET {0}+.
         /// </summary>
         public static string RuntimeNewerMajor {
             get {

@@ -295,33 +295,46 @@
                           IsEnabled="{Binding !IsSynchronizing}"
                           IsVisible="{Binding ActiveVersion, Converter={sd:Chained {sd:ObjectToBool}, {sd:InvertBool}}}" />
                 </Grid>
-                <ComboBox x:Name="EditorSelector" Margin="0,4"
-                          HorizontalAlignment="Stretch"
-                          ItemsSource="{Binding ActiveVersion?.EditorChoices}"
-                          SelectedValueBinding="{ReflectionBinding Name}"
-                          SelectedValue="{Binding ActiveVersion?.SelectedEditor}"
-                          IsEnabled="{Binding !ActiveVersion?.IsProcessing, FallbackValue={x:False}}"
-                          IsVisible="{Binding ActiveVersion?.EditorChoices.Count, Converter={sd:Chained {sd:IsGreater}, Parameter1={sd:Double 1}}, FallbackValue={x:False}, TargetNullValue={x:False}}">
-                  <ComboBox.Styles>
-                    <!-- A Game Studio the version doesn't have: listed, greyed, so that it's clear which one starts -->
-                    <Style Selector="ComboBoxItem" x:DataType="vm:EditorChoice">
-                      <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
-                    </Style>
-                  </ComboBox.Styles>
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate DataType="vm:EditorChoice">
-                      <TextBlock Text="{Binding Label}" />
-                    </DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-                <!-- Minimum .NET major Game Studio runs on; hidden when only the default exists. -->
-                <ComboBox x:Name="RuntimeSelector" Margin="0,4"
-                          HorizontalAlignment="Stretch"
-                          ToolTip.Tip="{x:Static l:Strings.RuntimeSelectorTooltip}"
-                          ItemsSource="{Binding AvailableRuntimes}"
-                          SelectedItem="{Binding SelectedRuntime}"
-                          IsEnabled="{Binding !ActiveVersion?.IsProcessing, FallbackValue={x:False}}"
-                          IsVisible="{Binding AvailableRuntimes.Count, Converter={sd:Chained {sd:IsGreater}, Parameter1={sd:Double 1}}}" />
+                <!-- The Game Studio and .NET selectors share one row of fixed height, so that the version list below never
+                     moves when the active version changes. The Game Studio selector is always there (greyed when there is
+                     no choice, it shows the editor that starts) and takes the width the .NET selector leaves -->
+                <Grid ColumnDefinitions="*,Auto" Height="32" Margin="0,4"
+                      IsVisible="{Binding ActiveVersion, Converter={sd:ObjectToBool}}">
+                  <ComboBox x:Name="EditorSelector"
+                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                            ItemsSource="{Binding ActiveVersion?.EditorChoices}"
+                            SelectedValueBinding="{ReflectionBinding Name}"
+                            SelectedValue="{Binding ActiveVersion?.SelectedEditor}"
+                            IsEnabled="{sd:MultiBinding {Binding !ActiveVersion?.IsProcessing},
+                                                        {Binding ActiveVersion?.EditorChoices.Count, Converter={sd:Chained {sd:IsGreater}, Parameter1={sd:Double 1}}},
+                                                        Converter={sd:AndMulti}}">
+                    <ComboBox.Styles>
+                      <!-- A Game Studio the version doesn't have: listed, greyed, so that it's clear which one starts -->
+                      <Style Selector="ComboBoxItem" x:DataType="vm:EditorChoice">
+                        <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
+                      </Style>
+                    </ComboBox.Styles>
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:EditorChoice">
+                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <!-- Minimum .NET major Game Studio runs on; hidden when only the default exists -->
+                  <ComboBox x:Name="RuntimeSelector" Grid.Column="1" Margin="8,0,0,0"
+                            VerticalAlignment="Stretch"
+                            ToolTip.Tip="{x:Static l:Strings.RuntimeSelectorTooltip}"
+                            ItemsSource="{Binding AvailableRuntimes}"
+                            SelectedItem="{Binding SelectedRuntime}"
+                            IsEnabled="{Binding !ActiveVersion?.IsProcessing, FallbackValue={x:False}}"
+                            IsVisible="{Binding AvailableRuntimes.Count, Converter={sd:Chained {sd:IsGreater}, Parameter1={sd:Double 1}}}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate>
+                        <TextBlock Text="{ReflectionBinding Label}" TextTrimming="CharacterEllipsis" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
               </StackPanel>
             </Border>
             <Border DockPanel.Dock="Top"
