@@ -356,7 +356,7 @@ public sealed class NumericTextBox : TemplatedControl
             sender.SetCurrentValue(MinimumProperty, sender.Maximum);
             needValidation = true;
         }
-        if (sender.Value is { } value && value > sender.Maximum)
+        if (sender.Value > sender.Maximum)
         {
             sender.SetCurrentValue(ValueProperty, sender.Maximum);
             needValidation = true;
@@ -376,7 +376,7 @@ public sealed class NumericTextBox : TemplatedControl
             sender.SetCurrentValue(MaximumProperty, sender.Minimum);
             needValidation = true;
         }
-        if (sender.Value is { } value && value < sender.Minimum)
+        if (sender.Value < sender.Minimum)
         {
             sender.SetCurrentValue(ValueProperty, sender.Minimum);
             needValidation = true;

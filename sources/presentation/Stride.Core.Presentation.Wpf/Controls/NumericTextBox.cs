@@ -488,7 +488,7 @@ namespace Stride.Core.Presentation.Controls
                 numericInput.SetCurrentValue(MaximumProperty, numericInput.Minimum);
                 needValidation = true;
             }
-            if (numericInput.Value.HasValue && numericInput.Value < numericInput.Minimum)
+            if (numericInput.Value < numericInput.Minimum)
             {
                 numericInput.SetCurrentValue(ValueProperty, numericInput.Minimum);
                 needValidation = true;
@@ -514,7 +514,7 @@ namespace Stride.Core.Presentation.Controls
                 numericInput.SetCurrentValue(MinimumProperty, numericInput.Maximum);
                 needValidation = true;
             }
-            if (numericInput.Value.HasValue && numericInput.Value > numericInput.Maximum)
+            if (numericInput.Value > numericInput.Maximum)
             {
                 numericInput.SetCurrentValue(ValueProperty, numericInput.Maximum);
                 needValidation = true;

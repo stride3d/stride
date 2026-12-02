@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Globalization;
 using Stride.Core.Presentation.Quantum.Tests.Helpers;
 
 namespace Stride.Core.Presentation.Quantum.Tests;
@@ -78,7 +79,7 @@ public class TestNullableMemberValues
         var viewModel = context.CreateViewModel();
         var node = viewModel.RootNode.GetChild(nameof(Types.ClassWithNullableMembers.NullableFloat))!;
 
-        node.NodeValue = "3.5";
+        node.NodeValue = 3.5.ToString(CultureInfo.CurrentCulture);
 
         Assert.Equal(3.5f, instance.NullableFloat);
     }

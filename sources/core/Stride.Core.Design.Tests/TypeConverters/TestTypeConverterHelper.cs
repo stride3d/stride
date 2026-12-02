@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Globalization;
 using Stride.Core.TypeConverters;
 using Xunit;
 
@@ -31,27 +32,21 @@ public class TestTypeConverterHelper
         Assert.True(TypeConverterHelper.CanConvert(sourceType, destinationType));
 
         // char is excluded: Convert.ChangeType does not support numeric to char conversions (existing behavior)
-        object source;
-        double expectedValue;
         if (sourceType == typeof(string))
         {
-            var isIntCase = destinationType == typeof(int?);
-            source = isIntCase ? "4" : "4.5";
-            expectedValue = isIntCase ? 4 : 4.5;
+            var expectedValue = destinationType == typeof(int?) ? 4 : 4.5;
+            string[] supportedLanguages = ["de-DE", "en-US", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "ru-RU", "zh-Hans"];
+            foreach (var lang in supportedLanguages)
+            {
+                Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo(lang);
+                AssertConverts(expectedValue.ToString(CultureInfo.CurrentCulture), destinationType, expectedValue);
+            }
         }
         else
         {
-            source = sourceType == typeof(float) ? 1.5f : 2.0;
-            expectedValue = sourceType == typeof(float) ? 1.5 : 2.0;
+            var source = sourceType == typeof(float) ? 1.5f : 2.0;
+            AssertConverts(source, destinationType, sourceType == typeof(float) ? 1.5 : 2.0);
         }
-
-        Assert.True(TypeConverterHelper.TryConvert(source, destinationType, out var target));
-        Assert.NotNull(target);
-
-        // The result must be a boxed instance of the underlying (non-nullable) type
-        var underlyingType = Nullable.GetUnderlyingType(destinationType);
-        Assert.IsType(underlyingType!, target);
-        Assert.Equal(expectedValue, Convert.ToDouble(target));
     }
 
     [Fact]
@@ -96,5 +91,16 @@ public class TestTypeConverterHelper
         Assert.True(TypeConverterHelper.TryConvert(7, typeof(int?), out var target));
         Assert.IsType<int>(target);
         Assert.Equal(7, target);
+    }
+
+    private static void AssertConverts(object source, Type destinationType, double expectedValue)
+    {
+        Assert.True(TypeConverterHelper.TryConvert(source, destinationType, out var target));
+        Assert.NotNull(target);
+
+        // The result must be a boxed instance of the underlying (non-nullable) type
+        var underlyingType = Nullable.GetUnderlyingType(destinationType);
+        Assert.IsType(underlyingType!, target);
+        Assert.Equal(expectedValue, Convert.ToDouble(target, CultureInfo.InvariantCulture));
     }
 }

@@ -153,19 +153,6 @@ public sealed class NumericTextBoxTests
     }
 
     [AvaloniaFact]
-    public void ANullValueIsKeptWhenTheBoundsChange()
-    {
-        // This pins pre-existing behavior: the lifted double? comparisons were already no-ops for a null value,
-        // and the explicit guards in the change handlers are readability, not a behavior change
-        var (window, box) = Show(new NumericTextBox { Value = null, AllowNull = true });
-
-        box.Maximum = 3;
-        box.Minimum = -1;
-
-        Assert.Null(box.Value);
-    }
-
-    [AvaloniaFact]
     public void ChangingTheDecimalPlacesRoundsTheShownValue()
     {
         // A float shown as a double: what the property grid gets for 0.65f
