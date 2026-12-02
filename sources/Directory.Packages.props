@@ -117,7 +117,7 @@
     <PackageVersion Include="xunit.v3" Version="3.2.1" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="Stride.Dependencies.Assimp" Version="6.0.5.2" />
-    <PackageVersion Include="Stride.Dependencies.SpirvCross" Version="2026.10.17" />
+    <PackageVersion Include="Stride.Dependencies.SpirvCross" Version="0.70.0.1" />
     <PackageVersion Include="Stride.Dependencies.SPIRVTools" Version="2026.6.3" />
     <PackageVersion Include="Stride.Dependencies.Lavapipe" Version="2026.10.12" />
     <PackageVersion Include="Stride.Dependencies.LLVM.Windows" Version="2026.6.11" />
