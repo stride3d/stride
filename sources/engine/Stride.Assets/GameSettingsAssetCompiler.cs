@@ -35,8 +35,7 @@ namespace Stride.Assets
             var runtimeTypesCollector = new RuntimeTypesCollector();
             return runtimeTypesCollector
                 .GetRuntimeTypes(assetItem.Asset)
-                .Append(typeof(UrlReferenceBase))
-                .Append(typeof(AssetReference));
+                .Append(typeof(UrlReferenceBase));
         }
 
         private class GameSettingsCompileCommand : AssetCommand<GameSettingsAsset>

@@ -208,7 +208,6 @@ public class TestBuildDependencyManager : CompilerTestBase
         package.Assets.Add(gameSettingsAssetItem);
         package.RootAssets.Add(new AssetReference(gameSettingsAssetItem.Id, gameSettingsAssetItem.Location));
 
-
         // Create context
         var context = new AssetCompilerContext { CompilationContext = typeof(AssetCompilationContext) };
         context.SetGameSettingsAsset(gameSettingsAsset);
