@@ -1,0 +1,70 @@
+name: Build Stride.Build.Tasks
+
+# The MSBuild tasks of Stride's targets run from the DLL committed in deps/Stride.Build.Tasks. This job builds it again and
+# fails when the bytes differ, or when the DLL changed without a new version. Repo File Guard blocks inline tasks.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: build-build-tasks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  Build-Tasks:
+    name: Stride.Build.Tasks
+    runs-on: windows-2025-vs2026
+    steps:
+      # Bootstrap .github so the local composite action below is resolvable pre-checkout.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+      - uses: ./.github/actions/stride-checkout
+        with:
+          ref: ${{ github.ref }}
+          exclude: samples
+      - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/unpublished-packages
+      - name: Build
+        run: |
+          dotnet build sources\sdk\Stride.Build.Tasks\Stride.Build.Tasks.csproj -restore -nr:false -v:m -c Release
+      # The Release build is reproducible: it must give the committed bytes. A contributor whose SDK gives other bytes
+      # takes the DLL uploaded below.
+      - name: Compare with the committed DLL
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash sources/sdk/Stride.Build.Tasks/bin/Release/netstandard2.0/Stride.Build.Tasks.dll -Algorithm SHA256).Hash
+          $committed = (Get-Content deps/Stride.Build.Tasks/Stride.Build.Tasks.dll.hash -Raw).Trim()
+          @("Commit: $(git rev-parse HEAD)", "SDK: $(dotnet --version)", "Built: $hash", "Committed: $committed") | Add-Content $env:GITHUB_STEP_SUMMARY
+          $changed = git status --porcelain deps/Stride.Build.Tasks
+          if ($changed) {
+            $changed
+            echo "::error::The built Stride.Build.Tasks.dll differs from the committed deps/Stride.Build.Tasks: build sources/sdk/Stride.Build.Tasks in Release and commit deps/Stride.Build.Tasks, or take the DLL of this run (artifact Stride.Build.Tasks)."
+            exit 1
+          }
+      - name: Upload the built DLL
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Stride.Build.Tasks
+          path: deps/Stride.Build.Tasks/
+      # Visual Studio's MSBuild loads an assembly once per name and version, even from another path: a new DLL needs a new
+      # version, or Visual Studio keeps running the old tasks after a checkout until it restarts
+      - name: New DLL, new version
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          $base = '${{ github.event.pull_request.base.sha }}'
+          git fetch --no-tags --depth=1 origin $base
+          # A base without the DLL (the PR that adds it) has nothing to compare
+          $baseHash = (git show "${base}:deps/Stride.Build.Tasks/Stride.Build.Tasks.dll.hash" 2>$null | Out-String).Trim()
+          if (!$baseHash -or $baseHash -eq (Get-Content deps/Stride.Build.Tasks/Stride.Build.Tasks.dll.hash -Raw).Trim()) { exit 0 }
+          $version = { param($xml) ([xml]$xml).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1 }
+          $baseVersion = & $version (git show "${base}:sources/sdk/Stride.Build.Tasks/Stride.Build.Tasks.csproj" | Out-String)
+          $headVersion = & $version (Get-Content sources/sdk/Stride.Build.Tasks/Stride.Build.Tasks.csproj -Raw)
+          if ($baseVersion -eq $headVersion) {
+            echo "::error file=sources/sdk/Stride.Build.Tasks/Stride.Build.Tasks.csproj::The tasks changed: raise the Version of Stride.Build.Tasks.csproj (now $headVersion) and build it again."
+            exit 1
+          }
+          exit 0

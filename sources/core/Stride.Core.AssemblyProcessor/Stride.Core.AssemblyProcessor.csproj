@@ -103,26 +103,6 @@
   <!-- Tasks & Targets                                                                          -->
   <!-- ======================================================================================== -->
 
-  <!-- Define a custom task for writing text to a file -->
-  <UsingTask
-    TaskName="WriteAllText"
-    TaskFactory="RoslynCodeTaskFactory"
-    AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <Path ParameterType="System.String"/>
-      <Contents ParameterType="System.String"/>
-    </ParameterGroup>
-    <Task>
-      <Using Namespace="System"/>
-      <Using Namespace="System.IO"/>
-      <Code Type="Fragment" Language="cs">
-        <![CDATA[
-          File.WriteAllText(Path, Contents);
-        ]]>
-      </Code>
-    </Task>
-  </UsingTask>
-
   <!-- Copies the built items to the deps folder -->
   <Target Name="CopyFiles" AfterTargets="PostBuildEvent">
     <!-- Globbed here, after the build: at evaluation time the output of a clean build doesn't exist yet -->
@@ -143,6 +123,6 @@
           TaskParameter="Hash"
           PropertyName="PackedAssemblyHash" />
     </GetFileHash>
-    <WriteAllText Path="$(DependencyDir)\AssemblyProcessor\$(TargetFramework)\Stride.Core.AssemblyProcessor$(TargetExt).hash" Contents="$(PackedAssemblyHash)"/>
+    <WriteLinesToFile File="$(DependencyDir)\AssemblyProcessor\$(TargetFramework)\Stride.Core.AssemblyProcessor$(TargetExt).hash" Lines="$(PackedAssemblyHash)" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 </Project>

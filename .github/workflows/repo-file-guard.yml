@@ -15,6 +15,9 @@ name: Repo File Guard
 #
 # A second step checks that a change to a code or project upgrader moves the engine version, as
 # their gates compare only the number. See docs/build/versioning.md.
+#
+# A third step blocks inline MSBuild tasks: they belong in sources/sdk/Stride.Build.Tasks. See
+# docs/build/SDK-GUIDE.md ("Build Tasks").
 
 on:
   pull_request:
@@ -276,3 +279,14 @@ jobs:
             echo "An upgrader edit that isn't a migration stays red: an admin uses \"bypass rules\" at merge, or the PR takes a needless bump. See \`docs/build/versioning.md\`."
           } >> "$GITHUB_STEP_SUMMARY"
           [ "$level" = warning ]
+
+      # MSBuild compiles an inline task again in each node that uses it, 0.5 to 1.4 s each time: nothing else would notice
+      # one coming back
+      - name: No inline MSBuild task
+        if: ${{ !cancelled() }}
+        run: |
+          if git grep -nE "TaskFactory[[:space:]]*=[[:space:]]*[\"'][A-Za-z]*CodeTaskFactory" -- sources build; then
+            echo "::error::Inline MSBuild task (CodeTaskFactory): add the task to sources/sdk/Stride.Build.Tasks instead (docs/build/SDK-GUIDE.md, \"Build Tasks\")."
+            exit 1
+          fi
+          echo "No inline MSBuild task."

@@ -199,9 +199,9 @@
       <_StridePulledFallback Remove="@(_StridePulledFallback)" />
     </ItemGroup>
     <!-- Two libraries can ship the same file: copy it once -->
-    <_StrideDistinct Items="@(_StridePulledNativeLibrary)" KeyMetadata="TargetPath" Condition="'@(_StridePulledNativeLibrary)' != ''">
+    <StrideDistinct Items="@(_StridePulledNativeLibrary)" KeyMetadata="TargetPath" Condition="'@(_StridePulledNativeLibrary)' != ''">
       <Output TaskParameter="Distinct" ItemName="_StridePulledNativeLibraryDistinct" />
-    </_StrideDistinct>
+    </StrideDistinct>
     <ItemGroup>
       <_StridePulledCandidate Remove="@(_StridePulledCandidate)" />
       <_StridePulledNativeLibrary Remove="@(_StridePulledNativeLibrary)" />

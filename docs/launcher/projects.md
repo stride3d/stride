@@ -29,7 +29,6 @@ sources/launcher/
 ├── Stride.Launcher.Bootstrapper/  Windows bootstrapper (NativeAOT), installed as Stride.Launcher.exe
 └── Setup/
     ├── setup.aip                   Advanced Installer project → StrideSetup-<rid>.msi (the bootstrapper)
-    ├── GetStrideSetupVersion.cs    MSBuild task: version checks and ProductCodes
     ├── Launcher.ico
     ├── StrideLogoNoTextWhite.png
     └── DirectX11/                  DirectX redistributable cabs shipped inside the installer

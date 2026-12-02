@@ -24,27 +24,7 @@
 
   <!-- The first item of each file name, or of each value of KeyMetadata. The same .a (libNativePath.a, libCelt.a)
        often ships in several packages, and the iOS linker rejects duplicate symbols. -->
-  <UsingTask TaskName="_StrideDistinct" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <Items ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
-      <KeyMetadata ParameterType="System.String" />
-      <Distinct ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
-    </ParameterGroup>
-    <Task>
-      <Using Namespace="System.Collections.Generic" />
-      <Using Namespace="System.IO" />
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        var seen = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
-        var result = new List<Microsoft.Build.Framework.ITaskItem>();
-        foreach (var item in Items)
-        {
-          if (seen.Add(string.IsNullOrEmpty(KeyMetadata) ? Path.GetFileName(item.ItemSpec) : item.GetMetadata(KeyMetadata)))
-            result.Add(item);
-        }
-        Distinct = result.ToArray();
-      ]]></Code>
-    </Task>
-  </UsingTask>
+  <UsingTask TaskName="StrideDistinct" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <!-- iOS: static native libs (.a) must be declared via NativeReference; the iOS linker
        doesn't auto-load arbitrary archives. ForceLoad=True is required because our P/Invoke
@@ -63,9 +43,9 @@
           Condition="'%(Extension)' == '.a' And ('$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('%(Identity)').Contains('/runtimes/$(RuntimeIdentifier)/native/')))" />
       <_StrideIOSNativeRef Include="@(_StridePulledNativeLibrary)" Condition="'%(Extension)' == '.a'" />
     </ItemGroup>
-    <_StrideDistinct Items="@(_StrideIOSNativeRef)" Condition="'@(_StrideIOSNativeRef)' != ''">
+    <StrideDistinct Items="@(_StrideIOSNativeRef)" Condition="'@(_StrideIOSNativeRef)' != ''">
       <Output TaskParameter="Distinct" ItemName="_StrideIOSNativeRefUnique" />
-    </_StrideDistinct>
+    </StrideDistinct>
     <ItemGroup>
       <NativeReference Include="@(_StrideIOSNativeRefUnique)">
         <Kind>Static</Kind>

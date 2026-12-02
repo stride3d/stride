@@ -60,7 +60,7 @@
     <StrideAssemblyProcessorPath>$(StrideAssemblyProcessorBasePath)Stride.Core.AssemblyProcessor$(StrideAssemblyProcessorExt)</StrideAssemblyProcessorPath>
     <StrideAssemblyProcessorSerializationHashFile>$(IntermediateOutputPath)$(TargetName).sdserializationhash</StrideAssemblyProcessorSerializationHashFile>
     
-    <StrideAssemblyProcessorHash>$([System.IO.File]::ReadAllText('$(StrideAssemblyProcessorPath).hash'))</StrideAssemblyProcessorHash>
+    <StrideAssemblyProcessorHash>$([System.IO.File]::ReadAllText('$(StrideAssemblyProcessorPath).hash').Trim())</StrideAssemblyProcessorHash>
     <StrideAssemblyProcessorTempBasePath>$(TEMP)\stride\AssemblyProcessor\$(StrideAssemblyProcessorFramework)\$(StrideAssemblyProcessorHash)\</StrideAssemblyProcessorTempBasePath>
     <StrideAssemblyProcessorTempPath>$(StrideAssemblyProcessorTempBasePath)Stride.Core.AssemblyProcessor$(StrideAssemblyProcessorExt)</StrideAssemblyProcessorTempPath>
   </PropertyGroup>
@@ -131,6 +131,7 @@
   <PropertyGroup>
     <StrideTrimRuntimeAssets Condition="'$(StrideTrimRuntimeAssets)' == '' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">true</StrideTrimRuntimeAssets>
   </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Stride.BuildTasks.targets" Condition="'$(_StrideBuildTasksImported)' != 'true'" />
   <Import Project="$(MSBuildThisFileDirectory)Stride.Core.NativeLibraries.targets" />
   <Import Project="$(MSBuildThisFileDirectory)Stride.Core.UserDocumentation.targets" />
   <Import Project="$(MSBuildThisFileDirectory)Stride.AssetBuildManifest.targets" Condition="'$(StrideAssetBuildManifestImported)' == ''" />

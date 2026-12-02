@@ -106,18 +106,7 @@
        NTFS (MoveFileEx with MOVEFILE_REPLACE_EXISTING off). Used as the cross-process commit
        point of the temp-extract pattern in _StrideDownloadVulkanValidationLayers — the loser
        of a parallel race throws IOException and noops. -->
-  <UsingTask TaskName="StrideAtomicDirectoryMove" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <Source ParameterType="System.String" Required="true" />
-      <Destination ParameterType="System.String" Required="true" />
-    </ParameterGroup>
-    <Task>
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        try { System.IO.Directory.Move(Source, Destination); }
-        catch (System.IO.IOException) { /* destination exists -- another process beat us */ }
-      ]]></Code>
-    </Task>
-  </UsingTask>
+  <UsingTask TaskName="StrideAtomicDirectoryMove" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <!-- Parallel-safe: every Android project hits this target concurrently. Per-invocation
        temp files isolate the download and the extract; atomic Move/Directory.Move commits

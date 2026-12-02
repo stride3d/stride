@@ -1,7 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
-// MSBuild inline task (RoslynCodeTaskFactory), used by Stride.Launcher.Release.targets
+// Used by sources/launcher/Stride.Launcher.Release.targets
 
 using System;
 using System.Security.Cryptography;
@@ -9,6 +9,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
+
+namespace Stride.Build.Tasks;
 
 /// <summary>
 /// Checks that NuGet orders a launcher version as intended, and gives the ProductCode of the bootstrapper's setup for it.

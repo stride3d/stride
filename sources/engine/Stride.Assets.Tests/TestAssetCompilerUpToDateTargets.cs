@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
+using Stride.Core.Assets.Tests.Helpers;
 using Xunit;
 
 namespace Stride.Assets.Tests
@@ -87,7 +88,8 @@ namespace Stride.Assets.Tests
                     <StrideAssetBuildManifestPath>{compiler}</StrideAssetBuildManifestPath>
                     <STRIDE_CRASH_MODE>off</STRIDE_CRASH_MODE>
                   </PropertyGroup>
-                  <Import Project="{TestAssetCompilerPathTargets.TargetsPath()}" />
+                  {RepositoryFiles.BuildTasksImport}
+                  <Import Project="{TestAssetCompilerPathTargets.TargetsPath}" />
                 </Project>
                 """);
         }

@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using Stride.Core.Assets.Tests.Helpers;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -13,7 +14,7 @@ namespace Stride.Core.Assets.Tests;
 
 /// <summary>
 /// The toolkit the build records for an Editor package (<c>_StrideInferEditorToolkit</c> in
-/// Stride.AssetBuildManifest.targets), evaluated by MSBuild on fixture projects that import the targets file only: no
+/// Stride.AssetBuildManifest.targets), evaluated by MSBuild on fixture projects that import it and its tasks only: no
 /// SDK, no restore, so each case takes about a second.
 /// </summary>
 public class TestEditorToolkitInference(ITestOutputHelper output)
@@ -86,7 +87,7 @@ public class TestEditorToolkitInference(ITestOutputHelper output)
         return json.RootElement.GetProperty("TargetResults").GetProperty("GetStridePackageIdentity").GetProperty("Items").EnumerateArray().Single().Clone();
     }
 
-    // Runs the targets on a project that imports Stride.AssetBuildManifest.targets only
+    // Runs the targets on a project that imports Stride.AssetBuildManifest.targets and its tasks only
     private (int ExitCode, string Output) Evaluate(string items, string properties, string targets)
     {
         var directory = Path.Combine(Path.GetTempPath(), "stride-toolkit-inference", Guid.NewGuid().ToString("N"));
@@ -99,6 +100,7 @@ public class TestEditorToolkitInference(ITestOutputHelper output)
                 <Project>
                   <PropertyGroup>{properties}</PropertyGroup>
                   <ItemGroup>{items}</ItemGroup>
+                  {RepositoryFiles.BuildTasksImport}
                   <Import Project="{TargetsFile}" />
                 </Project>
                 """);
@@ -135,18 +137,5 @@ public class TestEditorToolkitInference(ITestOutputHelper output)
         }
     }
 
-    private static string TargetsFile
-    {
-        get
-        {
-            // The test runs from its output directory inside the repository
-            for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-            {
-                var targets = Path.Combine(directory.FullName, "sources", "core", "Stride.Core", "build", "Stride.AssetBuildManifest.targets");
-                if (File.Exists(targets))
-                    return targets;
-            }
-            throw new InvalidOperationException("The test does not run inside the Stride repository.");
-        }
-    }
+    private static string TargetsFile => RepositoryFiles.Find("sources", "core", "Stride.Core", "build", "Stride.AssetBuildManifest.targets");
 }

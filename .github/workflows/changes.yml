@@ -14,6 +14,8 @@ on:
         value: ${{ jobs.detect.outputs.runtime }}
       shader-corpus:
         value: ${{ jobs.detect.outputs.shader-corpus }}
+      build-tasks:
+        value: ${{ jobs.detect.outputs.build-tasks }}
       ios:
         value: ${{ jobs.detect.outputs.ios }}
       ios-tests:
@@ -35,6 +37,7 @@ jobs:
     outputs:
       runtime: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.runtime || 'true' }}
       shader-corpus: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.shader-corpus || 'true' }}
+      build-tasks: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.build-tasks || 'true' }}
       ios: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.ios || 'true' }}
       ios-tests: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.ios-tests || 'true' }}
       android: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.android || 'true' }}
@@ -181,6 +184,17 @@ jobs:
               - 'sources/editor/**/*.sdsl'
               - 'samples/**/*.sdsl'
               - '.github/workflows/test-shader-corpus.yml'
+            # What can change the result of the Build-Tasks job: the inputs of the committed DLL
+            build-tasks:
+              - 'sources/sdk/Stride.Build.Tasks/**'
+              - 'deps/Stride.Build.Tasks/**'
+              - 'sources/Directory.*'
+              - 'global.json'
+              - 'nuget.config'
+              - '.github/workflows/build-build-tasks.yml'
+              - '.github/actions/runner-folders/**'
+              - '.github/actions/stride-checkout/**'
+              - '.github/actions/unpublished-packages/**'
             ios:
               - 'sources/engine/**'
               - 'sources/plugins/**'

@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
+using Stride.Core.Assets.Tests.Helpers;
 using Xunit;
 
 namespace Stride.Assets.Tests
@@ -61,7 +62,8 @@ namespace Stride.Assets.Tests
                     <StrideRoot>{Path.Combine(directory, "stride")}{Path.DirectorySeparatorChar}</StrideRoot>
                     {propertyElements}
                   </PropertyGroup>
-                  <Import Project="{TargetsPath()}" />
+                  {RepositoryFiles.BuildTasksImport}
+                  <Import Project="{TargetsPath}" />
                 </Project>
                 """);
 
@@ -72,15 +74,6 @@ namespace Stride.Assets.Tests
 
         private static string Normalize(string path) => Path.GetFullPath(path.Replace('\\', Path.DirectorySeparatorChar));
 
-        internal static string TargetsPath()
-        {
-            for (var current = new DirectoryInfo(AppContext.BaseDirectory); current is not null; current = current.Parent)
-            {
-                var targets = Path.Combine(current.FullName, "sources", "assets", "Stride.AssetCompiler", "build", "Stride.AssetCompiler.targets");
-                if (File.Exists(targets))
-                    return targets;
-            }
-            throw new InvalidOperationException($"Could not find Stride.AssetCompiler.targets above {AppContext.BaseDirectory}.");
-        }
+        internal static string TargetsPath => RepositoryFiles.Find("sources", "assets", "Stride.AssetCompiler", "build", "Stride.AssetCompiler.targets");
     }
 }

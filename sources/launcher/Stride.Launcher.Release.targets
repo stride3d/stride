@@ -22,11 +22,8 @@ Imported by build\package.proj, which runs these targets, e.g. msbuild build\pac
     <StrideLauncherSetupDir Condition="'$(StrideLauncherSetupDir)' == ''">$(StrideRoot)bin\launcher-setup</StrideLauncherSetupDir>
   </PropertyGroup>
 
-  <UsingTask TaskName="GetStrideSetupVersion" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <Task>
-      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Setup\GetStrideSetupVersion.cs" />
-    </Task>
-  </UsingTask>
+  <Import Project="$(StrideRoot)sources\core\Stride.Core\build\Stride.BuildTasks.targets" Condition="'$(_StrideBuildTasksImported)' != 'true'" />
+  <UsingTask TaskName="GetStrideSetupVersion" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <!-- Prints the versions (release-launcher.yml reads them) and rejects one that NuGet can't order, before anything is built -->
   <Target Name="_StrideLauncherVersions">
