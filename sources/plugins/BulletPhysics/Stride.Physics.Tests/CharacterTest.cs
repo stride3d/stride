@@ -3,6 +3,7 @@
 using System.Linq;
 using System.Collections.Generic;
 using Xunit;
+using Stride.Core.Diagnostics;
 using Stride.Core.Mathematics;
 using Stride.Engine;
 
@@ -129,6 +130,114 @@ namespace Stride.Physics.Tests
                 controller.SetVelocity(Vector3.UnitX * 2.5f);
 
                 await collider.NewCollision();
+
+                game.Exit();
+            });
+            RunGameTest(game);
+        }
+
+        [Fact]
+        public void CharacterWithCompoundShapeIsNotSimulated()
+        {
+            var game = new CharacterTest();
+            game.Script.AddTask(async () =>
+            {
+                game.ScreenShotAutomationEnabled = false;
+
+                var errors = new List<string>();
+                void OnMessageLogged(ILogMessage message)
+                {
+                    if (message.Type == LogMessageType.Error)
+                        errors.Add(message.Text);
+                }
+
+                GlobalLogger.GlobalMessageLogged += OnMessageLogged;
+                try
+                {
+                    await game.Script.NextFrame();
+
+                    var rootScene = game.SceneSystem.SceneInstance.RootScene;
+                    var reference = rootScene.Entities.First(ent => ent.Name == "Character").Get<CharacterComponent>();
+
+                    var controller = new CharacterComponent();
+                    controller.ColliderShapes.Add(new BoxColliderShapeDesc());
+                    controller.ColliderShapes.Add(new BoxColliderShapeDesc { LocalOffset = new Vector3(0, 1, 0) });
+                    var entity = new Entity("CompoundCharacter") { controller };
+                    entity.Transform.Position = new Vector3(0, 1, -3);
+                    rootScene.Entities.Add(entity);
+
+                    // let both characters fall
+                    var twoSeconds = 120;
+                    while (twoSeconds-- > 0)
+                    {
+                        await game.Script.NextFrame();
+                    }
+
+                    Assert.True(reference.IsGrounded);
+                    Assert.False(controller.IsGrounded);
+                    Assert.Contains(errors, error => error.Contains("CompoundCharacter") && error.Contains(nameof(CompoundColliderShape)));
+
+                    rootScene.Entities.Remove(entity);
+                    await game.Script.NextFrame();
+                }
+                finally
+                {
+                    GlobalLogger.GlobalMessageLogged -= OnMessageLogged;
+                }
+
+                game.Exit();
+            });
+            RunGameTest(game);
+        }
+
+        [Fact]
+        public void CharacterIsRemovedWhenComposedShapeIsNotConvex()
+        {
+            var game = new CharacterTest();
+            game.Script.AddTask(async () =>
+            {
+                game.ScreenShotAutomationEnabled = false;
+
+                var errors = new List<string>();
+                void OnMessageLogged(ILogMessage message)
+                {
+                    if (message.Type == LogMessageType.Error)
+                        errors.Add(message.Text);
+                }
+
+                GlobalLogger.GlobalMessageLogged += OnMessageLogged;
+                try
+                {
+                    await game.Script.NextFrame();
+
+                    var rootScene = game.SceneSystem.SceneInstance.RootScene;
+                    var character = rootScene.Entities.First(ent => ent.Name == "Character");
+                    var controller = character.Get<CharacterComponent>();
+
+                    // let the controller land
+                    var twoSeconds = 120;
+                    while (twoSeconds-- > 0)
+                    {
+                        await game.Script.NextFrame();
+                    }
+
+                    Assert.True(controller.IsGrounded);
+
+                    controller.ColliderShapes.Add(new BoxColliderShapeDesc { LocalOffset = new Vector3(0, 1, 0) });
+                    controller.ComposeShape();
+
+                    Assert.False(controller.IsGrounded);
+                    Assert.Contains(errors, error => error.Contains("Character") && error.Contains(nameof(CompoundColliderShape)));
+
+                    await game.Script.NextFrame();
+
+                    rootScene.Entities.Remove(character);
+                    await game.Script.NextFrame();
+                }
+                finally
+                {
+                    GlobalLogger.GlobalMessageLogged -= OnMessageLogged;
+                }
 
                 game.Exit();
             });
