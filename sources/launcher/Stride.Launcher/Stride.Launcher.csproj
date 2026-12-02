@@ -46,6 +46,12 @@
     <None Include="$([System.IO.Path]::Combine('$(StrideLauncherSetupDir)', 'StrideSetup-$(RuntimeIdentifier).msi'))" Link="StrideSetup.msi" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The macOS package of the tool carries the executable of the bundles that the launcher writes in ~/Applications
+       (MacAppStub/stride-app-stub.c) -->
+  <ItemGroup Condition="'$(StrideLauncherTool)' == 'true' and '$(RuntimeIdentifier)' == 'osx-arm64'">
+    <None Include="..\MacAppStub\stride-app-stub.bin" Link="stride-app-stub" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The .pdb files of the native libraries (SkiaSharp and HarfBuzzSharp ship about 100 MB of them per Windows RID) stay out
        of the output: nothing debugs them, and the single-file exe leaves them out too -->
   <Target Name="_StrideLauncherRemoveNativePdbs" AfterTargets="ResolvePackageAssets">
