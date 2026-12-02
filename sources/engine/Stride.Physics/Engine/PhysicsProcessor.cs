@@ -231,7 +231,7 @@ namespace Stride.Physics
             //characters need manual updating
             foreach (var element in characters)
             {
-                if (!element.Enabled || element.ColliderShape == null) continue;
+                if (!element.Enabled || element.KinematicCharacter == null) continue;
 
                 var worldTransform = Matrix.RotationQuaternion(element.Orientation) * element.PhysicsWorldTransform;
                 element.UpdateTransformationComponent(ref worldTransform);
