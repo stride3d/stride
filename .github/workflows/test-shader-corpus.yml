@@ -52,7 +52,7 @@ jobs:
       STRIDE_SHADER_CORPUS_PLATFORMS: ${{ inputs.platform }}
       TEST_PROJECT: sources/shaders/Stride.Shaders.Tests/Stride.Shaders.Tests.csproj
       BUILD_OPTIONS: >-
-        -nr:false -v:m -p:WarningLevel=0
+        -nr:false -v:m -p:WarningLevel=0 -p:StrideSkipAutoPack=true
         ${{ inputs.platform == 'Vulkan'
           && '-p:StrideTestRuntimeIdentifier=linux-x64 -p:StridePlatforms=Linux -p:StrideGraphicsApis=Vulkan'
           || '-p:StrideTestRuntimeIdentifier=win-x64 -p:StridePlatforms=Windows -p:StrideGraphicsApis=Direct3D11' }}

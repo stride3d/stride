@@ -66,6 +66,7 @@ jobs:
         run: |
           dotnet build sources\Stride.Tests.Editor.Wpf.slnf `
             -p:StrideTestRuntimeIdentifier=win-x64 `
+            -p:StrideSkipAutoPack=true `
             -nr:false `
             -v:m -p:WarningLevel=0 `
             -p:Configuration=${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }} `

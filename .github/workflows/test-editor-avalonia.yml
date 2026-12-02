@@ -87,6 +87,7 @@ jobs:
       - name: Build
         run: |
           dotnet build "$EDITOR_SOLUTION" \
+            -p:StrideSkipAutoPack=true \
             -nr:false \
             -v:m -p:WarningLevel=0 \
             -p:Configuration="$BUILD_TYPE" \
