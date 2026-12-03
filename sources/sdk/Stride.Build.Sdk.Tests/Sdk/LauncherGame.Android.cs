@@ -37,6 +37,9 @@ public class MainActivity : AvaloniaMainActivity
             App.HeadlessFilter = Intent.GetStringExtra("xunit_filter");
             // Optional --es xunit_repeat "N" reruns the filtered set up to N times (stop on fail).
             App.HeadlessRepeat = Intent.GetStringExtra("xunit_repeat");
+            // Optional --es xunit_force_save_image 1 saves every render, as STRIDE_TESTS_FORCE_SAVE_IMAGE does on desktop.
+            if (Intent.GetStringExtra("xunit_force_save_image") == "1")
+                App.SetForceSaveImage?.Invoke(true);
             App.TryStartHeadlessRun();
         }
 

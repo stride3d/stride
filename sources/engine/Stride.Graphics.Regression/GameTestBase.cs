@@ -63,7 +63,8 @@ namespace Stride.Graphics.Regression
         /// <summary>
         /// Force image to be saved even if image comparison was a success and no error during the test.
         /// </summary>
-        public static bool ForceSaveImageOnSuccess { get; set; }
+        /// <remarks>Set by <c>STRIDE_TESTS_FORCE_SAVE_IMAGE=1</c>, which the gold generation sets to regenerate every gold.</remarks>
+        public static bool ForceSaveImageOnSuccess { get; set; } = Environment.GetEnvironmentVariable("STRIDE_TESTS_FORCE_SAVE_IMAGE") == "1";
 
 
         /// <summary>

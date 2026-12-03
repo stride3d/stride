@@ -65,6 +65,10 @@ on:
       repeat:
         type: number
         default: 1
+      # Internal (callers only, e.g. test-gold-gen): save every render, also the ones that match their gold.
+      save-all-renders:
+        default: false
+        type: boolean
 
 concurrency:
   # A manual run, direct or through test-gold-gen, never cancels or queues behind another one
@@ -88,6 +92,8 @@ jobs:
       # simctl when launching the sim app. Mode 0 = NEVER (mode 1 still uses them when
       # descriptor indexing is required, which didn't avoid the crash).
       SIMCTL_CHILD_MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS: "0"
+      # The app sees it as STRIDE_TESTS_FORCE_SAVE_IMAGE: simctl strips the SIMCTL_CHILD_ prefix.
+      SIMCTL_CHILD_STRIDE_TESTS_FORCE_SAVE_IMAGE: ${{ inputs.save-all-renders && '1' || '' }}
     steps:
       # Hosted runners vary per VM (CPU model, core count, load); record them to tell a slow runner from a slow change.
       - name: Report runner resources
