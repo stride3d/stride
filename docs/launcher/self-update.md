@@ -53,7 +53,7 @@ flowchart TD
     InstallSdk["Windows: offer to install it<br/>elsewhere: say where to get it"]
     Box["Say that the launcher closes"]
     Script["ToolUpdateScript.StartAsync,<br/>Environment.Exit(0)"]
-    Entries["Windows: BootstrapperSetup.RunAsync<br/>Linux, macOS: DesktopEntry.Register"]
+    Entries["Windows: BootstrapperSetup.RunAsync<br/>Linux: DesktopEntry.Register"]
 
     Start --> Result
     Result -- "yes" --> Report
@@ -77,7 +77,7 @@ flowchart TD
 
 An exception of the update check shows the error with the log, then closes the launcher, except without network (`HttpRequestException`): the launcher then goes on offline (`MainViewModel.FetchOnlineData`).
 
-With no update to run, the launcher brings what the system shows up to date. On Windows that is the bootstrapper's setup that the tool carries (`BootstrapperSetup`, see [packaging.md](packaging.md#setup)). On Linux and macOS it is the menu entry (`DesktopEntry`, see [cross-platform.md](cross-platform.md#menu-entries)). A failure there only goes to the log: the next start does it again.
+With no update to run, the launcher brings what the system shows up to date. On Windows that is the bootstrapper's setup that the tool carries (`BootstrapperSetup`, see [packaging.md](packaging.md#setup)). On Linux it is the menu entry (`DesktopEntry`, see [cross-platform.md](cross-platform.md#menu-entries)). A failure there only goes to the log: the next start does it again. On macOS the launcher wrote its bundle before, at its start (`MacAppBundle`), and an update leaves the bundle as it is.
 
 ### The update script
 
@@ -95,7 +95,7 @@ The script:
 2. Waits for the launcher's process to end, up to 15 minutes. After that it writes the result `timeout`, deletes `started` and stops. It also stops, without a result, once `cancelled` is there.
 3. Runs `dotnet tool update` for the global tool, or with the `--tool-path` of the install, as the bootstrapper does (`DotNetTool`): from a folder whose `global.json` takes the newest SDK that is not a preview, with nuget.org alone, then once more with the user's NuGet config when that failed. The output goes to `update.log`.
 4. On Linux, after a failure, links the command to the old version again: the SDK puts it back as an apphost of a DLL that a tool of one RID doesn't have.
-5. Writes the exit code to `result`, deletes `started`, then starts the launcher again through its command, with the same arguments. On macOS it opens the menu entry's bundle when there is one, so that the Dock shows the launcher. The command starts the version that is installed then: the new one, or the old one after a failure, which reports it.
+5. Writes the exit code to `result`, deletes `started`, then starts the launcher again through its command, with the same arguments. On macOS it opens the launcher's bundle when there is one, so that the launcher runs in it. The command starts the version that is installed then: the new one, or the old one after a failure, which reports it.
 
 A start during the update would run the old version while `dotnet tool update` replaces it, or install the tool at the same time as the script. So the bootstrapper, `stride launcher` and the tool itself first look at `started` (`ToolUpdateState`): while the process of its ID runs, and for 30 minutes at most, they say that the launcher is updating and exit. The script starts the launcher once it is done.
 

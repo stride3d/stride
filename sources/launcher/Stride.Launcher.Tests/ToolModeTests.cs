@@ -134,7 +134,7 @@ public sealed class ToolModeTests
         var withBundle = ToolUpdateScript.UnixScript(input, "/Users/u/Applications/Stride Launcher.app");
         var withoutBundle = ToolUpdateScript.UnixScript(input, bundle: null);
 
-        Assert.Contains("/usr/bin/open -n '/Users/u/Applications/Stride Launcher.app' --args 'a b' && exit 0\n", withBundle);
+        Assert.Contains("/usr/bin/open '-n' '/Users/u/Applications/Stride Launcher.app' '--args' 'a b' && exit 0\n", withBundle);
         Assert.EndsWith("exec '/home/u/.dotnet/tools/stride-launcher' 'a b' >/dev/null 2>&1\n", withoutBundle);
         Assert.DoesNotContain("/usr/bin/open", withoutBundle);
         Assert.Contains("export DOTNET_ROOT='/usr/share/dotnet'\n", withoutBundle);
@@ -356,61 +356,11 @@ public sealed class ToolModeTests
         Assert.StartsWith("[Desktop Entry]\n", entry);
     }
 
+    /// <summary>The update's bundle runs a script: it is a valid plist that asks for arm64, which needs no Rosetta.</summary>
     [Fact]
-    public void MacExecutable_ExportsTheRootAndPassesTheArguments()
+    public void MacHelperInfoPlist_AsksForArm64()
     {
-        var script = DesktopEntry.MacExecutable("/Users/u/.dotnet/tools/stride-launcher", [new("DOTNET_ROOT", "/usr/local/share/dotnet")], "/Users/u/Applications/Stride Launcher.app");
-
-        Assert.StartsWith("#!/bin/sh\nif [ ! -x '/Users/u/.dotnet/tools/stride-launcher' ]; then\n  rm -rf '/Users/u/Applications/Stride Launcher.app'\n", script);
-        Assert.EndsWith("\nfi\nexport DOTNET_ROOT='/usr/local/share/dotnet'\nexec '/Users/u/.dotnet/tools/stride-launcher' \"$@\"\n", script);
-    }
-
-    /// <summary>
-    /// The script of the macOS bundle in /bin/sh, with a stand-in for osascript: it starts the command while it exists, then
-    /// removes its bundle and says why.
-    /// </summary>
-    [Fact]
-    public async Task MacExecutable_RemovesItsBundle_OnceTheCommandIsGone()
-    {
-        if (OperatingSystem.IsWindows())
-            return;
-        using var folder = new TempFolder("with space ' $x ");
-        var bundle = Path.Combine(folder.Path, "Stride Launcher.app");
-        var executable = Path.Combine(bundle, "Contents", "MacOS", "stride-launcher");
-        var command = Path.Combine(folder.Path, "stride-launcher");
-        var output = Path.Combine(folder.Path, "output.txt");
-        var bin = Path.Combine(folder.Path, "bin");
-        async Task<int> Run(params string[] arguments)
-        {
-            var start = new ProcessStartInfo(executable) { UseShellExecute = false };
-            foreach (var argument in arguments)
-                start.ArgumentList.Add(argument);
-            start.Environment["PATH"] = bin + ":/usr/bin:/bin";
-            using var process = Process.Start(start)!;
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await process.WaitForExitAsync(timeout.Token);
-            return process.ExitCode;
-        }
-        WriteExecutable(command, $"#!/bin/sh\necho \"$STRIDE_TEST $*\" > {ToolUpdateScript.ShellQuote(output)}\n");
-        WriteExecutable(Path.Combine(bin, "osascript"), $"#!/bin/sh\nprintf '%s\\n' \"$@\" > {ToolUpdateScript.ShellQuote(output)}\n");
-        WriteExecutable(executable, DesktopEntry.MacExecutable(command, [new("STRIDE_TEST", "x")], bundle));
-
-        Assert.Equal(0, await Run("a b"));
-        Assert.Equal("x a b", File.ReadAllText(output).Trim());
-
-        File.Delete(command);
-        Assert.Equal(1, await Run());
-        Assert.False(Directory.Exists(bundle));
-        Assert.Contains($"The command {command} is gone", File.ReadAllText(output));
-    }
-
-    /// <summary>Both bundles run a script: they are valid plists that ask for arm64, which needs no Rosetta.</summary>
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void MacInfoPlists_AskForArm64(bool helper)
-    {
-        var plist = helper ? ToolUpdateScript.MacHelperInfoPlist() : DesktopEntry.MacInfoPlist(hasIcon: true);
+        var plist = ToolUpdateScript.MacHelperInfoPlist();
         using var reader = System.Xml.XmlReader.Create(new StringReader(plist), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Ignore });
         var keys = System.Xml.Linq.XDocument.Load(reader).Root!.Element("dict")!.Elements().ToList();
 
