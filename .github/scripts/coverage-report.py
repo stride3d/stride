@@ -16,7 +16,6 @@ checked before they reach a comment. Standard library only, so it runs on any ru
 """
 
 import argparse
-import colorsys
 import json
 import os
 import re
@@ -152,18 +151,14 @@ def percent(covered, coverable):
     return f"{100 * covered / coverable:.1f}%" if coverable else "n/a"
 
 
-def paint(text, hue):
-    """Text in a color of GitHub's math: hue 0 is red, 120 green, dark enough for the light and dark themes. In the
-    $`...`$ form, Markdown leaves the backslashes to the math (with $...$, it turns \\% into %, a LaTeX comment). Math
-    drops plain spaces, so they become \\ (a backslash and a space)."""
-    r, g, b = (round(255 * c) for c in colorsys.hls_to_rgb(hue / 360, 0.42, 0.75))
-    text = text.replace("%", "\\%").replace(" ", "\\ ")
-    return f"$`\\color{{#{r:02x}{g:02x}{b:02x}}}{{\\mathsf{{{text}}}}}`$"
-
-
 def painted_percent(covered, coverable):
-    """The coverage, from red at 0% to green at 100%."""
-    return paint(percent(covered, coverable), 120 * covered / coverable) if coverable else "n/a"
+    """The coverage after a colored dot. Colored text needs GitHub's math, which emails and the mobile app show as its
+    source; an emoji shows everywhere."""
+    if not coverable:
+        return "n/a"
+    value = round(100 * covered / coverable, 1)
+    dot = "🟢" if value >= 80 else "🟡" if value >= 60 else "🟠" if value >= 30 else "🔴"
+    return f"{dot} {value:.1f}%"
 
 
 def signed_points(points):
@@ -175,22 +170,14 @@ def signed_lines(lines):
 
 
 def painted_change(text, covered_change):
-    """A change, green or red when its covered lines change by more than the noise of two runs."""
-    return paint(text, 120 if covered_change > 0 else 0) if abs(covered_change) > NOISE else text
+    """A change, after a green or red dot when its covered lines change by more than the noise of two runs."""
+    return f"{'🟢' if covered_change > 0 else '🔴'} {text}" if abs(covered_change) > NOISE else text
 
 
 def change_text(covered_change, points):
     """A change in points and covered lines, painted."""
     return painted_change(f"{signed_points(points)} points, {signed_lines(covered_change)} "
                           f"line{'s' if abs(covered_change) != 1 else ''} covered", covered_change)
-
-
-# The painted text of the comment, plain for the check run, whose rendering of math isn't known
-PAINTED = re.compile(r"\$`\\color\{#\w+\}\{\\mathsf\{(.*?)\}\}`\$")
-
-
-def plain(text):
-    return PAINTED.sub(lambda m: m[1].replace("\\%", "%").replace("\\ ", " "), text)
 
 
 def read_diff(path):
@@ -506,7 +493,7 @@ def report(args):
 
     title = (f"{percent(covered_changed, coverable_changed)} of changed lines covered" if coverable_changed
              else "No coverable line changed")
-    check_summary = plain("\n\n".join(lines))
+    check_summary = "\n\n".join(lines)
     if annotation_count > MAX_ANNOTATIONS:
         check_summary += f"\n\nThe first {MAX_ANNOTATIONS} of {annotation_count} warnings are shown."
     summary.append(comment.replace(MARKER + "\n", ""))
