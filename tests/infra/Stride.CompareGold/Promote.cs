@@ -36,7 +36,7 @@ internal static class HeadlessPromote
               fallback covers it), and any variant that matches another gold of its bucket.
               Repo-wide unless --source (dir or CI run, as for promote) scopes it to those suites.
 
-          Priority: Windows.Direct3D12 > Windows.Vulkan > Linux.Vulkan > macOS.Vulkan > Android.Vulkan > iOS.Vulkan > Windows.Direct3D11.
+          Priority: Windows.Vulkan > Linux.Vulkan > Android.Vulkan > macOS.Vulkan > iOS.Vulkan > Windows.Direct3D12 > Windows.Direct3D11.
           --tests defaults to the tests/ dir of the enclosing Stride checkout (golds in its baselines/, renders in its local/).
         """;
 
@@ -44,10 +44,13 @@ internal static class HeadlessPromote
     // so the first API/platform to render an image owns the canonical gold. An unknown/future
     // Platform.API not listed here ranks last (see Rank) and is ordered deterministically by name,
     // so it still promotes/dedups correctly — it just never outranks a known API.
+    // The Lavapipe lanes come first: they render with the same rasterizer, so they share golds most often, and
+    // their output changes only with the pinned Lavapipe package, while the Apple GPU lanes change with the runner.
     private static readonly string[] PlatformApiPriority =
     [
-        "Windows.Direct3D12", "Windows.Vulkan",
-        "Linux.Vulkan", "macOS.Vulkan", "Android.Vulkan", "iOS.Vulkan",
+        "Windows.Vulkan", "Linux.Vulkan", "Android.Vulkan",
+        "macOS.Vulkan", "iOS.Vulkan",
+        "Windows.Direct3D12",
         "Windows.Direct3D11",   // slated for removal — kept lowest so nothing falls back to it
     ];
 
