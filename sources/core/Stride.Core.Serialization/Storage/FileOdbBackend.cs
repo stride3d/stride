@@ -115,9 +115,15 @@ public class FileOdbBackend : IOdbBackend
         if (!forceWrite && virtualFileProvider.FileExists(url))
             return objectId;
 
-        using (var file = virtualFileProvider.OpenStream(tmpFileName, VirtualFileMode.Create, VirtualFileAccess.Write))
+        try
         {
+            using var file = virtualFileProvider.OpenStream(tmpFileName, VirtualFileMode.Create, VirtualFileAccess.Write);
             dataStream.CopyTo(file);
+        }
+        catch
+        {
+            DeleteTemporaryFile(tmpFileName);
+            throw;
         }
 
         MoveToDatabase(tmpFileName, objectId, forceWrite);
@@ -133,7 +139,22 @@ public class FileOdbBackend : IOdbBackend
 
         string tmpFileName = vfsTempUrl + Guid.NewGuid() + ".tmp";
         Stream stream = virtualFileProvider.OpenStream(tmpFileName, VirtualFileMode.Create, VirtualFileAccess.Write);
-        return new DigestStream(stream, tmpFileName) { Disposed = x => MoveToDatabase(x.TemporaryName, x.CurrentHash) };
+        return new DigestStream(stream, tmpFileName)
+        {
+            Disposed = x => MoveToDatabase(x.TemporaryName, x.CurrentHash),
+            Discarded = x => DeleteTemporaryFile(x.TemporaryName),
+        };
+    }
+
+    private void DeleteTemporaryFile(string temporaryFilePath)
+    {
+        // Best effort: the failed write is the error to report
+        try
+        {
+            virtualFileProvider.FileDelete(temporaryFilePath);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private void MoveToDatabase(string temporaryFilePath, ObjectId objId, bool forceWrite = false)
