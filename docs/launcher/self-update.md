@@ -77,7 +77,7 @@ flowchart TD
 
 An exception of the update check shows the error with the log, then closes the launcher, except without network (`HttpRequestException`): the launcher then goes on offline (`MainViewModel.FetchOnlineData`).
 
-With no update to run, the launcher brings what the system shows up to date. On Windows that is the bootstrapper's setup that the tool carries (`BootstrapperSetup`, see [packaging.md](packaging.md#setup)). On Linux it is the menu entry (`DesktopEntry`, see [cross-platform.md](cross-platform.md#menu-entries)). A failure there only goes to the log: the next start does it again. On macOS the launcher wrote its bundle before, at its start (`MacAppBundle`), and an update leaves the bundle as it is.
+With no update to run, the launcher brings what the system shows up to date. On Windows that is the bootstrapper's setup that the tool carries (`BootstrapperSetup`, see [packaging.md](packaging.md#setup)). On Linux it is the menu entry (`DesktopEntry`, see [cross-platform.md](cross-platform.md#menu-entries)). A failure there only goes to the log: the next start does it again. On macOS the launcher wrote its bundle before, at its start (`LauncherBundle`), and an update leaves the bundle as it is.
 
 ### The update script
 

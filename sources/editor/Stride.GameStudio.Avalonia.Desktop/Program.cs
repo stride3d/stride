@@ -15,8 +15,10 @@ using Stride.Core.Assets;
 using Stride.Core.Assets.Editor.Services;
 using Stride.Core.Diagnostics;
 using Stride.Core.Presentation.Avalonia.Services;
+using Stride.Core.Presentation.Avalonia.Windows;
 using Stride.Crash;
 using Stride.Crash.ViewModels;
+using Stride.GameStudio.Avalonia.Helpers;
 using Stride.GameStudio.Avalonia.Services;
 
 namespace Stride.GameStudio.Avalonia.Desktop;
@@ -79,7 +81,13 @@ internal sealed class Program
             // Another session opens in a new process, started as this one was (from the working directory it has now), on the
             // .NET major its game needs
             var initialSessionPath = App.Options.InitialSessionPath?.ToOSPath();
-            var processLauncher = new DotNetHostLauncher(typeof(Program).Assembly.Location, args, initialSessionPath);
+            var appDllPath = typeof(Program).Assembly.Location;
+            var bundle = OperatingSystem.IsMacOS() ? GameStudioBundle.Prepare(appDllPath, GlobalLogger.GetLogger("GameStudio")) : GameStudioBundle.Use.None;
+            var processLauncher = new DotNetHostLauncher(appDllPath, args, initialSessionPath, throughBundle: bundle != GameStudioBundle.Use.None);
+            // On macOS, Game Studio runs in its bundle: started outside of it, as from a terminal, it starts again there before it
+            // reads the session, which macOS would let it read in the name of the terminal
+            if (bundle == GameStudioBundle.Use.HandOff && OperatingSystem.IsMacOS() && processLauncher.StartInBundle(args))
+                return;
             // The session of the command line may need a newer .NET major than this one: re-execute on it before any window
             if (processLauncher.RelaunchIfNeeded(initialSessionPath, args))
                 return;
@@ -89,6 +97,9 @@ internal sealed class Program
             // The extensions the user installed, listed in the internal settings both editors read, their packages beside them
             App.Extensions = EditorExtensionService.CreateDefault();
 
+            // The name of the menu bar, which App.Name doesn't set inside the Game Studio bundle
+            if (OperatingSystem.IsMacOS())
+                MacApplicationName.Set(StrideGameStudio.EditorName);
             BuildAvaloniaApp()
                 .StartWithClassicDesktopLifetime(args, ShutdownMode.OnMainWindowClose);
         }

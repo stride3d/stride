@@ -40,6 +40,9 @@
   <!-- The Game Studios and their packages, shared with the launcher. -->
   <ItemGroup>
     <Compile Include="..\..\shared\GameStudioEditor.cs" Link="Shared\GameStudioEditor.cs" />
+    <!-- Starts Game Studio in the macOS bundle that Game Studio writes, as the launcher does, and deletes it with the last Game Studio. -->
+    <Compile Include="..\..\shared\MacAppBundle.cs" Link="Shared\MacAppBundle.cs" />
+    <Compile Include="..\..\shared\MacBundleStart.cs" Link="Shared\MacBundleStart.cs" />
   </ItemGroup>
   <!-- The .NET installs and the launcher tool, shared with the launcher and its bootstrapper: 'stride launcher'. -->
   <Import Project="..\..\shared\Stride.DotNetEnvironment\Stride.DotNetEnvironment.projitems" Label="Shared" />

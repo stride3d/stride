@@ -68,7 +68,7 @@ internal static class Launcher
 
         // On macOS the launcher runs in its bundle, so that macOS asks for the Documents folder in the launcher's name: started
         // from Terminal, it writes the bundle when needed and starts again there.
-        if (OperatingSystem.IsMacOS() && ToolMode.Current is { } tool && MacAppBundle.Launcher.UpdateAndHandOff(tool, args.Args, ToolUpdater.Log))
+        if (OperatingSystem.IsMacOS() && ToolMode.Current is { } tool && LauncherBundle.UpdateAndHandOff(tool, args.Args, ToolUpdater.Log))
             return LauncherErrorCode.Success;
 
         var result = LauncherErrorCode.UnknownError;
@@ -231,6 +231,7 @@ internal static class Launcher
             // Game Studio runs from the packages, not from the launcher folder. Packages run their uninstall actions.
             store.UninstallGuard = packages => UninstallHelper.CloseProcessesInPathsAsync(DisplayMessageAsync, "the Stride versions", [.. packages.Select(x => x.InstallPath)]);
             await store.UninstallPackages(removal.Packages, null);
+            GameStudioEditors.RemoveMacBundleWhenNoneInstalled(store, ToolUpdater.Log.Write);
             return LauncherErrorCode.Success;
         }
         catch (OperationCanceledException)

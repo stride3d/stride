@@ -923,7 +923,9 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
                 startInfo.WorkingDirectory = Path.GetDirectoryName(mainExecutable);
                 // dotnet.exe is a console program; started from the launcher it would get a console window of its own.
                 startInfo.CreateNoWindow = true;
-                Process.Start(startInfo);
+                // On macOS, in the bundle that Game Studio writes, else it starts there itself
+                if (!OperatingSystem.IsMacOS() || !await Task.Run(() => MacBundleStart.StartGameStudio(startInfo, ToolUpdater.Log.Write)))
+                    Process.Start(startInfo);
             }
         }
         catch (Exception e)
