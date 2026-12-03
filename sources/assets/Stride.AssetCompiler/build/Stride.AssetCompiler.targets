@@ -156,6 +156,12 @@
       <_StrideAssetCompilerSdkDirectory Condition="'$(NETCoreSdkBundledVersionsProps)' != ''">$([System.IO.Path]::GetDirectoryName($([MSBuild]::NormalizePath('$(NETCoreSdkBundledVersionsProps)'))))</_StrideAssetCompilerSdkDirectory>
       <_StrideAssetCompilerSdkMajor>$([System.Text.RegularExpressions.Regex]::Match('$(NETCoreSdkVersion)', '^(\d+)\.').Groups[1].Value)</_StrideAssetCompilerSdkMajor>
       <_StrideAssetCompilerEnvVars Condition="'$(_StrideAssetCompilerSdkDirectory)' != ''">STRIDE_MSBUILD_SDK=$(_StrideAssetCompilerSdkDirectory)</_StrideAssetCompilerEnvVars>
+      <!-- A Windows game test holds the API-dependent assemblies in a subfolder per API, so the compiler, and its build
+           slaves through the environment, run on the test's host API to load them. Other projects leave the compiler on
+           its default API: some asset compilers create a GPU device, which must work on the build machine. -->
+      <_StrideAssetCompilerGraphicsApiEnvVar Condition="'$(StrideMultiGraphicsApiHost)' == 'true'">STRIDE_GRAPHICS_API=$(StrideHostGraphicsApi)</_StrideAssetCompilerGraphicsApiEnvVar>
+      <_StrideAssetCompilerEnvVars Condition="'$(_StrideAssetCompilerEnvVars)' != '' And '$(_StrideAssetCompilerGraphicsApiEnvVar)' != ''">$(_StrideAssetCompilerEnvVars);$(_StrideAssetCompilerGraphicsApiEnvVar)</_StrideAssetCompilerEnvVars>
+      <_StrideAssetCompilerEnvVars Condition="'$(_StrideAssetCompilerEnvVars)' == ''">$(_StrideAssetCompilerGraphicsApiEnvVar)</_StrideAssetCompilerEnvVars>
       <_StrideAssetCompilerMajor>$([System.Text.RegularExpressions.Regex]::Match('$(StrideCompileAssetCommand)', '[\\/]net(\d+)\.\d+').Groups[1].Value)</_StrideAssetCompilerMajor>
       <!-- The outer build of a multi-targeting project has no TargetFramework; the editor loads the first one, so do we. -->
       <_StrideProjectTargetFramework>$(TargetFramework)</_StrideProjectTargetFramework>
@@ -260,7 +266,7 @@
            crash surfaces in that GameStudio like a managed one, instead of only the default store. -->
       <_StrideCompileAssetAdoptEnvVars Condition="'$(StrideCrashDir)' != ''">STRIDE_CRASH_DIR=$(StrideCrashDir)</_StrideCompileAssetAdoptEnvVars>
 
-      <!-- The compiler's environment: the SDK it loads, then the crash capture. -->
+      <!-- The compiler's environment: the SDK and the graphics API it loads, then the crash capture. -->
       <_StrideCompileAssetEnvVars>$(_StrideAssetCompilerEnvVars)</_StrideCompileAssetEnvVars>
       <_StrideCompileAssetEnvVars Condition="'$(_StrideCompileAssetEnvVars)' != '' And '$(_StrideCompileAssetCrashEnvVars)' != ''">$(_StrideCompileAssetEnvVars);$(_StrideCompileAssetCrashEnvVars)</_StrideCompileAssetEnvVars>
       <_StrideCompileAssetEnvVars Condition="'$(_StrideCompileAssetEnvVars)' == ''">$(_StrideCompileAssetCrashEnvVars)</_StrideCompileAssetEnvVars>
@@ -278,8 +284,8 @@
          that a crash report was saved. A crash (native access violation or an unhandled exception) exits with an
          abnormal code, unlike a clean asset error (BuildResultCode: 1 build error, 2 command-line error, 100
          cancelled). ErrorAndContinue (not true=WarnAndContinue) keeps the compiler's echoed error lines as errors,
-         not warnings; the <Error> below re-fails the build. EnvironmentVariables carries the SDK and the crash-capture
-         env (createdump + crash-dir routing). YieldDuringToolExecution lets the node build other projects while the
+         not warnings; the <Error> below re-fails the build. EnvironmentVariables carries the SDK, the graphics API and the
+         crash-capture env (createdump + crash-dir routing). YieldDuringToolExecution lets the node build other projects while the
          compiler runs, as Csc does. -->
     <Exec WorkingDirectory="$(TargetDir)" Command="$(StrideCompileAssetCommandProxy)" EnvironmentVariables="$(_StrideCompileAssetEnvVars)" ContinueOnError="ErrorAndContinue" StandardOutputImportance="$(_StrideCompileAssetOutputImportance)" YieldDuringToolExecution="$(YieldDuringToolExecution)">
       <Output TaskParameter="ExitCode" PropertyName="_StrideCompileAssetExitCode" />
