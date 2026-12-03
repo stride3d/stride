@@ -76,8 +76,8 @@
     <RemoveDir Directories="@(_StaleVersionDir)" />
 
     <!-- A throwaway PackageReference project: restoring it pulls the GameStudio closure (incl. native
-         packages) into the global cache. Placed under the repo so the root nuget.config (Stride.* -> bin/packages)
-         applies. -->
+         packages) into the global cache. Placed under the repo so the root nuget.config applies (its feeds, and
+         its <clear /> that keeps user-level feeds out). -->
     <MakeDir Directories="$(DeployProjectDir)" />
     <ItemGroup>
       <_DeployProjectLines Include="&lt;Project Sdk=&quot;Microsoft.NET.Sdk&quot;&gt;" />
@@ -93,9 +93,12 @@
     </ItemGroup>
     <WriteLinesToFile File="$(DeployProjectPath)" Lines="@(_DeployProjectLines)" Overwrite="true" WriteOnlyWhenDifferent="true" />
 
+    <!-- Lets the published content template packs that Stride.GameStudio depends on come from nuget.org (see the file). -->
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)install-gamestudio.nuget.config" DestinationFiles="$(DeployProjectDir)nuget.config" SkipUnchangedFiles="true" />
+
     <Message Importance="high" Text="Restoring $(GameStudioPackageId) $(GameStudioVersion) closure into the NuGet cache..." />
-    <Exec Command="dotnet restore &quot;$(DeployProjectPath)&quot; --configfile &quot;$(RepoRoot)nuget.config&quot; --force"
-          WorkingDirectory="$(RepoRoot)" />
+    <Exec Command="dotnet restore &quot;$(DeployProjectPath)&quot; --force"
+          WorkingDirectory="$(DeployProjectDir)" />
   </Target>
 
   <Target Name="Run" DependsOnTargets="Deploy">
