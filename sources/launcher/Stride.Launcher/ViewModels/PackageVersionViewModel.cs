@@ -9,6 +9,7 @@ using Stride.Core.Presentation.Commands;
 using Stride.Core.Presentation.Services;
 using Stride.Core.Presentation.ViewModels;
 using Stride.Launcher.Assets.Localization;
+using Stride.Launcher.Services;
 
 namespace Stride.Launcher.ViewModels;
 
@@ -337,6 +338,7 @@ public abstract class PackageVersionViewModel : DispatcherViewModel
             CurrentProcessStatus = string.Format(Strings.ReportDeletingVersion, FullName);
             await UninstallLocalPackage(progressReport);
             AfterUninstall();
+            GameStudioEditors.RemoveMacBundleWhenNoneInstalled(Store, ToolUpdater.Log.Write);
         }
         catch (OperationCanceledException)
         {

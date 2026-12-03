@@ -209,6 +209,7 @@ public sealed class StrideVersionManager
             store.DeleteHttpCacheCopy(package.Id, package.Version);
         }
 
+        GameStudioEditors.RemoveMacBundleWhenNoneInstalled(store, Console.WriteLine);
         return true;
     }
 

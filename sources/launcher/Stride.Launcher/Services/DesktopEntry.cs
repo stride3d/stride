@@ -1,7 +1,6 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
-using System.Buffers.Binary;
 using System.Text;
 using Avalonia.Platform;
 using Stride.Core.Presentation.Avalonia.Windows;
@@ -11,7 +10,7 @@ namespace Stride.Launcher.Services;
 
 /// <summary>
 /// The menu entry of the launcher tool on Linux, which starts its command with the .NET the launcher runs on. It is written at
-/// each start, when it changed. On macOS the entry is the bundle <see cref="MacAppBundle.Launcher"/>, and on Windows the
+/// each start, when it changed. On macOS the entry is the bundle <see cref="LauncherBundle"/>, and on Windows the
 /// bootstrapper's setup makes it (<see cref="BootstrapperSetup"/>).
 /// </summary>
 internal static class DesktopEntry
@@ -96,18 +95,6 @@ internal static class DesktopEntry
         // A loader of its own, not AssetLoader: the macOS hand-off reads the icon before Avalonia starts.
         using var stream = new StandardAssetLoader().Open(new Uri("avares://Stride.Launcher/Assets/Launcher.ico"));
         return MacDockIcon.LargestPng(stream);
-    }
-
-    /// <summary>An <c>.icns</c> file of one 256-pixel PNG image (type <c>ic08</c>).</summary>
-    internal static byte[] Icns(byte[] png)
-    {
-        var icns = new byte[16 + png.Length];
-        "icns"u8.CopyTo(icns);
-        BinaryPrimitives.WriteInt32BigEndian(icns.AsSpan(4), icns.Length);
-        "ic08"u8.CopyTo(icns.AsSpan(8));
-        BinaryPrimitives.WriteInt32BigEndian(icns.AsSpan(12), 8 + png.Length);
-        png.CopyTo(icns, 16);
-        return icns;
     }
 
     static void WriteIfChanged(string path, byte[] content, StrideLog log)

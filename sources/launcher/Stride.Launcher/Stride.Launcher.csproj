@@ -95,6 +95,8 @@
     <Compile Include="..\..\shared\Stride.NuGetResolver\ProjectVersionReader.cs" Link="Shared\ProjectVersionReader.cs" />
     <Compile Include="..\..\shared\Stride.NuGetResolver\HostInstanceMutex.cs" Link="Shared\HostInstanceMutex.cs" />
     <Compile Include="..\..\shared\GameStudioEditor.cs" Link="Shared\GameStudioEditor.cs" />
+    <Compile Include="..\..\shared\MacAppBundle.cs" Link="Shared\MacAppBundle.cs" />
+    <Compile Include="..\..\shared\MacBundleStart.cs" Link="Shared\MacBundleStart.cs" />
   </ItemGroup>
 
   <ItemGroup>

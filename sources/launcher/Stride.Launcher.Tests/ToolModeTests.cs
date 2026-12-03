@@ -388,7 +388,7 @@ public sealed class ToolModeTests
     {
         byte[] png = [1, 2, 3];
 
-        var icns = DesktopEntry.Icns(png);
+        var icns = MacAppBundle.Icns(png);
 
         Assert.Equal("icns"u8.ToArray(), icns[..4]);
         Assert.Equal(icns.Length, BinaryPrimitives.ReadInt32BigEndian(icns.AsSpan(4)));

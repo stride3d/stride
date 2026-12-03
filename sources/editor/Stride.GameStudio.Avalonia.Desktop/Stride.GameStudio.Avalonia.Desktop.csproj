@@ -115,6 +115,14 @@
       <SubType>Designer</SubType>
     </AvaloniaXaml>
     <Compile Include="..\..\launcher\Stride.Launcher\Crash\CrashReportWindow.axaml.cs" Link="Crash\CrashReportWindow.axaml.cs" />
+    <!-- The macOS bundle that Game Studio writes and runs in (GameStudioBundle), and the requests that start it there -->
+    <Compile Include="..\..\shared\MacAppBundle.cs" Link="Shared\MacAppBundle.cs" />
+    <Compile Include="..\..\shared\MacBundleStart.cs" Link="Shared\MacBundleStart.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The executable of the bundle (launcher/MacAppStub/stride-app-stub.c), next to the editor in the package -->
+    <None Include="..\..\launcher\MacAppStub\stride-app-stub.bin" Pack="true" PackagePath="lib\$(TargetFramework)\" Visible="false" />
   </ItemGroup>
 
   <Import Project="..\..\shared\Stride.NuGetResolver.Targets\Stride.NuGetResolver.Targets.projitems" Label="Shared" />

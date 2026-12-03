@@ -105,7 +105,7 @@ internal static class ToolUpdater
 
         // A quote can't go through the Windows script.
         var relaunch = Environment.GetCommandLineArgs().Skip(1).Where(x => !x.Contains('"')).ToList();
-        if (!await ToolUpdateScript.StartAsync(tool, dotnet, package.Id, package.Version.ToString(), relaunch, OperatingSystem.IsMacOS() ? MacAppBundle.Launcher.BundlePath : null))
+        if (!await ToolUpdateScript.StartAsync(tool, dotnet, package.Id, package.Version.ToString(), relaunch, OperatingSystem.IsMacOS() ? LauncherBundle.Bundle.BundlePath : null))
         {
             SaveFailure(new FailedUpdate(package.Version.ToString()));
             await dialogs.MessageBoxAsync(string.Format(Strings.ToolUpdateNotStarted, package.Version, ToolUpdateScript.Log.Path), MessageBoxButton.OK, MessageBoxImage.Error);

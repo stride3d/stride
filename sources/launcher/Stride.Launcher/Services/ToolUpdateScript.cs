@@ -303,7 +303,7 @@ internal static class ToolUpdateScript
         Line($"rm -f {started}");
         // The bundle shows the launcher in the Dock; started from the helper bundle, which runs in the background, it wouldn't.
         if (bundle != null)
-            Line($"/usr/bin/open{ShellArguments(MacAppBundle.OpenArguments(bundle, input.Relaunch))} && exit 0");
+            Line($"/usr/bin/open{ShellArguments(MacBundleStart.OpenArguments(bundle, input.Relaunch))} && exit 0");
         Line($"exec {ShellQuote(input.CommandPath)}{ShellArguments(input.Relaunch)} >/dev/null 2>&1");
         return script.ToString();
     }
@@ -319,7 +319,7 @@ internal static class ToolUpdateScript
         <plist version="1.0">
         <dict>
           <key>CFBundleName</key><string>Stride Launcher Update</string>
-          <key>CFBundleIdentifier</key><string>{MacAppBundle.LauncherIdentifier}.update</string>
+          <key>CFBundleIdentifier</key><string>{LauncherBundle.Identifier}.update</string>
           <key>CFBundleExecutable</key><string>{MacHelperExecutable}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
