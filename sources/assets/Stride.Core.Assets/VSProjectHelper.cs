@@ -77,7 +77,11 @@ public static class VSProjectHelper
         ArgumentNullException.ThrowIfNull(project);
         if (project.GetPropertyValue(StridePlatformPortable).Equals("true", StringComparison.OrdinalIgnoreCase) && GetProjectTypeFromProject(project) == ProjectType.Executable)
             return Platform.Type;
-        return GetEnumFromProperty<PlatformType>(project, StridePlatform);
+        var platform = GetEnumFromProperty<PlatformType>(project, StridePlatform);
+        // The Stride.Core.targets of 4.1 to 4.3, which a project not upgraded yet still imports, give Windows for an osx runtime
+        if (platform == PlatformType.Windows && project.GetPropertyValue("RuntimeIdentifier").StartsWith("osx", StringComparison.Ordinal))
+            return PlatformType.macOS;
+        return platform;
     }
 
     public static ProjectType GetProjectTypeFromProject(MicrosoftProject project)
@@ -203,6 +207,16 @@ public static class VSProjectHelper
     }
 
     /// <summary>
+    /// The global properties that let a project on a .NET or a workload out of support, as an upgrade finds them, restore and
+    /// load under the current .NET SDK: the mobile workloads make their out-of-support warning an error.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> OutOfSupportFrameworkProperties { get; } = new Dictionary<string, string>
+    {
+        ["CheckEolTargetFramework"] = "false",
+        ["CheckEolWorkloads"] = "false",
+    };
+
+    /// <summary>
     /// Restore NuGet packages for a project
     /// </summary>
     /// <param name="logger">The logger for restore output.</param>
@@ -230,7 +244,7 @@ public static class VSProjectHelper
                 // 0.45 s to start, then little per project, against about 20-40 ms per project without it. It only
                 // pays off for large solutions (51 projects: 1.3 s against 2.35 s without obj; 2 projects: 0.9 s
                 // against 0.37 s), so a game with a few projects restores without it.
-                var globalProperties = new Dictionary<string, string>();
+                var globalProperties = new Dictionary<string, string>(OutOfSupportFrameworkProperties);
                 if (UseStaticGraphRestore(projectPath))
                     globalProperties["RestoreUseStaticGraphEvaluation"] = "true";
                 // NoWarn=NU1605 lets a transient upgrade-time downgrade resolve to the higher version instead of

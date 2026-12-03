@@ -70,7 +70,8 @@ items in each declaring assembly's `buildTransitive/<Assembly>.targets`.
 ## Test guards
 
 Two xunit facts in `Stride.Samples.Tests` guard AOT-cleanliness (Direct3D11 only; they publish, which is
-slow):
+slow). They have the trait `Category=Publish`, and CI runs them in the API-neutral leg of
+[test-enduser.yml](../../.github/workflows/test-enduser.yml):
 
 - **`TopDownRPGAot`** — AOT-publishes a sample and runs it through the same capture + LPIPS compare as
   the JIT lane. Catches ILC failures, reflection-serialization regressions, and native teardown crashes.

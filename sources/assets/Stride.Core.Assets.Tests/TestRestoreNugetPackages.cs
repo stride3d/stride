@@ -52,6 +52,27 @@ public class TestRestoreNugetPackages : IDisposable
     }
 
     [Fact]
+    public async Task AProjectReferencingALibraryOnAWorkloadOutOfSupportRestores()
+    {
+        // As the Android and iOS workloads declare a net6.0 library: its out-of-support warning is an error
+        var library = Path.Combine(directory, "Library", "Library.csproj");
+        Directory.CreateDirectory(Path.GetDirectoryName(library)!);
+        new XDocument(new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
+            new XElement("PropertyGroup", new XElement("TargetFrameworks", "net10.0"), new XElement("WarningsAsErrors", "$(WarningsAsErrors);NETSDK1202")),
+            new XElement("ItemGroup", new XElement("EolWorkload", new XAttribute("Include", "net6.0-android")))))
+            .Save(library);
+        var project = WriteProject(null);
+        var document = XDocument.Load(project);
+        document.Root!.Add(new XElement("ItemGroup", new XElement("ProjectReference", new XAttribute("Include", @"Library\Library.csproj"))));
+        document.Save(project);
+
+        await VSProjectHelper.RestoreNugetPackages(new LoggerResult(), project);
+
+        Assert.True(File.Exists(Path.Combine(directory, "obj", "project.assets.json")));
+        Assert.True(File.Exists(Path.Combine(directory, "Library", "obj", "project.assets.json")));
+    }
+
+    [Fact]
     public async Task ARestoreThatSucceedsDoesNotThrow()
     {
         var project = WriteProject(null);

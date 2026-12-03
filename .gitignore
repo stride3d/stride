@@ -83,6 +83,7 @@ samplesGenerated
 screenshot-regression-out
 screenshot-out
 screenshot-out-aot
+upgrade-corpus-out
 ui-test-out-dpi*
 
 # VS Code files

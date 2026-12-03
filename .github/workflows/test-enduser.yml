@@ -52,12 +52,14 @@ jobs:
   # the pr-screenshot-vision-gate workflow then re-judges them with the key on the uploaded artifacts.
   # Hard LPIPS drift (no vision tiebreak) still fails here regardless of the key.
   Run:
-    name: Samples (${{ matrix.platform }}, ${{ matrix.graphics-api }})
+    name: Samples (${{ matrix.platform }}, ${{ matrix.leg || matrix.graphics-api }})
     # Single job per (OS, graphics API): the harness + orchestrator + comparator are sample-agnostic,
     # so a matrix-per-sample would build the engine N× for the same artifacts. Sequential capture
     # via xunit's DisableParallelization keeps total compute low at comparable wall-clock to a
     # 15-parallel matrix. Per-API parallelism is unavoidable (each API needs its own engine build);
     # Linux only ships Vulkan, so one entry there.
+    # The API-neutral leg runs, on Direct3D11, the tests that don't depend on the graphics API: the publish tests (AOT,
+    # trimming) and the upgrade corpus. In a leg of their own, they run beside the screenshots instead of after them.
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +71,8 @@ jobs:
             {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Direct3D11","rid":"win-x64"},
             {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Direct3D12","rid":"win-x64"},
             {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Vulkan","rid":"win-x64"},
-            {"os":"ubuntu-24.04","platform":"Linux","graphics-api":"Vulkan","rid":"linux-x64"}
+            {"os":"ubuntu-24.04","platform":"Linux","graphics-api":"Vulkan","rid":"linux-x64"},
+            {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Direct3D11","rid":"win-x64","leg":"API-neutral"}
           ]') }}
     runs-on: ${{ matrix.os }}
     defaults:
@@ -89,7 +92,9 @@ jobs:
       STRIDE_TESTS_EFFECT_CACHE: ${{ !inputs.capture-shader-corpus && format('{0}/samples-effect-cache', github.workspace) || '' }}
       # Windows Direct3D11 only: the other legs run nearly the same code. The collector follows the processes the tests
       # start (sample builds, asset compiler, games), which load the Stride assemblies and pdbs of bin/packages.
-      COVERAGE_SETTINGS: ${{ inputs.coverage && matrix.platform == 'Windows' && matrix.graphics-api == 'Direct3D11' && 'tests/coverage.runsettings' || '' }}
+      COVERAGE_SETTINGS: ${{ inputs.coverage && matrix.platform == 'Windows' && matrix.graphics-api == 'Direct3D11' && !matrix.leg && 'tests/coverage.runsettings' || '' }}
+      # Artifact names: the graphics API of the leg, or its name when it isn't about one
+      LEG: ${{ matrix.leg || matrix.graphics-api }}
       # Stride.NuGetResolver re-verifies packages per synthetic project (unlike dotnet
       # restore which trusts cached results), tripping on legacy 4.3.0/4.7.0 BCL packages
       # whose timestamping CAs have expired.
@@ -196,6 +201,7 @@ jobs:
       # so the nupkgs only contain binaries for that API; StrideGraphicsApi (singular) selects the test SDK
       # output path. With coverage, ContinuousIntegrationBuild=false keeps the real source paths in the pdbs.
       - name: Build test project
+        id: build
         run: |
           dotnet build tests/enduser/Stride.Samples.Tests/Stride.Samples.Tests.csproj \
             -nr:false -v:m -p:WarningLevel=0 \
@@ -208,6 +214,7 @@ jobs:
 
       - name: Run sample screenshot tests
         id: test
+        if: ${{ !matrix.leg }}
         env:
           # Comparator opts a few non-deterministic tests (ParticlesSample, SpriteStudioDemo,
           # AnimatedModel) into a Claude vision second-opinion when LPIPS is over threshold.
@@ -220,15 +227,51 @@ jobs:
           if [ -n "$COVERAGE_SETTINGS" ]; then COVERAGE_ARG=(--settings "$COVERAGE_SETTINGS"); fi
           dotnet test tests/enduser/Stride.Samples.Tests/Stride.Samples.Tests.csproj \
             --no-build \
-            --filter "FullyQualifiedName~Stride.Samples.Tests.SampleScreenshotTests" \
+            --filter "FullyQualifiedName~Stride.Samples.Tests.SampleScreenshotTests&Category!=Publish" \
             --logger "trx;LogFileName=screenshots.trx" \
             --results-directory TestResults \
             -p:Configuration=${{ inputs.build-type || 'Debug' }} \
             -p:StrideGraphicsApi=${{ matrix.graphics-api }} \
             "${COVERAGE_ARG[@]}"
 
+      # NativeAOT and trimmed publishes of one sample (SampleScreenshotTests)
+      - name: Run publish tests
+        id: publish
+        if: ${{ matrix.leg }}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
+        run: |
+          dotnet test tests/enduser/Stride.Samples.Tests/Stride.Samples.Tests.csproj \
+            --no-build \
+            --filter "FullyQualifiedName~Stride.Samples.Tests.SampleScreenshotTests&Category=Publish" \
+            --logger "trx;LogFileName=publish.trx" \
+            --results-directory TestResults \
+            -p:Configuration=${{ inputs.build-type || 'Debug' }} \
+            -p:StrideGraphicsApi=${{ matrix.graphics-api }}
+
+      # The old projects of tests/enduser/Stride.Samples.Tests/UpgradeCorpus, upgraded to this engine. The code upgrade
+      # restores and loads the old Android and iOS projects, which needs their workloads.
+      - name: Install the Android and iOS workloads (upgrade corpus)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.leg }}
+        uses: ./.github/actions/stride-workload
+        with:
+          workloads: android ios
+
+      - name: Run upgrade corpus tests
+        id: corpus
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.leg }}
+        run: |
+          dotnet test tests/enduser/Stride.Samples.Tests/Stride.Samples.Tests.csproj \
+            --no-build \
+            --filter "FullyQualifiedName~Stride.Samples.Tests.UpgradeCorpusTests" \
+            --logger "trx;LogFileName=upgrade-corpus.trx" \
+            --results-directory TestResults \
+            -p:Configuration=${{ inputs.build-type || 'Debug' }} \
+            -p:StrideGraphicsApi=${{ matrix.graphics-api }}
+
+      # The API-neutral leg compiles a subset of what the Direct3D11 leg does: it only restores the cache of that leg
       - uses: ./.github/actions/effect-cache
-        if: success() || failure()
+        if: (success() || failure()) && !matrix.leg
         with:
           mode: save
           lane: Samples-${{ matrix.graphics-api }}-${{ inputs.build-type || 'Debug' }}
@@ -238,14 +281,14 @@ jobs:
         if: always()
         uses: phoenix-actions/test-reporting@v16
         with:
-          name: 'Sample screenshot regression (${{ matrix.platform }}, ${{ matrix.graphics-api }})'
+          name: "${{ matrix.leg && 'Publish and upgrade corpus' || 'Sample screenshot regression' }} (${{ matrix.platform }}, ${{ env.LEG }})"
           path: TestResults/*.trx
           reporter: dotnet-trx
           output-to: step-summary
           list-tests: 'failed'
 
       - name: Failed tests
-        if: failure() && steps.test.outcome == 'failure'
+        if: failure() && (steps.test.outcome == 'failure' || steps.publish.outcome == 'failure' || steps.corpus.outcome == 'failure')
         shell: pwsh
         run: ./.github/scripts/show-failed-tests.ps1
 
@@ -260,7 +303,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: screenshots-${{ matrix.platform }}-${{ matrix.graphics-api }}
+          name: screenshots-${{ matrix.platform }}-${{ env.LEG }}
           path: |
             screenshot-out/
             screenshot-out-aot/
@@ -268,6 +311,18 @@ jobs:
             !screenshot-out/**/*.dmp
             !screenshot-out-aot/**/*.dmp
           if-no-files-found: warn
+
+      # The logs and reports of each upgrade, and the upgraded copy of the projects whose test failed
+      - name: Upload upgrade corpus output
+        if: always() && steps.corpus.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: upgrade-corpus
+          path: |
+            upgrade-corpus-out/
+            !upgrade-corpus-out/**/[Bb]in/**
+            !upgrade-corpus-out/**/obj/**
+          if-no-files-found: ignore
 
       - name: Upload shader corpus capture
         if: always() && inputs.capture-shader-corpus && matrix.graphics-api == 'Direct3D11'
@@ -281,7 +336,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: crash-dumps-${{ matrix.platform }}-${{ matrix.graphics-api }}
+          name: crash-dumps-${{ matrix.platform }}-${{ env.LEG }}
           path: crash-dumps/
           if-no-files-found: ignore
 
@@ -292,7 +347,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: hang-dumps-${{ matrix.platform }}-${{ matrix.graphics-api }}
+          name: hang-dumps-${{ matrix.platform }}-${{ env.LEG }}
           path: |
             screenshot-out/**/*.dmp
             screenshot-out-aot/**/*.dmp

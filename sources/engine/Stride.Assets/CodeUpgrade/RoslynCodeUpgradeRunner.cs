@@ -293,7 +293,7 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
         var cancellationToken = CancellationToken.None;
 
         // The restore's own messages (NuGet audit, ...) are logged by the restore; replayed here they read as failures
-        using var workspace = MSBuildWorkspace.Create(new Dictionary<string, string> { ["EmitAssetsLogMessages"] = "false" });
+        using var workspace = MSBuildWorkspace.Create(new Dictionary<string, string>(VSProjectHelper.OutOfSupportFrameworkProperties) { ["EmitAssetsLogMessages"] = "false" });
         if (solutionPath is not null)
         {
             // Solution-coordinated upgrade: open the whole solution (one consistent old closure), then the projects added to

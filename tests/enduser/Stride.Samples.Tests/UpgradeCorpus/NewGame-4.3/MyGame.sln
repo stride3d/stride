@@ -1,0 +1,15 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio 16
+VisualStudioVersion = 16.0.0.0
+MinimumVisualStudioVersion = 16.0.0.0
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyGame.Windows", "MyGame.Windows\MyGame.Windows.csproj", "{65805D7A-62E0-4477-A974-8C68741FDD23}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyGame", "MyGame\MyGame.csproj", "{48399E3A-9A8E-4854-B32C-3695C05D0642}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyGame.Linux", "MyGame.Linux\MyGame.Linux.csproj", "{90E0BC56-1BAB-4AB7-BE9B-1314C9A329FE}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyGame.macOS", "MyGame.macOS\MyGame.macOS.csproj", "{299A4930-0084-475B-AD55-AAAC70597AE6}"
+EndProject
+Global
+EndGlobal

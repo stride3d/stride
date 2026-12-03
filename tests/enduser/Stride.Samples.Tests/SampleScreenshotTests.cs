@@ -46,8 +46,10 @@ namespace Stride.Samples.Tests
                 : [];
         }
 
-        // The sample the publish tests use. Publishing is expensive, so they run on one graphics API.
+        // The sample the publish tests use. Publishing is expensive, so they run on one graphics API. CI runs them in the
+        // API-neutral leg of test-enduser.yml, by their trait.
         private const string PublishedSample = "TopDownRPG";
+        private const string PublishCategory = "Publish";
         private const string PublishTestsSkipped = "Runs on Direct3D11 only: AOT and trimming don't depend on the graphics API.";
         public static bool RunsPublishTests => GraphicsDevice.Platform == GraphicsPlatform.Direct3D11;
 
@@ -71,6 +73,7 @@ namespace Stride.Samples.Tests
         /// teardown crashes — that a JIT run wouldn't surface.
         /// </summary>
         [Fact(Skip = PublishTestsSkipped, SkipUnless = nameof(RunsPublishTests))]
+        [Trait("Category", PublishCategory)]
         public void TopDownRPGAot() => RunSampleTest(PublishedSample, aot: true);
 
         /// <summary>
@@ -79,6 +82,7 @@ namespace Stride.Samples.Tests
         /// trimming/AOT remove the Win32 windowing + input stack (and catches any un-gated WinForms ref).
         /// </summary>
         [Fact(Skip = PublishTestsSkipped, SkipUnless = nameof(RunsPublishTests))]
+        [Trait("Category", PublishCategory)]
         public void TopDownRPGTrimsWinForms()
         {
             var worktree = WorktreeRoot();
@@ -202,7 +206,7 @@ namespace Stride.Samples.Tests
         }
 
         /// <summary>Walk up from the cwd until we hit a <c>NuGet.config</c> — the worktree root.</summary>
-        private static string WorktreeRoot()
+        internal static string WorktreeRoot()
         {
             var dir = new DirectoryInfo(Environment.CurrentDirectory);
             while (dir is not null)

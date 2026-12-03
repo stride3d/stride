@@ -235,6 +235,7 @@ namespace Stride.Assets
             registry.Project("4.5.0.0", "Add the plugin packages whose assets the project has", AddPluginPackageReferences);
             registry.Project("4.5.5.0", "Change the `osx-x64` runtime of macOS projects to `osx-arm64`", UpgradeMacOSToArm64);
             registry.Project("4.5.7.0", "Raise the minimum Android version (`SupportedOSPlatformVersion`) of Android projects to Android 13 (API 33)", UpgradeAndroidToApi33);
+            registry.Project("4.5.8.0", "Give an executable that names no platform the platform of the machine that upgrades it (`net10.0-windows` on Windows), since such an executable now runs on every desktop OS, with Vulkan only", UpgradePortableExecutable);
         }
 
         private static bool IsSkippedPackage(string packageName)

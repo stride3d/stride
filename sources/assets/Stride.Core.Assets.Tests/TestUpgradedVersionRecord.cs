@@ -191,11 +191,13 @@ public class TestUpgradedVersionRecord : IDisposable
 
     /// <summary>
     /// The runner of the session, except for the test upgraders that declare source migrations: it answers that they have
-    /// some, and that the migration of some of them could not run, or throws. It keeps the projects it ran on.
+    /// some, and that the migration of some of them could not run, or throws. It keeps the projects it ran on, and those of
+    /// them that had their assets file.
     /// </summary>
     private sealed class CodeRunner(ICodeUpgradeRunner? inner) : ICodeUpgradeRunner
     {
         public static readonly ConcurrentBag<UFile> MigratedProjects = [];
+        public static readonly ConcurrentBag<UFile> RestoredMigratedProjects = [];
 
         public bool HasSourceMigrations(IReadOnlyList<PendingCodeUpgrade> pending)
             => pending.Any(x => x.Upgrader is CodeRulesUpgrader or CodeNotRunUpgrader or CodeThrowingUpgrader) || (inner?.HasSourceMigrations(pending) ?? false);
@@ -207,7 +209,11 @@ public class TestUpgradedVersionRecord : IDisposable
             if (pending.Any(x => x.Upgrader is CodeNotRunUpgrader))
                 return false;
             foreach (var item in pending)
+            {
                 MigratedProjects.Add(item.ProjectFullPath);
+                if (File.Exists(Path.Combine(item.ProjectFullPath.GetFullDirectory().ToOSPath(), "obj", "project.assets.json")))
+                    RestoredMigratedProjects.Add(item.ProjectFullPath);
+            }
             return inner?.Run(solutionPath, pending, backup, log) ?? true;
         }
     }
@@ -360,6 +366,32 @@ public class TestUpgradedVersionRecord : IDisposable
         Assert.Contains(new UFile(extra), CodeRunner.MigratedProjects);
         Assert.Equal(new Dictionary<string, string> { ["UpgradeRecord.CodeRules"] = "2.0.0" }, ReadRecords(extra));
         Assert.Contains(result.Messages, x => x.Text.StartsWith("Extra.csproj: UpgradeRecord.CodeRules 1.0.0 to 2.0.0", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AProjectOfASolutionWithoutConfigurationsIsRestoredBeforeItsCodeIsMigrated()
+    {
+        var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.0" />""", sdk: true);
+        WriteLocalFeed(("UpgradeRecord.CodeRules", "1.0.0"));
+        // As Game Studio 4.0 to 4.4 wrote it: the restore of this solution restores none of its projects
+        var solution = Path.Combine(directory, "Game.sln");
+        File.WriteAllText(solution, """
+
+            Microsoft Visual Studio Solution File, Format Version 12.00
+            # Visual Studio 16
+            VisualStudioVersion = 16.0.0.0
+            MinimumVisualStudioVersion = 16.0.0.0
+            Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Game", "Game\Game.csproj", "{38AECA38-00C7-4E38-84D8-27E80131C82B}"
+            EndProject
+            Global
+            EndGlobal
+
+            """);
+
+        var result = LoadAndSave(solution, parameters => parameters.AutoCompileProjects = true);
+
+        Assert.DoesNotContain(result.Messages, x => x.Type == LogMessageType.Error && x.Text.Contains("is stopped", StringComparison.Ordinal));
+        Assert.Contains(new UFile(game), CodeRunner.RestoredMigratedProjects);
     }
 
     [Fact]
