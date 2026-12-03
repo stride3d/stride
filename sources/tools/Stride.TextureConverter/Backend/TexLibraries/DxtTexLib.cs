@@ -47,13 +47,7 @@ namespace Stride.TextureConverter.TexLibraries
         private static HashSet<string> SupportedExtensionsWindows = new(StringComparer.InvariantCultureIgnoreCase)
         {
             ".dds",
-            ".bmp",
             ".tga",
-            ".jpg",
-            ".jpeg",
-            ".jpe",
-            ".png",
-            ".gif",
             ".tiff",
             ".tif",
         };

@@ -194,7 +194,7 @@ namespace Stride.TextureConverter.Tests
                 using var image = tool.Load(path, false);
                 Assert.Equal(2, image.Width);
                 Assert.Equal(1, image.Height);
-                Assert.Contains(image.LibraryData.Keys, library => OperatingSystem.IsWindows() ? library is DxtTexLib : library is StbImageNextLib);
+                Assert.Contains(image.LibraryData.Keys, library => library is StbImageNextLib);
                 Assert.True(image.OriginalAlphaDepth > 0);
                 var pixels = new byte[8];
                 Marshal.Copy(image.Data, pixels, 0, pixels.Length);

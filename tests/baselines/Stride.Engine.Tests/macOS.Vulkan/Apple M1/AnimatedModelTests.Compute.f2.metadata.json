@@ -7,8 +7,8 @@
   "gpuDeviceId": "0x1A070205",
   "driverId": "Moltenvk",
   "driverName": "MoltenVK",
-  "driverInfo": "1.4.2",
-  "driverVersion": "0.2.2210",
+  "driverInfo": "1.4.3",
+  "driverVersion": "0.2.2211",
   "apiName": "Vulkan",
-  "apiVersion": "1.3.350"
+  "apiVersion": "1.3.357"
 }
