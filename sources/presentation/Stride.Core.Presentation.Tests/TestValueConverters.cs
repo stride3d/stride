@@ -28,5 +28,25 @@ namespace Stride.Core.Presentation.Tests
 
             Assert.NotEqual(converter.Convert("hello", typeof(string), null, CultureInfo.CurrentCulture), ObjectToTypeName.NullObjectType);
         }
+
+        [Theory]
+        [InlineData(typeof(float?), true)]
+        [InlineData(typeof(int?), true)]
+        [InlineData(typeof(float), false)]
+        [InlineData(typeof(string), false)]
+        public void TestIsNullableReportsNullableValueTypes(Type type, bool expected)
+        {
+            var converter = new IsNullable();
+
+            Assert.Equal(expected, converter.Convert(type, typeof(bool), null, CultureInfo.CurrentCulture));
+        }
+
+        [Fact]
+        public void TestIsNullableRejectsNonTypeValues()
+        {
+            var converter = new IsNullable();
+
+            Assert.Throws<ArgumentException>(() => converter.Convert("not a type", typeof(bool), null, CultureInfo.CurrentCulture));
+        }
     }
 }
