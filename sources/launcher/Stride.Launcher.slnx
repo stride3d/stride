@@ -30,6 +30,7 @@
     <Project Path="../shared/Stride.DotNetEnvironment/Stride.DotNetEnvironment.shproj" />
   </Folder>
   <Project Path="Stride.Cli/Stride.Cli.csproj" />
+  <Project Path="Stride.Cli.Tests/Stride.Cli.Tests.csproj" />
   <Project Path="Stride.Launcher.Bootstrapper/Stride.Launcher.Bootstrapper.csproj" />
   <Project Path="Stride.Launcher.Tests/Stride.Launcher.Tests.csproj" />
   <Project Path="Stride.Launcher/Stride.Launcher.csproj" />

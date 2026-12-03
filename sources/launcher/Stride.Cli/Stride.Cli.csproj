@@ -27,6 +27,9 @@
     <PackageReference Include="ServiceWire" />
     <PackageReference Include="System.Formats.Nrbf" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Stride.Cli.Tests" />
+  </ItemGroup>
   <!-- Linked from the shared/old-package sources so we can restore+locate and talk to the released Commands. -->
   <ItemGroup>
     <Compile Include="..\..\shared\Stride.NuGetResolver\GraphicsApiSelector.cs" Link="Legacy\Shared\GraphicsApiSelector.cs" />
