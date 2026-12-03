@@ -227,7 +227,7 @@ namespace Stride.Physics.Tests
                     controller.ComposeShape();
 
                     Assert.False(controller.IsGrounded);
-                    Assert.Contains(errors, error => error.Contains("Character") && error.Contains(nameof(CompoundColliderShape)));
+                    Assert.Contains(errors, error => error.Contains("Entity Character has") && error.Contains(nameof(CompoundColliderShape)));
 
                     await game.Script.NextFrame();
 
