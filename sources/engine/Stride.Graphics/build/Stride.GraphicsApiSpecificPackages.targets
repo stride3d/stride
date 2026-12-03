@@ -143,19 +143,27 @@
        restore resolved (a game can reference a newer one), in the D3D12\ folder next to the Stride.Graphics.dll of
        Direct3D12, where D3D12Runtime loads them: D3D12\ in a build for Direct3D12, Direct3D12\D3D12\ in a multi-API host
        that lays Direct3D12 out. Honors the package's own Microsoft_Direct3D_D3D12_Skip*Copy switches. The package is
-       native-only, so NuGet gives no path property for it.
+       native-only, so NuGet gives no path property for it: its version comes from the restore graph of the build
+       (StrideGetResolvedPackageVersion.cs in Stride.Build.Tasks).
   -->
+  <UsingTask TaskName="StrideGetResolvedPackageVersion" AssemblyFile="$(StrideBuildTasksAssembly)" />
   <Target Name="_StrideAddD3D12AgilitySDK" BeforeTargets="AssignTargetPaths" DependsOnTargets="_StrideComputeOutputGraphicsApis"
           Condition="'$(Microsoft_Direct3D_D3D12_SkipLibraryCopy)' != 'true' And Exists('$(ProjectAssetsFile)')">
     <PropertyGroup>
       <_StrideD3D12AgilitySDKFolder Condition="$([System.String]::Copy(';$(_StrideOutputGraphicsApis);').Contains(';Direct3D12;'))">D3D12\</_StrideD3D12AgilitySDKFolder>
       <_StrideD3D12AgilitySDKFolder Condition="'$(_StrideD3D12AgilitySDKFolder)' != '' And '$(StrideMultiGraphicsApiHost)' == 'true'">Direct3D12\D3D12\</_StrideD3D12AgilitySDKFolder>
     </PropertyGroup>
-    <PropertyGroup Condition="'$(_StrideD3D12AgilitySDKFolder)' != ''">
-      <_StrideD3D12AgilitySDKVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ProjectAssetsFile)')), '"Microsoft\.Direct3D\.D3D12/([^"]+)"').get_Groups().get_Item(1).ToString().ToLowerInvariant())</_StrideD3D12AgilitySDKVersion>
+    <StrideGetResolvedPackageVersion Condition="'$(_StrideD3D12AgilitySDKFolder)' != ''"
+                                     AssetsFile="$(ProjectAssetsFile)"
+                                     TargetFramework="$(TargetFramework)"
+                                     RuntimeIdentifier="$(RuntimeIdentifier)"
+                                     PackageId="Microsoft.Direct3D.D3D12">
+      <Output TaskParameter="Version" PropertyName="_StrideD3D12AgilitySDKVersion" />
+    </StrideGetResolvedPackageVersion>
+    <PropertyGroup Condition="'$(_StrideD3D12AgilitySDKVersion)' != ''">
       <_StrideD3D12AgilitySDKArchitecture>x64</_StrideD3D12AgilitySDKArchitecture>
       <_StrideD3D12AgilitySDKArchitecture Condition="'$(RuntimeIdentifier)' == 'win-arm64'">arm64</_StrideD3D12AgilitySDKArchitecture>
-      <_StrideD3D12AgilitySDKDir>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.direct3d.d3d12\$(_StrideD3D12AgilitySDKVersion)\build\native\bin\$(_StrideD3D12AgilitySDKArchitecture)\</_StrideD3D12AgilitySDKDir>
+      <_StrideD3D12AgilitySDKDir>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.direct3d.d3d12\$(_StrideD3D12AgilitySDKVersion.ToLowerInvariant())\build\native\bin\$(_StrideD3D12AgilitySDKArchitecture)\</_StrideD3D12AgilitySDKDir>
     </PropertyGroup>
     <!-- No version: the project doesn't reference Stride.Graphics -->
     <Warning Condition="'$(_StrideD3D12AgilitySDKVersion)' != '' And !Exists('$(_StrideD3D12AgilitySDKDir)D3D12Core.dll')"

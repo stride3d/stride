@@ -3,13 +3,10 @@
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Runtime.Serialization.Json;
-using System.Xml;
-using System.Xml.Linq;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
+using static Stride.Build.Tasks.ProjectAssetsGraph;
 
 namespace Stride.Build.Tasks;
 
@@ -34,10 +31,6 @@ namespace Stride.Build.Tasks;
 /// when it is in <see cref="Contributors"/> (the <c>StrideGraphicsApiFilterContributor</c> items, which a third-party
 /// plugin can append to). A candidate that a parent asks for is followed in turn: it is kept, so the packages it depends
 /// on are needed too.
-/// </para>
-/// <para>
-/// JsonReaderWriterFactory, not System.Text.Json: netstandard2.0 has no System.Text.Json, and a reference to the package
-/// would load in Visual Studio's MSBuild only through the binding redirect of the version that Visual Studio ships.
 /// </para>
 /// </remarks>
 public class StrideGetRequestedGraphicsApiPackages : Task
@@ -78,22 +71,9 @@ public class StrideGetRequestedGraphicsApiPackages : Task
 
     public override bool Execute()
     {
-        XElement assets;
-        using (var stream = File.OpenRead(AssetsFile))
-        using (var reader = JsonReaderWriterFactory.CreateJsonReader(stream, XmlDictionaryReaderQuotas.Max))
-            assets = XElement.Load(reader);
-
-        // The graph is under targets/<framework>[/<rid>], where <framework> is the key of project/frameworks whose
-        // targetAlias is the TargetFramework.
-        var framework = Child(Child(assets, "project"), "frameworks")?.Elements().FirstOrDefault(f => (string)Child(f, "targetAlias") == TargetFramework);
-        var frameworkKey = framework != null ? Name(framework) : TargetFramework;
-        var targets = Child(assets, "targets");
-        var graph = (string.IsNullOrEmpty(RuntimeIdentifier) ? null : Child(targets, frameworkKey + "/" + RuntimeIdentifier)) ?? Child(targets, frameworkKey);
+        var graph = ProjectAssetsGraph.Load(AssetsFile, TargetFramework, RuntimeIdentifier, Log);
         if (graph == null)
-        {
-            Log.LogMessage(MessageImportance.Low, $"No target {frameworkKey} in {AssetsFile}.");
             return true;
-        }
 
         var comparer = StringComparer.OrdinalIgnoreCase;
         var candidates = new HashSet<string>(Candidates.Select(c => c.ItemSpec), comparer);
@@ -119,9 +99,4 @@ public class StrideGetRequestedGraphicsApiPackages : Task
         Requested = requested.Where(candidates.Contains).Select(id => (ITaskItem)new TaskItem(id)).ToArray();
         return !Log.HasLoggedErrors;
     }
-
-    // The reader turns each JSON property into an element; a name that is not a valid XML name goes in its "item" attribute.
-    private static string Name(XElement element) => (string)element.Attribute("item") ?? element.Name.LocalName;
-
-    private static XElement Child(XElement element, string name) => element?.Elements().FirstOrDefault(c => Name(c) == name);
 }
