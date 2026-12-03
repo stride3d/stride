@@ -92,6 +92,10 @@ on:
         description: Upload each lane's build binlog
         type: boolean
         default: false
+      save-all-renders:
+        description: Save every render, also the ones that match their gold (to regenerate all gold)
+        type: boolean
+        default: false
 
 permissions:
   actions: read # the unpublished-packages action downloads the packages of dep runs
@@ -153,6 +157,7 @@ jobs:
       test-filter: ${{ inputs.test-filter }}
       projects: ${{ inputs.projects }}
       upload-binlog: ${{ inputs.upload-binlog }}
+      save-all-renders: ${{ inputs.save-all-renders }}
       # Gold for the API-neutral suites lives on Direct3D11 too; the PR gate runs them elsewhere
       api-neutral-suites: true
       commit-sha: ${{ inputs.commit-sha }}
@@ -169,6 +174,7 @@ jobs:
       test-filter: ${{ inputs.test-filter }}
       projects: ${{ inputs.projects }}
       upload-binlog: ${{ inputs.upload-binlog }}
+      save-all-renders: ${{ inputs.save-all-renders }}
       commit-sha: ${{ inputs.commit-sha }}
       # Generating new gold makes tests "fail" (missing/changed reference) — expected; tolerate it so
       # the run stays green and doesn't email. Build failures still fail (the Build step isn't gated).
@@ -183,6 +189,7 @@ jobs:
       test-filter: ${{ inputs.test-filter }}
       projects: ${{ inputs.projects }}
       upload-binlog: ${{ inputs.upload-binlog }}
+      save-all-renders: ${{ inputs.save-all-renders }}
       commit-sha: ${{ inputs.commit-sha }}
       # Generating new gold makes tests "fail" (missing/changed reference) — expected; tolerate it so
       # the run stays green and doesn't email. Build failures still fail (the Build step isn't gated).
@@ -197,6 +204,7 @@ jobs:
       test-filter: ${{ inputs.test-filter }}
       projects: ${{ inputs.projects }}
       upload-binlog: ${{ inputs.upload-binlog }}
+      save-all-renders: ${{ inputs.save-all-renders }}
       commit-sha: ${{ inputs.commit-sha }}
       # Generating new gold makes tests "fail" (missing/changed reference) — expected; tolerate it so
       # the run stays green and doesn't email. Build failures still fail (the Build step isn't gated).
@@ -211,6 +219,7 @@ jobs:
       test-filter: ${{ inputs.test-filter }}
       projects: ${{ inputs.projects }}
       upload-binlog: ${{ inputs.upload-binlog }}
+      save-all-renders: ${{ inputs.save-all-renders }}
       commit-sha: ${{ inputs.commit-sha }}
       # Generating new gold makes tests "fail" (missing/changed reference) — expected; tolerate it so
       # the run stays green and doesn't email. Build failures still fail (the Build step isn't gated).

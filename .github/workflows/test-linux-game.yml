@@ -62,6 +62,10 @@ on:
       upload-binlog:
         default: false
         type: boolean
+      # Internal (callers only, e.g. test-gold-gen): save every render, also the ones that match their gold.
+      save-all-renders:
+        default: false
+        type: boolean
 
 concurrency:
   # A manual run, direct or through test-gold-gen, never cancels or queues behind another one
@@ -76,6 +80,7 @@ jobs:
     env:
       STRIDE_GRAPHICS_SOFTWARE_RENDERING: "1"
       STRIDE_MAX_PARALLELISM: "8"
+      STRIDE_TESTS_FORCE_SAVE_IMAGE: ${{ inputs.save-all-renders && '1' || '' }}
       # Stride.NuGetResolver re-verifies packages per synthetic project (unlike dotnet
       # restore which trusts cached results), tripping on legacy 4.3.0/4.7.0 BCL packages
       # whose timestamping CAs have expired. Disable verification for this CI job.

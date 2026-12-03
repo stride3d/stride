@@ -96,6 +96,10 @@ on:
       coverage:
         default: false
         type: boolean
+      # Internal (callers only, e.g. test-gold-gen): save every render, also the ones that match their gold.
+      save-all-renders:
+        default: false
+        type: boolean
 
 concurrency:
   # A manual run, direct or through test-gold-gen, never cancels or queues behind another one
@@ -122,6 +126,7 @@ jobs:
       STRIDE_GRAPHICS_SOFTWARE_RENDERING: "1"
       STRIDE_TESTS_RENDERDOC: "error"
       STRIDE_MAX_PARALLELISM: "8"
+      STRIDE_TESTS_FORCE_SAVE_IMAGE: ${{ inputs.save-all-renders && '1' || '' }}
       # Crash dump collection (covers 3 crash types) — all dumps land under TestResults/
       # alongside the .trx logs and the blame-hang dumps from `dotnet test`.
       STRIDE_TESTS_CRASH_DUMPS: "1"                                                   # Type 1: SEHException logging + minidump via FirstChanceException

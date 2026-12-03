@@ -62,6 +62,10 @@ on:
       upload-binlog:
         default: false
         type: boolean
+      # Internal (callers only, e.g. test-gold-gen): save every render, also the ones that match their gold.
+      save-all-renders:
+        default: false
+        type: boolean
 
 concurrency:
   # A manual run, direct or through test-gold-gen, never cancels or queues behind another one
@@ -78,6 +82,7 @@ jobs:
     timeout-minutes: 20
     env:
       STRIDE_MAX_PARALLELISM: "8"
+      STRIDE_TESTS_FORCE_SAVE_IMAGE: ${{ inputs.save-all-renders && '1' || '' }}
       # createdump writes a full dump into TestResults/ on native faults (e.g. MoltenVK teardown).
       # Job-level so it also covers the .app-hosted suites; the .ips step below is the OS backstop.
       DOTNET_DbgEnableMiniDump: "1"

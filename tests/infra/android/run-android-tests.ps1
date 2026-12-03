@@ -396,6 +396,7 @@ Write-Host "Launching with xunit_command=run$(if ($Filter) { " xunit_filter=$Fil
 $amArgs = @('shell', 'am', 'start', '-W', '-n', $activity, '--es', 'xunit_command', 'run', '--ez', 'xunit_exit_on_complete', 'true')
 if ($Filter) { $amArgs += @('--es', 'xunit_filter', "'$Filter'") }
 if ($Repeat -gt 1) { $amArgs += @('--es', 'xunit_repeat', "$Repeat") }
+if ($env:STRIDE_TESTS_FORCE_SAVE_IMAGE -eq '1') { $amArgs += @('--es', 'xunit_force_save_image', '1') }
 Invoke-Adb @amArgs | Out-Null
 
 # 8. Wait for process to exit (heuristic: pidof goes empty).
