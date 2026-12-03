@@ -32,18 +32,18 @@ public class DigestStream : OdbStreamWriter
     public override void WriteByte(byte value)
     {
         builder.WriteByte(value);
-        stream.WriteByte(value);
+        WriteToStream(new ReadOnlySpan<byte>(in value));
     }
 
     public override void Write(byte[] buffer, int offset, int count)
     {
         builder.Write(buffer, offset, count);
-        stream.Write(buffer, offset, count);
+        WriteToStream(buffer.AsSpan(offset, count));
     }
 
     public override void Write(ReadOnlySpan<byte> buffer)
     {
         builder.Write(buffer);
-        stream.Write(buffer);
+        WriteToStream(buffer);
     }
 }

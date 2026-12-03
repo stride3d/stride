@@ -7,8 +7,17 @@ public abstract class OdbStreamWriter : Stream
 {
     protected readonly Stream stream;
     private readonly long initialPosition;
+    private bool faulted;
 
+    /// <summary>
+    /// Called when the stream is disposed and every write to it succeeded.
+    /// </summary>
     public Action<OdbStreamWriter> Disposed;
+
+    /// <summary>
+    /// Called instead of <see cref="Disposed"/> when a write to the stream failed: its content is incomplete.
+    /// </summary>
+    public Action<OdbStreamWriter> Discarded;
 
     protected OdbStreamWriter(Stream stream, string temporaryName)
     {
@@ -27,18 +36,53 @@ public abstract class OdbStreamWriter : Stream
 
     public override bool CanWrite { get { return stream.CanWrite; } }
 
+    // Flush, Seek, Position and Dispose can fail too: a FileStream writes its buffer there.
     public override void Flush()
     {
-        stream.Flush();
+        try
+        {
+            stream.Flush();
+        }
+        catch
+        {
+            faulted = true;
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Writes to the underlying stream, and remembers when that fails.
+    /// </summary>
+    protected void WriteToStream(ReadOnlySpan<byte> buffer)
+    {
+        try
+        {
+            stream.Write(buffer);
+        }
+        catch
+        {
+            faulted = true;
+            throw;
+        }
     }
 
     protected override void Dispose(bool disposing)
     {
         // Force hash computation before stream is closed.
         var hash = CurrentHash;
-        stream.Dispose();
-
-        Disposed?.Invoke(this);
+        try
+        {
+            stream.Dispose();
+        }
+        catch
+        {
+            faulted = true;
+            throw;
+        }
+        finally
+        {
+            (faulted ? Discarded : Disposed)?.Invoke(this);
+        }
     }
 
     public override long Length
@@ -57,7 +101,15 @@ public abstract class OdbStreamWriter : Stream
         }
         set
         {
-            stream.Position = initialPosition + value;
+            try
+            {
+                stream.Position = initialPosition + value;
+            }
+            catch
+            {
+                faulted = true;
+                throw;
+            }
         }
     }
 
@@ -68,7 +120,15 @@ public abstract class OdbStreamWriter : Stream
 
     public override long Seek(long offset, SeekOrigin origin)
     {
-        return stream.Seek(offset, origin);
+        try
+        {
+            return stream.Seek(offset, origin);
+        }
+        catch
+        {
+            faulted = true;
+            throw;
+        }
     }
 
     public override void SetLength(long value)

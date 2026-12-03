@@ -17,13 +17,13 @@ public sealed class FileOdbBackendTests : IDisposable
     private const int ForcedRounds = 500;
 
     private readonly string directory = Directory.CreateTempSubdirectory("stride-odb-").FullName;
-    private readonly IVirtualFileProvider provider;
+    private readonly string mountPoint = $"/odb_test_{Guid.NewGuid():N}";
+    private readonly FullDiskFileSystemProvider provider;
     private readonly FileOdbBackend backend;
 
     public FileOdbBackendTests()
     {
-        var mountPoint = $"/odb_test_{Guid.NewGuid():N}";
-        provider = VirtualFileSystem.MountFileSystem(mountPoint, directory);
+        provider = new FullDiskFileSystemProvider(mountPoint, directory);
         backend = new FileOdbBackend(mountPoint + "/db", string.Empty, isReadOnly: false);
     }
 
@@ -144,6 +144,39 @@ public sealed class FileOdbBackendTests : IDisposable
         Assert.Empty(Directory.GetFiles(Path.Combine(directory, "db", "tmp")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedWriteStoresNothing(bool useCreateStream)
+    {
+        var data = Payload(0, 0, 0);
+        var id = ObjectId.FromBytes(data);
+        provider.TemporaryFileCapacity = data.Length / 2;
+
+        Assert.Throws<IOException>(() => Write(id, data, forceWrite: false, useCreateStream));
+
+        Assert.False(backend.Exists(id));
+        Assert.Empty(Directory.GetFiles(Path.Combine(directory, "db", "tmp")));
+    }
+
+    [Fact]
+    public void FailedWriteMapsNoUrl()
+    {
+        using var database = new ObjectDatabase(mountPoint + "/db", "index", loadDefaultBundle: false);
+        var fileProvider = new DatabaseFileProvider(database);
+        var data = Payload(0, 0, 0);
+        provider.TemporaryFileCapacity = data.Length / 2;
+
+        Assert.Throws<IOException>(() =>
+        {
+            using var stream = fileProvider.OpenStream("asset", VirtualFileMode.Create, VirtualFileAccess.Write);
+            stream.Write(data);
+        });
+
+        Assert.False(fileProvider.ContentIndexMap.TryGetValue("asset", out _));
+        Assert.Empty(Directory.GetFiles(Path.Combine(directory, "db", "tmp")));
+    }
+
     private void Write(ObjectId id, byte[] data, bool forceWrite, bool useCreateStream)
     {
         if (useCreateStream)
@@ -179,5 +212,48 @@ public sealed class FileOdbBackendTests : IDisposable
         BitConverter.TryWriteBytes(data.AsSpan(8), round);
         random.NextBytes(data.AsSpan(12));
         return data;
+    }
+
+    /// <summary>
+    /// A file system where temporary files can hold only <see cref="TemporaryFileCapacity"/> bytes, as on a full disk.
+    /// </summary>
+    private sealed class FullDiskFileSystemProvider(string rootPath, string localBasePath) : FileSystemProvider(rootPath, localBasePath)
+    {
+        public long TemporaryFileCapacity { get; set; } = long.MaxValue;
+
+        public override Stream OpenStream(string url, VirtualFileMode mode, VirtualFileAccess access, VirtualFileShare share = VirtualFileShare.Read, StreamFlags streamType = StreamFlags.None)
+        {
+            var stream = base.OpenStream(url, mode, access, share, streamType);
+            return url.EndsWith(".tmp", StringComparison.Ordinal) ? new FullDiskStream(stream, TemporaryFileCapacity) : stream;
+        }
+    }
+
+    private sealed class FullDiskStream(Stream stream, long capacity) : Stream
+    {
+        public override bool CanRead => false;
+        public override bool CanSeek => stream.CanSeek;
+        public override bool CanWrite => stream.CanWrite;
+        public override long Length => stream.Length;
+        public override long Position { get => stream.Position; set => stream.Position = value; }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            var room = (int)Math.Clamp(capacity - stream.Position, 0, count);
+            stream.Write(buffer, offset, room);
+            if (room < count)
+                throw new IOException("There is not enough space on the disk.");
+        }
+
+        public override void Flush() => stream.Flush();
+        public override long Seek(long offset, SeekOrigin origin) => stream.Seek(offset, origin);
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                stream.Dispose();
+            base.Dispose(disposing);
+        }
     }
 }
