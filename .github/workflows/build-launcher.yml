@@ -74,3 +74,6 @@ jobs:
           dotnet test sources\launcher\Stride.Launcher.Tests `
             --no-build `
             -c ${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+          dotnet test sources\launcher\Stride.Cli.Tests `
+            --no-build `
+            -c ${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
