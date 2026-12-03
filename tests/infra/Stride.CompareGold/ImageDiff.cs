@@ -18,20 +18,10 @@ internal static class ImageDiff
     // false when either PNG can't be decoded — callers treat that conservatively (promote / keep).
     public static bool Matches(string renderPath, string goldPath, AllowBucket[] thresholds, out bool comparable)
     {
-        comparable = true;
-        ImageResult a, b;
-        try
-        {
-            a = ImageResult.FromMemory(File.ReadAllBytes(renderPath), ColorComponents.RedGreenBlueAlpha);
-            b = ImageResult.FromMemory(File.ReadAllBytes(goldPath), ColorComponents.RedGreenBlueAlpha);
-        }
-        catch
-        {
-            comparable = false;
-            return false;
-        }
-
-        if (a.Width != b.Width || a.Height != b.Height || a.Data.Length != b.Data.Length)
+        var a = Decode(renderPath);
+        var b = Decode(goldPath);
+        comparable = a is not null && b is not null;
+        if (a is null || b is null || a.Width != b.Width || a.Height != b.Height || a.Data.Length != b.Data.Length)
             return false;
 
         var da = a.Data;
@@ -46,5 +36,23 @@ internal static class ImageDiff
             pixelDiffs[Math.Max(Math.Max(dr, dg), Math.Max(dbl, dal))]++;
         }
         return ImageThreshold.Check(pixelDiffs, thresholds);
+    }
+
+    // The largest channel difference between two images (0 = same pixels), null when either can't be decoded or
+    // their sizes differ.
+    public static int? MaxDifference(string pathA, string pathB)
+    {
+        if (Decode(pathA) is not { } a || Decode(pathB) is not { } b || a.Width != b.Width || a.Height != b.Height || a.Data.Length != b.Data.Length)
+            return null;
+        int max = 0;
+        for (int i = 0; i < a.Data.Length; i++)
+            max = Math.Max(max, Math.Abs(a.Data[i] - b.Data[i]));
+        return max;
+    }
+
+    private static ImageResult? Decode(string path)
+    {
+        try { return ImageResult.FromMemory(File.ReadAllBytes(path), ColorComponents.RedGreenBlueAlpha); }
+        catch { return null; }
     }
 }

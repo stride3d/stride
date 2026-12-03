@@ -102,7 +102,7 @@ Key inputs — all four platforms default to on:
 - `graphics-api` — blank = all three Windows APIs, or pick one.
 - `update-gold` — `none` (artifact only), `auto` (commit to the branch), `amend` (fold into the last commit; force-pushes), `pr` (open a PR). The default branch always lands via PR.
 - `dedup-gold` — also drop redundant existing gold.
-- `save-all-renders` — save every render, also the ones that match their gold (`STRIDE_TESTS_FORCE_SAVE_IMAGE=1`), to regenerate all gold rather than only what fails.
+- `save-all-renders` — save every render, also the ones that match their gold (`STRIDE_TESTS_FORCE_SAVE_IMAGE=1`), and land them with `regen` instead of `promote`, to regenerate all gold rather than only what fails. `regen` replaces the gold of each image that ran in each lane that ran it, so gold that drifted within thresholds is renewed and gold the fallback now covers goes; an image whose pixels did not change keeps its old file, and its variants of other CPUs too. Locally: `dotnet run --project tests/infra/Stride.CompareGold -- regen --source <owner>:<run id>`.
 
 Generating brand-new gold makes the platform jobs go **red** ("reference image missing") — that's expected. The `gather` job always runs; download its `gold-images` artifact (or point CompareGold at the run) to review. Promotion is tolerance-aware — the same per-pixel compare the tests use — so a render within tolerance of a higher-priority API's gold is covered by fallback instead of committed as near-identical gold.
 
