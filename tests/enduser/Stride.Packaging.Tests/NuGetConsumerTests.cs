@@ -224,4 +224,59 @@ public class NuGetConsumerTests
             TestEnvironment.DeleteCaseDirectory(caseDir, output);
         }
     }
+
+    /// <summary>
+    /// A Direct3D11 executable keeps the interop package of another API when its game library asks for it, as in the
+    /// layout of the game templates, and still drops the ones only Stride asks for.
+    /// </summary>
+    [Fact]
+    public void GameLibraryRequestKeepsInteropPackage()
+    {
+        TestEnvironment.EnsureSharedPackages();
+        var caseDir = Path.Combine(TestEnvironment.CasesRoot, $"graphics-api-library-request-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(caseDir, "Game"));
+            File.WriteAllText(Path.Combine(caseDir, "Game", "Game.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Stride.Graphics" Version="$(StrideEngineVersion)" />
+                    <PackageReference Include="Vortice.Vulkan" Version="3.0.3" />
+                  </ItemGroup>
+                </Project>
+                """);
+            File.WriteAllText(Path.Combine(caseDir, "Consumer.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <OutputType>Exe</OutputType>
+                    <StridePlatform Condition="$([MSBuild]::IsOSPlatform('Windows'))">Windows</StridePlatform>
+                    <StridePlatform Condition="$([MSBuild]::IsOSPlatform('Linux'))">Linux</StridePlatform>
+                    <StridePlatform Condition="$([MSBuild]::IsOSPlatform('OSX'))">macOS</StridePlatform>
+                    <DefaultItemExcludes>$(DefaultItemExcludes);Game/**</DefaultItemExcludes>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <ProjectReference Include="Game/Game.csproj" />
+                  </ItemGroup>
+                </Project>
+                """);
+            File.WriteAllText(Path.Combine(caseDir, "Program.cs"), "System.Console.WriteLine();");
+            NuGetConsumerFeed.WriteStrictNuGetConfig(caseDir);
+
+            var result = ConsumerBuild.Run(Path.Combine(caseDir, "Consumer.csproj"), caseDir, output, timeoutMin: 10,
+                "-p:StrideGraphicsApi=Direct3D11", $"-p:StrideEngineVersion={TestEnvironment.ResolveStrideVersion()}");
+            Assert.True(result.ExitCode == 0, $"Consumer build exited with {result.ExitCode}");
+
+            var depsFile = File.ReadAllText(Path.Combine(caseDir, "bin", "Debug", "net10.0", "Consumer.deps.json"));
+            Assert.Contains("Vortice.Vulkan.dll", depsFile);
+            Assert.DoesNotContain("Silk.NET.Direct3D12.dll", depsFile);
+        }
+        finally
+        {
+            TestEnvironment.DeleteCaseDirectory(caseDir, output);
+        }
+    }
 }

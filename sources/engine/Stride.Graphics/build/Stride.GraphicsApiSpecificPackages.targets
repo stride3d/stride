@@ -41,6 +41,8 @@
     <StrideGraphicsApiFilterContributor Include="Stride.Graphics" />
     <StrideGraphicsApiFilterContributor Include="Stride.Video" />
     <StrideGraphicsApiFilterContributor Include="Stride.VirtualReality" />
+    <StrideGraphicsApiFilterContributor Include="Stride.Shaders.Compilers" />
+    <StrideGraphicsApiFilterContributor Include="Stride.Graphics.RenderDocPlugin" />
   </ItemGroup>
 
   <!-- The rule for each copy-local item: StrideSelectGraphicsApiFiles.cs in Stride.Build.Tasks -->
@@ -57,8 +59,11 @@
     </PropertyGroup>
   </Target>
 
-  <!-- The packages a non-Stride source asks for, which the output keeps: the project's own <PackageReference> when it
-       is not a Stride contributor, and the packages of a parent that is not one. -->
+  <UsingTask TaskName="StrideGetRequestedGraphicsApiPackages" AssemblyFile="$(StrideBuildTasksAssembly)" />
+
+  <!-- The packages the output keeps whatever its APIs: the project's own <PackageReference> when it is not a Stride
+       contributor, and those the user's code asks for in the restore graph (StrideGetRequestedGraphicsApiPackages.cs in
+       Stride.Build.Tasks). -->
   <Target Name="_StrideComputeKeptGraphicsApiPackages">
     <PropertyGroup>
       <_StrideContributorIds>;@(StrideGraphicsApiFilterContributor);</_StrideContributorIds>
@@ -67,12 +72,37 @@
     <ItemGroup>
       <_StrideNonStrideRequester Include="@(PackageReference)"
         Condition="'$(_StrideIsContributorSelf)' != 'true'" />
-      <_StrideNonStrideRequester Include="@(PackageDependencies->'%(Identity)')"
-        Condition="'%(PackageDependencies.ParentPackage)' != '' And !$(_StrideContributorIds.Contains(';%(PackageDependencies.ParentPackage);'))" />
+      <!-- The packages a rule drops or moves: in a host, those of one API; else those without the API of the build -->
+      <_StrideGraphicsApiDropCandidate Include="@(StrideGraphicsApiSpecificPackage)"
+        Condition="'$(StrideMultiGraphicsApiHost)' == 'true' And !$([System.String]::Copy('%(StrideGraphicsApiSpecificPackage.GraphicsApis)').Contains(';'))" />
+      <_StrideGraphicsApiDropCandidate Include="@(StrideGraphicsApiSpecificPackage)"
+        Condition="'$(StrideMultiGraphicsApiHost)' != 'true' And !$([System.String]::Copy(';%(StrideGraphicsApiSpecificPackage.GraphicsApis);').Contains(';$(StrideGraphicsApi);'))" />
     </ItemGroup>
+    <PropertyGroup>
+      <_StrideGraphicsApiDropCandidateIds>;@(_StrideGraphicsApiDropCandidate);</_StrideGraphicsApiDropCandidateIds>
+      <_StrideNonStrideRequesterIds>;@(_StrideNonStrideRequester);</_StrideNonStrideRequesterIds>
+    </PropertyGroup>
+    <ItemGroup>
+      <_StrideGraphicsApiDropFile Include="@(RuntimeCopyLocalItems)"
+        Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' != '' And $(_StrideGraphicsApiDropCandidateIds.Contains(';%(RuntimeCopyLocalItems.NuGetPackageId);')) And !$(_StrideNonStrideRequesterIds.Contains(';%(RuntimeCopyLocalItems.NuGetPackageId);'))" />
+    </ItemGroup>
+    <!-- The restore graph is read only when it can keep a file -->
+    <StrideGetRequestedGraphicsApiPackages Condition="'@(_StrideGraphicsApiDropFile)' != '' And Exists('$(ProjectAssetsFile)')"
+                                           AssetsFile="$(ProjectAssetsFile)"
+                                           TargetFramework="$(TargetFramework)"
+                                           RuntimeIdentifier="$(RuntimeIdentifier)"
+                                           Candidates="@(_StrideGraphicsApiDropCandidate)"
+                                           Contributors="@(StrideGraphicsApiFilterContributor)"
+                                           Requested="@(_StrideNonStrideRequester)">
+      <Output TaskParameter="Requested" ItemName="_StrideNonStrideRequester" />
+    </StrideGetRequestedGraphicsApiPackages>
     <PropertyGroup>
       <_StrideKeptGraphicsApiPackages>@(_StrideNonStrideRequester)</_StrideKeptGraphicsApiPackages>
     </PropertyGroup>
+    <ItemGroup>
+      <_StrideGraphicsApiDropCandidate Remove="@(_StrideGraphicsApiDropCandidate)" />
+      <_StrideGraphicsApiDropFile Remove="@(_StrideGraphicsApiDropFile)" />
+    </ItemGroup>
   </Target>
 
   <!-- Package items, before the deps.json and ReferenceCopyLocalPaths (ResolveLockFileCopyLocalFiles) are made from
