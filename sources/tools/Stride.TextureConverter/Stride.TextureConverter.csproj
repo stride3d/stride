@@ -20,6 +20,7 @@
     </StrideNativeLib>
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="BitMiracle.LibTiff.NET" />
     <PackageReference Include="StbImageNext" />
   </ItemGroup>
   <ItemGroup>

@@ -18,7 +18,7 @@ namespace Stride.TextureConverter
 
     /// <summary>
     /// Provides method to load images or textures, to modify them and to convert them with different texture compression format.
-    /// Input supported format : png, jpg, bmp, gif, tga, tif/tiff, dds, pvr, ktx.
+    /// Input supported format : png, jpg, bmp, gif, tga, tif/tiff, dds.
     /// Output format : png, jpg, bmp, tga, dds, pvr, ktx.
     /// Compression format : DXT1-5, ETC1-2, uncompressed formats (BGRA8888, RGBA8888)
     /// Image processing : resize, flip, gamma correction
@@ -65,6 +65,7 @@ namespace Stride.TextureConverter
             {
                 new DxtTexLib(), // used to compress/decompress texture to DXT1-5 and load/save *.dds compressed texture files.
                 new StbImageNextLib(), // used to open/save common bitmap image formats.
+                new TiffTexLib(), // used to open *.tif/*.tiff images.
                 new StrideTexLibrary(), // used to save/load stride texture format.
                 new AstcTexLib(), // used to compress/decompress textures to/from ASTC LDR (4x4..12x12 block sizes).
                 new ColorKeyTexLibrary(), // used to apply ColorKey on R8G8B8A8/B8G8R8A8_Unorm

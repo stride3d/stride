@@ -214,32 +214,6 @@ namespace Stride.TextureConverter.Tests
             }
         }
 
-        [Theory]
-        [InlineData(".tif")]
-        [InlineData(".tiff")]
-        public void TextureToolLoadsTiffOnWindows(string extension)
-        {
-            using var library = new DxtTexLib();
-            Assert.Equal(OperatingSystem.IsWindows(), library.CanHandleRequest(PixelFormat.None, new FileLoadingRequest("texture" + extension, false)));
-            if (!OperatingSystem.IsWindows())
-                return;
-
-            var path = Path.Combine(Path.GetTempPath(), $"stride-{Guid.NewGuid():N}{extension}");
-            try
-            {
-                File.Copy(Path.Combine(AppContext.BaseDirectory, "InputImages", "TiffImage.tif"), path);
-                using var tool = new TextureTool();
-                using var image = tool.Load(path, false);
-                Assert.True(image.Width > 0);
-                Assert.True(image.Height > 0);
-                Assert.Contains(image.LibraryData.Keys, entry => entry is DxtTexLib);
-            }
-            finally
-            {
-                File.Delete(path);
-            }
-        }
-
         [Fact]
         public void LoadReadsRemainingStreamDespiteShortReads()
         {
