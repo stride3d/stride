@@ -66,6 +66,11 @@ internal static class Launcher
             return LauncherErrorCode.UpdateRunning;
         }
 
+        // On macOS the launcher runs in its bundle, so that macOS asks for the Documents folder in the launcher's name: started
+        // from Terminal, it writes the bundle when needed and starts again there.
+        if (OperatingSystem.IsMacOS() && ToolMode.Current is { } tool && MacAppBundle.Launcher.UpdateAndHandOff(tool, args.Args, ToolUpdater.Log))
+            return LauncherErrorCode.Success;
+
         var result = LauncherErrorCode.UnknownError;
 
         try

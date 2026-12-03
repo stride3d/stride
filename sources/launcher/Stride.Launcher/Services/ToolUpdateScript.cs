@@ -301,28 +301,29 @@ internal static class ToolUpdateScript
         Line("fi");
         Line($"echo \"$code\" > {result}");
         Line($"rm -f {started}");
+        // The bundle shows the launcher in the Dock; started from the helper bundle, which runs in the background, it wouldn't.
         if (bundle != null)
-        {
-            // The bundle shows the launcher in the Dock; started from the helper bundle, which runs in the background, it wouldn't.
-            var open = input.Relaunch.Count == 0 ? ShellQuote(bundle) : $"-n {ShellQuote(bundle)} --args{ShellArguments(input.Relaunch)}";
-            Line($"/usr/bin/open {open} && exit 0");
-        }
+            Line($"/usr/bin/open{ShellArguments(MacAppBundle.OpenArguments(bundle, input.Relaunch))} && exit 0");
         Line($"exec {ShellQuote(input.CommandPath)}{ShellArguments(input.Relaunch)} >/dev/null 2>&1");
         return script.ToString();
     }
 
-    /// <summary>The <c>Info.plist</c> of the bundle that the macOS script runs in: in the background, without a Dock icon or a menu bar.</summary>
+    /// <summary>
+    /// The <c>Info.plist</c> of the bundle that the macOS script runs in: in the background, without a Dock icon or a menu bar.
+    /// A script has no architecture, so without <c>LSArchitecturePriority</c> LaunchServices would take the bundle for x86_64,
+    /// and refuse it (-10669) on a Mac without Rosetta.
+    /// </summary>
     internal static string MacHelperInfoPlist() => $"""
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
         <plist version="1.0">
         <dict>
           <key>CFBundleName</key><string>Stride Launcher Update</string>
-          <key>CFBundleIdentifier</key><string>{DesktopEntry.MacBundleIdentifier}.update</string>
+          <key>CFBundleIdentifier</key><string>{MacAppBundle.LauncherIdentifier}.update</string>
           <key>CFBundleExecutable</key><string>{MacHelperExecutable}</string>
           <key>CFBundlePackageType</key><string>APPL</string>
           <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-          {DesktopEntry.MacArm64Key}
+          <key>LSArchitecturePriority</key><array><string>arm64</string></array>
           <key>LSBackgroundOnly</key><true/>
         </dict>
         </plist>
