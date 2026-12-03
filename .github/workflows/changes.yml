@@ -144,6 +144,9 @@ jobs:
         if: github.event_name == 'pull_request'
         id: filter
         with:
+          # A pattern that starts with '!' excludes the files it matches from its filter, whatever the other patterns
+          # say. Without it, every pattern only adds files.
+          predicate-quantifier: some-with-excludes
           filters: |
             runtime:
               - 'sources/engine/**'
@@ -156,6 +159,7 @@ jobs:
               - 'sources/plugins/**'
               - 'deps/**'
               - 'tests/**'
+              - '!tests/**/*.md'
               - 'sources/Stride.Runtime.slnf'
               - 'sources/Stride.Tests.Simple*.slnf'
               # The build inputs of every project: package versions, MSBuild settings, the SDK and the package sources
