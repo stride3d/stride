@@ -96,6 +96,19 @@ public static class VSProjectHelper
             : ProjectType.Library;
     }
 
+    /// <summary>The target framework, of a ';'-separated list, whose build a host (the asset compiler, Game Studio) loads: the plain netX.0 one wherever it is, else the first net*-windows* one, else <c>null</c>.</summary>
+    /// <remarks>Stride.AssetBuildManifest.targets picks the same one.</remarks>
+    public static string? GetHostTargetFramework(string targetFrameworks)
+    {
+        ArgumentNullException.ThrowIfNull(targetFrameworks);
+        var entries = targetFrameworks.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return entries.FirstOrDefault(IsPlainTargetFramework)
+            ?? entries.FirstOrDefault(x => Regex.IsMatch(x, @"^net\d+\.\d+-windows", RegexOptions.IgnoreCase));
+    }
+
+    /// <summary>Whether a target framework is a plain netX.0 one, which names no platform.</summary>
+    public static bool IsPlainTargetFramework(string targetFramework) => Regex.IsMatch(targetFramework, @"^net\d+\.\d+$", RegexOptions.IgnoreCase);
+
     private static T? GetEnumFromProperty<T>(MicrosoftProject project, string propertyName) where T : struct
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -587,8 +600,8 @@ public static class VSProjectHelper
         var project = Open(new Microsoft.Build.Evaluation.ProjectCollection(globalProperties));
 
         // Support for cross-targeting (TargetFrameworks and RuntimeIdentifiers)
-        // Reload project with first TargetFramework and/or RuntimeIdentifier
-        void TryReloadWithFirstValue(string valuePropertyName, string valuesPropertyName)
+        // Reload project with one TargetFramework and/or RuntimeIdentifier, the first unless pick chooses another
+        void TryReloadWithFirstValue(string valuePropertyName, string valuesPropertyName, Func<string, string?>? pick = null)
         {
             if (globalProperties.ContainsKey(valuePropertyName))
                 return;
@@ -600,7 +613,7 @@ public static class VSProjectHelper
                 project.ProjectCollection.UnloadAllProjects();
                 project.ProjectCollection.Dispose();
 
-                globalProperties.Add(valuePropertyName, propertyValues.Split(';').First());
+                globalProperties.Add(valuePropertyName, pick?.Invoke(propertyValues) ?? propertyValues.Split(';').First().Trim());
                 project = Open(new Microsoft.Build.Evaluation.ProjectCollection(globalProperties));
             }
         }
@@ -610,8 +623,8 @@ public static class VSProjectHelper
             => new(ProjectRootElement.Open(fullProjectLocation, collection, preserveFormatting: true), null, null, collection);
 
         // We need to go through them one by one (because a MSBuild Condition might depend on previous step)
-        // TODO: We should deduct TFM from referencing project(s) (if any) rather than default one.
-        TryReloadWithFirstValue("TargetFramework", "TargetFrameworks");
+        // A library: the build the editor and the asset compiler load. An executable: the first, whose platform the editor shows.
+        TryReloadWithFirstValue("TargetFramework", "TargetFrameworks", GetProjectTypeFromProject(project) == ProjectType.Library ? GetHostTargetFramework : null);
         TryReloadWithFirstValue("RuntimeIdentifier", "RuntimeIdentifiers");
         TryReloadWithFirstValue("StrideGraphicsApi", "StrideGraphicsApis");
 

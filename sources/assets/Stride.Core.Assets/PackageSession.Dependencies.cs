@@ -273,10 +273,13 @@ partial class PackageSession
                 }
 
                 project.Type = VSProjectHelper.GetProjectTypeFromProject(msProject);
+                var targetFrameworks = msProject.GetPropertyValue("TargetFrameworks");
+                project.TargetFrameworks = targetFrameworks.Length > 0 ? targetFrameworks : msProject.GetPropertyValue("TargetFramework");
+                project.IsCompanionProject = msProject.GetPropertyValue("StridePackageKind").Length > 0;
 
                 // Explicit StrideContainsAssetTypes opt-in/opt-out for editor/compiler assembly loading (null = default).
-                // Imported values are ignored: the consumer default (AssetBuildManifest.targets) evaluates true
-                // for every project including exe heads, which must stay unloaded unless explicitly flagged.
+                // Imported values are ignored: the targets of the Stride packages restored before an upgrade set
+                // another default (before 4.5.9, every project, executables included).
                 var containsAssetTypesProperty = msProject.GetProperty(SolutionProject.ContainsAssetTypesProperty);
                 if (containsAssetTypesProperty is { IsImported: false } && bool.TryParse(containsAssetTypesProperty.EvaluatedValue, out var containsAssetTypes))
                     project.ContainsAssetTypes = containsAssetTypes;

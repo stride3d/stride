@@ -10,12 +10,19 @@
     <!-- Project-source asset extensions captured into the manifest. Declared by the asset-owning
          layer next to where it globs the files (shaders in Stride.targets / Sdk.targets); a plugin
          appends its own in its buildTransitive .targets. -->
+    <!-- The build a host (asset compiler, Game Studio) loads: the plain netX.0 one, wherever it is in the list, else
+         the first net*-windows* one. Mobile builds are never loaded. -->
+    <_StrideHostFramework>$([System.Text.RegularExpressions.Regex]::Match(';$(TargetFrameworks);$(TargetFramework);', '(?&lt;=;)\s*net\d+\.\d+\s*(?=;)').Value.Trim())</_StrideHostFramework>
+    <_StrideHostFramework Condition="'$(_StrideHostFramework)' == ''">$([System.Text.RegularExpressions.Regex]::Match(';$(TargetFrameworks);$(TargetFramework);', '(?&lt;=;)\s*net\d+\.\d+-windows[^;]*?\s*(?=;)').Value.Trim())</_StrideHostFramework>
     <!-- A companion package (StridePackageKind: Assets or Editor) is loaded by a host by definition. -->
     <StrideContainsAssetTypes Condition="'$(StrideContainsAssetTypes)' == '' And '$(StridePackageKind)' != ''">true</StrideContainsAssetTypes>
-    <!-- Game/code projects' scripts are asset types, so the asset compiler must load their assembly;
-         default it on for consumers (StrideRoot empty, or dev-redirect where the stub also sets
-         StrideDevRoot). The engine source tree and test SDK set it explicitly; opt out =false. -->
-    <StrideContainsAssetTypes Condition="'$(StrideContainsAssetTypes)' == '' And ('$(StrideRoot)' == '' Or '$(StrideDevRoot)' != '')">true</StrideContainsAssetTypes>
+    <!-- Game/code projects' scripts are asset types, so the asset compiler must load their assembly: on by default for
+         a consumer's library (StrideRoot empty, or dev-redirect where the stub also sets StrideDevRoot) that has a
+         plain netX.0 build. An executable or a Windows-only library opts in with true, as SolutionProject's
+         ShouldLoadAssemblyInEditor; opt out with false. The engine source tree and test SDK set it explicitly. -->
+    <StrideContainsAssetTypes Condition="'$(StrideContainsAssetTypes)' == '' And ('$(StrideRoot)' == '' Or '$(StrideDevRoot)' != '')
+                                         And '$(OutputType)' != 'Exe' And '$(OutputType)' != 'WinExe' And '$(OutputType)' != 'AppContainerExe' And '$(AndroidApplication)' != 'true'
+                                         And $([System.Text.RegularExpressions.Regex]::IsMatch('$(_StrideHostFramework)', '^net\d+\.\d+$'))">true</StrideContainsAssetTypes>
   </PropertyGroup>
 
   <!-- Expose the extension list to the STRDIAG011 analyzer as a comma-separated copy (editorconfig
@@ -308,12 +315,8 @@
            from the referenced game library) rather than resurrect a package at the missing path. -->
       <_StrideAuthoredPackagePath Condition="'$(StrideCurrentPackagePath)' != '' And Exists('$(StrideCurrentPackagePath)')">$(StrideCurrentPackagePath)</_StrideAuthoredPackagePath>
       <_StrideAuthoredPackagePath Condition="'$(_StrideAuthoredPackagePath)' == ''">$(MSBuildProjectDirectory)\$(MSBuildProjectName).sdpkg</_StrideAuthoredPackagePath>
-      <_StrideManifestHostFramework>$(StrideFramework)</_StrideManifestHostFramework>
-      <_StrideManifestHostFramework Condition="'$(_StrideManifestHostFramework)' == ''">$(TargetFramework)</_StrideManifestHostFramework>
       <_StrideManifestProjectAssetsFile Condition="Exists('$(ProjectAssetsFile)')">$(ProjectAssetsFile)</_StrideManifestProjectAssetsFile>
-      <_StrideManifestIsHostFramework Condition="'$(TargetFramework)' == '$(_StrideManifestHostFramework)'">true</_StrideManifestIsHostFramework>
-      <!-- A Windows-only build (editor packages) is the host build when the project has no base netX.0 build -->
-      <_StrideManifestIsHostFramework Condition="'$(_StrideManifestIsHostFramework)' != 'true' And $(TargetFramework.Contains('-windows')) And !$([System.String]::Copy(';$(TargetFrameworks);').Contains(';$(_StrideManifestHostFramework);'))">true</_StrideManifestIsHostFramework>
+      <_StrideManifestIsHostFramework Condition="'$(TargetFramework)' == '$(_StrideHostFramework)'">true</_StrideManifestIsHostFramework>
       <!-- Package identity: PackageId ?? AssemblyName -->
       <_StrideManifestPackageName>$(PackageId)</_StrideManifestPackageName>
       <_StrideManifestPackageName Condition="'$(_StrideManifestPackageName)' == ''">$(AssemblyName)</_StrideManifestPackageName>
@@ -321,11 +324,21 @@
     </PropertyGroup>
 
     <!-- The asset compiler loads host builds: non-host manifests reference their host-TFM
-         sibling (which carries the HostAssemblies entry) instead of naming assemblies -->
-    <MSBuild Condition="'$(StrideContainsAssetTypes)' == 'true' And '$(_StrideManifestIsHostFramework)' != 'true'"
+         sibling (which carries the HostAssemblies entry) instead of naming assemblies. A consumer's
+         sibling is built here: a head references the nearest framework only (a net10.0-windows head, the
+         net10.0-windows build of a net10.0;net10.0-windows library). The engine source tree builds every
+         framework, with global properties of its own (graphics API builds) that a Build from here would
+         not match: a second build of the same output. A mobile-only project has none: no host loads it. -->
+    <Warning Condition="'$(StrideContainsAssetTypes)' == 'true' And '$(_StrideHostFramework)' == ''"
+             Text="StrideContainsAssetTypes is true, but none of the target frameworks of $(MSBuildProjectName) ('$(TargetFrameworks)$(TargetFramework)') is a plain netX.0 or a net*-windows* one: the asset compiler and Game Studio can't load it, so the asset types in it are not found. Add a netX.0 target framework, or move them to a library." />
+    <MSBuild Condition="'$(StrideContainsAssetTypes)' == 'true' And '$(_StrideManifestIsHostFramework)' != 'true' And '$(_StrideHostFramework)' != '' And ('$(StrideRoot)' == '' Or '$(StrideDevRoot)' != '')"
+             Projects="$(MSBuildProjectFullPath)"
+             Targets="Build"
+             Properties="TargetFramework=$(_StrideHostFramework)" />
+    <MSBuild Condition="'$(StrideContainsAssetTypes)' == 'true' And '$(_StrideManifestIsHostFramework)' != 'true' And '$(_StrideHostFramework)' != ''"
              Projects="$(MSBuildProjectFullPath)"
              Targets="GetStrideAssetBuildManifestPath"
-             Properties="TargetFramework=$(_StrideManifestHostFramework)">
+             Properties="TargetFramework=$(_StrideHostFramework)">
       <Output TaskParameter="TargetOutputs" ItemName="_StrideReferencedManifest" />
     </MSBuild>
 
