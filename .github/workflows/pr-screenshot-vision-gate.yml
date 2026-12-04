@@ -195,7 +195,7 @@ jobs:
               ? [...new Set(fs.readFileSync(file, 'utf8').split('\n').map(x => x.trim()).filter(x => x))]
               : [];
             // Another run of the same workflow on this commit (after a push and a label, say) may still be
-            // capturing: its gate posts the verdict, so a pass here leaves the status pending
+            // capturing: its gate posts the verdict, so a pass here leaves the status pending, linked to that run
             const { data } = await github.rest.actions.listWorkflowRuns({
               owner: status.owner, repo: status.repo,
               workflow_id: context.payload.workflow_run.workflow_id,
@@ -205,6 +205,12 @@ jobs:
             const running = data.workflow_runs.filter(run => run.id !== context.payload.workflow_run.id && run.status !== 'completed');
             if (ok && running.length > 0) {
               core.info(`Left pending for the runs still going: ${running.map(run => run.html_url).join(', ')}`);
+              await github.rest.repos.createCommitStatus({
+                ...status,
+                state: 'pending',
+                target_url: running[0].html_url,
+                description: 'Waiting for the screenshot run to end',
+              });
               return;
             }
             // With nothing to judge, the verdict of an earlier run on this commit stands, but this run's
