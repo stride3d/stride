@@ -636,8 +636,8 @@ namespace Stride.Graphics
         /// <summary>
         ///   The pipeline stages of a buffer in a layout. See <see cref="BufferAccessFlags"/>.
         /// </summary>
-        private static VkPipelineStageFlags BufferPipelineStageFlags(Buffer buffer, BarrierLayout layout)
-            => layout == BarrierLayout.Common ? buffer.NativePipelineStageMask : BarrierMapping.ToVkPipelineStageFlags(layout);
+        private VkPipelineStageFlags BufferPipelineStageFlags(Buffer buffer, BarrierLayout layout)
+            => layout == BarrierLayout.Common ? buffer.NativePipelineStageMask : BarrierMapping.ToVkPipelineStageFlags(layout, GraphicsDevice.ShaderStages);
 
         /// <summary>
         ///   Makes the unordered access writes to a Graphics Resource visible to the next unordered accesses to it, such as
@@ -653,7 +653,7 @@ namespace Stride.Graphics
         {
             ArgumentNullException.ThrowIfNull(resource);
 
-            var stages = BarrierMapping.ToVkPipelineStageFlags(BarrierLayout.UnorderedAccess);
+            var stages = BarrierMapping.ToVkPipelineStageFlags(BarrierLayout.UnorderedAccess, GraphicsDevice.ShaderStages);
             const VkAccessFlags AccessBefore = VkAccessFlags.ShaderWrite;
             const VkAccessFlags AccessAfter = VkAccessFlags.ShaderRead | VkAccessFlags.ShaderWrite;
 
@@ -688,7 +688,7 @@ namespace Stride.Graphics
         /// </remarks>
         public unsafe void UnorderedAccessBarrier()
         {
-            var stages = BarrierMapping.ToVkPipelineStageFlags(BarrierLayout.UnorderedAccess);
+            var stages = BarrierMapping.ToVkPipelineStageFlags(BarrierLayout.UnorderedAccess, GraphicsDevice.ShaderStages);
             pendingMemoryBarriers.Add(PipelineBarriers.MemoryBarrier(stages, VkAccessFlags.ShaderWrite, stages, VkAccessFlags.ShaderRead | VkAccessFlags.ShaderWrite));
         }
 
@@ -950,12 +950,13 @@ namespace Stride.Graphics
 
             // Nothing to wait for on an image with no defined content, or one the presentation engine gave back
             bool fromNothing = layoutBefore is BarrierLayout.Undefined or BarrierLayout.Present;
-            var srcStages = fromNothing ? VkPipelineStageFlags.TopOfPipe : BarrierMapping.ToVkPipelineStageFlags(layoutBefore);
+            var shaderStages = texture.GraphicsDevice.ShaderStages;
+            var srcStages = fromNothing ? VkPipelineStageFlags.TopOfPipe : BarrierMapping.ToVkPipelineStageFlags(layoutBefore, shaderStages);
             var srcAccess = fromNothing ? VkAccessFlags.None : BarrierMapping.ToVkAccessFlags(layoutBefore);
 
             return PipelineBarriers.ImageBarrier(texture.NativeImage, range,
                                                  srcStages, srcAccess, BarrierMapping.ToVkImageLayout(layoutBefore),
-                                                 BarrierMapping.ToVkPipelineStageFlags(layoutAfter), BarrierMapping.ToVkAccessFlags(layoutAfter), BarrierMapping.ToVkImageLayout(layoutAfter));
+                                                 BarrierMapping.ToVkPipelineStageFlags(layoutAfter, shaderStages), BarrierMapping.ToVkAccessFlags(layoutAfter), BarrierMapping.ToVkImageLayout(layoutAfter));
         }
 
         /// <summary>

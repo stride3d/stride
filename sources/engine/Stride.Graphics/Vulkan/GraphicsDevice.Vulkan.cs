@@ -38,6 +38,12 @@ namespace Stride.Graphics
         /// </summary>
         internal VkPhysicalDeviceFeatures EnabledFeatures;
 
+        /// <summary>
+        ///   The pipeline stages that run shaders: vertex, fragment and compute, and tessellation and geometry when their
+        ///   features are enabled. A barrier on a resource that shaders access waits for, or blocks, all of them.
+        /// </summary>
+        internal VkPipelineStageFlags ShaderStages;
+
         private bool simulateReset = false;
         // Set by the first VK_ERROR_DEVICE_LOST: Vulkan has no query for it, a lost device only answers that to its calls
         private bool deviceLost;
@@ -757,6 +763,13 @@ namespace Stride.Graphics
 
             CheckResult(NativeInstanceApi.vkCreateDevice(NativePhysicalDevice, in deviceCreateInfo, null, out nativeDevice));
             EnabledFeatures = enabledFeature;
+
+            // A barrier may not name the stage of a feature that is not enabled
+            ShaderStages = VkPipelineStageFlags.VertexShader | VkPipelineStageFlags.FragmentShader | VkPipelineStageFlags.ComputeShader;
+            if (enabledFeature.tessellationShader)
+                ShaderStages |= VkPipelineStageFlags.TessellationControlShader | VkPipelineStageFlags.TessellationEvaluationShader;
+            if (enabledFeature.geometryShader)
+                ShaderStages |= VkPipelineStageFlags.GeometryShader;
 
             nativeDeviceApi = new VkDeviceApi(NativeInstanceApi, in nativeDevice);
 

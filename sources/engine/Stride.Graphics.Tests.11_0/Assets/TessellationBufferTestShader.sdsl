@@ -1,0 +1,57 @@
+// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
+// Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
+
+namespace Stride.Graphics.Tests
+{
+    /// <summary>
+    /// Fills the triangle with one color, after the hull shader reads its tessellation factor from a buffer.
+    /// </summary>
+    internal shader TessellationBufferTestShader : ShaderBase
+    {
+        stage stream float2 Position : POSITION;
+
+        patchstream float EdgeFactors[3] : SV_TessFactor;
+        patchstream float InsideFactor : SV_InsideTessFactor;
+
+        // A factor of 0 culls the patch
+        stage StructuredBuffer<float> TessFactor;
+        stage float4 Color;
+
+        stage override void VSMain()
+        {
+            streams.ShadingPosition = float4(streams.Position, 0.0f, 1.0f);
+        }
+
+        void HSConstantMain(InputPatch<Input, 3> input, const OutputPatch<Input2, 3> output, out Constants constants)
+        {
+            float factor = TessFactor[0];
+            constants.EdgeFactors[0] = factor;
+            constants.EdgeFactors[1] = factor;
+            constants.EdgeFactors[2] = factor;
+            constants.InsideFactor = factor;
+        }
+
+        [domain("tri")]
+        [partitioning("integer")]
+        [outputtopology("triangle_cw")]
+        [outputcontrolpoints(3)]
+        [patchconstantfunc("HSConstantMain")]
+        void HSMain(InputPatch<Input, 3> input, out Output output, uint uCPID : SV_OutputControlPointID)
+        {
+            streams = input[uCPID];
+            output = streams;
+        }
+
+        [domain("tri")]
+        void DSMain(const OutputPatch<Input, 3> input, out Output output, in Constants constants, float3 f3BarycentricCoords : SV_DomainLocation)
+        {
+            streams = input[0] * f3BarycentricCoords.x + input[1] * f3BarycentricCoords.y + input[2] * f3BarycentricCoords.z;
+            output = streams;
+        }
+
+        stage override void PSMain()
+        {
+            streams.ColorTarget = Color;
+        }
+    };
+}

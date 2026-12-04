@@ -72,14 +72,16 @@ internal static class BarrierMapping
     /// <summary>
     ///   Derives the Vulkan pipeline stage flags from a <see cref="BarrierLayout"/>.
     /// </summary>
-    internal static VkPipelineStageFlags ToVkPipelineStageFlags(BarrierLayout layout) => layout switch
+    /// <param name="layout">The layout of the resource.</param>
+    /// <param name="shaderStages">The stages that run shaders on the device, <see cref="GraphicsDevice.ShaderStages"/>.</param>
+    internal static VkPipelineStageFlags ToVkPipelineStageFlags(BarrierLayout layout, VkPipelineStageFlags shaderStages) => layout switch
     {
         BarrierLayout.RenderTarget => VkPipelineStageFlags.ColorAttachmentOutput,
         BarrierLayout.DepthStencilWrite => VkPipelineStageFlags.ColorAttachmentOutput | VkPipelineStageFlags.EarlyFragmentTests | VkPipelineStageFlags.LateFragmentTests,
-        BarrierLayout.DepthStencilRead => VkPipelineStageFlags.EarlyFragmentTests | VkPipelineStageFlags.LateFragmentTests | VkPipelineStageFlags.VertexShader | VkPipelineStageFlags.FragmentShader | VkPipelineStageFlags.ComputeShader,
-        BarrierLayout.ShaderResource => VkPipelineStageFlags.VertexShader | VkPipelineStageFlags.FragmentShader | VkPipelineStageFlags.ComputeShader,
+        BarrierLayout.DepthStencilRead => VkPipelineStageFlags.EarlyFragmentTests | VkPipelineStageFlags.LateFragmentTests | shaderStages,
+        BarrierLayout.ShaderResource => shaderStages,
         // As Direct3D 12 (all shading): pixel shaders write unordered access views too
-        BarrierLayout.UnorderedAccess => VkPipelineStageFlags.VertexShader | VkPipelineStageFlags.FragmentShader | VkPipelineStageFlags.ComputeShader,
+        BarrierLayout.UnorderedAccess => shaderStages,
         BarrierLayout.CopySource => VkPipelineStageFlags.Transfer,
         BarrierLayout.CopyDest => VkPipelineStageFlags.Transfer,
         BarrierLayout.Common => VkPipelineStageFlags.AllCommands,

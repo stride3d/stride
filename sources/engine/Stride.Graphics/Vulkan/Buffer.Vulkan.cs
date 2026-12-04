@@ -259,7 +259,7 @@ namespace Stride.Graphics
                 {
                     createInfo.usage |= VkBufferUsageFlags.UniformBuffer;
                     NativeAccessMask |= VkAccessFlags.UniformRead;
-                    NativePipelineStageMask |= VkPipelineStageFlags.VertexShader | VkPipelineStageFlags.FragmentShader | VkPipelineStageFlags.ComputeShader;
+                    NativePipelineStageMask |= GraphicsDevice.ShaderStages;
                 }
 
                 // The usage follows the descriptor type the shader declares for the buffer (see VulkanConvertExtensions):
@@ -279,7 +279,7 @@ namespace Stride.Graphics
                 if (IsStorageBuffer || (ViewFlags & (BufferFlags.ShaderResource | BufferFlags.UnorderedAccess)) != 0)
                 {
                     NativeAccessMask |= VkAccessFlags.ShaderRead;
-                    NativePipelineStageMask |= VkPipelineStageFlags.VertexShader | VkPipelineStageFlags.FragmentShader | VkPipelineStageFlags.ComputeShader;
+                    NativePipelineStageMask |= GraphicsDevice.ShaderStages;
 
                     if ((ViewFlags & BufferFlags.UnorderedAccess) != 0)
                         NativeAccessMask |= VkAccessFlags.ShaderWrite;

@@ -30,6 +30,15 @@ public class GraphicTestGameBase : GameTestBase
         GraphicsDeviceManager.PreferredGraphicsProfile = [ GraphicsProfile.Level_11_0 ];
     }
 
+    /// <summary>
+    ///   Gets a value indicating whether the tests run in the iOS simulator, whose Metal lacks features of real devices.
+    /// </summary>
+#if STRIDE_PLATFORM_IOS
+    protected static bool IsIOSSimulator => ObjCRuntime.Runtime.Arch == ObjCRuntime.Arch.SIMULATOR;
+#else
+    protected static bool IsIOSSimulator => false;
+#endif
+
 
     /// <inheritdoc/>
     protected override void Update(GameTime gameTime)
