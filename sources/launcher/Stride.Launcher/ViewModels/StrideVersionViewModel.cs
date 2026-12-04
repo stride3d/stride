@@ -51,7 +51,7 @@ public abstract class StrideVersionViewModel : PackageVersionViewModel, ICompara
     }
 
     /// <summary>The per-framework folders an editor of this version can live in.</summary>
-    protected virtual IEnumerable<string> FrameworkDirectories() => GetAllInstalledPaths().SelectMany(PackageLayout.FrameworkDirectories);
+    protected virtual IEnumerable<string> FrameworkDirectories() => GetAllInstalledPaths().SelectMany(PackageProcesses.FrameworkDirectories);
 
     /// <summary>
     /// Updates the list of editors available across all installed package paths and restores

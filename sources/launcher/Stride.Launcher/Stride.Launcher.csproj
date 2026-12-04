@@ -97,6 +97,7 @@
     <Compile Include="..\..\shared\GameStudioEditor.cs" Link="Shared\GameStudioEditor.cs" />
     <Compile Include="..\..\shared\MacAppBundle.cs" Link="Shared\MacAppBundle.cs" />
     <Compile Include="..\..\shared\MacBundleStart.cs" Link="Shared\MacBundleStart.cs" />
+    <Compile Include="..\..\shared\PackageProcesses.cs" Link="Shared\PackageProcesses.cs" />
   </ItemGroup>
 
   <ItemGroup>
