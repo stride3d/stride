@@ -86,8 +86,11 @@ namespace Stride.AssetCompiler
             };
 
             // The options of the upgrade verb, which 'upgrade --help' lists without the others
+            var listUpgradeOptions = false;
             var upgradeOptions = new OptionSet
             {
+                // Hidden: 'stride upgrade' reads them to complete them, and to tell the path from the values of the options it passes on
+                { "list-options", "List the prototypes of these options, one per line: a trailing = takes a value.", v => listUpgradeOptions = v != null, true },
                 { "no-backup", "Skip backing up the files the upgrade overwrites (backup is on by default).", v => options.NoBackup = v != null },
                 { "resave-all", "Save every asset in the current format, also the ones the upgrade did not change.", v => options.ResaveAll = v != null },
                 { "no-record", "Don't record in the projects the version a completed upgrade moved them to (StridePackageUpgradeRecord), for projects that keep none, such as the samples of the Stride repository.", v => options.NoUpgradeRecord = v != null },
@@ -235,13 +238,20 @@ namespace Stride.AssetCompiler
 
                 var unexpectedArgs = p.Parse(commandArgs);
 
-                if (showHelp && mode == BuilderMode.UpgradeAssets)
+                if ((showHelp || listUpgradeOptions) && mode == BuilderMode.UpgradeAssets)
                 {
                     // Options only: 'stride upgrade --help' prints it under its own usage
                     var upgradeHelp = new OptionSet { p["help"], p["verbose"] };
                     foreach (var option in upgradeOptions)
                         upgradeHelp.Add(option);
-                    upgradeHelp.WriteOptionDescriptions(Console.Out);
+                    if (showHelp)
+                        upgradeHelp.WriteOptionDescriptions(Console.Out);
+                    else
+                    {
+                        // Not help, which 'stride upgrade' answers itself
+                        foreach (var option in upgradeHelp.Where(option => option != p["help"] && !option.Hidden))
+                            Console.WriteLine(option.Prototype);
+                    }
                     return (int)BuildResultCode.Successful;
                 }
                 if (showHelp)

@@ -67,6 +67,36 @@ public sealed class UpgradeCommandTests : IDisposable
     }
 
     [Fact]
+    public void TheValueOfAnOptionPassedOnIsNotThePath()
+    {
+        IReadOnlyList<UpgradeOption> options = [UpgradeOption.FromPrototype("report="), UpgradeOption.FromPrototype("keep-partial")];
+
+        var (path, passedOn) = UpgradeCommand.SplitPath(["--report", "out.md", "Game.slnx", "--keep-partial"], options);
+
+        Assert.Equal("Game.slnx", path);
+        Assert.Equal(["--report", "out.md", "--keep-partial"], passedOn);
+    }
+
+    [Fact]
+    public void WithoutTheOptionsOfTheCompilerAValueIsAfterEqualsOnly()
+    {
+        Assert.Equal("out.md", UpgradeCommand.SplitPath(["--report", "out.md"], options: null).Path);
+        Assert.Null(UpgradeCommand.SplitPath(["--report=out.md"], options: null).Path);
+    }
+
+    [Theory]
+    [InlineData("v|verbose", new[] { "-v", "--verbose" }, false)]
+    [InlineData("report=", new[] { "--report" }, true)]
+    [InlineData("property:", new[] { "--property" }, false)]
+    public void APrototypeGivesTheNamesAsTyped(string prototype, string[] names, bool takesValue)
+    {
+        var option = UpgradeOption.FromPrototype(prototype);
+
+        Assert.Equal(names, option.Names);
+        Assert.Equal(takesValue, option.TakesValue);
+    }
+
+    [Fact]
     public void HelpNamesTheAssetCompilerItsOptionsComeFrom()
     {
         var (exitCode, output, _) = RunUpgrade("--help", "--version", "9.9.9");
