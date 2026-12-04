@@ -109,6 +109,9 @@ public sealed class NumericTextBox : TemplatedControl
     public static readonly RoutedEvent<RepeatButtonPressedEventArgs> RepeatButtonReleasedEvent =
         RoutedEvent.Register<NumericTextBox, RepeatButtonPressedEventArgs>(nameof(RepeatButtonReleased), RoutingStrategies.Bubble);
 
+    /// <summary>
+    /// Gets or sets the number of decimal places displayed, capped at 15; negative values disable rounding.
+    /// </summary>
     public int DecimalPlaces
     {
         get => GetValue(DecimalPlacesProperty);
@@ -383,7 +386,7 @@ public sealed class NumericTextBox : TemplatedControl
         if (!value.HasValue)
             return string.Empty;
 
-        var decimalPlaces = DecimalPlaces;
+        var decimalPlaces = Math.Min(DecimalPlaces, 15);
         var coercedValue = decimalPlaces < 0 ? value.Value : Math.Round(value.Value, decimalPlaces);
         return coercedValue.ToString(CultureInfo.InvariantCulture);
     }
