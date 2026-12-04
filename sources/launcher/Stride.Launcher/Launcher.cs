@@ -56,7 +56,13 @@ internal static class Launcher
         // Uninstalling (run by the setup) doesn't take the single-instance lock, so that it can offer to close a running
         // launcher, and doesn't create the main window, whose view model would look for launcher updates
         if (args.Actions.Contains(LauncherArguments.ActionType.Uninstall))
-            return IsQuietUninstall(args.Quiet, Environment.UserInteractive) ? UninstallQuiet() : Uninstall();
+        {
+            var uninstall = IsQuietUninstall(args.Quiet, Environment.UserInteractive) ? UninstallQuiet() : Uninstall();
+            // A cancelled uninstall keeps the tool, and with it the bundle.
+            if (uninstall != LauncherErrorCode.UninstallCancelled && OperatingSystem.IsMacOS() && ToolMode.Current is { } uninstalled)
+                LauncherBundle.Remove(uninstalled, ToolUpdater.Log);
+            return uninstall;
+        }
 
         // A menu entry on Linux and macOS starts the tool's command without the bootstrapper, which checks it too.
         if (ToolMode.Current != null && ToolUpdateState.IsRunning())
