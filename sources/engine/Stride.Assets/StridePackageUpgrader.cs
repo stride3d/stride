@@ -6,8 +6,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Stride.Core.Assets;
 using Stride.Core;
+using Stride.Core.Assets.Diagnostics;
 using Stride.Core.Assets.Serializers;
 using Stride.Core.Assets.Templates;
 using Stride.Core.Diagnostics;
@@ -510,6 +512,11 @@ namespace Stride.Assets
             (".sduilib", "Stride.UI"),
         ];
 
+        /// <summary>
+        /// The ID of the upgrade step that adds the plugin packages whose assets a project has.
+        /// </summary>
+        public const string PluginPackagesStepId = "Stride-4.5.0-P2";
+
         // 4.5: a project with assets of a plugin package it does not reference gets that package, shaped like its
         // Stride.Engine reference, so those assets keep loading and compiling.
         internal static void AddPluginPackageReferences(ProjectUpgradeContext context)
@@ -517,10 +524,13 @@ namespace Stride.Assets
             var project = context.Project;
             var packageReferences = project.Xml.ItemGroups.SelectMany(g => g.Items).Where(x => x.ItemType == "PackageReference").ToArray();
             var engineReference = packageReferences.FirstOrDefault(x => string.Equals(x.Include, "Stride.Engine", StringComparison.OrdinalIgnoreCase));
-            var projectDir = context.ProjectFullPath.GetFullDirectory().ToOSPath();
+            // The assets are in the asset folders of the project's .sdpkg (../Assets/Shared in the template layout)
+            var assetFolders = context.SolutionProject is { IsImplicitProject: false } solutionProject
+                ? solutionProject.Package.GetDistinctAssetFolderPaths().Select(x => x.ToOSPath()).ToList()
+                : [context.ProjectFullPath.GetFullDirectory().ToOSPath()];
             // The references of imported files count, so that a retry finds the packages added there by hand
             var evaluatedPackages = project.GetItems("PackageReference").Select(x => x.EvaluatedInclude).ToList();
-            var missingPackages = FindMissingPluginPackages(projectDir, packageReferences.Select(x => x.Include).Concat(evaluatedPackages)).ToList();
+            var missingPackages = FindMissingPluginPackages(assetFolders, packageReferences.Select(x => x.Include).Concat(evaluatedPackages)).ToList();
             if (engineReference == null)
             {
                 if (missingPackages.Count == 0)
@@ -539,13 +549,15 @@ namespace Stride.Assets
         }
 
         /// <summary>
-        /// The plugin packages owning the asset files under <paramref name="projectDir"/> (build output and backups excluded) that
+        /// The plugin packages owning the asset files under <paramref name="folders"/> (build output and backups excluded) that
         /// <paramref name="referencedPackages"/> lacks.
         /// </summary>
-        internal static IEnumerable<string> FindMissingPluginPackages(string projectDir, IEnumerable<string> referencedPackages)
+        internal static IEnumerable<string> FindMissingPluginPackages(IEnumerable<string> folders, IEnumerable<string> referencedPackages)
         {
-            var assetExtensions = Directory.EnumerateFiles(projectDir, "*.sd*", SearchOption.AllDirectories)
-                .Where(file => !IsBuildOutputOrBackup(Path.GetRelativePath(projectDir, file).Replace('\\', '/')))
+            var assetExtensions = folders
+                .Where(Directory.Exists)
+                .SelectMany(folder => Directory.EnumerateFiles(folder, "*.sd*", SearchOption.AllDirectories)
+                    .Where(file => !IsBuildOutputOrBackup(Path.GetRelativePath(folder, file).Replace('\\', '/'))))
                 .Select(Path.GetExtension)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var referenced = referencedPackages.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -556,6 +568,41 @@ namespace Stride.Assets
                 .Distinct()
                 .ToList();
         }
+
+        /// <summary>
+        /// Reports the asset files of <paramref name="package"/> whose type no loaded assembly registers: a build skips them, and the
+        /// game fails when it loads them. When the type is in a plugin package that Stride.Assets held before 4.5, the report is an
+        /// error coded <see cref="PluginPackagesStepId"/> that names the package; otherwise it is a warning.
+        /// </summary>
+        /// <param name="package">The package whose asset folders are read.</param>
+        /// <param name="log">The logger receiving one <see cref="AssetLogMessage"/> per file.</param>
+        public static void ReportAssetFilesOfUnknownType(Package package, ILogger log)
+            => ReportAssetFilesOfUnknownType(package, AssetRegistry.IsAssetFileExtension, log);
+
+        internal static void ReportAssetFilesOfUnknownType(Package package, Func<string, bool> isRegistered, ILogger log)
+        {
+            foreach (var file in Package.ListAssetFiles(package, listAssetsInMsbuild: false, listUnregisteredAssets: false, listAssetsOfUnknownType: true))
+            {
+                var extension = file.FilePath.GetFileExtension();
+                if (isRegistered(extension))
+                    continue;
+
+                var packageId = PluginAssetExtensions.FirstOrDefault(x => string.Equals(x.Extension, extension, StringComparison.OrdinalIgnoreCase)).PackageId;
+                var message = packageId is null
+                    ? new AssetLogMessage(package, null, LogMessageType.Warning, AssetMessageCode.AssetOfUnknownType, extension)
+                    : new AssetLogMessage(package, null, LogMessageType.Error,
+                        $"The type of this asset is in the {packageId} package, which no project of this build references, so the build skips the asset, and the game fails when it loads it. "
+                        + $"Add a {packageId} package reference where the project gets Stride.Engine (the upgrade step {PluginPackagesStepId} does it): {GetPluginPackagesStepHelpLink()}")
+                    {
+                        Code = PluginPackagesStepId,
+                    };
+                message.File = file.FilePath.ToOSPath();
+                log.Log(message);
+            }
+        }
+
+        private static string GetPluginPackagesStepHelpLink()
+            => typeof(StridePackageUpgrader).GetCustomAttribute<PackageUpgraderAttribute>()!.GetHelpLink(PluginPackagesStepId, new PackageVersion("4.5.0"));
 
         // The files under bin/ and obj/, and the copies of an upgrade backup, which is in the project folder when the solution is
         internal static bool IsBuildOutputOrBackup(string relativePath)

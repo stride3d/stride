@@ -129,6 +129,17 @@ public class AssetLogMessage : LogMessage
     public AssetMessageCode MessageCode { get; set; }
 
     /// <summary>
+    /// Gets or sets the code printed with the message: the name of <see cref="MessageCode"/>, unless set to another code, such as
+    /// the ID of the upgrade step that the message is about (<c>Stride-4.5.0-P2</c>).
+    /// </summary>
+    public string Code
+    {
+        get => code ?? MessageCode.ToString();
+        set => code = value;
+    }
+    private string? code;
+
+    /// <summary>
     /// Gets or sets the asset this message applies to (optional).
     /// </summary>
     /// <value>The asset.</value>

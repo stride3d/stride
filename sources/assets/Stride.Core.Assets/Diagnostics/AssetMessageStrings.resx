@@ -126,6 +126,9 @@
   <data name="AssetLoadingFailed" xml:space="preserve">
     <value>Failed to load asset from path [{0}]. Reason: {1}</value>
   </data>
+  <data name="AssetOfUnknownType" xml:space="preserve">
+    <value>No package of this build registers the asset type of the {0} files, so the build skips this asset, and the game fails if it loads it. Reference the package that defines the type.</value>
+  </data>
   <data name="AssetForPackageNotFound" xml:space="preserve">
     <value>Asset [{0}] not found. Required for package [{1}]</value>
   </data>
