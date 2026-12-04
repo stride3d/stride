@@ -52,6 +52,7 @@ root.Subcommands.Add(ToolCommands.CreateStudio(manager));
 root.Subcommands.Add(LauncherCommand.Create());
 root.Subcommands.Add(ToolCommands.CreateAsset(manager));
 root.Subcommands.Add(CrashCommand.Create());
+root.Subcommands.Add(CompletionCommand.Create());
 var legacyCommands = new List<Command> { Stride.Cli.Legacy.LegacyCommands.CreateGenerateLegacyShaderCode(manager) };
 foreach (var legacyCommand in legacyCommands)
     root.Subcommands.Add(legacyCommand);
