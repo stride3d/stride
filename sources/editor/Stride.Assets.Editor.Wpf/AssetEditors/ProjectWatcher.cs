@@ -236,8 +236,9 @@ namespace Stride.Assets.Presentation.AssetEditors
         {
             get
             {
+                // The game code is a project whose assembly the editor loads: a library, or an executable that sets StrideContainsAssetTypes
                 var project = session.CurrentProject as ProjectViewModel;
-                if (project == null || project.Type != ProjectType.Library)
+                if (project?.Package.Container is not SolutionProject { ShouldLoadAssemblyInEditor: true })
                     return null;
 
                 return SnapshotTrackedAssemblies().FirstOrDefault(x => new UFile(x.Project.FilePath) == project.ProjectPath)?.Project;
