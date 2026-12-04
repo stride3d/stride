@@ -258,10 +258,16 @@ public sealed class BuildAndRunViewModel : DispatcherViewModel
     /// <summary>
     /// The global properties of the build of the game code before a reload, the ones the WPF editor sets.
     /// </summary>
+    /// <remarks>
+    /// A reload needs the assembly only: an executable whose scripts the editor loads (StrideContainsAssetTypes) builds without
+    /// its asset build. Its next build runs the asset build when the code changed what it serializes: the hash of the serialization
+    /// code is one of the inputs of the asset build.
+    /// </remarks>
     internal static readonly IReadOnlyDictionary<string, string> ReloadBuildProperties = new Dictionary<string, string>
     {
         ["SolutionPlatform"] = "Any CPU",
         ["StrideBuildEngineLogVerbose"] = "true",
+        ["StrideCompilerSkipBuild"] = "true",
     };
 
     /// <summary>

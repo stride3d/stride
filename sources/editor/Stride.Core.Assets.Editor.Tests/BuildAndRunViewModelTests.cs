@@ -380,6 +380,8 @@ public sealed class BuildAndRunViewModelTests
 
         Assert.Equal(GameBuildOutcome.Succeeded, result.Outcome);
         Assert.Equal(projects, builder.Requests.Select(x => x.ProjectPath));
+        // An executable whose scripts the editor loads builds without its assets
+        Assert.All(builder.Requests, x => Assert.Equal("true", x.Properties["StrideCompilerSkipBuild"]));
         Assert.Equal(projects, result.AssemblyPaths.Keys.Order());
         Assert.All(result.AssemblyPaths.Values, x => Assert.Equal(builder.AssemblyPath, x));
 
