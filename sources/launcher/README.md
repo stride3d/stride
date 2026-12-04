@@ -70,7 +70,7 @@ Command groups:
 
 - `stride sdk <list|install|uninstall|update>` — manage installed Stride engine versions.
 - `stride new` — create a project from a template, or add an asset pack (`stride-pack-*`) to the package around the current folder, in the folders it lists, from that project's version and without upgrading it.
-- `stride upgrade` — move a project to a newer installed engine (4.4.0+).
+- `stride upgrade` — move a project to a newer installed engine (4.4.0+). It chooses the version, and so the Asset Compiler that upgrades: its other options go to that Asset Compiler, which lists them (`upgrade --list-options`, kept per compiler under `stride/cli/asset-compiler-options` in the local application data). `stride upgrade --help` shows them, and they complete on Tab. `--revert` runs the Asset Compiler of the project's version, the one that made the upgrade.
 - `stride studio [<solution>]` — open the solution, by default the one in the current folder, in Game Studio for its projects' version, else the newest installed release. `--editor wpf|avalonia` picks the Game Studio when the version has both; the default is WPF on Windows, Avalonia elsewhere. Off Windows, WPF runs under Wine when `wine` is on the PATH (setting up its prefix for Stride is up to you).
 - `stride launcher` — start Stride Launcher, and install it first when it is missing: `dotnet tool update -g Stride.Launcher` with the version the bootstrapper takes (`ToolRelease`).
 - `stride self update` / `stride version` — manage and inspect the CLI itself.

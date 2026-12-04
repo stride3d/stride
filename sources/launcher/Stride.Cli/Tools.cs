@@ -1,5 +1,6 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
+using System.ComponentModel;
 using System.Diagnostics;
 using Stride;
 using Stride.Core.Assets;
@@ -19,27 +20,8 @@ internal static class Tools
             return 1;
         }
 
-        var appDll = Path.ChangeExtension(executable, ".dll");
-        var args = forwardedArgs.ToList();
-        var hostAware = !toolReadsHostArgs || DotNetHostSelector.SupportsHostSelection(appDll);
-        ProcessStartInfo startInfo;
-        if (hostAware)
-        {
-            var decision = DotNetHostSelector.ResolveFor(appDll, DotNetHostSelector.ReadNativeMajor(appDll), sessionPath, args);
-            if (decision.Kind == DotNetHostSelector.DecisionKind.Missing)
-            {
-                Console.Error.WriteLine(decision.Reason);
-                return 1;
-            }
-            startInfo = decision.Kind == DotNetHostSelector.DecisionKind.Relaunch
-                ? DotNetHostSelector.RelaunchStartInfo(appDll, decision.Major, args, decision.Install, marker: toolReadsHostArgs)
-                : DotNetHostSelector.NativeStartInfo(appDll, args);
-        }
-        else
-        {
-            RemoveFrameworkOption(args);
-            startInfo = DotNetHostSelector.NativeStartInfo(appDll, args);
-        }
+        if (CreateStartInfo(executable, forwardedArgs, sessionPath, toolReadsHostArgs) is not { } startInfo)
+            return 1;
         // A detached editor must not share this console: dotnet.exe is a console program and would be tied to it.
         startInfo.CreateNoWindow = !wait;
 
@@ -59,6 +41,61 @@ internal static class Tools
 
         process.WaitForExit();
         return process.ExitCode;
+    }
+
+    // Runs a located tool that answers on its output, such as a list of options, and returns its exit code and output: null
+    // when it can't start, or doesn't answer within the timeout. No session: it runs on the .NET major it was built for.
+    public static (int ExitCode, string Output)? Capture(string executable, IReadOnlyList<string> forwardedArgs, TimeSpan timeout)
+    {
+        if (CreateStartInfo(executable, forwardedArgs, sessionPath: null, toolReadsHostArgs: false, report: false) is not { } startInfo)
+            return null;
+        startInfo.RedirectStandardOutput = true;
+        startInfo.RedirectStandardError = true;
+        startInfo.CreateNoWindow = true;
+        try
+        {
+            using var process = Process.Start(startInfo);
+            if (process is null)
+                return null;
+            var output = process.StandardOutput.ReadToEndAsync();
+            // Read too, so that a full pipe can't block the tool
+            _ = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(timeout))
+            {
+                process.Kill(entireProcessTree: true);
+                return null;
+            }
+            return (process.ExitCode, output.Result);
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    // How to start a located tool with the arguments: on the .NET major the session needs, given a session path (Run). Null
+    // when no .NET can run it, which is printed when report is true.
+    private static ProcessStartInfo? CreateStartInfo(string executable, IReadOnlyList<string> forwardedArgs, string? sessionPath, bool toolReadsHostArgs, bool report = true)
+    {
+        var appDll = Path.ChangeExtension(executable, ".dll");
+        var args = forwardedArgs.ToList();
+        var hostAware = !toolReadsHostArgs || DotNetHostSelector.SupportsHostSelection(appDll);
+        if (!hostAware)
+        {
+            RemoveFrameworkOption(args);
+            return DotNetHostSelector.NativeStartInfo(appDll, args);
+        }
+
+        var decision = DotNetHostSelector.ResolveFor(appDll, DotNetHostSelector.ReadNativeMajor(appDll), sessionPath, args);
+        if (decision.Kind == DotNetHostSelector.DecisionKind.Missing)
+        {
+            if (report)
+                Console.Error.WriteLine(decision.Reason);
+            return null;
+        }
+        return decision.Kind == DotNetHostSelector.DecisionKind.Relaunch
+            ? DotNetHostSelector.RelaunchStartInfo(appDll, decision.Major, args, decision.Install, marker: toolReadsHostArgs)
+            : DotNetHostSelector.NativeStartInfo(appDll, args);
     }
 
     // Runs a Windows-only editor under Wine, detached: `wine <exe> <args>`, as a shell would. The host selection Run
