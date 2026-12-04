@@ -19,6 +19,8 @@ using Stride.Core.Assets.Analysis;
 using Stride.Core.Reflection;
 using Stride.Core.Serialization.Contents;
 using Stride.Assets;
+using Stride.Graphics;
+using Stride.Shaders.Compiler;
 using ServiceWire.NamedPipes;
 using System.IO;
 using System.Text;
@@ -58,6 +60,10 @@ namespace Stride.AssetCompiler
 
         private BuildResultCode BuildMaster()
         {
+            var graphicsPlatformResult = GetGraphicsPlatform(out var graphicsPlatform);
+            if (graphicsPlatformResult != BuildResultCode.Successful)
+                return graphicsPlatformResult;
+
             try
             {
                 PackageSessionPublicHelper.FindAndSetMSBuildVersion();
@@ -132,6 +138,8 @@ namespace Stride.AssetCompiler
                 // Command line properties
                 foreach (var property in builderOptions.Properties)
                     context.OptionProperties.Add(property.Key, property.Value);
+                if (graphicsPlatform is { } platform)
+                    context.SetGraphicsPlatform(platform);
 
                 // Set current game settings
                 context.SetGameSettingsAsset(gameSettingsAsset);
@@ -212,6 +220,31 @@ namespace Stride.AssetCompiler
                 // headlessly (CI), or just leave the files on disk (unattended / save).
                 HandleCapturedCrashes(crashCapture);
             }
+        }
+
+        // The graphics API of the effects (--compile-property:StrideGraphicsApi), or null for the default of the platform.
+        // Checked before anything is loaded: an API this version doesn't know is an error.
+        // An API the effects can't be compiled for here is only a warning: on 4.4, a game that names no platform builds for Windows (Direct3D11) on Linux too,
+        // and its build works as long as no effect has to be compiled (EffectCompiler.Compile fails those).
+        private BuildResultCode GetGraphicsPlatform(out GraphicsPlatform? graphicsPlatform)
+        {
+            graphicsPlatform = null;
+            if (builderOptions.ExtraCompileProperties == null || !builderOptions.ExtraCompileProperties.TryGetValue("StrideGraphicsApi", out var graphicsApi) || graphicsApi.Length == 0)
+                return BuildResultCode.Successful;
+
+            var name = Enum.GetNames<GraphicsPlatform>().FirstOrDefault(x => string.Equals(x, graphicsApi, StringComparison.OrdinalIgnoreCase));
+            if (name == null)
+            {
+                builderOptions.Logger.Error($"Unknown graphics API '{graphicsApi}' (StrideGraphicsApi): this version of Stride knows {string.Join(", ", Enum.GetNames<GraphicsPlatform>())}.");
+                return BuildResultCode.CommandLineError;
+            }
+
+            var platform = Enum.Parse<GraphicsPlatform>(name);
+            if (!EffectCompiler.CanCompile(platform, out var reason))
+                builderOptions.Logger.Warning($"The effects can't be compiled for {name} on this machine, so an effect that isn't compiled yet will fail the build: {reason}");
+
+            graphicsPlatform = platform;
+            return BuildResultCode.Successful;
         }
 
         // Decides what to do with the build's captured crashes: spawn the reporter, send them, or leave them.

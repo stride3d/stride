@@ -156,9 +156,7 @@
        is set in the csproj body, after the props import), so an Android head csproj on a Windows
        host ends up with Direct3D11. Correct it now that StridePlatform is resolved — otherwise
        output paths land under the host API and _StrideFilterGraphicsApiSpecificPackages strips
-       Vortice.Vulkan from the device runtime. The host-side AssetCompiler is unaffected: it uses
-       StrideHostGraphicsApi (derived from the build OS in Stride.AssetCompiler.targets),
-       not this device value. -->
+       Vortice.Vulkan from the device runtime. -->
   <PropertyGroup Condition=" '$(StridePlatform)' == 'Android' Or '$(StridePlatform)' == 'iOS' ">
     <StrideGraphicsApi>Vulkan</StrideGraphicsApi>
     <StrideGraphicsApis>Vulkan</StrideGraphicsApis>
