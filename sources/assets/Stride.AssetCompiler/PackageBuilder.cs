@@ -98,6 +98,17 @@ namespace Stride.AssetCompiler
                     return BuildResultCode.BuildError;
                 projectSession = projectSessionResult.Session;
 
+                // The session leaves out the asset files of a type no package of the build registers: report them
+                var unknownTypeResult = new LoggerResult();
+                foreach (var sessionPackage in projectSession.Packages)
+                {
+                    if (sessionPackage.Container is not StandalonePackage { IsDependencyPackage: true })
+                        StridePackageUpgrader.ReportAssetFilesOfUnknownType(sessionPackage, unknownTypeResult);
+                }
+                unknownTypeResult.CopyTo(builderOptions.Logger);
+                if (unknownTypeResult.HasErrors)
+                    return BuildResultCode.BuildError;
+
                 // Setup variables
                 var buildDirectory = builderOptions.BuildDirectory;
                 var outputDirectory = builderOptions.OutputDirectory;

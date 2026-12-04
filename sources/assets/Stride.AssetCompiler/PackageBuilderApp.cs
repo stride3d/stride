@@ -712,7 +712,7 @@ namespace Stride.AssetCompiler
 
                 builder.Append(message.Type == LogMessageType.Warning ? "warning" : "error");
                 if (assetLogMessage != null)
-                    builder.Append(' ').Append(assetLogMessage.MessageCode);
+                    builder.Append(' ').Append(assetLogMessage.Code);
                 builder.Append(": ");
             }
             else

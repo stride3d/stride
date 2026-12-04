@@ -163,4 +163,8 @@ public enum AssetMessageCode
     /// </summary>
     AssetUrlCollision,
 
+    /// <summary>
+    /// An asset file has a type that no loaded assembly registers: a build skips it.
+    /// </summary>
+    AssetOfUnknownType,
 }
