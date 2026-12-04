@@ -209,6 +209,7 @@ public sealed class StrideVersionManager
             store.DeleteHttpCacheCopy(package.Id, package.Version);
         }
 
+        GameStudioEditors.RemoveMacBundleWhenNoneInstalled(store, Console.WriteLine);
         return true;
     }
 
@@ -348,22 +349,22 @@ public sealed class StrideVersionManager
 
     /// <summary>
     ///   Resolves the Stride version to use: the one <paramref name="versionSpec"/> and <paramref name="filter"/> name
-    ///   (<see cref="ResolveInstalled"/>) when either is given, otherwise the version pinned by a project under
-    ///   <paramref name="workingDirectory"/>, otherwise <see cref="GetDefault"/>.
+    ///   (<see cref="ResolveInstalled"/>) when either is given, otherwise the version pinned by a project of
+    ///   <paramref name="location"/>, a folder or a solution file, otherwise <see cref="GetDefault"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">No installed version matches the line or the options, or the project's version can't be read.</exception>
-    public PackageVersion? ResolveVersion(string? versionSpec, string workingDirectory, VersionFilter filter = default)
+    public PackageVersion? ResolveVersion(string? versionSpec, string location, VersionFilter filter = default)
     {
         if (!string.IsNullOrEmpty(versionSpec) || filter != default)
             return ResolveInstalled(versionSpec, filter);
 
-        var projectFiles = GetProjectFiles(workingDirectory);
+        var projectFiles = GetProjectFiles(location);
         if (projectFiles.Count == 0)
             return GetDefault()?.Version;  // not inside a project: use the newest installed release
 
         return ReadProjectVersion(projectFiles)
             ?? throw new InvalidOperationException(
-                $"Could not determine the Stride version for the project in '{workingDirectory}'. Run 'dotnet restore' there to see if it restores.");
+                $"Could not determine the Stride version for the project in '{location}'. Run 'dotnet restore' there to see if it restores.");
     }
 
     /// <summary>
@@ -658,20 +659,22 @@ public sealed class StrideVersionManager
         return LocateExecutable(packageId, version, packageId + ".dll");
     }
 
-    // The csproj files in the current directory, plus those referenced by any .sln/.slnx/.slnf there. Mirrors
-    // how `dotnet build` finds its target: the current directory only, not a recursive scan.
-    private static List<string> GetProjectFiles(string workingDirectory)
+    // The csproj files referenced by a solution file, or those in a folder plus those referenced by any
+    // .sln/.slnx/.slnf there. Mirrors how `dotnet build` finds its target: the folder only, not a recursive scan.
+    private static List<string> GetProjectFiles(string location)
     {
-        if (!Directory.Exists(workingDirectory) || IsStrideSourceCheckout(workingDirectory))
+        IEnumerable<string> projectFiles;
+        if (File.Exists(location) && Solution.IsSolutionFile(location))
+            projectFiles = ReferencedProjects(location);
+        else if (Directory.Exists(location) && !IsStrideSourceCheckout(location))
+            projectFiles = Directory.EnumerateFiles(location, "*.csproj")
+                .Concat(Directory.EnumerateFiles(location).Where(Solution.IsSolutionFile).SelectMany(ReferencedProjects));
+        else
             return [];
 
-        var solutionFiles = Directory.EnumerateFiles(workingDirectory).Where(Solution.IsSolutionFile);
         // Order deterministically: a project's first-found Stride version drives resolution, so without a stable
         // order a mixed-version solution (rare, usually a half-finished upgrade) would resolve differently run to run.
-        return Directory.EnumerateFiles(workingDirectory, "*.csproj")
-            .Concat(solutionFiles.SelectMany(ReferencedProjects))
-            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        return projectFiles.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     // Runs `dotnet restore <project>` so the project produces a project.assets.json. Fires RestoreStarting /

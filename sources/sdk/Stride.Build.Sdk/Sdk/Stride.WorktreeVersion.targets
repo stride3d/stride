@@ -27,11 +27,9 @@
     <_StrideNoLedgerSuffix Condition="'$(CI)' == 'true' Or '$(GITHUB_ACTIONS)' == 'true' Or '$(TF_BUILD)' == 'true' Or '$(StrideSkipWorktreeVersion)' == 'true'">true</_StrideNoLedgerSuffix>
   </PropertyGroup>
 
-  <UsingTask TaskName="ResolveStrideWorktreeVersion" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <Task>
-      <Code Type="Class" Source="$(MSBuildThisFileDirectory)StrideVersionTasks.cs" Language="cs" />
-    </Task>
-  </UsingTask>
+  <!-- samples.proj imports this file without the SDK -->
+  <Import Project="$(MSBuildThisFileDirectory)..\..\..\core\Stride.Core\build\Stride.BuildTasks.targets" Condition="'$(_StrideBuildTasksImported)' != 'true'" />
+  <UsingTask TaskName="ResolveStrideWorktreeVersion" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <!-- Resolve the suffix and (re)generate SharedAssemblyInfo.Generated.cs. Skipped on package builds: there
        StrideGitVersion (package.proj) generates the overlay once up front. The lock inside the task plus this target

@@ -12,10 +12,10 @@ on:
     inputs:
       llvm-version:
         description: LLVM release version (tag llvmorg-<version> on llvm/llvm-project)
-        default: 22.1.2
+        default: 23.1.6
         required: true
       version:
-        description: Package version (blank = today's date)
+        description: Package version (blank = the LLVM version and the next build number)
         default: ''
 
 jobs:
@@ -26,7 +26,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: deps/llvm-windows
+          sparse-checkout: |
+            deps/llvm-windows
+            .github/scripts
+
+      # The LLVM version also names the release it downloads, so a wrong one fails the download
+      - name: Package version
+        id: version
+        shell: pwsh
+        run: |
+          .github/scripts/dep-version.ps1 -Name llvm-windows -PackageId Stride.Dependencies.LLVM.Windows -Official '${{ github.event.inputs.llvm-version }}' `
+            -Override '${{ github.event.inputs.version }}'
 
       - name: Download and extract official release
         shell: bash
@@ -43,6 +53,7 @@ jobs:
             "clang+llvm-$V-x86_64-pc-windows-msvc/bin/llvm-ar.exe"
           {
             printf 'LLVM %s (official upstream release, repackaged)\n' "$V"
+            printf 'Version: %s\n' "${{ steps.version.outputs.version }}"
             printf 'Source: https://github.com/llvm/llvm-project/releases/tag/llvmorg-%s\n' "$V"
             printf 'Package: clang+llvm-%s-x86_64-pc-windows-msvc.tar.xz (bin/clang.exe, bin/lld.exe, bin/llvm-ar.exe)\n' "$V"
             printf '\n'
@@ -55,14 +66,11 @@ jobs:
       - name: Pack NuGet
         shell: pwsh
         run: |
-          $version = "${{ github.event.inputs.version }}"
-          if (-not $version) { $version = (Get-Date -Format "yyyy.M.d") }
           nuget pack deps/llvm-windows/Stride.Dependencies.LLVM.Windows.nuspec `
-            -Version $version `
+            -Version "${{ steps.version.outputs.version }}" `
             -Properties "llvmVersion=${{ github.event.inputs.llvm-version }}" `
             -BasePath deps/llvm-windows `
             -OutputDirectory nupkg
-          echo "PACKAGE_VERSION=$version" >> $env:GITHUB_ENV
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v7
@@ -74,8 +82,10 @@ jobs:
   publish:
     needs: pack
     permissions:
+      actions: read
       contents: read
       id-token: write
     uses: ./.github/workflows/dep-publish.yml
+    secrets: inherit # without it, the called job gets no secret, not even those of its environment
     with:
       artifact: Stride.Dependencies.LLVM.Windows.nupkg

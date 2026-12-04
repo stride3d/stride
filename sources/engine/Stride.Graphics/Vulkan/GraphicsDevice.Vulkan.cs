@@ -38,10 +38,19 @@ namespace Stride.Graphics
         /// </summary>
         internal VkPhysicalDeviceFeatures EnabledFeatures;
 
+        /// <summary>
+        ///   The pipeline stages that run shaders: vertex, fragment and compute, and tessellation and geometry when their
+        ///   features are enabled. A barrier on a resource that shaders access waits for, or blocks, all of them.
+        /// </summary>
+        internal VkPipelineStageFlags ShaderStages;
+
         private bool simulateReset = false;
         // Set by the first VK_ERROR_DEVICE_LOST: Vulkan has no query for it, a lost device only answers that to its calls
         private bool deviceLost;
         private string rendererName;
+
+        private bool serializeImageCreation;
+        private readonly Lock imageCreationLock = new();
 
         // The instance-level VK_EXT_debug_utils messenger doesn't know which device a validation
         // message belongs to, so we keep a single weak reference and route through it. Stride
@@ -72,6 +81,10 @@ namespace Stride.Graphics
         private readonly List<VkImageMemoryBarrier2> layoutCorrectionBarriers = new();
         private NativeResourceCollector nativeResourceCollector;
         private GraphicsResourceLinkCollector graphicsResourceLinkCollector;
+
+        // Buffers that hold retired native allocations, so that the idle ones are trimmed once per frame
+        private readonly HashSet<Buffer> buffersWithRetiredAllocations = new();
+        private readonly List<Buffer> buffersToTrim = new();
 
         private VkBuffer nativeUploadBuffer;
         private VkDeviceMemory nativeUploadBufferMemory;
@@ -204,6 +217,20 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Creates a native image, one at a time on the drivers that need it.
+        /// </summary>
+        internal unsafe VkResult CreateNativeImage(VkImageCreateInfo* createInfo, out VkImage image)
+        {
+            if (serializeImageCreation)
+            {
+                lock (imageCreationLock)
+                    return NativeDeviceApi.vkCreateImage(NativeDevice, createInfo, allocator: null, out image);
+            }
+
+            return NativeDeviceApi.vkCreateImage(NativeDevice, createInfo, allocator: null, out image);
+        }
+
+        /// <summary>
         ///   Whether VK_EXT_full_screen_exclusive is enabled, which lets a swapchain allow or disallow
         ///   exclusive full screen instead of leaving it to the driver (Windows only).
         /// </summary>
@@ -321,7 +348,42 @@ namespace Stride.Graphics
             {
                 FrameFence.WaitForFenceCPUInternal(FrameFence.NextFenceValue - (ulong)MaxFramesInFlight);
                 graphicsResourceLinkCollector.Release();
+                TrimRetiredBufferAllocations();
             }
+        }
+
+        internal void AddBufferWithRetiredAllocations(Buffer buffer)
+        {
+            lock (buffersWithRetiredAllocations)
+            {
+                buffersWithRetiredAllocations.Add(buffer);
+            }
+        }
+
+        internal void RemoveBufferWithRetiredAllocations(Buffer buffer)
+        {
+            lock (buffersWithRetiredAllocations)
+            {
+                buffersWithRetiredAllocations.Remove(buffer);
+            }
+        }
+
+        // Called once per frame: the buffers are trimmed outside the registry lock, as they take their own lock then the registry's
+        private void TrimRetiredBufferAllocations()
+        {
+            lock (buffersWithRetiredAllocations)
+            {
+                if (buffersWithRetiredAllocations.Count == 0)
+                    return;
+
+                buffersToTrim.AddRange(buffersWithRetiredAllocations);
+            }
+
+            foreach (var buffer in buffersToTrim)
+            {
+                buffer.TrimFreeAllocations();
+            }
+            buffersToTrim.Clear();
         }
 
         /// <summary>
@@ -465,6 +527,12 @@ namespace Stride.Graphics
             ConstantBufferDataPlacementAlignment = (int)physicalDeviceProperties.limits.minUniformBufferOffsetAlignment;
             TimestampFrequency = (long)(1.0e9 / physicalDeviceProperties.limits.timestampPeriod); // Resolution in nanoseconds
 
+            // Apple's paravirtual Metal driver (macOS VMs, such as CI runners) can free the answer of a texture size query
+            // while another thread still reads it, when several threads ask at once. MoltenVK asks in vkCreateImage.
+            serializeImageCreation = Marshal.PtrToStringAnsi((IntPtr)physicalDeviceProperties.deviceName) == "Apple Paravirtual device";
+            if (serializeImageCreation)
+                Log.Info("Vulkan: Apple Paravirtual device, vkCreateImage calls are made one at a time (its driver isn't thread-safe there)");
+
             // Configure descriptor type max counts
             void SetMaxDescriptorTypeCount(VkDescriptorType type, uint limit)
                 => MaxDescriptorTypeCounts[(int)type] = Math.Min(MaxDescriptorTypeCounts[(int)type], limit);
@@ -512,6 +580,7 @@ namespace Stride.Graphics
                 shaderCullDistance = deviceFeatures.shaderCullDistance,
                 samplerAnisotropy = deviceFeatures.samplerAnisotropy,
                 depthClamp = deviceFeatures.depthClamp,
+                depthBiasClamp = deviceFeatures.depthBiasClamp,
                 tessellationShader = deviceFeatures.tessellationShader,
                 shaderStorageImageReadWithoutFormat = deviceFeatures.shaderStorageImageReadWithoutFormat,
                 shaderStorageImageWriteWithoutFormat = deviceFeatures.shaderStorageImageWriteWithoutFormat,
@@ -694,6 +763,13 @@ namespace Stride.Graphics
 
             CheckResult(NativeInstanceApi.vkCreateDevice(NativePhysicalDevice, in deviceCreateInfo, null, out nativeDevice));
             EnabledFeatures = enabledFeature;
+
+            // A barrier may not name the stage of a feature that is not enabled
+            ShaderStages = VkPipelineStageFlags.VertexShader | VkPipelineStageFlags.FragmentShader | VkPipelineStageFlags.ComputeShader;
+            if (enabledFeature.tessellationShader)
+                ShaderStages |= VkPipelineStageFlags.TessellationControlShader | VkPipelineStageFlags.TessellationEvaluationShader;
+            if (enabledFeature.geometryShader)
+                ShaderStages |= VkPipelineStageFlags.GeometryShader;
 
             nativeDeviceApi = new VkDeviceApi(NativeInstanceApi, in nativeDevice);
 

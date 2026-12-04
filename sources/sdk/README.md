@@ -11,6 +11,8 @@ This directory contains the build logic of every Stride project: four MSBuild SD
 
 They are for building the Stride engine itself, not for end-user game projects.
 
+**Stride.Build.Tasks** holds the MSBuild tasks of these targets and of the packages' `build/` files, compiled once and committed in `deps/Stride.Build.Tasks` (see [Build Tasks](../../docs/build/SDK-GUIDE.md#build-tasks)).
+
 ## How a project imports them
 
 ```xml

@@ -26,6 +26,10 @@ namespace Stride.Graphics
         internal PipelineStateDescription Description;
         internal bool IsCompute;
 
+        // The attachment formats the graphics pipeline was created with
+        internal VkFormat[] ColorAttachmentFormats = [];
+        internal VkFormat DepthAttachmentFormat;
+
         // State exposed by the CommandList
         private static readonly VkDynamicState[] dynamicStates =
         {
@@ -127,15 +131,13 @@ namespace Stride.Graphics
                         };
                     }
 
-                    inputBindings[slotIndex].binding = (uint)slotIndex;
-                    inputBindings[slotIndex].inputRate = inputElement.InputSlotClass == InputClassification.Vertex ? VkVertexInputRate.Vertex : VkVertexInputRate.Instance;
+                    var bindingIndex = GetOrAddInputBinding(inputBindings, ref inputBindingCount, slotIndex);
+                    ref var inputBinding = ref inputBindings[bindingIndex];
+                    inputBinding.inputRate = inputElement.InputSlotClass == InputClassification.Vertex ? VkVertexInputRate.Vertex : VkVertexInputRate.Instance;
 
                     // TODO VULKAN: This is currently an argument to Draw() overloads.
-                    if (inputBindings[slotIndex].stride < inputElement.AlignedByteOffset + size)
-                        inputBindings[slotIndex].stride = (uint)(inputElement.AlignedByteOffset + size);
-
-                    if (inputElement.InputSlot >= inputBindingCount)
-                        inputBindingCount = inputElement.InputSlot + 1;
+                    if (inputBinding.stride < inputElement.AlignedByteOffset + size)
+                        inputBinding.stride = (uint)(inputElement.AlignedByteOffset + size);
                 }
 
                 var inputAssemblyState = new VkPipelineInputAssemblyStateCreateInfo
@@ -231,12 +233,18 @@ namespace Stride.Graphics
                     var output = Description.Output;
                     var colorAttachmentFormats = stackalloc VkFormat[renderTargetCount > 0 ? renderTargetCount : 1];
                     var renderTargetFormat = &output.RenderTargetFormat0;
+                    ColorAttachmentFormats = new VkFormat[renderTargetCount];
                     for (int i = 0; i < renderTargetCount; i++)
-                        colorAttachmentFormats[i] = VulkanConvertExtensions.ConvertPixelFormat(*(renderTargetFormat + i));
+                    {
+                        var colorFormat = VulkanConvertExtensions.ConvertPixelFormat(*(renderTargetFormat + i));
+                        colorAttachmentFormats[i] = colorFormat;
+                        ColorAttachmentFormats[i] = colorFormat;
+                    }
 
                     var depthAttachmentFormat = output.DepthStencilFormat != PixelFormat.None
                         ? VulkanConvertExtensions.ConvertPixelFormat(GraphicsDevice.GetSupportedDepthStencilFormat(output.DepthStencilFormat))
                         : VkFormat.Undefined;
+                    DepthAttachmentFormat = depthAttachmentFormat;
 
                     var renderingCreateInfo = new VkPipelineRenderingCreateInfo
                     {
@@ -304,6 +312,21 @@ namespace Stride.Graphics
         }
 
         internal List<DescriptorSetInfo> DescriptorBindingMapping;
+
+        /// <summary>
+        ///   Gets the index of the binding of a vertex input slot, adding it if it is not there yet, so that each used slot has one binding.
+        /// </summary>
+        private static int GetOrAddInputBinding(VkVertexInputBindingDescription[] inputBindings, ref int inputBindingCount, int slot)
+        {
+            for (int index = 0; index < inputBindingCount; index++)
+            {
+                if (inputBindings[index].binding == (uint) slot)
+                    return index;
+            }
+
+            inputBindings[inputBindingCount] = new VkVertexInputBindingDescription { binding = (uint) slot };
+            return inputBindingCount++;
+        }
 
         private unsafe void CreatePipelineLayout(PipelineStateDescription pipelineStateDescription)
         {
@@ -447,7 +470,7 @@ namespace Stride.Graphics
                 depthBiasEnable = true, // TODO VULKAN
                 depthBiasConstantFactor = description.DepthBias,
                 depthBiasSlopeFactor = description.SlopeScaleDepthBias,
-                depthBiasClamp = description.DepthBiasClamp,
+                depthBiasClamp = GraphicsDevice.EnabledFeatures.depthBiasClamp ? description.DepthBiasClamp : 0f,
                 lineWidth = 1.0f,
                 depthClampEnable = !description.DepthClipEnable,
                 rasterizerDiscardEnable = false

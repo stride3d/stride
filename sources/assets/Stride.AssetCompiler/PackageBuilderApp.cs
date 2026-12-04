@@ -138,6 +138,13 @@ namespace Stride.AssetCompiler
                 { "test=", "Run a test session.", v => options.TestName = v },
                 { "no-backup", "Upgrade verb only: skip backing up the files the upgrade overwrites (backup is on by default).", v => options.NoBackup = v != null },
                 { "resave-all", "Upgrade verb only: save every asset in the current format, also the ones the upgrade did not change.", v => options.ResaveAll = v != null },
+                { "no-record", "Upgrade verb only: don't record in the projects the version a completed upgrade moved them to (StridePackageUpgradeRecord), for projects that keep none, such as the samples of the Stride repository.", v => options.NoUpgradeRecord = v != null },
+                { "report=", "Upgrade verb only: write what the upgrade did to each project, in Markdown, to this file.", v => options.UpgradeReportPath = v },
+                { "keep-partial", "Upgrade verb only: after a failed step, keep the files as the upgrade left them, and record the steps to finish by hand (by default, every file it changed is put back, in every project).", v => options.KeepPartialUpgrade = v != null },
+                { "mark-finished", "Upgrade verb only: mark the upgrades kept unfinished as finished, and upgrade.", v => options.MarkUpgradeFinished = v != null },
+                { "retry", "Upgrade verb only: run again the project steps the upgrades kept unfinished left, and upgrade once none is left.", v => options.RetryUnfinishedUpgrade = v != null },
+                { "unfinished-only", "Upgrade verb only: with --mark-finished or --retry, don't upgrade: the project is on the version to upgrade to.", v => options.UnfinishedUpgradeOnly = v != null },
+                { "revert", "Upgrade verb only: put back every file the last upgrade changed, in every project, from the backups its records name, and don't upgrade.", v => options.RevertUpgrade = v != null },
                 { "property:", "Properties. Format is name1=value1;name2=value2", v =>
                 {
                     if (!string.IsNullOrEmpty(v))
@@ -253,6 +260,12 @@ namespace Stride.AssetCompiler
                     GlobalLogger.GlobalMessageLogged += globalLoggerOnGlobalMessageLogged;
                 }
 
+                // Before any verb runs: a misspelled option must not run the verb with its defaults
+                if (unexpectedArgs.Count > 0)
+                {
+                    throw new OptionException("Unexpected arguments [{0}]".ToFormat(string.Join(", ", unexpectedArgs)), "args");
+                }
+
                 if (mode == BuilderMode.AdoptCrashes)
                 {
                     // Post-build native-crash adoption (Linux/macOS): read createdump's minidumps, sign and store
@@ -300,121 +313,19 @@ namespace Stride.AssetCompiler
                 {
                     PackageSessionPublicHelper.FindAndSetMSBuildVersion();
 
-                    // Prefer the whole solution: a project referencing Stride only transitively is detected only
-                    // while every project is still pre-bump. Resolve a bare .csproj to its .sln, else upgrade it alone.
-                    var upgradeTarget = options.PackageFile;
-                    if (upgradeTarget.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var containingSolution = FindContainingSolution(upgradeTarget);
-                        if (containingSolution != null)
-                        {
-                            options.Logger.Info($"Resolved [{System.IO.Path.GetFileName(upgradeTarget)}] to its solution [{System.IO.Path.GetFileName(containingSolution)}] — upgrading the whole solution.");
-                            upgradeTarget = containingSolution;
-                        }
-                        else
-                        {
-                            options.Logger.Warning($"No solution found for [{System.IO.Path.GetFileName(upgradeTarget)}] — upgrading this project alone; projects that reference it may need upgrading separately.");
-                        }
-                    }
-
-                    // Restore packages first so PackageSession.Load sees a fully-resolved dep
-                    // graph. Today's narrow asset-YAML schema migration doesn't strictly require
-                    // this (path-based .sdpkg AssetFolders discovery + no code transforms), but
-                    // anything code-aware does — Roslyn upgrades, MSBuild item enumeration that
-                    // includes items contributed by package-imported targets (.sdsl/.sdfx, etc.).
-                    // Restoring up-front avoids surprises when the upgrader grows beyond schema
-                    // bumps. Also cleans up Session log noise from unresolved engine asset refs.
-                    // Incremental for already-restored projects, so cheap when called from the
-                    // StrideUpgradeAssets MSBuild target inside a real consumer build.
-                    var restoreTarget = Stride.Core.Solutions.Solution.IsSolutionFile(upgradeTarget)
-                        || upgradeTarget.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
-                        ? upgradeTarget
-                        : System.IO.Path.ChangeExtension(upgradeTarget, ".csproj");
-                    if (System.IO.File.Exists(restoreTarget))
-                    {
-                        var psi = new System.Diagnostics.ProcessStartInfo
-                        {
-                            FileName = "dotnet",
-                            // -p:WarningsAsErrors= demotes NU1605 (package downgrade) from error back to a visible
-                            // warning for this restore only: during an upgrade a dependency may already be on the new
-                            // version while this project isn't yet (e.g. a shared plugin, or a dependency processed
-                            // earlier in the batch), which is a transient, expected downgrade that the upgrade's
-                            // reference rewrite resolves. Scoped to this upgrade-time restore — real builds keep
-                            // NU1605 as a hard error. (NoWarn would hide it; WarningsNotAsErrors isn't honored by restore.)
-                            ArgumentList = { "restore", restoreTarget, "--nologo", "-p:WarningsAsErrors=" },
-                            UseShellExecute = false,
-                        };
-                        // No redirect: inherit the console so dotnet's colored terminal-logger output streams live.
-                        // Trade-off vs capturing: no tidy error summary, but on failure dotnet's own error lines are
-                        // already on screen.
-                        using var proc = System.Diagnostics.Process.Start(psi)!;
-                        proc.WaitForExit();
-                        if (proc.ExitCode != 0)
-                        {
-                            // Fail hard: a failed restore would make the code-aware upgrade produce wrong results.
-                            options.Logger.Error($"dotnet restore failed for {restoreTarget} (exit {proc.ExitCode}); see the restore output above.");
-                            return (int)BuildResultCode.BuildError;
-                        }
-                    }
-
-                    // Reconcile reproduces a GameStudio open+save, so load the session the way GameStudio
-                    // does — using the defaults, which compile and load the project assemblies. Without that,
-                    // assets referencing user script types (e.g. a sample's own components) fail to
-                    // deserialize. Reconcile also pulls archetype/base values from dependency packages (e.g.
-                    // the engine's default compositor); those load read-only, so Save (LocalPackages only)
-                    // never writes back to them.
-                    var loadParameters = new PackageLoadParameters
-                    {
-                        PackageUpgradeRequested = (pkg, upgrades) => PackageUpgradeRequestedAnswer.UpgradeAll,
-                        // Whole-solution upgrade may start mixed (e.g. a shared pack already bumped); tolerate the transient NU1605.
-                        AllowUpgradeDowngradeRestore = true,
-                        // Snapshot every file the upgrade overwrites into a timestamped backup folder unless opted out.
-                        BackupBeforeUpgrade = !options.NoBackup,
-                    };
-
-                    // Load (compiling the project assemblies) is the slow phase; forward each message it logs live.
-                    options.Logger.Info($"Loading [{System.IO.Path.GetFileName(upgradeTarget)}] (compiling and loading project assemblies)...");
-                    var sessionResult = new PackageSessionResult();
-                    void ForwardLog(object sender, MessageLoggedEventArgs e) => options.Logger.Log(e.Message);
-                    sessionResult.MessageLogged += ForwardLog;
+                    // The MSBuild nodes of the upgrade end with it: a node kept for reuse would hold the console or the output
+                    // pipes of whoever started the compiler for minutes. The salt keeps them apart from the nodes of other builds.
+                    Environment.SetEnvironmentVariable("MSBUILDNODEHANDSHAKESALT", $"Stride.AssetCompiler.{Environment.ProcessId}");
                     try
                     {
-                        PackageSession.Load(upgradeTarget, sessionResult, loadParameters);
+                        return UpgradeAssets(options);
                     }
                     finally
                     {
-                        sessionResult.MessageLogged -= ForwardLog;
+                        VSProjectHelper.ShutdownBuildNodes();
                     }
-                    if (sessionResult.Session == null)
-                        return (int)BuildResultCode.BuildError;
-
-                    // Be lenient like Game Studio: load errors (e.g. a project that won't build against the new
-                    // version, so its script-referencing assets load as IUnloadable) don't abort the upgrade.
-                    // Reconcile and save whatever loaded — IUnloadable round-trips its original YAML, so nothing
-                    // is lost — and let the exit code below still report the errors.
-                    if (sessionResult.HasErrors)
-                        options.Logger.Warning("The session loaded with errors; upgrading and saving the assets that loaded. Fix the errors and re-run for a complete upgrade.");
-
-                    ReconcileBases(sessionResult.Session, options.Logger);
-
-                    if (options.ResaveAll)
-                    {
-                        foreach (var assetItem in sessionResult.Session.LocalPackages.SelectMany(package => package.Assets))
-                        {
-                            // A source file holds user text, not a serialized asset.
-                            if (assetItem.Asset is not SourceCodeAsset)
-                                assetItem.IsDirty = true;
-                        }
-                    }
-
-                    sessionResult.Session.Save(options.Logger);
-                    return (int)(options.Logger.HasErrors ? BuildResultCode.BuildError : BuildResultCode.Successful);
                 }
 
-                if (unexpectedArgs.Any())
-                {
-                    throw new OptionException("Unexpected arguments [{0}]".ToFormat(string.Join(", ", unexpectedArgs)), "args");
-                }
                 try
                 {
                     options.ValidateOptions();
@@ -428,11 +339,15 @@ namespace Stride.AssetCompiler
                 {
                     PackageSessionPublicHelper.FindAndSetMSBuildVersion();
 
+                    if (string.IsNullOrEmpty(options.MSBuildUpToDateCheckFileBase))
+                        throw new OptionException("The pack command needs --msbuild-uptodatecheck-filebase, where it lists its inputs and the files to pack.", "msbuild-uptodatecheck-filebase");
+
                     var csprojFile = options.PackageFile;
                     var intermediatePackagePath = options.BuildDirectory;
                     var generatedItems = new List<(string SourcePath, string PackagePath)>();
+                    var inputs = new List<string>();
                     var logger = new LoggerResult();
-                    if (!PackAssetsHelper.Run(logger, csprojFile, intermediatePackagePath, generatedItems, options.PackHostAssemblies, options.PackAssetNamespace, options.PackCompanionPackages, options.PackPackageKind, options.PackPackageToolkit, options.PackPackageVersion))
+                    if (!PackAssetsHelper.Run(logger, csprojFile, intermediatePackagePath, generatedItems, options.PackHostAssemblies, options.PackAssetNamespace, options.PackCompanionPackages, options.PackPackageKind, options.PackPackageToolkit, options.PackPackageVersion, inputs))
                     {
                         foreach (var message in logger.Messages)
                         {
@@ -440,10 +355,7 @@ namespace Stride.AssetCompiler
                         }
                         return (int)BuildResultCode.BuildError;
                     }
-                    foreach (var generatedItem in generatedItems)
-                    {
-                        Console.WriteLine($"{generatedItem.SourcePath}|{generatedItem.PackagePath}");
-                    }
+                    PackAssetsHelper.WriteUpToDateCheckFiles(options.MSBuildUpToDateCheckFileBase, generatedItems, inputs);
                     return (int)BuildResultCode.Successful;
                 }
 
@@ -541,6 +453,181 @@ namespace Stride.AssetCompiler
             e.Cancel = builder.Cancel();
         }
 
+        // Restores the solution or project, loads it with every upgrade accepted, reconciles the assets with their bases and saves them
+        private static int UpgradeAssets(PackageBuilderOptions options)
+        {
+            // Prefer the whole solution: a project referencing Stride only transitively is detected only
+            // while every project is still pre-bump. Resolve a bare .csproj to its .sln, else upgrade it alone.
+            var upgradeTarget = options.PackageFile;
+            if (upgradeTarget.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            {
+                var containingSolution = Stride.Core.Solutions.Solution.FindContaining(upgradeTarget);
+                if (containingSolution != null)
+                {
+                    options.Logger.Info($"Resolved [{System.IO.Path.GetFileName(upgradeTarget)}] to its solution [{System.IO.Path.GetFileName(containingSolution)}] — upgrading the whole solution.");
+                    upgradeTarget = containingSolution;
+                }
+                else
+                {
+                    options.Logger.Warning($"No solution found for [{System.IO.Path.GetFileName(upgradeTarget)}] — upgrading this project alone; projects that reference it may need upgrading separately.");
+                }
+            }
+
+            if (options.RetryUnfinishedUpgrade && options.MarkUpgradeFinished)
+            {
+                options.Logger.Error("--retry and --mark-finished are alternatives: run the steps left again, or mark the upgrade as finished once they are done by hand.");
+                return (int)BuildResultCode.CommandLineError;
+            }
+
+            if (options.RevertUpgrade)
+                return RevertLastUpgrade(upgradeTarget, options.Logger);
+
+            // Marked before the load, the upgrades kept unfinished no longer stop the upgrade of their projects. Without an
+            // upgrade, the project files are all that change: no load.
+            if (options.MarkUpgradeFinished)
+            {
+                PackageSession.MarkUpgradesFinished(ProjectFilesOf(upgradeTarget, options.Logger), options.Logger);
+                if (options.UnfinishedUpgradeOnly)
+                {
+                    // No upgrade runs: the marks are in the upgrade-report.md of the projects
+                    WriteUpgradeReport(options, new UpgradeReport(), upgradeTarget);
+                    return (int)(options.Logger.HasErrors ? BuildResultCode.BuildError : BuildResultCode.Successful);
+                }
+            }
+
+            // Reconcile reproduces a GameStudio open+save, so load the session the way GameStudio
+            // does — using the defaults, which compile and load the project assemblies. Without that,
+            // assets referencing user script types (e.g. a sample's own components) fail to
+            // deserialize. Reconcile also pulls archetype/base values from dependency packages (e.g.
+            // the engine's default compositor); those load read-only, so Save (LocalPackages only)
+            // never writes back to them.
+            var loadParameters = new PackageLoadParameters
+            {
+                PackageUpgradeRequested = (pkg, upgrades) => PackageUpgradeRequestedAnswer.UpgradeAll,
+                // Whole-solution upgrade may start mixed (e.g. a shared pack already bumped); tolerate the transient NU1605.
+                AllowUpgradeDowngradeRestore = true,
+                // Snapshot every file the upgrade overwrites into a timestamped backup folder unless opted out.
+                BackupBeforeUpgrade = !options.NoBackup,
+                RecordUpgradedVersions = !options.NoUpgradeRecord,
+                PackageUpgradeFailed = _ => options.KeepPartialUpgrade ? PackageUpgradeFailedAnswer.Keep : PackageUpgradeFailedAnswer.Revert,
+                RetryUnfinishedUpgrades = options.RetryUnfinishedUpgrade,
+            };
+
+            // Load (compiling the project assemblies) is the slow phase; forward each message it logs live.
+            options.Logger.Info($"Loading [{System.IO.Path.GetFileName(upgradeTarget)}] (compiling and loading project assemblies)...");
+            var sessionResult = new PackageSessionResult();
+            void ForwardLog(object sender, MessageLoggedEventArgs e) => options.Logger.Log(e.Message);
+            sessionResult.MessageLogged += ForwardLog;
+            try
+            {
+                PackageSession.Load(upgradeTarget, sessionResult, loadParameters);
+            }
+            finally
+            {
+                sessionResult.MessageLogged -= ForwardLog;
+            }
+            if (sessionResult.Session == null)
+                return (int)BuildResultCode.BuildError;
+
+            // Be lenient like Game Studio: load errors (e.g. a project that won't build against the new
+            // version, so its script-referencing assets load as IUnloadable) don't abort the upgrade.
+            // Reconcile and save whatever loaded — IUnloadable round-trips its original YAML, so nothing
+            // is lost — and let the exit code below still report the errors.
+            if (sessionResult.HasErrors)
+                options.Logger.Warning("The session loaded with errors; upgrading and saving the assets that loaded. Fix the errors and re-run for a complete upgrade.");
+
+            // The steps run again wrote their files: nothing of the assets changes without an upgrade
+            if (options.UnfinishedUpgradeOnly)
+            {
+                WriteUpgradeReport(options, sessionResult.Session.UpgradeReport, upgradeTarget);
+                return (int)(options.Logger.HasErrors ? BuildResultCode.BuildError : BuildResultCode.Successful);
+            }
+
+            ReconcileBases(sessionResult.Session, options.Logger);
+
+            if (options.ResaveAll)
+            {
+                foreach (var assetItem in sessionResult.Session.LocalPackages.SelectMany(package => package.Assets))
+                {
+                    // A source file holds user text, not a serialized asset.
+                    if (assetItem.Asset is not SourceCodeAsset)
+                        assetItem.IsDirty = true;
+                }
+            }
+
+            sessionResult.Session.Save(options.Logger);
+            WriteUpgradeReport(options, sessionResult.Session.UpgradeReport, upgradeTarget);
+            return (int)(options.Logger.HasErrors ? BuildResultCode.BuildError : BuildResultCode.Successful);
+        }
+
+        // Writes what the upgrade did to each project to the file of --report, if any
+        private static void WriteUpgradeReport(PackageBuilderOptions options, UpgradeReport report, string upgradeTarget)
+        {
+            if (string.IsNullOrEmpty(options.UpgradeReportPath))
+                return;
+            try
+            {
+                System.IO.File.WriteAllText(options.UpgradeReportPath, UpgradeReportWriter.FormatUpgrade(report, upgradeTarget, DateTime.Now));
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+            {
+                options.Logger.Error($"Could not write the upgrade report [{options.UpgradeReportPath}]", e);
+            }
+        }
+
+        // Puts back every file the last upgrade changed, from the backups the records of the projects name, as Revert in Game
+        // Studio does: the project files are all that is read, no load
+        private static int RevertLastUpgrade(string upgradeTarget, LoggerResult logger)
+        {
+            var folders = new List<string>();
+            foreach (var projectPath in ProjectFilesOf(upgradeTarget, logger))
+            {
+                try
+                {
+                    folders.AddRange(VSProjectHelper.GetUpgradeRecords(projectPath).Backups);
+                }
+                catch (Exception e)
+                {
+                    logger.Error($"Could not read the upgrade records of [{projectPath}]", e);
+                }
+            }
+            folders = folders.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (folders.Count == 0)
+            {
+                logger.Error($"The records of [{System.IO.Path.GetFileName(upgradeTarget)}] name no backup of the last upgrade: only an upgrade that left items to do by hand names its backup, until its report is removed. Copy the files back from its backup folder by hand.");
+                return (int)BuildResultCode.BuildError;
+            }
+            var missing = folders.Where(x => !UpgradeBackup.CanOpen(x)).ToList();
+            if (missing.Count == folders.Count)
+            {
+                // Version control has the records, not the backup folders
+                logger.Error($"The records of [{System.IO.Path.GetFileName(upgradeTarget)}] name the backup {string.Join(", ", missing.Select(x => $"[{x}]"))} of the last upgrade, which is not on this computer, or can't be read. Revert on the computer that ran the upgrade, or restore the files from version control.");
+                return (int)BuildResultCode.BuildError;
+            }
+            folders = [.. folders.Except(missing)];
+            PackageSession.RevertUpgrades(folders, logger);
+            return (int)(logger.HasErrors ? BuildResultCode.BuildError : BuildResultCode.Successful);
+        }
+
+        // The project files of a solution, or the project file itself
+        private static IEnumerable<string> ProjectFilesOf(string path, ILogger logger)
+        {
+            if (path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                return [path];
+            try
+            {
+                return Stride.Core.Solutions.Solution.FromFile(path).Projects
+                    .Select(x => x.FullPath)
+                    .Where(x => !string.IsNullOrEmpty(x) && x.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(x))
+                    .ToList();
+            }
+            catch (Exception e)
+            {
+                logger.Error($"Could not read the projects of [{path}]", e);
+                return [];
+            }
+        }
+
         // Re-applies changed archetype/base values to derived assets, the way GameStudio does on load.
         // Asset format migration alone only updates the serialized format; opening + saving in the editor
         // additionally runs Quantum's ReconcileWithBase, which is what materialises base-propagated changes
@@ -626,7 +713,7 @@ namespace Stride.AssetCompiler
 
                 builder.Append(message.Type == LogMessageType.Warning ? "warning" : "error");
                 if (assetLogMessage != null)
-                    builder.Append(' ').Append(assetLogMessage.MessageCode);
+                    builder.Append(' ').Append(assetLogMessage.Code);
                 builder.Append(": ");
             }
             else
@@ -641,67 +728,10 @@ namespace Stride.AssetCompiler
             var exceptionInfo = message.ExceptionInfo;
             if (exceptionInfo != null)
             {
-                builder.Append(". Exception: ");
+                builder.Append(text?.EndsWith('.') == true ? " Exception: " : ". Exception: ");
                 builder.Append(exceptionInfo);
             }
             return builder.ToString();
-        }
-
-        // Finds the nearest ancestor solution that includes the given project, or null if none.
-        private static string FindContainingSolution(string projectPath)
-        {
-            string projectFull;
-            try
-            {
-                projectFull = System.IO.Path.GetFullPath(projectPath);
-            }
-            catch
-            {
-                return null;
-            }
-
-            for (var dir = System.IO.Path.GetDirectoryName(projectFull); dir != null; dir = System.IO.Path.GetDirectoryName(dir))
-            {
-                string[] solutionFiles;
-                try
-                {
-                    solutionFiles = Stride.Core.Solutions.Solution.SolutionExtensions
-                        .SelectMany(ext => System.IO.Directory.GetFiles(dir, "*" + ext))
-                        .ToArray();
-                }
-                catch
-                {
-                    // Unreadable ancestor directory — skip it and keep walking up.
-                    continue;
-                }
-
-                foreach (var solutionPath in solutionFiles)
-                {
-                    try
-                    {
-                        var solutionDir = System.IO.Path.GetDirectoryName(solutionPath);
-                        var solution = Stride.Core.Solutions.Solution.FromFile(solutionPath);
-                        foreach (var project in solution.Projects)
-                        {
-                            if (project.FullPath == null)
-                                continue;
-
-                            // Solution project paths are relative to the solution; resolve before comparing.
-                            var resolved = System.IO.Path.IsPathRooted(project.FullPath)
-                                ? project.FullPath
-                                : System.IO.Path.Combine(solutionDir, project.FullPath);
-                            if (string.Equals(System.IO.Path.GetFullPath(resolved), projectFull, StringComparison.OrdinalIgnoreCase))
-                                return solutionPath;
-                        }
-                    }
-                    catch
-                    {
-                        // Unparseable or foreign solution — ignore and keep looking.
-                    }
-                }
-            }
-
-            return null;
         }
     }
 }

@@ -41,6 +41,7 @@ on:
         default: true
 
 permissions:
+  actions: read # the unpublished-packages action downloads the packages of dep runs
   checks: write
   contents: read
   pull-requests: read
@@ -76,6 +77,11 @@ jobs:
     uses: ./.github/workflows/build-assembly-processor.yml
     with:
       build-type: Release
+
+  Build-Tasks:
+    needs: changes
+    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.build-tasks == 'true'
+    uses: ./.github/workflows/build-build-tasks.yml
 
   VS-Package:
     needs: changes
@@ -162,42 +168,29 @@ jobs:
     uses: ./.github/workflows/test-windows-game-api-neutral.yml
     with:
       build-type: Debug
+      coverage: true
 
   # Tests-Simple smoke-tests non-graphics paths.
   Windows-Tests-Simple:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.simple == 'true')
     uses: ./.github/workflows/test-windows-simple.yml
     with:
       build-type: Debug
+      coverage: true
 
-  Windows-Tests-Game-D3D11:
+  # A job per graphics API
+  Windows-Tests-Game:
     needs: changes
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/test-windows-game.yml
     with:
       build-type: Debug
-      graphics-api: Direct3D11
-
-  Windows-Tests-Game-D3D12:
-    needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
-    uses: ./.github/workflows/test-windows-game.yml
-    with:
-      build-type: Debug
-      graphics-api: Direct3D12
-
-  Windows-Tests-Game-Vulkan:
-    needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
-    uses: ./.github/workflows/test-windows-game.yml
-    with:
-      build-type: Debug
-      graphics-api: Vulkan
+      coverage: true
 
   Linux-Tests-Simple:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.simple == 'true')
     uses: ./.github/workflows/test-linux-simple.yml
     with:
       build-type: Debug
@@ -396,7 +389,8 @@ jobs:
       build-type: Debug
 
   # The end-user and Game Studio screenshot suites run on each push to master and master-*. Pull requests run them with
-  # the ci-enduser and ci-gamestudio-screenshots labels (pr-label-suites.yml).
+  # the ci-enduser and ci-gamestudio-screenshots labels (pr-label-suites.yml), without coverage: their Direct3D11 legs
+  # add to the coverage of master pushes only.
   EndUser-Tests:
     needs: changes
     if: github.event_name == 'push'
@@ -405,6 +399,7 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
     with:
       build-type: Debug
+      coverage: true
 
   GameStudio-Screenshots:
     needs: changes
@@ -414,16 +409,18 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
     with:
       build-type: Debug
+      coverage: true
 
   # Cross-platform (Avalonia) editor: builds its solution filter and runs its tests on Linux and Windows
-  # (one matrix job), with a coverage summary of the editor assemblies. Builds on its own, so it only
-  # waits for the path filter.
+  # (one matrix job), with the coverage of the Windows run. Builds on its own, so it only waits for the
+  # path filter.
   Editor-Tests-Avalonia:
     needs: changes
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.editor == 'true'
     uses: ./.github/workflows/test-editor-avalonia.yml
     with:
       build-type: Debug
+      coverage: true
 
   # WPF editor (Game Studio) tests on Windows. Builds on its own, but waits for Windows Full as its gate: when the full
   # build fails, it doesn't start.
@@ -438,6 +435,7 @@ jobs:
     uses: ./.github/workflows/test-editor-wpf.yml
     with:
       build-type: Debug
+      coverage: true
 
   # Aggregate result for branch protection: mark only "Gate" as required.
   # Skipped jobs (path filters, draft PRs) are fine; failure/cancellation is not.
@@ -447,6 +445,7 @@ jobs:
     needs:
       - changes
       - Assembly-Processor
+      - Build-Tasks
       - VS-Package
       - iOS-Runtime
       - Android-Runtime
@@ -457,9 +456,7 @@ jobs:
       - Windows-Full
       - Windows-Tests-Game-ApiNeutral
       - Windows-Tests-Simple
-      - Windows-Tests-Game-D3D11
-      - Windows-Tests-Game-D3D12
-      - Windows-Tests-Game-Vulkan
+      - Windows-Tests-Game
       - Linux-Tests-Simple
       - Shader-Corpus-D3D11
       - Shader-Corpus-Vulkan
@@ -481,3 +478,17 @@ jobs:
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.value.result)\t\(.key)"'
           test "$(echo "$NEEDS" | jq '[.[] | select(.result=="failure" or .result=="cancelled")] | length')" -eq 0
+
+      # The lanes test the packages of the dep runs that the file lists (unpublished-packages action): their PR merges once they are on nuget.org
+      - name: Fail while the lanes test unpublished packages
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if out=$(gh api "repos/$GITHUB_REPOSITORY/contents/deps/unpublished-packages.txt?ref=$GITHUB_SHA" --jq .path 2>&1); then
+            echo "::error title=Unpublished packages::deps/unpublished-packages.txt makes CI test packages that are not on nuget.org. Once their publish is approved, remove the file."
+            exit 1
+          elif [[ "$out" != *"HTTP 404"* ]]; then
+            echo "$out"
+            exit 1
+          fi

@@ -106,6 +106,15 @@ namespace Stride.Core.Assets.Diagnostics {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to No package of this build registers the asset type of the {0} files, so the build skips this asset, and the game fails if it loads it. Reference the package that defines the type..
+        /// </summary>
+        internal static string AssetOfUnknownType {
+            get {
+                return ResourceManager.GetString("AssetOfUnknownType", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The asset reference [{0}] id has changed to a new asset [{1}].
         /// </summary>
         internal static string AssetReferenceChanged {

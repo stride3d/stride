@@ -165,27 +165,28 @@ jobs:
           lfs: true
           fetch-depth: 0  # Full history + tags needed for tag-based versioning
           fetch-tags: true
+      - uses: ./.github/actions/runner-folders
 
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
-      - name: Install Apple Workloads
-        # VS provisions the android workload but not ios/macos.
-        if: ${{ inputs.platform-ios || inputs.platform-macos }}
+      - name: Install Workloads
+        # The android workload of the image's VS can be for a newer .NET than the SDK used here (VS 18.12 has .NET 11's).
+        if: ${{ inputs.platform-android || inputs.platform-ios || inputs.platform-macos }}
         uses: ./.github/actions/stride-workload
         with:
-          workloads: ${{ inputs.platform-ios && inputs.platform-macos && 'ios macos' || inputs.platform-ios && 'ios' || 'macos' }}
+          workloads: ${{ format('{0} {1} {2}', inputs.platform-android && 'android' || '', inputs.platform-ios && 'ios' || '', inputs.platform-macos && 'macos' || '') }}
 
       - name: Install Advanced Installer
         if: ${{ inputs.build-prerequisites-installer }}
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://www.advancedinstaller.com/downloads/22.0/advinst.msi" -OutFile advinst.msi
+          Invoke-WebRequest -Uri "https://www.advancedinstaller.com/downloads/24.2.1/advinst.msi" -OutFile advinst.msi
           msiexec /i advinst.msi /qn ADDLOCAL=ALL | Out-Null
           # Register license if provided
           if ("${{ secrets.ADVINST_LICENSE_KEY }}" -ne "") {
-            & "${env:ProgramFiles(x86)}\Caphyon\Advanced Installer 22.0\bin\x86\AdvancedInstaller.com" /register "${{ secrets.ADVINST_LICENSE_KEY }}"
+            & "${env:ProgramFiles(x86)}\Caphyon\Advanced Installer 24.2.1\bin\x86\AdvancedInstaller.com" /register "${{ secrets.ADVINST_LICENSE_KEY }}"
           }
 
       # In this checkout only, so the engine names the packs built here: Deploy commits it once published.
@@ -216,7 +217,7 @@ jobs:
             --no-restore `
             ${{ inputs.upload-binlog && '-bl' || '' }} -m -nr:false `
             -p:StridePlatforms=$($platforms.Replace(';','%3B')) `
-            -p:StrideGraphicsApiDependentBuildAll=true `
+            -p:StrideGraphicsApis=All `
             -p:StrideSign=false `
             -p:StrideBuildPrerequisitesInstaller=${{ inputs.build-prerequisites-installer }} `
             -p:StrideSentryDsn=${{ vars.STRIDE_SENTRY_DSN }} `
@@ -397,11 +398,11 @@ jobs:
         shell: pwsh
         run: |
           $msi = Join-Path $env:RUNNER_TEMP advinst.msi
-          Invoke-WebRequest -Uri "https://www.advancedinstaller.com/downloads/22.0/advinst.msi" -OutFile $msi
+          Invoke-WebRequest -Uri "https://www.advancedinstaller.com/downloads/24.2.1/advinst.msi" -OutFile $msi
           $install = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", '/qn', 'ADDLOCAL=ALL' -Wait -PassThru
           if ($install.ExitCode -ne 0) { echo "::error::Installing Advanced Installer failed (msiexec exit $($install.ExitCode))"; exit 1 }
           if ("${{ secrets.ADVINST_LICENSE_KEY }}" -ne "") {
-            & "${env:ProgramFiles(x86)}\Caphyon\Advanced Installer 22.0\bin\x86\AdvancedInstaller.com" /register "${{ secrets.ADVINST_LICENSE_KEY }}"
+            & "${env:ProgramFiles(x86)}\Caphyon\Advanced Installer 24.2.1\bin\x86\AdvancedInstaller.com" /register "${{ secrets.ADVINST_LICENSE_KEY }}"
           }
 
       - name: Sign the prerequisites installer
@@ -664,6 +665,9 @@ jobs:
         . :(exclude)sources/launcher/Stride.Cli
         :(exclude)sources/tools/Stride.VisualStudio.*
         :(exclude)sources/launcher/Stride.Launcher
+        :(exclude)sources/launcher/Stride.Launcher.Bootstrapper
+        :(exclude)sources/launcher/Setup
+        :(exclude)sources/shared/Stride.DotNetEnvironment
       apply: true
       add-contributors: true    # engine release only: New Contributors is repo-wide
       docs-notes: true          # engine release only: stride-docs has the engine's release notes

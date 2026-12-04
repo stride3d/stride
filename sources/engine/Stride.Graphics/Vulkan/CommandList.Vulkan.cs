@@ -3,6 +3,8 @@
 #if STRIDE_GRAPHICS_API_VULKAN
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Stride.Core;
 using Stride.Core.Mathematics;
@@ -23,6 +25,7 @@ namespace Stride.Graphics
         internal CommandBufferPool CommandBufferPool;
 
         private PipelineState activePipeline;
+        private PipelineState validatedPipeline;
         private bool pipelineDirty = true;
 
         /// <summary>
@@ -76,6 +79,18 @@ namespace Stride.Graphics
 
         private CompiledCommandList currentCommandList;
 
+        private ref CompiledCommandList OpenCommandList
+        {
+            get
+            {
+                if (currentCommandList.Builder is null)
+                    ThrowCommandListClosed();
+                return ref currentCommandList;
+            }
+        }
+
+        private VkCommandBuffer NativeCommandBuffer => OpenCommandList.NativeCommandBuffer;
+
         public static CommandList New(GraphicsDevice device)
         {
             return new CommandList(device);
@@ -113,6 +128,7 @@ namespace Stride.Graphics
             boundDescriptorSets.Clear();
             currentCbLayouts.Clear();
             currentCbBufferLayouts.Clear();
+            ClearBoundBuffers();
             pendingMemoryBarriers.Clear();
             pendingBufferBarriers.Clear();
             pendingImageBarriers.Clear();
@@ -149,11 +165,14 @@ namespace Stride.Graphics
         /// </returns>
         public partial CompiledCommandList Close()
         {
+            if (currentCommandList.Builder is null)
+                ThrowCommandListClosed();
+
             // End active render pass, record the barriers still pending (such as the transition to present)
             BeginCommandOutsideRenderPass();
 
             // Close
-            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkEndCommandBuffer(currentCommandList.NativeCommandBuffer));
+            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkEndCommandBuffer(NativeCommandBuffer));
 
             // Staging resources not updated anymore
             foreach (var stagingResource in currentCommandList.StagingResources)
@@ -162,6 +181,7 @@ namespace Stride.Graphics
             }
 
             activePipeline = null;
+            ClearBoundBuffers();
 
             var result = currentCommandList;
             currentCommandList = default;
@@ -218,7 +238,7 @@ namespace Stride.Graphics
             if (!pipelineDirty)
                 return;
 
-            GraphicsDevice.NativeDeviceApi.vkCmdBindPipeline(currentCommandList.NativeCommandBuffer, activePipeline.IsCompute ? VkPipelineBindPoint.Compute : VkPipelineBindPoint.Graphics, activePipeline.NativePipeline);
+            GraphicsDevice.NativeDeviceApi.vkCmdBindPipeline(NativeCommandBuffer, activePipeline.IsCompute ? VkPipelineBindPoint.Compute : VkPipelineBindPoint.Graphics, activePipeline.NativePipeline);
             // Bound until SetPipelineState changes it or the command buffer is reset; it stays across render pass instances
             pipelineDirty = false;
             NativePipelineBindCount++;
@@ -241,7 +261,7 @@ namespace Stride.Graphics
                     // Use manual scissor
                     var scissor = scissors[0];
                     var nativeScissor = new VkRect2D(scissor.Left, scissor.Top, (uint)scissor.Width, (uint)scissor.Height);
-                    GraphicsDevice.NativeDeviceApi.vkCmdSetScissor(currentCommandList.NativeCommandBuffer, firstScissor: 0, scissorCount: 1, &nativeScissor);
+                    GraphicsDevice.NativeDeviceApi.vkCmdSetScissor(NativeCommandBuffer, firstScissor: 0, scissorCount: 1, &nativeScissor);
                 }
             }
             else
@@ -249,7 +269,7 @@ namespace Stride.Graphics
                 // Use viewport
                 // Always update, because either scissor or viewport was dirty and we use viewport size
                 var scissor = new VkRect2D((int) viewportCopy.X, (int) viewportCopy.Y, (uint) viewportCopy.Width, (uint) viewportCopy.Height);
-                GraphicsDevice.NativeDeviceApi.vkCmdSetScissor(currentCommandList.NativeCommandBuffer, firstScissor: 0, scissorCount: 1, &scissor);
+                GraphicsDevice.NativeDeviceApi.vkCmdSetScissor(NativeCommandBuffer, firstScissor: 0, scissorCount: 1, &scissor);
             }
             scissorsDirty = false;
 
@@ -259,7 +279,7 @@ namespace Stride.Graphics
             viewportCopy.Height = -viewportCopy.Height;
             if (viewportDirty)
             {
-                GraphicsDevice.NativeDeviceApi.vkCmdSetViewport(currentCommandList.NativeCommandBuffer, firstViewport: 0, viewportCount: 1, (VkViewport*)&viewportCopy);
+                GraphicsDevice.NativeDeviceApi.vkCmdSetViewport(NativeCommandBuffer, firstViewport: 0, viewportCount: 1, (VkViewport*)&viewportCopy);
                 viewportDirty = false;
             }
         }
@@ -298,15 +318,15 @@ namespace Stride.Graphics
             BindPipeline();
             BindDescriptorSets();
             SetViewportImpl();
-            GraphicsDevice.NativeDeviceApi.vkCmdSetStencilReference(currentCommandList.NativeCommandBuffer, VkStencilFaceFlags.FrontAndBack, activeStencilReference ?? 0);
-            GraphicsDevice.NativeDeviceApi.vkCmdSetBlendConstants(currentCommandList.NativeCommandBuffer, blendFactor.R, blendFactor.G, blendFactor.B, blendFactor.A);
+            GraphicsDevice.NativeDeviceApi.vkCmdSetStencilReference(NativeCommandBuffer, VkStencilFaceFlags.FrontAndBack, activeStencilReference ?? 0);
+            GraphicsDevice.NativeDeviceApi.vkCmdSetBlendConstants(NativeCommandBuffer, blendFactor.R, blendFactor.G, blendFactor.B, blendFactor.A);
 
             // A read-only depth view drops depth and stencil writes instead of being invalid
             // usage, matching D3D12's read-only depth-stencil view behavior
             var depthStencilState = activePipeline.Description.DepthStencilState;
             bool depthWritesAllowed = !(depthStencilBuffer != null && (depthStencilBuffer.IsDepthStencilReadOnly || DepthStencilAccess == DepthStencilAccess.Read));
-            GraphicsDevice.NativeDeviceApi.vkCmdSetDepthWriteEnable(currentCommandList.NativeCommandBuffer, depthStencilState.DepthBufferWriteEnable && depthWritesAllowed);
-            GraphicsDevice.NativeDeviceApi.vkCmdSetStencilWriteMask(currentCommandList.NativeCommandBuffer, VkStencilFaceFlags.FrontAndBack, depthWritesAllowed ? depthStencilState.StencilWriteMask : 0u);
+            GraphicsDevice.NativeDeviceApi.vkCmdSetDepthWriteEnable(NativeCommandBuffer, depthStencilState.DepthBufferWriteEnable && depthWritesAllowed);
+            GraphicsDevice.NativeDeviceApi.vkCmdSetStencilWriteMask(NativeCommandBuffer, VkStencilFaceFlags.FrontAndBack, depthWritesAllowed ? depthStencilState.StencilWriteMask : 0u);
         }
 
         private unsafe void BindDescriptorSets()
@@ -326,7 +346,7 @@ namespace Stride.Graphics
             if (isPoolExhausted)
             {
                 // Retrieve a new pool
-                currentCommandList.DescriptorPools.Add(descriptorPool);
+                OpenCommandList.DescriptorPools.Add(descriptorPool);
                 descriptorPool = GraphicsDevice.DescriptorPools.GetObject(GraphicsDevice.CommandListFence.GetCompletedValue());
 
                 allocatedSetCount = 1;
@@ -418,7 +438,9 @@ namespace Stride.Graphics
                                 && parent == depthStencilBuffer.RootTexture;
                             var imageLayout = perCb == BarrierLayout.DepthStencilRead || (perCb == null && sampledBoundReadOnlyDepth)
                                 ? VkImageLayout.DepthStencilReadOnlyOptimal
-                                : VkImageLayout.ShaderReadOnlyOptimal;
+                                : perCb is { } tracked && BarrierMapping.ToVkImageLayout(tracked) == VkImageLayout.General
+                                    ? VkImageLayout.General
+                                    : VkImageLayout.ShaderReadOnlyOptimal;
                             descriptorData->ImageInfo = new VkDescriptorImageInfo { imageView = texture?.NativeImageView ?? GraphicsDevice.EmptyTexture.NativeImageView, imageLayout = imageLayout };
                             write->pImageInfo = &descriptorData->ImageInfo;
                             break;
@@ -427,7 +449,7 @@ namespace Stride.Graphics
                     case VkDescriptorType.StorageImage:
                         {
                             var texture = heapObject.Value as Texture;
-                            descriptorData->ImageInfo = new VkDescriptorImageInfo { imageView = texture?.NativeImageView ?? GraphicsDevice.EmptyTexture.NativeImageView, imageLayout = VkImageLayout.General };
+                            descriptorData->ImageInfo = new VkDescriptorImageInfo { imageView = texture?.NativeStorageImageView ?? GraphicsDevice.EmptyTexture.NativeImageView, imageLayout = VkImageLayout.General };
                             write->pImageInfo = &descriptorData->ImageInfo;
                             break;
                         }
@@ -467,7 +489,7 @@ namespace Stride.Graphics
 
             GraphicsDevice.NativeDeviceApi.vkUpdateDescriptorSets(GraphicsDevice.NativeDevice, (uint)bindingCount, writes, descriptorCopyCount: 0, descriptorCopies: null);
 #endif
-            GraphicsDevice.NativeDeviceApi.vkCmdBindDescriptorSets(currentCommandList.NativeCommandBuffer, activePipeline.IsCompute ? VkPipelineBindPoint.Compute : VkPipelineBindPoint.Graphics, activePipeline.NativeLayout, firstSet: 0, descriptorSetCount: 1, &localDescriptorSet, dynamicOffsetCount: 0, dynamicOffsets: null);
+            GraphicsDevice.NativeDeviceApi.vkCmdBindDescriptorSets(NativeCommandBuffer, activePipeline.IsCompute ? VkPipelineBindPoint.Compute : VkPipelineBindPoint.Graphics, activePipeline.NativeLayout, firstSet: 0, descriptorSetCount: 1, &localDescriptorSet, dynamicOffsetCount: 0, dynamicOffsets: null);
         }
 
         private readonly List<VkCopyDescriptorSet> copies = new();
@@ -477,7 +499,7 @@ namespace Stride.Graphics
             if (activeStencilReference != stencilReference)
             {
                 activeStencilReference = (uint) stencilReference;
-                GraphicsDevice.NativeDeviceApi.vkCmdSetStencilReference(currentCommandList.NativeCommandBuffer, VkStencilFaceFlags.FrontAndBack, activeStencilReference.Value);
+                GraphicsDevice.NativeDeviceApi.vkCmdSetStencilReference(NativeCommandBuffer, VkStencilFaceFlags.FrontAndBack, activeStencilReference.Value);
             }
         }
 
@@ -514,15 +536,19 @@ namespace Stride.Graphics
             //if (index != 0)
             //    throw new NotImplementedException();
 
+            TrackVertexBuffer(index, buffer, offset, stride);
+
             var bufferCopy = buffer.NativeBuffer;
             var offsetCopy = (ulong) offset;
 
-            GraphicsDevice.NativeDeviceApi.vkCmdBindVertexBuffers(currentCommandList.NativeCommandBuffer, (uint) index, bindingCount: 1, &bufferCopy, &offsetCopy);
+            GraphicsDevice.NativeDeviceApi.vkCmdBindVertexBuffers(NativeCommandBuffer, (uint) index, bindingCount: 1, &bufferCopy, &offsetCopy);
         }
 
         public void SetIndexBuffer(Buffer buffer, int offset, bool is32bits)
         {
-            GraphicsDevice.NativeDeviceApi.vkCmdBindIndexBuffer(currentCommandList.NativeCommandBuffer, buffer.NativeBuffer, (ulong) offset, is32bits ? VkIndexType.Uint32 : VkIndexType.Uint16);
+            TrackIndexBuffer(buffer, offset, is32bits);
+
+            GraphicsDevice.NativeDeviceApi.vkCmdBindIndexBuffer(NativeCommandBuffer, buffer.NativeBuffer, (ulong) offset, is32bits ? VkIndexType.Uint32 : VkIndexType.Uint16);
         }
 
         /// <summary>
@@ -547,6 +573,9 @@ namespace Stride.Graphics
         /// </remarks>
         public unsafe void ResourceBarrierTransition(GraphicsResource resource, BarrierLayout newLayout, uint subresource = uint.MaxValue)
         {
+            if (currentCommandList.Builder is null)
+                ThrowCommandListClosed();
+
             RecordDebugCounter(DebugCounterKind.Barrier);
 
             if (resource is Texture texture)
@@ -607,8 +636,8 @@ namespace Stride.Graphics
         /// <summary>
         ///   The pipeline stages of a buffer in a layout. See <see cref="BufferAccessFlags"/>.
         /// </summary>
-        private static VkPipelineStageFlags BufferPipelineStageFlags(Buffer buffer, BarrierLayout layout)
-            => layout == BarrierLayout.Common ? buffer.NativePipelineStageMask : BarrierMapping.ToVkPipelineStageFlags(layout);
+        private VkPipelineStageFlags BufferPipelineStageFlags(Buffer buffer, BarrierLayout layout)
+            => layout == BarrierLayout.Common ? buffer.NativePipelineStageMask : BarrierMapping.ToVkPipelineStageFlags(layout, GraphicsDevice.ShaderStages);
 
         /// <summary>
         ///   Makes the unordered access writes to a Graphics Resource visible to the next unordered accesses to it, such as
@@ -624,7 +653,7 @@ namespace Stride.Graphics
         {
             ArgumentNullException.ThrowIfNull(resource);
 
-            var stages = BarrierMapping.ToVkPipelineStageFlags(BarrierLayout.UnorderedAccess);
+            var stages = BarrierMapping.ToVkPipelineStageFlags(BarrierLayout.UnorderedAccess, GraphicsDevice.ShaderStages);
             const VkAccessFlags AccessBefore = VkAccessFlags.ShaderWrite;
             const VkAccessFlags AccessAfter = VkAccessFlags.ShaderRead | VkAccessFlags.ShaderWrite;
 
@@ -659,7 +688,7 @@ namespace Stride.Graphics
         /// </remarks>
         public unsafe void UnorderedAccessBarrier()
         {
-            var stages = BarrierMapping.ToVkPipelineStageFlags(BarrierLayout.UnorderedAccess);
+            var stages = BarrierMapping.ToVkPipelineStageFlags(BarrierLayout.UnorderedAccess, GraphicsDevice.ShaderStages);
             pendingMemoryBarriers.Add(PipelineBarriers.MemoryBarrier(stages, VkAccessFlags.ShaderWrite, stages, VkAccessFlags.ShaderRead | VkAccessFlags.ShaderWrite));
         }
 
@@ -751,7 +780,7 @@ namespace Stride.Graphics
 
             CleanupRenderPass();
 
-            PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, currentCommandList.NativeCommandBuffer,
+            PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, NativeCommandBuffer,
                                     CollectionsMarshal.AsSpan(pendingMemoryBarriers), CollectionsMarshal.AsSpan(pendingBufferBarriers),
                                     CollectionsMarshal.AsSpan(pendingImageBarriers));
 
@@ -785,7 +814,7 @@ namespace Stride.Graphics
             if (!exists)
             {
                 tracker = texture.LayoutTracker.Clone();
-                SubmittedLayoutReplay.RecordAssumed(currentCommandList.RecordedTransitions, texture, tracker);
+                SubmittedLayoutReplay.RecordAssumed(OpenCommandList.RecordedTransitions, texture, tracker);
             }
             return ref tracker;
         }
@@ -818,7 +847,7 @@ namespace Stride.Graphics
             foreach (var transition in transitions)
             {
                 AddPendingBarrier(ImageBarrier(texture, transition.Subresource, transition.LayoutBefore, newLayout));
-                currentCommandList.RecordedTransitions.Add(new RecordedTransition(texture, transition.Subresource, transition.LayoutBefore, newLayout));
+                OpenCommandList.RecordedTransitions.Add(new RecordedTransition(texture, transition.Subresource, transition.LayoutBefore, newLayout));
             }
         }
 
@@ -836,7 +865,7 @@ namespace Stride.Graphics
 
                 tracker.Set(transition.Subresource, transition.LayoutBefore);
                 AddPendingBarrier(ImageBarrier(texture, transition.Subresource, transferLayout, transition.LayoutBefore));
-                currentCommandList.RecordedTransitions.Add(new RecordedTransition(texture, transition.Subresource, transferLayout, transition.LayoutBefore));
+                OpenCommandList.RecordedTransitions.Add(new RecordedTransition(texture, transition.Subresource, transferLayout, transition.LayoutBefore));
             }
             tracker.CollapseIfUniform();
             texture.LayoutTracker = tracker;
@@ -921,12 +950,13 @@ namespace Stride.Graphics
 
             // Nothing to wait for on an image with no defined content, or one the presentation engine gave back
             bool fromNothing = layoutBefore is BarrierLayout.Undefined or BarrierLayout.Present;
-            var srcStages = fromNothing ? VkPipelineStageFlags.TopOfPipe : BarrierMapping.ToVkPipelineStageFlags(layoutBefore);
+            var shaderStages = texture.GraphicsDevice.ShaderStages;
+            var srcStages = fromNothing ? VkPipelineStageFlags.TopOfPipe : BarrierMapping.ToVkPipelineStageFlags(layoutBefore, shaderStages);
             var srcAccess = fromNothing ? VkAccessFlags.None : BarrierMapping.ToVkAccessFlags(layoutBefore);
 
             return PipelineBarriers.ImageBarrier(texture.NativeImage, range,
                                                  srcStages, srcAccess, BarrierMapping.ToVkImageLayout(layoutBefore),
-                                                 BarrierMapping.ToVkPipelineStageFlags(layoutAfter), BarrierMapping.ToVkAccessFlags(layoutAfter), BarrierMapping.ToVkImageLayout(layoutAfter));
+                                                 BarrierMapping.ToVkPipelineStageFlags(layoutAfter, shaderStages), BarrierMapping.ToVkAccessFlags(layoutAfter), BarrierMapping.ToVkImageLayout(layoutAfter));
         }
 
         /// <summary>
@@ -970,7 +1000,7 @@ namespace Stride.Graphics
             BeginCommandOutsideRenderPass();
             BindPipeline();
             BindDescriptorSets();
-            GraphicsDevice.NativeDeviceApi.vkCmdDispatch(currentCommandList.NativeCommandBuffer, (uint)threadCountX, (uint)threadCountY, (uint)threadCountZ);
+            GraphicsDevice.NativeDeviceApi.vkCmdDispatch(NativeCommandBuffer, (uint)threadCountX, (uint)threadCountY, (uint)threadCountZ);
         }
 
         /// <summary>
@@ -986,7 +1016,7 @@ namespace Stride.Graphics
             BeginCommandOutsideRenderPass();
             BindPipeline();
             BindDescriptorSets();
-            GraphicsDevice.NativeDeviceApi.vkCmdDispatchIndirect(currentCommandList.NativeCommandBuffer, indirectBuffer.NativeBuffer, (ulong)offsetInBytes);
+            GraphicsDevice.NativeDeviceApi.vkCmdDispatchIndirect(NativeCommandBuffer, indirectBuffer.NativeBuffer, (ulong)offsetInBytes);
         }
 
         /// <summary>
@@ -998,7 +1028,7 @@ namespace Stride.Graphics
         {
             PrepareDraw();
 
-            GraphicsDevice.NativeDeviceApi.vkCmdDraw(currentCommandList.NativeCommandBuffer, (uint) vertexCount, instanceCount: 1, (uint) startVertexLocation, firstInstance: 0);
+            GraphicsDevice.NativeDeviceApi.vkCmdDraw(NativeCommandBuffer, (uint) vertexCount, instanceCount: 1, (uint) startVertexLocation, firstInstance: 0);
 
             GraphicsDevice.FrameTriangleCount += (uint) vertexCount;
             GraphicsDevice.FrameDrawCalls++;
@@ -1027,7 +1057,7 @@ namespace Stride.Graphics
         {
             PrepareDraw();
 
-            GraphicsDevice.NativeDeviceApi.vkCmdDrawIndexed(currentCommandList.NativeCommandBuffer, (uint) indexCount, instanceCount: 1, (uint) startIndexLocation, baseVertexLocation, firstInstance: 0);
+            GraphicsDevice.NativeDeviceApi.vkCmdDrawIndexed(NativeCommandBuffer, (uint) indexCount, instanceCount: 1, (uint) startIndexLocation, baseVertexLocation, firstInstance: 0);
 
             GraphicsDevice.FrameDrawCalls++;
             GraphicsDevice.FrameTriangleCount += (uint) indexCount;
@@ -1045,7 +1075,7 @@ namespace Stride.Graphics
         {
             PrepareDraw();
 
-            GraphicsDevice.NativeDeviceApi.vkCmdDrawIndexed(currentCommandList.NativeCommandBuffer, (uint) indexCountPerInstance, (uint) instanceCount, (uint) startIndexLocation, baseVertexLocation, (uint) startInstanceLocation);
+            GraphicsDevice.NativeDeviceApi.vkCmdDrawIndexed(NativeCommandBuffer, (uint) indexCountPerInstance, (uint) instanceCount, (uint) startIndexLocation, baseVertexLocation, (uint) startInstanceLocation);
             //NativeCommandList.DrawIndexedInstanced(indexCountPerInstance, instanceCount, startIndexLocation, baseVertexLocation, startInstanceLocation);
 
             GraphicsDevice.FrameDrawCalls++;
@@ -1063,7 +1093,7 @@ namespace Stride.Graphics
 
             PrepareDraw();
 
-            GraphicsDevice.NativeDeviceApi.vkCmdDrawIndexedIndirect(currentCommandList.NativeCommandBuffer, argumentsBuffer.NativeBuffer, (ulong) alignedByteOffsetForArgs, drawCount: 1, stride: 0);
+            GraphicsDevice.NativeDeviceApi.vkCmdDrawIndexedIndirect(NativeCommandBuffer, argumentsBuffer.NativeBuffer, (ulong) alignedByteOffsetForArgs, drawCount: 1, stride: 0);
 
             GraphicsDevice.FrameDrawCalls++;
         }
@@ -1079,7 +1109,7 @@ namespace Stride.Graphics
         {
             PrepareDraw();
 
-            GraphicsDevice.NativeDeviceApi.vkCmdDraw(currentCommandList.NativeCommandBuffer, (uint) vertexCountPerInstance, (uint) instanceCount, (uint) startVertexLocation, (uint) startInstanceLocation);
+            GraphicsDevice.NativeDeviceApi.vkCmdDraw(NativeCommandBuffer, (uint) vertexCountPerInstance, (uint) instanceCount, (uint) startVertexLocation, (uint) startInstanceLocation);
             //NativeCommandList.DrawInstanced(vertexCountPerInstance, instanceCount, startVertexLocation, startInstanceLocation);
 
             GraphicsDevice.FrameDrawCalls++;
@@ -1097,7 +1127,7 @@ namespace Stride.Graphics
 
             PrepareDraw();
 
-            GraphicsDevice.NativeDeviceApi.vkCmdDrawIndirect(currentCommandList.NativeCommandBuffer, argumentsBuffer.NativeBuffer, (ulong) alignedByteOffsetForArgs, drawCount: 1, stride: 0);
+            GraphicsDevice.NativeDeviceApi.vkCmdDrawIndirect(NativeCommandBuffer, argumentsBuffer.NativeBuffer, (ulong) alignedByteOffsetForArgs, drawCount: 1, stride: 0);
 
             GraphicsDevice.FrameDrawCalls++;
         }
@@ -1125,7 +1155,7 @@ namespace Stride.Graphics
                 };
                 // The barriers asked for before the scope belong to the previous one
                 FlushBarriers();
-                GraphicsDevice.NativeInstanceApi.vkCmdBeginDebugUtilsLabelEXT(currentCommandList.NativeCommandBuffer, &labelInfo);
+                GraphicsDevice.NativeInstanceApi.vkCmdBeginDebugUtilsLabelEXT(NativeCommandBuffer, &labelInfo);
             }
         }
 
@@ -1138,7 +1168,7 @@ namespace Stride.Graphics
             if (GraphicsDevice.IsProfilingSupported)
             {
                 FlushBarriers();
-                GraphicsDevice.NativeInstanceApi.vkCmdEndDebugUtilsLabelEXT(currentCommandList.NativeCommandBuffer);
+                GraphicsDevice.NativeInstanceApi.vkCmdEndDebugUtilsLabelEXT(NativeCommandBuffer);
             }
         }
         /// <summary>
@@ -1157,12 +1187,12 @@ namespace Stride.Graphics
 
             // The barriers asked for before the timestamp count in the time before it
             FlushBarriers();
-            GraphicsDevice.NativeDeviceApi.vkCmdWriteTimestamp(currentCommandList.NativeCommandBuffer, VkPipelineStageFlags.AllCommands, queryPool.NativeQueryPool, (uint) index);
+            GraphicsDevice.NativeDeviceApi.vkCmdWriteTimestamp(NativeCommandBuffer, VkPipelineStageFlags.AllCommands, queryPool.NativeQueryPool, (uint) index);
 
             if (queryPool.UpdatingCommandList != this)
             {
                 queryPool.UpdatingCommandList = this;
-                currentCommandList.QueryPools.Add(queryPool);
+                OpenCommandList.QueryPools.Add(queryPool);
             }
         }
 
@@ -1174,7 +1204,7 @@ namespace Stride.Graphics
         {
             // Not allowed inside a render pass
             BeginCommandOutsideRenderPass();
-            GraphicsDevice.NativeDeviceApi.vkCmdResetQueryPool(currentCommandList.NativeCommandBuffer, queryPool.NativeQueryPool, firstQuery: 0, (uint) queryPool.QueryCount);
+            GraphicsDevice.NativeDeviceApi.vkCmdResetQueryPool(NativeCommandBuffer, queryPool.NativeQueryPool, firstQuery: 0, (uint) queryPool.QueryCount);
 
             queryPool.NeedsReset = false;
         }
@@ -1208,7 +1238,7 @@ namespace Stride.Graphics
             BeginCommandOutsideRenderPass();
 
             var clearValue = new VkClearDepthStencilValue(depth, stencil);
-            GraphicsDevice.NativeDeviceApi.vkCmdClearDepthStencilImage(currentCommandList.NativeCommandBuffer, depthStencilBuffer.NativeImage, VkImageLayout.TransferDstOptimal, &clearValue, rangeCount: 1, &clearRange);
+            GraphicsDevice.NativeDeviceApi.vkCmdClearDepthStencilImage(NativeCommandBuffer, depthStencilBuffer.NativeImage, VkImageLayout.TransferDstOptimal, &clearValue, rangeCount: 1, &clearRange);
 
             ResourceBarrierTransition(depthStencilBuffer, BarrierLayout.DepthStencilWrite);
 
@@ -1234,7 +1264,7 @@ namespace Stride.Graphics
             ResourceBarrierTransition(renderTarget, BarrierLayout.CopyDest);
             BeginCommandOutsideRenderPass();
 
-            GraphicsDevice.NativeDeviceApi.vkCmdClearColorImage(currentCommandList.NativeCommandBuffer, renderTarget.NativeImage, VkImageLayout.TransferDstOptimal, (VkClearColorValue*) &color, rangeCount: 1, &clearRange);
+            GraphicsDevice.NativeDeviceApi.vkCmdClearColorImage(NativeCommandBuffer, renderTarget.NativeImage, VkImageLayout.TransferDstOptimal, (VkClearColorValue*) &color, rangeCount: 1, &clearRange);
 
             ResourceBarrierTransition(renderTarget, BarrierLayout.RenderTarget);
 
@@ -1303,7 +1333,7 @@ namespace Stride.Graphics
 
             // Not allowed inside a render pass, after the transition to a copy destination
             BeginCommandOutsideRenderPass();
-            GraphicsDevice.NativeDeviceApi.vkCmdFillBuffer(currentCommandList.NativeCommandBuffer, buffer.NativeBuffer, dstOffset: 0, (ulong) (buffer.SizeInBytes & ~3), word);
+            GraphicsDevice.NativeDeviceApi.vkCmdFillBuffer(NativeCommandBuffer, buffer.NativeBuffer, dstOffset: 0, buffer.NativeSizeInBytes, word);
 
             ResourceBarrierTransition(buffer, BarrierLayout.UnorderedAccess);
         }
@@ -1480,7 +1510,7 @@ namespace Stride.Graphics
             ResourceBarrierTransition(texture, BarrierLayout.CopyDest);
             BeginCommandOutsideRenderPass();
 
-            GraphicsDevice.NativeDeviceApi.vkCmdClearColorImage(currentCommandList.NativeCommandBuffer, texture.NativeImage, VkImageLayout.TransferDstOptimal, &clearValue, 1, &clearRange);
+            GraphicsDevice.NativeDeviceApi.vkCmdClearColorImage(NativeCommandBuffer, texture.NativeImage, VkImageLayout.TransferDstOptimal, &clearValue, 1, &clearRange);
 
             ResourceBarrierTransition(texture, BarrierLayout.UnorderedAccess);
         }
@@ -1530,7 +1560,7 @@ namespace Stride.Graphics
                                 dstOffset = (ulong) destinationOffset,
                                 size = (ulong) size,
                             };
-                            GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(currentCommandList.NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeBuffer, regionCount: 1, &copy);
+                            GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeBuffer, regionCount: 1, &copy);
                         }
                         else
                         {
@@ -1540,13 +1570,13 @@ namespace Stride.Graphics
                                 imageExtent = new VkExtent3D(width, height, depth),
                                 bufferOffset = (ulong) destinationOffset
                             };
-                            GraphicsDevice.NativeDeviceApi.vkCmdCopyImageToBuffer(currentCommandList.NativeCommandBuffer, sourceParent.NativeImage, VkImageLayout.TransferSrcOptimal, destinationParent.NativeBuffer, regionCount: 1, &copy);
+                            GraphicsDevice.NativeDeviceApi.vkCmdCopyImageToBuffer(NativeCommandBuffer, sourceParent.NativeImage, VkImageLayout.TransferSrcOptimal, destinationParent.NativeBuffer, regionCount: 1, &copy);
                         }
 
                         // VkFence for host access
                         destinationParent.CommandListFenceValue = null;
                         destinationParent.UpdatingCommandList = this;
-                        currentCommandList.StagingResources.Add(destinationParent);
+                        OpenCommandList.StagingResources.Add(destinationParent);
                     }
                     else
                     {
@@ -1560,7 +1590,7 @@ namespace Stride.Graphics
                                 imageExtent = new VkExtent3D(width, height, depth),
                                 bufferOffset = (ulong) sourceOffset
                             };
-                            GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(currentCommandList.NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
+                            GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
                         }
                         else
                         {
@@ -1574,7 +1604,7 @@ namespace Stride.Graphics
                                     dstSubresource = destinationSubresource,
                                     extent = new VkExtent3D(width, height, depth)
                                 };
-                                GraphicsDevice.NativeDeviceApi.vkCmdCopyImage(currentCommandList.NativeCommandBuffer, sourceParent.NativeImage, VkImageLayout.TransferSrcOptimal, destinationParent.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
+                                GraphicsDevice.NativeDeviceApi.vkCmdCopyImage(NativeCommandBuffer, sourceParent.NativeImage, VkImageLayout.TransferSrcOptimal, destinationParent.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
                             }
                         }
                     }
@@ -1594,14 +1624,14 @@ namespace Stride.Graphics
                     dstOffset = 0,
                     size = (uint)sourceBuffer.SizeInBytes
                 };
-                GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(currentCommandList.NativeCommandBuffer, sourceBuffer.NativeBuffer, destinationBuffer.NativeBuffer, regionCount: 1, &copy);
+                GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(NativeCommandBuffer, sourceBuffer.NativeBuffer, destinationBuffer.NativeBuffer, regionCount: 1, &copy);
 
                 if (destinationBuffer.Usage == GraphicsResourceUsage.Staging)
                 {
                     // VkFence for host access
                     destinationBuffer.CommandListFenceValue = null;
                     destinationBuffer.UpdatingCommandList = this;
-                    currentCommandList.StagingResources.Add(destinationBuffer);
+                    OpenCommandList.StagingResources.Add(destinationBuffer);
                 }
 
                 EndBufferTransfer(sourceBuffer.NativeBuffer, sourceBuffer.NativePipelineStageMask, sourceBuffer.NativeAccessMask, VkAccessFlags.TransferRead);
@@ -1639,7 +1669,7 @@ namespace Stride.Graphics
                 dstSubresource = GetSubresourceLayers(destination, destination.NativeImageAspect, destSubResource),
                 extent = new VkExtent3D(Texture.CalculateMipSize(destination.Width, mipLevel), Texture.CalculateMipSize(destination.Height, mipLevel), 1),
             };
-            GraphicsDevice.NativeDeviceApi.vkCmdResolveImage(currentCommandList.NativeCommandBuffer, source.NativeImage, VkImageLayout.TransferSrcOptimal, destination.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &region);
+            GraphicsDevice.NativeDeviceApi.vkCmdResolveImage(NativeCommandBuffer, source.NativeImage, VkImageLayout.TransferSrcOptimal, destination.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &region);
         }
 
         /// <summary>
@@ -1688,7 +1718,7 @@ namespace Stride.Graphics
                         //    destinationOffset = 0,
                         //    size = (uint) (sourceParent.ViewWidth * sourceParent.ViewHeight * sourceParent.ViewDepth * sourceParent.ViewFormat.SizeInBytes())
                         //};
-                        //vkCmdCopyBuffer(currentCommandList.NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeBuffer, 1, &copy);
+                        //vkCmdCopyBuffer(NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeBuffer, 1, &copy);
                     }
                     else
                     {
@@ -1701,13 +1731,13 @@ namespace Stride.Graphics
                             imageOffset = new VkOffset3D(region.Left, region.Top, region.Front),
                             imageExtent = new VkExtent3D((uint)(region.Right - region.Left), (uint)(region.Bottom - region.Top), (uint)(region.Back - region.Front))
                         };
-                        GraphicsDevice.NativeDeviceApi.vkCmdCopyImageToBuffer(currentCommandList.NativeCommandBuffer, sourceParent.NativeImage, VkImageLayout.TransferSrcOptimal, destinationParent.NativeBuffer, 1, &copy);
+                        GraphicsDevice.NativeDeviceApi.vkCmdCopyImageToBuffer(NativeCommandBuffer, sourceParent.NativeImage, VkImageLayout.TransferSrcOptimal, destinationParent.NativeBuffer, 1, &copy);
                     }
 
                     //// VkFence for host access
                     destinationParent.CommandListFenceValue = null;
                     destinationParent.UpdatingCommandList = this;
-                    currentCommandList.StagingResources.Add(destinationParent);
+                    OpenCommandList.StagingResources.Add(destinationParent);
                 }
                 else
                 {
@@ -1728,7 +1758,7 @@ namespace Stride.Graphics
                             imageOffset = new VkOffset3D(dstX, dstY, dstZ),
                             imageExtent = new VkExtent3D(region.Right - region.Left, region.Bottom - region.Top, region.Back - region.Front)
                         };
-                        GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(currentCommandList.NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
+                        GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
                     }
                     else
                     {
@@ -1740,7 +1770,7 @@ namespace Stride.Graphics
                             dstOffset = new VkOffset3D(dstX, dstY, dstZ),
                             extent = new VkExtent3D(region.Right - region.Left, region.Bottom - region.Top, region.Back - region.Front)
                         };
-                        GraphicsDevice.NativeDeviceApi.vkCmdCopyImage(currentCommandList.NativeCommandBuffer, sourceParent.NativeImage, VkImageLayout.TransferSrcOptimal, destinationParent.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
+                        GraphicsDevice.NativeDeviceApi.vkCmdCopyImage(NativeCommandBuffer, sourceParent.NativeImage, VkImageLayout.TransferSrcOptimal, destinationParent.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
                     }
                 }
 
@@ -1759,13 +1789,13 @@ namespace Stride.Graphics
                 BeginCommandOutsideRenderPass();
 
                 var copy = new VkBufferCopy { srcOffset = srcOffset, dstOffset = dstOffset, size = size };
-                GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(currentCommandList.NativeCommandBuffer, sourceBuffer.NativeBuffer, destinationBuffer.NativeBuffer, regionCount: 1, &copy);
+                GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(NativeCommandBuffer, sourceBuffer.NativeBuffer, destinationBuffer.NativeBuffer, regionCount: 1, &copy);
 
                 if (destinationBuffer.Usage == GraphicsResourceUsage.Staging)
                 {
                     destinationBuffer.CommandListFenceValue = null;
                     destinationBuffer.UpdatingCommandList = this;
-                    currentCommandList.StagingResources.Add(destinationBuffer);
+                    OpenCommandList.StagingResources.Add(destinationBuffer);
                 }
 
                 EndBufferTransfer(sourceBuffer.NativeBuffer, sourceBuffer.NativePipelineStageMask, sourceBuffer.NativeAccessMask, VkAccessFlags.TransferRead);
@@ -1815,35 +1845,19 @@ namespace Stride.Graphics
             if (sourceData.IsEmpty)
                 return;
 
+            var region = GetWholeSubResourceRegion(resource, subResourceIndex);
+
             fixed (byte* sourceDataPtr = sourceData)
             {
-                UpdateSubResource(resource, subResourceIndex, new DataBox((nint) sourceDataPtr, sourceData.Length, 0));
+                var sourceDataBox = GetSpanDataBox(resource, (nint) sourceDataPtr, sourceData.Length, region);
+                UpdateSubResource(resource, subResourceIndex, sourceDataBox, region);
             }
         }
 
         internal void UpdateSubResource(GraphicsResource resource, int subResourceIndex, DataBox databox)
         {
-            if (resource is Texture texture)
-            {
-                var mipLevel = subResourceIndex % texture.MipLevelCount;
-
-                var width = Texture.CalculateMipSize(texture.Width, mipLevel);
-                var height = Texture.CalculateMipSize(texture.Height, mipLevel);
-                var depth = Texture.CalculateMipSize(texture.Depth, mipLevel);
-
-                UpdateSubResource(resource, subResourceIndex, databox, new ResourceRegion(left: 0, top: 0, front: 0, width, height, depth));
-            }
-            else
-            {
-                if (resource is Buffer buffer)
-                {
-                    UpdateSubResource(resource, subResourceIndex, databox, new ResourceRegion(left: 0, top: 0, front: 0, buffer.SizeInBytes, bottom: 1, back: 1));
-                }
-                else
-                {
-                    throw new InvalidOperationException();
-                }
-            }
+            var region = GetWholeSubResourceRegion(resource, subResourceIndex);
+            UpdateSubResource(resource, subResourceIndex, databox, region);
         }
 
         /// <summary>
@@ -1875,7 +1889,8 @@ namespace Stride.Graphics
 
             fixed (byte* sourceDataPtr = sourceData)
             {
-                UpdateSubResource(resource, subResourceIndex, new DataBox((nint)sourceDataPtr, sourceData.Length, 0), region);
+                var sourceDataBox = GetSpanDataBox(resource, (nint) sourceDataPtr, sourceData.Length, region);
+                UpdateSubResource(resource, subResourceIndex, sourceDataBox, region);
             }
         }
 
@@ -1887,11 +1902,28 @@ namespace Stride.Graphics
             int lengthInBytes = 0;
 
             int blockSize;
+            var rowsPerSlice = 0;
             var texture = resource as Texture;
             if (texture != null)
             {
-                lengthInBytes = databox.SlicePitch * (region.Back - region.Front);
-                blockSize = texture.Format.BlockSize;
+                var format = texture.Format;
+                var depth = region.Back - region.Front;
+                var rowCount = (region.Bottom - region.Top + format.BlockHeight - 1) / format.BlockHeight;
+                var rowBytes = (region.Right - region.Left + format.BlockWidth - 1) / format.BlockWidth * format.BlockSize;
+
+                // Vulkan describes the source layout in texels, so the pitches must be whole blocks and rows
+                if (databox.RowPitch < rowBytes || databox.RowPitch % format.BlockSize != 0)
+                    throw new ArgumentException($"The row pitch ({databox.RowPitch}) must be a multiple of {format.BlockSize} and at least {rowBytes}, the size of a row of the region.", nameof(databox));
+                if (depth > 1 && (databox.SlicePitch < databox.RowPitch * rowCount || databox.SlicePitch % databox.RowPitch != 0))
+                    throw new ArgumentException($"The slice pitch ({databox.SlicePitch}) must be a multiple of the row pitch ({databox.RowPitch}) and at least {databox.RowPitch * rowCount}, the size of a slice of the region.", nameof(databox));
+
+                // The copy reads the last row only up to the width of the region
+                var lastSliceBytes = databox.RowPitch * (rowCount - 1) + rowBytes;
+                rowsPerSlice = depth > 1 ? databox.SlicePitch / databox.RowPitch : rowCount;
+
+                // The slice pitch only separates the depth slices of a 3D region, like in Direct3D 11
+                lengthInBytes = depth > 1 ? databox.SlicePitch * (depth - 1) + lastSliceBytes : lastSliceBytes;
+                blockSize = format.BlockSize;
             }
             else
             {
@@ -1924,18 +1956,17 @@ namespace Stride.Graphics
                 TransitionTexture(texture, range: null, (uint) subResourceIndex, BarrierLayout.CopyDest, destinationTransferTransitions);
 
                 // TODO VULKAN: Handle depth-stencil (NOTE: only supported on graphics queue)
-                // TODO VULKAN: Handle non-packed pitches
                 var bufferCopy = new VkBufferImageCopy
                 {
                     bufferOffset = (ulong) (uploadOffset + alignment),
                     imageSubresource = new VkImageSubresourceLayers { aspectMask = texture.NativeImageAspect, baseArrayLayer = (uint) arraySlice, layerCount = 1, mipLevel = (uint) mipSlice },
                     bufferRowLength = (uint) (databox.RowPitch * texture.Format.BlockWidth / texture.Format.BlockSize),
-                    bufferImageHeight = (uint) (databox.SlicePitch * texture.Format.BlockHeight / databox.RowPitch),
+                    bufferImageHeight = (uint) (rowsPerSlice * texture.Format.BlockHeight),
                     imageOffset = new VkOffset3D(region.Left, region.Top, region.Front),
                     imageExtent = new VkExtent3D(region.Right - region.Left, region.Bottom - region.Top, region.Back - region.Front)
                 };
                 BeginCommandOutsideRenderPass();
-                GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(currentCommandList.NativeCommandBuffer, uploadResource, texture.NativeImage, VkImageLayout.TransferDstOptimal, 1, &bufferCopy);
+                GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(NativeCommandBuffer, uploadResource, texture.NativeImage, VkImageLayout.TransferDstOptimal, 1, &bufferCopy);
 
                 RestoreAfterTransfer(texture, destinationTransferTransitions, BarrierLayout.CopyDest);
             }
@@ -1953,7 +1984,7 @@ namespace Stride.Graphics
                     BeginBufferTransfer(buffer.NativeBuffer, buffer.NativePipelineStageMask, buffer.NativeAccessMask, VkAccessFlags.TransferWrite, bufferCopy.dstOffset, bufferCopy.size);
                     BeginCommandOutsideRenderPass();
 
-                    GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(currentCommandList.NativeCommandBuffer, uploadResource, buffer.NativeBuffer, regionCount: 1, &bufferCopy);
+                    GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(NativeCommandBuffer, uploadResource, buffer.NativeBuffer, regionCount: 1, &bufferCopy);
 
                     EndBufferTransfer(buffer.NativeBuffer, buffer.NativePipelineStageMask, buffer.NativeAccessMask, VkAccessFlags.TransferWrite, bufferCopy.dstOffset, bufferCopy.size);
                 }
@@ -2009,7 +2040,18 @@ namespace Stride.Graphics
                     throw new InvalidOperationException();
             }
 
-            if (mapMode != MapMode.WriteNoOverwrite && mapMode != MapMode.Write)
+            // Discarding gives a buffer new memory: commands that are recorded or in flight keep reading the old one.
+            // Dynamic Textures are not renamed: their image is device-local and not mappable.
+            var isDiscard = mapMode == MapMode.WriteDiscard && usage != GraphicsResourceUsage.Staging && resource is Buffer;
+            if (isDiscard)
+            {
+                var discardedBuffer = (Buffer) resource;
+                discardedBuffer.Rename();
+                currentCbBufferLayouts.Remove(discardedBuffer);
+                RebindBuffer(discardedBuffer);
+            }
+
+            if (mapMode != MapMode.WriteNoOverwrite && mapMode != MapMode.Write && !isDiscard)
             {
                 // Need to wait?
                 if (
@@ -2087,6 +2129,13 @@ namespace Stride.Graphics
             // sampled at the same time
             bool depthReadOnly = depthStencilBuffer != null && (depthStencilBuffer.IsDepthStencilReadOnly || DepthStencilAccess == DepthStencilAccess.Read);
 
+            // The render pass instance stays active across pipeline changes, so the check also runs when only the pipeline changed
+            if (GraphicsDevice.IsDebugMode && (renderingDirty || activePipeline != validatedPipeline) && (RenderTargetCount > 0 || depthStencilBuffer != null))
+            {
+                ValidateAttachments();
+                validatedPipeline = activePipeline;
+            }
+
             // The render pass instance stays active across pipeline changes as long as the
             // attachments and the depth layout stay the same
             if (activeRendering && !renderingDirty && activeDepthReadOnly == depthReadOnly)
@@ -2098,18 +2147,6 @@ namespace Stride.Graphics
             var renderTarget = RenderTargetCount > 0 ? renderTargets[0] : depthStencilBuffer;
             if (renderTarget == null)
                 return;
-
-            // An attachment mismatch with the pipeline's declared formats is undefined behavior that
-            // loses the device on strict drivers; fail loud in debug (only, to not break drivers that
-            // tolerate it) instead.
-            if (GraphicsDevice.IsDebugMode)
-            {
-                var output = activePipeline.Description.Output;
-                if (RenderTargetCount != output.RenderTargetCount || (depthStencilBuffer != null) != (output.DepthStencilFormat != PixelFormat.None))
-                    throw new InvalidOperationException(
-                        $"Bound render targets ({RenderTargetCount} color, depth: {depthStencilBuffer != null}) do not match the active pipeline's output " +
-                        $"({output.RenderTargetCount} color, depth: {output.DepthStencilFormat != PixelFormat.None}). The render targets bound on the command list must match the pipeline's Output description.");
-            }
 
             // Clear attachments if needed
             for (int index = 0; index < RenderTargetCount; index++)
@@ -2164,18 +2201,70 @@ namespace Stride.Graphics
 
             // The barriers of the draws to come (and of the attachment clears above) go before the render pass
             FlushBarriers();
-            GraphicsDevice.NativeDeviceApi.vkCmdBeginRendering(currentCommandList.NativeCommandBuffer, &renderingInfo);
+            GraphicsDevice.NativeDeviceApi.vkCmdBeginRendering(NativeCommandBuffer, &renderingInfo);
 
             activeRendering = true;
             activeDepthReadOnly = depthReadOnly;
             renderingDirty = false;
         }
 
+        /// <summary>
+        ///   Throws if the bound attachments do not match the formats of the active pipeline.
+        ///   With dynamic rendering a mismatch is undefined behavior and loses the device on some drivers.
+        /// </summary>
+        private void ValidateAttachments()
+        {
+            var pipeline = activePipeline;
+            var output = pipeline.Description.Output;
+            var expectedColorFormats = pipeline.ColorAttachmentFormats;
+            bool expectsDepth = output.DepthStencilFormat != PixelFormat.None;
+
+            if (RenderTargetCount != expectedColorFormats.Length || (depthStencilBuffer != null) != expectsDepth)
+                ThrowAttachmentMismatch(output);
+
+            for (int i = 0; i < RenderTargetCount; i++)
+            {
+                if (renderTargets[i].NativeFormat != expectedColorFormats[i])
+                    ThrowAttachmentMismatch(output);
+            }
+
+            if (depthStencilBuffer != null && depthStencilBuffer.NativeFormat != pipeline.DepthAttachmentFormat)
+                ThrowAttachmentMismatch(output);
+        }
+
+        [DoesNotReturn]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void ThrowAttachmentMismatch(RenderOutputDescription output)
+        {
+            var bound = new System.Text.StringBuilder();
+            for (int i = 0; i < RenderTargetCount; i++)
+            {
+                if (i > 0)
+                    bound.Append(", ");
+                bound.Append(renderTargets[i].ViewFormat);
+            }
+            var boundDepth = depthStencilBuffer != null ? depthStencilBuffer.ViewFormat.ToString() : "none";
+
+            var expected = new System.Text.StringBuilder();
+            var expectedFormats = output.RenderTargetFormats;
+            for (int i = 0; i < output.RenderTargetCount; i++)
+            {
+                if (i > 0)
+                    expected.Append(", ");
+                expected.Append(expectedFormats[i]);
+            }
+
+            throw new InvalidOperationException(
+                $"The bound render targets do not match the active pipeline's output. Bound: color [{bound}], depth {boundDepth}. " +
+                $"Expected: color [{expected}], depth {output.DepthStencilFormat}. " +
+                "The attachments bound on the command list must have the formats of the pipeline's Output description.");
+        }
+
         private unsafe void CleanupRenderPass()
         {
             if (activeRendering)
             {
-                GraphicsDevice.NativeDeviceApi.vkCmdEndRendering(currentCommandList.NativeCommandBuffer);
+                GraphicsDevice.NativeDeviceApi.vkCmdEndRendering(NativeCommandBuffer);
                 activeRendering = false;
             }
         }

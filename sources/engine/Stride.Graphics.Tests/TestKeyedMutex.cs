@@ -36,10 +36,11 @@ public class TestKeyedMutex : GraphicTestGameBase
         });
     }
 
-#if !STRIDE_GRAPHICS_API_DIRECT3D11
     [SkippableFact]
     public void AnotherBackendIgnoresTheKeyedMutexOptions()
     {
+        Skip.If(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Direct3D 11 uses the keyed mutex options.");
+
         PerformTest(game =>
         {
             // The options exist on every backend, so that a caller needs no cast; only Direct3D 11 uses them
@@ -51,12 +52,12 @@ public class TestKeyedMutex : GraphicTestGameBase
             Assert.Equal(string.Empty, texture.SharedNtHandleName);
         });
     }
-#endif
 
-#if STRIDE_GRAPHICS_API_DIRECT3D11
     [SkippableFact]
     public void TheMutexIsAcquiredWithTheKeyItWasReleasedWith()
     {
+        Skip.IfNot(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Only Direct3D 11 has keyed mutexes.");
+
         PerformTest(game =>
         {
             using var texture = Texture.New2D(game.GraphicsDevice, 16, 16, PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget | TextureFlags.ShaderResource,
@@ -78,6 +79,8 @@ public class TestKeyedMutex : GraphicTestGameBase
     [SkippableFact]
     public void AKeyedMutexAloneGivesAGlobalHandleAndWithTheNtOptionAnNtHandle()
     {
+        Skip.IfNot(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Only Direct3D 11 has keyed mutexes.");
+
         PerformTest(game =>
         {
             using var globalShared = Texture.New2D(game.GraphicsDevice, 16, 16, PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget | TextureFlags.ShaderResource,
@@ -98,5 +101,4 @@ public class TestKeyedMutex : GraphicTestGameBase
             Assert.Equal(IntPtr.Zero, ntShared.SharedHandle);
         });
     }
-#endif
 }

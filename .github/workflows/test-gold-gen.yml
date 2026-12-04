@@ -19,6 +19,7 @@ name: Test Gold Generation
 # own near-identical gold. It then lands per that mode: `auto` commits new gold but opens a PR when
 # review is warranted; `commit`/`amend` push straight to the dispatched branch and FAIL (red run) if
 # it's protected/detached; `pr` always opens a PR. A failed dispatch build also reds the run.
+# With `save-all-renders`, it runs `regen` instead: the gold of every image that ran is regenerated.
 
 run-name: >-
   ${{ inputs.commit-sha != '' && format('Gold Gen @ {0}', inputs.commit-sha) || '' }}
@@ -92,8 +93,13 @@ on:
         description: Upload each lane's build binlog
         type: boolean
         default: false
+      save-all-renders:
+        description: Save every render, also the ones that match their gold, and land them with regen (to regenerate all gold)
+        type: boolean
+        default: false
 
 permissions:
+  actions: read # the unpublished-packages action downloads the packages of dep runs
   checks: write
   contents: read
 
@@ -114,7 +120,8 @@ jobs:
       - name: Show gold landing info
         run: |
           MODE='${{ inputs.update-gold }}'
-          CMD="dotnet run --project tests/infra/Stride.CompareGold -- promote --source ${{ github.repository }}:${{ github.run_id }}"
+          VERB=${{ inputs.save-all-renders && 'regen' || 'promote' }}
+          CMD="dotnet run --project tests/infra/Stride.CompareGold -- $VERB --source ${{ github.repository }}:${{ github.run_id }}"
 
           # What the promote job will do with this run's gold (SUMMARY), and how to preview it
           # locally first (PROMPT). The mode is shown on its own line so it reads at a glance.
@@ -152,6 +159,7 @@ jobs:
       test-filter: ${{ inputs.test-filter }}
       projects: ${{ inputs.projects }}
       upload-binlog: ${{ inputs.upload-binlog }}
+      save-all-renders: ${{ inputs.save-all-renders }}
       # Gold for the API-neutral suites lives on Direct3D11 too; the PR gate runs them elsewhere
       api-neutral-suites: true
       commit-sha: ${{ inputs.commit-sha }}
@@ -168,6 +176,7 @@ jobs:
       test-filter: ${{ inputs.test-filter }}
       projects: ${{ inputs.projects }}
       upload-binlog: ${{ inputs.upload-binlog }}
+      save-all-renders: ${{ inputs.save-all-renders }}
       commit-sha: ${{ inputs.commit-sha }}
       # Generating new gold makes tests "fail" (missing/changed reference) — expected; tolerate it so
       # the run stays green and doesn't email. Build failures still fail (the Build step isn't gated).
@@ -182,6 +191,7 @@ jobs:
       test-filter: ${{ inputs.test-filter }}
       projects: ${{ inputs.projects }}
       upload-binlog: ${{ inputs.upload-binlog }}
+      save-all-renders: ${{ inputs.save-all-renders }}
       commit-sha: ${{ inputs.commit-sha }}
       # Generating new gold makes tests "fail" (missing/changed reference) — expected; tolerate it so
       # the run stays green and doesn't email. Build failures still fail (the Build step isn't gated).
@@ -196,6 +206,7 @@ jobs:
       test-filter: ${{ inputs.test-filter }}
       projects: ${{ inputs.projects }}
       upload-binlog: ${{ inputs.upload-binlog }}
+      save-all-renders: ${{ inputs.save-all-renders }}
       commit-sha: ${{ inputs.commit-sha }}
       # Generating new gold makes tests "fail" (missing/changed reference) — expected; tolerate it so
       # the run stays green and doesn't email. Build failures still fail (the Build step isn't gated).
@@ -210,6 +221,7 @@ jobs:
       test-filter: ${{ inputs.test-filter }}
       projects: ${{ inputs.projects }}
       upload-binlog: ${{ inputs.upload-binlog }}
+      save-all-renders: ${{ inputs.save-all-renders }}
       commit-sha: ${{ inputs.commit-sha }}
       # Generating new gold makes tests "fail" (missing/changed reference) — expected; tolerate it so
       # the run stays green and doesn't email. Build failures still fail (the Build step isn't gated).
@@ -278,7 +290,9 @@ jobs:
           # Absolute path: `dotnet run --project` runs with cwd = the project dir, not the workspace,
           # so a relative --source would resolve against tests/infra/Stride.CompareGold/.
           SRC="$GITHUB_WORKSPACE/gold-staging"
-          dotnet run --project tests/infra/Stride.CompareGold -- promote --source "$SRC" --out "$GITHUB_WORKSPACE/promote-summary.json"
+          # Every render saved: regenerate the gold of all that ran, not only of what no longer matches.
+          VERB=${{ inputs.save-all-renders && 'regen' || 'promote' }}
+          dotnet run --project tests/infra/Stride.CompareGold -- $VERB --source "$SRC" --out "$GITHUB_WORKSPACE/promote-summary.json"
           if [ "${{ inputs.dedup-gold }}" = "true" ]; then
             dotnet run --project tests/infra/Stride.CompareGold -- dedup --source "$SRC"
           fi

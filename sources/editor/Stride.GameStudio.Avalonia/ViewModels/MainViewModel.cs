@@ -6,7 +6,9 @@ using System.Diagnostics;
 using Avalonia;
 using Stride.Core;
 using Stride.Core.Assets;
+using Stride.Core.Assets.Editor;
 using Stride.Core.Assets.Editor.Components.Build;
+using Stride.Core.Assets.Editor.Components.Recovery;
 using Stride.Core.Presentation.Avalonia.Commands;
 using Stride.Core.Assets.Editor.Components.Status;
 using Stride.Core.Assets.Editor.Components.TemplateDescriptions;
@@ -55,6 +57,8 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
     private string? sessionName;
     private string title = baseTitle;
     private IReadOnlyList<IDEInfo>? availableIDEs;
+    // Set while the session asks to save and closes
+    private bool isClosingSession;
 
 #if DEBUG
     // Note: only required for the Avalonia designer
@@ -115,6 +119,7 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
         // In safe mode, a banner says how many plugins are off, with "Restart normally" and the Plugins panel
         if (host is not null)
             SafeModeBanner = new SafeModeBannerViewModel(serviceProvider, host, this, () => Panels.Show(BuiltInPanels.Plugins), () => session is not null);
+        UpgradeReportBanner = new UpgradeReportBannerViewModel(serviceProvider) { ReloadCommand = ReloadCommand };
 
         // The most recently used sessions of this and the earlier editor versions
         MRU = RecentSessionsSettings.CreateMostRecentlyUsedFiles();
@@ -131,9 +136,19 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
     public StatusViewModel Status { get; }
 
     /// <summary>
+    /// The recovery copies of the session (autosave) and their sign in the status bar; <c>null</c> without a session.
+    /// </summary>
+    public SessionRecoveryViewModel? Recovery { get; private set => SetValue(ref field, value); }
+
+    /// <summary>
     /// The banner shown in safe mode; null when the editor has no plugin host.
     /// </summary>
     public SafeModeBannerViewModel? SafeModeBanner { get; }
+
+    /// <summary>
+    /// The banner shown while a project of the session has an upgrade-report.md.
+    /// </summary>
+    public UpgradeReportBannerViewModel UpgradeReportBanner { get; }
 
     /// <summary>
     /// Loads the session file (a solution or a package) that <see cref="OpenSession"/> opens, with the load parameters of the
@@ -382,8 +397,8 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
             }
         }
 
-        // The session needs MSBuild to load the projects of the solution
-        if (!await EnsureMSBuildAsync())
+        // The session needs MSBuild to load the projects of the solution: the one of the SDK that dotnet uses there, as CheckHost decided
+        if (!await EnsureMSBuildAsync(Path.GetDirectoryName(Path.GetFullPath(filePath.ToOSPath()))!))
             return false;
 
         ProcessService?.NotifySessionLoading();
@@ -430,8 +445,8 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
         if (session is not null)
             throw new InvalidOperationException("A session is open already.");
 
-        // The generator loads the projects it creates
-        if (!await EnsureMSBuildAsync())
+        // The generator loads the projects it creates, with the SDK that this process was started for
+        if (!await EnsureMSBuildAsync(Environment.CurrentDirectory))
             return false;
 
         ProcessService?.NotifySessionLoading();
@@ -519,8 +534,33 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
         panelActivations.Add(PanelActivation.OnLocationChanged(Panels, BuiltInPanels.AssetView, Session.AssetCollection.SelectedLocations));
         panelActivations.Add(PanelActivation.OnLog(Panels, BuiltInPanels.BuildLog, Build.BuildLog.Messages));
 
-        editorsRestorer.Restore();
+        StartRecovery(filePath, editorsRestorer);
         SafeModeBanner?.Update();
+    }
+
+    /// <summary>
+    /// Starts the recovery copies of the session, then opens the editors of the last session: after the question about the copies
+    /// that an editor which closed unexpectedly left, if there are some, so that the editors open on the restored changes.
+    /// </summary>
+    private void StartRecovery(UFile filePath, SessionEditorsRestorer restorer)
+    {
+        var recovery = new SessionRecoveryViewModel(ServiceProvider, Session!, filePath, EditorPath.RecoveryPath);
+        // The copies wait while the session closes or builds, and while a dialog is open; the game that plays (play mode) goes here too
+        recovery.Service.AddSkipCondition(() => isClosingSession || Build.BuildInProgress || EditorDialogService.IsModalWindowOpen());
+        recovery.Service.Start();
+        Recovery = recovery;
+        if (recovery.Service.FindRecovery() is { } found)
+            RestoreRecoveryThenEditorsAsync(recovery, found, restorer).Forget();
+        else
+            restorer.Restore();
+    }
+
+    private async Task RestoreRecoveryThenEditorsAsync(SessionRecoveryViewModel recovery, SessionRecovery found, SessionEditorsRestorer restorer)
+    {
+        await recovery.AskToRestoreAsync(found);
+        // The session may have closed meanwhile
+        if (editorsRestorer == restorer)
+            restorer.Restore();
     }
 
     /// <summary>
@@ -530,6 +570,7 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
     private void OnSessionChanged()
     {
         SaveCommand.IsEnabled = session is not null;
+        UpgradeReportBanner.Session = session;
         Build.Session = session;
         CodeReload.Session = session;
         if (titleSession is not null)
@@ -609,15 +650,16 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
     ];
 
     /// <summary>
-    /// Locates MSBuild once; a missing one is reported and stops the session from opening.
+    /// Locates MSBuild once, from the .NET SDK that dotnet uses in <paramref name="workingDirectory"/>; a missing one is reported
+    /// and stops the session from opening.
     /// </summary>
-    private async Task<bool> EnsureMSBuildAsync()
+    private async Task<bool> EnsureMSBuildAsync(string workingDirectory)
     {
         if (msBuildFound)
             return true;
         try
         {
-            PackageSessionPublicHelper.FindAndSetMSBuildVersion();
+            PackageSessionPublicHelper.FindAndSetMSBuildVersion(workingDirectory);
             msBuildFound = true;
             return true;
         }
@@ -770,8 +812,13 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
         if (session is null)
             return true;
 
+        // No recovery copy while the session asks to save and closes; it goes on if the user keeps the session open
+        isClosingSession = true;
         if (!await session.CloseAsync())
+        {
+            isClosingSession = false;
             return false;
+        }
 
         // The editors open now are those to open next time; closing them below must not change it
         editorsRestorer?.Stop();
@@ -783,6 +830,7 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
         if (await session.EditorCollection.CloseAllEditorsAsync(false))
             return true;
         Panels.CancelClose();
+        isClosingSession = false;
         return false;
     }
 
@@ -800,11 +848,16 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
         Panels.CloseSession();
         Preview?.Dispose();
         Preview = null;
+        // A clean close, saved or not: the recovery copies go
+        Recovery?.Dispose();
+        Recovery = null;
+        isClosingSession = false;
         if (Build.CancelBuildCommand.IsEnabled)
             Build.CancelBuildCommand.Execute();
         Build.Session = null;
         CodeReload.Session = null;
         session = null;
+        UpgradeReportBanner.Session = null;
         (ServiceProvider.TryGet<IAssetsPluginService>() as IDisposable)?.Dispose();
         SafeModeBanner?.Update();
     }
@@ -814,6 +867,7 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
     {
         panelCommands?.Dispose();
         SafeModeBanner?.Dispose();
+        UpgradeReportBanner.Dispose();
         base.Destroy();
     }
 

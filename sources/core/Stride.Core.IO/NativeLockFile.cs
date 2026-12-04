@@ -17,18 +17,16 @@ public static partial class NativeLockFile
     internal const uint LOCKFILE_FAIL_IMMEDIATELY = 0x00000001;
     internal const uint LOCKFILE_EXCLUSIVE_LOCK = 0x00000002;
 
-    // Unix (Linux, macOS, iOS, Android)
+    // Linux, Android
     [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
     private static extern int fcntl(int fd, int cmd, ref Flock lockInfo);
 
-    // Standard fcntl lock commands (per-process, all Unix platforms)
+    // Standard fcntl lock commands (per-process, Linux values)
     private const int F_SETLK = 6;   // Non-blocking
-    private const int F_SETLKW = 7;  // Blocking
 
     // OFD lock commands (per-file-description, Linux 3.15+ / Android 5.0+)
     // These behave like Windows LockFileEx — per-handle, not per-process.
     private const int F_OFD_SETLK = 37;   // Non-blocking
-    private const int F_OFD_SETLKW = 38;  // Blocking
 
     private const short F_RDLCK = 0;
     private const short F_WRLCK = 1;
@@ -163,10 +161,14 @@ public static partial class NativeLockFile
     /// <summary>
     ///   Lock on Unix: on Linux/Android, tries OFD locks first (per-handle, like Windows LockFileEx),
     ///   falls back to standard fcntl (per-process) if OFD is not supported.
-    ///   On macOS/iOS, uses standard fcntl directly (OFD not available on XNU).
+    ///   Unsupported on macOS/iOS, as .NET's own FileStream.Lock is: fcntl takes its lock as a variadic argument,
+    ///   which P/Invoke doesn't pass on Apple arm64, and the flock that .NET puts on each FileStream gets in the way.
     /// </summary>
     private static FileLockResult UnixLock(FileStream fileStream, long offset, long count, bool exclusive)
     {
+        if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS())
+            return FileLockResult.Unsupported;
+
         int fd = fileStream.SafeFileHandle.DangerousGetHandle().ToInt32();
 
         var lockInfo = new Flock
@@ -204,7 +206,7 @@ public static partial class NativeLockFile
             }
         }
 
-        // Standard fcntl (per-process) — used on macOS/iOS, or as fallback on old Linux kernels.
+        // Standard fcntl (per-process) — fallback on old Linux kernels.
         // Always non-blocking to avoid hanging.
         if (fcntl(fd, F_SETLK, ref lockInfo) == 0)
             return FileLockResult.Acquired;
@@ -214,6 +216,9 @@ public static partial class NativeLockFile
 
     private static void UnixUnlock(FileStream fileStream, long offset, long count)
     {
+        if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS())
+            return;
+
         int fd = fileStream.SafeFileHandle.DangerousGetHandle().ToInt32();
 
         var lockInfo = new Flock

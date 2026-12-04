@@ -33,21 +33,7 @@
   Platform Detection
   *****************************************************************************************************************************
   -->
-  <PropertyGroup>
-    <!-- Default mappings -->
-    <StridePlatform Condition="'$(StridePlatform)' == '' And '$(TargetPlatformIdentifier)' == 'Windows'">Windows</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And '$(TargetPlatformIdentifier)' == 'macOS'">macOS</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And '$(TargetPlatformIdentifier)' == 'UAP'">UWP</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And '$(TargetPlatformIdentifier)' == 'Android'">Android</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And '$(TargetPlatformIdentifier)' == 'iOS'">iOS</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And $(RuntimeIdentifier.StartsWith('osx'))">macOS</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And $(RuntimeIdentifier.StartsWith('linux'))">Linux</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And $(RuntimeIdentifier.StartsWith('win'))">Windows</StridePlatform>
-    <!-- No platform in the target framework or the runtime identifier: the host's, as Stride's own build does -->
-    <StridePlatform Condition="'$(StridePlatform)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">Linux</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">macOS</StridePlatform>
-    <StridePlatform Condition="'$(StridePlatform)' == ''">Windows</StridePlatform>
-  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Stride.Core.Platform.targets" Condition="'$(_StridePlatformDetected)' != 'true'" />
 
   <!-- 
   *****************************************************************************************************************************
@@ -74,7 +60,7 @@
     <StrideAssemblyProcessorPath>$(StrideAssemblyProcessorBasePath)Stride.Core.AssemblyProcessor$(StrideAssemblyProcessorExt)</StrideAssemblyProcessorPath>
     <StrideAssemblyProcessorSerializationHashFile>$(IntermediateOutputPath)$(TargetName).sdserializationhash</StrideAssemblyProcessorSerializationHashFile>
     
-    <StrideAssemblyProcessorHash>$([System.IO.File]::ReadAllText('$(StrideAssemblyProcessorPath).hash'))</StrideAssemblyProcessorHash>
+    <StrideAssemblyProcessorHash>$([System.IO.File]::ReadAllText('$(StrideAssemblyProcessorPath).hash').Trim())</StrideAssemblyProcessorHash>
     <StrideAssemblyProcessorTempBasePath>$(TEMP)\stride\AssemblyProcessor\$(StrideAssemblyProcessorFramework)\$(StrideAssemblyProcessorHash)\</StrideAssemblyProcessorTempBasePath>
     <StrideAssemblyProcessorTempPath>$(StrideAssemblyProcessorTempBasePath)Stride.Core.AssemblyProcessor$(StrideAssemblyProcessorExt)</StrideAssemblyProcessorTempPath>
   </PropertyGroup>
@@ -96,7 +82,10 @@
       <!-- Please keep in sync with AssemblyRecompiler.cs -->
       <StrideAssemblyProcessorOptions>$(StrideAssemblyProcessorOptions) @(StrideAddReference->'--add-reference=%22%(Identity)%22',' ')</StrideAssemblyProcessorOptions>
       <StrideAssemblyProcessorOptions>$(StrideAssemblyProcessorOptions) --references-file="$(IntermediateOutputPath)StrideReferences.cache"</StrideAssemblyProcessorOptions>
-      <StrideAssemblyProcessorOptions>$(StrideAssemblyProcessorOptions) --platform=$(StridePlatform) "$(IntermediateOutputPath)$(TargetName)$(TargetExt)"</StrideAssemblyProcessorOptions>
+      <!-- A portable build has no platform: Shared -->
+      <_StrideAssemblyProcessorPlatform>$(StridePlatform)</_StrideAssemblyProcessorPlatform>
+      <_StrideAssemblyProcessorPlatform Condition="'$(StridePlatform)' == ''">Shared</_StrideAssemblyProcessorPlatform>
+      <StrideAssemblyProcessorOptions>$(StrideAssemblyProcessorOptions) --platform=$(_StrideAssemblyProcessorPlatform) "$(IntermediateOutputPath)$(TargetName)$(TargetExt)"</StrideAssemblyProcessorOptions>
       <StrideAssemblyProcessorOptions Condition="'$(AssemblyOriginatorKeyFile)' != ''">$(StrideAssemblyProcessorOptions) --delete-output-on-error</StrideAssemblyProcessorOptions>
     </PropertyGroup>
 
@@ -124,8 +113,10 @@
   NuGet tweaks
   *****************************************************************************************************************************
   -->
-  <!-- Workaround to copy .xml and .pdb files for new csproj targeting (https://github.com/dotnet/sdk/issues/1458#issuecomment-401497095) -->
-  <Target Name="_StrideResolveCopyLocalNuGetPackagePdbsAndXml"
+  <!-- Copy the .pdb next to each package DLL, for the file and line of Stride frames in a game's stack traces.
+       Not CopyDebugSymbolFilesFromPackages: it reads the package's file list, and misses the .pdb of a DLL that the
+       dev packages redirect to the checkout's bin. The .xml documentation files stay out: a game never reads them. -->
+  <Target Name="_StrideResolveCopyLocalNuGetPackagePdbs"
            Condition="$(CopyLocalLockFileAssemblies) == true"
            AfterTargets="ResolveReferences">
     <ItemGroup>
@@ -133,33 +124,14 @@
         Include="@(ReferenceCopyLocalPaths->'%(RootDir)%(Directory)%(Filename).pdb')"
         Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' != ''
                     and Exists('%(RootDir)%(Directory)%(Filename).pdb')" />
-      <ReferenceCopyLocalPaths
-        Include="@(ReferenceCopyLocalPaths->'%(RootDir)%(Directory)%(Filename).xml')"
-        Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' != ''
-                    and Exists('%(RootDir)%(Directory)%(Filename).xml')" />
     </ItemGroup>
   </Target>
   
-  <!-- Dependencies reading (from .ssdeps): discover .ssdeps files alongside referenced
-       assemblies. The parse + native-lib wiring lives in Stride.Core.NativeLibraries.targets
-       (imported at the bottom) so the NuGet PackageReference path here and the engine
-       self-build path in Stride.Build.Sdk's Stride.Dependencies.targets share one impl. -->
+  <!-- A game executable copies only the natives of its platform: _StrideTrimRuntimeAssets in Stride.Core.NativeLibraries.targets -->
   <PropertyGroup>
-    <_StrideListDepsFilesDependsOn>ResolveAssemblyReferences</_StrideListDepsFilesDependsOn>
-    <_StrideListDepsFilesDependsOn Condition="'$(StridePlatform)' == 'Windows' Or '$(StridePlatform)' == 'Linux' Or '$(StridePlatform)' == 'macOS'">$(_StrideListDepsFilesDependsOn);ResolvePackageAssets</_StrideListDepsFilesDependsOn>
+    <StrideTrimRuntimeAssets Condition="'$(StrideTrimRuntimeAssets)' == '' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">true</StrideTrimRuntimeAssets>
   </PropertyGroup>
-  <Target Name="_StrideListDepsFiles" DependsOnTargets="$(_StrideListDepsFilesDependsOn)">
-    <ItemGroup>
-      <_StrideDepsFile Include="@(ReferencePath->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="'%(ReferencePath.CopyLocal)' != 'false' And Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-      <_StrideDepsFile Include="@(ReferenceDependencyPaths->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="'%(ReferenceDependencyPaths.CopyLocal)' != 'false' And Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-      <_StrideDepsFile Include="@(RuntimeCopyLocalItems->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-      <_StrideDepsFile Include="@(ReferenceCopyLocalPaths->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-      <!-- Android -->
-      <_StrideDepsFile Include="@(_ReferencesFromNuGetPackages->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-      <None Include="@(_StrideDepsFile)" CopyToOutputDirectory="PreserveNewest" PublishFolderType="None" />
-    </ItemGroup>
-  </Target>
-
+  <Import Project="$(MSBuildThisFileDirectory)Stride.BuildTasks.targets" Condition="'$(_StrideBuildTasksImported)' != 'true'" />
   <Import Project="$(MSBuildThisFileDirectory)Stride.Core.NativeLibraries.targets" />
   <Import Project="$(MSBuildThisFileDirectory)Stride.Core.UserDocumentation.targets" />
   <Import Project="$(MSBuildThisFileDirectory)Stride.AssetBuildManifest.targets" Condition="'$(StrideAssetBuildManifestImported)' == ''" />
@@ -182,4 +154,10 @@
   <PropertyGroup Condition="'$(TargetPlatformIdentifier)' == 'iOS'">
     <AfterMicrosoftNETSdkTargets>$(AfterMicrosoftNETSdkTargets);$(MSBuildThisFileDirectory)Stride.Core.iOSPublishOverride.targets</AfterMicrosoftNETSdkTargets>
   </PropertyGroup>
+
+  <!-- An iOS app uses the UIKit scene lifecycle: an empty scene manifest, unless its Info.plist has one of its own
+       (Overwrite=false keeps it whole). StrideUISceneManifest=false leaves the app's lifecycle to the project. -->
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'iOS' And '$(StrideUISceneManifest)' != 'false'">
+    <PartialAppManifest Include="$(MSBuildThisFileDirectory)Stride.Core.UISceneManifest.plist" Overwrite="false" />
+  </ItemGroup>
 </Project>

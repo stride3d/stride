@@ -186,6 +186,43 @@ public class TestBuildDependencyManager : CompilerTestBase
         RethrowAssertsFromThread(ex);
     }
 
+    [Fact]
+    public void TestCompileSettingsWithUrls()
+    {
+        var package = new Package { FullPath = new UFile(@"C:\Projects\Package.sdpkg"), Meta = { Name = "Test" } };
+        // ReSharper disable once UnusedVariable - we need a package session to compile
+        var packageSession = new PackageSession(package);
+
+        var gameSettingsAsset = new GameSettingsAsset { Defaults = { new RenderingSettings() } };
+
+        var gameSettingsAssetItem = new AssetItem("GameSettings Asset", gameSettingsAsset, package);
+        var matAsset = new AssetItem("Material Asset A", new MaterialAsset(), package);
+
+        var testConfig = new TestConfiguration
+        {
+            MaterialReferenced = new UrlReference<Material>(matAsset.Id, matAsset.Location)
+        };
+        gameSettingsAsset.Defaults.Add(testConfig);
+
+        package.Assets.Add(matAsset);
+        package.Assets.Add(gameSettingsAssetItem);
+        package.RootAssets.Add(new AssetReference(gameSettingsAssetItem.Id, gameSettingsAssetItem.Location));
+
+        // Create context
+        var context = new AssetCompilerContext { CompilationContext = typeof(AssetCompilationContext) };
+        context.SetGameSettingsAsset(gameSettingsAsset);
+
+        var assetBuilder = new PackageCompiler(new RootPackageAssetEnumerator(package));
+        var assetBuildResult = assetBuilder.Prepare(context);
+        Assert.Equal(2, assetBuildResult.BuildSteps.Count);
+        var buildPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        var builder = new Builder(GlobalLogger.GetLogger("Test"), buildPath, "");
+        builder.Root.Add(assetBuildResult.BuildSteps);
+
+        var buildResult = builder.Run(Builder.Mode.Build, false);
+        Assert.Equal(BuildResultCode.Successful, buildResult);
+    }
+
     [Fact(Skip = "Either non-deterministic or broken (failing 50%)")]
     public void TestRuntime()
     {
@@ -394,6 +431,12 @@ public class TestBuildDependencyManager : CompilerTestBase
 
     [AssetCompiler(typeof(DiffuseFeatureAsset), typeof(AssetCompilationContext))]
     public class DiffuseFeatureAssetCompiler : TestAssertCompiler<DiffuseFeatureAsset> { }
+
+    [DataContract]
+    public class TestConfiguration : Data.Configuration
+    {
+        public UrlReference<Material> MaterialReferenced;
+    }
 
     #endregion Types
 }

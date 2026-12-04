@@ -31,7 +31,7 @@ namespace Stride.Graphics
             // here: MoltenVK maps layout transitions to no-ops and keeps the IOSurface contents.
             NativeLayout = VkImageLayout.ShaderReadOnlyOptimal;
             NativeAccessMask = VkAccessFlags.ShaderRead;
-            NativePipelineStageMask = VkPipelineStageFlags.VertexInput | VkPipelineStageFlags.FragmentShader | VkPipelineStageFlags.ComputeShader;
+            NativePipelineStageMask = GraphicsDevice.ShaderStages;
             LayoutTracker.Initialize(BarrierLayout.ShaderResource, ArraySize * MipLevelCount);
             // A new image: what the submissions left applies to the previous one
             SubmittedLayouts = null;
@@ -84,8 +84,7 @@ namespace Stride.Graphics
                 sharingMode = VkSharingMode.Exclusive,
                 initialLayout = VkImageLayout.Undefined,
             };
-            VkImage image;
-            var imageResult = device.NativeDeviceApi.vkCreateImage(device.NativeDevice, &imageCreateInfo, null, &image);
+            var imageResult = device.CreateNativeImage(&imageCreateInfo, out var image);
             if (imageResult != VkResult.Success)
             {
                 CFRelease(ioSurface);

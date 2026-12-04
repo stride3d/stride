@@ -19,6 +19,8 @@ using Stride.Core.Assets.Analysis;
 using Stride.Core.Reflection;
 using Stride.Core.Serialization.Contents;
 using Stride.Assets;
+using Stride.Graphics;
+using Stride.Shaders.Compiler;
 using ServiceWire.NamedPipes;
 using System.IO;
 using System.Text;
@@ -58,6 +60,10 @@ namespace Stride.AssetCompiler
 
         private BuildResultCode BuildMaster()
         {
+            var graphicsPlatformResult = GetGraphicsPlatform(out var graphicsPlatform);
+            if (graphicsPlatformResult != BuildResultCode.Successful)
+                return graphicsPlatformResult;
+
             try
             {
                 PackageSessionPublicHelper.FindAndSetMSBuildVersion();
@@ -98,6 +104,17 @@ namespace Stride.AssetCompiler
                     return BuildResultCode.BuildError;
                 projectSession = projectSessionResult.Session;
 
+                // The session leaves out the asset files of a type no package of the build registers: report them
+                var unknownTypeResult = new LoggerResult();
+                foreach (var sessionPackage in projectSession.Packages)
+                {
+                    if (sessionPackage.Container is not StandalonePackage { IsDependencyPackage: true })
+                        StridePackageUpgrader.ReportAssetFilesOfUnknownType(sessionPackage, unknownTypeResult);
+                }
+                unknownTypeResult.CopyTo(builderOptions.Logger);
+                if (unknownTypeResult.HasErrors)
+                    return BuildResultCode.BuildError;
+
                 // Setup variables
                 var buildDirectory = builderOptions.BuildDirectory;
                 var outputDirectory = builderOptions.OutputDirectory;
@@ -132,6 +149,8 @@ namespace Stride.AssetCompiler
                 // Command line properties
                 foreach (var property in builderOptions.Properties)
                     context.OptionProperties.Add(property.Key, property.Value);
+                if (graphicsPlatform is { } platform)
+                    context.SetGraphicsPlatform(platform);
 
                 // Set current game settings
                 context.SetGameSettingsAsset(gameSettingsAsset);
@@ -193,10 +212,7 @@ namespace Stride.AssetCompiler
 
                 var aliasesFile = WriteContentAliases(builderOptions.Logger, projectSession, selfPackages, outputDirectory);
 
-                // Only write the up-to-date marker on success — otherwise MSBuild's Inputs/Outputs
-                // check on StrideCompileAsset would skip re-running CompilerApp next build, leaving
-                // the partial bundle in place and silently packing it into the APK.
-                if (result == BuildResultCode.Successful && builderOptions.MSBuildUpToDateCheckFileBase != null)
+                if (builderOptions.MSBuildUpToDateCheckFileBase != null)
                     SaveBuildUpToDateFile(builderOptions.MSBuildUpToDateCheckFileBase, builderOptions.PackageFile, package, bundleFiles, aliasesFile);
 
                 return result;
@@ -215,6 +231,32 @@ namespace Stride.AssetCompiler
                 // headlessly (CI), or just leave the files on disk (unattended / save).
                 HandleCapturedCrashes(crashCapture);
             }
+        }
+
+        // The graphics API of the effects (--compile-property:StrideGraphicsApi), or null for the default of the platform.
+        // Checked before anything is loaded: an API this version doesn't know, or that the effects can't be compiled for here, is an error.
+        private BuildResultCode GetGraphicsPlatform(out GraphicsPlatform? graphicsPlatform)
+        {
+            graphicsPlatform = null;
+            if (builderOptions.ExtraCompileProperties == null || !builderOptions.ExtraCompileProperties.TryGetValue("StrideGraphicsApi", out var graphicsApi) || graphicsApi.Length == 0)
+                return BuildResultCode.Successful;
+
+            var name = Enum.GetNames<GraphicsPlatform>().FirstOrDefault(x => string.Equals(x, graphicsApi, StringComparison.OrdinalIgnoreCase));
+            if (name == null)
+            {
+                builderOptions.Logger.Error($"Unknown graphics API '{graphicsApi}' (StrideGraphicsApi): this version of Stride knows {string.Join(", ", Enum.GetNames<GraphicsPlatform>())}.");
+                return BuildResultCode.CommandLineError;
+            }
+
+            var platform = Enum.Parse<GraphicsPlatform>(name);
+            if (!EffectCompiler.CanCompile(platform, out var reason))
+            {
+                builderOptions.Logger.Error($"The assets can't be compiled for {name}: {reason}");
+                return BuildResultCode.BuildError;
+            }
+
+            graphicsPlatform = platform;
+            return BuildResultCode.Successful;
         }
 
         // Decides what to do with the build's captured crashes: spawn the reporter, send them, or leave them.
@@ -360,6 +402,10 @@ namespace Stride.AssetCompiler
                 {
                     inputs.Add(project.AssemblyProcessorSerializationHashFile);
                 }
+
+                // The assemblies of a NuGet dependency: in a source checkout, its build output, which changes with no change in the game
+                if (package.Container is StandalonePackage { IsDependencyPackage: true } dependency)
+                    inputs.AddRange(dependency.Assemblies);
             }
 
             // List input files
@@ -377,16 +423,9 @@ namespace Stride.AssetCompiler
             }
             outputs.Add(aliasesFile);
 
-            // Generate MSBuild up-to-date check property files
+            // Read by the up-to-date check of Stride.AssetCompiler.targets
             File.WriteAllLines(msbuildUpToDateCheckFileBase + ".inputs", inputs, Encoding.UTF8);
             File.WriteAllLines(msbuildUpToDateCheckFileBase + ".outputs", outputs, Encoding.UTF8);
-
-            // Touch bundle files so that up-to-date check can work
-            // We do that after touching the msbuildUpToDateCheckFile
-            foreach (var bundleFile in bundleFiles)
-            {
-                File.SetLastWriteTimeUtc(bundleFile, DateTime.UtcNow);
-            }
         }
 
         private void RegisterBuildStepProcessedHandler(object sender, AssetCompiledArgs e)

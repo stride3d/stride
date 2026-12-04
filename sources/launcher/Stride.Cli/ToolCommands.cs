@@ -7,8 +7,8 @@ using Stride.Cli.Core;
 using Stride.Core;
 using Stride.Core.Assets;
 
-// studio + asset: launch the per-version Stride SDK tools, resolving the version from the current directory's
-// project, or from --version and the options that widen it (CliVersion.Options).
+// studio + asset: launch the per-version Stride SDK tools, resolving the version from the project of the solution
+// given to studio or of the current directory, or from --version and the options that widen it (CliVersion.Options).
 internal static class ToolCommands
 {
     // studio: open Game Studio (launches and returns immediately).
@@ -19,7 +19,7 @@ internal static class ToolCommands
             Arity = ArgumentArity.ZeroOrOne,
             Description = "Solution to open. Defaults to the solution in the current directory.",
         };
-        var versionOptions = new CliVersion.Options($"Stride version to open instead of the one from a project in the current directory; {CliVersion.Options.LineHelp}.");
+        var versionOptions = new CliVersion.Options($"Stride version to open instead of the one from the projects of the solution, or of the current directory; {CliVersion.Options.LineHelp}.");
         var framework = new Option<string?>(DotNetHostSelector.FrameworkArg) { Description = "Run Game Studio on at least this .NET major (e.g. net11.0); a solution that needs a newer one still gets it." };
         var editor = new Option<GameStudioEditor?>("--editor")
         {
@@ -36,7 +36,8 @@ internal static class ToolCommands
         command.TreatUnmatchedTokensAsErrors = false;
         command.SetAction(parseResult =>
         {
-            var resolved = versionOptions.ResolveOrReport(manager, parseResult);
+            var givenSolution = parseResult.GetValue(path) is { } given ? Path.GetFullPath(given) : null;
+            var resolved = versionOptions.ResolveOrReport(manager, parseResult, givenSolution);
             if (resolved is null)
                 return 1;
             var chosen = ChooseEditor(manager, resolved, parseResult.GetValue(editor));
@@ -55,7 +56,7 @@ internal static class ToolCommands
             // Open the solution in the current directory by default. Game Studio expects a .sln (opening a bare
             // .csproj crashes it), so only a solution is auto-selected — never a project.
             var args = new List<string>();
-            var solution = parseResult.GetValue(path) ?? manager.FindSolution(Environment.CurrentDirectory);
+            var solution = givenSolution ?? manager.FindSolution(Environment.CurrentDirectory);
             if (solution is not null)
                 args.Add(underWine ? Wine.ToWindowsPath(solution) : solution);
             args.AddRange(parseResult.UnmatchedTokens);

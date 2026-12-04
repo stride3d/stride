@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Stride.CrashReport;
 
-// Crash probe for Stride.CrashReport.Tests: each mode arms the crash capture and then dies (or survives)
+// Crash probe for Stride.CrashReport.Tests: most modes arm the crash capture and then die (or survive)
 // in a specific way, so the test can assert the capture truth table per platform. The capture behavior
 // depends on runtime internals (corrupted-state fast-fail, vectored handler ordering), so these probes
 // exist to catch silent behavior changes on .NET upgrades.
@@ -20,6 +20,32 @@ if (args.Length < 2)
 var dir = args[0];
 var mode = args[1];
 var marker = Path.Combine(dir, "callback-marker.txt");
+
+if (mode == "wait")
+{
+    // A live process for the on-demand dump test to snapshot, nothing armed: says it is ready, then waits for
+    // stdin to close.
+    Console.Out.WriteLine("ready");
+    Console.Out.Flush();
+    Console.In.ReadToEnd();
+    return 0;
+}
+
+if (mode == "dumpself")
+{
+    // The hosts' managed-crash dump: this live process asks the reporter for a dump of itself, as it can't safely
+    // write one itself. Prints its pid first, so the test can check whose dump it got.
+    Console.Out.WriteLine(Environment.ProcessId);
+    return NativeCrashReporting.TryDumpThisProcess(Path.Combine(dir, "self.dmp"), fullMemory: false) ? 0 : 4;
+}
+
+if (mode == "scrub")
+{
+    // The scrubbing in this process's environment (the test sets the user variables): prints report.txt scrubbed,
+    // and scrubs scrub.dmp in place.
+    Console.Out.Write(CrashReportAnonymizer.Scrub(File.ReadAllText(Path.Combine(dir, "report.txt"))));
+    return MinidumpScrubber.ScrubOrDelete(Path.Combine(dir, "scrub.dmp")) ? 0 : 5;
+}
 
 if (mode == "record")
 {
@@ -38,8 +64,12 @@ if (mode == "store")
 {
     // Integration path: the public API products call. STRIDE_CRASH_DIR points the store at the work dir.
     NativeCrashReporting.Install("TestProbe");
+    // The profile path on the faulting thread's stack, as a real host's paths are: the stored dump must not carry it.
+    var profile = Environment.GetEnvironmentVariable("USERPROFILE") ?? "";
+    Span<char> onStack = stackalloc char[profile.Length];
+    profile.CopyTo(onStack);
     Trigger.NativeAccessViolation();
-    Console.Error.WriteLine("probe: survived the AV (unexpected)");
+    Console.Error.WriteLine($"probe: survived the AV (unexpected) {onStack.Length}");
     return 3;
 }
 

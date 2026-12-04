@@ -48,6 +48,8 @@ jobs:
         with:
           ref: ${{ github.ref }}
           exclude: samples
+      - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/unpublished-packages
       - name: Install Android Workload
         uses: ./.github/actions/stride-workload
         with:
@@ -63,11 +65,6 @@ jobs:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: true
           packages: platform-tools
-      # Off Windows, the desktop TFM of the runtime projects links its native libraries with the system lld
-      # (Stride.Native.targets), which the Ubuntu image lacks.
-      - name: Install lld
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y lld
       - name: Build
         shell: pwsh
         run: |

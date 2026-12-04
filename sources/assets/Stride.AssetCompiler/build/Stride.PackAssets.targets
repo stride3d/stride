@@ -1,0 +1,125 @@
+<Project>
+  <!-- Pack content: the assets, resources and templates of the project's Stride package, and a packed sdpkg that states
+       the kind, version, companions and host assemblies of the package. A program writes them under obj/ (PackAssetsHelper),
+       in a process of its own: it loads Stride.Core.Assets, which an MSBuild node would keep locked. Both importers run
+       it with the same options, each with its own program: Stride.Core.Tasks in a source build (Sdk.targets), the asset
+       compiler's pack command elsewhere (Stride.AssetCompiler.targets). An importer defines the target
+       _StrideGetPackAssetsCommand, which sets _StridePackAssetsCommand (the command line up to the project),
+       _StridePackAssetsToolFiles (the files of the program, as a wildcard) and _StridePackAssetsEnvironment.
+       Imported before NuGet's pack targets, which read BeforePack into PackDependsOn. BeforePack runs before Build in a
+       dotnet pack, so the target builds first, as GenerateNuspec does. -->
+  <PropertyGroup>
+    <_StridePackAssetsImported>true</_StridePackAssetsImported>
+    <BeforePack>$(BeforePack);_StridePrepareAssetsForPack</BeforePack>
+    <_StridePackBuildFirst Condition="'$(NoBuild)' != 'true'">Build</_StridePackBuildFirst>
+  </PropertyGroup>
+
+  <UsingTask TaskName="StrideGetFileStates" AssemblyFile="$(StrideBuildTasksAssembly)" />
+
+  <!-- The arguments of the program, and the inputs and outputs of its up-to-date check. It runs when its arguments change,
+       when an input differs from the last successful run (another date, older or newer, or another size), or when a
+       file to pack is missing. After a successful run, the program lists its inputs (a folder as a wildcard) in .inputs
+       and the files to pack in .outputs; the targets then write .inputs.expanded, the arguments and the state of each
+       input, and touch .stamp. Each pack writes .inputs.expanded again, only when it differs: then it is newer than .stamp.
+       The files of the program are inputs too: in a source checkout they change with the engine. So are the project's
+       files with an asset extension of the project (StrideProjectAssetExtensions), which the program reads from the
+       project: a file added through a wildcard changes no file the program listed. -->
+  <Target Name="_StrideCollectPackAssetsInputs" DependsOnTargets="_StrideGetPackAssetsCommand;_StrideInferEditorToolkit;_StrideResolveCompanionProjects">
+    <!-- The host-loadable assembly of the package (its own dll under lib/<tfm>/): the host build only
+         (_StrideHostFramework: the plain netX.0 one, else a net*-windows*), as the build manifest does. The lib folder
+         of a single-framework Windows package names the platform version (net10.0-windows7.0). -->
+    <PropertyGroup Condition="'$(StrideContainsAssetTypes)' == 'true'">
+      <_StrideHostAssetAssemblyTfm>$(_StrideHostFramework)</_StrideHostAssetAssemblyTfm>
+      <_StrideHostAssetAssemblyTfm Condition="'$(TargetFrameworks)' == '' And $(TargetFramework.EndsWith('-windows')) And '$(TargetPlatformVersion)' != ''">$(TargetFramework)$(TargetPlatformVersion)</_StrideHostAssetAssemblyTfm>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(StrideContainsAssetTypes)' == 'true' And '$(_StrideHostAssetAssemblyTfm)' != ''">
+      <_StrideHostAssetAssembly Include="lib/$(_StrideHostAssetAssemblyTfm)/$(AssemblyName).dll" />
+    </ItemGroup>
+    <Error Condition="'$(StrideContainsAssetTypes)' == 'true' And '@(_StrideHostAssetAssembly)' == ''"
+           Text="StrideContainsAssetTypes=true but none of the target framework(s) '$(TargetFrameworks)$(TargetFramework)' is host-compatible: the asset compiler needs a base netX.0 or net*-windows* build to load. A mobile-only asset package can't ship a host-loadable assembly." />
+
+    <!-- Companion packages (StrideCompanionProject / StrideCompanionPackage, resolved by _StrideResolveCompanionProjects):
+         the packed sdpkg declares their id, version and kind. The asset compiler loads the Assets ones, the editor every
+         one; the game never references them. A companion states its own kind (StridePackageKind).
+         The packed sdpkg carries the version of its NuGet package, which a project without a version in its sdpkg has
+         nowhere else. -->
+    <PropertyGroup>
+      <_StridePackAssetsFileBase>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'stride', 'pack-uptodatecheck'))</_StridePackAssetsFileBase>
+      <_StridePackAssetsArgs> --build-path=&quot;$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'stride', 'pack'))&quot; --msbuild-uptodatecheck-filebase=&quot;$(_StridePackAssetsFileBase)&quot;</_StridePackAssetsArgs>
+      <_StridePackAssetsArgs Condition="'$(StrideContainsAssetTypes)' == 'true'">$(_StridePackAssetsArgs)@(_StrideHostAssetAssembly->' --pack-host-assembly=&quot;%(Identity)&quot;', '')</_StridePackAssetsArgs>
+      <_StridePackAssetsArgs Condition="'$(StrideAssetNamespace)' != ''">$(_StridePackAssetsArgs) --pack-asset-namespace=&quot;$(StrideAssetNamespace)&quot;</_StridePackAssetsArgs>
+      <_StridePackAssetsArgs>$(_StridePackAssetsArgs)@(_StrideCompanion->' --pack-companion=&quot;%(Kind):%(PackageId):%(PackageVersion):%(Replaces):%(Toolkit)&quot;', '')</_StridePackAssetsArgs>
+      <_StridePackAssetsArgs Condition="'$(StridePackageKind)' != ''">$(_StridePackAssetsArgs) --pack-kind=&quot;$(StridePackageKind)&quot;</_StridePackAssetsArgs>
+      <_StridePackAssetsArgs Condition="'$(StrideEditorToolkit)' != ''">$(_StridePackAssetsArgs) --pack-toolkit=&quot;$(StrideEditorToolkit)&quot;</_StridePackAssetsArgs>
+      <_StridePackAssetsArgs Condition="'$(PackageVersion)' != ''">$(_StridePackAssetsArgs) --pack-version=&quot;$(PackageVersion)&quot;</_StridePackAssetsArgs>
+      <_StridePackAssetsIntermediateFiles Condition="'$(BaseIntermediateOutputPath)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)'))**</_StridePackAssetsIntermediateFiles>
+      <_StridePackAssetsProjectAssetExtensions>;$(StrideProjectAssetExtensions.ToLowerInvariant());</_StridePackAssetsProjectAssetExtensions>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_StridePackAssetsProjectFile Include="@(None);@(AdditionalFiles)" Condition="'%(Extension)' != '' And $(_StridePackAssetsProjectAssetExtensions.Contains(';$([System.String]::Copy('%(Extension)').ToLowerInvariant());'))" />
+    </ItemGroup>
+    <ReadLinesFromFile File="$(_StridePackAssetsFileBase).inputs" Condition="Exists('$(_StridePackAssetsFileBase).inputs')">
+      <Output TaskParameter="Lines" ItemName="_StridePackAssetsInputPattern" />
+    </ReadLinesFromFile>
+    <!-- CreateItem expands the wildcards; obj/ is left out, as it holds the packed files and these lists -->
+    <CreateItem Include="@(_StridePackAssetsInputPattern);$(_StridePackAssetsToolFiles);$(MSBuildProjectFullPath);@(_StridePackAssetsProjectFile)" Exclude="$(_StridePackAssetsIntermediateFiles)">
+      <Output TaskParameter="Include" ItemName="_StridePackAssetsInputFile" />
+    </CreateItem>
+    <StrideGetFileStates Files="@(_StridePackAssetsInputFile)">
+      <Output TaskParameter="States" ItemName="_StridePackAssetsInputState" />
+    </StrideGetFileStates>
+    <WriteLinesToFile File="$(_StridePackAssetsFileBase).inputs.expanded" Overwrite="true" Lines="$(_StridePackAssetsArgs);@(_StridePackAssetsInputState)" WriteOnlyWhenDifferent="true" />
+
+    <ReadLinesFromFile File="$(_StridePackAssetsFileBase).outputs" Condition="Exists('$(_StridePackAssetsFileBase).outputs')">
+      <Output TaskParameter="Lines" ItemName="_StridePackAssetsOutputLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_StridePackAssetsInput Include="$(_StridePackAssetsFileBase).inputs.expanded" Condition="Exists('$(_StridePackAssetsFileBase).inputs')" />
+      <!-- Before the first run, an input that does not exist runs it -->
+      <_StridePackAssetsInput Condition="'@(_StridePackAssetsInput)' == ''" Include="FakeInputForcePack.file" />
+      <_StridePackAssetsOutput Include="$(_StridePackAssetsFileBase).stamp" />
+      <_StridePackAssetsOutputLine Update="@(_StridePackAssetsOutputLine)">
+        <SourcePath>$([System.String]::new('%(Identity)').Split('|')[0])</SourcePath>
+      </_StridePackAssetsOutputLine>
+      <!-- A missing packed file runs the program; the dates of the ones that exist play no part -->
+      <_StridePackAssetsOutput Include="%(_StridePackAssetsOutputLine.SourcePath)" Condition="!Exists('%(_StridePackAssetsOutputLine.SourcePath)')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_StridePackAssets" DependsOnTargets="_StrideCollectPackAssetsInputs" Inputs="@(_StridePackAssetsInput)" Outputs="@(_StridePackAssetsOutput)">
+    <Exec Command="$(_StridePackAssetsCommand) &quot;$(MSBuildProjectFullPath)&quot;$(_StridePackAssetsArgs)" EnvironmentVariables="$(_StridePackAssetsEnvironment)" />
+
+    <!-- Record the inputs of this run from the .inputs the program just wrote (on the first run, or with a new folder, it
+         differs from the one read above), then the stamp, last: a list written later than the stamp means a change. -->
+    <ReadLinesFromFile File="$(_StridePackAssetsFileBase).inputs">
+      <Output TaskParameter="Lines" ItemName="_StridePackedAssetsInputPattern" />
+    </ReadLinesFromFile>
+    <CreateItem Include="@(_StridePackedAssetsInputPattern);$(_StridePackAssetsToolFiles);$(MSBuildProjectFullPath);@(_StridePackAssetsProjectFile)" Exclude="$(_StridePackAssetsIntermediateFiles)">
+      <Output TaskParameter="Include" ItemName="_StridePackedAssetsInputFile" />
+    </CreateItem>
+    <StrideGetFileStates Files="@(_StridePackedAssetsInputFile)">
+      <Output TaskParameter="States" ItemName="_StridePackedAssetsInputState" />
+    </StrideGetFileStates>
+    <WriteLinesToFile File="$(_StridePackAssetsFileBase).inputs.expanded" Overwrite="true" Lines="$(_StridePackAssetsArgs);@(_StridePackedAssetsInputState)" WriteOnlyWhenDifferent="true" />
+    <Touch Files="$(_StridePackAssetsFileBase).stamp" AlwaysCreate="true" />
+  </Target>
+
+  <!-- The files to pack, from the list of the last successful run: this one, or the one that left nothing to do. -->
+  <Target Name="_StridePrepareAssetsForPack" DependsOnTargets="$(_StridePackBuildFirst);_StridePackAssets"
+          Condition="'$(StridePackAssets)' == 'true' Or '$(StrideContainsAssetTypes)' == 'true' Or '$(StridePackageKind)' != '' Or '@(StrideCompanionProject)' != '' Or '@(StrideCompanionPackage)' != ''">
+    <ReadLinesFromFile File="$(_StridePackAssetsFileBase).outputs">
+      <Output TaskParameter="Lines" ItemName="_StridePackAssetsLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_StridePackAssetsLine Update="@(_StridePackAssetsLine)">
+        <SourcePath>$([System.String]::new('%(Identity)').Split('|')[0])</SourcePath>
+        <PackagePath>$([System.String]::new('%(Identity)').Split('|')[1])</PackagePath>
+      </_StridePackAssetsLine>
+      <None Include="%(_StridePackAssetsLine.SourcePath)">
+        <Pack>true</Pack>
+        <PackagePath>%(_StridePackAssetsLine.PackagePath)</PackagePath>
+      </None>
+    </ItemGroup>
+  </Target>
+</Project>

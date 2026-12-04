@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Stride.Core.IO;
 using Xunit;
 
@@ -242,6 +243,90 @@ public class VirtualFileSystemTests
         VirtualFileSystem.FileDelete(tempPath);
 
         Assert.False(VirtualFileSystem.FileExists(tempPath));
+    }
+
+    [Fact]
+    public void Providers_CanBeRegisteredAndUnregisteredFromSeveralThreads()
+    {
+        // As test classes running in parallel do: each thread mounts, finds, lists and disposes providers of its own
+        const int ThreadCount = 8;
+        const int Rounds = 2000;
+        var prefix = $"/vfs_race_{Guid.NewGuid():N}";
+        var errors = new ConcurrentQueue<Exception>();
+        var start = new Barrier(ThreadCount);
+
+        var threads = Enumerable.Range(0, ThreadCount).Select(thread => new Thread(() =>
+        {
+            start.SignalAndWait();
+            try
+            {
+                for (var round = 0; round < Rounds; round++)
+                {
+                    var rootPath = $"{prefix}_{thread}_{round}";
+                    using var provider = new MemoryFileProvider(rootPath);
+                    Assert.Same(provider, VirtualFileSystem.ResolveProvider(rootPath + "/file", true).Provider);
+                    Assert.Contains(provider, VirtualFileSystem.Providers);
+                }
+            }
+            catch (Exception e)
+            {
+                errors.Enqueue(e);
+            }
+        })).ToList();
+
+        foreach (var thread in threads)
+            thread.Start();
+        foreach (var thread in threads)
+            thread.Join();
+
+        Assert.True(errors.IsEmpty, string.Join(Environment.NewLine, errors));
+        Assert.DoesNotContain(VirtualFileSystem.Providers, x => x.RootPath?.StartsWith(prefix, StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public void ResolveProvider_FindsTheDeepestMountPoint()
+    {
+        var root = $"/vfs_resolve_{Guid.NewGuid():N}";
+        using var outer = new MemoryFileProvider(root);
+        using var inner = new MemoryFileProvider(root + "/a/b");
+
+        Check(inner, "c/file", root + "/a/b/c/file", false);
+        Check(outer, "a/file", root + "/a/file", false);
+        Check(inner, "", root + "/a/b", true);
+        Check(outer, "a/b", root + "/a/b", false);
+        Check(inner, "", root + "/a/b/", false);
+        Check(inner, "file", (root + "/a/b/file").Replace('/', '\\'), false);
+        Assert.Null(VirtualFileSystem.ResolveProviderUnsafe(root + "_other/file", true).Provider);
+
+        static void Check(IVirtualFileProvider provider, string expectedPath, string path, bool resolveTop)
+        {
+            var result = VirtualFileSystem.ResolveProvider(path, resolveTop);
+            Assert.Same(provider, result.Provider);
+            Assert.Equal(expectedPath, result.Path);
+        }
+    }
+
+    [Fact]
+    public void ResolveProvider_AllocatesOnlyThePathItReturns()
+    {
+        var root = $"/vfs_alloc_{Guid.NewGuid():N}";
+        using var provider = new MemoryFileProvider(root + "/a/b");
+        var mountPoint = root + "/a/b";
+        var unmounted = root + "_other/c/d/e/file";
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            // The first pass warms up the code
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            var top = VirtualFileSystem.ResolveProviderUnsafe(mountPoint, true);
+            var none = VirtualFileSystem.ResolveProviderUnsafe(unmounted, true);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+            Assert.Same(provider, top.Provider);
+            Assert.Null(none.Provider);
+            if (pass == 1)
+                Assert.Equal(0, allocated);
+        }
     }
 
     [Fact]

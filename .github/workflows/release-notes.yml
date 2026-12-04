@@ -60,8 +60,8 @@ jobs:
           case "$TO" in
             cli/*)       P="the Stride CLI"; M="cli/*"; S="sources/launcher/Stride.Cli" ;;
             vspackage/*) P="the Stride Visual Studio package"; M="vspackage/*"; S="sources/tools/Stride.VisualStudio.*" ;;
-            launcher/*)  P="the Stride Launcher"; M="launcher/*"; S="sources/launcher/Stride.Launcher" ;;
-            *)           P="the Stride engine"; M="releases/*"; S=". :(exclude)sources/launcher/Stride.Cli :(exclude)sources/tools/Stride.VisualStudio.* :(exclude)sources/launcher/Stride.Launcher" ;;
+            launcher/*)  P="the Stride Launcher"; M="launcher/*"; S="sources/launcher/Stride.Launcher sources/launcher/Stride.Launcher.Bootstrapper sources/launcher/Setup sources/shared/Stride.DotNetEnvironment" ;;
+            *)           P="the Stride engine"; M="releases/*"; S=". :(exclude)sources/launcher/Stride.Cli :(exclude)sources/tools/Stride.VisualStudio.* :(exclude)sources/launcher/Stride.Launcher :(exclude)sources/launcher/Stride.Launcher.Bootstrapper :(exclude)sources/launcher/Setup :(exclude)sources/shared/Stride.DotNetEnvironment" ;;
           esac
           # stride-docs only has release notes for the engine.
           case "$M" in releases/*) D="$DOCS_NOTES" ;; *) D=false ;; esac

@@ -13,6 +13,7 @@ using Stride.Core.Presentation.Commands;
 using Stride.Core.Presentation.Services;
 using Stride.Core.Presentation.ViewModels;
 using Stride.Core.Presentation.Windows;
+using Stride.DotNetEnvironment;
 using Stride.Launcher.Assets.Localization;
 using Stride.Launcher.Services;
 
@@ -896,7 +897,9 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
             if (SelectedRuntime?.Major is { } runtimeMajor && DotNetHostSelector.SupportsHostSelection(appDll))
             {
                 args.AddRange([DotNetHostSelector.FrameworkArg, $"net{runtimeMajor}.0"]);
-                var decision = DotNetHostSelector.ResolveFor(appDll, DotNetHostSelector.ReadNativeMajor(appDll), null, args);
+                // The re-executed editor doesn't decide again: the session and the SDK it will use (that of the session's folder,
+                // else of the folder it starts in, below) count here
+                var decision = DotNetHostSelector.ResolveFor(appDll, DotNetHostSelector.ReadNativeMajor(appDll), sessionPath, args, Path.GetDirectoryName(mainExecutable));
                 if (decision.Kind == DotNetHostSelector.DecisionKind.Missing)
                 {
                     await ServiceProvider.Get<IDialogService>().MessageBoxAsync(decision.Reason!, MessageBoxButton.OK, MessageBoxImage.Error);
@@ -906,12 +909,12 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
                 {
                     startInfo = decision.Kind == DotNetHostSelector.DecisionKind.Relaunch
                         ? DotNetHostSelector.RelaunchStartInfo(appDll, decision.Major, args, decision.Install)
-                        : DotNetHostSelector.NativeStartInfo(appDll, args);
+                        : await NativeStartInfoAsync(appDll, args);
                 }
             }
             else
             {
-                startInfo = DotNetHostSelector.NativeStartInfo(appDll, args);
+                startInfo = await NativeStartInfoAsync(appDll, args);
             }
 
             if (startInfo is not null)
@@ -920,7 +923,9 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
                 startInfo.WorkingDirectory = Path.GetDirectoryName(mainExecutable);
                 // dotnet.exe is a console program; started from the launcher it would get a console window of its own.
                 startInfo.CreateNoWindow = true;
-                Process.Start(startInfo);
+                // On macOS, in the bundle that Game Studio writes, else it starts there itself
+                if (!OperatingSystem.IsMacOS() || !await Task.Run(() => MacBundleStart.StartGameStudio(startInfo, ToolUpdater.Log.Write)))
+                    Process.Start(startInfo);
             }
         }
         catch (Exception e)
@@ -939,6 +944,10 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
             _settings.Save();
         });
     }
+
+    // Null when the editor's .NET is missing and was not installed.
+    private async Task<ProcessStartInfo?> NativeStartInfoAsync(string appDll, IReadOnlyList<string> args)
+        => await EditorDotNet.EnsureAsync(ServiceProvider.Get<IDialogService>(), appDll) ? DotNetHostSelector.NativeStartInfo(appDll, args) : null;
 
     /// <summary>
     /// Waits for Game Studio to connect to the named pipe and signal that it has started,

@@ -5,7 +5,7 @@ Pre-built FreeType binaries for all Stride target platforms.
 ## Source
 
 - **Repository**: https://github.com/freetype/freetype
-- **Version**: 2.13.3 (tag `VER-2-13-3`)
+- **Version**: 2.15.0 (tag `VER-2-15-0`)
 - **License**: FreeType License (see LICENSE.txt)
 
 ## Build
@@ -22,6 +22,7 @@ To rebuild:
 
 All optional dependencies are disabled for a minimal build:
 - No zlib, bzip2, brotli, harfbuzz, or PNG support
+- No HVF on macOS and iOS: from 2.15.0, FreeType links Apple's experimental HVF library when the SDK has it
 - Stride only uses core glyph rasterization and metrics
 
 ## Directory structure
@@ -32,7 +33,6 @@ dotnet/
   win-x86/        Windows x86
   win-arm64/      Windows ARM64
   linux-x64/      Linux x64
-  osx-x64/        macOS x64
   osx-arm64/      macOS ARM64
 Android/
   android-arm/    Android ARMv7

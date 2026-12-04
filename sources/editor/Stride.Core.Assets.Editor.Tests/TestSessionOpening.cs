@@ -1,11 +1,13 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Reflection;
 using Stride.Core.Assets.Editor.Services;
 using Stride.Core.Assets.Editor.Tests.Helpers;
 using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Presentation.Services;
 using Stride.Core.Assets.Presentation.ViewModels;
+using Stride.Core.Reflection;
 
 namespace Stride.Core.Assets.Editor.Tests;
 
@@ -112,4 +114,19 @@ public sealed class TestSessionOpening
         Assert.True(fixture.Session.BackgroundWork.IsCompletedSuccessfully);
         Assert.False(packageSession.SourceTracker.EnableTracking);
     }
+
+    [Fact]
+    public async Task AFailedOpenDestroysTheSessionItMade()
+    {
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () => await EditorSessionFixture.OpenAsync(readOnly: false, ("Broken", new TestFailingAsset())));
+        Assert.Contains(TestFailingAssetViewModel.Error, exception.Message, StringComparison.Ordinal);
+
+        // The session view model was made before the view model of its asset failed: it no longer follows the asset assemblies
+        var session = Assert.IsType<SessionViewModel>(TestFailingAssetViewModel.LastSession);
+        Assert.DoesNotContain(Handlers(nameof(AssemblyRegistry.AssemblyRegistered)), x => x.Target == session);
+        Assert.DoesNotContain(Handlers(nameof(AssemblyRegistry.AssemblyUnregistered)), x => x.Target == session);
+    }
+
+    private static Delegate[] Handlers(string eventName)
+        => ((Delegate?)typeof(AssemblyRegistry).GetField(eventName, BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null))?.GetInvocationList() ?? [];
 }

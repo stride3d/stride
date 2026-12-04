@@ -50,7 +50,7 @@
     <StrideAssemblyProcessorSerializationHashFile Condition="'$(StrideAssemblyProcessorSerializationHashFile)' == ''">$(IntermediateOutputPath)$(TargetName).sdserializationhash</StrideAssemblyProcessorSerializationHashFile>
 
     <!-- Read hash for temp directory isolation (avoids file locking) -->
-    <StrideAssemblyProcessorHash Condition="'$(StrideAssemblyProcessorPath)' != '' And Exists('$(StrideAssemblyProcessorPath).hash')">$([System.IO.File]::ReadAllText('$(StrideAssemblyProcessorPath).hash'))</StrideAssemblyProcessorHash>
+    <StrideAssemblyProcessorHash Condition="'$(StrideAssemblyProcessorPath)' != '' And Exists('$(StrideAssemblyProcessorPath).hash')">$([System.IO.File]::ReadAllText('$(StrideAssemblyProcessorPath).hash').Trim())</StrideAssemblyProcessorHash>
 
     <!-- Temp directory -->
     <StrideAssemblyProcessorTempBasePath Condition="'$(StrideAssemblyProcessorHash)' != ''">$(TEMP)\stride\AssemblyProcessor\$(StrideAssemblyProcessorFramework)\$(StrideAssemblyProcessorHash)\</StrideAssemblyProcessorTempBasePath>
@@ -64,62 +64,16 @@
              AssemblyFile="$(StrideAssemblyProcessorTempPath)"
              Condition="'$(StrideAssemblyProcessorTempPath)' != '' And '$(StrideAssemblyProcessorDev)' != 'true'" />
 
-  <!-- Parallel-safe copy: serializes concurrent MSBuild workers populating the same content-hash
-       temp dir. A FileShare.None lock file gates the writer; a sentinel marker lets latecomers
-       skip without taking the lock. Avoids races where one worker overwrites a DLL another
-       worker has already loaded via UsingTask. -->
-  <UsingTask TaskName="StrideEnsureFilesCopied"
-             TaskFactory="RoslynCodeTaskFactory"
-             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <SourceFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
-      <DestinationFolder Required="true" />
-      <MarkerFile Required="true" />
-    </ParameterGroup>
-    <Task>
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        if (System.IO.File.Exists(MarkerFile)) return true;
-        System.IO.Directory.CreateDirectory(DestinationFolder);
-        var lockFile = MarkerFile + ".lock";
-        var deadline = System.DateTime.UtcNow.AddMinutes(2);
-        while (!System.IO.File.Exists(MarkerFile))
-        {
-            try
-            {
-                using (new System.IO.FileStream(lockFile, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write, System.IO.FileShare.None))
-                {
-                    if (!System.IO.File.Exists(MarkerFile))
-                    {
-                        foreach (var item in SourceFiles)
-                        {
-                            var src = item.ItemSpec;
-                            var dest = System.IO.Path.Combine(DestinationFolder, System.IO.Path.GetFileName(src));
-                            if (!System.IO.File.Exists(dest))
-                                System.IO.File.Copy(src, dest, overwrite: false);
-                        }
-                        System.IO.File.WriteAllText(MarkerFile, "");
-                    }
-                }
-                break;
-            }
-            catch (System.IO.IOException)
-            {
-                if (System.DateTime.UtcNow > deadline)
-                    throw;
-                System.Threading.Thread.Sleep(50);
-            }
-        }
-      ]]></Code>
-    </Task>
-  </UsingTask>
+  <!-- Parallel-safe copy: no worker overwrites a DLL that another one has already loaded via UsingTask -->
+  <UsingTask TaskName="StrideEnsureFilesCopied" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <!-- ================================================================ -->
   <!-- Main Assembly Processor Target -->
   <!-- ================================================================ -->
-  <!-- Uses BeforeTargets="CopyFilesToOutputDirectory" to run after compilation
-       but before output copy. This matches the old build system and avoids
-       import-order issues with PrepareForRunDependsOn (which gets overwritten
-       by Microsoft.NET.Sdk Sdk.targets when imported after this file).
+  <!-- Runs after compilation, before _CreateAppHost and the output copy. Before _CreateAppHost:
+       otherwise the processed assembly is newer than apphost.exe, and the next build creates and
+       copies the apphost again. BeforeTargets avoids import-order issues with PrepareForRunDependsOn
+       (which gets overwritten by Microsoft.NET.Sdk Sdk.targets when imported after this file).
 
        Skipped in the Android SDK's per-RID inner builds (Microsoft.Android.Sdk dispatches
        one of these per Android RID when RuntimeIdentifiers isn't pinned), which run with
@@ -130,7 +84,7 @@
        activation-ctor injection for the test APK. Stride.AssetCompiler.targets
        uses the same gate via StrideCompilerSkipAndroidInnerBuild. -->
   <Target Name="StrideRunAssemblyProcessor"
-          BeforeTargets="CopyFilesToOutputDirectory"
+          BeforeTargets="_CreateAppHost;CopyFilesToOutputDirectory"
           DependsOnTargets="ResolveAssemblyReferences"
           Inputs="$(IntermediateOutputPath)$(TargetName)$(TargetExt);@(ReferencePath);$(StrideAssemblyProcessorPath)"
           Outputs="$(IntermediateOutputPath)$(TargetName).asmproc.marker"
@@ -166,12 +120,10 @@
       <!-- References file (all references) -->
       <StrideAssemblyProcessorOptions>$(StrideAssemblyProcessorOptions) --references-file="$(IntermediateOutputPath)StrideReferences.cache"</StrideAssemblyProcessorOptions>
 
-      <!-- Platform — Game is a test-SDK build-time TFM identity (host-loadable library shadow
-           for the asset compiler), not a runtime platform; AssemblyProcessor's PlatformType enum
-           doesn't know it. Map to Shared, which is the right answer for an asset-compiler-only
-           library that runs no platform-specific code paths. -->
+      <!-- Platform: Shared for a portable build (no platform) and for Game, the test SDK's host-loadable library shadow
+           for the asset compiler, which AssemblyProcessor's PlatformType enum doesn't know -->
       <_StrideAssemblyProcessorPlatform>$(StridePlatform)</_StrideAssemblyProcessorPlatform>
-      <_StrideAssemblyProcessorPlatform Condition="'$(StridePlatform)' == 'Game'">Shared</_StrideAssemblyProcessorPlatform>
+      <_StrideAssemblyProcessorPlatform Condition="'$(StridePlatform)' == '' Or '$(StridePlatform)' == 'Game'">Shared</_StrideAssemblyProcessorPlatform>
       <StrideAssemblyProcessorOptions>$(StrideAssemblyProcessorOptions) --platform=$(_StrideAssemblyProcessorPlatform)</StrideAssemblyProcessorOptions>
 
       <!-- Target assembly (last positional argument) -->

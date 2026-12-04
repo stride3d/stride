@@ -28,8 +28,12 @@
   <!-- ================================================================ -->
   <!-- Import supporting targets files -->
   <!-- ================================================================ -->
+  <!-- The tasks of the targets (StrideBuildTasksAssembly) -->
+  <Import Project="$(StrideRoot)sources\core\Stride.Core\build\Stride.BuildTasks.targets" Condition="'$(_StrideBuildTasksImported)' != 'true'" />
   <Import Project="Stride.Frameworks.targets" />
   <Import Project="Stride.Platform.targets" />
+  <!-- The test SDK imports it earlier, for its output paths -->
+  <Import Project="Stride.GraphicsApis.targets" Condition="'$(_StrideGraphicsApisTargetsImported)' != 'true'" />
   <Import Project="Stride.Graphics.targets" />
   <Import Project="Stride.AssemblyProcessor.targets" />
   <Import Project="Stride.CodeAnalysis.targets" />
@@ -69,6 +73,13 @@
   <PropertyGroup Condition="'$(StridePublicApi)' == 'true'">
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
+
+  <!-- ================================================================ -->
+  <!-- Pack content -->
+  <!-- ================================================================ -->
+  <!-- Must be before the Microsoft.NET.Sdk import: NuGet reads BeforePack into PackDependsOn there.
+       The program it runs is set below (_StrideGetPackAssetsCommand). -->
+  <Import Project="$(StrideRoot)sources\assets\Stride.AssetCompiler\build\Stride.PackAssets.targets" Condition="'$(_StridePackAssetsImported)' != 'true'" />
 
   <!-- ================================================================ -->
   <!-- Import base Microsoft.NET.Sdk targets -->
@@ -121,7 +132,7 @@
   <Import Project="Stride.MultiGraphicsApiHost.targets" Condition="'$(StrideMultiGraphicsApiHost)' == 'true'" />
 
   <!-- ================================================================ -->
-  <!-- Native dependency system (.ssdeps) -->
+  <!-- Native libraries (StrideNativeLib) -->
   <!-- ================================================================ -->
   <Import Project="Stride.Dependencies.targets" />
 
@@ -198,22 +209,24 @@
        globals on every transitive ProjectReference, giving each shared dep a second build-cache key:
        it builds twice to the same output and races on obj/ under parallel builds. It likewise injects a
        re-resolved _AndroidNdkDirectory (highest installed NDK, which can differ from the build traversal's
-       value) — safe to strip since each project re-resolves it locally when absent. -->
-  <PropertyGroup>
-    <_GlobalPropertiesToRemoveFromProjectReferences>$(_GlobalPropertiesToRemoveFromProjectReferences);_ComputeFilesToPublishForRuntimeIdentifiers;_OuterIntermediateAssembly;_OuterIntermediateOutputPath;_OuterCustomViewMapFile;_OuterIntermediateSatelliteAssembliesWithTargetPath;_OuterOutputPath;AppendRuntimeIdentifierToOutputPath;DesignTimeBuild;ResolveAssemblyReferencesFindRelatedSatellites;SkipCompilerExecution;_AndroidNdkDirectory</_GlobalPropertiesToRemoveFromProjectReferences>
-  </PropertyGroup>
+       value) — safe to strip since each project re-resolves it locally when absent.
+       These are item definitions, so every dispatch of a reference reads them, -graph included. A ProjectReference
+       that sets GlobalPropertiesToRemove or UndefineProperties itself starts its value with this default:
+       %(GlobalPropertiesToRemove);... -->
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <GlobalPropertiesToRemove>%(GlobalPropertiesToRemove);_ComputeFilesToPublishForRuntimeIdentifiers;_OuterIntermediateAssembly;_OuterIntermediateOutputPath;_OuterCustomViewMapFile;_OuterIntermediateSatelliteAssembliesWithTargetPath;_OuterOutputPath;AppendRuntimeIdentifierToOutputPath;DesignTimeBuild;ResolveAssemblyReferencesFindRelatedSatellites;SkipCompilerExecution;_AndroidNdkDirectory</GlobalPropertiesToRemove>
+    </ProjectReference>
+  </ItemDefinitionGroup>
   <!-- RuntimeIdentifier* / SelfContained are set on the test app and would otherwise propagate
        to library deps as a cross-RID restore demand they don't need. Strip these only on
        Android/iOS: a real self-contained publish on another platform may legitimately flow a RID
        down to its references. -->
-  <Target Name="_StrideStripPerRidGlobalsFromProjectReferences"
-          BeforeTargets="_SplitProjectReferencesByFileExistence"
-          Condition="'$(StridePlatform)' == 'Android' Or '$(StridePlatform)' == 'iOS'">
-    <ItemGroup>
-      <ProjectReference Update="@(ProjectReference)"
-                        UndefineProperties="RuntimeIdentifier;RuntimeIdentifiers;SelfContained" />
-    </ItemGroup>
-  </Target>
+  <ItemDefinitionGroup Condition="'$(StridePlatform)' == 'Android' Or '$(StridePlatform)' == 'iOS'">
+    <ProjectReference>
+      <UndefineProperties>%(UndefineProperties);RuntimeIdentifier;RuntimeIdentifiers;SelfContained</UndefineProperties>
+    </ProjectReference>
+  </ItemDefinitionGroup>
 
   <!-- ================================================================ -->
   <!-- StridePublicApi - User Documentation (.usrdoc) Support -->
@@ -254,42 +267,14 @@
   <!-- ================================================================ -->
   <!-- Asset Packing Support (StridePackAssets) -->
   <!-- ================================================================ -->
-  <!-- When StridePackAssets=true, use Stride.Core.Tasks to copy .sdpkg, assets and templates
-       into the NuGet package. This is a lightweight operation that doesn't need CompilerApp. -->
-  <Target Name="_StridePrepareAssetsForPack" BeforeTargets="_GetPackageFiles" DependsOnTargets="_StrideInferEditorToolkit;_StrideResolveCompanionProjects" Condition="'$(StridePackAssets)' == 'true' Or '$(StrideContainsAssetTypes)' == 'true' Or '$(StridePackageKind)' != '' Or '@(StrideCompanionProject)' != '' Or '@(StrideCompanionPackage)' != ''">
-    <!-- Host-loadable assembly whose types appear in assets: written into the packed sdpkg's
-         HostAssemblies so the host loads the build matching its runtime, one entry per produced
-         framework the host can load (a base netX.0 or a net*-windows*). -->
-    <PropertyGroup Condition="'$(StrideContainsAssetTypes)' == 'true'">
-      <_StrideSingleTargetFramework>$(TargetFramework)</_StrideSingleTargetFramework>
-      <_StrideSingleTargetFramework Condition="$(TargetFramework.EndsWith('-windows')) And '$(TargetPlatformVersion)' != ''">$(TargetFramework)$(TargetPlatformVersion)</_StrideSingleTargetFramework>
-    </PropertyGroup>
-    <ItemGroup Condition="'$(StrideContainsAssetTypes)' == 'true'">
-      <_StrideAssetAssemblyTfm Include="$(TargetFrameworks)" Condition="'$(TargetFrameworks)' != ''" />
-      <_StrideAssetAssemblyTfm Include="$(_StrideSingleTargetFramework)" Condition="'$(TargetFrameworks)' == ''" />
-      <_StrideHostAssetAssemblyTfm Include="@(_StrideAssetAssemblyTfm)"
-                                   Condition="!$([System.String]::Copy('%(Identity)').Contains('-')) Or $([System.String]::Copy('%(Identity)').Contains('-windows'))" />
-      <_StrideHostAssetAssembly Include="lib/%(_StrideHostAssetAssemblyTfm.Identity)/$(AssemblyName).dll" />
-    </ItemGroup>
+  <!-- The program of the pack target (Stride.PackAssets.targets) in a source build: Stride.Core.Tasks, not the asset
+       compiler, which builds after the engine packages. -->
+  <Target Name="_StrideGetPackAssetsCommand">
     <PropertyGroup>
-      <_StridePackHostAssembliesArg Condition="'$(StrideContainsAssetTypes)' == 'true'">@(_StrideHostAssetAssembly->' --pack-host-assembly=&quot;%(Identity)&quot;', '')</_StridePackHostAssembliesArg>
-      <_StridePackCompanionArg>@(_StrideCompanion->' --pack-companion=&quot;%(Kind):%(PackageId):%(PackageVersion):%(Replaces):%(Toolkit)&quot;', '')</_StridePackCompanionArg>
-      <_StridePackKindArg Condition="'$(StridePackageKind)' != ''"> --pack-kind=&quot;$(StridePackageKind)&quot;</_StridePackKindArg>
-      <_StridePackKindArg Condition="'$(StrideEditorToolkit)' != ''">$(_StridePackKindArg) --pack-toolkit=&quot;$(StrideEditorToolkit)&quot;</_StridePackKindArg>
+      <_StridePackAssetsTool>$(StrideRoot)sources/core/Stride.Core.Tasks/bin/$(Configuration)/$(StrideFramework)/Stride.Core.Tasks.dll</_StridePackAssetsTool>
+      <_StridePackAssetsCommand>dotnet &quot;$(_StridePackAssetsTool)&quot; pack-assets</_StridePackAssetsCommand>
+      <_StridePackAssetsToolFiles>$([System.IO.Path]::GetDirectoryName('$(_StridePackAssetsTool)'))/*.dll</_StridePackAssetsToolFiles>
     </PropertyGroup>
-    <Exec Command="dotnet &quot;$(StrideRoot)sources/core/Stride.Core.Tasks/bin/$(Configuration)/$(StrideFramework)/Stride.Core.Tasks.dll&quot; pack-assets &quot;$(MSBuildProjectFile)&quot; &quot;$(IntermediateOutputPath)stride&quot;$(_StridePackHostAssembliesArg)$(_StridePackCompanionArg)$(_StridePackKindArg)" ConsoleToMsBuild="true">
-      <Output TaskParameter="ConsoleOutput" ItemName="PackAssetsLine" />
-    </Exec>
-    <ItemGroup>
-      <PackAssetsLine Update="@(PackAssetsLine)">
-        <SourcePath>$([System.String]::new('%(Identity)').Split('|')[0])</SourcePath>
-        <PackagePath>$([System.String]::new('%(Identity)').Split('|')[1])</PackagePath>
-      </PackAssetsLine>
-      <None Include="%(PackAssetsLine.SourcePath)">
-        <Pack>true</Pack>
-        <PackagePath>%(PackAssetsLine.PackagePath)</PackagePath>
-      </None>
-    </ItemGroup>
   </Target>
 
   <!-- ================================================================ -->
@@ -412,7 +397,7 @@
     <MSBuild Projects="@(_MSBuildProjectReferenceExistent)"
              Condition="'%(_MSBuildProjectReferenceExistent.SetTargetFramework)' != ''"
              BuildInParallel="$(BuildInParallel)"
-             RemoveProperties="%(_MSBuildProjectReferenceExistent.GlobalPropertiesToRemove);TargetFramework;StrideGraphicsApi$(_GlobalPropertiesToRemoveFromProjectReferences)">
+             RemoveProperties="%(_MSBuildProjectReferenceExistent.GlobalPropertiesToRemove);TargetFramework;StrideGraphicsApi">
     </MSBuild>
   </Target>
 
@@ -429,46 +414,16 @@
 
        Parallel project builds all fire this target concurrently; a plain <Copy> here
        races with sibling projects re-evaluating the <Import> in Stride.Platform.props
-       (MSB4024: "file is being used by another process"). _StrideAtomicCopyIfMissing
-       writes to a unique temp file then File.Move's it into place — atomic via
-       MoveFileEx on NTFS / rename(2) on Unix. Losers of the race clean up their temp. -->
-  <UsingTask TaskName="_StrideAtomicCopyIfMissing"
-             TaskFactory="RoslynCodeTaskFactory"
-             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <SourceFile ParameterType="System.String" Required="true" />
-      <DestinationFile ParameterType="System.String" Required="true" />
-      <DidCreate ParameterType="System.Boolean" Output="true" />
-    </ParameterGroup>
-    <Task>
-      <Code Type="Fragment" Language="cs">
-        <![CDATA[
-        DidCreate = false;
-        if (System.IO.File.Exists(DestinationFile)) return true;
-        var tmp = DestinationFile + "." + System.Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            System.IO.File.Copy(SourceFile, tmp);
-            // File.Move(src, dst) throws IOException when dst already exists — the race-loser arm.
-            System.IO.File.Move(tmp, DestinationFile);
-            DidCreate = true;
-        }
-        catch (System.IO.IOException)
-        {
-            // Another parallel build won; clean up our temp.
-            try { System.IO.File.Delete(tmp); } catch { }
-        }
-        ]]>
-      </Code>
-    </Task>
-  </UsingTask>
+       (MSB4024: "file is being used by another process"). StrideAtomicCopyIfMissing
+       writes to a unique temp file then moves it into place, atomically. -->
+  <UsingTask TaskName="StrideAtomicCopyIfMissing" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <Target Name="_StrideBootstrapLocalProps"
           BeforeTargets="Restore;Build"
           Condition="'$(_StrideLocalProps)' != '' And '$(_StrideCIBuild)' != 'true' And !Exists('$(_StrideLocalProps)') And Exists('$(_StrideLocalPropsTemplate)')">
-    <_StrideAtomicCopyIfMissing SourceFile="$(_StrideLocalPropsTemplate)" DestinationFile="$(_StrideLocalProps)">
+    <StrideAtomicCopyIfMissing SourceFile="$(_StrideLocalPropsTemplate)" DestinationFile="$(_StrideLocalProps)">
       <Output TaskParameter="DidCreate" PropertyName="_StrideLocalPropsCreated" />
-    </_StrideAtomicCopyIfMissing>
+    </StrideAtomicCopyIfMissing>
     <Message Importance="High" Condition="'$(_StrideLocalPropsCreated)' == 'true'"
              Text="Created $(_StrideLocalProps) from template — edit it to customize local build settings." />
   </Target>
@@ -490,8 +445,6 @@
            Text="StrideGraphicsApi must be set when StrideGraphicsApiDependent is true. Set a default in your project or use Stride.Graphics.props." />
     <Error Condition="'$(StrideAssemblyProcessor)' == 'true' And '$(StrideAssemblyProcessorPath)' != '' And !Exists('$(StrideAssemblyProcessorPath)')"
            Text="StrideAssemblyProcessorPath '$(StrideAssemblyProcessorPath)' does not exist. Rebuild the assembly processor or check the path." />
-    <Warning Condition="'$(StridePlatform)' == ''"
-             Text="StridePlatform is not set. Platform-specific features may not work correctly. Check Stride.Platform.props." />
   </Target>
 
 </Project>

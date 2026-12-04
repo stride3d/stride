@@ -24,11 +24,13 @@
     <Compile Include="EngineTestBase.cs" />
     <Compile Include="ClearRendererDepthFormatTest.cs" />
     <Compile Include="ForwardRendererPrepassDepthTest.cs" />
+    <Compile Include="ForwardRendererDepthFormatTest.cs" />
     <Compile Include="ForwardRendererTransparentTargetsTest.cs" />
     <Compile Include="ParameterCollectionAttachedReferenceTest.cs" />
     <Compile Include="ParameterCollectionUpdateEngineTest.cs" />
     <Compile Include="RenderFeatureTestBase.cs" />
     <Compile Include="RenderFeatureTests.cs" />
+    <Compile Include="TestModelRenderStageSelection.cs" />
     <Compile Include="EntityUpdateEngineTest.cs" />
     <Compile Include="AnimatedModelTests.cs" />
     <Compile Include="MorphTargetTests.cs" />
@@ -43,10 +45,11 @@
     <Compile Include="SpriteAnimationTest.cs" />
     <Compile Include="TesselationTest.cs" />
     <Compile Include="EffectFallbackTest.cs" />
+    <Compile Include="EffectSkipWhileCompilingTest.cs" />
+    <Compile Include="GatedEffectCompiler.cs" />
     <Compile Include="DirectionalShadowCascadeFitTests.cs" />
     <Compile Include="RenderSystemDrawJobExceptionTest.cs" />
     <Compile Include="EffectSystemTests.cs" />
-    <Compile Include="OpenXRSwapchainCopyTest.cs" />
     <Compile Include="TestEntity.cs" />
     <Compile Include="TestEntityManager.Benchmark.cs" />
     <Compile Include="TestEntityManager.cs" />

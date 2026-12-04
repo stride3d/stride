@@ -31,9 +31,11 @@ param(
     [string]$GameStudioVersion,
     # start: a folder of .nupkg files that Stride packages come from first (release candidates)
     [string]$Feed,
-    [int]$MemoryMB = 16384,
+    [double]$MemoryGB = 16,
     [switch]$NoGpu,
     [switch]$NoHostCache,
+    # start: the host's .NET at C:\sbx-dotnet instead of its own path, so that only the jobs find it, as on a Windows without .NET
+    [switch]$NoSystemDotnet,
     # start: the sandbox window on the user's desktop, instead of a hidden desktop
     [switch]$ShowWindow,
     [switch]$Fresh,
@@ -299,7 +301,10 @@ function Invoke-Start {
     }
     $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
     if (-not $dotnet) { Fail 'no dotnet on PATH: install the .NET SDK of global.json.' }
-    $state.dotnetRoot = Split-Path $dotnet.Source
+    $hostDotnet = Split-Path $dotnet.Source
+    # Where the sandbox sees it
+    $state.dotnetRoot = if ($NoSystemDotnet) { 'C:\sbx-dotnet' } else { $hostDotnet }
+    $state.noSystemDotnet = [bool]$NoSystemDotnet
     if ($fromRepo) {
         $state.repo = $Repo
         $state.version = Get-DevVersion $Repo
@@ -327,8 +332,8 @@ function Invoke-Start {
                     $wait = "another start of this owner is still running (pid $($lock.pid))"
                 } elseif (-not $Fresh) {
                     $previous = Read-Json $StatePath
-                    if ($previous.repo -ne $state.repo -or $previous.configuration -ne $state.configuration -or $previous.gameStudioVersion -ne $state.gameStudioVersion) {
-                        Fail "the running sandbox has other settings (repo $($previous.repo), $($previous.configuration), version '$($previous.gameStudioVersion)'): start -Fresh replaces it."
+                    if ($previous.repo -ne $state.repo -or $previous.configuration -ne $state.configuration -or $previous.gameStudioVersion -ne $state.gameStudioVersion -or $previous.dotnetRoot -ne $state.dotnetRoot) {
+                        Fail "the running sandbox has other settings (repo $($previous.repo), $($previous.configuration), version '$($previous.gameStudioVersion)', .NET at $($previous.dotnetRoot)): start -Fresh replaces it."
                     }
                     $lock.lastUsed = Now
                     Write-Json $LockPath $lock
@@ -420,7 +425,7 @@ function Invoke-Start {
             [void]$maps.Add("<MappedFolder><HostFolder>$hostPath</HostFolder><SandboxFolder>$guestPath</SandboxFolder><ReadOnly>$($readOnly.ToString().ToLower())</ReadOnly></MappedFolder>")
         }
         Map $WorkDir 'C:\sbx' $false
-        Map $state.dotnetRoot $state.dotnetRoot $true
+        Map $hostDotnet $state.dotnetRoot $true
         if ($fromRepo) {
             Map $Repo $Repo $true
             if (Test-Path $NugetDev) {
@@ -440,12 +445,18 @@ function Invoke-Start {
             }
         }
         $vgpu = if ($NoGpu) { 'Disable' } else { 'Enable' }
-        $config = "<Configuration><vGPU>$vgpu</vGPU><Networking>Enable</Networking><MemoryInMB>$MemoryMB</MemoryInMB><ClipboardRedirection>Disable</ClipboardRedirection><MappedFolders>$($maps -join '')</MappedFolders></Configuration>"
+        $config = "<Configuration><vGPU>$vgpu</vGPU><Networking>Enable</Networking><MemoryInMB>$([int]($MemoryGB * 1024))</MemoryInMB><ClipboardRedirection>Disable</ClipboardRedirection><MappedFolders>$($maps -join '')</MappedFolders></Configuration>"
 
         if ($reuseSetup) {
             Write-Host 'sandbox: its setup did not finish: running it again'
             Invoke-Setup (Read-Json $StatePath)
             return
+        }
+
+        # The sandbox takes its memory as it needs it: when the host runs out, the VM exits or freezes, and its worker may hang
+        $availableGB = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
+        if ($availableGB -lt $MemoryGB) {
+            throw "the host has $availableGB GB of memory available, less than -MemoryGB $MemoryGB. Close programs, or start with a smaller -MemoryGB (12 is enough for Game Studio)."
         }
 
         Write-Host 'sandbox: starting Windows Sandbox'
@@ -455,7 +466,7 @@ function Invoke-Start {
         $state.sandboxId = $id
         Write-Json $StatePath $state
         Write-Json $LockPath ([ordered]@{ owner = $Owner; workDir = $WorkDir; sandboxId = $id; state = 'running'; pid = $PID; started = (Now); lastUsed = (Now) })
-        Write-Host "sandbox: $id started (vGPU $vgpu, $MemoryMB MB)"
+        Write-Host "sandbox: $id started (vGPU $vgpu, $MemoryGB GB)"
 
         if ($fromRepo) {
             # Game Studio and the asset compiler write local, roaming and cache next to their exe, in the read-only repo:

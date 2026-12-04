@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
+using Stride.Core.Assets.Tests.Helpers;
 using Xunit;
 
 namespace Stride.Assets.Tests
@@ -80,23 +81,13 @@ namespace Stride.Assets.Tests
                   <PropertyGroup>
                     {propertyElements}
                   </PropertyGroup>
-                  <Import Project="{TargetsPath()}" />
+                  {RepositoryFiles.BuildTasksImport}
+                  <Import Project="{TestAssetCompilerPathTargets.TargetsPath}" />
                 </Project>
                 """);
 
             var project = new ProjectInstance(path, null, null, new ProjectCollection());
             return project.GetPropertyValue("StrideIsExecutable") == "true";
-        }
-
-        private static string TargetsPath()
-        {
-            for (var current = new DirectoryInfo(AppContext.BaseDirectory); current is not null; current = current.Parent)
-            {
-                var targets = Path.Combine(current.FullName, "sources", "assets", "Stride.AssetCompiler", "build", "Stride.AssetCompiler.targets");
-                if (File.Exists(targets))
-                    return targets;
-            }
-            throw new InvalidOperationException($"Could not find Stride.AssetCompiler.targets above {AppContext.BaseDirectory}.");
         }
     }
 }

@@ -12,6 +12,7 @@
     <ProjectReference Include="..\Stride.Assets.Models\Stride.Assets.Models.csproj" />
     <ProjectReference Include="..\Stride.Assets.Generators\Stride.Assets.Generators.csproj" />
     <ProjectReference Include="..\..\plugins\BepuPhysics\Stride.BepuPhysics.Assets\Stride.BepuPhysics.Assets.csproj" />
+    <ProjectReference Include="..\..\plugins\BepuPhysics\Stride.Heightfield.Assets\Stride.Heightfield.Assets.csproj" />
     <ProjectReference Include="..\..\plugins\Video\Stride.Video.Assets\Stride.Video.Assets.csproj" />
     <ProjectReference Include="..\..\plugins\BulletPhysics\Stride.Physics.Assets\Stride.Physics.Assets.csproj" />
     <ProjectReference Include="..\..\plugins\SpriteStudio\Stride.SpriteStudio.Assets\Stride.SpriteStudio.Assets.csproj" />
@@ -28,16 +29,30 @@
     <Compile Include="..\..\assets\Stride.Core.Assets.Tests\Helpers\GuidGenerator.cs">
       <Link>GuidGenerator.cs</Link>
     </Compile>
+    <Compile Include="..\..\assets\Stride.Core.Assets.Tests\Helpers\RepositoryFiles.cs">
+      <Link>RepositoryFiles.cs</Link>
+    </Compile>
     <Compile Include="TestAssetFileExtensionDeclarations.cs" />
     <Compile Include="TestModelTextureImport.cs" />
     <Compile Include="TestHeightmapAssetCompatibility.cs" />
     <Compile Include="TestConvexHullMesh.cs" />
     <Compile Include="TestPluginPackageUpgrade.cs" />
     <Compile Include="TestUpgraderGates.cs" />
+    <Compile Include="TestUpgradeSteps.cs" />
+    <Compile Include="TestEffectShaderKeywordUpgrade.cs" />
     <Compile Include="TestAudioProjectUpgrade.cs" />
+    <Compile Include="TestMacOSProjectUpgrade.cs" />
+    <Compile Include="TestTargetFrameworkUpgrade.cs" />
+    <Compile Include="TestAndroidProjectUpgrade.cs" />
+    <Compile Include="TestPortableExecutableUpgrade.cs" />
+    <Compile Include="TestWindowsOnlyLibraryUpgrade.cs" />
+    <Compile Include="TestAssetCompilerReferenceUpgrade.cs" />
     <Compile Include="TestAssetConstantsTargets.cs" />
     <Compile Include="TestAssetCompilerPathTargets.cs" />
+    <Compile Include="TestAssetCompilerUpToDateTargets.cs" />
+    <Compile Include="TestPackAssetsTargets.cs" />
     <Compile Include="TestUserDocumentationTargets.cs" />
+    <Compile Include="TestD3D12AgilitySDKTargets.cs" />
     <Compile Include="TestFFmpegTool.cs" />
     <Compile Include="TestRawMediaImporters.cs" />
     <Compile Include="TestAssetUrlConstantsGenerator.cs" />
@@ -54,6 +69,9 @@
     <Compile Include="TestModelImport.cs" />
     <Compile Include="TestModelMaterialSlots.cs" />
     <Compile Include="TestModelBones.cs" />
+    <Compile Include="TestHumanoidAutoMap.cs" />
+    <Compile Include="TestHumanoidRetarget.cs" />
+    <Compile Include="TestHumanoidRetargetImport.cs" />
     <Compile Include="TestMorphImport.cs" />
     <Compile Include="TestGltfMaterialImport.cs" />
     <Compile Include="TestLegacyTextureRoles.cs" />
@@ -68,6 +86,7 @@
     <Compile Include="TestGraphicsCompositorUpgrader.cs" />
     <Compile Include="TestAssetUpgrade.cs" />
     <Compile Include="TestSystemFontProvider.cs" />
+    <Compile Include="TestSpriteFontBitmaps.cs" />
     <Compile Include="TestSignedDistanceFieldFont.cs" />
     <Compile Include="TestVisualScriptCompiler.cs" />
     <Compile Include="TexturePackerTests.cs" />
@@ -83,6 +102,10 @@
     </Content>
     <Content Include="..\..\data\tests\knight\scenes\knight.fbx;..\..\data\tests\knight\scenes\mannequinModel.fbx;scenes\goblin.fbx">
       <Link>app_data\Stride.Assets.Tests\bones\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\data\tests\knight\scenes\Walk.fbx;retarget\mannequinModel Skeleton.sdskel">
+      <Link>app_data\Stride.Assets.Tests\retarget\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="..\..\data\tests\knight\scenes\knight.fbx">

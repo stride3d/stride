@@ -1,6 +1,7 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!-- Choose GraphicsApi if not specified by user -->
   <PropertyGroup>
+    <_StrideGraphicsApiRequested>$(StrideGraphicsApi)</_StrideGraphicsApiRequested>
     <!-- Defaults for CPU and GraphicsApi based on platform-->
     <StrideDefaultGraphicsApi Condition="'$(StridePlatform)' == 'Windows'">Direct3D11</StrideDefaultGraphicsApi>
     <StrideDefaultGraphicsApi Condition="'$(StridePlatform)' == 'UWP'">Direct3D11</StrideDefaultGraphicsApi>
@@ -8,31 +9,24 @@
     <StrideDefaultGraphicsApi Condition="'$(StridePlatform)' == 'iOS'">Vulkan</StrideDefaultGraphicsApi>
     <StrideDefaultGraphicsApi Condition="'$(StridePlatform)' == 'Linux'">Vulkan</StrideDefaultGraphicsApi>
     <StrideDefaultGraphicsApi Condition="'$(StridePlatform)' == 'macOS'">Vulkan</StrideDefaultGraphicsApi>
+    <!-- A portable library builds against Vulkan, the API every desktop OS has. A portable executable must ask for it
+         (_StrideCheckPortableGraphicsApi). -->
+    <StrideDefaultGraphicsApi Condition="'$(StridePlatformPortable)' == 'true'">Vulkan</StrideDefaultGraphicsApi>
     <StrideGraphicsApi Condition="'$(StrideGraphicsApi)' == '' and '$(StrideDefaultGraphicsApi)' != ''">$(StrideDefaultGraphicsApi)</StrideGraphicsApi>
   </PropertyGroup>
 
-  <!-- Consume packages with StrideGraphicsApi -->
-  <Import Project="$(MSBuildThisFileDirectory)Stride.GraphicsApiSpecificPackages.targets" />
-
-  <!-- D3D12 Agility SDK: copy it from the Microsoft.Direct3D.D3D12 version restore resolved (a game can reference a newer
-       one) into D3D12\, where D3D12Runtime loads it. Honors the package's own Microsoft_Direct3D_D3D12_Skip*Copy switches.
-       The package is native-only, so NuGet gives no path property for it. Engine builds get it through .ssdeps. -->
-  <Target Name="_StrideAddD3D12AgilitySDK" BeforeTargets="AssignTargetPaths"
-          Condition="'$(StrideGraphicsApi)' == 'Direct3D12' And '$(Microsoft_Direct3D_D3D12_SkipLibraryCopy)' != 'true' And Exists('$(ProjectAssetsFile)')">
-    <PropertyGroup>
-      <_StrideD3D12AgilitySDKVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ProjectAssetsFile)')), '"Microsoft\.Direct3D\.D3D12/([^"]+)"').get_Groups().get_Item(1).ToString().ToLowerInvariant())</_StrideD3D12AgilitySDKVersion>
-      <_StrideD3D12AgilitySDKArchitecture>x64</_StrideD3D12AgilitySDKArchitecture>
-      <_StrideD3D12AgilitySDKArchitecture Condition="'$(RuntimeIdentifier)' == 'win-arm64'">arm64</_StrideD3D12AgilitySDKArchitecture>
-      <_StrideD3D12AgilitySDKDir>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.direct3d.d3d12\$(_StrideD3D12AgilitySDKVersion)\build\native\bin\$(_StrideD3D12AgilitySDKArchitecture)\</_StrideD3D12AgilitySDKDir>
-    </PropertyGroup>
-    <Warning Condition="'$(_StrideD3D12AgilitySDKVersion)' == '' Or !Exists('$(_StrideD3D12AgilitySDKDir)D3D12Core.dll')"
-             Text="D3D12 Agility SDK not found ('$(_StrideD3D12AgilitySDKDir)'); the game will use the system D3D12 runtime." />
-    <ItemGroup Condition="Exists('$(_StrideD3D12AgilitySDKDir)D3D12Core.dll')">
-      <None Include="$(_StrideD3D12AgilitySDKDir)D3D12Core.dll" Link="D3D12\D3D12Core.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
-      <None Include="$(_StrideD3D12AgilitySDKDir)D3D12SDKLayers.dll" Link="D3D12\D3D12SDKLayers.dll" CopyToOutputDirectory="PreserveNewest" Visible="false"
-            Condition="'$(Microsoft_Direct3D_D3D12_SkipDebugLayerCopy)' != 'true'" />
-    </ItemGroup>
+  <!-- An executable that names no platform runs on every desktop OS, and only with Vulkan. It says so itself: a default
+       would silently turn a game written on Windows into a Vulkan one. -->
+  <Target Name="_StrideCheckPortableGraphicsApi" BeforeTargets="BeforeBuild"
+          Condition="'$(StridePlatformPortable)' == 'true' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">
+    <Error Condition="'$(_StrideGraphicsApiRequested)' == ''"
+           Text="$(MSBuildProjectName) is an executable that names no platform: its framework $(TargetFramework) names no OS, and it sets neither StridePlatform nor a RuntimeIdentifier. Name its platform (a framework such as net10.0-windows, StridePlatform or RuntimeIdentifier), or set StrideGraphicsApi to Vulkan for one build that runs on every desktop OS." />
+    <Error Condition="'$(_StrideGraphicsApiRequested)' != '' And '$(_StrideGraphicsApiRequested)' != 'Vulkan'"
+           Text="$(MSBuildProjectName) names no platform, so it runs on every desktop OS, but its StrideGraphicsApi is $(_StrideGraphicsApiRequested), which they don't all have. Set StrideGraphicsApi to Vulkan, or name its platform (a framework such as net10.0-windows, StridePlatform or RuntimeIdentifier)." />
   </Target>
+
+  <!-- Consume packages with StrideGraphicsApi, and the D3D12 Agility SDK -->
+  <Import Project="$(MSBuildThisFileDirectory)Stride.GraphicsApiSpecificPackages.targets" />
 
   <!--
     Download and include Vulkan validation layers for Android Debug builds.
@@ -51,18 +45,7 @@
        NTFS (MoveFileEx with MOVEFILE_REPLACE_EXISTING off). Used as the cross-process commit
        point of the temp-extract pattern in _StrideDownloadVulkanValidationLayers — the loser
        of a parallel race throws IOException and noops. -->
-  <UsingTask TaskName="StrideAtomicDirectoryMove" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <Source ParameterType="System.String" Required="true" />
-      <Destination ParameterType="System.String" Required="true" />
-    </ParameterGroup>
-    <Task>
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        try { System.IO.Directory.Move(Source, Destination); }
-        catch (System.IO.IOException) { /* destination exists -- another process beat us */ }
-      ]]></Code>
-    </Task>
-  </UsingTask>
+  <UsingTask TaskName="StrideAtomicDirectoryMove" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <!-- Parallel-safe: every Android project hits this target concurrently. Per-invocation
        temp files isolate the download and the extract; atomic Move/Directory.Move commits

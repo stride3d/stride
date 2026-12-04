@@ -8,15 +8,15 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
-using Avalonia.Threading;
 using Stride.Core.Assets;
 using Stride.Core.Assets.Editor.Services;
 using Stride.Core.Diagnostics;
+using Stride.Core.Extensions;
 using Stride.Core.Presentation.Avalonia.Services;
-using Stride.Crash;
-using Stride.Crash.ViewModels;
+using Stride.Core.Presentation.Avalonia.Windows;
+using Stride.CrashReport;
+using Stride.GameStudio.Avalonia.Helpers;
 using Stride.GameStudio.Avalonia.Services;
 
 namespace Stride.GameStudio.Avalonia.Desktop;
@@ -61,7 +61,7 @@ internal sealed class Program
 
             // The managed handlers can't see a native access violation (native interop, GPU drivers): it kills the process
             // first. The native handler captures such a crash for the reporter (Windows only; a no-op elsewhere).
-            Stride.CrashReport.NativeCrashReporting.Install("GameStudio");
+            NativeCrashReporting.Install("GameStudio");
 
             // Listen to logger for crash report
             GlobalLogger.GlobalMessageLogged += OnGlobalMessageLogged;
@@ -79,7 +79,13 @@ internal sealed class Program
             // Another session opens in a new process, started as this one was (from the working directory it has now), on the
             // .NET major its game needs
             var initialSessionPath = App.Options.InitialSessionPath?.ToOSPath();
-            var processLauncher = new DotNetHostLauncher(typeof(Program).Assembly.Location, args, initialSessionPath);
+            var appDllPath = typeof(Program).Assembly.Location;
+            var bundle = OperatingSystem.IsMacOS() ? GameStudioBundle.Prepare(appDllPath, GlobalLogger.GetLogger("GameStudio")) : GameStudioBundle.Use.None;
+            var processLauncher = new DotNetHostLauncher(appDllPath, args, initialSessionPath, throughBundle: bundle != GameStudioBundle.Use.None);
+            // On macOS, Game Studio runs in its bundle: started outside of it, as from a terminal, it starts again there before it
+            // reads the session, which macOS would let it read in the name of the terminal
+            if (bundle == GameStudioBundle.Use.HandOff && OperatingSystem.IsMacOS() && processLauncher.StartInBundle(args))
+                return;
             // The session of the command line may need a newer .NET major than this one: re-execute on it before any window
             if (processLauncher.RelaunchIfNeeded(initialSessionPath, args))
                 return;
@@ -89,6 +95,9 @@ internal sealed class Program
             // The extensions the user installed, listed in the internal settings both editors read, their packages beside them
             App.Extensions = EditorExtensionService.CreateDefault();
 
+            // The name of the menu bar, which App.Name doesn't set inside the Game Studio bundle
+            if (OperatingSystem.IsMacOS())
+                MacApplicationName.Set(StrideGameStudio.EditorName);
             BuildAvaloniaApp()
                 .StartWithClassicDesktopLifetime(args, ShutdownMode.OnMainWindowClose);
         }
@@ -181,42 +190,6 @@ internal sealed class Program
             .WithInterFont()
             .LogToTrace();
 
-    private static void CrashReport(CrashReportArgs args)
-    {
-        // Note: we need a new app because the main one may be already shutting down
-        var appBuilder = AppBuilder.Configure<Application>()
-            .UsePlatformDetect();
-        if (args.Location == CrashLocation.Main && Application.Current == null)
-        {
-            appBuilder = appBuilder
-                .SetupWithLifetime(new ClassicDesktopStyleApplicationLifetime());
-            AppMain(appBuilder.Instance!, args);
-        }
-        else
-        {
-            Dispatcher.UIThread.Invoke(() =>
-            {
-                // First hide the main window
-                ((IClassicDesktopStyleApplicationLifetime?)Application.Current?.ApplicationLifetime)?.MainWindow?.Hide();
-
-                AppMain(appBuilder.Instance!, args);
-            });
-        }
-
-        static void AppMain(Application app, CrashReportArgs args)
-        {
-            var cts = new CancellationTokenSource();
-            var window = new CrashReportWindow { Topmost = true };
-            window.DataContext = new CrashReportViewModel("Stride Game Studio", "GameStudio", args, window.Clipboard!.SetTextAsync, cts);
-            window.Closed += (_, __) => cts.Cancel();
-            if (!window.IsVisible)
-            {
-                window.Show();
-            }
-            app.Run(cts.Token);
-        }
-    }
-
     private static void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
     {
         if (e.IsTerminating)
@@ -238,17 +211,24 @@ internal sealed class Program
         Console.Error.WriteLine($"Game Studio crashed ({location}):");
         Console.Error.WriteLine(exception);
         // Snapshot the other threads on the faulting thread (the crashing thread's stack is in the exception)
-        var threads = Stride.CrashReport.ThreadSnapshot.CaptureAtCurrentThread(out var crashedThreadId, out var crashedThreadName);
-        var reportArgs = new CrashReportArgs
+        var threads = ThreadSnapshot.CaptureAtCurrentThread(out var crashedThreadId, out var crashedThreadName);
+        var threadName = crashedThreadName ?? Thread.CurrentThread.Name;
+        var report = new CrashReportData
         {
-            Exception = exception,
-            Location = location,
-            Logs = [.. logRingbuffer],
-            ThreadName = crashedThreadName ?? Thread.CurrentThread.Name,
-            ThreadId = crashedThreadId,
-            Threads = threads,
+            ["Application"] = "GameStudio",
+            ["StrideVersion"] = StrideVersion.NuGetVersion,
+            ["ThreadName"] = threadName ?? "",
+            ["RuntimeVersion"] = Environment.Version.ToString(),
+            ["CrashLocation"] = location.ToString(),
+            ["CurrentDirectory"] = Environment.CurrentDirectory,
+            ["CommandArgs"] = string.Join(" ", Environment.GetCommandLineArgs()),
+            ["OsVersion"] = $"{RuntimeInformation.OSDescription} {RuntimeInformation.OSArchitecture}",
+            ["ProcessorCount"] = Environment.ProcessorCount.ToString(),
+            ["Exception"] = exception.FormatFull(),
+            ["Log"] = string.Concat(logRingbuffer.Select((log, index) => $"{index + 1}: {log}\r\n")),
         };
-        CrashReport(reportArgs);
+        // The out-of-process reporter shows the report: Game Studio waits here until the user closes it
+        HostCrashReporting.Report(report, exception, "GameStudio", StrideVersion.NuGetVersion, threads, crashedThreadId, threadName);
     }
 
     private static void OnGlobalMessageLogged(ILogMessage logMessage)
@@ -260,5 +240,11 @@ internal sealed class Program
         {
             logRingbuffer.TryDequeue(out _);
         }
+    }
+
+    private enum CrashLocation
+    {
+        Main,
+        UnhandledException,
     }
 }

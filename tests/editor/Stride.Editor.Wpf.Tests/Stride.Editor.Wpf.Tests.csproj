@@ -23,6 +23,9 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\..\infra\Shared\RedirectedProcess.cs" Link="Shared\RedirectedProcess.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\sources\editor\Stride.GameStudio.AutoTesting\Stride.GameStudio.AutoTesting.csproj" />
     <ProjectReference Include="..\..\infra\Stride.ScreenshotComparator\Stride.ScreenshotComparator.csproj" />
     <!-- Build-time triggers so bin/packages has all three Stride.Templates.* nupkgs available

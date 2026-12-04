@@ -3,6 +3,8 @@
 
 #if STRIDE_GRAPHICS_API_DIRECT3D12
 
+using System.Threading;
+
 using Silk.NET.Direct3D12;
 
 namespace Stride.Graphics
@@ -23,6 +25,20 @@ namespace Stride.Graphics
         internal CommandList UpdatingCommandList;
 
         /// <summary>
+        ///   Counts how many times the resource was recreated, so a Descriptor written from it can tell it is out of date.
+        /// </summary>
+        internal int RenameVersion { get; private set; }
+
+        /// <summary>
+        ///   Marks the resource as recreated, so the Descriptors written from it are rewritten before they are used again.
+        /// </summary>
+        internal void MarkRecreated()
+        {
+            RenameVersion++;
+            Interlocked.Increment(ref GraphicsDevice.DescriptorRecreateCount);
+        }
+
+        /// <summary>
         ///   A handle to the CPU-accessible Shader Resource View (SRV) Descriptor.
         /// </summary>
         internal CpuDescriptorHandle NativeShaderResourceView;
@@ -30,14 +46,6 @@ namespace Stride.Graphics
         ///   A handle to the CPU-accessible Unordered Access View (UAV) Descriptor.
         /// </summary>
         internal CpuDescriptorHandle NativeUnorderedAccessView;
-
-        /// <summary>
-        ///   Gets a value indicating whether the Graphics Resource is in "Debug mode".
-        /// </summary>
-        /// <value>
-        ///   <see langword="true"/> if the Graphics Resource is initialized in "Debug mode"; otherwise, <see langword="false"/>.
-        /// </value>
-        protected bool IsDebugMode => GraphicsDevice?.IsDebugMode == true;
 
         /// <inheritdoc/>
         internal override void SwapInternal(GraphicsResourceBase other)

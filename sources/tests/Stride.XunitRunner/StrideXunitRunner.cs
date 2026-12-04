@@ -1,6 +1,8 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
@@ -52,19 +54,28 @@ public static class StrideXunitRunner
     // CI scripts already consume; total/failed counts are summed for the process exit code.
     internal static int RunHeadless(string[] args)
     {
+        // Without parallelization, xunit runs the tests on its caller's context. This thread blocks until the run
+        // ends, so a continuation posted to its context (AppKit's, on the macOS main thread) would never run.
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            return RunHeadlessCore(args);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
+    }
+
+    private static int RunHeadlessCore(string[] args)
+    {
         var filter = ParseVstestFilter(args);
         var repeat = ParseRepeat(args);
-        // Always discover: a single-suite host has just the entry assembly; the Combined host
-        // (Stride.Tests.Combined) has 0 [Fact]s of its own and must load every inner suite.
-        IReadOnlyList<Assembly> assemblies = DiscoverTestAssemblies();
-#if ANDROID
-        if (Type.GetType("Mono.RuntimeStructs") is not null)
-            PreloadReferencedAssemblies(assemblies);
-#endif
 
         int total = 0, passed = 0, failed = 0, skipped = 0;
         decimal totalTime = 0m;
-        foreach (var testAssembly in assemblies)
+        foreach (var testAssembly in TestAssemblies)
         {
             // No bundle setup here: GameTestBase resolves AssetBundleName from its concrete
             // subclass's assembly, which lives in the per-suite .Tests.dll. The Combined host
@@ -121,7 +132,13 @@ public static class StrideXunitRunner
             Console.WriteLine($"  {testAssembly.GetName().Name}: total={iterTotal} passed={iterPassed} failed={iterFailed} skipped={iterSkipped}");
         }
 
-        Console.WriteLine($"Total: {total}, Passed: {passed}, Failed: {failed}, Skipped: {skipped}, Time: {totalTime:F2}s");
+        var summary = $"Total: {total}, Passed: {passed}, Failed: {failed}, Skipped: {skipped}, Time: {totalTime:F2}s";
+        Console.WriteLine(summary);
+#if ANDROID || IOS
+        // The host drivers can't read the exit code (Android kills its own process), so this file tells them the run ended.
+        Directory.CreateDirectory(MobileResultsRoot);
+        File.WriteAllText(Path.Combine(MobileResultsRoot, "run-end.txt"), summary + "\n");
+#endif
         return failed > 0 ? 1 : 0;
     }
 
@@ -150,6 +167,20 @@ public static class StrideXunitRunner
         Console.WriteLine($"Preloaded {visited.Count} assemblies (Mono)");
     }
 #endif
+
+    /// <summary>The host assembly and every test suite it carries, loaded once for the headless run and the interactive view.</summary>
+    /// <remarks>A single-suite host has just the entry assembly; the Combined host (Stride.Tests.Combined) has no tests of its own.</remarks>
+    internal static IReadOnlyList<Assembly> TestAssemblies => testAssemblies.Value;
+
+    private static readonly Lazy<IReadOnlyList<Assembly>> testAssemblies = new(() =>
+    {
+        var assemblies = DiscoverTestAssemblies();
+#if ANDROID
+        if (Type.GetType("Mono.RuntimeStructs") is not null)
+            PreloadReferencedAssemblies(assemblies);
+#endif
+        return assemblies;
+    });
 
     // Discover test assemblies whose name contains ".Tests". Two passes because the Combined host
     // (Stride.Tests.Combined) has no code using inner-suite types, so the C# compiler drops the
@@ -255,28 +286,32 @@ public static class StrideXunitRunner
         return null;
     }
 
-    // Headless trx: Android writes to internal FilesDir (targetSdk 30+ scoped storage
-    // blocks app writes through the FUSE-bound external-files path); iOS writes to the
-    // sandboxed Documents (bundle dir is read-only); host scripts pull via
-    // `adb shell run-as <pkg>` / `xcrun simctl get_app_container ... data` respectively.
-    // Desktop drops it beside the test binary so `dotnet test --logger trx` parity tools
-    // find it without extra config.
-    internal static string GetTrxPath(Assembly testAssembly)
+#if ANDROID || IOS
+    // The folder the host scripts pull. Android: internal FilesDir (targetSdk 30+ scoped storage
+    // blocks app writes through the FUSE-bound external-files path), pulled via `adb shell run-as <pkg>`.
+    // iOS: the sandboxed Documents (bundle dir is read-only), read via `xcrun simctl get_app_container ... data`.
+    private static string MobileResultsRoot =>
+#if ANDROID
+        Path.Combine(Android.App.Application.Context.FilesDir!.AbsolutePath, "tests", "local");
+#else
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "tests", "local");
+#endif
+#endif
+
+    // Headless trx: mobile writes under MobileResultsRoot. Desktop drops it beside the test
+    // binary so `dotnet test --logger trx` parity tools find it without extra config.
+    private static string GetTrxPath(Assembly testAssembly)
     {
         var name = testAssembly.GetName().Name ?? "tests";
-#if ANDROID
-        var root = Android.App.Application.Context.FilesDir!.AbsolutePath;
-        return Path.Combine(root, "tests", "local", name, $"{name}.trx");
-#elif IOS
-        var root = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        return Path.Combine(root, "tests", "local", name, $"{name}.trx");
+#if ANDROID || IOS
+        return Path.Combine(MobileResultsRoot, name, $"{name}.trx");
 #else
         var binDir = Path.GetDirectoryName(testAssembly.Location) ?? AppContext.BaseDirectory;
         return Path.Combine(binDir, "TestResults", $"{name}.trx");
 #endif
     }
 
-    internal sealed class CompositeSink : IMessageSinkWithTypes
+    private sealed class CompositeSink : IMessageSinkWithTypes
     {
         private readonly IMessageSinkWithTypes[] inners;
         public CompositeSink(params IMessageSinkWithTypes[] inners) => this.inners = inners;
@@ -292,6 +327,10 @@ public static class StrideXunitRunner
 
     private sealed class ConsoleExecutionSink : TestMessageSink
     {
+        // The log prints only SKIP and FAIL lines: name a test still running after this long, once,
+        // so that the log of a hung suite says which test hangs.
+        private static readonly TimeSpan SlowTestThreshold = TimeSpan.FromMinutes(1);
+
         public int Total;
         public int Passed;
         public int Failed;
@@ -299,8 +338,14 @@ public static class StrideXunitRunner
         public decimal ExecutionTime;
         public ManualResetEvent Finished { get; } = new(initialState: false);
 
+        private readonly ConcurrentDictionary<string, long> runningTests = new();
+        private readonly Timer slowTestTimer;
+
         public ConsoleExecutionSink()
         {
+            slowTestTimer = new Timer(_ => ReportSlowTests(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+            Execution.TestStartingEvent     += a => runningTests[a.Message.Test.DisplayName] = Stopwatch.GetTimestamp();
+            Execution.TestFinishedEvent     += a => runningTests.TryRemove(a.Message.Test.DisplayName, out _);
             Execution.TestPassedEvent       += a => { Interlocked.Increment(ref Passed); Interlocked.Increment(ref Total); };
             Execution.TestSkippedEvent      += a => { Interlocked.Increment(ref Skipped); Interlocked.Increment(ref Total);
                 Console.WriteLine($"  SKIP {a.Message.Test.DisplayName}: {a.Message.Reason}"); };
@@ -308,7 +353,17 @@ public static class StrideXunitRunner
                 Console.WriteLine($"  FAIL {a.Message.Test.DisplayName}");
                 if (a.Message.Messages is { Length: > 0 } msgs) Console.WriteLine($"    {msgs[0]}");
                 if (a.Message.StackTraces is { Length: > 0 } st && st[0] is { Length: > 0 }) Console.WriteLine($"    {st[0].Replace("\n", "\n    ")}"); };
-            Execution.TestAssemblyFinishedEvent += a => { ExecutionTime = a.Message.ExecutionTime; Finished.Set(); };
+            Execution.TestAssemblyFinishedEvent += a => { slowTestTimer.Dispose(); ExecutionTime = a.Message.ExecutionTime; Finished.Set(); };
+        }
+
+        private void ReportSlowTests()
+        {
+            foreach (var (name, startTimestamp) in runningTests)
+            {
+                var elapsed = Stopwatch.GetElapsedTime(startTimestamp);
+                if (elapsed >= SlowTestThreshold && runningTests.TryRemove(name, out _))
+                    Console.WriteLine($"  SLOW {name}: still running after {elapsed.TotalSeconds:F0} s");
+            }
         }
     }
 

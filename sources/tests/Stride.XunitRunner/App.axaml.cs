@@ -100,11 +100,11 @@ public partial class App : Avalonia.Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    // Bypasses TestsViewModel — its single-assembly discovery (App.TestAssembly = entry) misses
-    // inner suites in the Combined host. RunHeadless walks every loaded *.Tests assembly and
-    // honours --filter (we forward HeadlessFilter as the args RunHeadless's ParseVstestFilter
-    // expects). The try/catch keeps a crash from being swallowed as an unobserved Task
-    // exception — without it the process stays alive until CI's inactivity guard fires.
+    // Runs StrideXunitRunner.RunHeadless, not TestsViewModel: it is the one headless run of every
+    // platform (--filter, --repeat, a TRX per suite, the run-end file). HeadlessFilter and
+    // HeadlessRepeat go to it as the arguments it parses. The try/catch keeps a crash from being
+    // swallowed as an unobserved Task exception — without it the process stays alive until CI's
+    // inactivity guard fires.
     public static void TryStartHeadlessRun()
     {
         if (!HeadlessMode || singleViewVm is null) return;
@@ -161,10 +161,12 @@ public partial class App : Avalonia.Application
         return sb.ToString();
     }
 
-    // Bin layout for tests is bin/Tests/<TestProject>/<Platform>-<Api>/<Config>/<asm>.dll, so
-    // walk upward looking for the "<Platform>-<Api>" segment.
+    // A test built for every API has no API in its path: GraphicsApiHostResolver (compiled into it) names the API it
+    // loads. A test built for one API is in bin/Tests/<TestProject>/<Platform>-<Api>/<Config>/<asm>.dll, so walk upward
+    // looking for the "<Platform>-<Api>" segment.
     static string? InferGraphicsApi(string? path)
     {
+        if (AppContext.GetData("Stride.GraphicsApi") is string loadedApi) return loadedApi;
         if (string.IsNullOrEmpty(path)) return null;
         var dir = Path.GetDirectoryName(path);
         while (!string.IsNullOrEmpty(dir))

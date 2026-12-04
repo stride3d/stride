@@ -23,22 +23,21 @@
        older than an input, means "build", and the build adopts) and the generator script as an input; the central
        package versions are an import and the packed build/ assets are items, so they count already. Declared at
        evaluation, when PackageVersion still lacks the worktree suffix (a target adds it later): the suffix is read
-       from the generated version file instead. -->
-  <PropertyGroup Condition="'$(StrideRedirectPackages)' == 'true' And Exists('$(StrideRoot)sources/shared/SharedAssemblyInfo.Generated.cs')">
+       from the generated version file instead. Only in Visual Studio: a parallel command-line build evaluates
+       projects while another one rewrites that file, and the read would fail. Only once the file exists (i.e. after
+       a first build): before that the suffix, hence the output name, is unknown, and a declared output that never
+       appears would keep VS rebuilding the project. -->
+  <PropertyGroup Condition="'$(StrideRedirectPackages)' == 'true' And ('$(BuildingInsideVisualStudio)' == 'true' Or '$(DesignTimeBuild)' == 'true') And Exists('$(StrideRoot)sources/shared/SharedAssemblyInfo.Generated.cs')">
     <_StrideDevStubSuffix>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(StrideRoot)sources/shared/SharedAssemblyInfo.Generated.cs')), '(?s).*NuGetVersionSuffix = &quot;([^&quot;]*)&quot;.*', '$1'))</_StrideDevStubSuffix>
+    <_StrideDevStubUpToDateCheck>true</_StrideDevStubUpToDateCheck>
   </PropertyGroup>
-  <!-- Only once the generated version file exists (i.e. after a first build): before that the suffix, hence the
-       output name, is unknown, and a declared output that never appears would keep VS rebuilding the project. -->
-  <ItemGroup Condition="'$(_StrideDevStubProject)' == 'true' And '$(PackageId)' != '' And Exists('$(StrideRoot)sources/shared/SharedAssemblyInfo.Generated.cs')">
+  <ItemGroup Condition="'$(_StrideDevStubProject)' == 'true' And '$(PackageId)' != '' And '$(_StrideDevStubUpToDateCheck)' == 'true'">
     <UpToDateCheckOutput Include="$(LocalAppData)/stride/nugetdev/$(PackageId).$(PackageVersion)$(_StrideDevStubSuffix).nupkg" />
     <UpToDateCheckInput Include="$(StrideRoot)build/redirect-packages.cs" />
   </ItemGroup>
 
-  <UsingTask TaskName="StrideCheckDevPackageInputs" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <Task>
-      <Code Type="Class" Source="$(MSBuildThisFileDirectory)StrideRedirectPackagesTasks.cs" Language="cs" />
-    </Task>
-  </UsingTask>
+  <UsingTask TaskName="StrideCheckDevPackageInputs" AssemblyFile="$(StrideBuildTasksAssembly)" />
+  <UsingTask TaskName="StrideBuildScriptOnce" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <!-- Is this project's stub fresh? It is stale, and _StrideAdoptDevStub below refreshes it right after Build,
        when:
@@ -49,6 +48,8 @@
            fingerprint of the script, the central package versions and the solution it was made with. Every stub
            depends on those, so each project judges its own instead of a shared verdict the first refresh would
            hide from the others. A fresh checkout (no files at all) is just every stub missing.
+       A package started from its tools/ (the router, the effect compiler service) is stale as well when the build
+       changed a file the stub keeps there: _StrideAdoptDevStub checks those once the build wrote them.
        Another project's change is that project's business, when it builds. Natives and analyzers need nothing:
        the redirect serves them from the dev tree. contentFiles/ changes still need a manual run. Stamp path is
        recomputed inside the target so it picks up the worktree-suffixed PackageVersion (StrideAppendWorktreeVersion
@@ -100,6 +101,17 @@
           AfterTargets="Build"
           DependsOnTargets="_StrideCheckDevPackages"
           Condition="'$(_StrideDevStubProject)' == 'true' And '$(StrideDevPackagesGenerating)' != 'true' And '$(DesignTimeBuild)' != 'true' And ('$(TargetFrameworks)' == '' Or '$(TargetFramework)' == '')">
+    <!-- The build output that a package started from its tools/ keeps there (the manifest lists it for those only),
+         now that the build wrote it. Single-target projects: their output folder is the one the stub packs. -->
+    <StrideCheckDevPackageInputs ManifestPath="$(_StrideDevPackagesStamp).inputs" StampPath="$(_StrideDevPackagesStamp)"
+                                 StubsPath="$(_StrideDevPackagesStamp).stubs" OwnStub="$(_StrideOwnStub)"
+                                 ProjectDirectory="$(_StrideProjectDirSlash)" OutputDirectory="$(TargetDir)"
+                                 Condition="'$(_StrideStubStale)' != 'true' And '$(TargetFrameworks)' == '' And Exists('$(_StrideDevPackagesStamp)')">
+      <Output TaskParameter="Changed" ItemName="_StrideStaleOwnOutputs" />
+    </StrideCheckDevPackageInputs>
+    <PropertyGroup>
+      <_StrideStubStale Condition="'@(_StrideStaleOwnOutputs)' != ''">true</_StrideStubStale>
+    </PropertyGroup>
     <PropertyGroup Condition="'$(_StrideStubStale)' == 'true'">
       <_StrideAdoptPackDir>$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)devstub/</_StrideAdoptPackDir>
     </PropertyGroup>
@@ -108,13 +120,19 @@
          would evaluate them all again). NuGet's own two lines are the price at minimal verbosity.
          BuildProjectReferences=false: NoBuild spares this project, not its references; building those again in
          this instance would rewrite their outputs after this project's, and VS's up-to-date check would then
-         rebuild this project once more. -->
+         rebuild this project once more.
+         The previous stub goes first: Pack is skipped while it is newer than this project's own outputs, which a
+         stale stub can be (a changed reference in tools/, a changed script or central package version). -->
+    <Delete Files="$(_StrideAdoptPackDir)$(_StrideOwnStub)" Condition="'$(_StrideStubStale)' == 'true'" />
     <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Pack"
              Properties="NoBuild=true;BuildProjectReferences=false;PackageOutputPath=$(_StrideAdoptPackDir);StridePackAssets=false;StrideSkipAutoPack=true;StrideDevPackagesGenerating=true;Configuration=$(Configuration)"
              Condition="'$(_StrideStubStale)' == 'true'" />
-    <!-- The script's output is normal importance: nothing more at minimal verbosity, the details from normal on.
+    <!-- The projects adopting in parallel would all compile the script into the same cache, and fail: it is compiled
+         once, under a mutex, and they start it with no build.
+         The script's output is normal importance: nothing more at minimal verbosity, the details from normal on.
          The root is passed explicitly (the script's fallback is the current directory). -->
-    <Exec Command="dotnet run --file &quot;$(StrideRoot)build/redirect-packages.cs&quot; -- --stride-root &quot;$(StrideRoot.TrimEnd('\').TrimEnd('/'))&quot; --configuration $(Configuration) --adopt &quot;$(_StrideAdoptPackDir)$(_StrideOwnStub)&quot;"
+    <StrideBuildScriptOnce Script="$(StrideRoot)build/redirect-packages.cs" WorkingDirectory="$(StrideRoot)" Condition="'$(_StrideStubStale)' == 'true'" />
+    <Exec Command="dotnet run --no-build --file &quot;$(StrideRoot)build/redirect-packages.cs&quot; -- --stride-root &quot;$(StrideRoot.TrimEnd('\').TrimEnd('/'))&quot; --configuration $(Configuration) --adopt &quot;$(_StrideAdoptPackDir)$(_StrideOwnStub)&quot;"
           WorkingDirectory="$(StrideRoot)" StandardOutputImportance="normal" StandardErrorImportance="high"
           Condition="'$(_StrideStubStale)' == 'true'" />
   </Target>
@@ -137,7 +155,7 @@
     </ItemGroup>
     <MSBuild Projects="@(_StrideMultiTargetReference)" Targets="_StrideStaleStubOfReference" BuildInParallel="$(BuildInParallel)"
              Properties="%(_StrideMultiTargetReference.SetConfiguration); %(_StrideMultiTargetReference.SetPlatform);  %(_StrideMultiTargetReference.SetTargetFramework)"
-             RemoveProperties="%(_StrideMultiTargetReference.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)"
+             RemoveProperties="%(_StrideMultiTargetReference.GlobalPropertiesToRemove)"
              SkipNonexistentTargets="true"
              Condition="'@(_StrideMultiTargetReference)' != ''">
       <Output TaskParameter="TargetOutputs" ItemName="_StrideStaleStubReferencePath" />
@@ -147,7 +165,7 @@
       <_StrideStaleStubReference Include="@(_StrideMultiTargetReference)" Exclude="@(_StrideFreshStubReference)" />
     </ItemGroup>
     <MSBuild Projects="@(_StrideStaleStubReference)" BuildInParallel="$(BuildInParallel)"
-             RemoveProperties="%(_StrideStaleStubReference.GlobalPropertiesToRemove);TargetFramework;StrideGraphicsApi$(_GlobalPropertiesToRemoveFromProjectReferences)"
+             RemoveProperties="%(_StrideStaleStubReference.GlobalPropertiesToRemove);TargetFramework;StrideGraphicsApi"
              Condition="'@(_StrideStaleStubReference)' != ''" />
   </Target>
 

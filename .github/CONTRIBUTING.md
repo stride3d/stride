@@ -25,6 +25,16 @@ The owner of the area answers. If nobody answers within two weeks, or the area h
 
 A prototype branch or a draft pull request is welcome in the discussion, to show the idea, but it is not reviewed as code until the design is agreed. Once it is, link the design in each pull request. A pull request too large to review properly will be asked to split, even with an agreed design.
 
+## Owners of an area
+
+The owner of an area decides how it evolves and how work lands there: in steps, with work in progress on master, or a new implementation next to the old one until it replaces it. They answer for the quality of their area. Reviews of their pull requests in that area block only on what affects others or is hard to undo: regressions in existing features, build and CI, data loss, security, and public API, serialization or package choices that are hard to change once shipped. Other points are follow-ups that the owner plans.
+
+| Area | Folders | Owner |
+|---|---|---|
+| Avalonia editor (Game Studio's port from WPF) | The `*.Avalonia` projects and their tests, in `sources/editor`, `sources/presentation` and `sources/plugins` | @Kryptos-FR |
+
+This list is not complete yet. When an area is not in it, ask who owns it.
+
 ## Plugins
 
 Optional features go in plugins, not in the core engine assemblies. Stride has three levels:
@@ -56,6 +66,9 @@ Labels run through the PR's own workflow ([`pr-label-suites.yml`](workflows/pr-l
 [`main.yml`](workflows/main.yml)), so they use the PR head's YAML. Adding a label runs that suite
 right away, even on a draft; every push re-runs all applied suites (on a draft, only with
 `ci-run-on-draft`). Removing a label only stops the re-runs.
+
+Each suite posts a status on the PR as soon as it starts, and its result when it ends:
+`EndUser-Suite`, `GameStudio-Screenshots-Suite`, `iOS-Suite` and `Android-Suite`.
 
 ## Earn Money by Contributing
 

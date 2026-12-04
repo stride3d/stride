@@ -13,7 +13,7 @@ namespace Stride.Assets.Textures
     public class TextureImporter : AssetImporterBase
     {
         // Supported file extensions for this importer
-        public const string FileExtensions = ".dds,.jpg,.jpeg,.png,.gif,.bmp,.tga,.psd,.tif,.tiff";
+        public const string FileExtensions = ".dds,.jpg,.jpeg,.png,.gif,.bmp,.tga,.tif,.tiff";
 
         private static readonly Guid Uid = new Guid("a60986f3-a594-4278-bd9d-68ea172f0558");
         public override Guid Id => Uid;

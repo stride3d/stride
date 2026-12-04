@@ -65,6 +65,16 @@ public class TestContentManager
         }
     }
 
+    [DataContract]
+    public class E
+    {
+        public int I;
+        public float F;
+        public string S;
+        public Guid G;
+        public List<int> L;
+    }
+
     private static DatabaseFileProviderService CreateDatabaseProvider()
     {
         VirtualFileSystem.CreateDirectory(VirtualFileSystem.ApplicationDatabasePath);
@@ -195,6 +205,37 @@ public class TestContentManager
     }
 
     [Fact]
+    public void UnloadByUrlReference()
+    {
+        const string url = "reference-unload";
+        var databaseProvider = CreateDatabaseProvider();
+        new ContentManager(databaseProvider).Save(url, new A { I = 18 });
+        var manager = new ContentManager(databaseProvider);
+        IContentManager contentManager = manager;
+        var reference = new UrlReference<A>(url);
+
+        contentManager.Load(reference);
+        contentManager.Load(reference);
+
+        contentManager.Unload(reference);
+        Assert.True(contentManager.IsLoaded(reference));
+
+        contentManager.Unload(reference);
+        Assert.False(contentManager.IsLoaded(reference));
+
+        var asset = manager.Load(reference);
+        manager.Load(reference);
+
+        Assert.Throws<InvalidOperationException>(() => manager.Unload((object)reference));
+
+        manager.Unload(reference);
+        Assert.True(manager.IsLoaded(reference));
+
+        manager.Unload(asset);
+        Assert.False(manager.IsLoaded(reference));
+    }
+
+    [Fact]
     public void SimpleReloadData()
     {
         var a1 = new A { I = 18 };
@@ -312,6 +353,52 @@ public class TestContentManager
         {
             VirtualFileSystem.FileDelete(aliasesUrl);
         }
+    }
+
+    [Fact]
+    public void DataContentSerializerHelperFirstUseOnTwoThreads()
+    {
+        var source = new E { I = 18, F = 2.5f, S = "e", G = Guid.NewGuid(), L = [1, 2, 3] };
+        var memoryStream = new MemoryStream();
+        var writer = new BinarySerializationWriter(memoryStream);
+        new DataContentSerializerHelper<E>().Serialize(new ContentSerializerContext("e", ArchiveMode.Serialize, null!), writer, source);
+        writer.Flush();
+        var data = memoryStream.ToArray();
+
+        // Each round gives both threads a new helper, released at the same time on its first use.
+        const int Rounds = 2000;
+        DataContentSerializerHelper<E> helper = null!;
+        using var barrier = new Barrier(2, _ => helper = new DataContentSerializerHelper<E>());
+        var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+
+        void Load()
+        {
+            for (var round = 0; round < Rounds; round++)
+            {
+                barrier.SignalAndWait();
+                try
+                {
+                    var loaded = new E();
+                    var reader = new BinarySerializationReader(new MemoryStream(data));
+                    helper.Serialize(new ContentSerializerContext("e", ArchiveMode.Deserialize, null!), reader, loaded);
+                    Assert.Equal(source.S, loaded.S);
+                    Assert.Equal(source.L, loaded.L);
+                }
+                catch (Exception e)
+                {
+                    // Keep going, so that the other thread does not wait at the barrier forever.
+                    errors.Enqueue(e);
+                }
+            }
+        }
+
+        var threads = new[] { new Thread(Load), new Thread(Load) };
+        foreach (var thread in threads)
+            thread.Start();
+        foreach (var thread in threads)
+            thread.Join();
+
+        Assert.True(errors.IsEmpty, $"{errors.Count} of {2 * Rounds} loads failed, first: {errors.FirstOrDefault()}");
     }
 
     [Fact]

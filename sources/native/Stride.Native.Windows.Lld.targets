@@ -131,9 +131,6 @@
     <CallTarget Targets="_StrideLinkNativeWindows_X64_Lld" />
     <CallTarget Targets="_StrideLinkNativeWindows_ARM64_Lld" />
 
-    <!-- Workaround: forcing C# rebuild so that timestamps are up to date -->
-    <Delete Files="@(IntermediateAssembly)"/>
-
     <Message Text="[Stride] Windows native build completed using Clang+LLD" Importance="high" />
   </Target>
 

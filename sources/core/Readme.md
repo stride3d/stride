@@ -114,5 +114,5 @@ Usage: Stride.Core.Tasks.dll command [options]*
 === Commands ===
 
  locate-devenv <MSBuildPath>: returns devenv path
- pack-assets <csprojFile> <intermediatePackagePath>: copy and adjust assets for nupkg packaging
+ pack-assets <csprojFile>: copy and adjust assets for nupkg packaging, as the pack command of the asset compiler
 ```

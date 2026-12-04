@@ -16,6 +16,9 @@
     <Compile Include="..\Stride.NuGetResolver\GraphicsApiSelector.cs" Link="GraphicsApiSelector.cs" />
     <Compile Include="..\Stride.NuGetResolver\GraphicsApiHostResolver.cs" Link="GraphicsApiHostResolver.cs" />
     <Compile Include="..\Stride.NuGetResolver\DotNetHostSelector.cs" Link="DotNetHostSelector.cs" />
+    <Compile Include="..\Stride.NuGetResolver\DotNetSdkResolver.cs" Link="DotNetSdkResolver.cs" />
+    <Compile Include="..\Stride.DotNetEnvironment\DotNetInstall.cs" Link="DotNetInstall.cs" />
+    <Compile Include="..\Stride.DotNetEnvironment\DotNetVersion.cs" Link="DotNetVersion.cs" />
     <Compile Include="..\Stride.NuGetResolver\ProjectVersionReader.cs" Link="ProjectVersionReader.cs" />
     <Compile Include="..\Stride.NuGetResolver\HostInstanceMutex.cs" Link="HostInstanceMutex.cs" />
   </ItemGroup>
@@ -23,6 +26,7 @@
   <ItemGroup>
     <PackageReference Include="NuGet.Protocol" />
     <PackageReference Include="NuGet.Commands" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="Avalonia.Desktop" PrivateAssets="all" />
     <PackageReference Include="Avalonia.Themes.Fluent" PrivateAssets="all" />
   </ItemGroup>

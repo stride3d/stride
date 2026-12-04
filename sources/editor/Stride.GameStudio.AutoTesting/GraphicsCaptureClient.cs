@@ -92,10 +92,9 @@ internal static class GraphicsCaptureClient
     [DllImport("dwmapi.dll", PreserveSig = false)]
     private static extern void DwmFlush();
 
-    private static readonly string DiagLogPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gs-diag.log");
     private static void DiagLog(string message)
     {
-        try { System.IO.File.AppendAllText(DiagLogPath, $"{DateTime.UtcNow:HH:mm:ss.fff} [tid={System.Threading.Thread.CurrentThread.ManagedThreadId}] WGC: {message}\n"); }
+        try { System.IO.File.AppendAllText(Program.GameStudioDiagLogPath, $"{DateTime.UtcNow:HH:mm:ss.fff} [tid={System.Threading.Thread.CurrentThread.ManagedThreadId}] WGC: {message}\n"); }
         catch { }
     }
 

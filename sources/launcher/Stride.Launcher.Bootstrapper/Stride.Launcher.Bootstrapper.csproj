@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\Stride.Launcher\Stride.Launcher.Version.props" />
+
+  <!-- The Windows bootstrapper that the setup installs as Stride.Launcher.exe: it makes sure that a .NET SDK and the launcher
+       tool are installed, then starts the tool. NativeAOT, so that it runs without .NET: publish it with -r win-x64 or
+       -r win-arm64, which needs the MSVC linker (and its ARM64 tools for win-arm64) and vswhere.exe on PATH. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <AssemblyName>Stride.Launcher</AssemblyName>
+    <RootNamespace>Stride.Launcher.Bootstrapper</RootNamespace>
+    <Version>$(StrideLauncherBootstrapperVersion)</Version>
+    <Product>Stride Launcher</Product>
+    <ApplicationIcon>..\Stride.Launcher\Assets\Launcher.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- sources/Directory.Build.props turns it off for the engine -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- The tests compile StartRules.cs themselves: the bootstrapper's decisions without native code -->
+  <Import Project="..\..\shared\Stride.DotNetEnvironment\Stride.DotNetEnvironment.projitems" Label="Shared" />
+</Project>

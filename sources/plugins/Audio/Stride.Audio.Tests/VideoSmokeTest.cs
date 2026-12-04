@@ -4,6 +4,7 @@
 #if STRIDE_VIDEO_FFMPEG || STRIDE_VIDEO_MEDIACODEC || STRIDE_VIDEO_AVFOUNDATION
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Xunit;
 using Stride.Engine;
@@ -21,8 +22,7 @@ namespace Stride.Audio.Tests
     ///
     /// Captures are seek-driven: <see cref="VideoInstance.Seek"/> + a fixed frame budget that
     /// lets even the async backends (MediaCodec ImageReader round-trip) deliver before capture.
-    /// A separate Theory exercises Play-based timing on FFmpeg only — MediaCodec/MediaEngine
-    /// deliver frames asynchronously and can't satisfy mid-playback tick captures deterministically.
+    /// A separate Theory plays the video and captures the frame at 0.3 s.
     /// </summary>
     public class VideoSmokeTest
     {
@@ -36,7 +36,8 @@ namespace Stride.Audio.Tests
         // Captures poll Instance.FramesPresented; this is a wall-clock deadline rather than a
         // frame budget because the emulator's frame rate collapses to ~2fps during the host
         // MediaCodec/gfxstream cold-start warmup, so a frame count is an unreliable time bound.
-        private static readonly TimeSpan CaptureTimeout = TimeSpan.FromSeconds(60);
+        // On some iOS CI runners, the simulator's first decode takes more than 60 s (2 runs in 30).
+        private static readonly TimeSpan CaptureTimeout = TimeSpan.FromSeconds(120);
 
         // Gold suffix: FFmpeg has both HW (D3D11VA) and SW paths controllable via
         // FFmpegVideoBackendFactory.ForceSoftwareDecode; other backends don't expose a
@@ -52,12 +53,11 @@ namespace Stride.Audio.Tests
             {
                 if (factory.Name == "FFmpeg")
                 {
-                    // SW path is always exercisable; HW path only when STRIDE_GRAPHICS_API_DIRECT3D11
-                    // is the active API at runtime (D3D11VA is the only hwaccel wired today).
+                    // SW path is always exercisable; HW path only when Direct3D 11 is the API the run
+                    // loads (D3D11VA is the only hwaccel wired today).
                     yield return [factory.Name, /*forceSW*/ true];
-#if STRIDE_GRAPHICS_API_DIRECT3D11
-                    yield return [factory.Name, /*forceSW*/ false];
-#endif
+                    if (GraphicsDevice.Platform == GraphicsPlatform.Direct3D11)
+                        yield return [factory.Name, /*forceSW*/ false];
                 }
                 else
                 {
@@ -80,11 +80,8 @@ namespace Stride.Audio.Tests
         public void RunVideoSmokeTestPlayback(string backend, bool forceSoftware)
         {
             Skip.If(VideoBackendRegistry.Factories.Count == 0, "No video backend registered on this platform.");
-            // Play-based timing only deterministic on synchronous backends — those that decode
-            // inline on the game thread inside Update. MediaCodec/MediaEngine decode async on a
-            // worker thread, so the captured frame at tick N depends on decoder/surface latency.
             Skip.IfNot(backend == "FFmpeg" || backend == "AVFoundation",
-                $"Playback timing test only runs on synchronous backends (current: {backend}).");
+                $"Playback test has no gold for this backend (current: {backend}).");
             VideoSmokeTestPlayback.Run(backend, forceSoftware);
         }
 
@@ -145,6 +142,8 @@ namespace Stride.Audio.Tests
         /// been uploaded to the target texture (bounded by <see cref="CaptureTimeout"/>).</summary>
         private sealed class VideoSmokeTestSeek : VideoTestGameBase
         {
+            private readonly Stopwatch sinceCreation = Stopwatch.StartNew();
+
             public VideoSmokeTestSeek(string backend, bool forceSoftware) : base(backend, forceSoftware) { }
 
             internal static void Run(string backend, bool forceSoftware)
@@ -173,7 +172,8 @@ namespace Stride.Audio.Tests
             }
 
             // Seek to the step's target, then poll until a fresh frame has been presented (or
-            // the timeout) before capturing, and chain the next step from there.
+            // the timeout) before capturing, and chain the next step from there. Each step logs
+            // one line with its timings: CI runs are sometimes much slower than local ones.
             private void ScheduleSeekCapture((double Seconds, string Name)[] steps, int index, int atFrame)
             {
                 if (index >= steps.Length)
@@ -181,13 +181,20 @@ namespace Stride.Audio.Tests
 
                 var (seconds, name) = steps[index];
                 long presentedAtSeek = 0;
-                var deadline = default(DateTime);
+                var stepTime = new Stopwatch();
+                var seekTime = TimeSpan.Zero;
+                var framesPolled = 0;
 
                 FrameGameSystem.Update(atFrame, () =>
                 {
+                    if (index == 0)
+                        TestGameLogger.Info($"VideoSmokeTestSeek: first Update {sinceCreation.Elapsed.TotalMilliseconds:F0} ms after the game was created");
+
+                    // The deadline counts from before the seek: a seek that blocks is part of the wait.
+                    stepTime.Start();
                     Instance.Seek(TimeSpan.FromSeconds(seconds));
+                    seekTime = stepTime.Elapsed;
                     presentedAtSeek = Instance.FramesPresented;
-                    deadline = DateTime.UtcNow + CaptureTimeout;
 
                     if (index == 0)
                     {
@@ -202,9 +209,17 @@ namespace Stride.Audio.Tests
 
                 void Attempt()
                 {
-                    if (Instance.FramesPresented > presentedAtSeek || DateTime.UtcNow >= deadline)
+                    framesPolled++;
+                    var presented = Instance.FramesPresented > presentedAtSeek;
+                    if (presented || stepTime.Elapsed >= CaptureTimeout)
                     {
+                        var waitTime = stepTime.Elapsed;
                         SaveImage(VideoTarget, name);
+                        var timings = $"Seek {seekTime.TotalMilliseconds:F0} ms, capture after {waitTime.TotalMilliseconds:F0} ms, frames polled: {framesPolled}, SaveImage {(stepTime.Elapsed - waitTime).TotalMilliseconds:F0} ms";
+                        if (presented)
+                            TestGameLogger.Info($"VideoSmokeTestSeek {name}: frame presented ({timings})");
+                        else
+                            TestGameLogger.Warning($"VideoSmokeTestSeek {name}: no frame presented before the {CaptureTimeout.TotalSeconds:F0} s timeout, captured the target as it was ({timings})");
                         ScheduleSeekCapture(steps, index + 1, FrameGameSystem.CurrentFrame + 1);
                     }
                     else
@@ -216,10 +231,16 @@ namespace Stride.Audio.Tests
             }
         }
 
-        /// <summary>Play-based capture: only deterministic for FFmpeg because its decode
-        /// happens inline on the game thread inside Update.</summary>
+        /// <summary>Play-based capture of the frame at 0.3 s. The capture waits for the video
+        /// to reach it, not for a given tick: a backend that decodes on a worker thread presents
+        /// its first frame when the decoder is ready, which varies between runs.</summary>
         private sealed class VideoSmokeTestPlayback : VideoTestGameBase
         {
+            // Halfway between the frames at 0.2 s and 0.3 s, so that rounding of the frame time doesn't matter.
+            private static readonly TimeSpan CaptureVideoTime = TimeSpan.FromSeconds(0.25);
+
+            private readonly Stopwatch sincePlay = new();
+
             public VideoSmokeTestPlayback(string backend, bool forceSoftware) : base(backend, forceSoftware) { }
 
             internal static void Run(string backend, bool forceSoftware)
@@ -233,13 +254,29 @@ namespace Stride.Audio.Tests
                 base.RegisterTests();
                 var suffix = GoldSuffix(Backend, ForceSoftware);
 
-                FrameGameSystem.Update(0, () => Instance.Play());
-                FrameGameSystem.Draw(20, () =>
+                FrameGameSystem.Update(0, () =>
                 {
-                    Skip.If(!ForceSoftware && !Instance.UsesHardwareDecode,
-                        $"{Backend} HW decode unavailable on this device (D3D11VA acquisition failed), skipping HW variant.");
-                    SaveImage(VideoTarget, $"Playback.{suffix}");
+                    sincePlay.Start();
+                    Instance.Play();
                 });
+
+                void Attempt()
+                {
+                    var reached = Instance.CurrentTime >= CaptureVideoTime;
+                    if (reached || sincePlay.Elapsed >= CaptureTimeout)
+                    {
+                        Skip.If(!ForceSoftware && !Instance.UsesHardwareDecode,
+                            $"{Backend} HW decode unavailable on this device (D3D11VA acquisition failed), skipping HW variant.");
+                        if (!reached)
+                            TestGameLogger.Warning($"VideoSmokeTestPlayback: the video was at {Instance.CurrentTime.TotalSeconds:F2} s after the {CaptureTimeout.TotalSeconds:F0} s timeout, captured the target as it was");
+                        SaveImage(VideoTarget, $"Playback.{suffix}");
+                    }
+                    else
+                    {
+                        FrameGameSystem.Draw(FrameGameSystem.CurrentFrame + 1, Attempt);
+                    }
+                }
+                FrameGameSystem.Draw(1, Attempt);
             }
         }
     }

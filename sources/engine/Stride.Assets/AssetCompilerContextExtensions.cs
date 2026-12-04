@@ -12,6 +12,7 @@ namespace Stride.Assets
     public static class AssetCompilerContextExtensions
     {
         private static readonly PropertyKey<GameSettingsAsset> GameSettingsAssetKey = new PropertyKey<GameSettingsAsset>("GameSettingsAsset", typeof(AssetCompilerContextExtensions));
+        private static readonly PropertyKey<GraphicsPlatform> GraphicsPlatformKey = new PropertyKey<GraphicsPlatform>("GraphicsPlatform", typeof(AssetCompilerContextExtensions));
 
         public static GameSettingsAsset GetGameSettingsAsset(this AssetCompilerContext context)
         {
@@ -29,15 +30,22 @@ namespace Stride.Assets
             context.Properties.Set(GameSettingsAssetKey, gameSettingsAsset);
         }
 
+        /// <summary>
+        /// Gets the graphics API the effects and textures are compiled for: the one set with <see cref="SetGraphicsPlatform"/>, else the default of the platform.
+        /// </summary>
         public static GraphicsPlatform GetGraphicsPlatform(this AssetCompilerContext context, Package package)
         {
-            // If we have a command line override, use it first
-            string graphicsApi;
-            if (context.OptionProperties.TryGetValue("StrideGraphicsApi", out graphicsApi))
-                return Enum.Parse<GraphicsPlatform>(graphicsApi);
+            return context.Properties.TryGet(GraphicsPlatformKey, out var graphicsPlatform)
+                ? graphicsPlatform
+                : context.Platform.GetDefaultGraphicsPlatform();
+        }
 
-            // Ohterwise, use default as fallback
-            return context.Platform.GetDefaultGraphicsPlatform();
+        /// <summary>
+        /// Sets the graphics API the effects and textures are compiled for.
+        /// </summary>
+        public static void SetGraphicsPlatform(this AssetCompilerContext context, GraphicsPlatform graphicsPlatform)
+        {
+            context.Properties.Set(GraphicsPlatformKey, graphicsPlatform);
         }
 
         public static GraphicsPlatform GetDefaultGraphicsPlatform(this PlatformType platformType)

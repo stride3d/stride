@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Stride.Core.Packages;
 
 // Shared by source between the launcher and the CLI.
 namespace Stride;
@@ -57,4 +58,14 @@ public static class GameStudioEditors
     /// <summary>Whether <paramref name="editor"/> runs natively on this OS: the WPF one needs Windows, or Wine.</summary>
     public static bool RunsNatively(this GameStudioEditor editor)
         => editor != GameStudioEditor.Wpf || OperatingSystem.IsWindows();
+
+    /// <summary>
+    ///   On macOS, deletes the bundle that the Avalonia Game Studio runs in (<see cref="MacAppBundle.GameStudio"/>) once
+    ///   <paramref name="store"/> has no version of it left. A Game Studio installed later writes it again.
+    /// </summary>
+    public static void RemoveMacBundleWhenNoneInstalled(NugetStore store, Action<string> log)
+    {
+        if (OperatingSystem.IsMacOS() && !store.GetLocalPackages(AvaloniaPackageId).Any())
+            MacAppBundle.GameStudio.Remove(log);
+    }
 }

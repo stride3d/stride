@@ -14,9 +14,9 @@
     <PackageVersion Include="DotRecast.Detour" Version="2025.2.1" />
     <PackageVersion Include="DotRecast.Recast" Version="2025.2.1" />
     <PackageVersion Include="DotRecast.Recast.Toolset" Version="2025.2.1" />
-    <PackageVersion Include="FFmpeg.AutoGen" Version="7.1.1" />
+    <PackageVersion Include="FFmpeg.AutoGen" Version="9.0.1.1" />
     <PackageVersion Include="K4os.Compression.LZ4.Legacy" Version="1.3.6" />
-    <PackageVersion Include="Microsoft.Direct3D.WARP" Version="1.0.21" />
+    <PackageVersion Include="Microsoft.Direct3D.WARP" Version="1.0.22" />
     <PackageVersion Include="Microsoft.Direct3D.D3D12" Version="1.619.3" />
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.20.1" />
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.401" />
@@ -48,6 +48,7 @@
   <!-- Other dependencies -->
   <ItemGroup>
     <PackageVersion Include="AngleSharp" Version="1.7.1" />
+    <PackageVersion Include="BitMiracle.LibTiff.NET" Version="2.4.660" />
     <PackageVersion Include="JetBrains.Rider.PathLocator" Version="1.0.12" />
     <!-- 18.3.3 matches what .NET 10 SDK 10.0.202 ships. -->
     <PackageVersion Include="Microsoft.NET.StringTools" Version="18.3.3" />
@@ -66,22 +67,23 @@
     <PackageVersion Include="Mono.Cecil" Version="0.11.5" />
     <PackageVersion Include="Mono.Options" Version="6.12.0.148" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
-    <!-- 7.3.1 matches what .NET 10 SDK 10.0.202 ships. -->
-    <PackageVersion Include="NuGet.Commands" Version="7.3.1" />
-    <PackageVersion Include="NuGet.Configuration" Version="7.3.1" />
-    <PackageVersion Include="NuGet.Frameworks" Version="7.3.1" />
-    <PackageVersion Include="NuGet.PackageManagement" Version="7.3.1" />
-    <PackageVersion Include="NuGet.ProjectModel" Version="7.3.1" />
-    <PackageVersion Include="NuGet.Protocol" Version="7.3.1" />
-    <PackageVersion Include="NuGet.Resolver" Version="7.3.1" />
+    <!-- 7.9.0 matches what the .NET 10 SDK 10.0.4xx ships. -->
+    <PackageVersion Include="NuGet.Commands" Version="7.9.0" />
+    <PackageVersion Include="NuGet.Configuration" Version="7.9.0" />
+    <PackageVersion Include="NuGet.Frameworks" Version="7.9.0" />
+    <PackageVersion Include="NuGet.PackageManagement" Version="7.9.0" />
+    <PackageVersion Include="NuGet.ProjectModel" Version="7.9.0" />
+    <PackageVersion Include="NuGet.Protocol" Version="7.9.0" />
+    <PackageVersion Include="NuGet.Resolver" Version="7.9.0" />
     <PackageVersion Include="Sentry" Version="6.8.0" />
     <PackageVersion Include="Silk.NET.Assimp" Version="$(SilkVersion)" />
     <PackageVersion Include="Ultz.Native.Assimp" Version="6.0.2" />
-    <PackageVersion Include="SixLabors.ImageSharp" Version="3.1.12" />
-    <PackageVersion Include="StbImageSharp" Version="2.30.15" />
+    <PackageVersion Include="StbImageNext" Version="1.2.2" />
     <PackageVersion Include="Stride.GNU.Gettext" Version="3.0.0" />
     <PackageVersion Include="SSH.NET" Version="2026.0.0" />
     <PackageVersion Include="System.Management" Version="10.0.0" />
+    <!-- NuGet.Packaging depends on 8.0.1, which has known vulnerabilities: the projects that use NuGet reference this version directly. -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <PackageVersion Include="System.Text.Json" Version="10.0.8" />
   </ItemGroup>
   <!-- Visual Studio dependencies -->
@@ -96,7 +98,7 @@
   <ItemGroup>
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.SourceGenerators.Testing" Version="1.1.4" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.utility" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
@@ -104,11 +106,11 @@
     <!-- 3.2.2 is the minimum for Avalonia.Headless.XUnit 12.1 (xunit.v3.extensibility.core 3.2.2) -->
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
-    <PackageVersion Include="Stride.Dependencies.Assimp" Version="6.0.5.2" />
-    <PackageVersion Include="Stride.Dependencies.SpirvCross" Version="2026.10.17" />
-    <PackageVersion Include="Stride.Dependencies.SPIRVTools" Version="2026.6.3" />
-    <PackageVersion Include="Stride.Dependencies.Lavapipe" Version="2026.10.12" />
-    <PackageVersion Include="Stride.Dependencies.LLVM.Windows" Version="2026.6.11" />
+    <PackageVersion Include="Stride.Dependencies.Assimp" Version="6.0.6.1" />
+    <PackageVersion Include="Stride.Dependencies.SpirvCross" Version="0.70.0.1" />
+    <PackageVersion Include="Stride.Dependencies.SPIRVTools" Version="2026.4.1" />
+    <PackageVersion Include="Stride.Dependencies.Lavapipe" Version="26.3.1.1" />
+    <PackageVersion Include="Stride.Dependencies.LLVM.Windows" Version="23.1.6.1" />
   </ItemGroup>
   <!-- Avalonia dependencies -->
   <PropertyGroup>
@@ -156,9 +158,17 @@
     <PackageVersion Include="RoslynPad.Roslyn.Windows" Version="5.0.0" />
   </ItemGroup>
   <!-- Analyzers -->
-  <ItemGroup>
+  <ItemGroup Condition="'$(EnforceExtendedAnalyzerRules)' != 'true'">
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.3.0" PrivateAssets="all" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.3.0" PrivateAssets="all" />
+  </ItemGroup>
+  <!-- Stride's own analyzers and source generators, which games load in their compiler: the Roslyn of the oldest .NET 10 SDK
+       (10.0.100), as a compiler skips an analyzer built against a newer Roslyn (warning CS9057). 3.11.0 is what Roslyn 5.0.0 depends on. -->
+  <ItemGroup Condition="'$(EnforceExtendedAnalyzerRules)' == 'true'">
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" PrivateAssets="all" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Compiler of the AssemblyProcessor (pinned so its committed binaries are reproducible) -->
     <PackageVersion Include="Microsoft.Net.Compilers.Toolset" Version="5.3.0" />
   </ItemGroup>

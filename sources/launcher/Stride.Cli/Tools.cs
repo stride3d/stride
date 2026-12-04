@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System.Diagnostics;
+using Stride;
 using Stride.Core.Assets;
 
 internal static class Tools
@@ -41,6 +42,10 @@ internal static class Tools
         }
         // A detached editor must not share this console: dotnet.exe is a console program and would be tied to it.
         startInfo.CreateNoWindow = !wait;
+
+        // On macOS, a detached Game Studio starts in the bundle that it writes, else there itself after its own start.
+        if (!wait && OperatingSystem.IsMacOS() && MacBundleStart.StartGameStudio(startInfo, Console.Error.WriteLine))
+            return 0;
 
         var process = Process.Start(startInfo);
         if (process is null)

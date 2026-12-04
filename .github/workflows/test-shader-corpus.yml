@@ -35,6 +35,7 @@ on:
         default: Direct3D11
 
 permissions:
+  actions: read # the unpublished-packages action downloads the packages of dep runs
   contents: read
 
 jobs:
@@ -51,7 +52,7 @@ jobs:
       STRIDE_SHADER_CORPUS_PLATFORMS: ${{ inputs.platform }}
       TEST_PROJECT: sources/shaders/Stride.Shaders.Tests/Stride.Shaders.Tests.csproj
       BUILD_OPTIONS: >-
-        -nr:false -v:m -p:WarningLevel=0
+        -nr:false -v:m -p:WarningLevel=0 -p:StrideSkipAutoPack=true
         ${{ inputs.platform == 'Vulkan'
           && '-p:StrideTestRuntimeIdentifier=linux-x64 -p:StridePlatforms=Linux -p:StrideGraphicsApis=Vulkan'
           || '-p:StrideTestRuntimeIdentifier=win-x64 -p:StridePlatforms=Windows -p:StrideGraphicsApis=Direct3D11' }}
@@ -62,6 +63,8 @@ jobs:
           ref: ${{ inputs.commit }}
           fetch-depth: 2
       - uses: ./.github/actions/lfs-pull
+      - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/unpublished-packages
       - name: Cache keys
         id: keys
         env:

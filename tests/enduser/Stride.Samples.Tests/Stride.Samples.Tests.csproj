@@ -13,13 +13,20 @@
     <!-- Skip SDK test references — we manage versions directly since ManagePackageVersionsCentrally=false -->
     <SkipXunitReference>true</SkipXunitReference>
     <SkipTestSdkReference>true</SkipTestSdkReference>
+    <!-- xunit.v3 runs the tests through dotnet test, not through the Stride xUnit 2 launcher -->
+    <IncludeXunitLauncher>false</IncludeXunitLauncher>
     <SkipSourceLink>true</SkipSourceLink>
     <!-- Override SDK test output path since this project is outside sources/ -->
-    <OutputPath>$(MSBuildThisFileDirectory)..\..\..\bin\Tests\$(MSBuildProjectName)\$(StridePlatform)\</OutputPath>
+    <OutputPath>$(MSBuildThisFileDirectory)..\..\..\bin\Tests\$(MSBuildProjectName)\$(StrideHostPlatform)\</OutputPath>
   </PropertyGroup>
   <ItemGroup>
     <!-- Fixtures are scanned as text and compiled into generated samples, not this harness. -->
     <Compile Remove="Fixtures\**\*.cs" />
+    <!-- Old projects that the upgrade tests copy and upgrade, each as its release made it. -->
+    <Compile Remove="UpgradeCorpus\**\*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\infra\Shared\RedirectedProcess.cs" Link="Shared\RedirectedProcess.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- ExcludeAssets="runtime": compile-time refs only; at runtime PackageSessionPublicHelper
@@ -27,15 +34,17 @@
     <PackageReference Include="Microsoft.Build" Version="18.3.3" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.Build.Framework" Version="18.3.3" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.Build.Tasks.Core" Version="18.3.3" ExcludeAssets="runtime" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
-    <PackageReference Include="xunit" Version="2.9.3" />
+    <!-- Raise the vulnerable versions that Microsoft.Build.Tasks.Core and NuGet.Packaging bring. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.15" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\sources\tests\Stride.XunitRunner\Stride.XunitRunner.csproj" />
     <ProjectReference Include="..\..\..\tests\infra\Stride.ScreenshotComparator\Stride.ScreenshotComparator.csproj" />
     <ProjectReference Include="..\..\..\sources\engine\Stride.Assets\Stride.Assets.csproj" />
     <!-- Build-time trigger: regenerated samples PackageReference Stride.Games.AutoTesting
@@ -58,6 +67,11 @@
       <SetTargetFramework>TargetFramework=$(StrideFramework)</SetTargetFramework>
     </ProjectReference>
     <ProjectReference Include="..\..\..\sources\plugins\BepuPhysics\Stride.BepuPhysics.Assets\Stride.BepuPhysics.Assets.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+    </ProjectReference>
+    <ProjectReference Include="..\..\..\sources\plugins\BepuPhysics\Stride.Heightfield.Assets\Stride.Heightfield.Assets.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
       <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>

@@ -62,6 +62,10 @@ on:
       upload-binlog:
         default: false
         type: boolean
+      # Internal (callers only, e.g. test-gold-gen): save every render, also the ones that match their gold.
+      save-all-renders:
+        default: false
+        type: boolean
 
 concurrency:
   # A manual run, direct or through test-gold-gen, never cancels or queues behind another one
@@ -78,6 +82,7 @@ jobs:
     timeout-minutes: 20
     env:
       STRIDE_MAX_PARALLELISM: "8"
+      STRIDE_TESTS_FORCE_SAVE_IMAGE: ${{ inputs.save-all-renders && '1' || '' }}
       # createdump writes a full dump into TestResults/ on native faults (e.g. MoltenVK teardown).
       # Job-level so it also covers the .app-hosted suites; the .ips step below is the OS backstop.
       DOTNET_DbgEnableMiniDump: "1"
@@ -101,6 +106,7 @@ jobs:
         with:
           ref: ${{ (github.event.inputs.commit-sha != '' && github.event.inputs.commit-sha) || (inputs.commit-sha != '' && inputs.commit-sha) || github.ref }}
           exclude: samples
+      - uses: ./.github/actions/unpublished-packages
       - uses: ./.github/actions/effect-cache
         with:
           mode: restore
@@ -144,18 +150,6 @@ jobs:
             done
             xcrun -find "$tool" >/dev/null 2>&1 || echo "::warning::could not resolve $tool"
           done
-      - name: Install Vulkan validation layer
-        # Stride loads the LunarG loader on macOS when present so the validation layer chain works;
-        # its DebugReport callback routes errors+warnings to GraphicsDevice.DebugLog, which
-        # GameTestBase turns into Assert.Fail. The layer's JSON ships a bare library_path, so the
-        # loader's dlopen needs DYLD_FALLBACK_LIBRARY_PATH to find the dylib in /opt/homebrew/lib.
-        # The MoltenVK ICD is pinned via VK_DRIVER_FILES set at module init from the bundled copy
-        # under runtimes/osx-arm64/native/, so we don't need brew's molten-vk.
-        run: |
-          brew install vulkan-validationlayers
-          echo "VK_LAYER_PATH=$(brew --prefix vulkan-validationlayers)/share/vulkan/explicit_layer.d" >> $GITHUB_ENV
-          echo "DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix)/lib" >> $GITHUB_ENV
-          echo "MVK_CONFIG_LOG_LEVEL=3" >> $GITHUB_ENV
       - name: Resolve build/test target
         run: |
           # createdump (DOTNET_DbgMiniDumpName) won't create the parent dir; ensure it exists up front.
@@ -194,6 +188,39 @@ jobs:
           name: build-binlog-macos-game
           path: build.binlog
           if-no-files-found: ignore
+      - name: SDL window smoke with the bundled MoltenVK
+        id: sdl-smoke
+        # A game in a real SDL window, on the main thread of its own process (the tests run in test threads,
+        # which SDL can't use on macOS). It runs before brew installs a Vulkan loader, as on a Mac without
+        # one: Stride and SDL can then only load the libvulkan.1.dylib bundled with the game. The suite is a
+        # plain executable, as a game is: a .app would let SDL find that library by name through its rpath.
+        timeout-minutes: 2
+        run: |
+          CONFIG="${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}"
+          suite=Stride.Engine.NoAssets.Tests
+          if ! grep -q "$suite" "$STRIDE_TEST_TARGET"; then echo "$suite is not in this run's target: skipped"; exit 0; fi
+          exe="bin/Tests/$suite/macOS-Vulkan/$CONFIG/$suite"
+          if [ ! -x "$exe" ]; then echo "::error::$exe was not built"; exit 1; fi
+          for loader in "$VULKAN_SDK/lib/libvulkan.1.dylib" /opt/homebrew/lib/libvulkan.1.dylib /opt/homebrew/lib/libvulkan.dylib /usr/local/lib/libvulkan.1.dylib /usr/local/lib/libvulkan.dylib; do
+            if [ -e "$loader" ]; then echo "::error::$loader is installed: the smoke would not use the bundled MoltenVK"; exit 1; fi
+          done
+          # The runner's .NET is not in /usr/local/share/dotnet, where the apphost looks without DOTNET_ROOT
+          export DOTNET_ROOT="$(dirname "$(readlink -f "$(command -v dotnet)")")"
+          env -u DYLD_FALLBACK_LIBRARY_PATH -u VK_LAYER_PATH -u VK_DRIVER_FILES "$exe" --sdl-window-smoke
+      - name: Install Vulkan validation layer
+        # The tests still run with validation when the smoke fails
+        if: success() || steps.sdl-smoke.outcome == 'failure'
+        # Stride loads the LunarG loader on macOS when present so the validation layer chain works;
+        # its DebugReport callback routes errors+warnings to GraphicsDevice.DebugLog, which
+        # GameTestBase turns into Assert.Fail. The layer's JSON ships a bare library_path, so the
+        # loader's dlopen needs DYLD_FALLBACK_LIBRARY_PATH to find the dylib in /opt/homebrew/lib.
+        # The MoltenVK ICD is pinned via VK_DRIVER_FILES set at module init from the bundled copy
+        # under runtimes/osx-arm64/native/, so we don't need brew's molten-vk.
+        run: |
+          brew install vulkan-validationlayers
+          echo "VK_LAYER_PATH=$(brew --prefix vulkan-validationlayers)/share/vulkan/explicit_layer.d" >> $GITHUB_ENV
+          echo "DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix)/lib" >> $GITHUB_ENV
+          echo "MVK_CONFIG_LOG_LEVEL=3" >> $GITHUB_ENV
       - name: Test
         id: test
         if: success() || failure()
@@ -235,13 +262,16 @@ jobs:
         continue-on-error: ${{ inputs.tolerate-test-failures == true }}
         run: |
           CONFIG="${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}"
+          REPEAT="${{ github.event.inputs.repeat || inputs.repeat || '1' }}"
           worst=0
           for app in bin/Tests/*/macOS-Vulkan/$CONFIG/*.app; do
             [ -e "$app" ] || continue
             suite=$(basename "$app" .app)
             echo "::group::Run $suite (.app)"
-            args=(--xunit-command run --xunit-exit-on-complete true)
-            if [ -n "$STRIDE_TEST_FILTER" ]; then args+=(--xunit-filter "$STRIDE_TEST_FILTER"); fi
+            # The desktop runner: headless by default, options as for a test executable
+            args=()
+            if [ -n "$STRIDE_TEST_FILTER" ]; then args+=(--filter "$STRIDE_TEST_FILTER"); fi
+            if [ "$REPEAT" -gt 1 ]; then args+=(--repeat "$REPEAT"); fi
             "$app/Contents/MacOS/$suite" "${args[@]}" || worst=$?
             # The binary's exit code doesn't reflect test failures; parse the TRX like the
             # Android/iOS drivers do.

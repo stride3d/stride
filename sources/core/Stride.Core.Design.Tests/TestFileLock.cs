@@ -47,4 +47,48 @@ public class TestFileLock
         // Delete our temporary directory.
         Directory.Delete(guidDir, true);
     }
+
+    [Fact]
+    public void TestFileLockTryLockContends()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"filelock_{Guid.NewGuid():N}.lock");
+        try
+        {
+            using (var first = FileLock.TryLock(path))
+            {
+                Assert.NotNull(first);
+                Assert.Null(FileLock.TryLock(path));
+            }
+
+            using var second = FileLock.TryLock(path);
+            Assert.NotNull(second);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task TestFileLockWaitsForRelease()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"filelock_{Guid.NewGuid():N}.lock");
+        try
+        {
+            var first = FileLock.TryLock(path);
+            Assert.NotNull(first);
+
+            var waiting = Task.Run(() => FileLock.Wait(path));
+            await Task.Delay(500);
+            Assert.False(waiting.IsCompleted);
+
+            first.Dispose();
+            using var second = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.NotNull(second);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

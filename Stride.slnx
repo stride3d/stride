@@ -2,6 +2,7 @@
   <Folder Name="/00-Build/">
     <File Path="build/redirect-packages.cs" />
     <File Path="build/install-gamestudio.proj" />
+    <File Path="build/install-gamestudio.nuget.config" />
     <File Path="build/package.proj" />
     <File Path="build/samples.proj" />
   </Folder>
@@ -108,6 +109,7 @@
     <Project Path="sources/engine/Stride.Graphics.Regression/Stride.Graphics.Regression.csproj" />
     <Project Path="sources/engine/Stride.Graphics.Tests.10_0/Stride.Graphics.Tests.10_0.csproj" />
     <Project Path="sources/engine/Stride.Graphics.Tests.11_0/Stride.Graphics.Tests.11_0.csproj" />
+    <Project Path="sources/engine/Stride.Graphics.Tests.Backend/Stride.Graphics.Tests.Backend.csproj" />
     <Project Path="sources/engine/Stride.Graphics.Tests/Stride.Graphics.Tests.csproj" />
     <Project Path="sources/engine/Stride.Input.Tests/Stride.Input.Tests.csproj" />
   </Folder>

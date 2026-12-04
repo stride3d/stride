@@ -33,7 +33,8 @@ REPEAT="${3:-1}"
 
 mkdir -p TestResults
 
-APK=$(ls "bin/Tests/Stride.Tests.Combined/Android-Vulkan/$CONFIGURATION/"*-Signed.apk 2>/dev/null | head -1)
+# android-x64: the emulator's ABI, the RID the test SDK pins
+APK=$(ls "bin/Tests/Stride.Tests.Combined/Android-Vulkan/$CONFIGURATION/android-x64/"*-Signed.apk 2>/dev/null | head -1)
 if [ -z "$APK" ] || [ ! -f "$APK" ]; then
   echo "::error::Stride.Tests.Combined APK not built"
   exit 1

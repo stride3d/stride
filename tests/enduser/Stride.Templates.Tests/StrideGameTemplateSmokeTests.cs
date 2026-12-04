@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System.Diagnostics;
+using System.Text;
+using Stride.Tests;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -101,9 +103,9 @@ public class StrideGameTemplateSmokeTests
                 {
                     if (shortName.Length == 0)
                         continue;
-                    InstantiateAndValidate(workspace, templateShortName: shortName, projectName: projectName);
+                    InstantiateAndValidate(workspace, templateShortName: shortName, projectName: projectName, isSample: true);
                 }
-                InstantiateAndValidate(workspace, templateShortName: "stride-library", projectName: "SmokeLibrary");
+                InstantiateAndValidate(workspace, templateShortName: "stride-library", projectName: "SmokeLibrary", isSample: false);
 
                 InstantiateUpdateOnlyAndValidate(workspace, projectName: "SmokeUpdateOnly");
                 InstantiateSpacedNameAndValidate(workspace, projectName: "Smoke Spaced Game");
@@ -133,7 +135,7 @@ public class StrideGameTemplateSmokeTests
     /// The library is the package-bearing project in every Stride template variant;
     /// per-platform exec projects may not exist (e.g. CSharpBeginner has Windows-only).
     /// </summary>
-    private void InstantiateAndValidate(string workspace, string templateShortName, string projectName)
+    private void InstantiateAndValidate(string workspace, string templateShortName, string projectName, bool isSample)
     {
         var newResult = RunDotnet(workspace, "new", templateShortName, "-n", projectName);
         Assert.True(newResult.exitCode == 0, $"dotnet new {templateShortName} failed:\n{newResult.output}");
@@ -164,7 +166,31 @@ public class StrideGameTemplateSmokeTests
             $"Generated {Path.GetFileName(libraryCsproj)} has no version on its Stride.Engine PackageReference:\n{csprojText}");
         Assert.DoesNotContain("+", version.Groups[1].Value);
 
+        AssertSolutionAndGitIgnore(instantiated, isSample);
         AssertRecordsStrideVersion(instantiated);
+    }
+
+    /// <summary>
+    /// A sample (<c>!TemplateSample</c>) is a whole solution: it gets a solution and a .gitignore at its root. Other
+    /// templates (library, plugin) are added to an existing solution, so they get neither.
+    /// </summary>
+    private static void AssertSolutionAndGitIgnore(string instantiated, bool isSample)
+    {
+        var solutions = Directory.EnumerateFiles(instantiated, "*.sln", SearchOption.TopDirectoryOnly)
+            .Concat(Directory.EnumerateFiles(instantiated, "*.slnx", SearchOption.TopDirectoryOnly))
+            .Select(Path.GetFileName)
+            .ToList();
+        var hasGitIgnore = File.Exists(Path.Combine(instantiated, ".gitignore"));
+        if (isSample)
+        {
+            Assert.True(solutions.Count == 1, $"Expected one solution under {instantiated}, found [{string.Join(", ", solutions)}]");
+            Assert.True(hasGitIgnore, $"Expected a .gitignore under {instantiated}");
+        }
+        else
+        {
+            Assert.True(solutions.Count == 0, $"Expected no solution under {instantiated}, found [{string.Join(", ", solutions)}]");
+            Assert.False(hasGitIgnore, $"Expected no .gitignore under {instantiated}");
+        }
     }
 
     private static Version NumberPart(string version) => Version.Parse(version.Split('-', '+')[0]);
@@ -246,6 +272,7 @@ public class StrideGameTemplateSmokeTests
         Assert.True(newResult.exitCode == 0, $"dotnet new stride-plugin -n {pluginName} failed:\n{newResult.output}");
 
         var instantiated = Path.Combine(workspace, pluginName);
+        AssertSolutionAndGitIgnore(instantiated, isSample: false);
         var component = Path.Combine(instantiated, pluginName, $"{typeName}Component.cs");
         Assert.True(File.Exists(component), $"Expected the component at {component}");
         var componentText = File.ReadAllText(component);
@@ -349,37 +376,23 @@ public class StrideGameTemplateSmokeTests
 
     private (int exitCode, string output) RunDotnet(string workingDir, params string[] args)
     {
-        var psi = new ProcessStartInfo
-        {
-            FileName = "dotnet",
-            WorkingDirectory = workingDir,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        // A reused MSBuild node or the MSBuild server inherits the redirected pipes and keeps them open after dotnet
-        // exits, so the reads below would wait until it times out (about 15 minutes).
+        var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = workingDir };
+        // No node kept for reuse and no MSBuild server: they would outlive the test, with the DLLs they loaded locked
         psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
         foreach (var a in args)
             psi.ArgumentList.Add(a);
 
-        using var proc = Process.Start(psi)!;
-        // Read stdout and stderr concurrently. Sequentially reading ReadToEnd on one stream
-        // then the other deadlocks once the un-read stream's pipe buffer fills (`dotnet pack`
-        // produces enough output to hit this in seconds — symptom: pack appears to take
-        // forever, because the child is stalled mid-write, not actually compiling).
-        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
-        var stderrTask = proc.StandardError.ReadToEndAsync();
-        proc.WaitForExit();
-        var stdout = stdoutTask.GetAwaiter().GetResult();
-        var stderr = stderrTask.GetAwaiter().GetResult();
-        var combined = (stdout + stderr).Trim();
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        using var proc = RedirectedProcess.Start(psi, line => stdout.AppendLine(line), line => stderr.AppendLine(line));
+        proc.WaitForExit(Timeout.InfiniteTimeSpan, output.WriteLine);
+        var combined = (stdout.ToString() + stderr).Trim();
         output.WriteLine($"$ dotnet {string.Join(' ', args)}");
-        output.WriteLine($"  → exit {proc.ExitCode}");
+        output.WriteLine($"  → exit {proc.Process.ExitCode}");
         if (combined.Length > 0)
             output.WriteLine(combined);
-        return (proc.ExitCode, combined);
+        return (proc.Process.ExitCode, combined);
     }
 
     /// <summary>

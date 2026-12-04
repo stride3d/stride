@@ -23,6 +23,7 @@ using Stride.Core.Diagnostics;
 using Stride.Core.IO;
 using Stride.Core.Presentation.Avalonia.Extensions;
 using Stride.Core.Presentation.Avalonia.Services;
+using Stride.Core.Presentation.Avalonia.Windows;
 using Stride.Core.Presentation.Services;
 using Stride.Core.Presentation.ViewModels;
 using Stride.Core.Settings;
@@ -33,6 +34,7 @@ using Stride.Editor.Settings;
 using Stride.Editor.Thumbnails;
 using Dock.Settings;
 using Stride.GameStudio.Avalonia.Docking;
+using Stride.GameStudio.Avalonia.Helpers;
 using Stride.GameStudio.Avalonia.Services;
 using Stride.GameStudio.Avalonia.Settings;
 using Stride.GameStudio.Avalonia.ViewModels;
@@ -81,6 +83,10 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        // The name of the application menu on macOS.
+        Name = StrideGameStudio.EditorName;
+        if (OperatingSystem.IsMacOS())
+            MacDockIcon.Set(new Uri("avares://Stride.GameStudio.Avalonia/Assets/GameStudio.ico"));
         // The views of the panels and editors of the main window and of its floating windows
         DataTemplates.Add(new DockViewLocator());
 

@@ -12,8 +12,12 @@ on:
     outputs:
       runtime:
         value: ${{ jobs.detect.outputs.runtime }}
+      simple:
+        value: ${{ jobs.detect.outputs.simple }}
       shader-corpus:
         value: ${{ jobs.detect.outputs.shader-corpus }}
+      build-tasks:
+        value: ${{ jobs.detect.outputs.build-tasks }}
       ios:
         value: ${{ jobs.detect.outputs.ios }}
       ios-tests:
@@ -34,7 +38,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       runtime: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.runtime || 'true' }}
+      simple: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.simple || 'true' }}
       shader-corpus: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.shader-corpus || 'true' }}
+      build-tasks: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.build-tasks || 'true' }}
       ios: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.ios || 'true' }}
       ios-tests: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.ios-tests || 'true' }}
       android: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.android || 'true' }}
@@ -141,6 +147,9 @@ jobs:
         if: github.event_name == 'pull_request'
         id: filter
         with:
+          # A pattern that starts with '!' excludes the files it matches from its filter, whatever the other patterns
+          # say. Without it, every pattern only adds files.
+          predicate-quantifier: some-with-excludes
           filters: |
             runtime:
               - 'sources/engine/**'
@@ -151,10 +160,16 @@ jobs:
               - 'sources/sdk/**'
               - 'sources/assets/**'
               - 'sources/plugins/**'
+              - 'sources/tests/Stride.XunitRunner/**'  # the test runner of the game and core tests
               - 'deps/**'
               - 'tests/**'
+              - '!tests/**/*.md'
               - 'sources/Stride.Runtime.slnf'
               - 'sources/Stride.Tests.Simple*.slnf'
+              # The build inputs of every project: package versions, MSBuild settings, the SDK and the package sources
+              - 'sources/Directory.*'
+              - 'global.json'
+              - 'nuget.config'
               # The workflows of the jobs it gates, their actions and the auditor the ApiNeutral job runs: an
               # edit runs them
               - '.github/workflows/test-windows-game-api-neutral.yml'
@@ -165,16 +180,39 @@ jobs:
               - '.github/workflows/test-macos-game.yml'
               - '.github/actions/effect-cache/**'
               - '.github/actions/lfs-pull/**'
+              - '.github/actions/coverage-lane/**'
+              - '.github/actions/runner-folders/**'
               - '.github/actions/setup-vulkan-windows/**'
               - '.github/actions/stride-checkout/**'
               - '.github/actions/stride-workload/**'
               - 'build/tools/ParallelBuildAuditor/**'
+            # What only the Simple test jobs need, on top of runtime: the folders of the projects the
+            # sources/Stride.Tests.Simple*.slnf filters build that runtime doesn't cover (only Linux has the Quantum tests)
+            simple:
+              - 'sources/buildengine/**'
+              - 'sources/crashreport/**'
+              - 'sources/presentation/Stride.Core.Presentation/**'
+              - 'sources/presentation/Stride.Core.Presentation.Quantum*/**'
+              - 'sources/presentation/Stride.Core.Quantum*/**'
+              - 'sources/tools/Stride.TextureConverter/**'
+              - 'sources/tools/Stride.TextureConverter.Tests/**'
             # What only the shader corpus jobs need, on top of runtime: the corpus also compiles the shaders of the editor
             # and the samples
             shader-corpus:
               - 'sources/editor/**/*.sdsl'
               - 'samples/**/*.sdsl'
               - '.github/workflows/test-shader-corpus.yml'
+            # What can change the result of the Build-Tasks job: the inputs of the committed DLL
+            build-tasks:
+              - 'sources/sdk/Stride.Build.Tasks/**'
+              - 'deps/Stride.Build.Tasks/**'
+              - 'sources/Directory.*'
+              - 'global.json'
+              - 'nuget.config'
+              - '.github/workflows/build-build-tasks.yml'
+              - '.github/actions/runner-folders/**'
+              - '.github/actions/stride-checkout/**'
+              - '.github/actions/unpublished-packages/**'
             ios:
               - 'sources/engine/**'
               - 'sources/plugins/**'
@@ -184,6 +222,9 @@ jobs:
               - 'sources/sdk/**'
               - 'deps/**'
               - 'sources/Stride.iOS.slnf'
+              - 'sources/Directory.*'
+              - 'global.json'
+              - 'nuget.config'
             # Strictly iOS-specific paths: shared engine / MoltenVK / AVFoundation code is
             # already covered per-PR by macOS-Tests-Game on the cheaper macOS-vs-iOS surface.
             ios-tests:
@@ -195,6 +236,8 @@ jobs:
               - 'tests/infra/ios/**'
               - 'tests/**/iOS.Vulkan/**'
               - 'sources/Stride.iOS.slnf'
+              - 'global.json'
+              - 'nuget.config'
               - '.github/workflows/test-ios-game.yml'
               - '.github/actions/effect-cache/**'
               - '.github/actions/lfs-pull/**'
@@ -209,6 +252,9 @@ jobs:
               - 'tests/infra/android/**'
               - 'tests/**/Android.Vulkan/**'
               - 'sources/Stride.Tests.Game.Android.slnf'
+              - 'sources/Directory.*'
+              - 'global.json'
+              - 'nuget.config'
               - '.github/workflows/test-android-game.yml'
               - '.github/actions/effect-cache/**'
               - '.github/actions/lfs-pull/**'
@@ -217,15 +263,21 @@ jobs:
             full:
               - 'sources/**'
               - 'deps/**'
+              # The SDK and the package sources
+              - 'global.json'
+              - 'nuget.config'
               # Projects of the full build that live outside sources/
               - 'tests/infra/Stride.*/**'
               - 'tests/enduser/Stride.Templates.Tests/**'
               - 'Stride.slnx'
-              # The workflows of the full build and of the WPF editor tests, their action, and the check the build runs: an
-              # edit runs them
+              # The workflows of the full build and of the WPF editor tests, their coverage settings, their actions, and
+              # the check the build runs: an edit runs them
               - '.github/workflows/build-windows-full.yml'
               - '.github/workflows/test-editor-wpf.yml'
+              - 'tests/coverage.runsettings'
+              - '.github/actions/coverage-lane/**'
               - '.github/actions/lfs-pull/**'
+              - '.github/actions/runner-folders/**'
               - 'build/check-graphics-api-compat.ps1'
             # The Avalonia editor job: the folders of the projects sources/Stride.Editor.Avalonia.slnf builds,
             # engine included (the filter compiles it, and the editor tests run on top of it), and its build inputs
@@ -254,6 +306,8 @@ jobs:
               - 'deps/**'
               - 'global.json'
               - 'nuget.config'
-              - 'tests/editor-coverage.runsettings'
+              - 'tests/coverage.runsettings'
               - '.github/workflows/test-editor-avalonia.yml'
               - '.github/actions/lfs-pull/**'
+              - '.github/actions/coverage-lane/**'
+              - '.github/actions/runner-folders/**'

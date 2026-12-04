@@ -15,6 +15,7 @@ using Stride.Shaders;
 using System.Linq;
 using Stride.Core.Assets;
 using Stride.Core.Serialization.Contents;
+using Stride.Assets.Models.Humanoid;
 
 namespace Stride.Assets.Models
 {
@@ -41,7 +42,8 @@ namespace Stride.Assets.Models
             AnimationRepeatMode = AnimationRepeatMode.LoopInfinite;
             ScaleImport = 1.0f;
 
-            Version = 3;
+            // Increase it every time the import result changes, to rebuild every model and animation
+            Version = 4;
         }
 
         private string ContextAsString => $"model [{Location}] from import [{SourcePath}]";
@@ -139,8 +141,6 @@ namespace Stride.Assets.Models
         {
             base.ComputeParameterHash(writer);
 
-            writer.Write(6); // increase this integer everytime you modify the ImportModelCommand to regenerate the assets.
-
             //this serialized the parameters of the command
             writer.SerializeExtended(this, ArchiveMode.Serialize);
 
@@ -156,6 +156,27 @@ namespace Stride.Assets.Models
             // Hashed only when on, so build caches of models that leave it off stay valid
             if (ShaderReadableBuffers)
                 writer.Write(nameof(ShaderReadableBuffers));
+
+            // Hashed only when set, so that a new version of the retargeting rebuilds only the animations it retargets
+            if (Retarget != null)
+            {
+                writer.Write(nameof(Retarget));
+                writer.Write(HumanoidRetargeter.Version);
+                writer.SerializeExtended(Retarget, ArchiveMode.Serialize);
+            }
+        }
+
+        public override IEnumerable<ObjectUrl> GetInputFiles()
+        {
+            foreach (var inputFile in base.GetInputFiles())
+                yield return inputFile;
+
+            // Models and animations read the node indices of their compiled skeleton, and a retargeting also the rest pose of the source
+            // skeleton, so a change of either one rebuilds them
+            if (!string.IsNullOrWhiteSpace(SkeletonUrl))
+                yield return new ObjectUrl(UrlType.Content, SkeletonUrl);
+            if (Retarget != null)
+                yield return new ObjectUrl(UrlType.Content, Retarget.SourceSkeletonUrl);
         }
 
         /// <summary>

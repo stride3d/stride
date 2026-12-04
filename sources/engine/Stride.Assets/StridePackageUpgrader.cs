@@ -6,8 +6,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Stride.Core.Assets;
 using Stride.Core;
+using Stride.Core.Assets.Diagnostics;
 using Stride.Core.Assets.Serializers;
 using Stride.Core.Assets.Templates;
 using Stride.Core.Diagnostics;
@@ -29,7 +31,7 @@ using static Stride.Assets.CodeUpgrades;
 
 namespace Stride.Assets
 {
-    [PackageUpgrader(new[] { "Stride.Foundation", "Stride.Core", "Stride.Engine" }, "4.0.0.0", CurrentVersion, Name = UpgraderName)]
+    [PackageUpgrader(new[] { "Stride.Foundation", "Stride.Core", "Stride.Engine" }, "4.0.0.0", CurrentVersion, Name = UpgraderName, HelpLinkFormat = "https://doc.stride3d.net/en/upgrade/{version}.html#{id}")]
     public partial class StridePackageUpgrader : CodePackageUpgrader
     {
         // Should match Stride.nupkg
@@ -114,7 +116,7 @@ namespace Stride.Assets
             // methods to (extension) properties (fmt.IsSRgb() -> fmt.IsSRgb).
             registry.Code("4.4.0.0",
             [
-                Rewrite(
+                Rewrite("Read the `PixelFormat` helpers `IsSRgb`, `IsHDR`, `Is32bppWithAlpha` and `SizeInBytes` as properties",
                     MethodToProperty("Stride.Graphics.PixelFormatExtensions", "IsSRgb"),
                     MethodToProperty("Stride.Graphics.PixelFormatExtensions", "IsHDR"),
                     MethodToProperty("Stride.Graphics.PixelFormatExtensions", "Is32bppWithAlpha"),
@@ -127,7 +129,7 @@ namespace Stride.Assets
 
                 // 4.4: the memory helpers of Stride.Core.Utilities moved to Stride.Core.MemoryUtilities,
                 // some renamed along with their parameters (#1715).
-                Rewrite(
+                Rewrite("Move the memory helpers of `Utilities` to `MemoryUtilities`",
                     StaticMemberMove("Stride.Core.Utilities", "CopyWithAlignmentFallback", "Stride.Core.MemoryUtilities"),
                     StaticMemberMove("Stride.Core.Utilities", "Clear", "Stride.Core.MemoryUtilities"),
                     StaticMemberMove("Stride.Core.Utilities", "Swap", "Stride.Core.MemoryUtilities"),
@@ -143,7 +145,7 @@ namespace Stride.Assets
                 // 4.4: a lost graphics device is no longer recovered, so the reload hooks are gone:
                 // Buffer.RecreateWith returned its receiver, Reload and the DeviceReset events had no
                 // other use than being assigned or subscribed to.
-                Rewrite(
+                Rewrite("Remove the uses of the graphics device reload and reset hooks",
                     FluentCallRemove("Stride.Graphics.Buffer", "RecreateWith"),
                     AssignmentRemove("Stride.Graphics.GraphicsResourceBase", "Reload"),
                     AssignmentRemove("Stride.Graphics.IGraphicsDeviceService", "DeviceReset"),
@@ -161,13 +163,13 @@ namespace Stride.Assets
             [
                 // 4.5: audio left Stride.Engine for the optional Stride.Audio package; Game.Audio is an extension property
                 // there (a bare `Audio` in a game needs `this.` and the using) and a script reaches it as Game.Audio.
-                Rewrite(
+                Rewrite("Use `Game.Audio` as an extension member of `Stride.Audio`",
                     MemberToExtension("Stride.Engine.Game", "Audio", "Stride.Audio"),
                     MemberToExtension("Stride.Engine.ScriptComponent", "Audio", "Stride.Audio", throughMember: "Game")),
 
                 // 4.5: the assembly processor no longer names hand-written parameter keys; a source generator does, for
-                // the types marked [EffectKeys] (#3584).
-                AddAttributeToStaticFieldHolders("Stride.Rendering.ParameterKey", "Stride.Rendering.EffectKeysAttribute"),
+                // the types marked [EffectKeys] (#3584). A type left without it still compiles, and its keys have no name.
+                AddAttributeToStaticFieldHolders("Stride.Rendering.ParameterKey", "Stride.Rendering.EffectKeysAttribute") with { MayChangeBehaviour = true },
 
                 // 4.5: the assembly processor no longer pools the delegates passed to the Dispatcher; its callbacks take
                 // their captures as a state, in a static lambda (#3680).
@@ -180,7 +182,7 @@ namespace Stride.Assets
                 // UnsetRenderTargets becomes ResetTargets, which unbinds the same targets and also forgets them;
                 // ResetQueryPool had nothing to do (Vulkan resets a pool itself, Direct3D 12's was empty);
                 // SetStreamTargets bound buffers no shader could write since 4.4 (SDSL0170).
-                Rewrite(
+                Rewrite("Replace the `CommandList` members that only some graphics APIs had",
                     MemberRename("Stride.Graphics.CommandList", "UnsetRenderTargets", "ResetTargets"),
                     FluentCallRemove("Stride.Graphics.CommandList", "ResetQueryPool"),
                     FluentCallRemove("Stride.Graphics.CommandList", "SetStreamTargets")),
@@ -207,31 +209,36 @@ namespace Stride.Assets
             [
                 // 4.5.4: the TouchController queries are no longer virtual, so that they can hide a captured controller;
                 // custom backends provide their input through the raw members instead.
-                PropertyOverrideRename("Stride.VirtualReality.TouchController", "Trigger", "RawTrigger", SyntaxKind.ProtectedKeyword),
-                PropertyOverrideRename("Stride.VirtualReality.TouchController", "Grip", "RawGrip", SyntaxKind.ProtectedKeyword),
-                PropertyOverrideRename("Stride.VirtualReality.TouchController", "IndexPointing", "RawIndexPointing", SyntaxKind.ProtectedKeyword),
-                PropertyOverrideRename("Stride.VirtualReality.TouchController", "IndexResting", "RawIndexResting", SyntaxKind.ProtectedKeyword),
-                PropertyOverrideRename("Stride.VirtualReality.TouchController", "ThumbUp", "RawThumbUp", SyntaxKind.ProtectedKeyword),
-                PropertyOverrideRename("Stride.VirtualReality.TouchController", "ThumbResting", "RawThumbResting", SyntaxKind.ProtectedKeyword),
-                PropertyOverrideRename("Stride.VirtualReality.TouchController", "ThumbAxis", "RawThumbAxis", SyntaxKind.ProtectedKeyword),
-                PropertyOverrideRename("Stride.VirtualReality.TouchController", "ThumbstickAxis", "RawThumbstickAxis", SyntaxKind.ProtectedKeyword),
-                MethodOverrideRename("Stride.VirtualReality.TouchController", "IsPressedDown", "IsRawPressedDown", SyntaxKind.ProtectedKeyword),
-                MethodOverrideRename("Stride.VirtualReality.TouchController", "IsPressed", "IsRawPressed", SyntaxKind.ProtectedKeyword),
-                MethodOverrideRename("Stride.VirtualReality.TouchController", "IsPressReleased", "IsRawPressReleased", SyntaxKind.ProtectedKeyword),
-                MethodOverrideRename("Stride.VirtualReality.TouchController", "IsTouchedDown", "IsRawTouchedDown", SyntaxKind.ProtectedKeyword),
-                MethodOverrideRename("Stride.VirtualReality.TouchController", "IsTouched", "IsRawTouched", SyntaxKind.ProtectedKeyword),
-                MethodOverrideRename("Stride.VirtualReality.TouchController", "IsTouchReleased", "IsRawTouchReleased", SyntaxKind.ProtectedKeyword),
+                Combine("Move the overrides of the `TouchController` queries to their `protected` raw members, such as `Trigger` to `RawTrigger`",
+                    PropertyOverrideRename("Stride.VirtualReality.TouchController", "Trigger", "RawTrigger", SyntaxKind.ProtectedKeyword),
+                    PropertyOverrideRename("Stride.VirtualReality.TouchController", "Grip", "RawGrip", SyntaxKind.ProtectedKeyword),
+                    PropertyOverrideRename("Stride.VirtualReality.TouchController", "IndexPointing", "RawIndexPointing", SyntaxKind.ProtectedKeyword),
+                    PropertyOverrideRename("Stride.VirtualReality.TouchController", "IndexResting", "RawIndexResting", SyntaxKind.ProtectedKeyword),
+                    PropertyOverrideRename("Stride.VirtualReality.TouchController", "ThumbUp", "RawThumbUp", SyntaxKind.ProtectedKeyword),
+                    PropertyOverrideRename("Stride.VirtualReality.TouchController", "ThumbResting", "RawThumbResting", SyntaxKind.ProtectedKeyword),
+                    PropertyOverrideRename("Stride.VirtualReality.TouchController", "ThumbAxis", "RawThumbAxis", SyntaxKind.ProtectedKeyword),
+                    PropertyOverrideRename("Stride.VirtualReality.TouchController", "ThumbstickAxis", "RawThumbstickAxis", SyntaxKind.ProtectedKeyword),
+                    MethodOverrideRename("Stride.VirtualReality.TouchController", "IsPressedDown", "IsRawPressedDown", SyntaxKind.ProtectedKeyword),
+                    MethodOverrideRename("Stride.VirtualReality.TouchController", "IsPressed", "IsRawPressed", SyntaxKind.ProtectedKeyword),
+                    MethodOverrideRename("Stride.VirtualReality.TouchController", "IsPressReleased", "IsRawPressReleased", SyntaxKind.ProtectedKeyword),
+                    MethodOverrideRename("Stride.VirtualReality.TouchController", "IsTouchedDown", "IsRawTouchedDown", SyntaxKind.ProtectedKeyword),
+                    MethodOverrideRename("Stride.VirtualReality.TouchController", "IsTouched", "IsRawTouched", SyntaxKind.ProtectedKeyword),
+                    MethodOverrideRename("Stride.VirtualReality.TouchController", "IsTouchReleased", "IsRawTouchReleased", SyntaxKind.ProtectedKeyword)),
             ]);
 
             // Structural csproj migrations, gated by the version each change landed at. Run against the
             // NEW-version project (after the reference bump) by UpgradeBeforeAssembliesLoaded.
-            registry.Project("4.1.0.0", UpgradeProjectTo41);
-            registry.Project("4.2.0.0", UpgradeProjectTo42);
-            registry.Project("4.3.0.0", UpgradeProjectTo43);
-            registry.Project("4.4.0.0", UpgradeProjectTo44);
-            registry.Project("4.4.2.0", UpgradeEffectShaderKeywords);
-            registry.Project("4.5.0.0", UpgradeProjectTo45);
-            registry.Project("4.5.0.0", AddPluginPackageReferences);
+            registry.Project("4.1.0.0", "Target .NET 6, and remove the `Stride` reference of Linux and macOS executables", UpgradeProjectTo41);
+            registry.Project("4.2.0.0", "Target .NET 8 instead of .NET 6", UpgradeProjectTo42);
+            registry.Project("4.3.0.0", "Target .NET 10 instead of .NET 8", UpgradeProjectTo43);
+            registry.Project("4.4.0.0", "Reference `Stride.AssetCompiler`, and rename the generated `.sdsl.cs` and `.sdfx.cs` files to `.bak`", UpgradeProjectTo44);
+            registry.Project("4.4.2.0", "Declare effects with `effect` instead of `shader` in `.sdfx` files", UpgradeEffectShaderKeywords);
+            registry.Project("4.5.0.0", "Add a `Stride.Audio` reference, since audio left `Stride.Engine`", UpgradeProjectTo45);
+            registry.Project("4.5.0.0", "Add the plugin packages whose assets the project has", AddPluginPackageReferences);
+            registry.Project("4.5.5.0", "Change the `osx-x64` runtime of macOS projects to `osx-arm64`", UpgradeMacOSToArm64);
+            registry.Project("4.5.7.0", "Raise the minimum Android version (`SupportedOSPlatformVersion`) of Android projects to Android 13 (API 33)", UpgradeAndroidToApi33);
+            registry.Project("4.5.8.0", "Give an executable that names no platform the platform of the machine that upgrades it (`net10.0-windows` on Windows), since such an executable now runs on every desktop OS, with Vulkan only", UpgradePortableExecutable);
+            registry.Project("4.5.9.0", "Set `StrideContainsAssetTypes` on a library that targets Windows only, since the asset compiler and Game Studio now load such a library only when it asks for it", UpgradeWindowsOnlyLibrary);
         }
 
         private static bool IsSkippedPackage(string packageName)
@@ -261,7 +268,7 @@ namespace Stride.Assets
             if (tfm is null || tfm.IsGlobalProperty)
                 tfm = project.GetProperty("TargetFrameworks");
 
-            return tfm.IsGlobalProperty ? null : tfm;
+            return tfm is null || tfm.IsGlobalProperty ? null : tfm;
         }
 
         // 4.1: drop the old Stride ref from Linux/macOS executables (no longer needed for runtime.json),
@@ -305,54 +312,46 @@ namespace Stride.Assets
         }
 
         // 4.2: bump net6 to net8.
-        private static void UpgradeProjectTo42(ProjectUpgradeContext context)
-        {
-            var project = context.Project;
-            var solutionProject = context.SolutionProject;
-            if (GetTargetFramework(project) is { } tfm)
-            {
-                // Library
-                if (tfm.EvaluatedValue.StartsWith("net6", StringComparison.Ordinal) && solutionProject.Type == ProjectType.Library)
-                {
-                    tfm.UnevaluatedValue = "net8.0";
-                    context.IsDirty = true;
-                    project.ReevaluateIfNecessary();
-                }
-                // Executable
-                else if ((tfm.EvaluatedValue.StartsWith("net6", StringComparison.Ordinal)) && solutionProject.Type == ProjectType.Executable)
-                {
-                    tfm.UnevaluatedValue = solutionProject.Platform == PlatformType.Windows ? "net8.0-windows" : "net8.0";
-                    context.IsDirty = true;
-                    project.ReevaluateIfNecessary();
-                }
-            }
-        }
+        internal static void UpgradeProjectTo42(ProjectUpgradeContext context) => UpgradeTargetFrameworks(context, "net6", "net8.0");
 
         // 4.3: bump net8 to net10.
-        private static void UpgradeProjectTo43(ProjectUpgradeContext context)
+        internal static void UpgradeProjectTo43(ProjectUpgradeContext context) => UpgradeTargetFrameworks(context, "net8", "net10.0");
+
+        // Moves each `oldPrefix` entry of the target frameworks to `version`. In a library, the entry loses its platform, as the
+        // Game library of the templates targets a plain `version` on every platform. In an executable, the entry keeps its
+        // platform (`-windows`, `-android`, `-ios`), and an entry without one gets `-windows` on Windows.
+        private static void UpgradeTargetFrameworks(ProjectUpgradeContext context, string oldPrefix, string version)
         {
             var project = context.Project;
             var solutionProject = context.SolutionProject;
-            if (GetTargetFramework(project) is { } tfm)
+            if (GetTargetFramework(project) is not { } tfm)
+                return;
+
+            var entries = tfm.EvaluatedValue.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (!entries.Any(x => x.StartsWith(oldPrefix, StringComparison.Ordinal)))
+                return;
+
+            tfm.UnevaluatedValue = string.Join(';', entries.Select(UpgradeEntry).Distinct());
+            context.IsDirty = true;
+            project.ReevaluateIfNecessary();
+
+            string UpgradeEntry(string entry)
             {
-                // Library
-                if (tfm.EvaluatedValue.StartsWith("net8", StringComparison.Ordinal) && solutionProject.Type == ProjectType.Library)
-                {
-                    tfm.UnevaluatedValue = "net10.0";
-                    context.IsDirty = true;
-                }
-                // Executable
-                else if ((tfm.EvaluatedValue.StartsWith("net8", StringComparison.Ordinal)) && solutionProject.Type == ProjectType.Executable)
-                {
-                    tfm.UnevaluatedValue = solutionProject.Platform == PlatformType.Windows ? "net10.0-windows" : "net10.0";
-                    context.IsDirty = true;
-                }
+                if (!entry.StartsWith(oldPrefix, StringComparison.Ordinal))
+                    return entry;
+                if (solutionProject.Type == ProjectType.Library)
+                    return version;
+
+                var platformStart = entry.IndexOf('-');
+                return platformStart >= 0 ? version + entry[platformStart..]
+                    : solutionProject.Platform == PlatformType.Windows ? version + "-windows"
+                    : version;
             }
         }
 
         // 4.4: rename the asset-compiler PackageReference (Stride.Core.Assets.CompilerApp -> Stride.AssetCompiler)
         // and retire the on-disk .sdsl.cs/.sdfx.cs siblings now produced by the Roslyn source generator into obj/.
-        private static void UpgradeProjectTo44(ProjectUpgradeContext context)
+        internal static void UpgradeProjectTo44(ProjectUpgradeContext context)
         {
             var project = context.Project;
             var log = context.Log;
@@ -368,25 +367,36 @@ namespace Stride.Assets
                     && (x.Include == "Stride.Core.Assets.CompilerApp" || x.Include == "Stride.AssetCompiler"))
                 .ToArray())
             {
+                // A retry runs the step again on the reference it already changed: then it changes nothing
                 if (compilerRef.Include == "Stride.Core.Assets.CompilerApp")
+                {
                     compilerRef.Include = "Stride.AssetCompiler";
+                    context.IsDirty = true;
+                }
 
                 var includeAssets = compilerRef.Metadata.FirstOrDefault(m => m.Name == "IncludeAssets");
-                if (includeAssets != null)
-                    includeAssets.Value = "build;buildTransitive";
-                else
+                if (includeAssets == null)
+                {
                     compilerRef.AddMetadata("IncludeAssets", "build;buildTransitive", true);
+                    context.IsDirty = true;
+                }
+                else if (includeAssets.Value != "build;buildTransitive")
+                {
+                    includeAssets.Value = "build;buildTransitive";
+                    context.IsDirty = true;
+                }
 
                 var privateAssets = compilerRef.Metadata.FirstOrDefault(m => m.Name == "PrivateAssets");
                 if (privateAssets != null)
+                {
                     compilerRef.RemoveChild(privateAssets);
-
-                context.IsDirty = true;
+                    context.IsDirty = true;
+                }
             }
 
             // .sdsl/.sdfx generated C# now comes from a Roslyn source generator into obj/, so rename any
             // on-disk siblings to .bak (recoverable, inert in build) and strip leftover csproj items /
-            // Generator metadata.
+            // Generator metadata. The renames happen once the step returned.
             var projectDir = context.ProjectFullPath.GetFullDirectory().ToOSPath();
             int renamedCount = 0;
             foreach (var file in Directory.EnumerateFiles(projectDir, "*.cs", SearchOption.AllDirectories))
@@ -395,22 +405,13 @@ namespace Stride.Assets
                     || file.EndsWith(".sdfx.cs", StringComparison.OrdinalIgnoreCase)))
                     continue;
 
-                // Skip build output (Roslyn-generated copies live in obj/, copies may be staged in bin/)
+                // Skip build output (Roslyn-generated copies live in obj/, copies may be staged in bin/) and backups
                 var rel = Path.GetRelativePath(projectDir, file).Replace('\\', '/');
-                if (IsBuildOutput(rel))
+                if (IsBuildOutputOrBackup(rel))
                     continue;
 
-                try
-                {
-                    context.Backup?.Snapshot(file);
-                    File.Move(file, file + ".bak", overwrite: true);
-                    log.Info($"Renamed legacy generated shader file: {rel} -> {rel}.bak");
-                    renamedCount++;
-                }
-                catch (Exception e)
-                {
-                    log.Warning($"Could not rename legacy generated shader file [{rel}]", e);
-                }
+                context.MoveFile(file, file + ".bak", $"Renamed legacy generated shader file: {rel} -> {rel}.bak");
+                renamedCount++;
             }
 
             // Strip leftover csproj item nodes referencing .sdsl.cs / .sdfx.cs paths
@@ -452,7 +453,7 @@ namespace Stride.Assets
             }
 
             if (renamedCount > 0)
-                log.Info($"Renamed {renamedCount} legacy generated shader file(s) to .bak. The Roslyn source generator now produces these into obj/. Delete the .bak files when you've verified the upgrade.");
+                log.Info($"Renaming {renamedCount} legacy generated shader file(s) to .bak. The Roslyn source generator now produces these into obj/. Delete the .bak files when you've verified the upgrade.");
         }
 
         // 4.5: Stride.Engine no longer depends on Stride.Audio (an optional package now): a project that had audio
@@ -480,7 +481,7 @@ namespace Stride.Assets
             {
                 // Stride.Engine comes from an imported file (Directory.Build.props): no reference to copy. A project that
                 // gets it through a project reference gets audio the same way.
-                context.Log.Warning($"Audio is no longer part of Stride.Engine, and [{context.ProjectFullPath.GetFileName()}] gets Stride.Engine from an imported file, not its project file: add a Stride.Audio reference where it gets Stride.Engine if it uses audio.");
+                context.UnitFailed(context.ProjectFullPath.ToOSPath(), "audio is no longer part of Stride.Engine, which this project gets from an imported file: if it uses audio, add a Stride.Audio reference where it gets Stride.Engine.");
             }
         }
 
@@ -512,19 +513,34 @@ namespace Stride.Assets
             (".sduilib", "Stride.UI"),
         ];
 
+        /// <summary>
+        /// The ID of the upgrade step that adds the plugin packages whose assets a project has.
+        /// </summary>
+        public const string PluginPackagesStepId = "Stride-4.5.0-P2";
+
         // 4.5: a project with assets of a plugin package it does not reference gets that package, shaped like its
         // Stride.Engine reference, so those assets keep loading and compiling.
-        private static void AddPluginPackageReferences(ProjectUpgradeContext context)
+        internal static void AddPluginPackageReferences(ProjectUpgradeContext context)
         {
             var project = context.Project;
             var packageReferences = project.Xml.ItemGroups.SelectMany(g => g.Items).Where(x => x.ItemType == "PackageReference").ToArray();
             var engineReference = packageReferences.FirstOrDefault(x => string.Equals(x.Include, "Stride.Engine", StringComparison.OrdinalIgnoreCase));
-            var projectDir = context.ProjectFullPath.GetFullDirectory().ToOSPath();
-            var missingPackages = FindMissingPluginPackages(projectDir, packageReferences.Select(x => x.Include)).ToList();
+            // The assets are in the asset folders of the project's .sdpkg (../Assets/Shared in the template layout)
+            var assetFolders = context.SolutionProject is { IsImplicitProject: false } solutionProject
+                ? solutionProject.Package.GetDistinctAssetFolderPaths().Select(x => x.ToOSPath()).ToList()
+                : [context.ProjectFullPath.GetFullDirectory().ToOSPath()];
+            // The references of imported files count, so that a retry finds the packages added there by hand
+            var evaluatedPackages = project.GetItems("PackageReference").Select(x => x.EvaluatedInclude).ToList();
+            var missingPackages = FindMissingPluginPackages(assetFolders, packageReferences.Select(x => x.Include).Concat(evaluatedPackages)).ToList();
             if (engineReference == null)
             {
-                // Stride.Engine comes from elsewhere (Directory.Build.props, another package): no reference to copy
-                if (missingPackages.Count > 0)
+                if (missingPackages.Count == 0)
+                    return;
+                // Stride.Engine comes from an imported file (Directory.Build.props): no reference to copy. Through a project
+                // reference, the referenced project may bring the packages.
+                if (evaluatedPackages.Contains("Stride.Engine", StringComparer.OrdinalIgnoreCase))
+                    context.UnitFailed(context.ProjectFullPath.ToOSPath(), $"the project has assets of the {string.Join(", ", missingPackages)} package(s), which Stride.Assets no longer holds, and gets Stride.Engine from an imported file: add them where it gets Stride.Engine.");
+                else
                     context.Log.Warning($"The project has assets of the {string.Join(", ", missingPackages)} package(s), which Stride.Assets no longer holds, but no Stride.Engine reference in its project file to add them next to: add them where the project gets Stride.Engine.");
                 return;
             }
@@ -534,13 +550,15 @@ namespace Stride.Assets
         }
 
         /// <summary>
-        /// The plugin packages owning the asset files under <paramref name="projectDir"/> (build output excluded) that
+        /// The plugin packages owning the asset files under <paramref name="folders"/> (build output and backups excluded) that
         /// <paramref name="referencedPackages"/> lacks.
         /// </summary>
-        internal static IEnumerable<string> FindMissingPluginPackages(string projectDir, IEnumerable<string> referencedPackages)
+        internal static IEnumerable<string> FindMissingPluginPackages(IEnumerable<string> folders, IEnumerable<string> referencedPackages)
         {
-            var assetExtensions = Directory.EnumerateFiles(projectDir, "*.sd*", SearchOption.AllDirectories)
-                .Where(file => !IsBuildOutput(Path.GetRelativePath(projectDir, file).Replace('\\', '/')))
+            var assetExtensions = folders
+                .Where(Directory.Exists)
+                .SelectMany(folder => Directory.EnumerateFiles(folder, "*.sd*", SearchOption.AllDirectories)
+                    .Where(file => !IsBuildOutputOrBackup(Path.GetRelativePath(folder, file).Replace('\\', '/'))))
                 .Select(Path.GetExtension)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var referenced = referencedPackages.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -552,8 +570,45 @@ namespace Stride.Assets
                 .ToList();
         }
 
-        private static bool IsBuildOutput(string relativePath)
+        /// <summary>
+        /// Reports the asset files of <paramref name="package"/> whose type no loaded assembly registers: a build skips them, and the
+        /// game fails when it loads them. When the type is in a plugin package that Stride.Assets held before 4.5, the report is an
+        /// error coded <see cref="PluginPackagesStepId"/> that names the package; otherwise it is a warning.
+        /// </summary>
+        /// <param name="package">The package whose asset folders are read.</param>
+        /// <param name="log">The logger receiving one <see cref="AssetLogMessage"/> per file.</param>
+        public static void ReportAssetFilesOfUnknownType(Package package, ILogger log)
+            => ReportAssetFilesOfUnknownType(package, AssetRegistry.IsAssetFileExtension, log);
+
+        internal static void ReportAssetFilesOfUnknownType(Package package, Func<string, bool> isRegistered, ILogger log)
+        {
+            foreach (var file in Package.ListAssetFiles(package, listAssetsInMsbuild: false, listUnregisteredAssets: false, listAssetsOfUnknownType: true))
+            {
+                var extension = file.FilePath.GetFileExtension();
+                if (isRegistered(extension))
+                    continue;
+
+                var packageId = PluginAssetExtensions.FirstOrDefault(x => string.Equals(x.Extension, extension, StringComparison.OrdinalIgnoreCase)).PackageId;
+                var message = packageId is null
+                    ? new AssetLogMessage(package, null, LogMessageType.Warning, AssetMessageCode.AssetOfUnknownType, extension)
+                    : new AssetLogMessage(package, null, LogMessageType.Error,
+                        $"The type of this asset is in the {packageId} package, which no project of this build references, so the build skips the asset, and the game fails when it loads it. "
+                        + $"Add a {packageId} package reference where the project gets Stride.Engine (the upgrade step {PluginPackagesStepId} does it): {GetPluginPackagesStepHelpLink()}")
+                    {
+                        Code = PluginPackagesStepId,
+                    };
+                message.File = file.FilePath.ToOSPath();
+                log.Log(message);
+            }
+        }
+
+        private static string GetPluginPackagesStepHelpLink()
+            => typeof(StridePackageUpgrader).GetCustomAttribute<PackageUpgraderAttribute>()!.GetHelpLink(PluginPackagesStepId, new PackageVersion("4.5.0"));
+
+        // The files under bin/ and obj/, and the copies of an upgrade backup, which is in the project folder when the solution is
+        internal static bool IsBuildOutputOrBackup(string relativePath)
             => relativePath.StartsWith("obj/", StringComparison.OrdinalIgnoreCase) || relativePath.StartsWith("bin/", StringComparison.OrdinalIgnoreCase)
-                || relativePath.Contains("/obj/", StringComparison.OrdinalIgnoreCase) || relativePath.Contains("/bin/", StringComparison.OrdinalIgnoreCase);
+                || relativePath.Contains("/obj/", StringComparison.OrdinalIgnoreCase) || relativePath.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                || UpgradeBackup.IsInBackupFolder(relativePath);
     }
 }

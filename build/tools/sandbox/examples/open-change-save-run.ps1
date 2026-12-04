@@ -35,8 +35,7 @@ $y = [int]$Matches[2] + [int]([int]$Matches[4] / 2)
 Start-Sleep 4
 Shot 'example-2-red'
 
-& $Uia key ctrl+s
-Wait-Until { (Get-GsWindows) -match "$([regex]::Escape($title)) - Stride" } 120 'saved (no * in the title)'
+Save-Session $title "$Sbx\projects\$name"
 Clear-Dialogs $title
 Shot 'example-3-saved'
 Test-Crash

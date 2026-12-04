@@ -44,20 +44,7 @@ namespace Stride.TextureConverter.TexLibraries
     {
         private static Logger Log = GlobalLogger.GetLogger("DxtTexLib");
 
-        private static HashSet<string> SupportedExtensionsWindows = new(StringComparer.InvariantCultureIgnoreCase)
-        {
-            ".dds",
-            ".bmp",
-            ".tga",
-            ".jpg",
-            ".jpeg",
-            ".jpe",
-            ".png",
-            ".tiff",
-            ".tif",
-        };
-
-        private static HashSet<string> SupportedExtensionsNonWindows = new(StringComparer.InvariantCultureIgnoreCase)
+        private static HashSet<string> SupportedExtensions = new(StringComparer.InvariantCultureIgnoreCase)
         {
             ".dds",
             ".tga",
@@ -130,7 +117,7 @@ namespace Stride.TextureConverter.TexLibraries
             switch (request.Type)
             {
                 case RequestType.Loading:
-                    return request is FileLoadingRequest loader && IsSupportedExtension(Path.GetExtension(loader.FilePath));
+                    return request is FileLoadingRequest loader && SupportedExtensions.Contains(Path.GetExtension(loader.FilePath));
 
                 case RequestType.Compressing:
                     CompressingRequest compress = (CompressingRequest)request;
@@ -160,18 +147,6 @@ namespace Stride.TextureConverter.TexLibraries
 
                 default:
                     return false;
-            }
-        }
-
-        private bool IsSupportedExtension(string fileExtension)
-        {
-            if (OperatingSystem.IsWindows())
-            {
-                return SupportedExtensionsWindows.Contains(fileExtension);
-            }
-            else
-            {
-                return SupportedExtensionsNonWindows.Contains(fileExtension);
             }
         }
 
@@ -240,10 +215,6 @@ namespace Stride.TextureConverter.TexLibraries
             else if (extension.EndsWith(".hdr", StringComparison.InvariantCultureIgnoreCase))
             {
                 hr = Utilities.LoadHDR(loader.FilePath, out libraryData.Set);
-            }
-            else if (OperatingSystem.IsWindows())
-            {
-                hr = Utilities.LoadWIC(loader.FilePath, WIC_FLAGS.WIC_FLAGS_NONE, out libraryData.Set);
             }
             else
             {

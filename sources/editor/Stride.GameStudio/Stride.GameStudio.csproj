@@ -71,7 +71,7 @@
     <ProjectReference Include="..\..\tools\Stride.PackageInstall\Stride.PackageInstall.csproj">
       <Private>false</Private>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <GlobalPropertiesToRemove>TargetFramework</GlobalPropertiesToRemove>
+      <GlobalPropertiesToRemove>%(GlobalPropertiesToRemove);TargetFramework</GlobalPropertiesToRemove>
       <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
     </ProjectReference>
     <!-- Soft references to the plugins so their dev packages are up to date on every editor build -->
@@ -188,9 +188,10 @@
   <!-- NuGet records a ProjectReference dependency as ">= version"; the content template packs are pinned to the
        exact version ("[version]") instead, so an install fails loudly when it is missing from the feed rather than
        silently resolving to a later content version the engine did not ship with. NuGet's cross-project version
-       query fills _ProjectReferencesWithVersions right before the nuspec is written; the pinned ones are marked
-       StrideExactDependency above. -->
-  <Target Name="StridePinExactTemplateDependencies" AfterTargets="_GetProjectReferenceVersions">
+       query fills _ProjectReferencesWithVersions in a dependency of GenerateNuspec; the pinned ones are marked
+       StrideExactDependency above. NuGet has no public way to set a reference's version range
+       (https://github.com/NuGet/Home/issues/5556), so this changes its private item. -->
+  <Target Name="StridePinExactTemplateDependencies" BeforeTargets="GenerateNuspec">
     <PropertyGroup>
       <_StrideExactDependencyNames>;@(ProjectReference->WithMetadataValue('StrideExactDependency', 'true')->'%(Filename)');</_StrideExactDependencyNames>
     </PropertyGroup>
@@ -256,7 +257,11 @@
       <BuildOutputInPackage Include="$(TargetDir)Stride.Core.AssemblyProcessor.*" />
     </ItemGroup>
   </Target>
-  <Target Name="_StrideGameStudioCopyPackageInstall" BeforeTargets="_GetPackageFiles">
+  <!-- Before the Sdk.targets import, which reads BeforePack into PackDependsOn -->
+  <PropertyGroup>
+    <BeforePack>$(BeforePack);_StrideGameStudioCopyPackageInstall</BeforePack>
+  </PropertyGroup>
+  <Target Name="_StrideGameStudioCopyPackageInstall" DependsOnTargets="$(_StridePackBuildFirst)">
     <ItemGroup>
       <None Include="..\..\tools\Stride.PackageInstall\bin\$(Configuration)\*.*" PackagePath="tools/" Pack="true" />
     </ItemGroup>

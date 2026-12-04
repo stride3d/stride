@@ -1,10 +1,15 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Xml;
+using System.Xml.Linq;
 using NuGet.Commands;
 using NuGet.Common;
 using NuGet.Configuration;
@@ -549,7 +554,8 @@ public partial class NugetStore : INugetDownloadProgress
                         try
                         {
                             using var stream = File.OpenRead(nupkgPath);
-                            await GlobalPackagesFolderUtility.AddPackageAsync(
+                            // The result holds the installed nupkg open
+                            using var result = await GlobalPackagesFolderUtility.AddPackageAsync(
                                 source: source,
                                 packageIdentity: identity,
                                 packageStream: stream,
@@ -724,9 +730,10 @@ public partial class NugetStore : INugetDownloadProgress
         };
         foreach (var targetFramework in targetFrameworks)
         {
+            var framework = NuGetFramework.Parse(targetFramework);
             spec.TargetFrameworks.Add(new TargetFrameworkInformation
             {
-                FrameworkName = NuGetFramework.Parse(targetFramework),
+                FrameworkName = framework,
                 Dependencies =
                     [
                         new()
@@ -734,6 +741,7 @@ public partial class NugetStore : INugetDownloadProgress
                             LibraryRange = new LibraryRange(packageId, version, LibraryDependencyTarget.Package),
                         }
                     ],
+                PackagesToPrune = GetPackagesToPrune(framework),
             });
         }
 
@@ -811,6 +819,36 @@ public partial class NugetStore : INugetDownloadProgress
             return lockFile ?? throw new InvalidOperationException($"Could not restore package {packageId}");
         }
     }
+
+    /// <summary>
+    /// Gets the packages that a restore for <paramref name="framework"/> leaves out because the framework provides them, as the SDK does.
+    /// </summary>
+    /// <remarks>
+    /// The list is the one the SDK gave for the framework of this assembly, so it applies to that framework and the later ones, which still
+    /// provide those packages.
+    /// </remarks>
+    private static IReadOnlyDictionary<string, PrunePackageReference> GetPackagesToPrune(NuGetFramework framework)
+    {
+        var (listFramework, packages) = packagesToPrune.Value;
+        return framework.Framework == listFramework.Framework && framework.Version >= listFramework.Version
+            ? packages
+            : ImmutableDictionary<string, PrunePackageReference>.Empty;
+    }
+
+    // The build writes the PrunePackageReference items of this project in PackagesToPrune.txt (Stride.Core.Packages.csproj).
+    private static readonly Lazy<(NuGetFramework Framework, IReadOnlyDictionary<string, PrunePackageReference> Packages)> packagesToPrune = new(() =>
+    {
+        var assembly = typeof(NugetStore).Assembly;
+        var framework = NuGetFramework.Parse(assembly.GetCustomAttribute<TargetFrameworkAttribute>()!.FrameworkName);
+        var packages = new Dictionary<string, PrunePackageReference>(StringComparer.OrdinalIgnoreCase);
+        using var reader = new StreamReader(assembly.GetManifestResourceStream("PackagesToPrune.txt")!);
+        while (reader.ReadLine() is { } line)
+        {
+            var separator = line.IndexOf('|');
+            packages[line[..separator]] = PrunePackageReference.Create(line[..separator], line[(separator + 1)..]);
+        }
+        return (framework, packages);
+    });
 
     /// <summary>
     /// Uninstall <paramref name="package"/>, while still keeping the downloaded file in the cache.
@@ -1176,14 +1214,20 @@ public partial class NugetStore : INugetDownloadProgress
     {
     }
 
-    public string GetRealPath(NugetLocalPackage package)
+    public string GetRealPath(NugetLocalPackage package) => GetRealPath(package.Path, package.Id, package.Version);
+
+    /// <summary>
+    /// The folder that holds the assets of <paramref name="packageId"/> installed at <paramref name="packagePath"/>: the
+    /// checkout project a dev-redirect package stands for, else the package folder itself.
+    /// </summary>
+    public static string GetRealPath(string packagePath, string packageId, PackageVersion version)
     {
-        if (IsDevRedirectPackage(package))
+        if (IsDevRedirectPackage(packagePath, packageId, version))
         {
             // Legacy dev-redirect (<3.1): a "<Id>.redirect" file holds the source directory directly.
-            if (package.Version < new PackageVersion(3, 1, 0, 0))
+            if (version < new PackageVersion(3, 1, 0, 0))
             {
-                var realPath = File.ReadAllText(GetRedirectFile(package));
+                var realPath = File.ReadAllText(GetRedirectFile(packagePath, packageId));
                 if (!Directory.Exists(realPath))
                     throw new DirectoryNotFoundException();
                 return realPath;
@@ -1192,20 +1236,13 @@ public partial class NugetStore : INugetDownloadProgress
             // Modern dev-redirect stub: resolve the in-tree source project directory from the
             // build/<Id>.props the stub generator emitted, so the asset compiler reads assets and
             // shader source straight from the checkout instead of the (asset-less) stub.
-            var sourceDir = TryGetDevRedirectProjectDirectory(package);
+            var sourceDir = TryGetDevRedirectProjectDirectory(packagePath, packageId);
             if (sourceDir != null)
                 return sourceDir;
         }
 
-        return package.Path;
+        return packagePath;
     }
-
-    /// <summary>
-    /// Reads <c>StrideDevProjectDirectory</c> (with <c>$(StrideDevRoot)</c> resolved) from a modern
-    /// dev-redirect stub's <c>build/&lt;Id&gt;.props</c>. Returns null if it isn't a resolvable stub.
-    /// </summary>
-    private static string? TryGetDevRedirectProjectDirectory(NugetLocalPackage package)
-        => TryGetDevRedirectProjectDirectory(package.Path, package.Id);
 
     /// <summary>
     /// The checkout project directory a dev-redirect stub installed at <paramref name="packagePath"/> stands for,
@@ -1214,18 +1251,17 @@ public partial class NugetStore : INugetDownloadProgress
     /// </summary>
     public static string? TryGetDevRedirectProjectDirectory(string packagePath, string packageId)
     {
-        var propsPath = Path.Combine(packagePath, "build", $"{packageId}.props");
-        if (!File.Exists(propsPath))
+        var props = LoadDevRedirectProps(packagePath, packageId);
+        if (props is null)
             return null;
 
-        var text = File.ReadAllText(propsPath);
-        var dir = Regex.Match(text, "<StrideDevProjectDirectory>(.*?)</StrideDevProjectDirectory>").Groups[1].Value;
+        var dir = GetDevRedirectValue(props, "StrideDevProjectDirectory");
         if (string.IsNullOrEmpty(dir))
             return null;
 
         if (dir.Contains("$(StrideDevRoot)"))
         {
-            var root = Regex.Match(text, "<StrideDevRoot[^>]*>(.*?)</StrideDevRoot>").Groups[1].Value;
+            var root = GetDevRedirectValue(props, "StrideDevRoot");
             if (string.IsNullOrEmpty(root))
                 return null;
             dir = dir.Replace("$(StrideDevRoot)", root);
@@ -1243,25 +1279,90 @@ public partial class NugetStore : INugetDownloadProgress
     public static string? TryGetDevRedirectOutputDirectory(string packagePath, string packageId)
     {
         var projectDirectory = TryGetDevRedirectProjectDirectory(packagePath, packageId);
-        if (projectDirectory is null)
+        var props = LoadDevRedirectProps(packagePath, packageId);
+        if (projectDirectory is null || props is null)
             return null;
 
-        var text = File.ReadAllText(Path.Combine(packagePath, "build", $"{packageId}.props"));
-        var configuration = Regex.Match(text, "<StrideDevConfiguration[^>]*>(.*?)</StrideDevConfiguration>").Groups[1].Value;
+        var configuration = GetDevRedirectValue(props, "StrideDevConfiguration");
         var outputDirectory = Path.Combine(projectDirectory, "bin", string.IsNullOrEmpty(configuration) ? "Debug" : configuration);
         return Directory.Exists(outputDirectory) ? outputDirectory : null;
     }
 
-    public string GetRedirectFile(NugetLocalPackage package)
+    /// <summary>
+    /// The checkout's builds of the assemblies a dev-redirect stub installed at <paramref name="packagePath"/> stands for, the
+    /// files a game of this checkout builds against (the stub keeps the copy packed with it): one per graphics API that was
+    /// built for a graphics-dependent assembly. Empty when the folder isn't such a stub or nothing is built.
+    /// </summary>
+    public static List<string> GetDevRedirectAssemblies(string packagePath, string packageId)
     {
-        return Path.Combine(package.Path, $"{package.Id}.redirect");
+        var assemblies = new List<string>();
+        var props = LoadDevRedirectProps(packagePath, packageId);
+        if (props is null || GetDevRedirectValue(props, "StrideDevRedirect") != "true")
+            return assemblies;
+
+        var root = GetDevRedirectValue(props, "StrideDevRoot") ?? string.Empty;
+        var configuration = GetDevRedirectValue(props, "StrideDevConfiguration");
+        var hintPaths = props.Descendants(props.Name.Namespace + "Reference").Select(x => x.Element(props.Name.Namespace + "HintPath")?.Value.Trim());
+        foreach (var hintPath in hintPaths.Where(x => !string.IsNullOrEmpty(x)))
+        {
+            var path = hintPath!
+                .Replace("$(StrideDevRoot)", root)
+                .Replace("$(StrideDevConfiguration)", string.IsNullOrEmpty(configuration) ? "Debug" : configuration)
+                .Replace('/', Path.DirectorySeparatorChar);
+            if (path.Contains("$(StrideGraphicsApi)", StringComparison.Ordinal))
+            {
+                foreach (var api in new[] { "Direct3D11", "Direct3D12", "Vulkan", "OpenGL", "OpenGLES" })
+                {
+                    var candidate = path.Replace("$(StrideGraphicsApi)", api);
+                    if (File.Exists(candidate))
+                        assemblies.Add(candidate);
+                }
+            }
+            else if (File.Exists(path))
+            {
+                assemblies.Add(path);
+            }
+        }
+        return assemblies;
     }
 
-    public bool IsDevRedirectPackage(NugetLocalPackage package)
+    /// <summary>
+    /// The root element of the <c>build/&lt;Id&gt;.props</c> that a dev-redirect stub installed at <paramref name="packagePath"/>
+    /// carries, or null when the folder has no such file or it isn't XML.
+    /// </summary>
+    private static XElement? LoadDevRedirectProps(string packagePath, string packageId)
     {
-        return package.Version < new PackageVersion(3, 1, 0, 0)
-            ? File.Exists(GetRedirectFile(package))
-            : (package.Version.SpecialVersion?.StartsWith("dev", StringComparison.Ordinal) == true && !package.Version.SpecialVersion.Contains('.'));
+        var propsPath = Path.Combine(packagePath, "build", $"{packageId}.props");
+        if (!File.Exists(propsPath))
+            return null;
+
+        try
+        {
+            return XDocument.Load(propsPath).Root;
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The value of the first property or item metadata named <paramref name="name"/> in a dev-redirect stub's props, or null.
+    /// </summary>
+    private static string? GetDevRedirectValue(XElement props, string name)
+        => props.Descendants(props.Name.Namespace + name).FirstOrDefault()?.Value.Trim();
+
+    public string GetRedirectFile(NugetLocalPackage package) => GetRedirectFile(package.Path, package.Id);
+
+    private static string GetRedirectFile(string packagePath, string packageId) => Path.Combine(packagePath, $"{packageId}.redirect");
+
+    public bool IsDevRedirectPackage(NugetLocalPackage package) => IsDevRedirectPackage(package.Path, package.Id, package.Version);
+
+    private static bool IsDevRedirectPackage(string packagePath, string packageId, PackageVersion version)
+    {
+        return version < new PackageVersion(3, 1, 0, 0)
+            ? File.Exists(GetRedirectFile(packagePath, packageId))
+            : (version.SpecialVersion?.StartsWith("dev", StringComparison.Ordinal) == true && !version.SpecialVersion.Contains('.'));
     }
 
     /// <summary>

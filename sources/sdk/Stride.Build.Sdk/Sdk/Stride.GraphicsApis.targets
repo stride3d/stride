@@ -1,0 +1,101 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <!--
+    ================================================================
+    Stride.Sdk - Graphics APIs of an evaluation (Stride.GraphicsApis.targets)
+    ================================================================
+
+    EVALUATION PHASE: Late (AFTER project file), once StrideTargetFramework and StridePlatform are known.
+    Imported by Sdk.targets before Stride.Graphics.targets, and earlier by the test SDK, which needs the list
+    for its output paths.
+
+    StrideGraphicsApis is the request of the user (build/Stride.Local.props, an environment variable or -p:)
+    and the SDK only reads it. Each evaluation computes:
+    - _StrideGraphicsApis: the APIs it builds, the request filtered by what its framework can build;
+    - StrideDefaultGraphicsApi: the first API the request names that this framework builds.
+
+    | Framework                                          | Can build                        | Empty request | All                      |
+    | net10.0, net10.0-windows (built on and for Windows) | Direct3D11, Direct3D12, Vulkan, Null | Direct3D11 | Direct3D11, Direct3D12, Vulkan |
+    | net10.0 built on or for Linux or macOS              | Vulkan, Null                     | Vulkan        | Vulkan                   |
+    | Android, iOS, net10.0-macos                         | Vulkan                           | Vulkan        | Vulkan                   |
+    | UWP                                                 | Direct3D11                       | Direct3D11    | Direct3D11               |
+
+    A single-API framework builds its API whatever the request names, so that one list serves a build with Android.
+    A request that a framework meets in part builds what it can.
+    ================================================================
+  -->
+
+  <PropertyGroup>
+    <_StrideGraphicsApisTargetsImported>true</_StrideGraphicsApisTargetsImported>
+    <_StrideKnownGraphicsApis>Direct3D11;Direct3D12;Vulkan;Null</_StrideKnownGraphicsApis>
+
+    <!-- The request: StrideTestGraphicsApis in a test project, else StrideGraphicsApis -->
+    <_StrideGraphicsApisRequestSource>StrideGraphicsApis</_StrideGraphicsApisRequestSource>
+    <_StrideGraphicsApisRequest>$([MSBuild]::Unescape($(StrideGraphicsApis)))</_StrideGraphicsApisRequest>
+    <_StrideGraphicsApisRequestSource Condition="'$(IsTestProject)' == 'true' And '$(StrideTestGraphicsApis)' != ''">StrideTestGraphicsApis</_StrideGraphicsApisRequestSource>
+    <_StrideGraphicsApisRequest Condition="'$(_StrideGraphicsApisRequestSource)' == 'StrideTestGraphicsApis'">$([MSBuild]::Unescape($(StrideTestGraphicsApis)))</_StrideGraphicsApisRequest>
+
+    <!-- What this framework can build, and its API when the request is empty -->
+    <_StrideGraphicsApisSingle>false</_StrideGraphicsApisSingle>
+    <_StrideGraphicsApisSingle Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkUWP)' Or '$(StrideTargetFramework)' == '$(StrideFrameworkAndroid)' Or '$(StrideTargetFramework)' == '$(StrideFrameworkiOS)' Or '$(StrideTargetFramework)' == '$(StrideFrameworkmacOS)'">true</_StrideGraphicsApisSingle>
+    <_StrideGraphicsApisBuildable>Vulkan;Null</_StrideGraphicsApisBuildable>
+    <_StrideGraphicsApisBuildable Condition="'$(StrideHostPlatform)' == 'Windows' And '$(StridePlatform)' != 'Linux' And '$(StridePlatform)' != 'macOS'">Direct3D11;Direct3D12;Vulkan;Null</_StrideGraphicsApisBuildable>
+    <_StrideGraphicsApisBuildable Condition="'$(_StrideGraphicsApisSingle)' == 'true'">Vulkan</_StrideGraphicsApisBuildable>
+    <_StrideGraphicsApisBuildable Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkUWP)'">Direct3D11</_StrideGraphicsApisBuildable>
+    <_StrideGraphicsApisBuildableList>;$(_StrideGraphicsApisBuildable);</_StrideGraphicsApisBuildableList>
+
+    <!-- Names compared case-insensitively; All stands for the APIs of the packages, in place -->
+    <_StrideGraphicsApisRequestUpper>;$(_StrideGraphicsApisRequest.ToUpperInvariant().Replace(' ', ''));</_StrideGraphicsApisRequestUpper>
+    <_StrideGraphicsApisRequestUpper>$(_StrideGraphicsApisRequestUpper.Replace(';ALL;', ';DIRECT3D11;DIRECT3D12;VULKAN;'))</_StrideGraphicsApisRequestUpper>
+    <_StrideGraphicsApisRequestUpper Condition="'$(_StrideGraphicsApisRequest.Trim())' == ''">;VULKAN;</_StrideGraphicsApisRequestUpper>
+    <_StrideGraphicsApisRequestUpper Condition="'$(_StrideGraphicsApisRequest.Trim())' == '' And $(_StrideGraphicsApisBuildableList.Contains(';Direct3D11;'))">;DIRECT3D11;</_StrideGraphicsApisRequestUpper>
+
+    <!-- One line per known API, in table order: MSBuild has no loop at evaluation time -->
+    <_StrideGraphicsApis></_StrideGraphicsApis>
+    <_StrideGraphicsApis Condition="($(_StrideGraphicsApisRequestUpper.Contains(';DIRECT3D11;')) Or '$(_StrideGraphicsApisSingle)' == 'true') And $(_StrideGraphicsApisBuildableList.Contains(';Direct3D11;'))">$(_StrideGraphicsApis);Direct3D11</_StrideGraphicsApis>
+    <_StrideGraphicsApis Condition="($(_StrideGraphicsApisRequestUpper.Contains(';DIRECT3D12;')) Or '$(_StrideGraphicsApisSingle)' == 'true') And $(_StrideGraphicsApisBuildableList.Contains(';Direct3D12;'))">$(_StrideGraphicsApis);Direct3D12</_StrideGraphicsApis>
+    <_StrideGraphicsApis Condition="($(_StrideGraphicsApisRequestUpper.Contains(';VULKAN;')) Or '$(_StrideGraphicsApisSingle)' == 'true') And $(_StrideGraphicsApisBuildableList.Contains(';Vulkan;'))">$(_StrideGraphicsApis);Vulkan</_StrideGraphicsApis>
+    <_StrideGraphicsApis Condition="($(_StrideGraphicsApisRequestUpper.Contains(';NULL;')) Or '$(_StrideGraphicsApisSingle)' == 'true') And $(_StrideGraphicsApisBuildableList.Contains(';Null;'))">$(_StrideGraphicsApis);Null</_StrideGraphicsApis>
+    <!-- Unescape: MSBuild escapes what a property function returns, which would make the list one item -->
+    <_StrideGraphicsApis>$([MSBuild]::Unescape($(_StrideGraphicsApis.TrimStart(';'))))</_StrideGraphicsApis>
+    <_StrideGraphicsApisList>;$(_StrideGraphicsApis);</_StrideGraphicsApisList>
+
+    <!-- The API of an evaluation that isn't dispatched per API: the API of the list that comes first in the request -->
+    <StrideDefaultGraphicsApi></StrideDefaultGraphicsApi>
+    <_StrideDefaultGraphicsApiIndex>-1</_StrideDefaultGraphicsApiIndex>
+    <_StrideGraphicsApiIndex>$(_StrideGraphicsApisRequestUpper.IndexOf(';DIRECT3D11;'))</_StrideGraphicsApiIndex>
+    <StrideDefaultGraphicsApi Condition="$(_StrideGraphicsApisList.Contains(';Direct3D11;')) And ('$(StrideDefaultGraphicsApi)' == '' Or $(_StrideGraphicsApiIndex) &lt; $(_StrideDefaultGraphicsApiIndex))">Direct3D11</StrideDefaultGraphicsApi>
+    <_StrideDefaultGraphicsApiIndex Condition="'$(StrideDefaultGraphicsApi)' == 'Direct3D11'">$(_StrideGraphicsApiIndex)</_StrideDefaultGraphicsApiIndex>
+    <_StrideGraphicsApiIndex>$(_StrideGraphicsApisRequestUpper.IndexOf(';DIRECT3D12;'))</_StrideGraphicsApiIndex>
+    <StrideDefaultGraphicsApi Condition="$(_StrideGraphicsApisList.Contains(';Direct3D12;')) And ('$(StrideDefaultGraphicsApi)' == '' Or $(_StrideGraphicsApiIndex) &lt; $(_StrideDefaultGraphicsApiIndex))">Direct3D12</StrideDefaultGraphicsApi>
+    <_StrideDefaultGraphicsApiIndex Condition="'$(StrideDefaultGraphicsApi)' == 'Direct3D12'">$(_StrideGraphicsApiIndex)</_StrideDefaultGraphicsApiIndex>
+    <_StrideGraphicsApiIndex>$(_StrideGraphicsApisRequestUpper.IndexOf(';VULKAN;'))</_StrideGraphicsApiIndex>
+    <StrideDefaultGraphicsApi Condition="$(_StrideGraphicsApisList.Contains(';Vulkan;')) And ('$(StrideDefaultGraphicsApi)' == '' Or $(_StrideGraphicsApiIndex) &lt; $(_StrideDefaultGraphicsApiIndex))">Vulkan</StrideDefaultGraphicsApi>
+    <_StrideDefaultGraphicsApiIndex Condition="'$(StrideDefaultGraphicsApi)' == 'Vulkan'">$(_StrideGraphicsApiIndex)</_StrideDefaultGraphicsApiIndex>
+    <_StrideGraphicsApiIndex>$(_StrideGraphicsApisRequestUpper.IndexOf(';NULL;'))</_StrideGraphicsApiIndex>
+    <StrideDefaultGraphicsApi Condition="$(_StrideGraphicsApisList.Contains(';Null;')) And ('$(StrideDefaultGraphicsApi)' == '' Or $(_StrideGraphicsApiIndex) &lt; $(_StrideDefaultGraphicsApiIndex))">Null</StrideDefaultGraphicsApi>
+    <_StrideDefaultGraphicsApiIndex Condition="'$(StrideDefaultGraphicsApi)' == 'Null'">$(_StrideGraphicsApiIndex)</_StrideDefaultGraphicsApiIndex>
+
+    <!-- Stride.Graphics.props sets StrideGraphicsApi before the platform is known: an API this evaluation doesn't build
+         becomes its default. A global value stays, as MSBuild ignores this line then. -->
+    <StrideGraphicsApi Condition="'$(StrideDefaultGraphicsApi)' != '' And ('$(StrideGraphicsApi)' == '' Or !$(_StrideGraphicsApisList.ToUpperInvariant().Contains(';$(StrideGraphicsApi.ToUpperInvariant());')))">$(StrideDefaultGraphicsApi)</StrideGraphicsApi>
+  </PropertyGroup>
+
+  <!-- An API this version doesn't build (a removed one, a typo) would build without defines, as if it were none.
+       Checked where the list is used: API-dependent libraries (also before their per-API builds are dispatched, see
+       _StrideQueryGraphicsApis), multi-API hosts and test projects. -->
+  <Target Name="_StrideCheckGraphicsApis" BeforeTargets="PrepareForBuild"
+          Condition="'$(StrideGraphicsApiDependent)' == 'true' Or '$(StrideMultiGraphicsApiHost)' == 'true' Or '$(IsTestProject)' == 'true'">
+    <Error Condition="'$(StrideGraphicsApiDependentBuildAll)' == 'true'"
+           Text="StrideGraphicsApiDependentBuildAll is no longer read. To build every graphics API, set StrideGraphicsApis to All instead: -p:StrideGraphicsApis=All on the command line, or in build/Stride.Local.props." />
+    <ItemGroup>
+      <_StrideUnknownGraphicsApi Include="$(_StrideGraphicsApisRequest);$(StrideGraphicsApi)" Exclude="$(_StrideKnownGraphicsApis);All" />
+      <_StrideUnknownGraphicsApiName Include="@(_StrideUnknownGraphicsApi->Distinct())" />
+    </ItemGroup>
+    <Error Condition="'@(_StrideUnknownGraphicsApiName)' != ''"
+           Text="Unknown graphics API: @(_StrideUnknownGraphicsApiName, ', '). This version of Stride builds $(_StrideKnownGraphicsApis.Replace(';', ', ')) (or All). Correct StrideGraphicsApis, StrideGraphicsApi or, for the test projects, StrideTestGraphicsApis where it is set: build/Stride.Local.props, an environment variable or -p: on the command line." />
+    <Error Condition="'@(_StrideUnknownGraphicsApiName)' == '' And '$(_StrideGraphicsApis)' == ''"
+           Text="$(MSBuildProjectName) ($(TargetFramework), $(StridePlatform)) builds $(_StrideGraphicsApisBuildable.Replace(';', ', ')); $(_StrideGraphicsApisRequestSource) asks for $(_StrideGraphicsApisRequest.Replace(';', ', ')) only. Add one of those APIs to $(_StrideGraphicsApisRequestSource) where it is set: build/Stride.Local.props, an environment variable or -p: on the command line." />
+  </Target>
+
+</Project>

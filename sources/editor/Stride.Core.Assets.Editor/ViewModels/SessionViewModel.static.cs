@@ -151,22 +151,30 @@ partial class SessionViewModel
                 throw;
             }
 
-            // Load assets from packages
-            sessionViewModel.LoadAssetsFromPackages(loggerResult, workProgress);
+            try
+            {
+                // Load assets from packages
+                sessionViewModel.LoadAssetsFromPackages(loggerResult, workProgress);
 
-            // Automatically select a start-up package.
-            sessionViewModel.AutoSelectCurrentProject();
+                // Automatically select a start-up package.
+                sessionViewModel.AutoSelectCurrentProject();
 
-            sessionViewModel.LoadDocumentation();
+                sessionViewModel.LoadDocumentation();
 
-            // Copy the result of the asset loading to the log panel.
-            sessionViewModel.AssetLog.AddLogger(LogKey.Get(AssetLogViewModel.SessionLogName), loggerResult);
+                // Copy the result of the asset loading to the log panel.
+                sessionViewModel.AssetLog.AddLogger(LogKey.Get(AssetLogViewModel.SessionLogName), loggerResult);
 
-            // Now resize the undo stack to the correct size.
-            undoRedoService.Resize(200);
+                // Now resize the undo stack to the correct size.
+                undoRedoService.Resize(200);
 
-            // And initialize the actions view model
-            sessionViewModel.ActionHistory.Initialize();
+                // And initialize the actions view model
+                sessionViewModel.ActionHistory.Initialize();
+            }
+            catch
+            {
+                sessionViewModel.Destroy();
+                throw;
+            }
         }
         finally
         {
@@ -258,6 +266,8 @@ partial class SessionViewModel
 
         // Whether the user agreed to upgrade a package during the load (the upgrade question)
         var upgradeAccepted = false;
+        // Whether the load threw, maybe once the session view model was made
+        var loadFailed = false;
 
         // Ensure the loading is finished
         SessionViewModel? sessionViewModel;
@@ -283,6 +293,42 @@ partial class SessionViewModel
                         // Load references
                         sessionResult.Session.LoadMissingReferences(sessionResult);
 
+                        // A revert of the last upgrade, kept unfinished, put back the files the session read: it loads again, to
+                        // upgrade them again
+                        if (sessionResult.Session.RevertedUnfinishedUpgrade is { } revert)
+                        {
+                            if (revert.NotPutBack.Count > 0)
+                            {
+                                sessionResult.Error(Tr._p("Log", "Some files of the last upgrade could not be put back as they were: copy them from the backup folder the log names, then open the project again."));
+                                return null;
+                            }
+                            sessionResult.Info(Tr._p("Log", "The last upgrade is reverted: the project opens again, to upgrade it."));
+                            sessionResult.Session.Dispose();
+                            load(loadParameters);
+                            sessionResult.Session.LoadMissingReferences(sessionResult);
+                        }
+
+                        // A failed upgrade didn't load what it failed on. A reverted one has something to fix before the project
+                        // upgrades again: it doesn't open. A kept one opens again from its files, where the banner shows what is left.
+                        var outcomes = sessionResult.Session.UpgradeReport.Projects.Select(x => x.Outcome).ToList();
+                        if (outcomes.Contains(UpgradeOutcome.PartlyReverted))
+                        {
+                            sessionResult.Error(Tr._p("Log", "The upgrade failed, and some files could not be put back as they were: copy them from the backup folder the log names, then open the project again and mark its upgrade as finished."));
+                            return null;
+                        }
+                        if (outcomes.Contains(UpgradeOutcome.Reverted))
+                        {
+                            sessionResult.Error(Tr._p("Log", "The upgrade failed and was reverted: every project is on its version again. Fix the errors of the log (the backup folder has the report of the upgrade), then open the project again to upgrade it."));
+                            return null;
+                        }
+                        if (outcomes.Contains(UpgradeOutcome.Kept))
+                        {
+                            sessionResult.Info(Tr._p("Log", "The upgrade failed and was kept unfinished: the project opens again, with the steps left to retry or to do by hand."));
+                            sessionResult.Session.Dispose();
+                            load(loadParameters);
+                            sessionResult.Session.LoadMissingReferences(sessionResult);
+                        }
+
                         // Create the session view model (in the UI thread)
                         var dispatcher = serviceProvider.Get<IDispatcherService>();
                         result = dispatcher.Invoke(() => new SessionViewModel(sessionServices, sessionResult.Session, main, sessionResult));
@@ -294,13 +340,14 @@ partial class SessionViewModel
                 catch (Exception ex)
                 {
                     sessionResult.Error(Tr._p("Log", "There was a problem opening the solution."), ex);
-                    result = null;
+                    loadFailed = true;
                 }
                 return result;
             }, token);
 
-            if (sessionViewModel is null || token.IsCancellationRequested)
+            if (sessionViewModel is null || loadFailed || token.IsCancellationRequested)
             {
+                // A view model made for a failed or cancelled open goes, with what it subscribed to and its session
                 sessionViewModel?.Destroy();
                 sessionResult.OperationCancelled = token.IsCancellationRequested;
                 return null;
@@ -346,6 +393,17 @@ partial class SessionViewModel
             loadedSession.DisarmUpgradeBackup();         // clean load: nothing to back up
 
         sessionViewModel.UpdateHasUnsavedChanges();
+
+        // A retry asked when the project opened, which still leaves steps: say which, as the banner does after its retry
+        var retryLeft = loadedSession.UpgradeReport.Projects
+            .Select(project => (project.ProjectFullPath.GetFileNameWithoutExtension(), Steps: (IReadOnlyList<UpgradeStepInfo>)project.Upgraders.Where(x => x.IsRetry)
+                .SelectMany(x => x.Steps).Where(x => x.Status != UpgradeStepStatus.Done)
+                .Select(x => x.Id is null ? new UpgradeStepInfo("", x.Title, null) : new UpgradeStepInfo(x.Id, x.Title, x.HelpLink)).ToList()))
+            .Where(x => x.Steps.Count > 0)
+            .ToList();
+        if (retryLeft.Count > 0)
+            await serviceProvider.Get<IDialogService>().MessageBoxAsync(UpgradeReportBannerViewModel.FormatRetryResult(retryLeft), MessageBoxButton.OK, MessageBoxImage.Warning);
+
         return sessionViewModel;
     }
 
@@ -432,10 +490,12 @@ partial class SessionViewModel
             }
             message.AppendLine(Tr._p("Message", "Upgrading assets might break them. We also recommend committing or backing up your project first."));
 
+            // A question closed without a button (0) upgrades nothing, as Skip
+            const int upgradeButton = 1;
             var buttons = new[]
             {
-                new DialogButtonInfo { Content = Tr._p("Button", "Upgrade"), Result = (int)PackageUpgradeRequestedAnswer.Upgrade },
-                new DialogButtonInfo { Content = Tr._p("Button", "Skip"), Result = (int)PackageUpgradeRequestedAnswer.DoNotUpgrade },
+                new DialogButtonInfo { Content = Tr._p("Button", "Upgrade"), Result = upgradeButton },
+                new DialogButtonInfo { Content = Tr._p("Button", "Skip"), Result = 2 },
             };
             var applyToAll = new DialogCheckBoxInfo { Content = Tr._p("Message", "Do this for every package in the solution"), IsChecked = false };
             var backup = new DialogCheckBoxInfo { Content = Tr._p("Message", "Back up each modified file to a timestamped folder under the solution"), IsChecked = loadParameters.BackupBeforeUpgrade, IsEnabled = !backupChoiceMade };
@@ -444,12 +504,56 @@ partial class SessionViewModel
 
             loadParameters.BackupBeforeUpgrade = backup.IsChecked == true;
             backupChoiceMade = true;
-            var result = (PackageUpgradeRequestedAnswer)buttonResult;
+            var upgrade = buttonResult == upgradeButton;
             if (applyToAll.IsChecked == true)
+                return upgrade ? PackageUpgradeRequestedAnswer.UpgradeAll : PackageUpgradeRequestedAnswer.DoNotUpgradeAny;
+            return upgrade ? PackageUpgradeRequestedAnswer.Upgrade : PackageUpgradeRequestedAnswer.DoNotUpgrade;
+        };
+        // The callbacks run on the loading thread, not on the UI thread: waiting for the dialog is safe
+        loadParameters.PackageUpgradeFailed = reports =>
+        {
+            var message = new StringBuilder();
+            message.AppendLine(Tr._p("Message", "The upgrade failed:"));
+            foreach (var report in reports)
             {
-                result = result == PackageUpgradeRequestedAnswer.Upgrade ? PackageUpgradeRequestedAnswer.UpgradeAll : PackageUpgradeRequestedAnswer.DoNotUpgradeAny;
+                message.AppendLine();
+                message.AppendLine($"**{report.ProjectFullPath.GetFileNameWithoutExtension()}**");
+                message.AppendLine();
+                message.AppendLine(UpgradeReportWriter.FormatStepsLeftList(report));
             }
-            return result;
+            message.AppendLine();
+            message.AppendLine(Tr._p("Message", "**Revert** puts back as it was every file the upgrade changed, in every project: fix the errors of the log, then open the project again to upgrade it. **Keep** leaves the files as the upgrade left them, and opens the project: retry the steps left, or do them by hand, as upgrade-report.md lists them."));
+            var buttons = new[]
+            {
+                new DialogButtonInfo { Content = Tr._p("Button", "Revert"), Result = (int)PackageUpgradeFailedAnswer.Revert, IsDefault = true },
+                new DialogButtonInfo { Content = Tr._p("Button", "Keep"), Result = (int)PackageUpgradeFailedAnswer.Keep },
+            };
+            return (PackageUpgradeFailedAnswer)serviceProvider.Get<IDialogService>().MessageBoxAsync(message.ToString(), buttons, MessageBoxImage.Warning).Result;
+        };
+        loadParameters.UnfinishedUpgradeFound = (package, steps, backup) =>
+        {
+            var message = new StringBuilder();
+            message.AppendLine(string.Format(Tr._p("Message", "**{0}** can't be upgraded: its last upgrade is unfinished, with these steps left:"), package.Meta.Name));
+            message.AppendLine();
+            message.AppendLine(UpgradeReportWriter.FormatStepList(steps));
+            message.AppendLine();
+            var canRetry = steps.Any(x => x.CanRetry);
+            message.AppendLine(canRetry
+                ? Tr._p("Message", "**Retry** runs the project steps again, and upgrades once none is left. Code steps are done by hand, as upgrade-report.md lists them, then **Mark as finished**. **Not now** opens the project as it is.")
+                : Tr._p("Message", "None of these steps runs again: do them by hand, as upgrade-report.md lists them, then **Mark as finished**. **Not now** opens the project as it is."));
+            if (backup is not null)
+            {
+                message.AppendLine();
+                message.AppendLine(UpgradeReportBannerViewModel.FormatRevertQuestion([backup]));
+            }
+            var buttons = new List<DialogButtonInfo>();
+            if (canRetry)
+                buttons.Add(new DialogButtonInfo { Content = Tr._p("Button", "Retry"), Result = (int)UnfinishedUpgradeAnswer.Retry });
+            if (backup is not null)
+                buttons.Add(new DialogButtonInfo { Content = Tr._p("Button", "Revert"), Result = (int)UnfinishedUpgradeAnswer.Revert });
+            buttons.Add(new DialogButtonInfo { Content = Tr._p("Button", "Mark as finished"), Result = (int)UnfinishedUpgradeAnswer.MarkFinished });
+            buttons.Add(new DialogButtonInfo { Content = Tr._p("Button", "Not now"), Result = (int)UnfinishedUpgradeAnswer.Leave, IsDefault = true });
+            return (UnfinishedUpgradeAnswer)serviceProvider.Get<IDialogService>().MessageBoxAsync(message.ToString(), buttons, MessageBoxImage.Question).Result;
         };
         return loadParameters;
     }

@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 using Microsoft.Build.Construction;
 using Microsoft.Build.Execution;
 using Microsoft.Build.Framework;
@@ -27,6 +29,7 @@ public interface ICancellableAsyncBuild
 public static class VSProjectHelper
 {
     private const string StridePlatform = "StridePlatform";
+    private const string StridePlatformPortable = "StridePlatformPortable";
 
     private static readonly BuildManager mainBuildManager = new();
 
@@ -47,15 +50,38 @@ public static class VSProjectHelper
         }
     }
 
+    /// <summary>Shuts down the idle MSBuild nodes kept for reuse that this process can connect to.</summary>
+    public static void ShutdownBuildNodes()
+    {
+        buildGate.Wait();
+        try
+        {
+            mainBuildManager.ShutdownAllNodes();
+        }
+        finally
+        {
+            buildGate.Release();
+        }
+    }
+
     public static Guid GetProjectGuid(MicrosoftProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
         return Guid.Parse(project.GetPropertyValue("ProjectGuid"));
     }
 
+    /// <summary>The platform a project builds for, or <c>null</c> when its evaluation names none (a library, or a project not restored yet).</summary>
+    /// <remarks>A portable executable (net10.0 with no platform and no runtime identifier) runs on the machine that builds it: it gets the platform of this process.</remarks>
     public static PlatformType? GetPlatformTypeFromProject(MicrosoftProject project)
     {
-        return GetEnumFromProperty<PlatformType>(project, StridePlatform);
+        ArgumentNullException.ThrowIfNull(project);
+        if (project.GetPropertyValue(StridePlatformPortable).Equals("true", StringComparison.OrdinalIgnoreCase) && GetProjectTypeFromProject(project) == ProjectType.Executable)
+            return Platform.Type;
+        var platform = GetEnumFromProperty<PlatformType>(project, StridePlatform);
+        // The Stride.Core.targets of 4.1 to 4.3, which a project not upgraded yet still imports, give Windows for an osx runtime
+        if (platform == PlatformType.Windows && project.GetPropertyValue("RuntimeIdentifier").StartsWith("osx", StringComparison.Ordinal))
+            return PlatformType.macOS;
+        return platform;
     }
 
     public static ProjectType GetProjectTypeFromProject(MicrosoftProject project)
@@ -69,6 +95,19 @@ public static class VSProjectHelper
             ? ProjectType.Executable
             : ProjectType.Library;
     }
+
+    /// <summary>The target framework, of a ';'-separated list, whose build a host (the asset compiler, Game Studio) loads: the plain netX.0 one wherever it is, else the first net*-windows* one, else <c>null</c>.</summary>
+    /// <remarks>Stride.AssetBuildManifest.targets picks the same one.</remarks>
+    public static string? GetHostTargetFramework(string targetFrameworks)
+    {
+        ArgumentNullException.ThrowIfNull(targetFrameworks);
+        var entries = targetFrameworks.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return entries.FirstOrDefault(IsPlainTargetFramework)
+            ?? entries.FirstOrDefault(x => Regex.IsMatch(x, @"^net\d+\.\d+-windows", RegexOptions.IgnoreCase));
+    }
+
+    /// <summary>Whether a target framework is a plain netX.0 one, which names no platform.</summary>
+    public static bool IsPlainTargetFramework(string targetFramework) => Regex.IsMatch(targetFramework, @"^net\d+\.\d+$", RegexOptions.IgnoreCase);
 
     private static T? GetEnumFromProperty<T>(MicrosoftProject project, string propertyName) where T : struct
     {
@@ -181,12 +220,23 @@ public static class VSProjectHelper
     }
 
     /// <summary>
+    /// The global properties that let a project on a .NET or a workload out of support, as an upgrade finds them, restore and
+    /// load under the current .NET SDK: the mobile workloads make their out-of-support warning an error.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> OutOfSupportFrameworkProperties { get; } = new Dictionary<string, string>
+    {
+        ["CheckEolTargetFramework"] = "false",
+        ["CheckEolWorkloads"] = "false",
+    };
+
+    /// <summary>
     /// Restore NuGet packages for a project
     /// </summary>
     /// <param name="logger">The logger for restore output.</param>
     /// <param name="projectPath">The path of the project to restore.</param>
     /// <param name="tolerateDowngrade">Suppress NU1605 (package downgrade) for this restore — used by the in-place
     /// upgrade flow, where the graph is transiently mixed. Off for normal loads so real downgrades fail.</param>
+    /// <exception cref="InvalidOperationException">The restore failed; the message holds its errors, which <paramref name="logger"/> also gets.</exception>
     public static async Task RestoreNugetPackages(ILogger logger, string projectPath, bool tolerateDowngrade = false)
     {
         await Task.Run(() =>
@@ -195,9 +245,10 @@ public static class VSProjectHelper
 
             try
             {
+                var errors = new List<string>();
                 var parameters = new BuildParameters(pc)
                 {
-                    Loggers = [new LoggerRedirect(logger, true)], //Instance of ILogger instantiated earlier
+                    Loggers = [new LoggerRedirect(logger, true, errors)],
                     DisableInProcNode = true,
                 };
 
@@ -206,7 +257,7 @@ public static class VSProjectHelper
                 // 0.45 s to start, then little per project, against about 20-40 ms per project without it. It only
                 // pays off for large solutions (51 projects: 1.3 s against 2.35 s without obj; 2 projects: 0.9 s
                 // against 0.37 s), so a game with a few projects restores without it.
-                var globalProperties = new Dictionary<string, string>();
+                var globalProperties = new Dictionary<string, string>(OutOfSupportFrameworkProperties);
                 if (UseStaticGraphRestore(projectPath))
                     globalProperties["RestoreUseStaticGraphEvaluation"] = "true";
                 // NoWarn=NU1605 lets a transient upgrade-time downgrade resolve to the higher version instead of
@@ -215,7 +266,9 @@ public static class VSProjectHelper
                     globalProperties["NoWarn"] = "NU1605";
                 var request = new BuildRequestData(projectPath, globalProperties, null, ["Restore"], null, BuildRequestDataFlags.None);
 
-                RunBuild(parameters, request);
+                var result = RunBuild(parameters, request);
+                if (result.OverallResult == BuildResultCode.Failure)
+                    throw new InvalidOperationException($"The NuGet restore of [{Path.GetFileName(projectPath)}] failed.{string.Concat(errors.Select(x => Environment.NewLine + x))}", result.Exception);
             }
             finally
             {
@@ -255,14 +308,25 @@ public static class VSProjectHelper
     /// <param name="upgraderName">The <see cref="PackageUpgraderAttribute.Name"/> of the upgrader.</param>
     /// <param name="version">The version the upgrader moved the project to.</param>
     /// <param name="backup">The upgrade backup, which gets the project file before it is written; <c>null</c> for none.</param>
-    public static void SetUpgradeRecord(string projectPath, string upgraderName, string version, UpgradeBackup? backup = null)
+    /// <param name="unfinished">
+    /// The steps an upgrade kept after a failure left to finish by hand (see <see cref="PackageUpgrader.UnfinishedMetadata"/>),
+    /// or <c>null</c> or empty for an upgrade that completed.
+    /// </param>
+    /// <param name="backupFolder">
+    /// The backup folder of an upgrade that left items to do by hand (see <see cref="PackageUpgrader.BackupMetadata"/>), or
+    /// <c>null</c> for none.
+    /// </param>
+    public static void SetUpgradeRecord(string projectPath, string upgraderName, string version, UpgradeBackup? backup = null, IReadOnlyList<string>? unfinished = null, string? backupFolder = null)
     {
         const string VersionMetadata = "Version";
+        var unfinishedValue = string.Join(";", unfinished ?? []);
+        var backupValue = backupFolder is not null ? Path.GetRelativePath(Path.GetDirectoryName(Path.GetFullPath(projectPath))!, backupFolder) : "";
         var project = LoadProject(projectPath);
         try
         {
             var record = project.GetItems(PackageUpgrader.UpgradeRecordItem).LastOrDefault(x => string.Equals(x.EvaluatedInclude, upgraderName, StringComparison.OrdinalIgnoreCase));
-            if (record?.GetMetadataValue(VersionMetadata) == version)
+            if (record?.GetMetadataValue(VersionMetadata) == version && record.GetMetadataValue(PackageUpgrader.UnfinishedMetadata) == unfinishedValue
+                && record.GetMetadataValue(PackageUpgrader.BackupMetadata) == backupValue)
                 return;
 
             backup?.Snapshot(project.Xml.FullPath);
@@ -270,6 +334,14 @@ public static class VSProjectHelper
             {
                 // An element of several items: MSBuild splits it
                 record.SetMetadataValue(VersionMetadata, version).Xml.ExpressedAsAttribute = true;
+                if (unfinishedValue.Length > 0)
+                    record.SetMetadataValue(PackageUpgrader.UnfinishedMetadata, unfinishedValue).Xml.ExpressedAsAttribute = true;
+                else
+                    record.RemoveMetadata(PackageUpgrader.UnfinishedMetadata);
+                if (backupValue.Length > 0)
+                    record.SetMetadataValue(PackageUpgrader.BackupMetadata, backupValue).Xml.ExpressedAsAttribute = true;
+                else
+                    record.RemoveMetadata(PackageUpgrader.BackupMetadata);
             }
             else
             {
@@ -277,12 +349,17 @@ public static class VSProjectHelper
                 // the backup: an imported record is updated in the project file
                 var element = record is null ? project.Xml.AddItem(PackageUpgrader.UpgradeRecordItem, upgraderName)
                     : record.Xml.ContainingProject == project.Xml ? record.Xml
-                    : project.Xml.Items.LastOrDefault(x => x.ItemType == PackageUpgrader.UpgradeRecordItem && string.Equals(x.Update?.Trim(), upgraderName, StringComparison.OrdinalIgnoreCase))
-                        ?? AddUpdateItem(project.Xml, PackageUpgrader.UpgradeRecordItem, upgraderName);
-                if (element.Metadata.LastOrDefault(x => x.Name == VersionMetadata) is { } metadata)
-                    metadata.Value = version;
+                    : FindUpdateItem(project.Xml, upgraderName) ?? AddUpdateItem(project.Xml, PackageUpgrader.UpgradeRecordItem, upgraderName);
+                SetMetadata(element, VersionMetadata, version);
+                // An imported record that is unfinished is finished by an empty value in the project file
+                if (unfinishedValue.Length > 0 || (record is not null && record.Xml.ContainingProject != project.Xml && record.GetMetadataValue(PackageUpgrader.UnfinishedMetadata).Length > 0))
+                    SetMetadata(element, PackageUpgrader.UnfinishedMetadata, unfinishedValue);
                 else
-                    element.AddMetadata(VersionMetadata, version, expressAsAttribute: true);
+                    RemoveMetadata(element, PackageUpgrader.UnfinishedMetadata);
+                if (backupValue.Length > 0)
+                    SetMetadata(element, PackageUpgrader.BackupMetadata, backupValue);
+                else
+                    RemoveMetadata(element, PackageUpgrader.BackupMetadata);
             }
             project.Xml.Save();
         }
@@ -293,12 +370,212 @@ public static class VSProjectHelper
         }
     }
 
+    /// <summary>
+    /// The upgrades a project records as kept unfinished (see <see cref="PackageUpgrader.UnfinishedMetadata"/>), each with the
+    /// steps left to finish by hand.
+    /// </summary>
+    /// <param name="projectPath">The project file.</param>
+    public static IReadOnlyList<UnfinishedUpgrade> GetUnfinishedUpgrades(string projectPath)
+    {
+        var project = LoadProject(projectPath);
+        try
+        {
+            return GetUnfinishedUpgrades(project);
+        }
+        finally
+        {
+            project.ProjectCollection.UnloadAllProjects();
+            project.ProjectCollection.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The upgrades a project records as kept unfinished (see <see cref="PackageUpgrader.UnfinishedMetadata"/>), and the backup
+    /// folders its records name (see <see cref="PackageUpgrader.BackupMetadata"/>), from one evaluation of the project.
+    /// </summary>
+    /// <param name="projectPath">The project file.</param>
+    public static (IReadOnlyList<UnfinishedUpgrade> Unfinished, IReadOnlyList<string> Backups) GetUpgradeRecords(string projectPath)
+    {
+        var project = LoadProject(projectPath);
+        try
+        {
+            return (GetUnfinishedUpgrades(project), GetUpgradeBackups(project));
+        }
+        finally
+        {
+            project.ProjectCollection.UnloadAllProjects();
+            project.ProjectCollection.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Removes from the records of a project the backup folders they name (see <see cref="PackageUpgrader.BackupMetadata"/>):
+    /// the last upgrade can no longer be reverted. The folders stay on disk.
+    /// </summary>
+    /// <param name="projectPath">The project file.</param>
+    /// <returns>The full paths of the backup folders the records named.</returns>
+    public static IReadOnlyList<string> RemoveUpgradeBackups(string projectPath)
+    {
+        var project = LoadProject(projectPath);
+        try
+        {
+            var folders = GetUpgradeBackups(project);
+            var records = project.GetItems(PackageUpgrader.UpgradeRecordItem).Where(x => x.GetMetadata(PackageUpgrader.BackupMetadata)?.Xml.ContainingProject == project.Xml).ToList();
+            if (records.Count == 0)
+                return folders;
+            foreach (var record in records)
+                record.RemoveMetadata(PackageUpgrader.BackupMetadata);
+            project.Xml.Save();
+            return folders;
+        }
+        finally
+        {
+            project.ProjectCollection.UnloadAllProjects();
+            project.ProjectCollection.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The version each upgrader records in a project (see <see cref="PackageUpgrader.UpgradeRecordItem"/>), by the
+    /// <see cref="PackageUpgraderAttribute.Name"/> of the upgrader, the last record of an upgrader winning.
+    /// </summary>
+    /// <param name="projectPath">The project file.</param>
+    public static IReadOnlyDictionary<string, string> GetUpgradeRecordVersions(string projectPath)
+    {
+        var project = LoadProject(projectPath);
+        try
+        {
+            var versions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var record in project.GetItems(PackageUpgrader.UpgradeRecordItem))
+                versions[record.EvaluatedInclude] = record.GetMetadataValue("Version");
+            return versions;
+        }
+        finally
+        {
+            project.ProjectCollection.UnloadAllProjects();
+            project.ProjectCollection.Dispose();
+        }
+    }
+
+    // The full paths of the backup folders the records of the project name, the last record of an upgrader winning
+    private static IReadOnlyList<string> GetUpgradeBackups(MicrosoftProject project)
+        => project.GetItems(PackageUpgrader.UpgradeRecordItem)
+            .GroupBy(x => x.EvaluatedInclude, StringComparer.OrdinalIgnoreCase)
+            .Select(x => x.Last().GetMetadataValue(PackageUpgrader.BackupMetadata))
+            .Where(x => x.Length > 0)
+            .Select(x => Path.GetFullPath(Path.Combine(project.DirectoryPath, x)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    /// <summary>
+    /// The upgrades the evaluated <paramref name="project"/> records as kept unfinished (see <see cref="PackageUpgrader.UnfinishedMetadata"/>),
+    /// each with the steps left to finish by hand.
+    /// </summary>
+    /// <param name="project">The evaluated project.</param>
+    public static IReadOnlyList<UnfinishedUpgrade> GetUnfinishedUpgrades(MicrosoftProject project)
+    {
+        // The last record of an upgrader wins, as an Update of an imported one does
+        var result = new Dictionary<string, UnfinishedUpgrade?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var record in project.GetItems(PackageUpgrader.UpgradeRecordItem))
+        {
+            var steps = record.GetMetadataValue(PackageUpgrader.UnfinishedMetadata).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var backup = record.GetMetadataValue(PackageUpgrader.BackupMetadata);
+            result[record.EvaluatedInclude] = steps.Length > 0
+                ? new UnfinishedUpgrade(record.EvaluatedInclude, record.GetMetadataValue("Version"), steps, backup.Length > 0 ? Path.GetFullPath(Path.Combine(project.DirectoryPath, backup)) : null)
+                : null;
+        }
+        return result.Values.OfType<UnfinishedUpgrade>().ToList();
+    }
+
+    /// <summary>
+    /// Marks the unfinished upgrades of a project as finished: its records keep their version and their backup, without the steps left.
+    /// </summary>
+    /// <param name="projectPath">The project file.</param>
+    /// <param name="backup">The upgrade backup, which gets the project file before it is written; <c>null</c> for none.</param>
+    /// <returns>The upgrades the project recorded as unfinished, or empty.</returns>
+    public static IReadOnlyList<UnfinishedUpgrade> MarkUpgradesFinished(string projectPath, UpgradeBackup? backup = null)
+    {
+        var project = LoadProject(projectPath);
+        try
+        {
+            var finished = GetUnfinishedUpgrades(project);
+            var unfinished = project.GetItems(PackageUpgrader.UpgradeRecordItem).Where(x => x.GetMetadataValue(PackageUpgrader.UnfinishedMetadata).Length > 0).ToList();
+            if (unfinished.Count == 0)
+                return [];
+
+            backup?.Snapshot(project.Xml.FullPath);
+            foreach (var record in unfinished)
+            {
+                if (record.Xml.ContainingProject == project.Xml && record.GetMetadata(PackageUpgrader.UnfinishedMetadata)?.Xml.ContainingProject == project.Xml)
+                    record.RemoveMetadata(PackageUpgrader.UnfinishedMetadata);
+                else
+                    SetMetadata(FindUpdateItem(project.Xml, record.EvaluatedInclude) ?? AddUpdateItem(project.Xml, PackageUpgrader.UpgradeRecordItem, record.EvaluatedInclude), PackageUpgrader.UnfinishedMetadata, "");
+            }
+            project.Xml.Save();
+            return finished;
+        }
+        finally
+        {
+            project.ProjectCollection.UnloadAllProjects();
+            project.ProjectCollection.Dispose();
+        }
+    }
+
+    private static ProjectItemElement? FindUpdateItem(ProjectRootElement project, string upgraderName)
+        => project.Items.LastOrDefault(x => x.ItemType == PackageUpgrader.UpgradeRecordItem && string.Equals(x.Update?.Trim(), upgraderName, StringComparison.OrdinalIgnoreCase));
+
+    private static void SetMetadata(ProjectItemElement element, string name, string value)
+    {
+        if (element.Metadata.LastOrDefault(x => x.Name == name) is { } metadata)
+            metadata.Value = value;
+        else
+            element.AddMetadata(name, value, expressAsAttribute: true);
+    }
+
+    private static void RemoveMetadata(ProjectItemElement element, string name)
+    {
+        if (element.Metadata.LastOrDefault(x => x.Name == name) is { } metadata)
+            element.RemoveChild(metadata);
+    }
+
     private static ProjectItemElement AddUpdateItem(ProjectRootElement project, string itemType, string update)
     {
         var element = project.CreateItemElement(itemType);
         element.Update = update;
         project.AddItemGroup().AppendChild(element);
         return element;
+    }
+
+    /// <summary>
+    /// The text of a project file without what no build reads, so that two project files with the same text here build the same
+    /// code: the formatting, the comments, the order of the attributes, the upgrade records (see
+    /// <see cref="PackageUpgrader.UpgradeRecordItem"/>) and the <c>Folder</c> items (Visual Studio writes one for an empty folder).
+    /// </summary>
+    /// <param name="projectFileText">The text of the project file.</param>
+    /// <returns>The project as XML on one line, or the text as it is when it is not XML, such as a file being written.</returns>
+    public static string WithoutBuildNeutralItems(string projectFileText)
+    {
+        XDocument document;
+        try
+        {
+            // Drops the whitespace between elements
+            document = XDocument.Parse(projectFileText);
+        }
+        catch (XmlException)
+        {
+            return projectFileText;
+        }
+        document.DescendantNodes().OfType<XComment>().Remove();
+        var items = document.Descendants()
+            .Where(x => x.Name.LocalName is PackageUpgrader.UpgradeRecordItem or "Folder" && x.Parent?.Name.LocalName == "ItemGroup")
+            .ToList();
+        var groups = items.Select(x => x.Parent!).Distinct().ToList();
+        items.Remove();
+        groups.Where(x => !x.HasElements).Remove();
+        // The order of the attributes means nothing in XML; the order of the elements stays (the order of Compile items changes the build)
+        foreach (var element in document.Descendants().ToList())
+            element.ReplaceAttributes(element.Attributes().OrderBy(x => x.Name.ToString(), StringComparer.Ordinal).ToList());
+        return document.ToString(SaveOptions.DisableFormatting);
     }
 
     public static MicrosoftProject LoadProject(string fullProjectLocation, string configuration = "Debug", string platform = "AnyCPU", Dictionary<string, string>? extraProperties = null)
@@ -320,13 +597,11 @@ public static class VSProjectHelper
             }
         }
 
-        var projectCollection = new Microsoft.Build.Evaluation.ProjectCollection(globalProperties);
-        projectCollection.LoadProject(fullProjectLocation);
-        var project = projectCollection.LoadedProjects.First();
+        var project = Open(new Microsoft.Build.Evaluation.ProjectCollection(globalProperties));
 
         // Support for cross-targeting (TargetFrameworks and RuntimeIdentifiers)
-        // Reload project with first TargetFramework and/or RuntimeIdentifier
-        void TryReloadWithFirstValue(string valuePropertyName, string valuesPropertyName)
+        // Reload project with one TargetFramework and/or RuntimeIdentifier, the first unless pick chooses another
+        void TryReloadWithFirstValue(string valuePropertyName, string valuesPropertyName, Func<string, string?>? pick = null)
         {
             if (globalProperties.ContainsKey(valuePropertyName))
                 return;
@@ -338,16 +613,18 @@ public static class VSProjectHelper
                 project.ProjectCollection.UnloadAllProjects();
                 project.ProjectCollection.Dispose();
 
-                globalProperties.Add(valuePropertyName, propertyValues.Split(';').First());
-                projectCollection = new Microsoft.Build.Evaluation.ProjectCollection(globalProperties);
-                projectCollection.LoadProject(fullProjectLocation);
-                project = projectCollection.LoadedProjects.First();
+                globalProperties.Add(valuePropertyName, pick?.Invoke(propertyValues) ?? propertyValues.Split(';').First().Trim());
+                project = Open(new Microsoft.Build.Evaluation.ProjectCollection(globalProperties));
             }
         }
 
+        // With its formatting: the callers that change the project save it, and the file is the user's
+        MicrosoftProject Open(Microsoft.Build.Evaluation.ProjectCollection collection)
+            => new(ProjectRootElement.Open(fullProjectLocation, collection, preserveFormatting: true), null, null, collection);
+
         // We need to go through them one by one (because a MSBuild Condition might depend on previous step)
-        // TODO: We should deduct TFM from referencing project(s) (if any) rather than default one.
-        TryReloadWithFirstValue("TargetFramework", "TargetFrameworks");
+        // A library: the build the editor and the asset compiler load. An executable: the first, whose platform the editor shows.
+        TryReloadWithFirstValue("TargetFramework", "TargetFrameworks", GetProjectTypeFromProject(project) == ProjectType.Library ? GetHostTargetFramework : null);
         TryReloadWithFirstValue("RuntimeIdentifier", "RuntimeIdentifiers");
         TryReloadWithFirstValue("StrideGraphicsApi", "StrideGraphicsApis");
 
@@ -434,11 +711,14 @@ public static class VSProjectHelper
     {
         private readonly ILogger logger;
         private readonly bool onlyErrors;
+        private readonly List<string>? errors;
 
-        public LoggerRedirect(ILogger logger, bool onlyErrors = false)
+        /// <param name="errors">Gets the errors too, when not <c>null</c>.</param>
+        public LoggerRedirect(ILogger logger, bool onlyErrors = false, List<string>? errors = null)
         {
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
             this.onlyErrors = onlyErrors;
+            this.errors = errors;
         }
 
         public override void Initialize(IEventSource eventSource)
@@ -497,18 +777,20 @@ public static class VSProjectHelper
 
         void ErrorRaised(object sender, BuildErrorEventArgs e)
         {
+            string message;
             if (e.Code == "NETSDK1045")
             {
                 var netVersion = Regex.Match(e.Message, @"\.(NET|net) ?(\d+\.\d+)");
-                if (netVersion.Success)
-                    logger.Error($"{e.Code}: this project requires {netVersion} SDK, please go to https://dotnet.microsoft.com/download and download {netVersion} SDK.");
-                else
-                    logger.Error($"{e.Code}: {e.Message}");
+                message = netVersion.Success
+                    ? $"{e.Code}: this project requires {netVersion} SDK, please go to https://dotnet.microsoft.com/download and download {netVersion} SDK."
+                    : $"{e.Code}: {e.Message}";
             }
             else
             {
-                logger.Error(WithLocation(e.File, e.LineNumber, e.ColumnNumber, WithCode(e.Code, e.Message)));
+                message = WithLocation(e.File, e.LineNumber, e.ColumnNumber, WithCode(e.Code, e.Message));
             }
+            logger.Error(message);
+            errors?.Add(message);
         }
     }
 

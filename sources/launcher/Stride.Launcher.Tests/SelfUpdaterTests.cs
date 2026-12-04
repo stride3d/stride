@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core;
+using Stride.DotNetEnvironment;
 using Stride.Launcher.Services;
 using Xunit;
 
@@ -43,76 +44,26 @@ public sealed class SelfUpdaterTests
     }
 
     [Fact]
-    public void UpdateRules_ReadsTheUpdateLine()
-    {
-        var rules = SelfUpdater.UpdateRules.Parse("Stride Launcher\r\n\r\nforce-reinstall: 5.0.1 https://old/setup.exe (note)\r\nupdate: checkpoint reinstall-below=7.0.0 setup=https://new/setup.exe\r\n");
-
-        Assert.True(rules.Checkpoint);
-        Assert.Equal(new PackageVersion("7.0.0"), rules.ReinstallBelow);
-        Assert.Equal("https://new/setup.exe", rules.Setup);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("Stride Launcher\n\nforce-reinstall: 5.0.1 https://old/setup.exe")]
-    [InlineData("Stride Launcher\n\nupdate: setup=https://new/setup.exe")]
-    public void UpdateRules_WithoutRules_NoCheckpointNorReinstall(string? description)
-    {
-        var rules = SelfUpdater.UpdateRules.Parse(description);
-
-        Assert.False(rules.Checkpoint);
-        Assert.Null(rules.ReinstallBelow);
-    }
-
-    [Fact]
-    public void UpdateRules_SkipsUnknownAndInvalidWords()
-    {
-        var rules = SelfUpdater.UpdateRules.Parse("update: later-rule=1 reinstall-below=not-a-version checkpoint");
-
-        Assert.True(rules.Checkpoint);
-        Assert.Null(rules.ReinstallBelow);
-    }
-
-    [Fact]
     public void ChooseUpdate_WithoutCandidates_ReturnsNull()
     {
-        Assert.Null(SelfUpdater.ChooseUpdate([], new PackageVersion("6.0.1")));
+        Assert.Null(SelfUpdater.ChooseUpdate([]));
     }
 
     [Fact]
     public void ChooseUpdate_TakesTheNewest()
     {
-        Assert.Equal((2, false), ChooseUpdate("6.0.1", "update:", "update:", "update:"));
+        Assert.Equal(2, ChooseUpdate("update:", "update:", "update:"));
     }
 
     [Fact]
     public void ChooseUpdate_TakesTheFirstCheckpoint()
     {
-        Assert.Equal((1, false), ChooseUpdate("6.0.1", "update:", "update: checkpoint", "update: checkpoint", "update:"));
+        Assert.Equal(1, ChooseUpdate("update:", "update: checkpoint", "update: checkpoint", "update:"));
     }
 
-    [Fact]
-    public void ChooseUpdate_Reinstalls_BelowTheVersionOfTheChosenPackage()
+    private static int? ChooseUpdate(params string[] descriptions)
     {
-        Assert.Equal((1, true), ChooseUpdate("6.0.1", "update:", "update: reinstall-below=7.0.0"));
-    }
-
-    [Fact]
-    public void ChooseUpdate_Swaps_FromTheVersionOfTheChosenPackage()
-    {
-        Assert.Equal((1, false), ChooseUpdate("7.0.0", "update:", "update: reinstall-below=7.0.0"));
-    }
-
-    [Fact]
-    public void ChooseUpdate_OnlyTheChosenPackageDecidesTheReinstall()
-    {
-        // The checkpoint is reached by swapping: the newer package's rule applies from there
-        Assert.Equal((0, false), ChooseUpdate("6.0.1", "update: checkpoint", "update: reinstall-below=7.0.0"));
-    }
-
-    private static (int Index, bool Reinstall)? ChooseUpdate(string current, params string[] descriptions)
-    {
-        return SelfUpdater.ChooseUpdate(descriptions.Select(SelfUpdater.UpdateRules.Parse).ToList(), new PackageVersion(current));
+        return SelfUpdater.ChooseUpdate(descriptions.Select(UpdateLine.Parse).ToList());
     }
 
     private static bool IsUpdateCandidate(string current, string candidate, bool includePrerelease)

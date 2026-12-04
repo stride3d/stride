@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The MSBuild tasks of Stride's targets, compiled once instead of inline (RoslynCodeTaskFactory compiles an inline
+       task again in every MSBuild node). netstandard2.0 loads in both dotnet build and Visual Studio's MSBuild.
+       The build uses the DLL committed in deps/Stride.Build.Tasks: see Stride.Core/build/Stride.BuildTasks.targets.
+       To change a task, build this project in Release, which refreshes that DLL and its .hash, and commit both. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <!-- Visual Studio's MSBuild (.NET Framework) loads an assembly once per name and version, even from another path:
+         raise the version with each change of the tasks, or Visual Studio runs the old ones until it restarts.
+         CI checks it (build-build-tasks.yml). -->
+    <Version>1.0.5</Version>
+  </PropertyGroup>
+
+  <!-- Reproducible build, as Stride.Core.AssemblyProcessor's: the committed DLL is the same bytes on any machine and any
+       .NET 10 SDK, so CI can rebuild it and compare. The path map hides the checkout path, git isn't queried, the
+       compiler is pinned instead of coming from the SDK, and Release has no PDB (it would hold the checksums of the
+       source files, which change with the line endings of the checkout). -->
+  <PropertyGroup>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\'))=/_/</PathMap>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Net.Compilers.Toolset" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Build.Utilities.Core" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The committed DLL, and its SHA-256 in the .hash file: the name of the folder in the temp folder the build loads
+       it from -->
+  <Target Name="StrideUpdateCommittedBuildTasks" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <_StrideCommittedBuildTasks>$(StrideRoot)deps\Stride.Build.Tasks\$(TargetFileName)</_StrideCommittedBuildTasks>
+    </PropertyGroup>
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(_StrideCommittedBuildTasks)" />
+    <GetFileHash Files="$(_StrideCommittedBuildTasks)">
+      <Output TaskParameter="Hash" PropertyName="_StrideCommittedBuildTasksHash" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(_StrideCommittedBuildTasks).hash" Lines="$(_StrideCommittedBuildTasksHash)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+</Project>

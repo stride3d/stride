@@ -8,6 +8,8 @@ namespace Stride.Core.Tests.IO;
 
 public class NativeLockFileTests : IDisposable
 {
+    private static readonly bool LockingSupported = !(OperatingSystem.IsMacOS() || OperatingSystem.IsIOS());
+
     private readonly string testFilePath;
     private readonly FileStream? testFileStream;
 
@@ -39,9 +41,39 @@ public class NativeLockFileTests : IDisposable
     {
         bool result = NativeLockFile.TryLockFile(testFileStream!, 0, 100, exclusive: false, failImmediately: true);
 
-        // On platforms that support locking, this should succeed
-        // On macOS, it returns false (not supported)
-        Assert.True(result || OperatingSystem.IsMacOS());
+        Assert.Equal(LockingSupported, result);
+    }
+
+    [Fact]
+    public void TryAcquireFile_LockedByAnotherHandle_IsContended()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"locktest3_{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using var first = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite);
+            using var second = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+
+            var firstResult = NativeLockFile.TryAcquireFile(first, 0, 100, exclusive: true);
+            var secondResult = NativeLockFile.TryAcquireFile(second, 0, 100, exclusive: true);
+
+            if (LockingSupported)
+            {
+                Assert.Equal(NativeLockFile.FileLockResult.Acquired, firstResult);
+                Assert.Equal(NativeLockFile.FileLockResult.Contended, secondResult);
+                NativeLockFile.TryUnlockFile(first, 0, 100);
+                Assert.Equal(NativeLockFile.FileLockResult.Acquired, NativeLockFile.TryAcquireFile(second, 0, 100, exclusive: true));
+                NativeLockFile.TryUnlockFile(second, 0, 100);
+            }
+            else
+            {
+                Assert.Equal(NativeLockFile.FileLockResult.Unsupported, firstResult);
+                Assert.Equal(NativeLockFile.FileLockResult.Unsupported, secondResult);
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]
@@ -49,7 +81,7 @@ public class NativeLockFileTests : IDisposable
     {
         bool result = NativeLockFile.TryLockFile(testFileStream!, 0, 100, exclusive: true, failImmediately: true);
 
-        Assert.True(result || OperatingSystem.IsMacOS());
+        Assert.Equal(LockingSupported, result);
     }
 
     [Fact]
@@ -69,7 +101,7 @@ public class NativeLockFileTests : IDisposable
     {
         bool result = NativeLockFile.TryLockFile(testFileStream!, offset: 100, count: 200, exclusive: false, failImmediately: true);
 
-        Assert.True(result || OperatingSystem.IsMacOS());
+        Assert.Equal(LockingSupported, result);
     }
 
     [Fact]
@@ -78,7 +110,7 @@ public class NativeLockFileTests : IDisposable
         // Lock the region first
         bool firstLock = NativeLockFile.TryLockFile(testFileStream!, 0, 100, exclusive: true, failImmediately: true);
 
-        if (firstLock && !OperatingSystem.IsMacOS())
+        if (firstLock)
         {
             // Try to lock the same region with a different stream (would fail immediately)
             // Need to open with FileShare.None to allow concurrent access for lock testing
@@ -90,7 +122,7 @@ public class NativeLockFileTests : IDisposable
             // Try locking the second file (different file, should succeed)
             bool secondLock = NativeLockFile.TryLockFile(secondStream, 0, 100, exclusive: true, failImmediately: true);
 
-            Assert.True(secondLock || OperatingSystem.IsMacOS());
+            Assert.True(secondLock);
 
             // Cleanup
             NativeLockFile.TryUnlockFile(testFileStream!, 0, 100);
@@ -111,7 +143,7 @@ public class NativeLockFileTests : IDisposable
         bool lock2 = NativeLockFile.TryLockFile(testFileStream!, 200, 100, exclusive: false, failImmediately: true);
 
         // Both locks should succeed (different regions)
-        if (!OperatingSystem.IsMacOS())
+        if (LockingSupported)
         {
             Assert.True(lock1);
             Assert.True(lock2);
@@ -123,10 +155,10 @@ public class NativeLockFileTests : IDisposable
     }
 
     [Fact]
-    public void TryUnlockFile_OnMacOS_DoesNotThrow()
+    public void TryUnlockFile_WhenUnsupported_DoesNotThrow()
     {
-        // This should not throw even on macOS where locking is not supported
-        if (OperatingSystem.IsMacOS())
+        // This should not throw even where locking is not supported
+        if (!LockingSupported)
         {
             NativeLockFile.TryUnlockFile(testFileStream!, 0, 100);
         }

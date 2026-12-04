@@ -2,288 +2,235 @@
 
   <!--
     ================================================================
-    Stride.Dependencies.targets - Native Dependency System (.ssdeps)
+    Stride.Dependencies.targets - Native libraries
     ================================================================
 
-    Manages native libraries that travel alongside managed assemblies via .ssdeps manifest
-    files. Two workflows:
-      1. READING: when referencing assemblies that have .ssdeps siblings, reads them and
-         either copies natives to output (desktop) or hands them to platform-specific item
-         types (NativeReference / AndroidNativeLibrary).
-      2. WRITING: when a project declares StrideNativeLib items, writes a .ssdeps next to the
-         produced assembly and copies natives into the output's runtimes/<rid>/native/ tree.
-
-    Platform-specific consumption:
-    - Desktop (Windows/Linux/macOS): natives copied to output runtime asset path.
-    - macOS (-macos TFM): emitted as NativeReference Kind=Dynamic so dylibs end up in
-      Contents/MonoBundle/ of the .app bundle alongside NuGet RID assets.
-    - Android: emitted as AndroidNativeLibrary with the RID→ABI name mapping; engine
-      self-build only — NuGet PackageReference consumers get this for free via
-      Microsoft.Android.Sdk auto-conversion of runtimes/android-*/native/*.so.
-    - iOS: emitted as NativeReference Kind=Static ForceLoad=True via the shared target in
-      Stride.Core.NativeLibraries.targets, which also handles the NuGet PackageReference
-      path by sourcing items from @(RuntimeCopyLocalItems).
+    A project lists the native libraries it ships as StrideNativeLib items. Link is their path in the output:
+    runtimes/<rid>/native/<file>, or another path for a file loaded next to the assembly.
+    A project built once per graphics API declares the same natives in each API variant, those of every API: its
+    package has one runtimes/ folder for all the variants.
+    - A library copies them to its own output, where a dev-redirect package finds them, and the package gets them under
+      runtimes/<rid>/native/ (_StrideRegisterPackageFiles).
+    - Nothing reaches the referencing projects through the build: an executable asks its references for their natives
+      with the StrideGetNativeLibraries target, and copies them to its output, laid out like the NuGet natives of the
+      .NET SDK: flat for its runtime identifier, under runtimes/<rid>/native/ without one (_StridePullNativeLibraries).
+      An iOS app links them as NativeReference items. The host build of a library the asset compiler loads copies them
+      too, as the asset compiler runs it from its output folder.
+    - Visual Studio's fast up-to-date check compares each copy with its source (_StrideCollectNativeUpToDateCheckBuilt).
+    - Android: AndroidNativeLibrary items, which the Android SDK packs in this library's .aar and the app puts in its APK.
+    The items point at the file the project declares (in deps/, in a package, or built by Stride.Native.targets).
     ================================================================
   -->
 
   <PropertyGroup>
-    <AllowedOutputExtensionsInPackageBuildOutputFolder>.ssdeps; $(AllowedOutputExtensionsInPackageBuildOutputFolder)</AllowedOutputExtensionsInPackageBuildOutputFolder>
-    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);_StrideRegisterDependenciesOutputs</TargetsForTfmSpecificBuildOutput>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_StrideRegisterPackageFiles</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
-  <!-- ================================================================ -->
-  <!-- Dependencies reading (from .ssdeps)                              -->
-  <!-- ================================================================ -->
-
-  <!-- List dependency files from .ssdeps -->
-  <!-- When the current build targets a specific StrideGraphicsApi, drop candidate paths whose
-       parent directory is a non-current API folder. Otherwise a non-API-dependent middle project
-       (say Stride.Engine, built with default API=Direct3D11) re-exports its CopyLocal'd
-       Stride.Graphics.ssdeps through the reference graph, and the direct API-dependent reference
-       also provides one — both land on the same filename in the output folder and race. -->
-  <Target Name="_StrideListDepsFiles" DependsOnTargets="ResolveAssemblyReferences">
-    <ItemGroup>
-      <_StrideDepsFile Include="@(ReferencePath->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="'%(ReferencePath.CopyLocal)' != 'false' And Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-      <_StrideDepsFile Include="@(ReferenceDependencyPaths->'%(RootDir)%(Directory)%(Filename).ssdeps')" Condition="'%(ReferenceDependencyPaths.CopyLocal)' != 'false' And Exists('%(RootDir)%(Directory)%(Filename).ssdeps')"/>
-    </ItemGroup>
-    <ItemGroup Condition="'$(StrideGraphicsApi)' != ''">
-      <!-- Path-separator check normalized to '/' so Linux/macOS hosts filter correctly. -->
-      <_StrideDepsFile Remove="@(_StrideDepsFile)" Condition="$([System.String]::Copy('%(Identity)').Replace('\','/').Contains('/Direct3D11/')) And '$(StrideGraphicsApi)' != 'Direct3D11'" />
-      <_StrideDepsFile Remove="@(_StrideDepsFile)" Condition="$([System.String]::Copy('%(Identity)').Replace('\','/').Contains('/Direct3D12/')) And '$(StrideGraphicsApi)' != 'Direct3D12'" />
-      <_StrideDepsFile Remove="@(_StrideDepsFile)" Condition="$([System.String]::Copy('%(Identity)').Replace('\','/').Contains('/Vulkan/')) And '$(StrideGraphicsApi)' != 'Vulkan'" />
-      <_StrideDepsFile Remove="@(_StrideDepsFile)" Condition="$([System.String]::Copy('%(Identity)').Replace('\','/').Contains('/OpenGL/')) And '$(StrideGraphicsApi)' != 'OpenGL'" />
-      <_StrideDepsFile Remove="@(_StrideDepsFile)" Condition="$([System.String]::Copy('%(Identity)').Replace('\','/').Contains('/OpenGLES/')) And '$(StrideGraphicsApi)' != 'OpenGLES'" />
-    </ItemGroup>
-    <ItemGroup>
-      <None Include="@(_StrideDepsFile)" CopyToOutputDirectory="PreserveNewest" />
-    </ItemGroup>
-  </Target>
-
-  <!-- Filter transitive CopyToOutput items coming from non-API-dependent project references.
-       They would otherwise pull the default-API variant (e.g. Direct3D11) of API-dependent
-       side files (Stride.Graphics.ssdeps, Stride.VirtualReality.ssdeps, and the native libs
-       they manifest) through the reference graph, colliding in the consumer's output folder
-       with the direct API-dependent reference's correct variant. -->
-  <Target Name="_StrideFilterTransitiveCopyToOutputDirectoryItems"
-          BeforeTargets="_CopyOutOfDateSourceItemsToOutputDirectory;_CopyOutOfDateSourceItemsToOutputDirectoryAlways"
-          DependsOnTargets="GetCopyToOutputDirectoryItems"
-          Condition="'$(StrideGraphicsApi)' != ''">
-    <ItemGroup>
-      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)" Condition="$([System.String]::Copy('%(Identity)').Contains('\Direct3D11\')) And '$(StrideGraphicsApi)' != 'Direct3D11'" />
-      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)" Condition="$([System.String]::Copy('%(Identity)').Contains('\Direct3D12\')) And '$(StrideGraphicsApi)' != 'Direct3D12'" />
-      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)" Condition="$([System.String]::Copy('%(Identity)').Contains('\Vulkan\')) And '$(StrideGraphicsApi)' != 'Vulkan'" />
-      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)" Condition="$([System.String]::Copy('%(Identity)').Contains('\OpenGL\')) And '$(StrideGraphicsApi)' != 'OpenGL'" />
-      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)" Condition="$([System.String]::Copy('%(Identity)').Contains('\OpenGLES\')) And '$(StrideGraphicsApi)' != 'OpenGLES'" />
-    </ItemGroup>
-  </Target>
-
-  <!-- _StrideReadDepsFiles + _StrideDistinctByFilename UsingTasks, _StrideBuildDependencies
-       (.ssdeps parser), and the iOS NativeReference target all live in the shared file so
-       Stride.Core.targets (NuGet PackageReference path) and this (engine self-build path)
-       use one implementation. -->
   <Import Project="$(StrideRoot)sources/core/Stride.Core/build/Stride.Core.NativeLibraries.targets" />
   <Import Project="$(StrideRoot)sources/core/Stride.Core/build/Stride.Core.UserDocumentation.targets" />
 
-  <!-- ================================================================ -->
-  <!-- Native libraries setup (from .ssdeps)                            -->
-  <!-- ================================================================ -->
-  <!-- The natural fit would be <None Include=...> with BeforeTargets="AssignTargetPaths" so the
-       .NET pipeline picks them up via GetCopyToOutputDirectoryItems, but that creates a cycle
-       through our DependsOn chain (_StrideListDepsFiles needs ResolveAssemblyReferences, which
-       transitively brings AssignTargetPaths back through it). Instead we wait until GCTODI has
-       run and contribute directly to _SourceItemsToCopyToOutputDirectory — same as the
-       _StrideFilterAndFlattenRuntimes target in Stride.Build.Sdk.Tests does. -->
-  <Target Name="_StrideSetupNativeLibraries" DependsOnTargets="_StrideBuildDependencies;GetCopyToOutputDirectoryItems"
-          BeforeTargets="_CopyOutOfDateSourceItemsToOutputDirectory;_CopyOutOfDateSourceItemsToOutputDirectoryAlways;_CopyFilesMarkedCopyLocal"
-          Condition="'$(StrideDependenciesCopy)' != 'false'">
-    <!-- net10.0-macos also copies to the output dir: the .app gets dylibs via NativeReference
-         below, but test hosts (vstest) run the bare output dir and dlopen from there. -->
-    <ItemGroup Condition=" '$(StrideTargetFramework)' == '$(StrideFramework)' Or '$(StrideTargetFramework)' == '$(StrideFrameworkWindows)' Or '$(StrideTargetFramework)' == '$(StrideFrameworkmacOS)' ">
-      <!-- When RuntimeIdentifier is set, drop runtimes/<rid'>/native/X items whose <rid'> isn't ours
-           and flatten the kept ones to the output root (matching .NET's RID-aware NuGet flattening).
-           NativeLibraryHelper probes both the runtimes/<rid>/native/ subdir and the bare root, so
-           both layouts resolve. -->
-      <!-- .ssdeps is normalized to '/' at write time (see _StrideGenerateDependenciesCore), so this
-           is a plain substring check — no path-separator normalization needed at read time. -->
-      <_StrideDependencyNativeLibFiltered Include="@(_StrideDependencyNativeLib)"
-          Condition="'$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('%(_StrideDependencyNativeLib.Link)').Contains('/$(RuntimeIdentifier)/'))" />
-      <_SourceItemsToCopyToOutputDirectory Include="@(_StrideDependencyNativeLibFiltered)">
-        <TargetPath Condition="'$(RuntimeIdentifier)' == ''">%(_StrideDependencyNativeLibFiltered.Link)</TargetPath>
-        <TargetPath Condition="'$(RuntimeIdentifier)' != ''">%(_StrideDependencyNativeLibFiltered.Filename)%(_StrideDependencyNativeLibFiltered.Extension)</TargetPath>
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </_SourceItemsToCopyToOutputDirectory>
-    </ItemGroup>
+  <!-- Tooling hosts (AssetCompiler, GameStudio) copy only the NuGet natives of the OSes they run on: _StrideTrimRuntimeAssets
+       in Stride.Core.NativeLibraries.targets. The test SDK turns it on for desktop tests. -->
+  <PropertyGroup>
+    <StrideTrimRuntimeAssets Condition="'$(StrideTrimRuntimeAssets)' == ''">$(StrideToolingHost)</StrideTrimRuntimeAssets>
+  </PropertyGroup>
 
-    <!-- macOS: emit NativeReference Kind=Dynamic so dylibs land in Contents/MonoBundle alongside the NuGet runtime assets. -->
-    <ItemGroup Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkmacOS)' ">
-      <_StrideMacOSNativeRef Include="@(_StrideDependencyNativeLib)"
-          Condition="'%(_StrideDependencyNativeLib.Extension)' == '.dylib' And ('$(RuntimeIdentifier)' == '' Or $([System.String]::Copy('%(_StrideDependencyNativeLib.Link)').Contains('/$(RuntimeIdentifier)/')))" />
-    </ItemGroup>
-    <_StrideDistinctByFilename Items="@(_StrideMacOSNativeRef)" Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkmacOS)' And '@(_StrideMacOSNativeRef)' != '' ">
-      <Output TaskParameter="Distinct" ItemName="_StrideMacOSNativeRefUnique" />
-    </_StrideDistinctByFilename>
-    <ItemGroup Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkmacOS)' ">
-      <NativeReference Include="@(_StrideMacOSNativeRefUnique)">
-        <Kind>Dynamic</Kind>
-        <SmartLink>False</SmartLink>
-      </NativeReference>
-    </ItemGroup>
-
-    <!-- iOS NativeReference wiring lives in Stride.Core.NativeLibraries.targets
-         (imported at the top of this file) — its needs are identical between the
-         engine self-build path here and the NuGet PackageReference path. -->
-  </Target>
-
-  <!-- StrideToolingHost (AssetCompiler, GameStudio): drop runtimes/<rid>/ assets that this desktop
-       host can't use from its no-RID output — mobile (android/ios/tvos, ~250 MB) on net10.0, plus
-       linux/osx on the Windows-only net10.0-windows. Covers NuGet assets (ReferenceCopyLocalPaths),
-       .ssdeps natives and Content copies (_SourceItemsToCopyToOutputDirectory[Always]); items outside
-       runtimes/ are untouched. Normalize '\'→'/' — Replace('/','\\') yields a double backslash here,
-       so 'runtimes/win-x64' would fail StartsWith('runtimes\win') and drop the win natives. -->
-  <Target Name="_StrideTrimToolingHostRuntimeAssets"
-          DependsOnTargets="GetCopyToOutputDirectoryItems"
-          BeforeTargets="_CopyOutOfDateSourceItemsToOutputDirectory;_CopyOutOfDateSourceItemsToOutputDirectoryAlways;_CopyFilesMarkedCopyLocal"
-          Condition="'$(StrideToolingHost)' == 'true' And '$(RuntimeIdentifier)' == ''">
+  <!-- The StrideNativeLib items with their path in the output (TargetPath, with '/') and the runtime identifier of their
+       runtimes/<rid>/native/ folder (StrideNativeRuntime, empty outside runtimes/). -->
+  <Target Name="_StrideComputeNativeLibraries" DependsOnTargets="$(StrideComputeNativeLibrariesDependsOn)">
+    <AssignTargetPath RootFolder="$(OutputPath)" Files="@(StrideNativeLib)">
+      <Output TaskParameter="AssignedFiles" ItemName="_StrideNativeLibraryAssigned" />
+    </AssignTargetPath>
     <ItemGroup>
-      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
-          Condition="$([System.String]::Copy('%(ReferenceCopyLocalPaths.DestinationSubPath)').Replace('\','/').StartsWith('runtimes/'))
-                     And !$([System.String]::Copy('%(ReferenceCopyLocalPaths.DestinationSubPath)').Replace('\','/').StartsWith('runtimes/win'))
-                     And ('$(StrideTargetFramework)' == '$(StrideFrameworkWindows)'
-                          Or (!$([System.String]::Copy('%(ReferenceCopyLocalPaths.DestinationSubPath)').Replace('\','/').StartsWith('runtimes/linux'))
-                              And !$([System.String]::Copy('%(ReferenceCopyLocalPaths.DestinationSubPath)').Replace('\','/').StartsWith('runtimes/osx'))))" />
-      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)"
-          Condition="$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectory.TargetPath)').Replace('\','/').StartsWith('runtimes/'))
-                     And !$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectory.TargetPath)').Replace('\','/').StartsWith('runtimes/win'))
-                     And ('$(StrideTargetFramework)' == '$(StrideFrameworkWindows)'
-                          Or (!$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectory.TargetPath)').Replace('\','/').StartsWith('runtimes/linux'))
-                              And !$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectory.TargetPath)').Replace('\','/').StartsWith('runtimes/osx'))))" />
-      <_SourceItemsToCopyToOutputDirectoryAlways Remove="@(_SourceItemsToCopyToOutputDirectoryAlways)"
-          Condition="$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectoryAlways.TargetPath)').Replace('\','/').StartsWith('runtimes/'))
-                     And !$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectoryAlways.TargetPath)').Replace('\','/').StartsWith('runtimes/win'))
-                     And ('$(StrideTargetFramework)' == '$(StrideFrameworkWindows)'
-                          Or (!$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectoryAlways.TargetPath)').Replace('\','/').StartsWith('runtimes/linux'))
-                              And !$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectoryAlways.TargetPath)').Replace('\','/').StartsWith('runtimes/osx'))))" />
+      <_StrideNativeLibrary Include="@(_StrideNativeLibraryAssigned->'%(FullPath)')" KeepMetadata="TargetPath">
+        <TargetPath>$([System.String]::Copy('%(TargetPath)').Replace('\','/'))</TargetPath>
+      </_StrideNativeLibrary>
+      <_StrideNativeLibrary Update="@(_StrideNativeLibrary)" Condition="$([System.String]::Copy('%(TargetPath)').StartsWith('runtimes/'))">
+        <StrideNativeRuntime>$([System.String]::Copy('%(TargetPath)').Split('/')[1])</StrideNativeRuntime>
+      </_StrideNativeLibrary>
+      <_StrideNativeLibraryAssigned Remove="@(_StrideNativeLibraryAssigned)" />
     </ItemGroup>
   </Target>
 
-  <!-- Track deployed native libraries in the fast up-to-date check as copied outputs, each paired with its
-       source via Original metadata. Unlike a plain UpToDateCheckInput, the re-copy on rebuild makes the output
-       at least as new as the source, so the check clears instead of looping; and a changed vendored binary
-       rebuilds and re-deploys. Emitted in the design-time built collection (references are resolved there); the
-       depended-on targets only read .ssdeps and compute item paths, so there are no file-system side effects. -->
+  <!-- The natives of this project and of the projects it references, transitively, with the metadata of
+       _StrideComputeNativeLibraries. Builds nothing, so it also runs in design-time builds. References that copy
+       nothing to the output (Private=false) or give no assembly (ReferenceOutputAssembly=false) are left out, as the
+       .NET SDK leaves out their copy-local files. -->
+  <Target Name="StrideGetNativeLibraries"
+          DependsOnTargets="_StrideComputeNativeLibraries;PrepareProjectReferences"
+          Returns="@(_StrideNativeLibraryClosure)">
+    <MSBuild Projects="@(_MSBuildProjectReferenceExistent)"
+             Condition="'@(_MSBuildProjectReferenceExistent)' != '' And '%(_MSBuildProjectReferenceExistent.Private)' != 'false' And '%(_MSBuildProjectReferenceExistent.ReferenceOutputAssembly)' != 'false'"
+             Targets="StrideGetNativeLibraries"
+             BuildInParallel="$(BuildInParallel)"
+             SkipNonexistentTargets="true"
+             Properties="%(_MSBuildProjectReferenceExistent.SetConfiguration); %(_MSBuildProjectReferenceExistent.SetPlatform); %(_MSBuildProjectReferenceExistent.SetTargetFramework)"
+             RemoveProperties="%(_MSBuildProjectReferenceExistent.GlobalPropertiesToRemove)">
+      <Output TaskParameter="TargetOutputs" ItemName="_StrideReferenceNativeLibrary" />
+    </MSBuild>
+    <ItemGroup>
+      <_StrideNativeLibraryAll Include="@(_StrideNativeLibrary);@(_StrideReferenceNativeLibrary)" KeepMetadata="TargetPath;StrideNativeRuntime" />
+      <_StrideNativeLibraryClosure Include="@(_StrideNativeLibraryAll)" KeepDuplicates="false" />
+      <_StrideNativeLibraryAll Remove="@(_StrideNativeLibraryAll)" />
+      <_StrideReferenceNativeLibrary Remove="@(_StrideReferenceNativeLibrary)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The runtime identifiers whose natives a build of this target framework copies: those of the OSes it runs on.
+       A regular expression on StrideNativeRuntime. -->
+  <PropertyGroup>
+    <_StrideDesktopNativeRuntimes Condition="$(_StridePlatforms.Contains(';Windows;'))">$(_StrideDesktopNativeRuntimes)|win</_StrideDesktopNativeRuntimes>
+    <_StrideDesktopNativeRuntimes Condition="$(_StridePlatforms.Contains(';Linux;'))">$(_StrideDesktopNativeRuntimes)|linux</_StrideDesktopNativeRuntimes>
+    <_StrideDesktopNativeRuntimes Condition="$(_StridePlatforms.Contains(';macOS;'))">$(_StrideDesktopNativeRuntimes)|osx</_StrideDesktopNativeRuntimes>
+    <_StrideDesktopNativeRuntimes Condition="'$(_StrideDesktopNativeRuntimes)' == ''">|win|linux|osx</_StrideDesktopNativeRuntimes>
+    <_StrideDesktopNativeRuntimes>$(_StrideDesktopNativeRuntimes.TrimStart('|'))</_StrideDesktopNativeRuntimes>
+  </PropertyGroup>
+  <Target Name="_StrideComputeNativeRuntimes">
+    <PropertyGroup>
+      <_StrideNativeRuntimes Condition="'$(TargetPlatformIdentifier)' == ''">$(_StrideDesktopNativeRuntimes)</_StrideNativeRuntimes>
+      <_StrideNativeRuntimes Condition="'$(TargetPlatformIdentifier)' == 'Windows'">win</_StrideNativeRuntimes>
+      <_StrideNativeRuntimes Condition="'$(TargetPlatformIdentifier)' == 'macOS'">osx</_StrideNativeRuntimes>
+      <_StrideNativeRuntimes Condition="'$(TargetPlatformIdentifier)' == 'android'">android</_StrideNativeRuntimes>
+      <_StrideNativeRuntimes Condition="'$(TargetPlatformIdentifier)' == 'ios'">ios|iossimulator</_StrideNativeRuntimes>
+    </PropertyGroup>
+  </Target>
+
+  <!-- The natives a build copies to its output (_StrideOutputNativeLibrary, with TargetPath):
+       - a library, its own, for the OSes of its target framework. A dev-redirect package serves them from there
+         (build/redirect-packages.cs);
+       - an executable (Android apps excepted), its own and those of its references (_StridePullNativeLibraries);
+       - the host build of a library the asset compiler loads (StrideContainsAssetTypes), also those of its references:
+         the asset compiler loads the assemblies it references from its output folder, and their natives from there.
+       Copied by a target, not as None items: those would also reach every project that references this one, an
+       executable that references another one included. -->
+  <Target Name="_StrideComputeOutputNativeLibraries" DependsOnTargets="_StrideComputePullsNativeLibraries;_StrideComputeOwnNativeLibraries;_StridePullNativeLibraries" />
+  <!-- A target: Stride.AssetBuildManifest.targets sets StrideContainsAssetTypes after this file -->
+  <Target Name="_StrideComputePullsNativeLibraries" DependsOnTargets="_StrideComputeNativeRuntimes;_StrideComputeKeptRuntimes">
+    <PropertyGroup>
+      <_StrideIsNativeExecutable Condition="('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe') And '$(TargetPlatformIdentifier)' != 'android' And '$(TargetFramework)' != ''">true</_StrideIsNativeExecutable>
+      <_StridePullsNativeLibraries>$(_StrideIsNativeExecutable)</_StridePullsNativeLibraries>
+      <_StridePullsNativeLibraries Condition="'$(StrideContainsAssetTypes)' == 'true' And ('$(TargetPlatformIdentifier)' == '' Or '$(TargetPlatformIdentifier)' == 'Windows') And '$(TargetFramework)' != ''">true</_StridePullsNativeLibraries>
+      <!-- A net10.0 executable runs on every desktop OS, or on those it keeps the NuGet natives of; a library, where the
+           asset compiler of this build runs -->
+      <_StridePulledNativeRuntimes>$(_StrideNativeRuntimes)</_StridePulledNativeRuntimes>
+      <_StridePulledNativeRuntimes Condition="'$(_StrideIsNativeExecutable)' == 'true' And '$(TargetPlatformIdentifier)' == ''">win|linux|osx|unix</_StridePulledNativeRuntimes>
+      <_StridePulledNativeRuntimes Condition="'$(_StrideIsNativeExecutable)' == 'true' And '$(_StrideKeptRuntimes)' != ''">$(_StrideKeptRuntimes)</_StridePulledNativeRuntimes>
+    </PropertyGroup>
+  </Target>
+  <Target Name="_StrideComputeOwnNativeLibraries" DependsOnTargets="_StrideComputeNativeLibraries;_StrideComputeNativeRuntimes"
+          Condition="'$(_StridePullsNativeLibraries)' != 'true'">
+    <ItemGroup>
+      <_StrideOutputNativeLibrary Include="@(_StrideNativeLibrary)"
+          Condition="'%(_StrideNativeLibrary.StrideNativeRuntime)' == '' Or $([System.Text.RegularExpressions.Regex]::IsMatch('%(_StrideNativeLibrary.StrideNativeRuntime)', '^($(_StrideNativeRuntimes))-'))" />
+      <_StrideOutputNativeLibrary Remove="@(_StrideOutputNativeLibrary)" Condition="'$(StridePackageBuild)' == 'true' And '%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+  <!-- Before CopyFilesToOutputDirectory: the steps after it (the asset compiler) find the natives in place. An unchanged
+       file is skipped: a process using the build output holds it open. -->
+  <Target Name="_StrideCopyNativeLibraries" BeforeTargets="CopyFilesToOutputDirectory" DependsOnTargets="_StrideComputeOutputNativeLibraries"
+          Condition="'$(TargetFramework)' != ''">
+    <Copy SourceFiles="@(_StrideOutputNativeLibrary)"
+          DestinationFiles="@(_StrideOutputNativeLibrary->'$(OutDir)%(TargetPath)')"
+          SkipUnchangedFiles="true"
+          OverwriteReadOnlyFiles="$(OverwriteReadOnlyFiles)"
+          Retries="$(CopyRetryCount)"
+          RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)"
+          UseHardlinksIfPossible="$(CreateHardLinksForAdditionalFilesIfPossible)">
+      <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+  <!-- Visual Studio's fast up-to-date check compares each copy with its source (Original) -->
   <PropertyGroup>
     <CollectUpToDateCheckBuiltDesignTimeDependsOn>$(CollectUpToDateCheckBuiltDesignTimeDependsOn);_StrideCollectNativeUpToDateCheckBuilt</CollectUpToDateCheckBuiltDesignTimeDependsOn>
   </PropertyGroup>
-  <Target Name="_StrideCollectNativeUpToDateCheckBuilt"
-          DependsOnTargets="_StrideSetupNativeLibraries;_StrideFilterTransitiveCopyToOutputDirectoryItems;_StrideTrimToolingHostRuntimeAssets">
-    <!-- This project's own StrideNativeLib, deployed to its output by _StrideGenerateDependenciesCore. -->
+  <Target Name="_StrideCollectNativeUpToDateCheckBuilt" DependsOnTargets="_StrideComputeOutputNativeLibraries" Condition="'$(TargetFramework)' != ''">
+    <ItemGroup>
+      <UpToDateCheckBuilt Include="@(_StrideOutputNativeLibrary->'$(OutDir)%(TargetPath)')" Original="%(_StrideOutputNativeLibrary.FullPath)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Android: before AndroidPrepareForBuild, which the Android SDK follows with the step that packs AndroidNativeLibrary
+       in the .aar. The ABI names of two Android RIDs differ from them: android-arm is armeabi-v7a, android-arm64 is arm64-v8a. -->
+  <Target Name="_StrideAddAndroidNativeLibraries" BeforeTargets="AndroidPrepareForBuild" DependsOnTargets="_StrideComputeNativeLibraries"
+          Condition="'$(TargetPlatformIdentifier)' == 'android'">
+    <ItemGroup>
+      <AndroidNativeLibrary Include="@(_StrideNativeLibrary)" Condition="'%(_StrideNativeLibrary.StrideNativeRuntime)' == 'android-arm'" Abi="armeabi-v7a" />
+      <AndroidNativeLibrary Include="@(_StrideNativeLibrary)" Condition="'%(_StrideNativeLibrary.StrideNativeRuntime)' == 'android-arm64'" Abi="arm64-v8a" />
+      <AndroidNativeLibrary Include="@(_StrideNativeLibrary)" Condition="'%(_StrideNativeLibrary.StrideNativeRuntime)' == 'android-x86'" Abi="x86" />
+      <AndroidNativeLibrary Include="@(_StrideNativeLibrary)" Condition="'%(_StrideNativeLibrary.StrideNativeRuntime)' == 'android-x64'" Abi="x86_64" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Executables and host libraries: with a runtime identifier, the natives of that RID, else of the next RID it falls
+       back to (win-x64, win, any), flat in the output, as the .NET SDK copies the NuGet natives of a RID-specific app;
+       without one, under runtimes/<rid>/native/, those of _StridePulledNativeRuntimes. Natives
+       outside runtimes/ keep their path. An iOS app links them instead: _StrideSetupNativeLibrariesiOS in
+       Stride.Core.NativeLibraries.targets. -->
+  <Target Name="_StridePullNativeLibraries" DependsOnTargets="StrideGetNativeLibraries;_StrideComputeNativeRuntimes"
+          Condition="'$(_StridePullsNativeLibraries)' == 'true'">
+    <!-- win-x64, win; linux-musl-x64, linux-musl, linux, unix; iossimulator-arm64, iossimulator, unix -->
+    <PropertyGroup Condition="$(RuntimeIdentifier.Contains('-'))">
+      <_StrideRidFallback1>$(RuntimeIdentifier.Substring(0, $(RuntimeIdentifier.LastIndexOf('-'))))</_StrideRidFallback1>
+      <_StrideRidFallback2>$(RuntimeIdentifier.Substring(0, $(RuntimeIdentifier.IndexOf('-'))))</_StrideRidFallback2>
+      <_StrideRidFallback3 Condition="'$(_StrideRidFallback2)' != 'win'">unix</_StrideRidFallback3>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
+      <_StridePulledNativeLibrary Include="@(_StrideNativeLibraryClosure)"
+          Condition="'%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == '' Or $([System.Text.RegularExpressions.Regex]::IsMatch('%(_StrideNativeLibraryClosure.StrideNativeRuntime)', '^($(_StridePulledNativeRuntimes))(-|$)'))" />
+    </ItemGroup>
+    <!-- One RID after the other: a file the RID before already gave is not taken again -->
+    <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+      <_StridePulledNativeLibrary Include="@(_StrideNativeLibraryClosure)" Condition="'%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == ''" />
+      <_StridePulledNativeLibrary Include="@(_StrideNativeLibraryClosure)" Condition="'%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == '$(RuntimeIdentifier)'" TargetPath="%(Filename)%(Extension)" />
+      <_StridePulledFallback Include="@(_StrideNativeLibraryClosure)" Condition="'%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == '$(_StrideRidFallback1)' And '$(_StrideRidFallback1)' != ''" TargetPath="%(Filename)%(Extension)" />
+      <_StridePulledFallback Remove="@(_StridePulledNativeLibrary)" MatchOnMetadata="TargetPath" MatchOnMetadataOptions="PathLike" />
+      <_StridePulledNativeLibrary Include="@(_StridePulledFallback)" />
+      <_StridePulledFallback Remove="@(_StridePulledFallback)" />
+      <_StridePulledFallback Include="@(_StrideNativeLibraryClosure)" Condition="'%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == '$(_StrideRidFallback2)' And '$(_StrideRidFallback2)' != '$(_StrideRidFallback1)'" TargetPath="%(Filename)%(Extension)" />
+      <_StridePulledFallback Remove="@(_StridePulledNativeLibrary)" MatchOnMetadata="TargetPath" MatchOnMetadataOptions="PathLike" />
+      <_StridePulledNativeLibrary Include="@(_StridePulledFallback)" />
+      <_StridePulledFallback Remove="@(_StridePulledFallback)" />
+      <_StridePulledFallback Include="@(_StrideNativeLibraryClosure)" Condition="('%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == '$(_StrideRidFallback3)' And '$(_StrideRidFallback3)' != '') Or '%(_StrideNativeLibraryClosure.StrideNativeRuntime)' == 'any'" TargetPath="%(Filename)%(Extension)" />
+      <_StridePulledFallback Remove="@(_StridePulledNativeLibrary)" MatchOnMetadata="TargetPath" MatchOnMetadataOptions="PathLike" />
+      <_StridePulledNativeLibrary Include="@(_StridePulledFallback)" />
+      <_StridePulledFallback Remove="@(_StridePulledFallback)" />
+    </ItemGroup>
+    <!-- Two libraries can ship the same file: copy it once -->
+    <StrideDistinct Items="@(_StridePulledNativeLibrary)" KeyMetadata="TargetPath" Condition="'@(_StridePulledNativeLibrary)' != ''">
+      <Output TaskParameter="Distinct" ItemName="_StridePulledNativeLibraryDistinct" />
+    </StrideDistinct>
+    <ItemGroup>
+      <_StridePulledNativeLibrary Remove="@(_StridePulledNativeLibrary)" />
+      <_StridePulledNativeLibrary Include="@(_StridePulledNativeLibraryDistinct)" />
+      <_StridePulledNativeLibraryDistinct Remove="@(_StridePulledNativeLibraryDistinct)" />
+      <_StrideOutputNativeLibrary Include="@(_StridePulledNativeLibrary)" Condition="'$(TargetPlatformIdentifier)' != 'ios'" />
+    </ItemGroup>
+    <!-- macOS: also in Contents/MonoBundle/ of the .app bundle, next to the NuGet natives -->
+    <ItemGroup Condition="'$(TargetPlatformIdentifier)' == 'macOS'">
+      <NativeReference Include="@(_StridePulledNativeLibrary)" Condition="'%(Extension)' == '.dylib'" Kind="Dynamic" SmartLink="False" />
+    </ItemGroup>
+  </Target>
+  <PropertyGroup>
+    <_StrideSetupNativeLibrariesiOSDependsOn>$(_StrideSetupNativeLibrariesiOSDependsOn);_StrideComputePullsNativeLibraries;_StridePullNativeLibraries</_StrideSetupNativeLibrariesiOSDependsOn>
+  </PropertyGroup>
+
+  <!-- Packaging: every native under runtimes/<rid>/native/, whatever this target framework runs on. PackagePath is the
+       target directory (trailing slash required): NuGet reads an extensionless PackagePath as a folder and would nest
+       extensionless natives such as the linux/osx ffmpeg one level too deep. A project built once per graphics API packs
+       those of one variant, the default API's, as _StridePackUpdateOutputTargetPath puts that variant's assembly at the
+       top of lib/<tfm>/. -->
+  <Target Name="_StrideRegisterPackageFiles" DependsOnTargets="$(StrideComputeNativeLibrariesDependsOn)"
+          Condition="'$(TargetFramework)' != '' And ('$(StrideGraphicsApiDependent)' != 'true' Or '$(StrideGraphicsApi)' == '$(StrideDefaultGraphicsApi)')">
     <AssignTargetPath RootFolder="$(OutputPath)" Files="@(StrideNativeLib)">
-      <Output TaskParameter="AssignedFiles" ItemName="_StrideNativeLibBuiltCheck" />
+      <Output TaskParameter="AssignedFiles" ItemName="_StrideNativeLibraryToPack" />
     </AssignTargetPath>
     <ItemGroup>
-      <UpToDateCheckBuilt Include="@(_StrideNativeLibBuiltCheck->'$(OutDir)%(TargetPath)')" Original="%(_StrideNativeLibBuiltCheck.FullPath)" />
-      <!-- Natives copied in from referenced .ssdeps, after RID filtering and tooling-host trimming. -->
-      <UpToDateCheckBuilt Include="@(_SourceItemsToCopyToOutputDirectory->'$(OutDir)%(TargetPath)')"
-                          Original="%(_SourceItemsToCopyToOutputDirectory.FullPath)"
-                          Condition="$([System.String]::Copy('%(_SourceItemsToCopyToOutputDirectory.TargetPath)').Replace('\','/').StartsWith('runtimes/'))" />
+      <_StrideNativeLibraryToPack Remove="@(_StrideNativeLibraryToPack)" Condition="'$(StridePackageBuild)' == 'true' And '%(Extension)' == '.pdb'" />
     </ItemGroup>
-  </Target>
-
-  <!-- Android (engine self-build only): .ssdeps points natives at deps/<Lib>/Android/<abi>/
-       which Microsoft.Android.Sdk's standard NuGet runtimes/<rid>/native/ resolver doesn't
-       see. NuGet PackageReference consumers don't need this — Microsoft.Android.Sdk picks
-       up runtimes/android-*/native/*.so from RuntimeCopyLocalItems automatically.
-
-       Hooked at BOTH _CompileFastDevDex (Fast Deploy path, captures @(AndroidNativeLibrary)
-       into _AndroidNativeLibraryForFastDev) and _GetLibraryImports (embed path) — running
-       inside CoreBuild's _CopyFilesToOutputDirectory chain like the desktop branch isn't
-       early enough for the .NET Android SDK's per-target item capture, leaving Fast Deploy
-       APKs missing .ssdeps-sourced libs (libstrideaudio, libfreetype, etc.).
-       .ssdeps writes Identity with '/' so we match on '/'; AndroidNativeLibrary needs the
-       Abi metadata set explicitly — RID name (android-arm/-arm64/-x86/-x64) doesn't match
-       ABI name (armeabi-v7a / arm64-v8a / x86 / x86_64) for two of the four. -->
-  <Target Name="_StrideAddAndroidNativeLibraries"
-          DependsOnTargets="_StrideBuildDependencies"
-          BeforeTargets="_CompileFastDevDex;_GetLibraryImports"
-          Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkAndroid)' And '$(StrideDependenciesCopy)' != 'false' ">
-    <ItemGroup>
-      <AndroidNativeLibrary Include="@(_StrideDependencyNativeLib)"
-          Condition="$([System.String]::new('%(Identity)').Contains('runtimes/android-'))" />
-      <AndroidNativeLibrary Update="@(AndroidNativeLibrary)" Abi="armeabi-v7a"
-          Condition="$([System.String]::new('%(Identity)').Contains('runtimes/android-arm/'))" />
-      <AndroidNativeLibrary Update="@(AndroidNativeLibrary)" Abi="arm64-v8a"
-          Condition="$([System.String]::new('%(Identity)').Contains('runtimes/android-arm64/'))" />
-      <AndroidNativeLibrary Update="@(AndroidNativeLibrary)" Abi="x86"
-          Condition="$([System.String]::new('%(Identity)').Contains('runtimes/android-x86/'))" />
-      <AndroidNativeLibrary Update="@(AndroidNativeLibrary)" Abi="x86_64"
-          Condition="$([System.String]::new('%(Identity)').Contains('runtimes/android-x64/'))" />
-    </ItemGroup>
-  </Target>
-
-  <!-- ================================================================ -->
-  <!-- Dependencies generation (to .ssdeps)                             -->
-  <!-- ================================================================ -->
-  <Target Name="_StrideGenerateDependenciesCore">
-    <AssignTargetPath RootFolder="$(OutputPath)" Files="@(StrideNativeLib)">
-      <Output TaskParameter="AssignedFiles" ItemName="_StrideNativeLibAssigned"/>
-    </AssignTargetPath>
-
-    <ItemGroup>
-      <_StrideDependencyToCopy Include="@(_StrideNativeLibAssigned)">
-        <Type>NativeLib</Type>
-        <Destination>$(OutDir)%(TargetPath)</Destination>
-      </_StrideDependencyToCopy>
-
-      <_StrideDependencyToCopy Remove="@(_StrideNativeLibAssigned)" Condition=" '$(StridePackageBuild)' == 'true' And '%(_StrideNativeLibAssigned.Extension)' == '.pdb' "/>
-    </ItemGroup>
-
-    <!-- Normalize TargetPath to forward slashes for .ssdeps emission. AssignTargetPath
-         uses the host's directory separator, so a Windows-built NuGet would otherwise ship .ssdeps
-         entries with '\' that don't match a macOS/Linux consumer's substring checks. Pinning one
-         separator at write time lets every reader assume '/' without normalization. -->
-    <ItemGroup>
-      <_StrideDependencyToCopy>
-        <TargetPathNormalized>$([System.String]::Copy('%(TargetPath)').Replace('\','/'))</TargetPathNormalized>
-      </_StrideDependencyToCopy>
-    </ItemGroup>
-
-    <!-- Copy files. An unchanged one is skipped: a process using the build output (Game Studio loads a dev-redirect
-         package's natives from there) holds it open, which would fail every rebuild, a managed-only change included -->
-    <Copy
-      SourceFiles = "@(_StrideDependencyToCopy)"
-      DestinationFiles = "@(_StrideDependencyToCopy->'%(Destination)')"
-      SkipUnchangedFiles="true"
-      OverwriteReadOnlyFiles="$(OverwriteReadOnlyFiles)"
-      Retries="$(CopyRetryCount)"
-      RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)"
-      UseHardlinksIfPossible="$(CreateHardLinksForAdditionalFilesIfPossible)">
-      <Output TaskParameter="DestinationFiles" ItemName="FileWrites"/>
-    </Copy>
-
-    <!-- Write file containing list of dependent files (or delete it if nothing) -->
-    <!-- Format: "Type;Path". The reader derives the deployment Link from Path (strips leading "./").
-         Older .ssdeps files had a third column duplicating Path; the reader tolerates it but
-         ignores it, so we don't emit it anymore. -->
-    <WriteLinesToFile Condition="'@(_StrideDependencyToCopy)' != ''" File="$(OutputPath)$(TargetName).ssdeps" Lines="@(_StrideDependencyToCopy->'%(Type);%(TargetPathNormalized)')" Overwrite="true"/>
-    <Delete Condition="'@(_StrideDependencyToCopy)' == ''" Files="$(OutputPath)$(TargetName).ssdeps"/>
-  </Target>
-
-  <!-- Build -->
-  <Target Name="_StrideGenerateDependencies" Condition="'$(TargetFramework)' != '' Or '$(StrideProjectType)' == 'Cpp'" DependsOnTargets="_StrideGenerateDependenciesCore" AfterTargets="CopyFilesToOutputDirectory"/>
-  <!-- Packaging -->
-  <Target Name="_StrideRegisterDependenciesOutputs" Condition="'$(TargetFramework)' != ''" DependsOnTargets="_StrideGenerateDependenciesCore">
-    <ItemGroup Condition="'@(_StrideDependencyToCopy)' != ''">
-      <BuildOutputInPackage Include="$(OutputPath)$(AssemblyName).ssdeps" />
-    </ItemGroup>
-  </Target>
-  <Target Name="_StrideRegisterPackageFiles" Condition="'$(TargetFramework)' != ''" DependsOnTargets="_StrideGenerateDependenciesCore">
-    <ItemGroup Condition="'@(_StrideDependencyToCopy)' != ''">
-      <!-- Native dependencies go to the runtimes/RID/native folder. PackagePath is the target directory
-           (trailing slash required): NuGet reads an extensionless PackagePath as a folder and would nest
-           extensionless natives such as the linux/osx ffmpeg one level too deep. -->
-      <TfmSpecificPackageFile Include="@(_StrideDependencyToCopy)" Condition="'%(_StrideDependencyToCopy.Pack)' != 'false'"
-                              PackagePath="$([System.IO.Path]::GetDirectoryName('%(_StrideDependencyToCopy.TargetPath)'))/" />
+    <!-- Without items, the batch below still evaluates PackagePath once, with an empty TargetPath -->
+    <ItemGroup Condition="'@(_StrideNativeLibraryToPack)' != ''">
+      <TfmSpecificPackageFile Include="@(_StrideNativeLibraryToPack)"
+                              PackagePath="$([System.IO.Path]::GetDirectoryName('%(_StrideNativeLibraryToPack.TargetPath)'))/" />
     </ItemGroup>
   </Target>
 

@@ -12,7 +12,7 @@
         WindowStartupLocation="CenterOwner"
         Padding="8,0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
         x:Class="Stride.Core.Presentation.Avalonia.Windows.MultiCheckedMessageBox"
-        WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True">
+        WindowDecorations="{OnPlatform BorderOnly, macOS=Full}" ExtendClientAreaToDecorationsHint="True">
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -24,6 +24,8 @@
   <Window.ContentTemplate>
     <DataTemplate>
       <DockPanel LastChildFill="True" Margin="8,32,8,8">
+        <!-- The title bar on macOS: over the margins, so the whole width of the window and the 32 px left above -->
+        <windows:MacTitleBar DockPanel.Dock="Top" Margin="-16,-32,-16,0" />
         <!--  buttons -->
         <ItemsControl DockPanel.Dock="Bottom"
                       HorizontalAlignment="Right"

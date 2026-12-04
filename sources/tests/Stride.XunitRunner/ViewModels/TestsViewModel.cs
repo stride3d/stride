@@ -1,11 +1,10 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
-using System.Reflection;
 using Avalonia.Threading;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Stride.XunitRunner.ViewModels;
 
@@ -37,54 +36,14 @@ public sealed record ImageCompareResult(string CurrentPath, string ReferencePath
 
 public class TestsViewModel : ViewModelBase
 {
-    private StrideTestController? Controller { get; }
-    private readonly Assembly? testAssembly;
-
-    // Discovery runs in the background — it triggers Mono assembly load + reflection for the
-    // whole test assembly graph, which on Android is heavy enough (30-60s) to ANR the main
-    // thread if done synchronously in the ctor. Headless mode awaits DiscoveryTask before
-    // RunTestsAsync; UI mode shows whatever is in TestCases at bind time and refreshes later.
-    public Task DiscoveryTask { get; }
+    // One controller per suite, keyed by the assembly name that its test cases report.
+    private readonly ConcurrentDictionary<string, StrideTestController> controllers = new();
 
     public TestsViewModel()
     {
-        // Desktop launches via Main (entry assembly == test assembly); Android launches via the
-        // per-project MainActivity, which sets App.TestAssembly.
-        testAssembly = App.TestAssembly ?? Assembly.GetEntryAssembly();
-        if (testAssembly is null)
-        {
-            TestCases.Add(new TestGroupViewModel(this, "No tests were found"));
-            DiscoveryTask = Task.CompletedTask;
-            return;
-        }
-
-        Controller = new StrideTestController(testAssembly);
-        DiscoveryTask = Task.Run(async () =>
-        {
-            var sink = new TestDiscoverySink();
-            Controller.Find(true, sink, TestFrameworkOptions.ForDiscovery());
-            sink.Finished.WaitOne();
-
-            var testAssemblyViewModel = new TestGroupViewModel(this, sink.TestCases.FirstOrDefault()?.TestMethod.TestClass.TestCollection.TestAssembly.Assembly.Name ?? "No tests were found");
-            foreach (var testClass in sink.TestCases.GroupBy(x => x.TestMethod.TestClass))
-            {
-                var classFullName = testClass.Key.Class.Name;
-                var classShortName = classFullName[(classFullName.LastIndexOf('.') + 1)..];
-                var testClassViewModel = new TestGroupViewModel(this, classShortName);
-                testAssemblyViewModel.Children.Add(testClassViewModel);
-                foreach (var testCase in testClass)
-                {
-                    testClassViewModel.Children.Add(new TestCaseViewModel(this, testCase));
-                }
-            }
-            // InvokeAsync (not Post): the headless `await DiscoveryTask` would otherwise resume
-            // before the UI-thread Add ran, see Count==0, and skip RunTestsAsync.
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                TestCases.Add(testAssemblyViewModel);
-                RecomputeCounts();
-            });
-        });
+        // In the background: on Android, loading and reflecting over the suites takes long enough
+        // (30-60 s) to ANR the main thread.
+        Task.Run(DiscoverTests);
 
         // Mirror the env-var default so the dropdown opens on the same value GameTestBase
         // would have used at startup.
@@ -94,6 +53,60 @@ public class TestsViewModel : ViewModelBase
             "always" => RenderDocCaptureMode.Always,
             _ => RenderDocCaptureMode.Never,
         };
+    }
+
+    // A group per suite, in the order of StrideXunitRunner.TestAssemblies; a suite without tests (the Combined host) has none.
+    private void DiscoverTests()
+    {
+        try
+        {
+            foreach (var testAssembly in StrideXunitRunner.TestAssemblies)
+            {
+                // A headless launch runs StrideXunitRunner.RunHeadless instead, which discovers the same suites.
+                if (App.HeadlessMode)
+                    return;
+
+                var controller = new StrideTestController(testAssembly);
+                using var sink = new TestDiscoverySink();
+                controller.Find(true, sink, TestFrameworkOptions.ForDiscovery());
+                sink.Finished.WaitOne();
+                if (sink.TestCases.Count == 0)
+                {
+                    controller.Dispose();
+                    continue;
+                }
+
+                controllers[sink.TestCases[0].TestMethod.TestClass.TestCollection.TestAssembly.Assembly.Name] = controller;
+                var testAssemblyViewModel = new TestGroupViewModel(this, testAssembly.GetName().Name ?? "tests");
+                foreach (var testClass in sink.TestCases.GroupBy(x => x.TestMethod.TestClass))
+                {
+                    var classFullName = testClass.Key.Class.Name;
+                    var classShortName = classFullName[(classFullName.LastIndexOf('.') + 1)..];
+                    var testClassViewModel = new TestGroupViewModel(this, classShortName);
+                    testAssemblyViewModel.Children.Add(testClassViewModel);
+                    foreach (var testCase in testClass)
+                    {
+                        testClassViewModel.Children.Add(new TestCaseViewModel(this, testCase));
+                    }
+                }
+                Dispatcher.UIThread.Post(() =>
+                {
+                    TestCases.Add(testAssemblyViewModel);
+                    RecomputeCounts();
+                    ApplyFilter();
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Test discovery failed: {ex}");
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (TestCases.Count == 0)
+                TestCases.Add(new TestGroupViewModel(this, "No tests were found"));
+        });
     }
 
     /// <summary>Called by the launcher whenever an image comparison completes; appends a new
@@ -108,17 +121,6 @@ public class TestsViewModel : ViewModelBase
     }
 
     public void RunTests(TestNodeViewModel testNodeViewModel) => RunTests(testNodeViewModel, interactive: false);
-
-    // Task-returning variant for headless dispatch (Android MainActivity awaits this and reads
-    // FailedCount for the process exit code). The async void RunTests overloads are for UI
-    // bindings that can't await.
-    public Task RunTestsAsync(TestNodeViewModel testNodeViewModel)
-        => RunTestCases(testNodeViewModel.EnumerateTestCases().ToList(), interactive: false);
-
-    // Headless run narrowed by a vstest --filter predicate (Android/iOS launcher passes the
-    // expression as a launch parameter). Mirrors the desktop StrideXunitRunner.RunHeadless filter.
-    public Task RunFilteredAsync(Func<ITestCase, bool> predicate)
-        => RunTestCases(EnumerateAllTestCases().Where(c => predicate(c.TestCase)).ToList(), interactive: false);
 
     // async void to satisfy Avalonia's method-as-Command binding (per-row buttons), but the
     // body is wrapped so a test-run exception can't take down the process.
@@ -299,19 +301,12 @@ public class TestsViewModel : ViewModelBase
                         }
                     },
                 };
-                // Headless mode (Android/iOS launcher + desktop STRIDE_TESTS_INTERACTIVE!=1)
-                // needs a TRX for the host driver to parse. Compose alongside the UI sink so
-                // both observe the same test stream.
-                using var trxSink = App.HeadlessMode ? new TrxWriter() : null;
-                IMessageSinkWithTypes runSink = trxSink is null
-                    ? sink
-                    : new StrideXunitRunner.CompositeSink(sink, trxSink);
-                Controller.RunTests(testCaseViewModels.Select(x => x.Value.TestCase).ToArray(), runSink, TestFrameworkOptions.ForExecution());
-                sink.Finished.WaitOne();
-                if (trxSink is not null && testAssembly is not null)
+                // Each suite runs on its own controller; the sink signals the end of each run.
+                foreach (var suite in testCaseViewModels.Values.GroupBy(x => x.TestCase.TestMethod.TestClass.TestCollection.TestAssembly.Assembly.Name))
                 {
-                    trxSink.Finished.WaitOne();
-                    trxSink.WriteTo(StrideXunitRunner.GetTrxPath(testAssembly));
+                    sink.Finished.Reset();
+                    controllers[suite.Key].RunTests(suite.Select(x => x.TestCase).ToArray(), sink, TestFrameworkOptions.ForExecution());
+                    sink.Finished.WaitOne();
                 }
 
                 Dispatcher.UIThread.Post(() =>

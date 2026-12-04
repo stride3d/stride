@@ -30,7 +30,7 @@ namespace Stride.Graphics
 
             NativeLayout = VkImageLayout.ShaderReadOnlyOptimal;
             NativeAccessMask = VkAccessFlags.ShaderRead;
-            NativePipelineStageMask = VkPipelineStageFlags.FragmentShader;
+            NativePipelineStageMask = GraphicsDevice.ShaderStages;
             LayoutTracker.Initialize(BarrierLayout.ShaderResource, ArraySize * MipLevelCount);
             // A new image: what the submissions left applies to the previous one
             SubmittedLayouts = null;
@@ -130,8 +130,7 @@ namespace Stride.Graphics
                 sharingMode = VkSharingMode.Exclusive,
                 initialLayout = VkImageLayout.Undefined,
             };
-            VkImage image;
-            device.CheckResult(device.NativeDeviceApi.vkCreateImage(device.NativeDevice, &imageCreateInfo, null, &image));
+            device.CheckResult(device.CreateNativeImage(&imageCreateInfo, out var image));
 
             var dedicatedInfo = new VkMemoryDedicatedAllocateInfo
             {
@@ -219,7 +218,7 @@ namespace Stride.Graphics
         }
 
         // P/Invokes for libandroid AHardwareBuffer reference counting / description.
-        // Available on Android API 26+ (already required by the rest of the platform).
+        // Available from Android API 26, below Stride's minimum.
         [DllImport("android")]
         private static extern void AHardwareBuffer_acquire(IntPtr buffer);
 

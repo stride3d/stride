@@ -7,10 +7,9 @@
   -->
 
   <PropertyGroup>
-    <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(Windows))' == 'true'">Windows</StridePlatforms>
-    <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(OSX))' == 'true'">macOS</StridePlatforms>
-    <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(Linux))' == 'true'">Linux</StridePlatforms>
-    <StrideGraphicsApiDependentBuildAll Condition="'$(StrideGraphicsApiDependentBuildAll)' == ''">false</StrideGraphicsApiDependentBuildAll>
+    <!-- Platforms the engine builds, StrideHostPlatform (Windows, macOS or Linux, the OS of this machine) when not set.
+         Add Android or iOS to build them too, as in this example. -->
+    <!--<StridePlatforms Condition="'$(StridePlatforms)' == ''">$(StrideHostPlatform);Android</StridePlatforms>-->
     <!-- Dev build version. Defaults to "last release tag + 1" so a local build sits just above the
          latest release. Set this to force a higher PublicVersion ceiling, e.g. while authoring
          several asset upgraders in sequence (each upgrader needs a distinct target version). -->
@@ -26,11 +25,16 @@
          checkout's -devN copy (which then wins locally); the next build after turning it off removes that copy.
          See docs/build/versioning.md. -->
     <!--<StridePackContentTemplates Condition="'$(StridePackContentTemplates)' == ''">true</StridePackContentTemplates>-->
+    <!-- Graphics APIs the engine builds on Windows, Direct3D11 when not set: Direct3D11, Direct3D12, Vulkan, Null,
+         semicolon-separated, or All for the first three, as in this example. Android, iOS, Linux and macOS builds take
+         Vulkan, whatever the list. -->
+    <!--<StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">All</StrideGraphicsApis>-->
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(StridePlatform)' == 'Windows'">
-    <!-- Valid values: Direct3D11, Direct3D12, Vulkan, Null. Semicolon-separated for
-         multi-API builds (e.g. Direct3D11;Vulkan); single value skips the multi-API loop. -->
-    <StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">Direct3D11</StrideGraphicsApis>
+  <PropertyGroup Condition="'$(StrideHostPlatform)' == 'Windows'">
+    <!-- API a Windows game test runs on when STRIDE_GRAPHICS_API doesn't name one (default: Direct3D11), one of
+         StrideGraphicsApis. As for any setting here, a change compiles every project again; an environment variable
+         of the same name only rebuilds the test projects. See tests/GPU-TESTING.md. -->
+    <!--<StrideTestDefaultGraphicsApi Condition="'$(StrideTestDefaultGraphicsApi)' == ''">Direct3D12</StrideTestDefaultGraphicsApi>-->
   </PropertyGroup>
 </Project>

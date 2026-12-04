@@ -16,6 +16,7 @@ using Stride.Core.Presentation.Windows;
 using Stride.Core.Windows;
 using Stride.Crash;
 using Stride.Crash.ViewModels;
+using Stride.DotNetEnvironment;
 using Stride.Launcher.Services;
 
 namespace Stride.Launcher;
@@ -45,42 +46,54 @@ internal static class Launcher
         }
     }
 
-    internal static NugetStore InitializeNugetStore()
-    {
-        var store = new NugetStore(Program.GetExecutableDirectory());
-        return store;
-    }
+    internal static NugetStore InitializeNugetStore() => new(OldPackagesDirectory);
+
+    // Where the setup of Stride 1.x and 2.x put their packages: next to the launcher it installed. The tool has no such folder.
+    private static string? OldPackagesDirectory => ToolMode.Current == null ? Program.GetExecutableDirectory() : null;
 
     private static LauncherErrorCode ProcessAction(LauncherArguments args)
     {
         // Uninstalling (run by the setup) doesn't take the single-instance lock, so that it can offer to close a running
         // launcher, and doesn't create the main window, whose view model would look for launcher updates
         if (args.Actions.Contains(LauncherArguments.ActionType.Uninstall))
-            return IsQuietUninstall(args.Quiet, Environment.UserInteractive) ? UninstallQuiet() : Uninstall();
+        {
+            var uninstall = IsQuietUninstall(args.Quiet, Environment.UserInteractive) ? UninstallQuiet() : Uninstall();
+            // A cancelled uninstall keeps the tool, and with it the bundle.
+            if (uninstall != LauncherErrorCode.UninstallCancelled && OperatingSystem.IsMacOS() && ToolMode.Current is { } uninstalled)
+                LauncherBundle.Remove(uninstalled, ToolUpdater.Log);
+            return uninstall;
+        }
+
+        // A menu entry on Linux and macOS starts the tool's command without the bootstrapper, which checks it too.
+        if (ToolMode.Current != null && ToolUpdateState.IsRunning())
+        {
+            StartHandshake.SignalStarted();
+            DisplayError(ToolUpdateState.RunningMessage, MessageBoxImage.Information);
+            return LauncherErrorCode.UpdateRunning;
+        }
+
+        // On macOS the launcher runs in its bundle, so that macOS asks for the Documents folder in the launcher's name: started
+        // from Terminal, it writes the bundle when needed and starts again there.
+        if (OperatingSystem.IsMacOS() && ToolMode.Current is { } tool && LauncherBundle.UpdateAndHandOff(tool, args.Args, ToolUpdater.Log))
+            return LauncherErrorCode.Success;
 
         var result = LauncherErrorCode.UnknownError;
 
-        try
+        // Ensure to create parent of lock directory.
+        Directory.CreateDirectory(EditorPath.DefaultTempPath);
+        using (Mutex = FileLock.TryLock(Path.Combine(EditorPath.DefaultTempPath, "launcher.lock")))
         {
-            // Ensure to create parent of lock directory.
-            Directory.CreateDirectory(EditorPath.DefaultTempPath);
-            using (Mutex = FileLock.TryLock(Path.Combine(EditorPath.DefaultTempPath, "launcher.lock")))
+            if (Mutex is not null)
             {
-                if (Mutex is not null)
-                {
-                    Program.RunNewApp<App>(AppMain);
-                }
-                else
-                {
-                    DisplayError("An instance of Stride Launcher is already running.", MessageBoxImage.Warning);
-                    result = LauncherErrorCode.ServerAlreadyRunning;
-                }
+                Program.RunNewApp<App>(AppMain);
             }
-        }
-        catch (Exception e)
-        {
-            DisplayError($"Cannot start the instance of the Stride Launcher due to the following exception:\n{e.Message}", MessageBoxImage.Error);
-            result = LauncherErrorCode.UnknownError;
+            else
+            {
+                // This message is the window of this start: the bootstrapper that started it has nothing to add.
+                StartHandshake.SignalStarted();
+                DisplayError("An instance of Stride Launcher is already running.", MessageBoxImage.Warning);
+                result = LauncherErrorCode.ServerAlreadyRunning;
+            }
         }
 
         return result;
@@ -136,6 +149,8 @@ internal static class Launcher
         var mainWindow = ((IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!).MainWindow!;
         mainWindow.Closed += (_, _) => cts.Cancel();
         mainWindow.Show();
+        // Tells the bootstrapper that started the launcher, if any, that it is up.
+        StartHandshake.SignalStarted();
         return LauncherErrorCode.Success;
     }
 
@@ -149,7 +164,8 @@ internal static class Launcher
     // even a window. Only the launcher's own leftovers are deleted.
     private static LauncherErrorCode UninstallQuiet()
     {
-        DeleteLeftoverFiles(Program.GetExecutableDirectory());
+        if (ToolMode.Current == null)
+            DeleteLeftoverFiles(Program.GetExecutableDirectory());
         return LauncherErrorCode.Success;
     }
 
@@ -180,9 +196,11 @@ internal static class Launcher
         }
     }
 
+    // The tool is then uninstalled by whoever runs this: the bootstrapper, or the user with dotnet tool uninstall.
     private static async Task<LauncherErrorCode> UninstallAsync()
     {
-        var path = Program.GetExecutableDirectory();
+        // The tool's launchers of every installed version.
+        var path = ToolMode.Current?.PackageDirectory ?? Program.GetExecutableDirectory();
         NugetStore store;
         (List<PackageVersion> Versions, List<NugetLocalPackage> Packages, long Size)? removable;
         try
@@ -191,9 +209,10 @@ internal static class Launcher
             if (!await UninstallHelper.CloseProcessesInPathsAsync(DisplayMessageAsync, "Stride", [path]))
                 return LauncherErrorCode.UninstallCancelled; // User cancelled
 
-            DeleteLeftoverFiles(path);
+            if (ToolMode.Current == null)
+                DeleteLeftoverFiles(path);
 
-            store = new NugetStore(path);
+            store = new NugetStore(OldPackagesDirectory);
             removable = await Task.Run(() => FindRemovableVersions(store));
         }
         catch (Exception)
@@ -210,6 +229,7 @@ internal static class Launcher
             // Game Studio runs from the packages, not from the launcher folder. Packages run their uninstall actions.
             store.UninstallGuard = packages => UninstallHelper.CloseProcessesInPathsAsync(DisplayMessageAsync, "the Stride versions", [.. packages.Select(x => x.InstallPath)]);
             await store.UninstallPackages(removal.Packages, null);
+            GameStudioEditors.RemoveMacBundleWhenNoneInstalled(store, ToolUpdater.Log.Write);
             return LauncherErrorCode.Success;
         }
         catch (OperationCanceledException)
@@ -309,7 +329,15 @@ internal static class Launcher
 
     private static void CrashReport(CrashReportArgs args)
     {
-        Program.RunNewApp<MinimalApp>(AppMain);
+        try
+        {
+            Program.RunNewApp<MinimalApp>(AppMain);
+        }
+        catch (Exception e)
+        {
+            // Avalonia didn't start, or can't start again (one setup per process): the crash is already in the log
+            WriteCrash($"The crash report could not be shown: {e}");
+        }
 
         CancellationToken AppMain(Application app)
         {
@@ -321,7 +349,7 @@ internal static class Launcher
             {
                 window.Show();
             }
-            ((IClassicDesktopStyleApplicationLifetime?)app?.ApplicationLifetime)?.MainWindow = window;
+            ((IClassicDesktopStyleApplicationLifetime?)app.ApplicationLifetime)?.MainWindow = window;
             return cts.Token;
         }
     }
@@ -343,6 +371,7 @@ internal static class Launcher
 
         var englishCulture = new CultureInfo("en-US");
         Thread.CurrentThread.CurrentCulture = Thread.CurrentThread.CurrentUICulture = englishCulture;
+        WriteCrash($"The launcher crashed ({location}): {exception}");
         // On the faulting thread: snapshot the other threads (the crashing thread's stack comes from the exception).
         var threads = Stride.CrashReport.ThreadSnapshot.CaptureAtCurrentThread(out var crashedThreadId, out var crashedThreadName);
         var reportArgs = new CrashReportArgs
@@ -354,6 +383,13 @@ internal static class Launcher
             Threads = threads
         };
         CrashReport(reportArgs);
+    }
+
+    // To the log and stderr, which keep the crash when its window can't open.
+    private static void WriteCrash(string message)
+    {
+        ToolUpdater.Log.Write(message);
+        Console.Error.WriteLine(message);
     }
 
     #endregion // Crash

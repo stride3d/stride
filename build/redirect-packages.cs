@@ -296,8 +296,11 @@ var stubCount = 0;
 var skipCount = 0;
 var failures = 0;
 var generatedStubs = new List<string>();
+var runnableOutputs = new List<string>(); // inputs of the manifest beside the csprojs and build/ assets
 ProjectInfo? adoptedProject = null; // --adopt: the one project whose manifest lines get refreshed
-var nugetPackagesDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+var nugetPackagesDir = Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } nugetPackagesOverride
+    ? nugetPackagesOverride
+    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
 
 foreach (var pkgPath in freshPackages)
 {
@@ -326,6 +329,7 @@ foreach (var pkgPath in freshPackages)
     try
     {
         ProcessPackage(pkgPath, pkgId, projInfo, projectMap, nugetDevDir, nugetPackagesDir, pkgVersion, strideRoot, configuration);
+        runnableOutputs.AddRange(RunnableOutputs(pkgPath, pkgId, projInfo, configuration));
         generatedStubs.Add(pkgFileName);
         adoptedProject = projInfo;
         stubCount++;
@@ -361,9 +365,10 @@ foreach (var tplPath in freshPackages.Where(p => Path.GetFileName(p).StartsWith(
 // Stubs: "<nupkg>\t<fingerprint>" per stub, the fingerprint of the fixed inputs (this script, the central package
 // versions, the solution) it was generated with; a project's build compares its own stub's with the current one.
 // Inputs: the scanned csprojs and each project's build/ & buildTransitive/ *.targets|props (packed into the
-// nupkg). One line per file, "<sha256>\t<path>": the build check uses the file mtime only as a fast prefilter
-// (against the project's own stub) and confirms a newer file by content hash, so a touch, a checkout or a
-// rebase that leaves the content unchanged changes nothing. Line endings are normalized before hashing (autocrlf
+// nupkg), and the build output a package started from its tools/ keeps there (RunnableOutputs). One line per
+// file, "<sha256>\t<path>": the build check uses the file mtime only as a fast prefilter (against the project's
+// own stub) and confirms a newer file by content hash, so a touch, a checkout or a rebase that leaves the content
+// unchanged changes nothing. Line endings are normalized before hashing (autocrlf
 // must not count as a change).
 // A full run rewrites all three from scratch. An adopt adds or replaces its own lines. ---
 var binPackagesDir = Path.Combine(strideRoot, "bin", "packages");
@@ -383,7 +388,7 @@ using (new StampLock())
         File.WriteAllLines(stampPath, generatedStubs);
         File.WriteAllLines(stampPath + ".stubs", generatedStubs.Select(StubLine));
         File.WriteAllLines(stampPath + ".inputs",
-            projects.Select(p => p.CsprojPath).Concat(projects.SelectMany(BuildAssets)).Distinct().Select(ManifestLine));
+            projects.Select(p => p.CsprojPath).Concat(projects.SelectMany(BuildAssets)).Concat(runnableOutputs).Distinct().Select(ManifestLine));
     }
     else
     {
@@ -393,7 +398,7 @@ using (new StampLock())
         if (adoptedProject != null)
             File.WriteAllLines(stampPath + ".inputs",
                 Lines(stampPath + ".inputs").Where(l => !l.Contains('\t') || !UnderDir(l.Split('\t', 2)[1], adoptedProject.ProjectDir))
-                    .Concat(new[] { adoptedProject.CsprojPath }.Concat(BuildAssets(adoptedProject)).Select(ManifestLine)));
+                    .Concat(new[] { adoptedProject.CsprojPath }.Concat(BuildAssets(adoptedProject)).Concat(runnableOutputs).Select(ManifestLine)));
     }
 }
 
@@ -603,8 +608,29 @@ static IEnumerable<string> BuildAssets(ProjectInfo project)
         .SelectMany(dir => Directory.EnumerateFiles(dir, "*.targets", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(dir, "*.props", SearchOption.AllDirectories)));
 
+// The files of the build output that a package started from its extracted copy keeps in tools/<tfm>/: the router
+// (RouterHelper starts it from its package) and the effect compiler service (the router starts it from its package).
+// A rebuild that changes one, its own assembly or a reference copied beside it, makes the stub stale. Game Studio
+// packs into tools/ too, but the launcher starts a dev version from the checkout's bin.
+static IEnumerable<string> RunnableOutputs(string pkgPath, string pkgId, ProjectInfo project, string configuration)
+{
+    if (pkgId is not ("Stride.ConnectionRouter" or "Stride.EffectCompilerServer"))
+        return [];
+    var tfm = BuiltTfm(project.ProjectDir, configuration, project.AssemblyName);
+    if (tfm == null)
+        return [];
+    var output = Path.Combine(project.ProjectDir, "bin", configuration, tfm);
+    using var zip = ZipFile.OpenRead(pkgPath);
+    return zip.Entries
+        .Select(e => e.FullName.Split('/', 3))
+        .Where(parts => parts.Length == 3 && parts[0].Equals("tools", StringComparison.OrdinalIgnoreCase) && parts[2].Length > 0)
+        .Select(parts => Path.GetFullPath(Path.Combine(output, parts[2])))
+        .Where(File.Exists)
+        .ToList();
+}
+
 // SHA-256 of a file's content with CRLF folded to LF, lowercase hex. Mirrored by StrideCheckDevPackageInputs
-// (sources/sdk/Stride.Build.Sdk/Sdk/StrideRedirectPackagesTasks.cs); keep the two in step.
+// (sources/sdk/Stride.Build.Tasks/StrideCheckDevPackageInputs.cs); keep the two in step.
 static string ContentHash(string path)
 {
     var bytes = File.ReadAllBytes(path);
@@ -745,8 +771,8 @@ static void ProcessPackage(string pkgPath, string pkgId, ProjectInfo projInfo, D
     // included our package's compile/runtime asset for the consumer).
 
     // Dead weight under the redirect goes: assets and shaders are read from the checkout (the
-    // StrideDevProjectDirectory hint in the props), and the assembly processor / asset compiler
-    // from $(StrideRoot) (seeded by the props), so their stride/ content and tools/ closures are
+    // StrideDevProjectDirectory hint in the props), and the assembly processor, the build tasks and the
+    // asset compiler from $(StrideRoot) (seeded by the props), so their stride/ content and tools/ closures are
     // never opened. The .sdpkg stays: it is how a package is recognized as a Stride package.
     var deadTools = pkgId is "Stride.Core" or "Stride.AssetCompiler";
     foreach (var entry in zip.Entries.Where(e =>
@@ -926,7 +952,7 @@ static void MergeIntoZipEntry(ZipArchive zip, string entryPath, string addition)
 }
 
 // Props content: marker + paths read by the runtime resolvers
-// (AssemblyContainer.TryResolveDevRedirect / RestoreHelper.TryResolveDevRedirect). The
+// (RestoreHelper.TryResolveDevRedirect / NugetStore.GetDevRedirectAssemblies). The
 // Reference element sits under Condition="false" so MSBuild ignores it — the runtime
 // resolvers parse the XML directly with XLINQ and don't evaluate conditions, so they still
 // see the HintPath. Build-time substitution happens in GenerateRedirectTargets() below.
@@ -934,9 +960,10 @@ static string GenerateRedirectProps(string pkgId, ProjectInfo projInfo, string s
 {
     var relProjDir = Path.GetRelativePath(strideRoot, projInfo.ProjectDir).Replace('\\', '/');
 
+    // A runtime resolver has no TargetFramework to pick a folder with: the folder is chosen here
     var hintPath = projInfo.IsGraphicsDependent
         ? $"$(StrideDevRoot)/{relProjDir}/bin/$(StrideDevConfiguration)/net10.0/$(StrideGraphicsApi)/{projInfo.AssemblyName}.dll"
-        : $"$(StrideDevRoot)/{relProjDir}/bin/$(StrideDevConfiguration)/net10.0/{projInfo.AssemblyName}.dll";
+        : $"$(StrideDevRoot)/{relProjDir}/bin/$(StrideDevConfiguration)/{RuntimeTfm(projInfo.ProjectDir, configuration, projInfo.AssemblyName)}/{projInfo.AssemblyName}.dll";
 
     return $"""
         <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -1092,6 +1119,16 @@ static string? BuiltTfm(string projectDir, string configuration, string assembly
         .Where(dir => File.Exists(Path.Combine(dir, assemblyName + ".dll")))
         .Select(Path.GetFileName)
         .FirstOrDefault();
+}
+
+// The bin/<configuration>/<tfm> folder of <assemblyName>.dll for the runtime resolvers: net10.0 when built (also
+// when the project builds more TFMs), else the one built, else net10.0 (not built yet: the resolver then loads lib/).
+static string RuntimeTfm(string projectDir, string configuration, string assemblyName)
+{
+    var bin = Path.Combine(projectDir, "bin", configuration);
+    if (File.Exists(Path.Combine(bin, "net10.0", assemblyName + ".dll")))
+        return "net10.0";
+    return BuiltTfm(projectDir, configuration, assemblyName) ?? "net10.0";
 }
 
 // One block per analyzer the package ships and this checkout builds: the checkout's DLL replaces

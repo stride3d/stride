@@ -71,6 +71,8 @@ internal sealed class UITestHost
     private readonly string outputDir;
     private StreamWriter? logWriter;
     private readonly List<string> capturedNames = new();
+    // A failed capture doesn't stop the fixture; done.json lists it and the test fails on it
+    private readonly List<(string Name, string Error)> failedCaptures = new();
     private string lastSeenWindowsSummary = "";
 
     public int ExitCode { get; private set; }
@@ -114,6 +116,18 @@ internal sealed class UITestHost
             }
             Log("Poll: gave up after 1500 iterations (~5min).");
         });
+    }
+
+    private void CaptureFailed(string name, string error)
+    {
+        Log($"Capture '{name}' failed: {error}");
+        failedCaptures.Add((name, error));
+    }
+
+    private void CaptureFailed(string name, Exception ex)
+    {
+        Log($"Capture '{name}' failed: {ex}");
+        failedCaptures.Add((name, $"{ex.GetType().Name} (0x{ex.HResult:X8}): {ex.Message}"));
     }
 
     private void Log(string message)
@@ -196,6 +210,7 @@ internal sealed class UITestHost
             finally
             {
                 WriteDoneJson(status, exceptionInfo);
+                ctx.StopGames();
                 ctx.ShutdownInternal();
             }
         });
@@ -212,6 +227,7 @@ internal sealed class UITestHost
             {
                 status,
                 screenshots = capturedNames.Select(n => new { name = n, claudeFallback = true }),
+                failedScreenshots = failedCaptures.Select(f => new { name = f.Name, error = f.Error }),
                 exception = exceptionInfo,
             };
             File.WriteAllText(donePath, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
@@ -232,6 +248,7 @@ internal sealed class UITestHost
     private sealed class Context : IUITestContext
     {
         private readonly UITestHost host;
+        private readonly List<Process> games = new();
         public Context(UITestHost host) { this.host = host; }
 
         public Task OpenProject() => Task.CompletedTask; // project is loaded by GameStudio's positional-arg path before the test runs
@@ -504,7 +521,7 @@ internal sealed class UITestHost
             var window = await host.dispatcher.InvokeAsync(ResolveCaptureWindow).Task.ConfigureAwait(false);
             if (window is null)
             {
-                host.Log("Screenshot: no window to capture.");
+                host.CaptureFailed(name, "no window to capture");
                 return;
             }
             var (winInfo, hwnd) = await host.dispatcher.InvokeAsync(() =>
@@ -531,7 +548,7 @@ internal sealed class UITestHost
             }
             catch (Exception ex)
             {
-                host.Log($"Screenshot('{name}') failed: {ex}");
+                host.CaptureFailed(name, ex);
             }
         }
 
@@ -677,7 +694,7 @@ internal sealed class UITestHost
             try
             {
                 anchorable = await host.dispatcher.InvokeAsync(() => FindAnchorable(idOrTitle)).Task.ConfigureAwait(false);
-                if (anchorable is null) { host.Log($"CapturePanel: '{idOrTitle}' not found."); return; }
+                if (anchorable is null) { host.CaptureFailed(name, $"panel '{idOrTitle}' not found"); return; }
 
                 originalState = await host.dispatcher.InvokeAsync(() => FloatAnchorable(anchorable, width, height)).Task.ConfigureAwait(false);
 
@@ -711,7 +728,7 @@ internal sealed class UITestHost
             }
             catch (Exception ex)
             {
-                host.Log($"CapturePanel('{idOrTitle}','{name}') failed: {ex}");
+                host.CaptureFailed(name, ex);
             }
             finally
             {
@@ -809,8 +826,34 @@ internal sealed class UITestHost
                 var (ok, pid) = await debugging.RunProjectAsync().ConfigureAwait(true);
                 if (!ok || pid is not { } processId) { host.Log("RunProject: failed"); return -1; }
                 host.Log($"RunProject: launched pid={processId}");
+                try
+                {
+                    lock (games)
+                        games.Add(Process.GetProcessById(processId));
+                }
+                catch (ArgumentException) { /* already exited */ }
                 return processId;
             }).Task.Unwrap();
+
+        /// <summary>Kills the games that <see cref="RunProject"/> started and that still run, once the test has ended.</summary>
+        /// <remarks>Game Studio leaves a game running when it exits, and the game keeps the output of the runner open.</remarks>
+        public void StopGames()
+        {
+            lock (games)
+            {
+                foreach (var game in games)
+                {
+                    using (game)
+                    {
+                        if (game.HasExited)
+                            continue;
+                        host.Log($"StopGames: pid={game.Id} still runs after the test, killing");
+                        try { game.Kill(entireProcessTree: true); } catch (Exception ex) { host.Log($"Kill failed: {ex.Message}"); }
+                    }
+                }
+                games.Clear();
+            }
+        }
 
         public async Task<IntPtr> WaitForGameWindow(int pid, double timeoutSeconds = 60)
         {
@@ -845,7 +888,7 @@ internal sealed class UITestHost
 
         public async Task ScreenshotHwnd(IntPtr hwnd, string name)
         {
-            if (hwnd == IntPtr.Zero) { host.Log($"ScreenshotHwnd('{name}'): hwnd is zero"); return; }
+            if (hwnd == IntPtr.Zero) { host.CaptureFailed(name, "window handle is zero"); return; }
             var path = Path.Combine(host.outputDir, ScreenshotsDir, name + ".png");
             try
             {
@@ -853,7 +896,7 @@ internal sealed class UITestHost
                 host.capturedNames.Add(name);
                 host.Log($"ScreenshotHwnd: wrote → {path}");
             }
-            catch (Exception ex) { host.Log($"ScreenshotHwnd('{name}') failed: {ex}"); }
+            catch (Exception ex) { host.CaptureFailed(name, ex); }
         }
 
         public async Task CloseGameWindow(int pid, double timeoutSeconds = 30)
@@ -1060,6 +1103,61 @@ internal sealed class UITestHost
                 sceneEditor.CreateEntityInRootCommand.Execute(factory);
                 host.Log($"AddEntityToScene: '{entityName}' factory dispatched (modelAsset='{modelAsset.Url}', position={position})");
                 return true;
+            }).Task;
+
+        public async Task<bool> WaitForPreview(Guid assetId, double timeoutSeconds = 60)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+            string? previewed = null;
+            while (DateTime.UtcNow < deadline)
+            {
+                var asset = await host.dispatcher.InvokeAsync(() => TryGetSession()?.ServiceProvider.TryGet<GameStudioPreviewService>()?.PreviewedAsset).Task.ConfigureAwait(false);
+                if (asset is not null && (Guid)asset.Id == assetId)
+                {
+                    host.Log($"WaitForPreview: preview of '{asset.Url}' shown");
+                    return true;
+                }
+                previewed = asset?.Url;
+                await Task.Delay(100).ConfigureAwait(false);
+            }
+            host.Log($"WaitForPreview: timed out after {timeoutSeconds}s waiting for the preview of id={assetId} (shown: {previewed ?? "none"})");
+            return false;
+        }
+
+        public async Task<bool> WaitForPreviewBuilding(Guid assetId, double timeoutSeconds = 60)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+            var service = await host.dispatcher.InvokeAsync(() => TryGetSession()?.ServiceProvider.TryGet<GameStudioPreviewService>()).Task.ConfigureAwait(false);
+            if (service is null) { host.Log("WaitForPreviewBuilding: no preview service"); return false; }
+            while (DateTime.UtcNow < deadline)
+            {
+                // Read off the UI thread, every 10 ms: a build can take less than a second
+                if (service.PreviewBuildingAsset is { } building && (Guid)building.Id == assetId)
+                {
+                    host.Log($"WaitForPreviewBuilding: preview of '{building.Url}' building");
+                    return true;
+                }
+                if (service.PreviewedAsset is { } previewed && (Guid)previewed.Id == assetId)
+                {
+                    host.Log($"WaitForPreviewBuilding: preview of '{previewed.Url}' already shown, its build was not seen");
+                    return true;
+                }
+                await Task.Delay(10).ConfigureAwait(false);
+            }
+            host.Log($"WaitForPreviewBuilding: timed out after {timeoutSeconds}s waiting for the preview of id={assetId} to build");
+            return false;
+        }
+
+        public Task<Guid> SelectAsset(string assetName) =>
+            host.dispatcher.InvokeAsync(() =>
+            {
+                var session = TryGetSession();
+                if (session is null) { host.Log("SelectAsset: no session"); return Guid.Empty; }
+                var asset = session.AllAssets.FirstOrDefault(a => string.Equals(a.Name, assetName, StringComparison.Ordinal));
+                if (asset is null) { host.Log($"SelectAsset: '{assetName}' not found"); return Guid.Empty; }
+                session.AssetCollection.SelectAssets([asset]);
+                host.Log($"SelectAsset: selected '{asset.Url}' (id={asset.Id})");
+                return (Guid)asset.Id;
             }).Task;
 
         private static SceneEditorViewModel TryGetOpenSceneEditor()

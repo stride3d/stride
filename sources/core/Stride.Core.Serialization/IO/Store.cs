@@ -12,7 +12,7 @@ namespace Stride.Core.IO;
 /// <typeparam name="T">The type of elements in the store.</typeparam>
 public abstract class Store<T> : IDisposable where T : new()
 {
-    // Disabled only on unsupported filesystems (e.g. WSL2 9p); contention is handled by LockFile retry.
+    // Disabled where byte-range locks are unsupported (macOS/iOS, filesystems such as WSL2 9p); contention is handled by LockFile retry.
     private static bool LockEnabled = true;
 
     // Retries on contention; only disables the global flag when the OS reports locking unsupported.

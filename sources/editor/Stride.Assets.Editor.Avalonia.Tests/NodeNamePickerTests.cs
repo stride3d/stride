@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
@@ -10,6 +11,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Stride.Assets.Editor.Avalonia.Views;
 using Stride.Assets.Models;
+using Stride.Assets.Models.Humanoid;
 using Stride.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.Assets.Editor.Avalonia.Tests.Helpers;
 using Stride.Core.Presentation.Quantum.Presenters;
@@ -43,6 +45,25 @@ public sealed class NodeNamePickerTests
         Assert.False(provider.Match(new NodeViewModelContext().MemberOf(holder, nameof(LinkHolder.Link)).GetChild(nameof(NodeLink.NodeName))!));
         Assert.False(provider.Match(context.MemberOf(holder, nameof(LinkHolder.Name))));
         Assert.Equal("ModelNodeName", provider.Name);
+    }
+
+    [AvaloniaFact]
+    public void TheProviderMatchesTheNodeNameOfAHumanoidBone()
+    {
+        var skeleton = new SkeletonAsset();
+        skeleton.Nodes.AddRange(Nodes);
+        skeleton.HumanoidBones.Add(new HumanoidBoneMapping { Bone = HumanoidBone.Head, NodeName = "Head" });
+        // What SkeletonAssetNodeUpdater sets on each humanoid bone: the nodes of the skeleton
+        var context = new NodeViewModelContext(new Updater(node =>
+        {
+            if (node.Type == typeof(HumanoidBoneMapping))
+                node.AttachedProperties.Set(ModelNodeLinkData.Key, skeleton.Nodes);
+        }));
+
+        var bone = Assert.Single(context.RootOf(skeleton).GetChild(nameof(SkeletonAsset.HumanoidBones))!.Children);
+
+        Assert.True(Provider().Match(bone.GetChild(nameof(HumanoidBoneMapping.NodeName))!));
+        Assert.False(Provider().Match(bone.GetChild(nameof(HumanoidBoneMapping.Bone))!));
     }
 
     [AvaloniaFact]
@@ -107,6 +128,31 @@ public sealed class NodeNamePickerTests
     }
 
     [AvaloniaFact]
+    public void ClickingANodeAfterTypingSetsTheNodeOnce()
+    {
+        var (window, box, link) = Show();
+
+        box.Focus();
+        Dispatcher.UIThread.RunJobs();
+        box.Text = string.Empty;
+        window.KeyTextInput("Sp");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["Spine"], ShownNodes(box));
+
+        // The press on the item of the list takes the focus from the text before the item is picked
+        var item = ShownItems(box).Single();
+        var root = Assert.IsAssignableFrom<TopLevel>(TopLevel.GetTopLevel(item));
+        var center = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), root)!.Value;
+        root.MouseDown(center, MouseButton.Left);
+        root.MouseUp(center, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("Spine", link.NodeName);
+        Assert.Equal(1, link.Sets);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void EscapeShowsTheNameAgainWithoutChangingIt()
     {
         var (window, box, link) = Show();
@@ -150,6 +196,12 @@ public sealed class NodeNamePickerTests
         return list.Items.OfType<NodeInformation>().Select(x => x.Name).ToList();
     }
 
+    private static List<ListBoxItem> ShownItems(AutoCompleteBox box)
+    {
+        var popup = box.GetVisualDescendants().OfType<Popup>().Single();
+        return Assert.IsAssignableFrom<Control>(popup.Child).GetVisualDescendants().OfType<ListBoxItem>().ToList();
+    }
+
     // What the node link updaters (PhysicsNodeLinkNodeUpdater, ModelNodeLinkNodeUpdater) set on the component
     private sealed class AvailableNodesUpdater : INodePresenterUpdater
     {
@@ -158,6 +210,15 @@ public sealed class NodeNamePickerTests
             if (node.Name == nameof(NodeLink.NodeName) && node.Parent is { } parent)
                 parent.AttachedProperties.Set(ModelNodeLinkData.Key, Nodes);
         }
+
+        public void FinalizeTree(INodePresenter root)
+        {
+        }
+    }
+
+    private sealed class Updater(Action<INodePresenter> update) : INodePresenterUpdater
+    {
+        public void UpdateNode(INodePresenter node) => update(node);
 
         public void FinalizeTree(INodePresenter root)
         {

@@ -140,14 +140,14 @@ sources/sdk/
 |       +-- Sdk.props                          # Entry point (before project file)
 |       +-- Sdk.targets                        # Entry point (after project file)
 |       +-- Stride.Frameworks.props            # Framework constants (net10.0, net10.0-android, ...)
-|       +-- Stride.Frameworks.targets          # Per-TFM StrideTargetFramework/StridePlatform re-derivation
-|       +-- Stride.Platform.props              # Platform detection, output paths, runtime TargetFrameworks sets
+|       +-- Stride.Frameworks.targets          # Per-TFM StrideTargetFramework; StridePlatform from Stride.Core.Platform.targets
+|       +-- Stride.Platform.props              # StrideHostPlatform, output paths, runtime TargetFrameworks sets
 |       +-- Stride.Platform.targets            # Platform-specific compiler defines
 |       +-- Stride.Graphics.props              # Default graphics APIs per platform
 |       +-- Stride.Graphics.targets            # Graphics API defines and UI framework
 |       +-- Stride.GraphicsApi.InnerBuild.targets  # Multi-API inner build dispatch
 |       +-- Stride.AssemblyProcessor.targets   # IL post-processing
-|       +-- Stride.Dependencies.targets        # .ssdeps native dependency system
+|       +-- Stride.Dependencies.targets        # Native libraries (StrideNativeLib)
 |       +-- Stride.CodeAnalysis.targets        # Code analysis rules
 |       +-- Stride.PackageInfo.targets         # NuGet metadata, versioning
 |       +-- Stride.NuGetVersion.props          # Package version from SharedAssemblyInfo.cs
@@ -155,8 +155,6 @@ sources/sdk/
 |       +-- Stride.WorktreeVersion.targets     # Per-checkout dev version suffix
 |       +-- Stride.RedirectPackages.targets    # Dev-redirect package stubs (StrideRedirectPackages=true)
 |       +-- Stride.AutoPackDeploy.targets      # Auto-pack into bin/packages
-|       +-- StrideVersionTasks.cs              # Inline tasks of the version targets
-|       +-- StrideRedirectPackagesTasks.cs     # Inline tasks of Stride.RedirectPackages.targets
 |       +-- Stride.NativeBuildMode.props       # Clang/MSVC selection
 |       +-- Stride.DisableBuild.targets        # Empty targets for build skip
 |       +-- Stride.ruleset                     # Code analysis ruleset
@@ -170,11 +168,12 @@ sources/sdk/
 |       +-- Sdk.props                          # Sets StrideMultiPlatformTest, imports Stride.Build.Sdk.Tests
 |       +-- Sdk.targets                        # Passthrough to Stride.Build.Sdk.Tests
 +-- Stride.Build.Sdk.Tests/
-    +-- Sdk/
-        +-- Sdk.props                          # Test defaults, output paths
-        +-- Sdk.targets                        # xunit packages, shader support, launchers
-        +-- LauncherGame.Desktop.cs            # Test launcher for graphics tests
-        +-- LauncherSimple.Desktop.cs          # Test launcher for simple tests
+|   +-- Sdk/
+|       +-- Sdk.props                          # Test defaults, output paths
+|       +-- Sdk.targets                        # xunit packages, shader support, launchers
+|       +-- LauncherGame.Desktop.cs            # Test launcher for graphics tests
+|       +-- LauncherSimple.Desktop.cs          # Test launcher for simple tests
++-- Stride.Build.Tasks/                        # The MSBuild tasks of the targets (see "Build Tasks")
 ```
 
 ---
@@ -229,7 +228,7 @@ Phase 3: Stride.Build.Sdk/Sdk/Sdk.targets     <-- AFTER project file
 ```
 Stride.Build.Sdk/Sdk/Sdk.props (top)
   +-- Stride.Frameworks.props       (framework constants)
-  +-- Stride.Platform.props         (platform detection, output paths)
+  +-- Stride.Platform.props         (StrideHostPlatform, output paths)
   +-- Stride.Graphics.props         (default graphics APIs)
   +-- Stride.NativeBuildMode.props   (Clang/MSVC)
   +-- Microsoft.NET.Sdk/Sdk.props   (base .NET SDK)
@@ -240,10 +239,10 @@ YourProject.csproj
 Stride.Build.Sdk/Sdk/Sdk.targets (top)
   +-- Microsoft.NET.Sdk/Sdk.targets (base .NET SDK)
   +-- Stride.Platform.targets       (platform defines, mobile properties)
-  +-- Stride.Frameworks.targets     (per-TFM StrideTargetFramework/StridePlatform)
+  +-- Stride.Frameworks.targets     (per-TFM StrideTargetFramework; StridePlatform from Stride.Core.Platform.targets)
   +-- Stride.Graphics.targets       (API defines, UI framework)
   +-- Stride.GraphicsApi.InnerBuild.targets (multi-API dispatch)
-  +-- Stride.Dependencies.targets   (native .ssdeps system)
+  +-- Stride.Dependencies.targets   (native libraries)
   +-- Stride.AssemblyProcessor.targets
   +-- Stride.CodeAnalysis.targets
   +-- Stride.PackageInfo.targets
@@ -258,10 +257,11 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 
 | Property | Purpose | Set by |
 |----------|---------|--------|
-| `StridePlatform` | Current platform (Windows, Linux, macOS, Android, iOS) | Auto-detected in Stride.Platform.props |
-| `StridePlatformOriginal` | Original platform value before TFM-based override | Stride.Platform.props |
+| `StridePlatform` | Platform the project builds for (Windows, Linux, macOS, Android, iOS, UWP); empty for a portable build. In order: the OS the framework names (`net10.0-windows`, `-android`, `-ios`, `-macos`), else the value the project sets, else the OS of `RuntimeIdentifier` (`win-*`, `linux-*`, `osx-*`). Only known after the project body: don't read it in props files or in a csproj body | `Stride.Core.Platform.targets` (in the Stride.Core package; the SDK imports it from the checkout) |
+| `StridePlatformPortable` | `true` when the build names no platform (`net10.0` with no `StridePlatform` and no `RuntimeIdentifier`): it runs on every desktop OS, with Vulkan and the native libraries of each. A portable executable must set `StrideGraphicsApi` to `Vulkan`, else its build fails (`Stride.Graphics.targets`) | `Stride.Core.Platform.targets` |
 | `StridePlatformFullName` | Platform name + optional `StrideBuildDirExtension` suffix | Stride.Platform.props |
-| `StridePlatforms` | Semicolon-separated list of target platforms | Auto-detected per OS |
+| `StridePlatforms` | Semicolon-separated list of target platforms | `StrideHostPlatform` when not set |
+| `StrideHostPlatform` | Desktop platform of the build machine (Windows, macOS, Linux), for what runs there: the asset compiler, tests, `build/Stride.Local.props` | Stride.Platform.props, before `build/Stride.Local.props`; `Stride.Core.Platform.targets` for package consumers |
 | `StridePlatformDeps` | Platform identifier for native deps (dotnet, Android, iOS) | Stride.Platform.props |
 
 **Platform defines** (added to `DefineConstants`):
@@ -273,25 +273,34 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 | iOS | `STRIDE_PLATFORM_MONO_MOBILE;STRIDE_PLATFORM_IOS` |
 | All .NET | `STRIDE_RUNTIME_CORECLR` |
 
+**Minimum OS versions of the mobile platforms** (`SupportedOSPlatformVersion`, set in Stride.Platform.targets):
+
+| Platform | Minimum | Why |
+|----------|---------|-----|
+| Android | API 33 | The Vulkan backend requires Vulkan 1.3, which the system Vulkan loader exposes only from Android 13 (API 33). Stride.Native is built for API 33 (`Stride.Native.targets`). The manifest of Stride.Graphics (`Platforms/Android/AndroidManifest.xml`), which the Android build merges into the game's, holds both: `minSdkVersion` 33, so a game with a lower minimum fails to build, and `android.hardware.vulkan.version` `0x403000`, so Google Play hides the game on devices whose driver has an older Vulkan. |
+| iOS | 18.0 | MoltenVK and Stride.Native are built for iOS 18.0 (`dep-moltenvk.xcconfig`, `Stride.Native.targets`). The iOS template also requires an A12 GPU (`iphone-ipad-minimum-performance-a12` in its Info.plist), for the iPads that iPadOS 18 still runs on. |
+
 ### Graphics API
 
 | Property | Purpose | Set by |
 |----------|---------|--------|
-| `StrideGraphicsApi` | Current API (Direct3D11, Direct3D12, Vulkan) | Stride.Graphics.props (platform default) |
-| `StrideGraphicsApis` | Semicolon-separated list of target APIs | Stride.Graphics.props |
-| `StrideDefaultGraphicsApi` | Default/fallback API for the platform | Stride.Graphics.props |
+| `StrideGraphicsApi` | Current API (Direct3D11, Direct3D12, Vulkan, Null): the per-API inner build's, else `StrideDefaultGraphicsApi` | Stride.Graphics.props, corrected in Stride.GraphicsApis.targets |
+| `StrideGraphicsApis` | The APIs to build on the desktop frameworks (`net10.0`, `net10.0-windows`), semicolon-separated, or `All` (Direct3D11, Direct3D12, Vulkan: what the packages hold). The SDK only reads it; a name Stride doesn't build is a build error | `build/Stride.Local.props` / environment / command line |
+| `StrideDefaultGraphicsApi` | The API of an evaluation that isn't dispatched per API: the first API of `StrideGraphicsApis` that its framework builds | Stride.GraphicsApis.targets |
 | `StrideGraphicsApiDependent` | Enable multi-API inner builds | Project (.csproj) |
-| `StrideGraphicsApiDependentBuildAll` | Force building all APIs (CI mode) | Command line / build script |
+| `StrideTestGraphicsApis` | APIs the test projects build, among those of `StrideGraphicsApis` | `build/Stride.Local.props` / command line |
+| `StrideTestDefaultGraphicsApi` | API a Windows game test runs on when `STRIDE_GRAPHICS_API` doesn't name one, one of the APIs it builds | `build/Stride.Local.props` |
 
-**Default graphics APIs per platform:**
+**APIs each framework builds** (Stride.GraphicsApis.targets): each evaluation builds the APIs of `StrideGraphicsApis` that its framework can build, the same whether the list comes from `build/Stride.Local.props`, an environment variable or `-p:`. A framework of one API always builds it, so one list serves a build that also has Android. A list a framework can meet only in part builds what it can; one it can't meet at all (`Direct3D12` on Linux) is a build error.
 
-| Platform | Default | Available |
-|----------|---------|-----------|
-| Windows | Direct3D11 | Direct3D11, Direct3D12,Vulkan |
-| Linux | Vulkan | Vulkan |
-| macOS | Vulkan | Vulkan |
-| Android | Vulkan | Vulkan |
-| iOS | Vulkan | Vulkan |
+| Framework | Can build | Default (empty list) | `All` |
+|-----------|-----------|----------------------|-------|
+| `net10.0`, `net10.0-windows`, built on and for Windows | Direct3D11, Direct3D12, Vulkan, Null | Direct3D11 | Direct3D11, Direct3D12, Vulkan |
+| `net10.0` built on Linux or macOS, or for Linux or macOS (a `linux-*`/`osx-*` RID) | Vulkan, Null | Vulkan | Vulkan |
+| Android, iOS, `net10.0-macos` | Vulkan | Vulkan | Vulkan |
+| UWP | Direct3D11 | Direct3D11 | Direct3D11 |
+
+Null is built only when the list names it.
 
 **Graphics API defines** (added to `DefineConstants`):
 
@@ -357,6 +366,12 @@ This is implemented via a custom inner build system (`Stride.GraphicsApi.InnerBu
 3. Propagates `StrideGraphicsApiDependent` through ProjectReference chains
 4. Creates the correct NuGet package layout with API-specific subdirectories
 
+One task, `StrideSelectGraphicsApiFiles` (called from `Stride.GraphicsApiSpecificPackages.targets`, shipped in the `Stride.Graphics` package), chooses the files of the APIs an output holds, from packages and from project references alike:
+
+- An output for one API (a game, a per-API test) gets them flat. A multi-API host (Game Studio, the asset compiler, the Windows game tests, `StrideMultiGraphicsApiHost`) gets each API's files in its `<Api>/` subfolder.
+- A package assembly built per API comes from the `lib/<tfm>/<Api>/` folder of the package.
+- An API-specific interop package (`StrideGraphicsApiSpecificPackage`, such as `Silk.NET.Direct3D12` or `Vortice.Vulkan`) is dropped when the output holds none of its APIs, unless the project asks for it with its own `PackageReference`.
+
 **Note:** This is non-standard MSBuild. IDEs may default IntelliSense to the first API.
 
 ---
@@ -380,6 +395,25 @@ Common option combinations:
 
 ---
 
+## Build Tasks
+
+The MSBuild tasks of Stride's targets (the SDK, and the `build/` files of the packages) are classes of one assembly, [Stride.Build.Tasks](../../sources/sdk/Stride.Build.Tasks). Every `UsingTask` loads it from `$(StrideBuildTasksAssembly)`, which [Stride.BuildTasks.targets](../../sources/core/Stride.Core/build/Stride.BuildTasks.targets) sets:
+
+- **In a checkout** (the engine build, and a game on the dev packages), from the DLL committed in `deps/Stride.Build.Tasks`, through a copy in `%TEMP%\stride\BuildTasks\<hash>\`. The copy runs once per change of the DLL, in a task host that exits afterwards, so no MSBuild node or Visual Studio keeps the committed file locked.
+- **In a game that uses the packages**, from `tools/BuildTasks/` of the `Stride.Core` package.
+
+Don't write inline tasks (`RoslynCodeTaskFactory`): MSBuild compiles one again in each node that uses it, 0.5 to 1.4 s each time. CI fails on one.
+
+To add or change a task:
+
+1. Add or change its class in `sources/sdk/Stride.Build.Tasks`, and declare it with `<UsingTask TaskName="..." AssemblyFile="$(StrideBuildTasksAssembly)" />`.
+2. Raise the `Version` of `Stride.Build.Tasks.csproj`. Visual Studio's MSBuild loads an assembly once per name and version, so with the same version it would keep running the old tasks after a checkout.
+3. Build it in Release: `dotnet build sources/sdk/Stride.Build.Tasks -c Release`. This writes `deps/Stride.Build.Tasks/Stride.Build.Tasks.dll` and its `.hash`. Commit both with the source.
+
+CI builds the DLL again and fails when its bytes differ from the committed ones, or when the DLL changed and the version didn't. The build is reproducible (pinned compiler, path map, no PDB), but with another .NET SDK you may get other bytes: then take the DLL that the failed CI job uploads.
+
+---
+
 ## Native Build Mode (Clang / MSVC)
 
 Native C++ projects (`.vcxproj` under `sources/native/`) are built using one of two toolchains, selected by `Stride.NativeBuildMode.props`:
@@ -392,7 +426,7 @@ Native C++ projects (`.vcxproj` under `sources/native/`) are built using one of 
 Auto-selection rules (in order):
 
 1. Explicit override via `-p:StrideNativeBuildMode=Clang|MSVC`, env var, or property → wins.
-2. Cross-compile (`StridePlatform` set to anything but `Windows`) → **Clang** (MSVC linker can't produce ELF/Mach-O).
+2. Cross-compile (`StridePlatform` set to anything but `Windows`; a portable build, with none, is not one) → **Clang** (MSVC linker can't produce ELF/Mach-O).
 3. `VCINSTALLDIR` set (VS Developer Command Prompt) **AND** `MSBuildRuntimeType == Full` (running under `MSBuild.exe`, not `dotnet build`) → **MSVC**.
 4. Everything else → **Clang**.
 
@@ -410,14 +444,16 @@ Practical effect:
 
 ---
 
-## Native Dependencies (.ssdeps)
+## Native Libraries
 
-The `.ssdeps` system (`Stride.Dependencies.targets`) handles native library distribution:
+A project lists the native libraries it ships as `StrideNativeLib` items, with `Link` set to their path in the output: `runtimes/<rid>/native/<file>`, or another path for a file loaded next to the assembly. A library built per graphics API declares the natives of every API in each variant, as its package has one `runtimes/` folder for all of them: a game gets the same natives from project references and from packages. `Stride.Dependencies.targets` gives them to the builds that need them, pointing at the declared file (in `deps/`, a package, or the output of `Stride.Native.targets`):
 
-- `.ssdeps` files sit alongside referenced DLLs, listing native libraries (.dll/.so/.dylib) and content files
-- At build time, native libs are resolved and copied to the output directory
-- During NuGet packaging, native libs are placed in the correct `runtimes/` layout
-- Platform-specific handling for desktop, Android, and iOS
+- The project copies them to its own output, for the OSes of its target framework (a `net10.0` library: the desktop OSes in `StridePlatforms`). A dev-redirect package serves them from there.
+- Nothing reaches the referencing projects through the build. The public target `StrideGetNativeLibraries` returns the natives of a project and of its references, with their runtime identifier (`StrideNativeRuntime`).
+- An executable calls it and copies the natives to its output with a target. They are not `None` items, which would also reach every project that references the executable. The up-to-date check of Visual Studio compares each copy with its source (`UpToDateCheckBuilt` with `Original`), as for the natives a library copies to its own output. The layout is that of the .NET SDK for NuGet natives: with a `RuntimeIdentifier`, the natives of that RID (else of the RID it falls back to) flat in the output; without one, those of the OSes it runs on under `runtimes/<rid>/native/`. An iOS app links the `.a` files as `NativeReference` items instead.
+- Android: `AndroidNativeLibrary` items with their `Abi`. The Android SDK packs them in the library's `.aar`, and the app puts them in its APK.
+- The package gets every native under `runtimes/<rid>/native/`. A library built per graphics API packs those of its default API's variant only.
+- The D3D12 Agility SDK is not a `StrideNativeLib`: `_StrideAddD3D12AgilitySDK` (`Stride.GraphicsApiSpecificPackages.targets`, for packages and project references alike) copies the files of the `Microsoft.Direct3D.D3D12` version restore resolved for the build's framework and runtime identifier (read from the restore graph of `project.assets.json` by `StrideGetResolvedPackageVersion`) into `D3D12/` of a build for Direct3D12, or `Direct3D12/D3D12/` of a multi-API host.
 
 ---
 

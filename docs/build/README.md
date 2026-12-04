@@ -16,7 +16,7 @@ When installing VS 2026, make sure these are selected:
 
 **Optional components:**
 - **MSVC Build Tools for ARM64/ARM64EC (Latest)** — only needed if you actively develop or package for Windows ARM64. If missing, the ARM64 native build is **automatically skipped with a warning** (the rest of the build still succeeds).
-- **.NET Multi-platform App UI development** + **Android NDK 20.1+** (via *Tools > Android > Android SDK Manager*) — to target iOS/Android.
+- **.NET Multi-platform App UI development** + **Android NDK r25+** (via *Tools > Android > Android SDK Manager*) — to target iOS/Android.
 - **Visual Studio extension development** + **.NET Framework 4.7.2 targeting pack** — to build the VSIX package.
 
 > [!NOTE]
@@ -79,7 +79,7 @@ Instantiates a sample from the locally built template packages, bound to this ch
    stride new stride-animatedmodel --version 4.4.0-devN -n MySample -o C:\path\MySample
    ```
    `stride new` upgrades a sample written for an older Stride to this version, so the generated project restores as-is. Without the [`stride` CLI](../../sources/launcher/README.md) installed, run it from source: `dotnet run --project sources/launcher/Stride.Cli -- new ...`.
-4. **Build and run.** The graphics API is a per-game choice; it must be one of the `StrideGraphicsApis` values in `build/Stride.Local.props` the engine was built with:
+4. **Build and run.** The graphics API is a per-game choice; it must be one of the APIs the engine was built with, `StrideGraphicsApis` in `build/Stride.Local.props` (Direct3D11 when it is not set):
    ```bash
    dotnet build C:\path\MySample\MySample.Windows\MySample.Windows.csproj -p:StrideGraphicsApi=Vulkan
    C:\path\MySample\Bin\Windows\Debug\MySample.Windows.exe

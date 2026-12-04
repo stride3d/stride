@@ -33,6 +33,8 @@ jobs:
           submodules: true
           ref: ${{ github.ref }}
       - uses: ./.github/actions/lfs-pull
+      - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/unpublished-packages
       - name: Build
         run: |
           dotnet build Stride.slnx `
@@ -40,7 +42,7 @@ jobs:
             -v:m -p:WarningLevel=0 `
             -p:Configuration=${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }} `
             -p:StridePlatforms=Windows `
-            -p:StrideGraphicsApiDependentBuildAll=true `
+            -p:StrideGraphicsApis=All `
             -p:StrideSkipUnitTests=true `
             -p:StrideSkipAutoPack=true
       # A game compiled against one graphics API's Stride.Graphics runs on the others: the build above has the three

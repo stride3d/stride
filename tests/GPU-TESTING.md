@@ -9,7 +9,11 @@ Test projects have two kinds of launch profiles:
 - **GPU profiles** (Direct3D11, Direct3D12, Vulkan) — run on your actual GPU. Results depend on your specific GPU and driver version, so gold images may not match. These are useful for local development and visual inspection, but are not used in CI.
 - **Software profiles** (D3D11 WARP, D3D12 WARP, Vulkan Lavapipe) — run on CPU-based software renderers. These produce nearly deterministic output regardless of GPU hardware, making them suitable for CI. Gold images in the repository are generated with these renderers.
 
-To select a profile, use the `STRIDE_GRAPHICS_API` environment variable or the launch profile in your IDE.
+To select a profile, use the launch profile in your IDE. On Windows, one build of a test project holds every graphics API of `StrideGraphicsApis` (in `build/Stride.Local.props`): the `STRIDE_GRAPHICS_API` environment variable picks the API of a run, for example `dotnet test -e STRIDE_GRAPHICS_API=Vulkan`. Without it, the run takes `StrideTestDefaultGraphicsApi` of `build/Stride.Local.props`, else Direct3D11.
+
+In Visual Studio (Test Explorer and the launch profiles), and for a test executable you start yourself, choose the API with `StrideTestDefaultGraphicsApi`, for example `<StrideTestDefaultGraphicsApi>Vulkan</StrideTestDefaultGraphicsApi>`. It must be one of `StrideGraphicsApis`. Like any change of `build/Stride.Local.props`, a change there makes the next build compile every project again, as the file is imported by all of them. An environment variable of the same name only rebuilds the test projects (restart Visual Studio after you set it). A Visual Studio build only updates the engine assemblies of that API: the subfolders of the other APIs keep what an earlier `dotnet build` put there.
+
+To build the test projects for some APIs of `StrideGraphicsApis` only, set `StrideTestGraphicsApis`, for example `-p:StrideTestGraphicsApis=Vulkan`. It wins over `StrideGraphicsApis` in the test projects, wherever each is set, but each of its APIs must be in `StrideGraphicsApis`: the engine and the asset compiler are built for that list, and another API is an error. It is also how to choose the API of `Stride.Graphics.Tests.Backend`, which is built for one API.
 
 ### Running Tests in Batch (Test Explorer / CLI)
 
@@ -27,15 +31,15 @@ This sets `STRIDE_TESTS_GPU=1`, which skips software rendering. Note that GPU re
 
 ### Vulkan — Lavapipe
 
-[Lavapipe](https://docs.mesa3d.org/drivers/llvmpipe.html) is Mesa's CPU-based Vulkan driver (the Vulkan front-end of `llvmpipe`). The `Stride.Dependencies.Lavapipe` NuGet package provides the software-Vulkan driver (`vulkan_lvp.dll` and its ICD JSON) for Windows, Linux, and macOS x64, built from Mesa source in `.github/workflows/dep-lavapipe.yml`.
+[Lavapipe](https://docs.mesa3d.org/drivers/llvmpipe.html) is Mesa's CPU-based Vulkan driver (the Vulkan front-end of `llvmpipe`). The `Stride.Dependencies.Lavapipe` NuGet package provides the software-Vulkan driver (`vulkan_lvp.dll` and its ICD JSON) for Windows (x64 and arm64), Linux x64 and macOS arm64, built from Mesa source in `.github/workflows/dep-lavapipe.yml`.
 
-Gold images are stored under `tests/baselines/<TestProject>/Windows.Vulkan/Lavapipe/` (and `Linux.Vulkan/Lavapipe/`, plus `Android.Vulkan/Lavapipe-LinuxHost/` and `Lavapipe-WindowsHost/` for the emulator).
+Gold images are stored under `tests/baselines/<TestProject>/Windows.Vulkan/Lavapipe/` (and `Linux.Vulkan/Lavapipe/`, plus `Android.Vulkan/Lavapipe-LinuxHost/` for the emulator, which CI runs on a Linux host).
 
-Lavapipe is included automatically when building with `StrideGraphicsApi=Vulkan`. When software rendering is active (the default), the test framework invokes the package's module initializer, which sets `VK_DRIVER_FILES` so the Vulkan loader picks Lavapipe — no registry or environment setup needed locally. This path is desktop-only (Windows/Linux/macOS); Android and iOS get Vulkan from the emulator/device.
+Lavapipe is included automatically when the build holds Vulkan. When software rendering is active (the default), the test framework invokes the package's module initializer, which sets `VK_DRIVER_FILES` so the Vulkan loader picks Lavapipe — no registry or environment setup needed locally. This path is desktop-only (Windows/Linux/macOS); Android and iOS get Vulkan from the emulator/device.
 
 ### macOS / iOS — MoltenVK
 
-macOS defaults to the **real GPU** via [MoltenVK](https://github.com/KhronosGroup/MoltenVK) (Vulkan-on-Metal), since that's the real-world Apple renderer; its gold lives under `macOS.Vulkan/MoltenVK/` and per-chip buckets like `macOS.Vulkan/Apple M4/`. Set `STRIDE_TESTS_GPU=0` to force macOS onto Lavapipe instead. iOS uses MoltenVK on-device (`iOS.Vulkan/MoltenVK/`).
+macOS defaults to the **real GPU** via [MoltenVK](https://github.com/KhronosGroup/MoltenVK) (Vulkan-on-Metal), since that's the real-world Apple renderer; its gold lives under the chip of the CI runners, `macOS.Vulkan/Apple M1/`, and a Mac with another chip compares against it. Set `STRIDE_TESTS_GPU=0` to force macOS onto Lavapipe instead. iOS uses MoltenVK on-device (`iOS.Vulkan/MoltenVK/`).
 
 ### Direct3D — WARP
 
@@ -98,21 +102,13 @@ Key inputs — all four platforms default to on:
 - `graphics-api` — blank = all three Windows APIs, or pick one.
 - `update-gold` — `none` (artifact only), `auto` (commit to the branch), `amend` (fold into the last commit; force-pushes), `pr` (open a PR). The default branch always lands via PR.
 - `dedup-gold` — also drop redundant existing gold.
+- `save-all-renders` — save every render, also the ones that match their gold (`STRIDE_TESTS_FORCE_SAVE_IMAGE=1`), and land them with `regen` instead of `promote`, to regenerate all gold rather than only what fails. `regen` replaces the gold of each image that ran in each lane that ran it, so gold that drifted within thresholds is renewed and gold the fallback now covers goes; an image whose pixels did not change keeps its old file, and its variants of other CPUs too. Locally: `dotnet run --project tests/infra/Stride.CompareGold -- regen --source <owner>:<run id>`.
 
 Generating brand-new gold makes the platform jobs go **red** ("reference image missing") — that's expected. The `gather` job always runs; download its `gold-images` artifact (or point CompareGold at the run) to review. Promotion is tolerance-aware — the same per-pixel compare the tests use — so a render within tolerance of a higher-priority API's gold is covered by fallback instead of committed as near-identical gold.
 
-### Linux Gold Images
+### Linux
 
-```powershell
-# Build on Windows, test on Linux via WSL2
-.\tests\infra\linux\run-linux-tests.ps1
-
-# Skip rebuild, just re-run tests
-.\tests\infra\linux\run-linux-tests.ps1 -SkipBuild
-
-# Review results visually
-tests\compare-gold.cmd
-```
+Linux gold images come from the workflow above, like the others. To run the tests on Linux yourself, build and run them in a clone inside WSL: see [Building and Testing on Linux (WSL)](../docs/build/README.md#building-and-testing-on-linux-wsl).
 
 ## Dealing with Flaky Tests
 

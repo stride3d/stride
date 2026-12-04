@@ -19,7 +19,8 @@
          in Stride.Build.Sdk); other hosts use the system clang/lld. -->
     <StrideNativeLlvmDir Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(PkgStride_Dependencies_LLVM_Windows)\tools\win-x64\</StrideNativeLlvmDir>
 
-    <StrideNativeLldCommand>lld</StrideNativeLldCommand>
+    <!-- Windows hosts only: Unix hosts link through clang (-fuse-ld=lld), which finds the ld.lld
+         of its own LLVM version even when no plain lld is on the PATH. -->
     <StrideNativeLldCommand Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(StrideNativeLlvmDir)lld.exe</StrideNativeLldCommand>
 
     <StrideNativeClangCommand>clang</StrideNativeClangCommand>
@@ -104,9 +105,8 @@
   <ItemGroup Condition="'$(TargetFramework)' == '$(StrideFramework)'">
     <StrideNativeCPU Condition="$([MSBuild]::IsOSPlatform('Windows')) And $(_StridePlatforms.Contains(';Windows;'))" Include="win-x64;win-arm64" LibraryExtension=".dll" LibraryRuntime="win" />
     <StrideNativeCPU Condition="$(_StridePlatforms.Contains(';Linux;'))" Include="linux-x64" LibraryExtension=".so" LibraryRuntime="linux" />
-    <StrideNativeCPU Condition="$([MSBuild]::IsOSPlatform('Windows')) And $(_StridePlatforms.Contains(';macOS;'))" Include="osx-x64" LibraryExtension=".dylib" LibraryRuntime="osx" />
-    <!-- macOS host builds its own osx-arm64 dylib via the system clang. -->
-    <StrideNativeCPU Condition="$([MSBuild]::IsOSPlatform('OSX')) And $(_StridePlatforms.Contains(';macOS;'))" Include="osx-arm64" LibraryExtension=".dylib" LibraryRuntime="osx" />
+    <!-- Windows host: bundled clang + lld (CompileNativeClang_macOS); macOS host: system clang (CompileNativeClang_macOSOnMac). -->
+    <StrideNativeCPU Condition="($([MSBuild]::IsOSPlatform('Windows')) Or $([MSBuild]::IsOSPlatform('OSX'))) And $(_StridePlatforms.Contains(';macOS;'))" Include="osx-arm64" LibraryExtension=".dylib" LibraryRuntime="osx" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == '$(StrideFrameworkAndroid)'">
     <StrideNativeCPU Include="android-arm64;android-arm;android-x86;android-x64" LibraryExtension=".so" />
@@ -143,15 +143,25 @@
     </_StrideNativeOutput>
   </ItemGroup>
 
+  <!-- The fast up-to-date check compares the native sources with the native libraries only (set StrideNative),
+       not with the C# outputs: a native change doesn't rebuild the C# assembly, a C# change doesn't relink. -->
   <ItemGroup>
-    <UpToDateCheckInput Include="@(StrideNativeCFile)" />
-    <UpToDateCheckInput Include="@(StrideNativeHFile)" />
-    <UpToDateCheckOutput Include="@(StrideNativeOutput)" />
+    <UpToDateCheckInput Include="@(StrideNativeCFile);@(StrideNativeHFile)" Set="StrideNative" />
   </ItemGroup>
-  
-  <!-- Update StrideNativeOutput.Link and add to StrideNativeLib. Runs before _StrideGenerateDependenciesCore
-       (not just the targets depending on it) so the .ssdeps generator never sees StrideNativeLib empty and deletes it. -->
-  <Target Name="_StrideRegisterNativeOutputs" Condition="'$(TargetFramework)' != ''" BeforeTargets="_StrideGenerateDependenciesCore;_StrideRegisterDependenciesOutputs;_StrideGenerateDependencies" DependsOnTargets="_StrideResolveWindowsArm64Toolchain">
+  <PropertyGroup>
+    <CollectUpToDateCheckOutputDesignTimeDependsOn>$(CollectUpToDateCheckOutputDesignTimeDependsOn);_StrideCollectNativeUpToDateCheckOutput</CollectUpToDateCheckOutputDesignTimeDependsOn>
+  </PropertyGroup>
+  <Target Name="_StrideCollectNativeUpToDateCheckOutput" DependsOnTargets="_StrideRegisterNativeOutputs">
+    <ItemGroup>
+      <UpToDateCheckOutput Include="@(StrideNativeOutput)" Set="StrideNative" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Add the native outputs to StrideNativeLib, which Stride.Dependencies.targets gives to the referencing projects -->
+  <PropertyGroup>
+    <StrideComputeNativeLibrariesDependsOn>$(StrideComputeNativeLibrariesDependsOn);_StrideRegisterNativeOutputs</StrideComputeNativeLibrariesDependsOn>
+  </PropertyGroup>
+  <Target Name="_StrideRegisterNativeOutputs" Condition="'$(TargetFramework)' != ''" DependsOnTargets="_StrideResolveWindowsArm64Toolchain">
     <!-- Drop win-arm64 when _StrideResolveWindowsArm64Toolchain found no ARM64 toolset. -->
     <ItemGroup Condition="'$(StrideNativeWindowsArm64Enabled)' == 'false'">
       <StrideNativeCPU Remove="win-arm64" />
@@ -160,21 +170,26 @@
     <PropertyGroup>
       <OutputObjectPath>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)</OutputObjectPath>
       <StrideNativeOutputPath>$([System.IO.Path]::GetFullPath('$(OutputPath)'))</StrideNativeOutputPath>
-      <_OutputPathRelative>$([System.IO.Path]::GetFullPath('$(OutputPath)'))</_OutputPathRelative>
     </PropertyGroup>
     <ItemGroup>
       <StrideNativeOutput Include="@(_StrideNativeOutput->'$(StrideNativeOutputPath)%(Identity)')"/>
       <StrideNativeOutput>
-        <Link>$([MSBuild]::MakeRelative('$(_OutputPathRelative)', '$(StrideNativeOutputPath)'))\%(RelativePath)</Link>
+        <Link>%(RelativePath)</Link>
       </StrideNativeOutput>
       <StrideNativeLib Include="@(StrideNativeOutput)"/>
     </ItemGroup>
-  </Target>
-
-  <Target Name="_StrideNativeTouchAfterCompile" AfterTargets="CoreCompile">
-    <!-- This is necessary for UpToDateCheck: CompileNativeClang is checking only StrideNativeOutput against native sources
-         but FastUpToDateCheck check StrideNativeOutput against various other unrelated files such as C# sources, so we want to mark the file as modified after, even if CompileNativeClang was skipped -->
-    <Touch Files="@(StrideNativeOutput)" />
+    <!-- iOS: the prebuilt NativePath libs that CompileNativeClang_iOS stages next to the archive -->
+    <ItemGroup Condition="'$(TargetFramework)' == '$(StrideFrameworkiOS)'">
+      <_StrideNativeStagedLib Include="$(StrideNativeOutputPath)/runtimes/ios-arm64/native/libNativePath.a" />
+      <_StrideNativeStagedLib Include="$(StrideNativeOutputPath)/runtimes/iossimulator-arm64/native/libNativePath.a" />
+      <_StrideNativeStagedLib Include="@(StrideNativePathLibsiOSArm64->'$(StrideNativeOutputPath)/runtimes/ios-arm64/native/%(Filename)%(Extension)')" />
+      <_StrideNativeStagedLib Include="@(StrideNativePathLibsiOSSimulatorArm64->'$(StrideNativeOutputPath)/runtimes/iossimulator-arm64/native/%(Filename)%(Extension)')" />
+      <StrideNativeLib Include="@(_StrideNativeStagedLib)" />
+    </ItemGroup>
+    <!-- Written by this build: IncrementalClean keeps them, Clean deletes them -->
+    <ItemGroup>
+      <FileWrites Include="@(StrideNativeOutput);@(_StrideNativeStagedLib)" />
+    </ItemGroup>
   </Target>
 
   <!-- Define ItemGroup so that they are properly copied -->
@@ -251,26 +266,19 @@
     <!-- arm64 device. Forward slashes throughout so the same paths work on both Windows host
          (cmd.exe accepts /) and macOS host (where \ would be passed through as literal chars
          to ar/clang and produce backslash-named files instead of nested directories). -->
-    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/ios-arm64/%(StrideNativeCFile.Filename).o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DIOS -mios-version-min=12.0 -target arm64-apple-ios $(_StrideIOSDeviceIsysroot)" />
-    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/ios-arm64/%(StrideNativeCFile.Filename).o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DIOS -mios-version-min=12.0 -target arm64-apple-ios $(_StrideIOSDeviceIsysroot)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/ios-arm64/%(StrideNativeCFile.Filename).o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DIOS -mios-version-min=18.0 -target arm64-apple-ios $(_StrideIOSDeviceIsysroot)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/ios-arm64/%(StrideNativeCFile.Filename).o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DIOS -mios-version-min=18.0 -target arm64-apple-ios $(_StrideIOSDeviceIsysroot)" />
     <Exec Command="&quot;$(StrideNativeArCommand)&quot; $(StrideNativeArArgs) &quot;$(StrideNativeOutputPath)/runtimes/ios-arm64/native/$(StrideNativeOutputName).a&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)/ios-arm64/%(Filename).o&quot;', ' ')" />
 
     <!-- arm64 simulator -->
-    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/iossimulator-arm64/%(StrideNativeCFile.Filename).o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DIOS -mios-simulator-version-min=12.0 -target arm64-apple-ios-simulator $(_StrideIOSSimIsysroot)" />
-    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/iossimulator-arm64/%(StrideNativeCFile.Filename).o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DIOS -mios-simulator-version-min=12.0 -target arm64-apple-ios-simulator $(_StrideIOSSimIsysroot)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/iossimulator-arm64/%(StrideNativeCFile.Filename).o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DIOS -mios-simulator-version-min=18.0 -target arm64-apple-ios-simulator $(_StrideIOSSimIsysroot)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/iossimulator-arm64/%(StrideNativeCFile.Filename).o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DIOS -mios-simulator-version-min=18.0 -target arm64-apple-ios-simulator $(_StrideIOSSimIsysroot)" />
     <Exec Command="&quot;$(StrideNativeArCommand)&quot; $(StrideNativeArArgs) &quot;$(StrideNativeOutputPath)/runtimes/iossimulator-arm64/native/$(StrideNativeOutputName).a&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)/iossimulator-arm64/%(Filename).o&quot;', ' ')" />
 
     <!-- Stage prebuilt NativePath libs alongside our archive. Each RID has its
          own slice (device vs simulator differ by Mach-O platform tag, not arch). -->
     <Copy SourceFiles="$(MSBuildThisFileDirectory)../../deps/NativePath/dotnet/ios-arm64/libNativePath.a;@(StrideNativePathLibsiOSArm64)" DestinationFolder="$(StrideNativeOutputPath)/runtimes/ios-arm64/native/" />
     <Copy SourceFiles="$(MSBuildThisFileDirectory)../../deps/NativePath/dotnet/iossimulator-arm64/libNativePath.a;@(StrideNativePathLibsiOSSimulatorArm64)" DestinationFolder="$(StrideNativeOutputPath)/runtimes/iossimulator-arm64/native/" />
-
-    <ItemGroup>
-      <StrideNativeLib Include="$(StrideNativeOutputPath)/runtimes/ios-arm64/native/libNativePath.a" />
-      <StrideNativeLib Include="$(StrideNativeOutputPath)/runtimes/iossimulator-arm64/native/libNativePath.a" />
-      <StrideNativeLib Include="@(StrideNativePathLibsiOSArm64->'$(StrideNativeOutputPath)/runtimes/ios-arm64/native/%(Filename)%(Extension)')" />
-      <StrideNativeLib Include="@(StrideNativePathLibsiOSSimulatorArm64->'$(StrideNativeOutputPath)/runtimes/iossimulator-arm64/native/%(Filename)%(Extension)')" />
-    </ItemGroup>
 
   </Target>
 
@@ -299,11 +307,12 @@
 
       <_StrideNativeAndroidNdkSourceProperties Condition="Exists('$(_AndroidNdkDirectory)/source.properties')">$([System.IO.File]::ReadAllText('$(_AndroidNdkDirectory)/source.properties'))</_StrideNativeAndroidNdkSourceProperties>
       <StrideNativeAndroidNdkVersion>$([System.Text.RegularExpressions.Regex]::Match($(_StrideNativeAndroidNdkSourceProperties), `Pkg\.Revision = (.*)`).Groups[1].Value)</StrideNativeAndroidNdkVersion>
-      <StrideNativeAndroidNdkVersionMinimum>19.0</StrideNativeAndroidNdkVersionMinimum>
+      <!-- r25 is the first NDK with the API 33 libraries. -->
+      <StrideNativeAndroidNdkVersionMinimum>25.0</StrideNativeAndroidNdkVersionMinimum>
 
-      <!-- Android NDK version is equivalent to minSdkVersion; note: 64 bits exist only from platform version 21 -->
-      <StrideNativeAndroidPlatformVersion32>21</StrideNativeAndroidPlatformVersion32>
-      <StrideNativeAndroidPlatformVersion64>21</StrideNativeAndroidPlatformVersion64>
+      <!-- The API level of the clang target is the minSdkVersion of the native code. Keep in sync with
+           SupportedOSPlatformVersion in Stride.Platform.targets. -->
+      <StrideNativeAndroidPlatformVersion>33</StrideNativeAndroidPlatformVersion>
     </PropertyGroup>
 
     <Error Condition="'$(StrideNativeAndroidToolchainFolder)' == ''" Text="No Android NDK toolchain found for host tag '$(_StrideAndroidHostTag)' under '$(_AndroidNdkDirectory)/toolchains/llvm/prebuilt/'. Install the matching NDK host package." />
@@ -311,24 +320,24 @@
     <Error Condition="$([System.Version]::Parse('$(StrideNativeAndroidNdkVersionMinimum)').CompareTo($([System.Version]::Parse('$(StrideNativeAndroidNdkVersion)')))) >= 0" Text="The Android NDK version is too old. Found: $(StrideNativeAndroidNdkVersion), Expected: $(StrideNativeAndroidNdkVersionMinimum), Location: $(_AndroidNdkDirectory)" />
 
     <MakeDir Directories="$(StrideNativeOutputPath)/runtimes/android-arm/native"/>
-    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_armeabi-v7a.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=armv7-linux-android$(StrideNativeAndroidPlatformVersion32)" />
-    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_armeabi-v7a.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=armv7-linux-android$(StrideNativeAndroidPlatformVersion32)" />
-    <Exec Command="&quot;$(_StrideAndroidNdkClang)&quot; $(StrideNativeToolingDebug) -shared -o &quot;$(StrideNativeOutputPath)/runtimes/android-arm/native/$(StrideNativeOutputName).so&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)/%(Filename)_armeabi-v7a.o&quot;', ' ') @(StrideNativePathLibsAndroid->'&quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/armeabi-v7a/%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/armeabi-v7a/libNativePath.a&quot; $(StrideNativeAndroidClang) --target=armv7-linux-android$(StrideNativeAndroidPlatformVersion32)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_armeabi-v7a.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=armv7-linux-android$(StrideNativeAndroidPlatformVersion)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_armeabi-v7a.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=armv7-linux-android$(StrideNativeAndroidPlatformVersion)" />
+    <Exec Command="&quot;$(_StrideAndroidNdkClang)&quot; $(StrideNativeToolingDebug) -shared -o &quot;$(StrideNativeOutputPath)/runtimes/android-arm/native/$(StrideNativeOutputName).so&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)/%(Filename)_armeabi-v7a.o&quot;', ' ') @(StrideNativePathLibsAndroid->'&quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/armeabi-v7a/%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/armeabi-v7a/libNativePath.a&quot; $(StrideNativeAndroidClang) --target=armv7-linux-android$(StrideNativeAndroidPlatformVersion)" />
 
     <MakeDir Directories="$(StrideNativeOutputPath)/runtimes/android-arm64/native"/>
-    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_arm64-v8a.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=aarch64-linux-android$(StrideNativeAndroidPlatformVersion64)" />
-    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_arm64-v8a.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=aarch64-linux-android$(StrideNativeAndroidPlatformVersion64)" />
-    <Exec Command="&quot;$(_StrideAndroidNdkClang)&quot; $(StrideNativeToolingDebug) -shared -o &quot;$(StrideNativeOutputPath)/runtimes/android-arm64/native/$(StrideNativeOutputName).so&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)/%(Filename)_arm64-v8a.o&quot;', ' ') @(StrideNativePathLibsAndroid->'&quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/arm64-v8a/%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/arm64-v8a/libNativePath.a&quot; $(StrideNativeAndroidClang) --target=aarch64-linux-android$(StrideNativeAndroidPlatformVersion64)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_arm64-v8a.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=aarch64-linux-android$(StrideNativeAndroidPlatformVersion)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_arm64-v8a.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=aarch64-linux-android$(StrideNativeAndroidPlatformVersion)" />
+    <Exec Command="&quot;$(_StrideAndroidNdkClang)&quot; $(StrideNativeToolingDebug) -shared -o &quot;$(StrideNativeOutputPath)/runtimes/android-arm64/native/$(StrideNativeOutputName).so&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)/%(Filename)_arm64-v8a.o&quot;', ' ') @(StrideNativePathLibsAndroid->'&quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/arm64-v8a/%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/arm64-v8a/libNativePath.a&quot; $(StrideNativeAndroidClang) --target=aarch64-linux-android$(StrideNativeAndroidPlatformVersion)" />
 
     <MakeDir Directories="$(StrideNativeOutputPath)/runtimes/android-x86/native"/>
-    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_x86.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=i386-linux-android$(StrideNativeAndroidPlatformVersion32)" />
-    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_x86.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=i386-linux-android$(StrideNativeAndroidPlatformVersion32)" />
-    <Exec Command="&quot;$(_StrideAndroidNdkClang)&quot; $(StrideNativeToolingDebug) -shared -o &quot;$(StrideNativeOutputPath)/runtimes/android-x86/native/$(StrideNativeOutputName).so&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)/%(Filename)_x86.o&quot;', ' ') @(StrideNativePathLibsAndroid->'&quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/x86/%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/x86/libNativePath.a&quot; $(StrideNativeAndroidClang) --target=i386-linux-android$(StrideNativeAndroidPlatformVersion32)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_x86.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=i386-linux-android$(StrideNativeAndroidPlatformVersion)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_x86.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=i386-linux-android$(StrideNativeAndroidPlatformVersion)" />
+    <Exec Command="&quot;$(_StrideAndroidNdkClang)&quot; $(StrideNativeToolingDebug) -shared -o &quot;$(StrideNativeOutputPath)/runtimes/android-x86/native/$(StrideNativeOutputName).so&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)/%(Filename)_x86.o&quot;', ' ') @(StrideNativePathLibsAndroid->'&quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/x86/%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/x86/libNativePath.a&quot; $(StrideNativeAndroidClang) --target=i386-linux-android$(StrideNativeAndroidPlatformVersion)" />
 
     <MakeDir Directories="$(StrideNativeOutputPath)/runtimes/android-x64/native"/>
-    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_x86_64.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=x86_64-linux-android$(StrideNativeAndroidPlatformVersion64)" />
-    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_x86_64.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=x86_64-linux-android$(StrideNativeAndroidPlatformVersion64)" />
-    <Exec Command="&quot;$(_StrideAndroidNdkClang)&quot; $(StrideNativeToolingDebug) -shared -o &quot;$(StrideNativeOutputPath)/runtimes/android-x64/native/$(StrideNativeOutputName).so&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)/%(Filename)_x86_64.o&quot;', ' ') @(StrideNativePathLibsAndroid->'&quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/x86_64/%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/x86_64/libNativePath.a&quot; $(StrideNativeAndroidClang) --target=x86_64-linux-android$(StrideNativeAndroidPlatformVersion64)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_x86_64.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=x86_64-linux-android$(StrideNativeAndroidPlatformVersion)" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -o &quot;$(OutputObjectPath)/%(StrideNativeCFile.Filename)_x86_64.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -DANDROID -fPIC --target=x86_64-linux-android$(StrideNativeAndroidPlatformVersion)" />
+    <Exec Command="&quot;$(_StrideAndroidNdkClang)&quot; $(StrideNativeToolingDebug) -shared -o &quot;$(StrideNativeOutputPath)/runtimes/android-x64/native/$(StrideNativeOutputName).so&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)/%(Filename)_x86_64.o&quot;', ' ') @(StrideNativePathLibsAndroid->'&quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/x86_64/%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)../../deps/NativePath/Android/x86_64/libNativePath.a&quot; $(StrideNativeAndroidClang) --target=x86_64-linux-android$(StrideNativeAndroidPlatformVersion)" />
   </Target>
 
   <Target Name="CompileNativeClang_Linux" Inputs="@(StrideNativeCFile);@(StrideNativeHFile)" Outputs="@(StrideNativeOutput)" Condition="('$(TargetFramework)' == '$(StrideFramework)') And $(_StridePlatforms.Contains(';Linux;')) And $(DesignTimeBuild) != true And $(BuildingProject) != false" BeforeTargets="CoreCompile" DependsOnTargets="_StrideRegisterNativeOutputs">
@@ -337,7 +346,7 @@
     <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -DPLATFORM_LINUX -o &quot;$([System.IO.Path]::Combine('$(OutputObjectPath)',linux-x64, %(StrideNativeCFile.Filename)_x64.o))&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -fPIC -target x86_64-linux-gnu" />
     <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -DPLATFORM_LINUX -o &quot;$([System.IO.Path]::Combine('$(OutputObjectPath)',linux-x64, %(StrideNativeCFile.Filename)_x64.o))&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -fPIC -target x86_64-linux-gnu" />
     <Exec Condition="!$([MSBuild]::IsOSUnixLike())" Command="&quot;$(StrideNativeLldCommand)&quot; -flavor gnu --eh-frame-hdr -m elf_x86_64 -shared -o &quot;$(StrideNativeOutputPath)\runtimes\linux-x64\native\$(StrideNativeOutputName).so&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)\linux-x64\%(Filename)_x64.o&quot;', ' ') @(StrideNativePathLibsLinux->'&quot;$(MSBuildThisFileDirectory)..\..\deps\\NativePath\dotnet\linux-x64\%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)..\..\deps\\NativePath\dotnet\linux-x64\libNativePath.a&quot;" />
-    <Exec Condition="$([MSBuild]::IsOSUnixLike())" Command="&quot;$(StrideNativeLldCommand)&quot; -flavor gnu --eh-frame-hdr -m elf_x86_64 -shared -o &quot;$(StrideNativeOutputPath)/runtimes/linux-x64/native/$(StrideNativeOutputName).so&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)linux-x64/%(Filename)_x64.o&quot;', ' ') @(StrideNativePathLibsLinux->'&quot;$(MSBuildThisFileDirectory)../../deps/NativePath/dotnet/linux-x64/%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)../../deps/NativePath/dotnet/linux-x64/libNativePath.a&quot;" />
+    <Exec Condition="$([MSBuild]::IsOSUnixLike())" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeToolingDebug) -fuse-ld=lld -nostdlib -shared -target x86_64-linux-gnu -o &quot;$(StrideNativeOutputPath)/runtimes/linux-x64/native/$(StrideNativeOutputName).so&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)linux-x64/%(Filename)_x64.o&quot;', ' ') @(StrideNativePathLibsLinux->'&quot;$(MSBuildThisFileDirectory)../../deps/NativePath/dotnet/linux-x64/%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)../../deps/NativePath/dotnet/linux-x64/libNativePath.a&quot;" />
 
     <!-- The library is linked without a C++ runtime: fail on undefined C++ symbols and on NativePath
          functions missing from libNativePath.a (__cxa_atexit and __cxa_finalize come from libc). -->
@@ -356,13 +365,16 @@
 
   </Target>
 
-  <!-- TODO: Target uses unknown origin of darwin-ld command. Maybe it comes from apple-llvm?. Blocks xplat build -->
+  <!-- Windows host: cross-compiles the osx-arm64 dylib with the bundled clang and lld. There is no macOS SDK, so
+       the dylib links no system library: its libc symbols resolve at load time in the process (flat namespace).
+       macOS 11.0 is the oldest arm64 macOS, and the minimum of the NativePath and Celt archives. Arm64 macOS only
+       loads signed code: lld signs the dylib ad hoc, as Apple's linker does. -force_load: see CompileNativeClang_macOSOnMac. -->
   <Target Name="CompileNativeClang_macOS" Inputs="@(StrideNativeCFile);@(StrideNativeHFile)" Outputs="@(StrideNativeOutput)" Condition="('$(TargetFramework)' == '$(StrideFramework)') And $([MSBuild]::IsOSPlatform('Windows')) And $(_StridePlatforms.Contains(';macOS;')) And $(DesignTimeBuild) != true And $(BuildingProject) != false" BeforeTargets="CoreCompile" DependsOnTargets="_StrideRegisterNativeOutputs">
-    <MakeDir Directories="$(OutputObjectPath)\osx-x64"/>
-    <MakeDir Directories="$(StrideNativeOutputPath)\runtimes\osx-x64\native"/>
-    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -DPLATFORM_MACOS -o &quot;$(OutputObjectPath)\osx-x64\%(StrideNativeCFile.Filename)_x64.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -fPIC -target x86_64-apple-darwin" />
-    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -DPLATFORM_MACOS -o &quot;$(OutputObjectPath)\osx-x64\%(StrideNativeCFile.Filename)_x64.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -fPIC -target x86_64-apple-darwin" />
-    <Exec Command="&quot;$(StrideNativeLldCommand)&quot; -flavor darwin -arch x86_64 -w -flat_namespace -undefined dynamic_lookup -platform_version macos 10.11 10.11 -dylib -o &quot;$(StrideNativeOutputPath)\runtimes\osx-x64\native\$(StrideNativeOutputName).dylib&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)\osx-x64\%(Filename)_x64.o&quot;', ' ') @(StrideNativePathLibsmacOS->'&quot;$(MSBuildThisFileDirectory)..\..\deps\NativePath\dotnet\osx-x64\%(Filename).a&quot;', ' ') &quot;$(MSBuildThisFileDirectory)..\..\deps\NativePath\dotnet\osx-x64\libNativePath.a&quot;" />
+    <MakeDir Directories="$(OutputObjectPath)\osx-arm64"/>
+    <MakeDir Directories="$(StrideNativeOutputPath)\runtimes\osx-arm64\native"/>
+    <Exec Condition="'%(StrideNativeCFile.Extension)' != '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClang) -DPLATFORM_MACOS -o &quot;$(OutputObjectPath)\osx-arm64\%(StrideNativeCFile.Filename)_arm64.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -fPIC -target arm64-apple-macos11.0" />
+    <Exec Condition="'%(StrideNativeCFile.Extension)' == '.cpp'" Command="&quot;$(StrideNativeClangCommand)&quot; $(StrideNativeClangCPP) $(StrideNativeClang) -DPLATFORM_MACOS -o &quot;$(OutputObjectPath)\osx-arm64\%(StrideNativeCFile.Filename)_arm64.o&quot; -c &quot;%(StrideNativeCFile.FullPath)&quot; -fPIC -target arm64-apple-macos11.0" />
+    <Exec Command="&quot;$(StrideNativeLldCommand)&quot; -flavor darwin -arch arm64 -w -flat_namespace -undefined dynamic_lookup -platform_version macos 11.0 11.0 -adhoc_codesign -dylib -install_name @rpath/$(StrideNativeOutputName).dylib -o &quot;$(StrideNativeOutputPath)\runtimes\osx-arm64\native\$(StrideNativeOutputName).dylib&quot; @(StrideNativeCFile->'&quot;$(OutputObjectPath)\osx-arm64\%(Filename)_arm64.o&quot;', ' ') @(StrideNativePathLibsmacOSArm64->'-force_load &quot;%(FullPath)&quot;', ' ') &quot;$(MSBuildThisFileDirectory)..\..\deps\NativePath\dotnet\osx-arm64\libNativePath.a&quot;" />
 
   </Target>
   

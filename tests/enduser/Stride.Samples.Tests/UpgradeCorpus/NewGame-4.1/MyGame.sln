@@ -1,0 +1,15 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio 16
+VisualStudioVersion = 16.0.0.0
+MinimumVisualStudioVersion = 16.0.0.0
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyGame.Windows", "MyGame.Windows\MyGame.Windows.csproj", "{3FC8494E-A060-47D1-B7DF-9BCAB2666E09}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyGame", "MyGame\MyGame.csproj", "{38AECA38-00C7-4E38-84D8-27E80131C82B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyGame.Android", "MyGame.Android\MyGame.Android.csproj", "{56B07F36-3EE2-4014-B0F8-705E7916F0B8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyGame.iOS", "MyGame.iOS\MyGame.iOS.csproj", "{58BAE8DB-9D96-4B4C-A777-F36F99BA49CF}"
+EndProject
+Global
+EndGlobal

@@ -16,6 +16,7 @@ using Stride.Core.Diagnostics;
 using Stride.Core.IO;
 using Stride.CrashReport;
 using Stride.GameStudio.AutoTesting;
+using Stride.Tests;
 using Stride.Tests.ScreenshotComparator;
 using Xunit;
 using Xunit.Abstractions;
@@ -26,7 +27,8 @@ namespace Stride.Editor.Wpf.Tests;
 /// xunit orchestrator for the GameStudio editor screenshot regression pipeline. Each [Theory] entry
 /// spawns Stride.GameStudio.AutoTesting.exe in a subprocess (one fixture per process for WPF
 /// singleton-state isolation), waits for it to exit, then runs <see cref="ScreenshotComparator"/>
-/// against committed baselines under <c>tests/editor/Stride.Editor.Wpf.Tests/baselines/dpi100/&lt;fixture&gt;/&lt;frame&gt;.png</c>.
+/// against committed baselines under <c>tests/editor/Stride.Editor.Wpf.Tests/baselines/dpi&lt;N&gt;/&lt;fixture&gt;/&lt;frame&gt;.png</c>,
+/// where N is the display scale. The captures use Windows Graphics Capture, which needs a visible interactive desktop.
 /// </summary>
 [CollectionDefinition("EditorScreenshots", DisableParallelization = true)]
 public class EditorScreenshotsCollection { }
@@ -64,12 +66,16 @@ public class EditorScreenshotTests
         if (Directory.Exists(fixtureCapture))
             Directory.Delete(fixtureCapture, recursive: true);
 
+        // The games, the runner's settings and its logs: in the checkout (on CI, on its drive), out of git
+        var testsDir = Path.Combine(worktree, "bin", "editor-tests");
+        var runDir = Path.Combine(testsDir, fixtureName + "-gamestudio");
+
         var dll = typeof(EditorScreenshotTests).Assembly.Location;
         var exe = ResolveAutoTestingExe(dll, worktree);
-        var args = new List<string> { "--test-dll", dll, "--test-name", fixtureName };
+        var args = new List<string> { "--test-dll", dll, "--test-name", fixtureName, "--run-dir", runDir };
         if (templateGuid is { } guid)
         {
-            var generated = GenerateSampleFromTemplate(guid, fixtureName);
+            var generated = GenerateSampleFromTemplate(guid, fixtureName, Path.Combine(testsDir, fixtureName));
             args.Add(generated);
         }
         // Debug graphics devices: the validation layers report to the log (see the test host)
@@ -80,28 +86,18 @@ public class EditorScreenshotTests
         var runnerOut = Path.Combine(Path.GetDirectoryName(dll)!, "ui-test-out-" + Dpi);
         if (Directory.Exists(runnerOut)) Directory.Delete(runnerOut, recursive: true);
 
-        var psi = new ProcessStartInfo(exe)
-        {
-            UseShellExecute = false,
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            WorkingDirectory = worktree,
-        };
+        var psi = new ProcessStartInfo(exe) { WorkingDirectory = worktree };
         foreach (var a in args) psi.ArgumentList.Add(a);
 
         // The runner inherits STRIDE_CRASH_DIR, so its Game Studio crash reports land in this store
         var crashStore = new CrashStore("GameStudio");
         var crashRunsBefore = crashStore.ListRuns().Select(r => r.Directory).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        using var proc = Process.Start(psi)!;
-        proc.OutputDataReceived += (_, e) => { if (e.Data != null) output.WriteLine($"[stdout] {e.Data}"); };
-        proc.ErrorDataReceived += (_, e) => { if (e.Data != null) output.WriteLine($"[stderr] {e.Data}"); };
-        proc.BeginOutputReadLine();
-        proc.BeginErrorReadLine();
-
-        if (!proc.WaitForExit(timeoutMin * 60_000))
+        using var runner = RedirectedProcess.Start(psi, line => output.WriteLine($"[stdout] {line}"), line => output.WriteLine($"[stderr] {line}"));
+        var proc = runner.Process;
+        if (!runner.WaitForExit(TimeSpan.FromMinutes(timeoutMin), warning => output.WriteLine($"[warning] {warning}")))
         {
-            try { proc.Kill(); } catch { }
+            try { proc.Kill(entireProcessTree: true); } catch { }
             throw new TimeoutException($"{fixtureName} timed out after {timeoutMin}min");
         }
         // Snapshot per-fixture: the runner writes to <test-dll-dir>/ui-test-out-dpi100/{screenshots,
@@ -112,12 +108,10 @@ public class EditorScreenshotTests
         if (Directory.Exists(runnerOut))
             CopyAll(runnerOut, fixtureCapture);
 
-        // Diag logs live in $TEMP and are overwritten by each fixture's runner — copy them into
-        // the per-fixture capture dir before the next [Theory] entry runs.
-        var temp = Path.GetTempPath();
+        // The runner's logs go with the capture, which CI uploads
         foreach (var diag in new[] { "autotest-diag.log", "gs-diag.log" })
         {
-            var src = Path.Combine(temp, diag);
+            var src = Path.Combine(runDir, diag);
             if (File.Exists(src))
             {
                 try { File.Copy(src, Path.Combine(fixtureCapture, diag), overwrite: true); } catch { }
@@ -134,16 +128,32 @@ public class EditorScreenshotTests
             output.WriteLine($"[crash] {crash}");
         Assert.True(crashes.Count == 0, $"{fixtureName} crashed: {string.Join(" | ", crashes)}");
 
+        // Checked before the exit code: a failed capture doesn't stop the fixture, but it is often why a later step failed
+        var donePath = Path.Combine(fixtureCapture, "done.json");
+        Assert.True(File.Exists(donePath), $"{fixtureName} wrote no done.json (exit={proc.ExitCode}): it didn't run to its end, see log.txt and autotest-diag.log in {fixtureCapture}");
+        var failedCaptures = ReadFailedCaptures(donePath);
+        Assert.True(failedCaptures.Count == 0,
+            $"{fixtureName}: {failedCaptures.Count} capture(s) failed: {string.Join(" | ", failedCaptures)}. " +
+            "Windows Graphics Capture needs a visible interactive desktop and fails on a hidden one (0x8007139F in CreateCaptureSession): " +
+            "run these tests on a visible desktop. The sandbox kit (build/tools/sandbox) can't run them yet.");
+
         Assert.True(proc.ExitCode == 0, $"{fixtureName} exit={proc.ExitCode}");
-        if (!Directory.Exists(runnerOut))
-            throw new DirectoryNotFoundException($"Runner output dir not found: {runnerOut}");
+
+        var baselineRoot = Path.Combine(worktree, "tests", "editor", "Stride.Editor.Wpf.Tests", "baselines");
+        var baselineDir = Path.Combine(baselineRoot, Dpi);
+        if (!Directory.Exists(baselineDir))
+        {
+            var present = Directory.Exists(baselineRoot) ? Directory.GetDirectories(baselineRoot).Select(Path.GetFileName) : [];
+            Assert.Fail($"No baselines for {Dpi}, the display scale of this machine; baselines exist for: {string.Join(", ", present)}. " +
+                        $"Run at one of these scales, or add baselines/{Dpi}/{fixtureName}/ from the pictures of {Path.Combine(fixtureCapture, "screenshots")}.");
+        }
 
         // Compare against baselines. Filter to this fixture so the same captureRoot can host
         // multiple fixtures' captures across test invocations.
-        var baselineDir = Path.Combine(worktree, "tests", "editor", "Stride.Editor.Wpf.Tests", "baselines", Dpi);
         var results = ScreenshotComparator.Compare(captureRoot, baselineDir,
             sampleFilter: fixtureName, defaultPrompt: prompt,
             deferWhenVisionUnavailable: true);
+        Assert.True(results.Count > 0, $"{fixtureName} has neither captures nor baselines in {Path.Combine(baselineDir, fixtureName)}: nothing was compared");
 
         foreach (var r in results)
         {
@@ -171,6 +181,15 @@ public class EditorScreenshotTests
                              $"(no Anthropic API key in this run): {string.Join(", ", deferred.Select(r => r.Frame))}");
     }
 
+    /// <summary>Reads the <c>failedScreenshots</c> of the runner's <c>done.json</c>, as "name: error".</summary>
+    private static List<string> ReadFailedCaptures(string donePath)
+    {
+        using var done = JsonDocument.Parse(File.ReadAllText(donePath));
+        return done.RootElement.GetProperty("failedScreenshots").EnumerateArray()
+            .Select(f => $"{f.GetProperty("name").GetString()}: {f.GetProperty("error").GetString()}")
+            .ToList();
+    }
+
     /// <summary>
     /// Write <c>&lt;fixtureCapture&gt;/vision-deferred.json</c> listing the frames this keyless run couldn't
     /// rule on. The trusted vision gate globs these across fixtures, re-judges each with the key, and
@@ -190,13 +209,12 @@ public class EditorScreenshotTests
     }
 
     /// <summary>
-    /// Instantiates a template sample (by .sdtpl Id GUID) into a per-fixture temp dir via
+    /// Instantiates a template sample (by .sdtpl Id GUID) into <paramref name="outputDir"/> via
     /// <see cref="DotNetNewTemplateGenerator"/> — the same path GS's New Project wizard takes
     /// at runtime. Returns the absolute .slnx path the AutoTesting runner should open.
     /// </summary>
-    internal static string GenerateSampleFromTemplate(Guid templateGuid, string sampleName)
+    internal static string GenerateSampleFromTemplate(Guid templateGuid, string sampleName, string outputDir)
     {
-        var outputDir = Path.Combine(Path.GetTempPath(), "stride-editor-tests", sampleName);
         if (Directory.Exists(outputDir))
             Directory.Delete(outputDir, recursive: true);
         Directory.CreateDirectory(outputDir);

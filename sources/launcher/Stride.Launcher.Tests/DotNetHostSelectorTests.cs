@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core.Assets;
+using Stride.DotNetEnvironment;
 using Xunit;
 using static Stride.Core.Assets.DotNetHostSelector;
 
@@ -23,10 +24,15 @@ public class DotNetHostSelectorTests
 
     static readonly DotNetInstall Full = Install(["10.0.11", "11.0.2", "12.0.0"], ["10.0.11", "11.0.2", "12.0.0"], ["10.0.400", "11.0.100", "12.0.100"]);
 
+    // The SDK dotnet picks: the newest installed, or the one a global.json asks for.
+    static DotNetSdkResolver.Sdk Sdk(string version, string? globalJson = null) => new($"root/sdk/{version}", globalJson, globalJson != null ? version : null);
+
+    static readonly DotNetSdkResolver.Sdk Sdk10 = Sdk("10.0.400");
+
     [Fact]
     public void NoRequirementUsesCurrent()
     {
-        var decision = Resolve(10, null, null, null, false, Wpf, Full);
+        var decision = Resolve(10, 10, null, Sdk10, null, false, Wpf, Full);
         Assert.Equal(DecisionKind.UseCurrent, decision.Kind);
         Assert.Equal(10, decision.Major);
     }
@@ -34,23 +40,44 @@ public class DotNetHostSelectorTests
     [Fact]
     public void RequirementAtOrBelowCurrentUsesCurrent()
     {
-        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, 10, null, null, false, Wpf, Full).Kind);
-        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, 8, null, null, false, Wpf, Full).Kind);
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, 10, 10, Sdk10, null, false, Wpf, Full).Kind);
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, 10, 8, Sdk10, null, false, Wpf, Full).Kind);
     }
 
     [Fact]
     public void RelaunchesOnTheRequiredMajor()
     {
-        var decision = Resolve(10, 11, null, null, false, Wpf, Full);
+        var decision = Resolve(10, 10, 11, Sdk("11.0.100"), null, false, Wpf, Full);
         Assert.Equal(DecisionKind.Relaunch, decision.Kind);
         Assert.Equal(11, decision.Major);
     }
 
     [Fact]
-    public void SkipsAMajorWithoutSdk()
+    public void RelaunchesOnTheSdkMajor()
     {
-        var install = Install(["10.0.11", "11.0.2", "12.0.0"], ["10.0.11", "11.0.2", "12.0.0"], ["10.0.400", "12.0.100"]);
-        var decision = Resolve(10, 11, null, null, false, Wpf, install);
+        // A .NET 10 game where dotnet picks SDK 11: its MSBuild needs .NET 11
+        var decision = Resolve(10, 10, 10, Sdk("11.0.100"), null, false, Wpf, Full);
+        Assert.Equal(DecisionKind.Relaunch, decision.Kind);
+        Assert.Equal(11, decision.Major);
+
+        // A global.json that keeps SDK 10 keeps the editor's own major
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, 10, 10, Sdk("10.0.400", "game/global.json"), null, false, Wpf, Full).Kind);
+    }
+
+    [Fact]
+    public void MovesDownToTheSdkMajor()
+    {
+        // An editor re-executed on .NET 11 for another session; this one's SDK is 10
+        var decision = Resolve(11, 10, 10, Sdk("10.0.400", "game/global.json"), null, false, Wpf, Full);
+        Assert.Equal(DecisionKind.Relaunch, decision.Kind);
+        Assert.Equal(10, decision.Major);
+    }
+
+    [Fact]
+    public void SkipsAMajorWithoutTheFrameworks()
+    {
+        var install = Install(["10.0.11", "11.0.2", "12.0.0"], ["10.0.11", "12.0.0"], ["10.0.400", "11.0.100", "12.0.100"]);
+        var decision = Resolve(10, 10, 11, Sdk("12.0.100"), null, false, Wpf, install);
         Assert.Equal(DecisionKind.Relaunch, decision.Kind);
         Assert.Equal(12, decision.Major);
     }
@@ -59,7 +86,7 @@ public class DotNetHostSelectorTests
     public void ReportsAMissingFramework()
     {
         var install = Install(["10.0.11", "11.0.2"], ["10.0.11"], ["10.0.400", "11.0.100"]);
-        var decision = Resolve(10, 11, null, null, false, Wpf, install);
+        var decision = Resolve(10, 10, 11, Sdk("11.0.100"), null, false, Wpf, install);
         Assert.Equal(DecisionKind.Missing, decision.Kind);
         Assert.Equal(11, decision.Major);
         Assert.Contains("Microsoft.WindowsDesktop.App", decision.Reason);
@@ -68,65 +95,48 @@ public class DotNetHostSelectorTests
     [Fact]
     public void ReportsAMissingSdk()
     {
-        var install = Install(["10.0.11", "11.0.2"], ["10.0.11", "11.0.2"], ["10.0.400"]);
-        var decision = Resolve(10, 11, null, null, false, Wpf, install);
-        Assert.Equal(DecisionKind.Missing, decision.Kind);
-        Assert.Contains("SDK", decision.Reason);
+        var pinned = Resolve(10, 10, 10, new DotNetSdkResolver.Sdk(null, "game/global.json", "11.0.100"), null, false, Wpf, Full);
+        Assert.Equal(DecisionKind.Missing, pinned.Kind);
+        Assert.Equal(11, pinned.Major);
+        Assert.StartsWith("The global.json file game/global.json asks for the .NET SDK 11.0.100, which is not installed", pinned.Reason);
+
+        var none = Resolve(10, 10, null, new DotNetSdkResolver.Sdk(null, null, null), null, false, Wpf, Full);
+        Assert.Equal(DecisionKind.Missing, none.Kind);
+        Assert.StartsWith("No .NET SDK is installed", none.Reason);
     }
 
     [Fact]
-    public void GlobalJsonPinIsExact()
+    public void AChoiceOnlyRaisesTheMajor()
     {
-        var install = Install(["10.0.11", "12.0.0"], ["10.0.11", "12.0.0"], ["10.0.400", "12.0.100"]);
-        var decision = Resolve(10, 11, 11, null, false, Wpf, install);
-        Assert.Equal(DecisionKind.Missing, decision.Kind);
-        Assert.Equal(11, decision.Major);
-    }
-
-    [Fact]
-    public void AChoiceOnlyRaisesTheProjectMajor()
-    {
-        Assert.Equal(12, Resolve(10, 12, null, 11, false, Wpf, Full).Major);
-        Assert.Equal(11, Resolve(10, 10, null, 11, false, Wpf, Full).Major);
-        Assert.Equal(11, Resolve(10, null, null, 11, false, Wpf, Full).Major);
-        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, null, null, 10, false, Wpf, Full).Kind);
-    }
-
-    [Fact]
-    public void GlobalJsonPinWinsOverAChoice()
-    {
-        var decision = Resolve(10, 11, 11, 12, false, Wpf, Full);
-        Assert.Equal(DecisionKind.Relaunch, decision.Kind);
-        Assert.Equal(11, decision.Major);
-    }
-
-    [Fact]
-    public void AChoiceRollsUpToAMajorWithSdk()
-    {
-        var install = Install(["10.0.11", "11.0.2", "12.0.0"], ["10.0.11", "11.0.2", "12.0.0"], ["10.0.400", "12.0.100"]);
-        Assert.Equal(12, Resolve(10, null, null, 11, false, Wpf, install).Major);
+        Assert.Equal(12, Resolve(10, 10, 12, Sdk("12.0.100"), 11, false, Wpf, Full).Major);
+        Assert.Equal(11, Resolve(10, 10, 10, Sdk10, 11, false, Wpf, Full).Major);
+        Assert.Equal(11, Resolve(10, 10, null, Sdk10, 11, false, Wpf, Full).Major);
+        Assert.Equal(12, Resolve(10, 10, null, Sdk("11.0.100"), 12, false, Wpf, Full).Major);
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, 10, null, Sdk10, 10, false, Wpf, Full).Kind);
     }
 
     [Fact]
     public void MissingMessageNamesWhatAskedForTheMajor()
     {
-        var noSdkAbove10 = Install(["10.0.11", "11.0.2", "12.0.0"], ["10.0.11", "11.0.2", "12.0.0"], ["10.0.400"]);
-        Assert.StartsWith("This project needs .NET 12,", Resolve(10, 12, null, 11, false, Wpf, noSdkAbove10).Reason);
-        Assert.StartsWith("Game Studio was asked to run on .NET 13 or newer,", Resolve(10, 11, null, 13, false, Wpf, Full).Reason);
-        Assert.StartsWith("This project's global.json asks for the .NET 11 SDK,", Resolve(10, 12, 11, null, false, Wpf, noSdkAbove10).Reason);
+        var onlyDesktop10 = Install(["10.0.11", "11.0.2", "12.0.0", "13.0.0"], ["10.0.11"], ["10.0.400", "11.0.100"]);
+        Assert.StartsWith("This project needs .NET 12,", Resolve(10, 10, 12, Sdk("11.0.100"), 11, false, Wpf, onlyDesktop10).Reason);
+        Assert.StartsWith("Game Studio was asked to run on .NET 13 or newer,", Resolve(10, 10, 11, Sdk("11.0.100"), 13, false, Wpf, onlyDesktop10).Reason);
+        Assert.StartsWith("The global.json file game/global.json picks the .NET 11.0.100 SDK, which needs .NET 11,", Resolve(10, 10, 10, Sdk("11.0.100", "game/global.json"), null, false, Wpf, onlyDesktop10).Reason);
+        Assert.StartsWith("The .NET 11.0.100 SDK, the newest installed, needs .NET 11,", Resolve(10, 10, 10, Sdk("11.0.100"), null, false, Wpf, onlyDesktop10).Reason);
     }
 
     [Fact]
     public void NeverRelaunchesTwice()
     {
-        var decision = Resolve(10, 11, null, null, true, Wpf, Full);
+        var decision = Resolve(10, 10, 11, Sdk("11.0.100"), null, true, Wpf, Full);
         Assert.Equal(DecisionKind.Missing, decision.Kind);
     }
 
     [Fact]
     public void NoInstallIsMissing()
     {
-        Assert.Equal(DecisionKind.Missing, Resolve(10, 11, null, null, false, Wpf, null).Kind);
+        Assert.Equal(DecisionKind.Missing, Resolve(10, 10, 11, null, null, false, Wpf, null).Kind);
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, 10, 10, null, null, false, Wpf, null).Kind);
     }
 
     [Theory]
@@ -219,15 +229,27 @@ public class DotNetHostSelectorTests
     }
 
     [Fact]
-    public void GlobalJsonWalksUp()
+    public void ResolvesTheSdkAsDotnetDoes()
     {
-        using var temp = new TempDirectory();
-        temp.Write("global.json", """{ "sdk": { "version": "11.0.100" } }""");
-        Directory.CreateDirectory(temp.Path("a/b"));
-        Assert.Equal(11, GetGlobalJsonSdkMajor(temp.Path("a/b")));
+        // Against the .NET installation running this test
+        var root = DotNetSdkResolver.CurrentDotNetRoot()!;
+        var installed = DotNetInstall.FromRoot(root).Sdks;
+        Assert.NotEmpty(installed);
 
-        temp.Write("a/global.json", """{ "sdk": { "version": "12.0.100", "rollForward": "latestMajor" } }""");
-        Assert.Null(GetGlobalJsonSdkMajor(temp.Path("a/b")));
+        using var temp = new TempDirectory();
+        Directory.CreateDirectory(temp.Path("a/b"));
+        var oldest = installed[0].Text;
+        temp.Write("global.json", $$"""{ "sdk": { "version": "{{oldest}}", "rollForward": "disable" } }""");
+        var sdk = DotNetSdkResolver.Resolve(root, temp.Path("a/b"))!;
+        Assert.Equal(oldest, sdk.Version);
+        Assert.Equal(installed[0].Major, sdk.Major);
+        Assert.Equal(temp.Path("global.json"), sdk.GlobalJsonPath);
+
+        // A pin on an SDK that isn't installed resolves to none, with what was asked for
+        temp.Write("a/global.json", """{ "sdk": { "version": "99.0.100", "rollForward": "disable" } }""");
+        sdk = DotNetSdkResolver.Resolve(root, temp.Path("a/b"))!;
+        Assert.Null(sdk.Directory);
+        Assert.Equal("99.0.100", sdk.RequestedVersion);
     }
 
     [Fact]

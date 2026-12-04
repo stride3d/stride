@@ -30,11 +30,6 @@
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <BaseIntermediateOutputPath>obj\</BaseIntermediateOutputPath>
 
-    <!-- Set RuntimeIdentifier from StrideTestRuntimeIdentifier to avoid NETSDK1134
-         (cannot pass -r or RuntimeIdentifier at solution level in .NET 10+) -->
-    <RuntimeIdentifier Condition="'$(StrideTestRuntimeIdentifier)' != ''">$(StrideTestRuntimeIdentifier)</RuntimeIdentifier>
-    <SelfContained Condition="'$(StrideTestRuntimeIdentifier)' != ''">false</SelfContained>
-
     <!-- Allow unsafe code (common in tests) -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
@@ -44,9 +39,9 @@
     <!-- Microsoft.NET.Test.Sdk ships Microsoft.CodeCoverage.targets which injects
          MsCoverageReferencedPathMaps BeforeTargets=CoreCompile. The target serially walks
          every transitive ProjectReference (vstest#15295) and blocks CoreCompile until done,
-         throttling parallelism for the whole build. The only CI job that collects coverage
-         (test-editor-avalonia.yml) builds with ContinuousIntegrationBuild=false, so the pdbs keep
-         their real source paths and need no map. -->
+         throttling parallelism for the whole build. The CI jobs that collect coverage (the Windows
+         test lanes) build with ContinuousIntegrationBuild=false, so the pdbs keep their real
+         source paths and need no map. -->
     <DisableMsCoverageReferencedPathMaps>true</DisableMsCoverageReferencedPathMaps>
   </PropertyGroup>
 
@@ -105,34 +100,12 @@
   <!-- ================================================================ -->
   <!-- Graphics API Configuration for Tests -->
   <!-- ================================================================ -->
-  <!-- StrideGraphicsApisTest (set in Stride.Local.props) overrides both list + singular so
-       tests pick the requested API even when Stride.Graphics.props has already set
-       StrideGraphicsApi from StridePlatform via the engine SDK import chain. -->
-  <PropertyGroup Condition="'$(StrideGraphicsApisTest)' != ''">
-    <StrideGraphicsApis>$(StrideGraphicsApisTest)</StrideGraphicsApis>
-    <StrideGraphicsApi>$(StrideGraphicsApisTest.Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</StrideGraphicsApi>
-  </PropertyGroup>
-
+  <!-- StrideTestGraphicsApis (in Stride.Local.props or on the command line) is the list of APIs the test projects
+       build, among those of StrideGraphicsApis (Sdk.targets checks it). Its first API is the early StrideGraphicsApi
+       of a test, in place of the one Stride.Graphics.props took from StrideGraphicsApis. -->
   <PropertyGroup>
-    <!-- Build list of Graphics API for platforms that support multiple -->
-    <StrideGraphicsApis Condition="'$(StridePlatform)' == 'Linux' And '$(StrideGraphicsApiDependentBuildAll)' == 'true'">Vulkan</StrideGraphicsApis>
-    <StrideGraphicsApis Condition="'$(StridePlatform)' == 'Linux' And '$(StrideGraphicsApis)' == ''">Vulkan</StrideGraphicsApis>
-    <StrideGraphicsApis Condition="'$(StridePlatform)' == 'Windows' And '$(StrideGraphicsApiDependentBuildAll)' == 'true'">Direct3D11;Direct3D12;Vulkan</StrideGraphicsApis>
-    <StrideGraphicsApis Condition="'$(StridePlatform)' == 'Windows' And '$(StrideGraphicsApis)' == ''">Direct3D11</StrideGraphicsApis>
-
-    <!-- Setup default GraphicsApi -->
-    <StrideGraphicsApi Condition="'$(StrideGraphicsApi)' == '' And '$(StrideGraphicsApis)' != ''">$(StrideGraphicsApis.Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</StrideGraphicsApi>
-  </PropertyGroup>
-
-  <!-- ================================================================ -->
-  <!-- Test-Specific Output Paths -->
-  <!-- ================================================================ -->
-  <!-- Output path set in props so dotnet test can resolve the DLL. -->
-  <PropertyGroup>
-    <!-- OutputPath is set in Sdk.targets (before .NET SDK import) where $(AssemblyName) is available. -->
-
-    <IntermediateOutputPath Condition="'$(StrideGraphicsApi)' == ''">$(BaseIntermediateOutputPath)$(StridePlatform)\$(Configuration)\</IntermediateOutputPath>
-    <IntermediateOutputPath Condition="'$(StrideGraphicsApi)' != ''">$(BaseIntermediateOutputPath)$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\</IntermediateOutputPath>
+    <_StrideTestGraphicsApiFirst Condition="'$(StrideTestGraphicsApis)' != ''">$([MSBuild]::Unescape($(StrideTestGraphicsApis)).Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</_StrideTestGraphicsApiFirst>
+    <StrideGraphicsApi Condition="'$(_StrideTestGraphicsApiFirst)' != '' And '$(_StrideTestGraphicsApiFirst)' != 'All'">$(_StrideTestGraphicsApiFirst)</StrideGraphicsApi>
   </PropertyGroup>
 
   <!-- ================================================================ -->

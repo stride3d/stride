@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Stride.Graphics.Regression;
 
-// Headless gold tooling for the test-gold-gen CI flow (no web server). Subcommands: promote, dedup.
+// Headless gold tooling for the test-gold-gen CI flow (no web server). Subcommands: promote, regen, dedup.
 // Run `Stride.CompareGold promote --help` for usage. Both compare with the same per-pixel max-channel
 // diff + thresholds.jsonc rules the tests assert and the UI shows (see ImageDiff), so a CI promote
 // reaches the same verdict as a local CompareGold review — it does NOT rely on byte-identity.
@@ -30,13 +30,24 @@ internal static class HeadlessPromote
               replaces a variant made on the same CPU model. For renders that differ by CPU, not for a
               rendering change.
 
+          regen [--source <dir|run>] [--tests <dir>] [--dry-run] [--out <json>]
+              Regenerate the gold of every image <source> rendered (a run that saved every render:
+              test-gold-gen with save-all-renders). In each bucket that rendered an image, its golds and
+              variants are replaced: the render is promoted as if the bucket had none, so gold that drifted
+              within thresholds is renewed, and gold that the fallback now covers goes. A new gold with the
+              same pixels as an old gold of the image keeps the old file, so an unchanged image changes
+              nothing in git. A bucket with variants whose render equals one of its golds keeps them all:
+              the variants of the other CPUs stay. Golds of images the source did not render stay, and
+              are listed.
+              --dry-run reports, then puts the old gold back.
+
           dedup [--source <dir|run>] [--tests <dir>] [--dry-run] [--out <json>]
               Remove redundant existing gold: per image keep the highest-priority bucket and delete
               any lower-priority bucket whose golds all match it (within that bucket's thresholds — the
               fallback covers it), and any variant that matches another gold of its bucket.
               Repo-wide unless --source (dir or CI run, as for promote) scopes it to those suites.
 
-          Priority: Windows.Direct3D12 > Windows.Vulkan > Linux.Vulkan > macOS.Vulkan > Android.Vulkan > iOS.Vulkan > Windows.Direct3D11.
+          Priority: Windows.Vulkan > Linux.Vulkan > Android.Vulkan > macOS.Vulkan > iOS.Vulkan > Windows.Direct3D12 > Windows.Direct3D11.
           --tests defaults to the tests/ dir of the enclosing Stride checkout (golds in its baselines/, renders in its local/).
         """;
 
@@ -44,10 +55,13 @@ internal static class HeadlessPromote
     // so the first API/platform to render an image owns the canonical gold. An unknown/future
     // Platform.API not listed here ranks last (see Rank) and is ordered deterministically by name,
     // so it still promotes/dedups correctly — it just never outranks a known API.
+    // The Lavapipe lanes come first: they render with the same rasterizer, so they share golds most often, and
+    // their output changes only with the pinned Lavapipe package, while the Apple GPU lanes change with the runner.
     private static readonly string[] PlatformApiPriority =
     [
-        "Windows.Direct3D12", "Windows.Vulkan",
-        "Linux.Vulkan", "macOS.Vulkan", "Android.Vulkan", "iOS.Vulkan",
+        "Windows.Vulkan", "Linux.Vulkan", "Android.Vulkan",
+        "macOS.Vulkan", "iOS.Vulkan",
+        "Windows.Direct3D12",
         "Windows.Direct3D11",   // slated for removal — kept lowest so nothing falls back to it
     ];
 
@@ -55,7 +69,7 @@ internal static class HeadlessPromote
 
     public static int Run(string[] args, Func<string, string?> findStrideRoot)
     {
-        var mode = args.Length > 0 ? args[0] : "";       // "promote" | "dedup"
+        var mode = args.Length > 0 ? args[0] : "";       // "promote" | "regen" | "dedup"
         if (args.Contains("--help") || args.Contains("-h"))
         {
             Console.WriteLine(Usage);
@@ -66,6 +80,11 @@ internal static class HeadlessPromote
         bool dryRun = args.Contains("--dry-run");
         bool addVariants = args.Contains("--add-variants");
         string? outPath = GetArg(args, "--out");
+        if (addVariants && mode != "promote")
+        {
+            Console.Error.WriteLine($"{mode}: --add-variants is an option of promote");
+            return 2;
+        }
 
         var testsRoot = GoldFiles.FindTestsRoot(testsArg, findStrideRoot, out var testsError);
         if (testsRoot is null)
@@ -89,16 +108,16 @@ internal static class HeadlessPromote
             source = resolved;
         }
 
-        // promote defaults --source to tests/local (the just-generated renders) — same as the UI's
+        // promote and regen default --source to tests/local (the just-generated renders) — same as the UI's
         // "Local" source. dedup with no --source means repo-wide.
-        if (mode == "promote" && string.IsNullOrEmpty(source))
+        if (mode != "dedup" && string.IsNullOrEmpty(source))
             source = Path.Combine(testsRoot, "local");
 
         bool hasSource = !string.IsNullOrEmpty(source);
         if (hasSource && !Directory.Exists(source))
         {
-            Console.Error.WriteLine(mode == "promote"
-                ? $"promote: no images to promote ('{source}' not found) — run tests first, or pass --source <dir>"
+            Console.Error.WriteLine(mode != "dedup"
+                ? $"{mode}: no images to promote ('{source}' not found) — run tests first, or pass --source <dir>"
                 : $"{mode}: --source '{source}' does not exist");
             return 2;
         }
@@ -106,7 +125,10 @@ internal static class HeadlessPromote
         var summary = new Summary();
 
         if (mode == "promote")
-            RunPromote(testsDir, source!, dryRun, addVariants, summary);
+            RunPromote(testsDir, CollectRenders(source!), dryRun, addVariants, summary);
+
+        if (mode == "regen")
+            RunRegen(testsDir, CollectRenders(source!), dryRun, summary);
 
         if (mode == "dedup")
         {
@@ -124,9 +146,9 @@ internal static class HeadlessPromote
         return 0;
     }
 
-    private static void RunPromote(string testsDir, string source, bool dryRun, bool addVariants, Summary summary)
+    // The generated renders: <source>/[<artifact>/]<Suite>/<Platform.API>/<Device>/<name>.png
+    private static List<Render> CollectRenders(string source)
     {
-        // Collect generated renders: <source>/[<artifact>/]<Suite>/<Platform.API>/<Device>/<name>.png
         var renders = new List<Render>();
         foreach (var png in Directory.EnumerateFiles(source, "*.png", SearchOption.AllDirectories))
         {
@@ -138,7 +160,11 @@ internal static class HeadlessPromote
             }
             renders.Add(new Render(rel[^4], rel[^3], rel[^2], rel[^1], png));
         }
+        return renders;
+    }
 
+    private static void RunPromote(string testsDir, List<Render> renders, bool dryRun, bool addVariants, Summary summary)
+    {
         // Highest-priority platform/API first so it owns the canonical gold; ties ordered
         // deterministically so a dry-run and the real run agree.
         renders.Sort((a, b) =>
@@ -206,6 +232,136 @@ internal static class HeadlessPromote
                 summary.Promoted.Add(label);
             }
         }
+    }
+
+    // In each bucket that rendered an image, its golds are set aside and the render is promoted as into an empty bucket.
+    // A new gold whose pixels equal an old gold of the image then takes that old file (and, at the same path, its
+    // .metadata.json too), so git sees no change and LFS stores no new object.
+    private static void RunRegen(string testsDir, List<Render> renders, bool dryRun, Summary summary)
+    {
+        var buckets = renders
+            .GroupBy(r => Path.Combine(testsDir, r.Suite, r.PlatformApi, r.Device), StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Dir: g.Key, Suite: g.First().Suite, Names: g.Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase)))
+            .ToList();
+
+        // Every old gold of each rendered image, in all buckets: a new gold can reuse any of them.
+        var oldGolds = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var suite in buckets.Select(b => b.Suite).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var byName = new Dictionary<string, List<(string platApi, string device, string path)>>(StringComparer.OrdinalIgnoreCase);
+            CollectGold(testsDir, suite, byName);
+            foreach (var (name, golds) in byName)
+                oldGolds[$"{suite}|{name}"] = golds.Select(g => g.path).ToList();
+        }
+
+        var aside = Directory.CreateTempSubdirectory("stride-compare-gold-regen-").FullName;
+        var setAside = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string OldFile(string gold) => setAside.TryGetValue(gold, out var file) ? file : gold;
+        try
+        {
+            foreach (var (dir, _, names) in buckets)
+                foreach (var gold in names.SelectMany(name => GoldVariant.InBucket(dir, name)))
+                {
+                    setAside[gold] = Path.Combine(aside, Path.GetRelativePath(testsDir, gold));
+                    MoveGold(gold, setAside[gold]);
+                }
+
+            RunPromote(testsDir, renders, dryRun: false, addVariants: false, new Summary());
+
+            // A bucket with variants keeps all its golds when the render equals one of them: the image did not change,
+            // and the run rendered it on one CPU only, so it cannot renew the variants of the other CPUs.
+            var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in renders)
+            {
+                var dir = Path.Combine(testsDir, r.Suite, r.PlatformApi, r.Device);
+                var olds = setAside.Where(g => string.Equals(Path.GetDirectoryName(g.Key), dir, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(GoldVariant.BaseName(Path.GetFileName(g.Key)), r.Name, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (olds.Count < 2 || !olds.Any(o => ImageDiff.MaxDifference(r.SrcPath, o.Value) == 0))
+                    continue;
+                GoldFiles.Remove(GoldVariant.InBucket(dir, r.Name));
+                foreach (var (gold, file) in olds)
+                {
+                    MoveGold(file, gold);
+                    setAside.Remove(gold);
+                    kept.Add(gold);
+                }
+            }
+
+            var written = new List<string>();
+            foreach (var (dir, suite, names) in buckets)
+            {
+                foreach (var name in names)
+                {
+                    var olds = oldGolds.GetValueOrDefault($"{suite}|{name}") ?? [];
+                    var news = GoldVariant.InBucket(dir, name);
+                    written.AddRange(news.Where(gold => !kept.Contains(gold)));
+                    foreach (var gold in news)
+                    {
+                        var label = Label(testsDir, gold);
+                        if (kept.Contains(gold))
+                            summary.Unchanged.Add(label);
+                        else if (setAside.TryGetValue(gold, out var old))
+                        {
+                            var diff = ImageDiff.MaxDifference(gold, old);
+                            if (diff == 0)
+                            {
+                                CopyGold(old, gold);
+                                summary.Unchanged.Add(label);
+                            }
+                            else
+                                summary.Changed.Add(diff is { } d ? $"{label} (max diff {d})" : $"{label} (other size)");
+                        }
+                        else if (olds.FirstOrDefault(o => ImageDiff.MaxDifference(gold, OldFile(o)) == 0) is { } same)
+                        {
+                            File.Copy(OldFile(same), gold, overwrite: true);
+                            summary.Moved.Add($"{label} (as {Label(testsDir, same)})");
+                        }
+                        else
+                            summary.Promoted.Add(label);
+                    }
+                    foreach (var o in olds.Where(o => setAside.ContainsKey(o) && string.Equals(Path.GetDirectoryName(o), dir, StringComparison.OrdinalIgnoreCase) && !news.Contains(o, StringComparer.OrdinalIgnoreCase)))
+                        (GoldVariant.Index(Path.GetFileName(o)) > 1 ? summary.RemovedVariant : summary.Removed).Add(Label(testsDir, o));
+                }
+                if (Directory.Exists(dir))
+                    summary.NotRendered.AddRange(Directory.GetFiles(dir, "*.png").Where(png => !names.Contains(GoldVariant.BaseName(Path.GetFileName(png))))
+                        .Select(png => Label(testsDir, png)));
+            }
+
+            if (dryRun)
+            {
+                GoldFiles.Remove(written);
+                foreach (var (gold, file) in setAside)
+                    MoveGold(file, gold);
+            }
+        }
+        catch
+        {
+            Console.Error.WriteLine($"regen: failed; the old golds it set aside are in {aside}");
+            throw;
+        }
+        Directory.Delete(aside, recursive: true);
+    }
+
+    private static string Label(string testsDir, string path) => Path.GetRelativePath(testsDir, path).Replace('\\', '/');
+
+    // Moves a gold with its .metadata.json.
+    private static void MoveGold(string from, string to)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Move(from, to, overwrite: true);
+        var meta = Path.ChangeExtension(from, ".metadata.json");
+        if (File.Exists(meta))
+            File.Move(meta, Path.ChangeExtension(to, ".metadata.json"), overwrite: true);
+    }
+
+    // Copies a gold over another, with its .metadata.json when it has one.
+    private static void CopyGold(string from, string to)
+    {
+        File.Copy(from, to, overwrite: true);
+        var meta = Path.ChangeExtension(from, ".metadata.json");
+        if (File.Exists(meta))
+            File.Copy(meta, Path.ChangeExtension(to, ".metadata.json"), overwrite: true);
     }
 
     private static string VariantTarget(Render r, List<string> bucketGolds) => GoldFiles.VariantTarget(r.SrcPath, r.Name, bucketGolds);
@@ -397,11 +553,15 @@ internal static class HeadlessPromote
         }
         Section("Promoted (new gold)", s.Promoted);
         Section("Updated (changed gold)", s.Changed);
+        Section("Moved (same pixels as an old gold of another bucket or variant, whose file it takes)", s.Moved);
         Section("Added variant (render from another CPU)", s.AddedVariant);
         Section("Skipped — covered by fallback", s.CoveredByFallback);
         Section("Removed — redundant existing gold", s.RemovedRedundant);
-        Console.WriteLine($"{prefix}Summary: {s.Promoted.Count} new, {s.Changed.Count} changed, {s.AddedVariant.Count} variants added, " +
-            $"{s.CoveredByFallback.Count} covered, {s.RemovedRedundant.Count} removed, {s.Unchanged.Count} unchanged.");
+        Section("Removed — the fallback covers it now, or a variant", s.Removed);
+        Section("Removed variant — its image changed: a run on that CPU fails until promote --add-variants adds it again", s.RemovedVariant);
+        Section("Kept — not rendered by the source (a test that did not run, or no longer exists)", s.NotRendered);
+        Console.WriteLine($"{prefix}Summary: {s.Promoted.Count} new, {s.Changed.Count} changed, {s.Moved.Count} moved, {s.AddedVariant.Count} variants added, " +
+            $"{s.CoveredByFallback.Count} covered, {s.RemovedRedundant.Count + s.Removed.Count} removed, {s.RemovedVariant.Count} variants removed, {s.NotRendered.Count} not rendered, {s.Unchanged.Count} unchanged.");
     }
 
     private static void WriteSummary(string? outPath, Summary s)
@@ -414,9 +574,13 @@ internal static class HeadlessPromote
     {
         public List<string> Promoted { get; init; } = [];
         public List<string> Changed { get; init; } = [];
+        public List<string> Moved { get; init; } = [];
         public List<string> AddedVariant { get; init; } = [];
         public List<string> CoveredByFallback { get; init; } = [];
         public List<string> RemovedRedundant { get; init; } = [];
+        public List<string> Removed { get; init; } = [];
+        public List<string> RemovedVariant { get; init; } = [];
+        public List<string> NotRendered { get; init; } = [];
         public List<string> Unchanged { get; init; } = [];
     }
 }

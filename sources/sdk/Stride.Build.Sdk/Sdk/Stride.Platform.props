@@ -15,25 +15,15 @@
   <!-- Framework constants are defined in Stride.Frameworks.props -->
 
   <!-- ================================================================ -->
-  <!-- Platform Auto-Detection -->
+  <!-- Platform of the machine that builds -->
   <!-- ================================================================ -->
+  <!-- StridePlatform, the platform a project builds for, is only known after the project body:
+       Stride.Frameworks.targets imports Stride.Core.Platform.targets for it. -->
   <PropertyGroup>
-    <!-- Preserve original platform if already set -->
-    <StridePlatformOriginal>$(StridePlatform)</StridePlatformOriginal>
-
-    <!-- Detect platform from RuntimeIdentifier first, then TargetFramework, then OS -->
-    <StridePlatform></StridePlatform>
-    <StridePlatform Condition=" '$(RuntimeIdentifier.StartsWith(win))' ">Windows</StridePlatform>
-    <StridePlatform Condition=" '$(RuntimeIdentifier.StartsWith(osx))' ">macOS</StridePlatform>
-    <StridePlatform Condition=" '$(RuntimeIdentifier.StartsWith(linux))' ">Linux</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkWindows)' ">Windows</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkmacOS)' ">macOS</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkUWP)' ">UWP</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkAndroid)' ">Android</StridePlatform>
-    <StridePlatform Condition=" '$(StrideTargetFramework)' == '$(StrideFrameworkiOS)' ">iOS</StridePlatform>
-    <StridePlatform Condition=" '$(StridePlatform)' == '' And '$([MSBuild]::IsOSPlatform(Linux))' ">Linux</StridePlatform>
-    <StridePlatform Condition=" '$(StridePlatform)' == '' And '$([MSBuild]::IsOSPlatform(OSX))' ">macOS</StridePlatform>
-    <StridePlatform Condition=" '$(StridePlatform)' == '' ">Windows</StridePlatform>
+    <!-- Desktop platform of the machine that builds, set before Stride.Local.props so that it can use it -->
+    <StrideHostPlatform Condition="$([MSBuild]::IsOSPlatform(Windows))">Windows</StrideHostPlatform>
+    <StrideHostPlatform Condition="$([MSBuild]::IsOSPlatform(OSX))">macOS</StrideHostPlatform>
+    <StrideHostPlatform Condition="$([MSBuild]::IsOSPlatform(Linux))">Linux</StrideHostPlatform>
 
     <!-- Platform full name (may be extended with build dir suffix) -->
     <StridePlatformFullName Condition="'$(StridePlatformFullName)' == ''">$(StridePlatform)</StridePlatformFullName>
@@ -52,8 +42,8 @@
        from NuGet, so the import no-ops there. The file is gitignored at build/Stride.Local.props
        and gets auto-created from Stride.Local.props.template by the _StrideBootstrapLocalProps
        target in Sdk.targets — so the first build runs with SDK defaults and the local file
-       is picked up from the second build onward. CI builds don't create it. Imports here so its
-       values can override the $(StridePlatform)-keyed StrideGraphicsApis defaults below. -->
+       is picked up from the second build onward. CI builds don't create it. Imports here so that
+       the StridePlatforms default below and the csproj files see its values. -->
   <PropertyGroup>
     <_StrideRepoRoot>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildThisFileDirectory)', 'crowdin.yml'))</_StrideRepoRoot>
     <_StrideLocalProps Condition="'$(_StrideRepoRoot)' != ''">$(_StrideRepoRoot)\build\Stride.Local.props</_StrideLocalProps>
@@ -61,7 +51,18 @@
     <_StrideCIBuild Condition="'$(CI)' == 'true' Or '$(GITHUB_ACTIONS)' == 'true' Or '$(TF_BUILD)' == 'true'">true</_StrideCIBuild>
   </PropertyGroup>
 
+  <!-- Stride.Local.props files made from older templates test StridePlatform == 'Windows' for the settings of a Windows
+       machine (the template now tests StrideHostPlatform): StridePlatform is the host's while the file is read, and empty
+       again after it. -->
+  <PropertyGroup Condition="'$(StridePlatform)' == ''">
+    <StridePlatform>$(StrideHostPlatform)</StridePlatform>
+    <_StridePlatformForLocalProps>true</_StridePlatformForLocalProps>
+  </PropertyGroup>
   <Import Project="$(_StrideLocalProps)" Condition="'$(_StrideLocalProps)' != '' And Exists('$(_StrideLocalProps)')" />
+  <PropertyGroup Condition="'$(_StridePlatformForLocalProps)' == 'true'">
+    <StridePlatform></StridePlatform>
+    <_StridePlatformForLocalProps></_StridePlatformForLocalProps>
+  </PropertyGroup>
 
   <!-- Dev-redirect packages (Stride.RedirectPackages.targets) are the default of a developer's build in a checkout. CI and
        the release's package build (package.proj) keep real packages: their tests and outputs are the packages.
@@ -79,9 +80,7 @@
 
     <!-- Set default StridePlatforms based on OS (if not already set by user/build system) -->
     <!-- Note: drives the StrideRuntimeTargetFrameworks sets below (runtime multi-targeting) -->
-    <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(Windows))'">Windows</StridePlatforms>
-    <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(OSX))'">macOS</StridePlatforms>
-    <StridePlatforms Condition="'$(StridePlatforms)' == '' And '$([MSBuild]::IsOSPlatform(Linux))'">Linux</StridePlatforms>
+    <StridePlatforms Condition="'$(StridePlatforms)' == ''">$(StrideHostPlatform)</StridePlatforms>
 
     <!-- Unescape in case it was passed from package.proj with escaped characters -->
     <StridePlatforms>$([MSBuild]::Unescape('$(StridePlatforms)'))</StridePlatforms>
@@ -94,9 +93,7 @@
          when compiling Sound/VR assets. Mutate _StridePlatforms not StridePlatforms so
          StrideTestPlatforms (test-target TFMs) stays scoped to mobile.
          Opt out via -p:StridePlatformAutoAddHost=false for CI runtime-only mobile builds. -->
-    <_StridePlatforms Condition="'$(StridePlatformAutoAddHost)' != 'false' And $([MSBuild]::IsOSPlatform(Windows)) And ($(_StridePlatforms.Contains(';Android;')) Or $(_StridePlatforms.Contains(';iOS;'))) And !$(_StridePlatforms.Contains(';Windows;'))">;Windows$(_StridePlatforms)</_StridePlatforms>
-    <_StridePlatforms Condition="'$(StridePlatformAutoAddHost)' != 'false' And $([MSBuild]::IsOSPlatform(Linux)) And ($(_StridePlatforms.Contains(';Android;')) Or $(_StridePlatforms.Contains(';iOS;'))) And !$(_StridePlatforms.Contains(';Linux;'))">;Linux$(_StridePlatforms)</_StridePlatforms>
-    <_StridePlatforms Condition="'$(StridePlatformAutoAddHost)' != 'false' And $([MSBuild]::IsOSPlatform(OSX)) And ($(_StridePlatforms.Contains(';Android;')) Or $(_StridePlatforms.Contains(';iOS;'))) And !$(_StridePlatforms.Contains(';macOS;'))">;macOS$(_StridePlatforms)</_StridePlatforms>
+    <_StridePlatforms Condition="'$(StridePlatformAutoAddHost)' != 'false' And '$(StrideHostPlatform)' != '' And ($(_StridePlatforms.Contains(';Android;')) Or $(_StridePlatforms.Contains(';iOS;'))) And !$(_StridePlatforms.Contains(';$(StrideHostPlatform);'))">;$(StrideHostPlatform)$(_StridePlatforms)</_StridePlatforms>
   </PropertyGroup>
 
   <!-- ================================================================ -->
@@ -123,19 +120,6 @@
     <StrideRuntimeTargetFrameworksWindows>$(StrideFramework)$(_StrideRuntimeWindowsFramework)$(_StrideRuntimeMobileFrameworks)</StrideRuntimeTargetFrameworksWindows>
     <!-- + macOS desktop (e.g. AVFoundation / Metal) -->
     <StrideRuntimeTargetFrameworksMacOS>$(StrideFramework)$(_StrideRuntimeMacOSFramework)$(_StrideRuntimeMobileFrameworks)</StrideRuntimeTargetFrameworksMacOS>
-  </PropertyGroup>
-
-  <!-- ================================================================ -->
-  <!-- Graphics API Defaults per Platform -->
-  <!-- ================================================================ -->
-  <PropertyGroup Condition="'$(StridePlatform)' == 'Windows'">
-    <StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">Direct3D11</StrideGraphicsApis>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(StridePlatform)' == 'Linux'">
-    <StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">Vulkan</StrideGraphicsApis>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(StridePlatform)' == 'macOS'">
-    <StrideGraphicsApis Condition="'$(StrideGraphicsApis)' == ''">Vulkan</StrideGraphicsApis>
   </PropertyGroup>
 
   <!-- ================================================================ -->

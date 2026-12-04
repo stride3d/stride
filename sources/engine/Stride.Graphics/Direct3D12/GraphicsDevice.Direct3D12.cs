@@ -243,6 +243,11 @@ namespace Stride.Graphics
         ///   The size in bytes of a Descriptor in a Descriptor heap for Shader Resource Views (SRVs), Unordered Acess Views (UAVs), etc.
         /// </summary>
         internal int SrvHandleIncrementSize;
+
+        /// <summary>
+        ///   Counts the Graphics Resources recreated so far; a Command List compares it to know its Descriptor tables may be out of date.
+        /// </summary>
+        internal int DescriptorRecreateCount;
         /// <summary>
         ///   The size in bytes of a Descriptor in a Descriptor heap for Samplers.
         /// </summary>
@@ -572,10 +577,6 @@ namespace Stride.Graphics
                             MessageID.CleardepthstencilviewMismatchingclearvalue,
                             MessageID.ClearrendertargetviewMismatchingclearvalue,
 
-                            // This occurs when there are uninitialized Descriptors in a Descriptor Table,
-                            // even when a Shader does not access the missing descriptors
-                            MessageID.InvalidDescriptorHandle,
-
                             // These happen when capturing with VS diagnostics
                             MessageID.MapInvalidNullrange,
                             MessageID.UnmapInvalidNullrange,
@@ -592,7 +593,7 @@ namespace Stride.Graphics
                             AllowList = new Silk.NET.Direct3D12.InfoQueueFilterDesc(),
                             DenyList = new Silk.NET.Direct3D12.InfoQueueFilterDesc
                             {
-                                NumIDs = 6,
+                                NumIDs = 5,
                                 PIDList = disabledMessages
                             }
                         };

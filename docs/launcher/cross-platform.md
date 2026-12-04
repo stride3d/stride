@@ -1,6 +1,6 @@
 # Cross-platform notes
 
-The launcher is in the middle of a Windows → Avalonia cross-platform port (`xplat-launcher` stream). It targets `net10.0` with RIDs `linux-x64` and `win-x64`; WPF has been fully replaced by Avalonia 12. This file lists the code paths that still behave differently per OS and what the remaining gaps are.
+The launcher is an Avalonia 12 application for `net10.0`, the same [.NET tool](packaging.md#the-net-tool) on every OS, with a package per RID: `win-x64`, `win-arm64`, `linux-x64` and `osx-arm64`. This file lists the code paths that behave differently per OS and what the remaining gaps are.
 
 ## Executable shape
 
@@ -10,6 +10,10 @@ The launcher is in the middle of a Windows → Avalonia cross-platform port (`xp
 | Linux | `Stride.GameStudio.Avalonia.Desktop.dll` | `Process.Start("dotnet", $"{dll} {args}")` |
 
 The choice is in `StrideVersionViewModel.UpdateAvailableEditors` and `DotNetHostSelector.NativeStartInfo`, which invokes `dotnet` when there is no apphost next to the dll.
+
+### Windows on Arm
+
+The launcher runs as `win-arm64` there, but Game Studio is built for `win-x64` only: it runs under emulation, on the x64 .NET, which Windows puts in `Program Files\dotnet\x64`. The prerequisites of a Stride version look for any .NET SDK of their major in `Program Files\dotnet`, so they don't install the x64 one when the arm64 SDK is there. Before it starts an editor of another processor than its own, [EditorDotNet.cs](../../sources/launcher/Stride.Launcher/Services/EditorDotNet.cs) looks for a .NET of that processor with the editor's frameworks and SDK, and offers to install the SDK when there is none. The tool gets only `DOTNET_ROOT_ARM64` (see [menu entries](#menu-entries)): Game Studio inherits it, and an x64 apphost ignores it, while it would load the arm64 .NET from `DOTNET_ROOT`.
 
 ## Windows-only code paths
 
@@ -25,7 +29,26 @@ Searching for `OperatingSystem.IsWindows()` in the launcher shows the remaining 
 
 ### Installers
 
-Advanced Installer projects ([Prerequisites/](../../sources/launcher/Prerequisites/), [Setup/](../../sources/launcher/Setup/)) are Windows-only by construction. The MSBuild `PackageInstaller` target silently skips when `AdvancedInstaller.com` is not on `PATH`. On Linux/macOS, distribute the launcher via `dotnet publish -r {rid} --self-contained`. See [packaging.md](packaging.md).
+The setup ([Setup/](../../sources/launcher/Setup/), Advanced Installer) and its bootstrapper are Windows only. On Linux and macOS the user installs the tool with `dotnet tool install -g Stride.Launcher` (or `stride launcher`, which does it), and the launcher writes its [menu entry](#menu-entries) at its first start. See [packaging.md](packaging.md).
+
+## Menu entries
+
+On Windows the setup makes the Start Menu entry. On Linux, [DesktopEntry.cs](../../sources/launcher/Stride.Launcher/Services/DesktopEntry.cs) writes one at each start of the tool, when it changed, and on macOS [LauncherBundle.cs](../../sources/launcher/Stride.Launcher/Services/LauncherBundle.cs) writes an application bundle with [MacAppBundle.cs](../../sources/shared/MacAppBundle.cs), shared with Game Studio. The Linux entry starts the tool's command with `DOTNET_ROOT_<ARCH>` of the .NET the launcher runs on, since an apphost doesn't look at the `PATH`: a .NET only in `~/.dotnet` is found that way. The bootstrapper, `stride launcher` and the update script set the same variable, and never `DOTNET_ROOT`, which apphosts of every processor read.
+
+- **Linux:** `stride-launcher.desktop` in `$XDG_DATA_HOME/applications` (`~/.local/share/applications`), and a 256 px PNG of the icon in `icons/hicolor/256x256/apps`. `StartupWMClass=Stride.Launcher`, the X11 window class that Avalonia gives the windows (the name of the entry assembly), lets GNOME show the windows under the entry's icon. `TryExec` names the command, so menus hide the entry once the command is gone: `dotnet tool uninstall` runs no code of the tool that could remove the entry. The two files stay.
+- **macOS:** `~/Applications/Stride Launcher.app`, whose executable is the native stub of the osx-arm64 tool package ([stride-app-stub.c](../../sources/launcher/MacAppStub/stride-app-stub.c)). The stub starts the global tool `stride-launcher` as its child, with `DOTNET_ROOT` set to the .NET with the newest runtime: the bundle is then the application that the Dock shows, and that macOS asks the Documents permission for, with the text of `NSDocumentsFolderUsageDescription`. Started from Terminal or by `stride launcher`, the launcher writes the bundle when needed, and starts again in it with `open -n`. The bundle is signed ad hoc on the machine, and macOS keeps the user's answer while its contents stay the same: so it is written only when it is missing or older than the version that `LauncherBundle` gives it, never at an update of the tool. The launcher's `/Uninstall` deletes the bundle, unless the user cancels it. A plain `dotnet tool uninstall` runs no code of the tool, so the entry stays in Launchpad until the user starts it once more: the stub then finds the tool gone, removes the bundle and says so in an alert.
+
+### Game Studio's bundle on macOS
+
+Game Studio runs in a bundle of its own, `~/Applications/Stride Game Studio.app`, with the same stub and Game Studio's icon: the Dock then shows Game Studio by its name, and macOS asks the Documents permission in its name. A Game Studio started by the launcher process itself would share the launcher's bundle, and the Dock would show it as `dotnet`; started from Terminal, it would run under Terminal's permission.
+
+- **Who writes it:** Game Studio, at its start ([GameStudioBundle.cs](../../sources/editor/Stride.GameStudio.Avalonia.Desktop/GameStudioBundle.cs)), when the bundle is missing or older than `MacAppBundle.GameStudio`, with the stub that its package carries. A lock beside the bundle lets one Game Studio write it while the others wait. The launcher and the CLI never write it.
+- **How it starts:** the start line, with its working folder and its whole environment, goes in a request: a property list in `stride/gamestudio-start` of the per-user temporary folder ([MacBundleStart.cs](../../sources/shared/MacBundleStart.cs), shared by the launcher, the CLI and Game Studio). The bundle is opened with `open -n` and the name of the request. The stub reads the request, deletes it, starts the program as its child with `STRIDE_GAMESTUDIO_BUNDLE` set to the bundle's path, and waits for it. Any program can open the bundle with arguments, so they name a request, never a program, and a request older than a minute is not run. Keys are only added to the request: a stub ignores those it doesn't know, and takes a default for those that are missing.
+- **Who starts it:** the launcher and `stride studio` start Game Studio through the bundle when it is there, and start it themselves when it isn't or `open` fails. A Game Studio started outside the bundle, as by them the first time or by `dotnet …dll`, writes the bundle and starts again in it before Avalonia starts. It runs where it is started under a debugger, from a build folder rather than a package, or with `STRIDE_NO_APP_BUNDLE` set, as from a terminal whose output it should keep.
+- **Inside the bundle:** Game Studio starts its next process, such as a restart on another project, through the bundle too: a process that it started itself would run on after the bundle closed, and the Dock would show it as `dotnet`. It also brings an older bundle up to date, and starts again in the new one only when the old stub doesn't read its requests (`MacBundleStart.MinimumGameStudioVersion`).
+- **Opened on its own,** from the Dock or Spotlight, the bundle opens the launcher's bundle, or says how to open a project when there is none.
+
+Inside a bundle of the same name, `Application.Name` leaves `dotnet` in the menu bar, so Game Studio also sets the `CFBundleName` that AppKit reads, before Avalonia starts ([MacApplicationName.cs](../../sources/presentation/Stride.Core.Presentation.Avalonia/Windows/MacApplicationName.cs)).
 
 ## Telemetry and privacy policy
 
@@ -70,9 +93,9 @@ All failures are swallowed silently (no dialog, no crash) since they are not act
 
 ## Testing surface
 
-When exercising changes, run the launcher on both Windows and Linux. Known gaps that will not reproduce on Linux:
+When exercising changes, run the launcher on both Windows and Linux, and on macOS for the menu entry, the Dock and the update script. The update script differs per OS (see [self-update.md](self-update.md#the-update-script)). Known gaps that will not reproduce on Linux:
 
-- Self-update through a reinstall (`reinstall-below`: downloads a `StrideSetup.exe`, Windows only).
+- The bootstrapper and its setup, which the tool runs on Windows.
 - First-install VSIX prompt (no VS instances).
 - Prerequisites installer on first run.
 

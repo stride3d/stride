@@ -6,6 +6,7 @@
     <OutputPath>..\Bin\Linux\$(Configuration)\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+    <StridePlatform>Linux</StridePlatform>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\CSharpBeginner.Game\CSharpBeginner.Game.csproj" />

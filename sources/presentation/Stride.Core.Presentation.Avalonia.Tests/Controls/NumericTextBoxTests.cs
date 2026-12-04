@@ -114,6 +114,47 @@ public sealed class NumericTextBoxTests
     }
 
     [AvaloniaFact]
+    public void ClearingTheTextWithAllowNullCommitsANullValue()
+    {
+        var (window, box) = Show(new NumericTextBox { Value = 1.5, AllowNull = true });
+        var textBox = box.GetVisualDescendants().OfType<TextBox>().Single();
+
+        textBox.Focus();
+        textBox.SelectAll();
+        // The user deletes the selected text
+        window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(box.Value);
+
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(box.Value);
+        Assert.Equal(string.Empty, box.Text);
+        Assert.Equal(string.Empty, textBox.Text);
+    }
+
+    [AvaloniaFact]
+    public void ClearingTheTextWithoutAllowNullKeepsTheValue()
+    {
+        var (window, box) = Show(new NumericTextBox { Value = 1.5 });
+        var textBox = box.GetVisualDescendants().OfType<TextBox>().Single();
+
+        textBox.Focus();
+        textBox.SelectAll();
+        // The user deletes the selected text
+        window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1.5, box.Value);
+
+        // On commit, the text reverts to the value
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1.5, box.Value);
+        Assert.Equal("1.5", box.Text);
+        Assert.Equal("1.5", textBox.Text);
+    }
+
+    [AvaloniaFact]
     public void ChangingTheDecimalPlacesRoundsTheShownValue()
     {
         // A float shown as a double: what the property grid gets for 0.65f

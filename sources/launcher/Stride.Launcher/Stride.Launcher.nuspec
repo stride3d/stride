@@ -2,15 +2,16 @@
 <package>
   <metadata>
     <id>Stride.Launcher</id>
-    <version>6.0.9</version>
+    <version>6.0.99</version>
     <authors>Stride</authors>
     <owners>Stride</owners>
     <license type="expression">MIT</license>
     <projectUrl>https://stride3d.net/</projectUrl>
     <copyright>&#169; Stride contributors and Silicon Studio Corp.</copyright>
-    <!-- Filled by Stride.Launcher.Release.targets, read by the launcher (see docs/launcher/self-update.md):
-         - force-reinstall: launchers before 6.0.1. Those before 5.0.1 install the setup of this package.
-         - update: launchers from 6.0.1. -->
+    <!-- The migration package: the last Stride.Launcher before the .NET tool, whose exe is the bootstrapper. Filled by
+         Stride.Launcher.Release.targets, read by the launcher (see docs/launcher/self-update.md):
+         - force-reinstall: launchers before 6.0.1. Those before 5.0.1 install the 6.0.9 setup.
+         - update: launchers from 6.0.1, which swap their exe for this one. -->
     <description>Stride Launcher
 
 force-reinstall: 5.0.1 $SetupUrl$ (note: used internally by launcher, please keep this line)
@@ -19,7 +20,6 @@ update: $UpdateRules$
     <tags>internal</tags>
   </metadata>
   <files>
-    <!-- Note: we still have Stride.exe for backward compatibility -->
     <file src="Stride.Launcher.exe" target="tools" />
   </files>
 </package>

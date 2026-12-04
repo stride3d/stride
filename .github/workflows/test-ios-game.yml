@@ -65,6 +65,10 @@ on:
       repeat:
         type: number
         default: 1
+      # Internal (callers only, e.g. test-gold-gen): save every render, also the ones that match their gold.
+      save-all-renders:
+        default: false
+        type: boolean
 
 concurrency:
   # A manual run, direct or through test-gold-gen, never cancels or queues behind another one
@@ -88,6 +92,8 @@ jobs:
       # simctl when launching the sim app. Mode 0 = NEVER (mode 1 still uses them when
       # descriptor indexing is required, which didn't avoid the crash).
       SIMCTL_CHILD_MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS: "0"
+      # The app sees it as STRIDE_TESTS_FORCE_SAVE_IMAGE: simctl strips the SIMCTL_CHILD_ prefix.
+      SIMCTL_CHILD_STRIDE_TESTS_FORCE_SAVE_IMAGE: ${{ inputs.save-all-renders && '1' || '' }}
     steps:
       # Hosted runners vary per VM (CPU model, core count, load); record them to tell a slow runner from a slow change.
       - name: Report runner resources
@@ -104,11 +110,14 @@ jobs:
         with:
           ref: ${{ (github.event.inputs.commit-sha != '' && github.event.inputs.commit-sha) || (inputs.commit-sha != '' && inputs.commit-sha) || github.ref }}
           exclude: samples
+      - uses: ./.github/actions/unpublished-packages
       # Not the macOS lane's name: the key has the runner's OS, macOS on both.
       - uses: ./.github/actions/effect-cache
         with:
           mode: restore
           lane: iOS-Vulkan-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+          # The RID folder of the app: bin/Tests/<Suite>/<Platform>-Vulkan/<Config>/<RID>/cache
+          path: bin/Tests/*/*/*/*/cache
       # Metal's shader caches: the app's, and SimMetalHost's, which compiles the simulator's shaders on the host.
       # The key holds the runner image, which brings Xcode and the simulator runtimes, and the ISO week, so the
       # pipelines of old shader versions drop out as the effect cache's do.
@@ -191,13 +200,13 @@ jobs:
             echo "IOS_TEST_SUITES=Stride.Tests.Combined" >> "$GITHUB_ENV"
           elif [ -n "$SUITES" ]; then
             # The iOS solution filter narrowed to the needed suites; per-suite .app bundles land under
-            # bin/Tests/<Suite>/iOS-Vulkan/<Config>/<Suite>.app. Run step iterates IOS_TEST_SUITES.
+            # bin/Tests/<Suite>/iOS-Vulkan/<Config>/iossimulator-arm64/<Suite>.app. Run step iterates IOS_TEST_SUITES.
             TARGET=$(dotnet run --project build/tools/Stride.TestSuites -- --projects "$SUITES" --slnf sources/Stride.Tests.Game.iOS.slnf)
             echo "IOS_BUILD_TARGET=$TARGET" >> "$GITHUB_ENV"
             { echo "IOS_TEST_SUITES<<EOF"; echo $SUITES | tr ' ' '\n'; echo "EOF"; } >> "$GITHUB_ENV"
           else
             # slnf path: one build evaluates the graph once; per-suite .app bundles land under
-            # bin/Tests/<Suite>/iOS-Vulkan/<Config>/<Suite>.app. Run step iterates IOS_TEST_SUITES.
+            # bin/Tests/<Suite>/iOS-Vulkan/<Config>/iossimulator-arm64/<Suite>.app. Run step iterates IOS_TEST_SUITES.
             echo "IOS_BUILD_TARGET=sources/Stride.Tests.Game.iOS.slnf" >> "$GITHUB_ENV"
             {
               echo "IOS_TEST_SUITES<<EOF"
@@ -212,6 +221,7 @@ jobs:
               echo "Stride.Graphics.Tests"
               echo "Stride.Graphics.Tests.10_0"
               echo "Stride.Graphics.Tests.11_0"
+              echo "Stride.Graphics.Tests.Backend"
               echo "EOF"
             } >> "$GITHUB_ENV"
           fi
@@ -280,7 +290,7 @@ jobs:
           $suites = ($env:IOS_TEST_SUITES -split "`n") | Where-Object { $_ -ne '' }
           $worstExit = 0
           foreach ($suite in $suites) {
-              $appPath = Get-Item -Path "bin/Tests/$suite/iOS-Vulkan/$config/$suite.app" -ErrorAction SilentlyContinue
+              $appPath = Get-Item -Path "bin/Tests/$suite/iOS-Vulkan/$config/iossimulator-arm64/$suite.app" -ErrorAction SilentlyContinue
               if (-not $appPath) {
                   $appPath = Get-ChildItem -Path "bin/Tests/$suite/iOS-Vulkan/$config" -Recurse -Filter "$suite.app" -ErrorAction SilentlyContinue | Select-Object -First 1
               }
@@ -299,7 +309,7 @@ jobs:
                   '-Simulator', $env:IOS_SIM_UDID,
                   '-ResultsDir', "$PWD/tests/local",
                   # Where the effect-cache action keeps it
-                  '-CacheDir', "$PWD/bin/Tests/$suite/iOS-Vulkan/$config/cache",
+                  '-CacheDir', (Join-Path $appPath.Parent.FullName 'cache'),
                   '-MetalCacheDir', "$env:STRIDE_METAL_APP_CACHE/$package",
                   '-TimeoutSeconds', '1800',
                   '-KeepSimulator',
@@ -324,6 +334,8 @@ jobs:
         with:
           mode: save
           lane: iOS-Vulkan-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+          # The RID folder of the app: bin/Tests/<Suite>/<Platform>-Vulkan/<Config>/<RID>/cache
+          path: bin/Tests/*/*/*/*/cache
       # Metal writes to its files on every run, so they change even when nothing new compiled. New pipelines come
       # with new effects: save when the effect cache grew, or when no Metal cache was restored.
       - name: Save the Metal cache

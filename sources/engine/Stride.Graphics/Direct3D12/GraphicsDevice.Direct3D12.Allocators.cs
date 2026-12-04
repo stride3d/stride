@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 
@@ -30,6 +31,9 @@ public unsafe partial class GraphicsDevice
         // Cached size of a descriptor handle for the given heap type
         private readonly int descriptorSize = (int) device.NativeDevice.GetDescriptorHandleIncrementSize(descriptorHeapType);
 
+        // Descriptor Set Layouts of different materials are created in parallel, and Textures and Buffers on loader threads
+        private readonly Lock allocationLock = new();
+
         private readonly List<ComPtr<ID3D12DescriptorHeap>> allocatedHeaps = [];
         private ComPtr<ID3D12DescriptorHeap> currentHeap;
         private CpuDescriptorHandle currentHandle;
@@ -39,13 +43,16 @@ public unsafe partial class GraphicsDevice
         /// <inheritdoc/>
         public void Dispose()
         {
-            foreach (var heap in allocatedHeaps)
+            lock (allocationLock)
             {
-                var h = heap;
-                SafeRelease(ref h);
+                foreach (var heap in allocatedHeaps)
+                {
+                    var h = heap;
+                    SafeRelease(ref h);
+                }
+                allocatedHeaps.Clear();
+                currentHeap = default;
             }
-            allocatedHeaps.Clear();
-            currentHeap = default;
         }
 
 
@@ -63,24 +70,27 @@ public unsafe partial class GraphicsDevice
         {
             Debug.Assert(count > 0, "Count must be a positive integer.");
 
-            // If no current heap or not enough remaining handles, create a new heap
-            if (currentHeap.IsNull() || remainingHandles < count)
+            lock (allocationLock)
             {
-               CreateNewHeap();
+                // If no current heap or not enough remaining handles, create a new heap
+                if (currentHeap.IsNull() || remainingHandles < count)
+                {
+                    CreateNewHeap(Math.Max(count, DescriptorPerHeap));
+                }
+
+                // The handle we return, pointing to the first allocated descriptor
+                var resultHandle = currentHandle;
+                // Move the current handle forward by the size of the allocated descriptors
+                currentHandle.Ptr += (nuint) (descriptorSize * count);
+                remainingHandles -= count;
+
+                return resultHandle;
             }
-
-            // The handle we return, pointing to the first allocated descriptor
-            var resultHandle = currentHandle;
-            // Move the current handle forward by the size of the allocated descriptors
-            currentHandle.Ptr += (nuint) (descriptorSize * count);
-            remainingHandles -= count;
-
-            return resultHandle;
 
             //
             // Creates a new Descriptor heap.
             //
-            void CreateNewHeap()
+            void CreateNewHeap(int descriptorCount)
             {
                 Debug.Assert(device is not null, "Graphics Device must not be null.");
 
@@ -88,7 +98,7 @@ public unsafe partial class GraphicsDevice
                 {
                     Flags = DescriptorHeapFlags.None,
                     Type = descriptorHeapType,
-                    NumDescriptors = DescriptorPerHeap,
+                    NumDescriptors = (uint) descriptorCount,
                     NodeMask = 1
                 };
 
@@ -100,7 +110,7 @@ public unsafe partial class GraphicsDevice
                 allocatedHeaps.Add(descriptorHeap);
                 currentHeap = descriptorHeap;
 
-                remainingHandles = DescriptorPerHeap;
+                remainingHandles = descriptorCount;
                 currentHandle = descriptorHeap.GetCPUDescriptorHandleForHeapStart();
             }
         }

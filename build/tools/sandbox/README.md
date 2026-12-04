@@ -45,7 +45,7 @@ To check a released Game Studio instead, start with its version. It is restored 
 .\build\tools\sandbox\sandbox.ps1 start -GameStudioVersion 4.4.2
 ```
 
-Options of `start`: `-Configuration Release`, `-NoGpu` (WARP instead of the host's GPU), `-MemoryMB`, `-NoHostCache` (released Game Studio: restore everything from nuget.org), `-ShowWindow` (the sandbox window on your desktop), `-Fresh` (a new sandbox), `-WaitMinutes N` (wait for a sandbox in use).
+Options of `start`: `-Configuration Release`, `-NoGpu` (WARP instead of the host's GPU), `-MemoryGB` (16 by default, decimals such as 8.5 work, 12 is enough for Game Studio; `start` refuses when the host has less memory available, as the sandbox exits or freezes when the host runs out), `-NoHostCache` (released Game Studio: restore everything from nuget.org), `-NoSystemDotnet` (the host's .NET at `C:\sbx-dotnet`, found only by the jobs, through `PATH` and `DOTNET_ROOT`: to test an installer on a Windows without .NET; a job clears both before it starts the program under test), `-ShowWindow` (the sandbox window on your desktop), `-Fresh` (a new sandbox), `-WaitMinutes N` (wait for a sandbox in use).
 
 ## The work folder
 
@@ -80,7 +80,8 @@ A job is a PowerShell script that runs in the desktop session of the sandbox. [i
 |---|---|
 | `New-Game <name>` | Makes a game in `C:\sbx\projects\<name>` from the game templates of the Game Studio under test; returns its solution |
 | `Start-Gs <solution> [-FirstChanceLog]` | Starts Game Studio. `-FirstChanceLog` logs every first-chance exception to `logs\fchook-<pid>.log`: the exceptions Game Studio catches and never logs |
-| `Wait-Session <title>` | Waits for the session to open, answers the Upgrade question, fails at any other dialog or a crash |
+| `Wait-Session <title> [-AllowErrors]` | Waits for the session to open, answers the Upgrade question, fails at any other dialog or a crash. A session that opens with errors fails with them; with `-AllowErrors`, it closes the "Operation failed." window and returns them |
+| `Save-Session <title> [<folder>]` | Presses Ctrl+S and waits for the end of the save: the `*` of unsaved changes leaves the title and the "Saving session" window is gone. A Game Studio without that `*` (4.4) has saved when an asset file under `<folder>` is written. Fails when the save fails |
 | `Clear-Dialogs <title>` | Answers the dialogs that came up: "reload the assemblies" gets Don't reload, others OK |
 | `Shot <name>` | Picture of the screen: `shots\<name>.png` |
 | `Copy-EditorLog <title> <name>` | The Editor tab of the Output panel to `logs\<name>.txt` |
@@ -104,12 +105,13 @@ A job is a PowerShell script that runs in the desktop session of the sandbox. [i
 
 - Build Game Studio on the host after every change to the repo, before you start it in the sandbox. When it starts, Game Studio builds the template package of the repo and what it references; that build must find everything up to date, since the repo is read-only in the sandbox.
 - The first session of a sandbox takes a few minutes to open: the editor compiles its shaders.
+- A session that opens with errors (a failed NuGet restore, a missing asset) keeps the "Opening session" window open, with "Operation failed." and its log, until Close is clicked. The project is open behind it.
 - In Windows PowerShell, `$ErrorActionPreference = 'Stop'` turns each line a program writes to stderr into an error. Check `$LASTEXITCODE` instead.
 - Some controls are not in the UI Automation tree, such as the hex box of the color editor. Click them inside the rectangle of their row, which `uia find` gives (see the example).
 - Entity rows of the scene tree are `EntityViewModel` DataItems without names: `invoke` them by index, in the order of the tree.
 - Files written from the host into the work folder raise no file-change event in the sandbox: Game Studio doesn't see them. Change project files from a job.
 - `uia text` reads the Editor tab of the Output panel; the Build and Project tabs read back empty, so take a picture. Invoking a tab of that panel keeps the focus there until Game Studio restarts: read it last.
-- Asset rows are selected with `invoke` on a ListItem named `{<type>ViewModel: <url>}` (`uia tree` lists them); clicks don't select them. Save is `ctrl+s` with an asset selected.
+- Asset rows are selected with `invoke` on a ListItem named `{<type>ViewModel: <url>}` (`uia tree` lists them); clicks don't select them. Save with `Save-Session` while an asset is selected: a job that goes on before the save is over (or kills Game Studio) loses the change.
 - A save or an undo that touches a `.cs` file brings a reload question up to 20 seconds later, and it blocks the next step without an error: `Clear-Dialogs` before each step, and check that the step did what you expected.
 - `ctrl+shift+d` (the debug window) does nothing while the scene view has the focus. Close that window before a save: while it is open, a save never finishes.
 - Thumbnails come within about a minute. When all of them stay placeholders, the thumbnail generator failed: that is a real bug.

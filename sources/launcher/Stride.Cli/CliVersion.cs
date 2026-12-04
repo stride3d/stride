@@ -34,18 +34,19 @@ internal static class CliVersion
         public bool IsGiven(ParseResult parseResult)
             => !string.IsNullOrEmpty(parseResult.GetValue(Version)) || Filter(parseResult) != default;
 
-        // Resolves the version these options name in the parse result (ResolveOrReport).
-        public PackageVersion? ResolveOrReport(StrideVersionManager manager, ParseResult parseResult)
-            => CliVersion.ResolveOrReport(manager, parseResult.GetValue(Version), Filter(parseResult));
+        // Resolves the version these options name in the parse result, else the one of the project at location
+        // (ResolveOrReport).
+        public PackageVersion? ResolveOrReport(StrideVersionManager manager, ParseResult parseResult, string? location = null)
+            => CliVersion.ResolveOrReport(manager, parseResult.GetValue(Version), Filter(parseResult), location);
     }
 
-    // Resolves the Stride version for the current directory (restoring the project first). Prints any error and
-    // returns null on failure.
-    public static PackageVersion? ResolveOrReport(StrideVersionManager manager, string? versionSpec, VersionFilter filter = default)
+    // Resolves the Stride version for a project of location, a folder or a solution file, by default the current
+    // directory (restoring the project first). Prints any error and returns null on failure.
+    public static PackageVersion? ResolveOrReport(StrideVersionManager manager, string? versionSpec, VersionFilter filter = default, string? location = null)
     {
         try
         {
-            var resolved = manager.ResolveVersion(versionSpec, Environment.CurrentDirectory, filter);
+            var resolved = manager.ResolveVersion(versionSpec, location ?? Environment.CurrentDirectory, filter);
             if (resolved is null)
                 Console.Error.WriteLine("No Stride version is installed.");
             return resolved;

@@ -28,17 +28,25 @@ public sealed class FileLock : IDisposable
     {
         if (lockFile != null)
         {
-            NativeLockFile.TryUnlockFile(lockFile, 0, uint.MaxValue);
-            lockFile.Dispose();
+            if (OperatingSystem.IsWindows())
+            {
+                NativeLockFile.TryUnlockFile(lockFile, 0, uint.MaxValue);
+                lockFile.Dispose();
 
-            // Try to delete the file
-            // Ideally we would use FileOptions.DeleteOnClose, but it doesn't seem to work well with FileShare for second instance
-            try
-            {
-                File.Delete(lockFile.Name);
+                // Try to delete the file: it fails while another FileLock has it open. Not on Unix, where it would succeed,
+                // and a third process could then lock a new file while a second one holds the old one.
+                // Ideally we would use FileOptions.DeleteOnClose, but it doesn't seem to work well with FileShare for second instance
+                try
+                {
+                    File.Delete(lockFile.Name);
+                }
+                catch (Exception)
+                {
+                }
             }
-            catch (Exception)
+            else
             {
+                lockFile.Dispose();
             }
 
             lockFile = null;
@@ -80,24 +88,42 @@ public sealed class FileLock : IDisposable
     /// </remarks>
     public static FileLock? Wait(string name, int millisecondsTimeout)
     {
-        var fileLock = BuildFileLock(name);
-        try
-        {
-            if (millisecondsTimeout != 0 && millisecondsTimeout != -1)
-                throw new NotImplementedException("GlobalMutex.Wait() is implemented only for millisecondsTimeout 0 or -1");
+        if (millisecondsTimeout != 0 && millisecondsTimeout != -1)
+            throw new NotImplementedException("GlobalMutex.Wait() is implemented only for millisecondsTimeout 0 or -1");
 
-            bool hasHandle = NativeLockFile.TryLockFile(fileLock, 0, uint.MaxValue, true, millisecondsTimeout == 0);
-            return hasHandle ? new FileLock(fileLock) : null;
-        }
-        catch (AbandonedMutexException)
-        {
+        var wait = millisecondsTimeout == -1;
+        if (!OperatingSystem.IsWindows())
+            return LockUnix(name, wait);
+
+        // We open with FileShare.ReadWrite mode so that a second FileLock can open the file and wait in LockFileEx.
+        var fileLock = new FileStream(name, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
+        if (NativeLockFile.TryLockFile(fileLock, 0, uint.MaxValue, exclusive: true, failImmediately: !wait))
             return new FileLock(fileLock);
+
+        fileLock.Dispose();
+        return null;
+    }
+
+    // On Unix, .NET puts a flock on each FileStream it opens, until the stream is closed: an exclusive one with FileShare.None.
+    // That flock is the lock. The open fails with EWOULDBLOCK while another FileLock holds it, in this process too,
+    // so waiting is a retry that never blocks in the kernel. There is no lock when DOTNET_SYSTEM_IO_DISABLEFILELOCKING is set.
+    private static FileLock? LockUnix(string name, bool wait)
+    {
+        while (true)
+        {
+            try
+            {
+                return new FileLock(new FileStream(name, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None));
+            }
+            catch (IOException e) when (e.HResult == EWOULDBLOCK)
+            {
+                if (!wait)
+                    return null;
+                Thread.Sleep(100);
+            }
         }
     }
 
-    private static FileStream BuildFileLock(string name)
-    {
-        // We open with FileShare.ReadWrite mode so that we can implement `Wait`.
-        return new FileStream(name, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
-    }
+    // The errno that .NET gives as HResult when another stream holds the flock of the file.
+    private static readonly int EWOULDBLOCK = OperatingSystem.IsLinux() || OperatingSystem.IsAndroid() ? 11 : 35;
 }

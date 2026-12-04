@@ -9,25 +9,14 @@
 
     Handles:
     - Graphics API compiler defines (STRIDE_GRAPHICS_API_*)
-    - Graphics API list configuration
     - UI framework selection (StrideUI)
     - Design-time build API selection for IntelliSense
 
+    The list of APIs an evaluation builds (_StrideGraphicsApis, StrideDefaultGraphicsApi) comes from
+    Stride.GraphicsApis.targets, imported before this file.
+
     ================================================================
   -->
-
-  <!-- ================================================================ -->
-  <!-- Graphics API Lists for Multi-API Builds -->
-  <!-- ================================================================ -->
-  <PropertyGroup>
-    <!-- Build all graphics APIs when StrideGraphicsApiDependent or building all -->
-    <StrideGraphicsApis Condition="('$(StrideGraphicsApis)' == '' Or '$(StrideGraphicsApiDependentBuildAll)' == 'true') And ('$(StrideTargetFramework)' == '$(StrideFramework)' Or '$(StrideTargetFramework)' == '$(StrideFrameworkWindows)')">Direct3D11;Direct3D12;Vulkan</StrideGraphicsApis>
-
-    <StrideDefaultGraphicsApi Condition="'$(StrideGraphicsApis)' != ''">$(StrideGraphicsApis.Split(';', StringSplitOptions.RemoveEmptyEntries)[0])</StrideDefaultGraphicsApi>
-    <StrideDefaultGraphicsApi Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkUWP)'">Direct3D11</StrideDefaultGraphicsApi>
-    <StrideDefaultGraphicsApi Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkAndroid)'">Vulkan</StrideDefaultGraphicsApi>
-    <StrideDefaultGraphicsApi Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkiOS)'">Vulkan</StrideDefaultGraphicsApi>
-  </PropertyGroup>
 
   <!-- Some platforms only have a single graphics API.
        If yes, set it right away and disable StrideGraphicsApiDependent (only for inner builds) -->
@@ -64,8 +53,9 @@
     <StrideGraphicsApiDefines>STRIDE_GRAPHICS_API_VULKAN</StrideGraphicsApiDefines>
   </PropertyGroup>
 
-  <!-- Apply graphics API defines to compiler -->
-  <PropertyGroup>
+  <!-- Apply graphics API defines to compiler. StrideGraphicsApiNeutral=true: the assembly runs on every API, so it
+       compiles against StrideGraphicsApi without its defines. -->
+  <PropertyGroup Condition="'$(StrideGraphicsApiNeutral)' != 'true'">
     <DefineConstants Condition="'$(StrideGraphicsApiDefines)' != ''">$(DefineConstants);$(StrideGraphicsApiDefines)</DefineConstants>
   </PropertyGroup>
 
@@ -88,7 +78,7 @@
   <!-- ================================================================ -->
   <PropertyGroup>
     <StrideUI Condition="'$(StrideTargetFramework)' != '$(StrideFrameworkUWP)'">SDL</StrideUI>
-    <StrideUI Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkWindows)' AND ('$(StrideGraphicsApi)' == 'Direct3D11' Or '$(StrideGraphicsApi)' == 'Direct3D12' Or '$(StrideGraphicsApi)' == 'Vulkan')">$(StrideUI);WINFORMS;WPF</StrideUI>
+    <StrideUI Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkWindows)'">$(StrideUI);WINFORMS;WPF</StrideUI>
 
     <DefineConstants Condition="$(StrideUI.Contains('SDL'))">$(DefineConstants);STRIDE_UI_SDL</DefineConstants>
     <DefineConstants Condition="$(StrideUI.Contains('WINFORMS'))">$(DefineConstants);STRIDE_UI_WINFORMS</DefineConstants>
@@ -116,18 +106,7 @@
        NTFS (MoveFileEx with MOVEFILE_REPLACE_EXISTING off). Used as the cross-process commit
        point of the temp-extract pattern in _StrideDownloadVulkanValidationLayers — the loser
        of a parallel race throws IOException and noops. -->
-  <UsingTask TaskName="StrideAtomicDirectoryMove" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <Source ParameterType="System.String" Required="true" />
-      <Destination ParameterType="System.String" Required="true" />
-    </ParameterGroup>
-    <Task>
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        try { System.IO.Directory.Move(Source, Destination); }
-        catch (System.IO.IOException) { /* destination exists -- another process beat us */ }
-      ]]></Code>
-    </Task>
-  </UsingTask>
+  <UsingTask TaskName="StrideAtomicDirectoryMove" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <!-- Parallel-safe: every Android project hits this target concurrently. Per-invocation
        temp files isolate the download and the extract; atomic Move/Directory.Move commits

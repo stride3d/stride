@@ -107,6 +107,28 @@ namespace Stride.Shaders.Compiler
         }
 
         /// <summary>
+        /// Checks whether this machine can compile effects for <paramref name="platform"/>.
+        /// </summary>
+        /// <param name="platform">The graphics platform to compile for.</param>
+        /// <param name="reason">Why it can't, or <c>null</c> when it can.</param>
+        /// <returns><c>true</c> when effects can be compiled for <paramref name="platform"/> here.</returns>
+        public static bool CanCompile(GraphicsPlatform platform, [NotNullWhen(false)] out string? reason)
+        {
+            reason = platform switch
+            {
+                GraphicsPlatform.Vulkan => null,
+#if STRIDE_PLATFORM_DESKTOP
+                GraphicsPlatform.Direct3D11 or GraphicsPlatform.Direct3D12 when OperatingSystem.IsWindows() => null,
+#endif
+                GraphicsPlatform.Direct3D11 => "Direct3D11 effects are compiled with FXC (d3dcompiler_47), which runs on Windows only.",
+                GraphicsPlatform.Direct3D12 => "Direct3D12 effects are compiled with spirv_to_dxil, which ships for Windows only.",
+                GraphicsPlatform.Null => "The Null graphics API runs no shaders, so it has no effects to compile.",
+                _ => $"The effect compiler has no back end for {platform}.",
+            };
+            return reason is null;
+        }
+
+        /// <summary>
         /// Adds the graphics API and profile macros that every effect is compiled with.
         /// </summary>
         public static void AddPlatformMacros(ShaderMixinSource shaderMixinSource, EffectCompilerParameters effectParameters)
@@ -160,6 +182,11 @@ namespace Stride.Shaders.Compiler
         public override TaskOrResult<EffectBytecodeCompilerResult> Compile(ShaderMixinSource mixinTree, EffectCompilerParameters effectParameters, CompilerParameters compilerParameters, ObjectId mixinObjectId)
         {
             var log = new EffectCompileLog(EffectCompileLog.EffectCompilerModule);
+            if (!CanCompile(effectParameters.Platform, out var unsupportedReason))
+            {
+                log.Error(unsupportedReason);
+                return new EffectBytecodeCompilerResult(null, log);
+            }
 
             // Load D3D compiler dll
             // Note: No lock, it's probably fine if it gets called from multiple threads at the same time.
@@ -219,8 +246,6 @@ namespace Stride.Shaders.Compiler
             {
 #if STRIDE_PLATFORM_DESKTOP
                 case GraphicsPlatform.Direct3D11:
-                    if (Platform.Type != PlatformType.Windows && Platform.Type != PlatformType.UWP)
-                        throw new NotSupportedException();
                     compiler = new Direct3D.ShaderCompiler(hlslBackendCache);
                     useSpirvCrossToHlsl = true;
                     break;

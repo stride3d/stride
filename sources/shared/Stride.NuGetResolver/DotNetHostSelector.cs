@@ -15,21 +15,22 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml;
+using Stride.DotNetEnvironment;
 
 namespace Stride.Core.Assets;
 
 /// <summary>
-/// Picks the .NET major a host (Game Studio, launcher, CLI) starts the editor on. The editor loads the game's
-/// assemblies into its own process, so a game targeting a newer major than the editor's build needs the editor
-/// re-executed on that major: <c>dotnet exec --runtimeconfig</c> with a generated config. Framework-only on
-/// purpose: it runs before the NuGet resolver and is linked into the launcher and the CLI.
+/// Picks the .NET major a host (Game Studio, launcher, CLI) starts the editor or the asset compiler on. They load the
+/// game's assemblies and the MSBuild of the SDK <c>dotnet</c> uses into their own process, so a game or an SDK of a newer
+/// major than the tool's build needs the tool re-executed on that major: <c>dotnet exec --runtimeconfig</c> with a
+/// generated config. Framework-only on purpose: it runs before the NuGet resolver and is linked into the launcher and the CLI.
 /// </summary>
 public static class DotNetHostSelector
 {
     /// <summary>Marks a process the selector already re-executed; such a process never re-executes again.</summary>
     public const string RelaunchedArg = "--host-relaunched";
 
-    /// <summary>Minimum major (<c>--framework net11.0</c>): raises the project's major, never lowers it; a global.json SDK pin wins over it.</summary>
+    /// <summary>Minimum major (<c>--framework net11.0</c>): raises the major the project and the SDK ask for, never lowers it.</summary>
     public const string FrameworkArg = "--framework";
 
     /// <summary>Environment form of <see cref="FrameworkArg"/>, a bare major such as <c>11</c>.</summary>
@@ -49,85 +50,77 @@ public static class DotNetHostSelector
     internal static string RuntimeConfigDirectory { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "stride", "host");
 
-    /// <summary>Decision for an app: reads its runtimeconfig, the session's projects and global.json, the args and the environment.</summary>
+    /// <summary>
+    /// Decision for an app: reads its runtimeconfig, the session's projects, the SDK <c>dotnet</c> uses in the session's folder
+    /// (else in <paramref name="workingDirectory"/>, else in the current one), the args and the environment.
+    /// </summary>
     /// <param name="currentMajor">Major the app would otherwise run on.</param>
-    public static Decision ResolveFor(string appDllPath, int currentMajor, string? sessionPath, IEnumerable<string> args)
+    public static Decision ResolveFor(string appDllPath, int currentMajor, string? sessionPath, IEnumerable<string> args, string? workingDirectory = null)
     {
         var argList = args.ToList();
         var relaunched = argList.Contains(RelaunchedArg);
-        var forced = !relaunched && Environment.GetEnvironmentVariable(ForceRelaunchEnv) == "1";
-
-        // The common case, a session on our own major, is settled without looking at the .NET installation.
-        var sessionDirectory = sessionPath != null ? Path.GetDirectoryName(Path.GetFullPath(sessionPath)) : null;
-        var overrideMajor = ReadOverride(argList);
-        var globalJsonMajor = sessionDirectory != null ? GetGlobalJsonSdkMajor(sessionDirectory) : null;
-        var requiredMajor = sessionPath != null ? GetRequiredMajor(sessionPath) : null;
-        var (wanted, _, _) = WantedMajor(requiredMajor, globalJsonMajor, overrideMajor);
-        if (!forced && (wanted == null || wanted <= currentMajor))
-            return new Decision(DecisionKind.UseCurrent, currentMajor);
-
-        var install = DotNetInstall.Detect();
-        if (forced && install != null)
+        var install = DotNetInstall.ForApp(appDllPath);
+        if (!relaunched && Environment.GetEnvironmentVariable(ForceRelaunchEnv) == "1" && install != null)
             return new Decision(DecisionKind.Relaunch, currentMajor, Install: install);
-        return Resolve(currentMajor, requiredMajor, globalJsonMajor, overrideMajor, relaunched, ReadFrameworks(appDllPath), install);
-    }
 
-    /// <summary>What asked for the major a session runs on.</summary>
-    public enum MajorSource { Project, Choice, GlobalJson }
+        var directory = sessionPath != null ? Path.GetDirectoryName(Path.GetFullPath(sessionPath))! : workingDirectory ?? Environment.CurrentDirectory;
+        var sdk = install != null ? DotNetSdkResolver.Resolve(install.Root, directory) : null;
+        var requiredMajor = sessionPath != null ? GetRequiredMajor(sessionPath) : null;
+        return Resolve(currentMajor, ReadNativeMajor(appDllPath), requiredMajor, sdk, ReadOverride(argList), relaunched, ReadFrameworks(appDllPath), install);
+    }
 
     /// <summary>
-    /// The major a session asks for, whether it is exact, and what asked for it. A global.json SDK pin is exact: MSBuild
-    /// on another major's SDK would not honor it. Otherwise the project sets a floor and an explicit choice can only raise
-    /// it, since a game's assemblies do not load below their own major.
+    /// Pure decision over gathered inputs. The app runs on the lowest major that has its frameworks, at or above its own
+    /// major, the project's (a game's assemblies don't load below it), an explicit choice and the SDK's (its MSBuild loads
+    /// in the app). That can be below the major it runs on now, for a session whose SDK is older than the previous one's.
     /// </summary>
-    public static (int? Major, bool Exact, MajorSource Source) WantedMajor(int? requiredMajor, int? globalJsonMajor, int? overrideMajor)
-    {
-        if (globalJsonMajor is { } pinned)
-            return (pinned, true, MajorSource.GlobalJson);
-        if (overrideMajor is null || requiredMajor >= overrideMajor)
-            return (requiredMajor, false, MajorSource.Project);
-        return (overrideMajor, false, MajorSource.Choice);
-    }
-
-    /// <summary>Pure decision over gathered inputs.</summary>
-    public static Decision Resolve(int currentMajor, int? requiredMajor, int? globalJsonMajor, int? overrideMajor,
+    /// <param name="sdk">The SDK <c>dotnet</c> uses for the session; null when it couldn't be asked.</param>
+    internal static Decision Resolve(int currentMajor, int nativeMajor, int? requiredMajor, DotNetSdkResolver.Sdk? sdk, int? overrideMajor,
         bool relaunched, IReadOnlyList<string> frameworks, DotNetInstall? install)
     {
-        var (wanted, exact, source) = WantedMajor(requiredMajor, globalJsonMajor, overrideMajor);
-        // Never below the app's own major: a game's assemblies load on any major at or above their TFM.
-        if (wanted == null || wanted <= currentMajor)
-            return new Decision(DecisionKind.UseCurrent, currentMajor);
-
-        var major = wanted.Value;
-        // The messages name what asked for the major: the project, an explicit choice, or global.json.
-        var request = source switch
+        if (sdk is { Directory: null })
         {
-            MajorSource.Choice => $"Game Studio was asked to run on .NET {major} or newer",
-            MajorSource.GlobalJson => $"This project's global.json asks for the .NET {major} SDK",
-            _ => $"This project needs .NET {major}",
-        };
-        if (relaunched)
-            return new Decision(DecisionKind.Missing, major, $"{request}, but the editor is still on .NET {currentMajor} after re-executing.");
-        if (install == null)
-            return new Decision(DecisionKind.Missing, major, $"{request}, but no .NET installation was found.");
-
-        // Lowest major that has every framework the app needs and an SDK (the editor hosts MSBuild in-process).
-        IEnumerable<int> candidates = exact ? [major] : install.Majors().Where(m => m >= major);
-        foreach (var candidate in candidates)
-        {
-            if (frameworks.All(f => install.Highest(f, candidate) != null) && install.HasSdk(candidate))
-                return new Decision(DecisionKind.Relaunch, candidate, Install: install);
+            var reason = sdk.GlobalJsonPath != null
+                ? $"The global.json file {sdk.GlobalJsonPath} asks for the .NET SDK {sdk.RequestedVersion}, which is not installed under {install?.Root}.\n\nInstall it from https://dotnet.microsoft.com/download, or change that global.json file, and try again."
+                : $"No .NET SDK is installed under {install?.Root}.\n\nInstall the .NET {Math.Max(nativeMajor, requiredMajor ?? 0)} SDK from https://dotnet.microsoft.com/download and try again.";
+            return new Decision(DecisionKind.Missing, DotNetSdkResolver.MajorOf(sdk.RequestedVersion) ?? nativeMajor, reason);
         }
 
-        var missingFrameworks = frameworks.Where(f => install.Highest(f, major) == null).ToList();
-        var missing = new List<string>();
-        if (missingFrameworks.Count > 0)
-            missing.Add($"the {string.Join(" and ", missingFrameworks)} runtime{(missingFrameworks.Count > 1 ? "s" : "")}");
-        if (!install.HasSdk(major))
-            missing.Add("the SDK");
-        var plural = missing.Count > 1 || missingFrameworks.Count > 1;
-        return new Decision(DecisionKind.Missing, major,
-            $"{request}, but {string.Join(" and ", missing)} of .NET {major} {(plural ? "are" : "is")} not installed under {install.Root}.\n\nInstall the .NET {major} SDK from https://dotnet.microsoft.com/download and try again.");
+        // The messages name what asked for the major: the project, an explicit choice, or the SDK.
+        var major = nativeMajor;
+        string? request = null;
+        if (requiredMajor > major)
+            (major, request) = (requiredMajor.Value, $"This project needs .NET {requiredMajor}");
+        if (overrideMajor > major)
+            (major, request) = (overrideMajor.Value, $"Game Studio was asked to run on .NET {overrideMajor} or newer");
+        if (sdk?.Major > major)
+        {
+            (major, request) = (sdk.Major.Value, sdk.GlobalJsonPath != null
+                ? $"The global.json file {sdk.GlobalJsonPath} picks the .NET {sdk.Version} SDK, which needs .NET {sdk.Major}"
+                : $"The .NET {sdk.Version} SDK, the newest installed, needs .NET {sdk.Major}");
+        }
+        request ??= $"Game Studio needs .NET {major}";
+
+        // Without an install to look at, nothing moves to a lower major.
+        if (install == null)
+        {
+            return major <= currentMajor
+                ? new Decision(DecisionKind.UseCurrent, currentMajor)
+                : new Decision(DecisionKind.Missing, major, $"{request}, but no .NET installation was found.");
+        }
+
+        var target = install.Majors().Cast<int?>().FirstOrDefault(m => m >= major && frameworks.All(f => install.Highest(f, m!.Value) != null));
+        if (target == currentMajor)
+            return new Decision(DecisionKind.UseCurrent, currentMajor);
+        if (target == null)
+        {
+            var missing = frameworks.Where(f => install.Highest(f, major) == null).ToList();
+            return new Decision(DecisionKind.Missing, major,
+                $"{request}, but the {string.Join(" and ", missing)} runtime{(missing.Count > 1 ? "s" : "")} of .NET {major} {(missing.Count > 1 ? "are" : "is")} not installed under {install.Root}.\n\nInstall the .NET {major} SDK from https://dotnet.microsoft.com/download and try again.");
+        }
+        if (relaunched)
+            return new Decision(DecisionKind.Missing, target.Value, $"{request}, but the editor is still on .NET {currentMajor} after re-executing.");
+        return new Decision(DecisionKind.Relaunch, target.Value, Install: install);
     }
 
     /// <summary>The explicit major from <c>--framework</c> (a TFM or a number), else from <see cref="RuntimeMajorEnv"/>.</summary>
@@ -180,32 +173,6 @@ public static class DotNetHostSelector
             // Unreadable or malformed files (a hand-edited .slnf or assets file) leave the major unknown.
             return null;
         }
-    }
-
-    /// <summary>SDK major pinned by the nearest global.json at or above <paramref name="directory"/>; null when none pins one.</summary>
-    public static int? GetGlobalJsonSdkMajor(string directory)
-    {
-        for (var current = directory; current != null; current = Path.GetDirectoryName(current))
-        {
-            var file = Path.Combine(current, "global.json");
-            if (!File.Exists(file))
-                continue;
-            try
-            {
-                using var document = JsonDocument.Parse(File.ReadAllText(file));
-                if (!document.RootElement.TryGetProperty("sdk", out var sdk) || !sdk.TryGetProperty("version", out var version))
-                    return null;
-                // major and latestMajor let dotnet pick a newer SDK, so the version is not a pin.
-                if (sdk.TryGetProperty("rollForward", out var rollForward) && rollForward.ValueKind == JsonValueKind.String && rollForward.GetString() is "major" or "latestMajor")
-                    return null;
-                return version.ValueKind == JsonValueKind.String ? ParseMajor(version.GetString()) : null;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
-            {
-                return null;
-            }
-        }
-        return null;
     }
 
     /// <summary>Shared frameworks the app's runtimeconfig references (Microsoft.NETCore.App when it has none).</summary>
@@ -452,16 +419,22 @@ public static class DotNetHostSelector
     /// Whether the app at <paramref name="appDllPath"/> understands <see cref="FrameworkArg"/> and <see cref="RelaunchedArg"/>:
     /// its assembly references this selector. An older editor would take those options for a session path.
     /// </summary>
-    public static bool SupportsHostSelection(string appDllPath)
+    public static bool SupportsHostSelection(string appDllPath) => ReferencesType(appDllPath, nameof(DotNetHostSelector));
+
+    /// <summary>
+    /// Whether the assembly at <paramref name="assemblyPath"/> uses a type named <paramref name="typeName"/> of another assembly:
+    /// a way to tell whether a version of a tool has a feature, without running it.
+    /// </summary>
+    public static bool ReferencesType(string assemblyPath, string typeName)
     {
         try
         {
-            using var stream = File.OpenRead(appDllPath);
+            using var stream = File.OpenRead(assemblyPath);
             using var pe = new PEReader(stream);
             var metadata = pe.GetMetadataReader();
             foreach (var handle in metadata.TypeReferences)
             {
-                if (metadata.GetString(metadata.GetTypeReference(handle).Name) == nameof(DotNetHostSelector))
+                if (metadata.GetString(metadata.GetTypeReference(handle).Name) == typeName)
                     return true;
             }
             return false;
@@ -502,143 +475,4 @@ public static class DotNetHostSelector
         options["frameworks"] = array;
         return array;
     }
-}
-
-/// <summary>A dotnet root: its muxer, shared frameworks and SDKs.</summary>
-public sealed class DotNetInstall
-{
-    public string Root { get; }
-    public string MuxerPath { get; }
-    /// <summary>Installed versions per shared framework name (Microsoft.NETCore.App, Microsoft.WindowsDesktop.App, …).</summary>
-    public IReadOnlyDictionary<string, IReadOnlyList<DotNetVersion>> Runtimes { get; }
-    public IReadOnlyList<DotNetVersion> Sdks { get; }
-
-    public DotNetInstall(string root, string muxerPath, IReadOnlyDictionary<string, IReadOnlyList<DotNetVersion>> runtimes, IReadOnlyList<DotNetVersion> sdks)
-    {
-        Root = root;
-        MuxerPath = muxerPath;
-        Runtimes = runtimes;
-        Sdks = sdks;
-    }
-
-    static string MuxerName => OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
-
-    /// <summary>The install this process runs from, else DOTNET_ROOT, else dotnet on PATH, else the machine default; null when none exists.</summary>
-    public static DotNetInstall? Detect()
-    {
-        foreach (var candidate in CandidateRoots())
-        {
-            if (string.IsNullOrEmpty(candidate))
-                continue;
-            var muxer = Path.Combine(candidate, MuxerName);
-            if (!File.Exists(muxer))
-                continue;
-            // A PATH entry is often a symlink into the real root; a dangling one is skipped.
-            string root;
-            try
-            {
-                root = Path.GetDirectoryName(new FileInfo(muxer).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? muxer)!;
-            }
-            catch (IOException)
-            {
-                continue;
-            }
-            if (Directory.Exists(Path.Combine(root, "shared")))
-                return FromRoot(root);
-        }
-        return null;
-    }
-
-    public static DotNetInstall FromRoot(string root)
-    {
-        var runtimes = new Dictionary<string, IReadOnlyList<DotNetVersion>>(StringComparer.OrdinalIgnoreCase);
-        var shared = Path.Combine(root, "shared");
-        if (Directory.Exists(shared))
-        {
-            foreach (var frameworkDirectory in Directory.GetDirectories(shared))
-                runtimes[Path.GetFileName(frameworkDirectory)] = Versions(frameworkDirectory);
-        }
-        var sdk = Path.Combine(root, "sdk");
-        return new DotNetInstall(root, Path.Combine(root, MuxerName), runtimes, Directory.Exists(sdk) ? Versions(sdk) : []);
-
-        static List<DotNetVersion> Versions(string directory)
-            => Directory.GetDirectories(directory)
-                .Select(d => DotNetVersion.TryParse(Path.GetFileName(d), out var version) ? version : default)
-                .Where(v => v.Major > 0)
-                .OrderBy(v => v)
-                .ToList();
-    }
-
-    static IEnumerable<string?> CandidateRoots()
-    {
-        // <root>/shared/Microsoft.NETCore.App/<version>/Microsoft.NETCore.App.deps.json
-        if (AppContext.GetData("FX_DEPS_FILE") is string depsFile && depsFile.Length > 0)
-            yield return Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(depsFile))));
-        yield return Environment.GetEnvironmentVariable("DOTNET_ROOT_" + RuntimeInformation.ProcessArchitecture.ToString().ToUpperInvariant());
-        yield return Environment.GetEnvironmentVariable("DOTNET_ROOT");
-        foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            yield return directory;
-        if (OperatingSystem.IsWindows())
-        {
-            yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
-        }
-        else if (OperatingSystem.IsMacOS())
-        {
-            yield return "/usr/local/share/dotnet";
-        }
-        else
-        {
-            yield return "/usr/share/dotnet";
-            yield return "/usr/lib/dotnet";
-            yield return "/usr/lib64/dotnet";
-        }
-    }
-
-    /// <summary>Newest installed version of <paramref name="framework"/> within <paramref name="major"/>, or null.</summary>
-    public DotNetVersion? Highest(string framework, int major)
-    {
-        if (!Runtimes.TryGetValue(framework, out var versions))
-            return null;
-        var matching = versions.Where(v => v.Major == major).ToList();
-        return matching.Count > 0 ? matching.Max() : null;
-    }
-
-    public bool HasSdk(int major) => Sdks.Any(s => s.Major == major);
-
-    /// <summary>Majors with a Microsoft.NETCore.App runtime, ascending.</summary>
-    public IEnumerable<int> Majors()
-        => Runtimes.TryGetValue("Microsoft.NETCore.App", out var versions) ? versions.Select(v => v.Major).Distinct().OrderBy(m => m) : [];
-}
-
-/// <summary>A runtime or SDK folder version (<c>11.0.0-rc.1.25451.107</c>); a release orders above any prerelease of the same number.</summary>
-public readonly record struct DotNetVersion(int Major, int Minor, int Patch, string Prerelease, string Text) : IComparable<DotNetVersion>
-{
-    public static bool TryParse(string? text, out DotNetVersion version)
-    {
-        version = default;
-        if (string.IsNullOrEmpty(text))
-            return false;
-        var dash = text.IndexOf('-');
-        var numbers = (dash < 0 ? text : text[..dash]).Split('.');
-        if (numbers.Length is < 2 or > 3 || !int.TryParse(numbers[0], out var major) || !int.TryParse(numbers[1], out var minor))
-            return false;
-        var patch = 0;
-        if (numbers.Length == 3 && !int.TryParse(numbers[2], out patch))
-            return false;
-        version = new DotNetVersion(major, minor, patch, dash < 0 ? "" : text[(dash + 1)..], text);
-        return true;
-    }
-
-    public int CompareTo(DotNetVersion other)
-    {
-        var result = Major.CompareTo(other.Major);
-        if (result == 0) result = Minor.CompareTo(other.Minor);
-        if (result == 0) result = Patch.CompareTo(other.Patch);
-        if (result != 0) return result;
-        if (Prerelease.Length == 0 || other.Prerelease.Length == 0)
-            return other.Prerelease.Length.CompareTo(Prerelease.Length);
-        return string.CompareOrdinal(Prerelease, other.Prerelease);
-    }
-
-    public override string ToString() => Text;
 }
