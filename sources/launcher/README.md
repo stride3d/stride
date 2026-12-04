@@ -85,7 +85,7 @@ dotnet build build/package.proj -t:PackageCli   # -> bin/cli/Stride.Cli.<version
 
 # Versioning
 
-The launcher versions are in [Stride.Launcher.Version.props](Stride.Launcher/Stride.Launcher.Version.props): `StrideLauncherToolVersion` for the .NET tool, bumped for each release, and `StrideLauncherBootstrapperVersion` for the bootstrapper and StrideSetup, bumped only when the bootstrapper changes. A pre-release adds `-p:VersionSuffix=beta1`, and only launchers that opted in update to it. See [docs/launcher/packaging.md](../../docs/launcher/packaging.md#versions).
+The launcher versions are in [Stride.Launcher.Version.props](Stride.Launcher/Stride.Launcher.Version.props): `StrideLauncherToolVersion` for the .NET tool, bumped for each release, and `StrideLauncherBootstrapperVersion` for the bootstrapper and StrideSetup, bumped only when the bootstrapper or its setup changes. A pre-release adds `-p:VersionSuffix=beta1`, and only launchers that opted in update to it. See [docs/launcher/packaging.md](../../docs/launcher/packaging.md#versions).
 
 The CLI is versioned independently of the engine (SemVer in [`Stride.Cli/Stride.Cli.csproj`](Stride.Cli/Stride.Cli.csproj)) and released by [`.github/workflows/release-cli.yml`](../../.github/workflows/release-cli.yml). See [docs/build/versioning.md](../../docs/build/versioning.md#stride-cli).
 

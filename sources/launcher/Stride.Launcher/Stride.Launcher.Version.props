@@ -3,10 +3,10 @@
      - StrideLauncherVersion: the nuspec <version>, so that there's only one place to bump for the nupkg and its setup;
      - StrideLauncherToolVersion: the .NET tool (-p:StrideLauncherTool=true), on the same package id from 7.0;
      - StrideLauncherBootstrapperVersion: the Windows bootstrapper's file version, which is also its setup's version. Bump it
-       only when the bootstrapper changes: the tool installs a setup that is newer than the installed one. -->
+       only when the bootstrapper or its setup changes: the tool installs a setup that is newer than the installed one. -->
 <Project>
   <PropertyGroup>
-    <StrideLauncherBootstrapperVersion>7.0.0</StrideLauncherBootstrapperVersion>
+    <StrideLauncherBootstrapperVersion>7.0.1</StrideLauncherBootstrapperVersion>
     <StrideLauncherVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)Stride.Launcher.nuspec')), `<version>(.*)</version>`).Groups[1].Value)</StrideLauncherVersion>
     <StrideLauncherVersion Condition="'$(VersionSuffix)' != ''">$(StrideLauncherVersion)-$(VersionSuffix)</StrideLauncherVersion>
     <StrideLauncherToolVersion>7.0.0</StrideLauncherToolVersion>
