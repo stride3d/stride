@@ -38,10 +38,14 @@ namespace Stride.Core.Tasks
         {
             var exeName = Path.GetFileName(Assembly.GetExecutingAssembly().Location);
             var showHelp = false;
+            string buildPath = null;
+            string upToDateCheckFileBase = null;
             var packHostAssemblies = new List<string>();
+            string packAssetNamespace = null;
             var packCompanionPackages = new List<string>();
             string packPackageKind = null;
             string packPackageToolkit = null;
+            string packPackageVersion = null;
 
             var p = new OptionSet
             {
@@ -58,14 +62,18 @@ namespace Stride.Core.Tasks
                 "=== Commands ===",
                 string.Empty,
                 " locate-devenv <MSBuildPath>: returns devenv path",
-                " pack-assets <csprojFile> <intermediatePackagePath>: copy and adjust assets for nupkg packaging",
+                " pack-assets <csprojFile>: copy and adjust assets for nupkg packaging, as the pack command of the asset compiler",
                 string.Empty,
                 "=== Options ===",
                 string.Empty,
+                { "b|build-path=", "The folder of the packed sdpkg and its files", v => buildPath = v },
+                { "msbuild-uptodatecheck-filebase=", "File base of the lists for MSBuild: the inputs in .inputs, the files to pack in .outputs", v => upToDateCheckFileBase = v },
                 { "pack-host-assembly=", "Host-loadable assembly (package-relative path) to declare in the packed sdpkg; repeat for each", v => packHostAssemblies.Add(v) },
+                { "pack-asset-namespace=", "Asset URL namespace declaration to resolve into the packed sdpkg (true/false/name)", v => packAssetNamespace = v },
                 { "pack-companion=", "Companion package to declare in the packed sdpkg, as Kind:Name:Version[:Replaces[:Toolkit]] (Kind = Assets or Editor; Replaces = ';'-separated package ids; Toolkit = the UI toolkit of an Editor companion's views); repeat for each", v => packCompanionPackages.Add(v) },
                 { "pack-kind=", "What the packed package carries (Assets or Editor); a companion package states it", v => packPackageKind = v },
                 { "pack-toolkit=", "The UI toolkit of an Editor package's views (e.g. Wpf); a view package states it", v => packPackageToolkit = v },
+                { "pack-version=", "The version of the NuGet package the packed sdpkg goes in (PackageVersion)", v => packPackageVersion = v },
                 { "h|help", "Show this message and exit", v => showHelp = v != null },
             };
 
@@ -102,14 +110,16 @@ namespace Stride.Core.Tasks
                     }
                     case "pack-assets":
                     {
-                        if (commandArgs.Count != 3)
-                            throw new OptionException("Need two extra arguments", "");
+                        if (commandArgs.Count != 2)
+                            throw new OptionException("Need one extra argument", "");
+                        if (string.IsNullOrEmpty(buildPath) || string.IsNullOrEmpty(upToDateCheckFileBase))
+                            throw new OptionException("Need --build-path and --msbuild-uptodatecheck-filebase", "");
 
                         var csprojFile = commandArgs[1];
-                        var intermediatePackagePath = commandArgs[2];
                         var generatedItems = new List<(string SourcePath, string PackagePath)>();
+                        var inputs = new List<string>();
                         var logger = new LoggerResult();
-                        if (!PackAssetsHelper.Run(logger, csprojFile, intermediatePackagePath, generatedItems, packHostAssemblies, companionPackages: packCompanionPackages, packageKind: packPackageKind, packageToolkit: packPackageToolkit))
+                        if (!PackAssetsHelper.Run(logger, csprojFile, buildPath, generatedItems, packHostAssemblies, packAssetNamespace, packCompanionPackages, packPackageKind, packPackageToolkit, packPackageVersion, inputs))
                         {
                             foreach (var message in logger.Messages)
                             {
@@ -117,10 +127,7 @@ namespace Stride.Core.Tasks
                             }
                             return 1;
                         }
-                        foreach (var generatedItem in generatedItems)
-                        {
-                            Console.WriteLine($"{generatedItem.SourcePath}|{generatedItem.PackagePath}");
-                        }
+                        PackAssetsHelper.WriteUpToDateCheckFiles(upToDateCheckFileBase, generatedItems, inputs);
                         break;
                     }
                 }
