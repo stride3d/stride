@@ -31,31 +31,30 @@ internal sealed class Program
     /// </summary>
     internal static string GetExecutableDirectory() => Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
 
-    internal static void RunNewApp<TApp>(Func<TApp, CancellationToken> appMain, string[]? args = null)
-        where TApp : Application, new()
+    /// <summary>
+    /// Runs the UI loop until <paramref name="appMain"/>'s token is cancelled, on a new <typeparamref name="TApp"/>, or on the
+    /// launcher's app when it already started: Avalonia sets up one app per process.
+    /// </summary>
+    internal static void RunNewApp<TApp>(Func<App, CancellationToken> appMain, string[]? args = null)
+        where TApp : App, new()
     {
-        // Note: we need a new app because the main one may be already shutting down
-        var appBuilder = AppBuilder.Configure<TApp>()
-            .UsePlatformDetect()
-            .WithInterFont()
-            .LogToTrace();
-
-        if (Application.Current is null)
+        if (Application.Current is not App current)
         {
-            appBuilder = appBuilder
-                .SetupWithClassicDesktopLifetime(args ?? [], x => x.ShutdownMode = ShutdownMode.OnExplicitShutdown);
-            var app = appBuilder.Instance!;
-            app.Run(appMain((TApp)app));
+            var app = (App)AppBuilder.Configure<TApp>()
+                .UsePlatformDetect()
+                .WithInterFont()
+                .LogToTrace()
+                .SetupWithClassicDesktopLifetime(args ?? [], x => x.ShutdownMode = ShutdownMode.OnExplicitShutdown)
+                .Instance!;
+            app.Run(appMain(app));
         }
         else
         {
             Dispatcher.UIThread.Invoke(() =>
             {
                 // First hide the main window
-                ((IClassicDesktopStyleApplicationLifetime?)Application.Current.ApplicationLifetime)?.MainWindow?.Hide();
-
-                var app = appBuilder.Instance!;
-                app.Run(appMain((TApp)app));
+                ((IClassicDesktopStyleApplicationLifetime?)current.ApplicationLifetime)?.MainWindow?.Hide();
+                current.Run(appMain(current));
             });
         }
     }
