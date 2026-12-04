@@ -12,6 +12,8 @@ on:
     outputs:
       runtime:
         value: ${{ jobs.detect.outputs.runtime }}
+      simple:
+        value: ${{ jobs.detect.outputs.simple }}
       shader-corpus:
         value: ${{ jobs.detect.outputs.shader-corpus }}
       build-tasks:
@@ -36,6 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       runtime: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.runtime || 'true' }}
+      simple: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.simple || 'true' }}
       shader-corpus: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.shader-corpus || 'true' }}
       build-tasks: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.build-tasks || 'true' }}
       ios: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.ios || 'true' }}
@@ -157,6 +160,7 @@ jobs:
               - 'sources/sdk/**'
               - 'sources/assets/**'
               - 'sources/plugins/**'
+              - 'sources/tests/Stride.XunitRunner/**'  # the test runner of the game and core tests
               - 'deps/**'
               - 'tests/**'
               - '!tests/**/*.md'
@@ -182,6 +186,16 @@ jobs:
               - '.github/actions/stride-checkout/**'
               - '.github/actions/stride-workload/**'
               - 'build/tools/ParallelBuildAuditor/**'
+            # What only the Simple test jobs need, on top of runtime: the folders of the projects the
+            # sources/Stride.Tests.Simple*.slnf filters build that runtime doesn't cover (only Linux has the Quantum tests)
+            simple:
+              - 'sources/buildengine/**'
+              - 'sources/crashreport/**'
+              - 'sources/presentation/Stride.Core.Presentation/**'
+              - 'sources/presentation/Stride.Core.Presentation.Quantum*/**'
+              - 'sources/presentation/Stride.Core.Quantum*/**'
+              - 'sources/tools/Stride.TextureConverter/**'
+              - 'sources/tools/Stride.TextureConverter.Tests/**'
             # What only the shader corpus jobs need, on top of runtime: the corpus also compiles the shaders of the editor
             # and the samples
             shader-corpus:

@@ -173,7 +173,7 @@ jobs:
   # Tests-Simple smoke-tests non-graphics paths.
   Windows-Tests-Simple:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.simple == 'true')
     uses: ./.github/workflows/test-windows-simple.yml
     with:
       build-type: Debug
@@ -190,7 +190,7 @@ jobs:
 
   Linux-Tests-Simple:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.simple == 'true')
     uses: ./.github/workflows/test-linux-simple.yml
     with:
       build-type: Debug
