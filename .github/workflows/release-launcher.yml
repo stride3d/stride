@@ -426,8 +426,8 @@ jobs:
         env:
           STRIDE_NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
 
-      # Points the stride3d.net download button to the x64 setup: committed to stride-website master, live with the next
-      # website release (deployed from its release branch)
+      # Points the stride3d.net download button to the x64 setup: committed to stride-website master, live once someone runs
+      # its deploy (stride-website-release-azure.yml, a manual dispatch on master)
       - name: Update the website download
         if: ${{ inputs.version-suffix == '' }}
         env:
