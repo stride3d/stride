@@ -128,6 +128,8 @@ public static class TestTemplatePackage
             DefaultOutputName = GameDefaultOutputName,
             Description = "A game for the tests",
             FullPath = new UFile(Path.Combine(directory, "TestGame" + TemplateDescription.FileExtension)),
+            TemplateType = TemplateType.Sample,
+            TemplateOffer = TemplateOffer.NewSolution,
         });
         package.Templates.Add(new TemplateDescription
         {
@@ -138,6 +140,7 @@ public static class TestTemplatePackage
             DefaultOutputName = "MyTestLibrary",
             Description = "A code library for the tests",
             FullPath = new UFile(Path.Combine(directory, "TestLibrary" + TemplateDescription.FileExtension)),
+            TemplateOffer = TemplateOffer.ExistingSolution,
         });
         package.Templates.Add(new TemplateDescription
         {
@@ -148,6 +151,7 @@ public static class TestTemplatePackage
             DefaultOutputName = "MyTestPlugin",
             Description = "A plugin for the tests",
             FullPath = new UFile(Path.Combine(directory, "TestPlugin" + TemplateDescription.FileExtension)),
+            TemplateOffer = TemplateOffer.NewSolution | TemplateOffer.ExistingSolution,
         });
         package.Templates.Add(new TemplateDescription
         {

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Stride.Core.Assets.Templates;
 using Stride.Core.Yaml.Serialization;
 
 namespace Stride.Assets.Templates;
@@ -30,6 +31,8 @@ internal sealed class SdtplMetadata
     public List<string> Screenshots { get; } = new();
     /// <summary>Raw scope literal from the .sdtpl (e.g. "Session", "Package"); null = omitted.</summary>
     public string? Scope { get; set; }
+    /// <summary>Optional parameter specifying where the template is offered (e.g. while creating a new solution or adding to an existing).</summary>
+    public TemplateOffer? Offer { get; set; }
 
     /// <summary>
     /// Per-template opt-in to optional preprocessor-emitted parameters. Values are case-
@@ -108,6 +111,10 @@ internal sealed class SdtplMetadata
                 case "Screenshots":       AppendScalars(entry.Value, meta.Screenshots); break;
                 case "Parameters":        AppendScalars(entry.Value, meta.Parameters); break;
                 case "Scope":             meta.Scope = ScalarOrNull(entry.Value); break;
+                case "Offer":
+                    if (Enum.TryParse<TemplateOffer>(ScalarOrNull(entry.Value), out var offer))
+                        meta.Offer = offer;
+                    break;
             }
         }
         return meta;
@@ -125,12 +132,5 @@ internal sealed class SdtplMetadata
             if (item is YamlScalarNode s && s.Value is not null)
                 sink.Add(s.Value);
         }
-    }
-
-    public enum TemplateType
-    {
-        Sample,
-        Standard,
-        AssetPack
     }
 }
