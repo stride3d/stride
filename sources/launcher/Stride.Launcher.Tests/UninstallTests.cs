@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using Stride.Core.Assets;
 using Stride.Launcher.Services;
 using Xunit;
 
@@ -98,5 +99,26 @@ public sealed class UninstallTests
     public void FormatSize(long bytes, string expected)
     {
         Assert.Equal(expected, Launcher.FormatSize(bytes));
+    }
+
+    [Theory]
+    [InlineData(true, 0L, false)]
+    [InlineData(true, 0x1234L, true)]
+    // macOS and Linux: no window handle, as for the launcher open from its bundle
+    [InlineData(false, 0L, true)]
+    public void IsAskedToClose(bool onWindows, long mainWindowHandle, bool expected)
+    {
+        Assert.Equal(expected, UninstallHelper.IsAskedToClose(onWindows, new IntPtr(mainWindowHandle)));
+    }
+
+    [Fact]
+    public void HostInstanceMutex_IsHeldWhileAnEditorHoldsIt()
+    {
+        var appDirectory = Path.Combine(Path.GetTempPath(), $"stride-host-{Guid.NewGuid():N}", "lib", "net10.0");
+
+        Assert.False(HostInstanceMutex.IsHeld(appDirectory));
+        using (HostInstanceMutex.Hold(appDirectory))
+            Assert.True(HostInstanceMutex.IsHeld(appDirectory + Path.DirectorySeparatorChar));
+        Assert.False(HostInstanceMutex.IsHeld(appDirectory));
     }
 }
