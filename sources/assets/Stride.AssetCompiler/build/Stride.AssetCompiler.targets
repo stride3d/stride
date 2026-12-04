@@ -97,9 +97,6 @@
        Each build writes .inputs.expanded again, only when it differs: then it is newer than .stamp.
        The files of the compiler are inputs too: in a source checkout they change with the engine, with no change in the game. -->
   <Target Name="_StrideCollectUpToDateCheckInputDesignTime" Condition="'$(StrideIsExecutable)' == 'true'" DependsOnTargets="_StridePrepareAssetCompiler">
-    <PropertyGroup>
-      <_StrideAssetCompilerFiles>$([System.IO.Path]::GetDirectoryName('$(StrideCompileAssetCommand)'))/**/*.dll</_StrideAssetCompilerFiles>
-    </PropertyGroup>
     <ReadLinesFromFile File="$(StrideCompileAssetUpToDateCheckFileBase).inputs" Condition="Exists('$(StrideCompileAssetUpToDateCheckFileBase).inputs')">
       <Output TaskParameter="Lines" ItemName="_StrideAssetInputPattern"/>
     </ReadLinesFromFile>
@@ -146,6 +143,10 @@
     </PropertyGroup>
 
     <Error Condition="!Exists('$(StrideCompileAssetCommand)')" Text="Stride AssetCompiler could not be found (Command: &quot;$(StrideCompileAssetCommand)&quot;)"/>
+    <PropertyGroup>
+      <!-- The files of the compiler, inputs of the up-to-date checks -->
+      <_StrideAssetCompilerFiles>$([System.IO.Path]::GetDirectoryName('$(StrideCompileAssetCommand)'))/**/*.dll</_StrideAssetCompilerFiles>
+    </PropertyGroup>
 
     <!-- Host for the compiler process. The compiler loads the project's assemblies and the MSBuild of this build's
          .NET SDK (STRIDE_MSBUILD_SDK), so it runs on the higher of the project's and the SDK's .NET major when that is
@@ -429,60 +430,17 @@
   </Target>
 
   <!-- Pack target. This file is imported before NuGet's pack targets, which read BeforePack into PackDependsOn.
-       BeforePack runs before Build in a dotnet pack, so the target builds first, as GenerateNuspec does. -->
+       A package built against the Stride packages always packs its Stride package. -->
   <PropertyGroup>
-    <BeforePack>$(BeforePack);_StridePrepareAssetsForPack</BeforePack>
-    <_StridePackBuildFirst Condition="'$(NoBuild)' != 'true'">Build</_StridePackBuildFirst>
+    <StridePackAssets Condition="'$(StridePackAssets)' == ''">true</StridePackAssets>
   </PropertyGroup>
-  <Target Name="_StridePrepareAssetsForPack" DependsOnTargets="$(_StridePackBuildFirst);_StridePrepareAssetCompiler;_StrideInferEditorToolkit;_StrideResolveCompanionProjects">
-    <!-- Exec in a separate process so the asset compiler assembly isn't locked during rebuild. -->
-    <!-- Declare the host-loadable asset assembly (this package's own dll under lib/<tfm>/) so a consumer
-         loads the build matching its asset compiler runtime. Enumerate the produced TFMs (multi-TFM:
-         $(TargetFrameworks); single: $(TargetFramework)) and keep only the host-compatible ones the asset
-         compiler can load - a base netX.0 (no platform suffix) or a net*-windows* - emitting one entry
-         per match (';'-separated; the consumer picks the one matching its runtime). -->
-    <PropertyGroup Condition="'$(StrideContainsAssetTypes)' == 'true'">
-      <_StrideSingleTargetFramework>$(TargetFramework)</_StrideSingleTargetFramework>
-      <_StrideSingleTargetFramework Condition="$(TargetFramework.EndsWith('-windows')) And '$(TargetPlatformVersion)' != ''">$(TargetFramework)$(TargetPlatformVersion)</_StrideSingleTargetFramework>
-    </PropertyGroup>
-    <ItemGroup Condition="'$(StrideContainsAssetTypes)' == 'true'">
-      <_StrideAssetAssemblyTfm Include="$(TargetFrameworks)" Condition="'$(TargetFrameworks)' != ''" />
-      <_StrideAssetAssemblyTfm Include="$(_StrideSingleTargetFramework)" Condition="'$(TargetFrameworks)' == ''" />
-      <_StrideHostAssetAssemblyTfm Include="@(_StrideAssetAssemblyTfm)"
-                                   Condition="!$([System.String]::Copy('%(Identity)').Contains('-')) Or $([System.String]::Copy('%(Identity)').Contains('-windows'))" />
-      <_StrideHostAssetAssembly Include="lib/%(_StrideHostAssetAssemblyTfm.Identity)/$(AssemblyName).dll" />
-    </ItemGroup>
-    <PropertyGroup Condition="'$(StrideContainsAssetTypes)' == 'true'">
-      <_StridePackHostAssembliesArg>@(_StrideHostAssetAssembly->' --pack-host-assembly=&quot;%(Identity)&quot;', '')</_StridePackHostAssembliesArg>
-    </PropertyGroup>
-    <PropertyGroup Condition="'$(StrideAssetNamespace)' != ''">
-      <_StridePackAssetNamespaceArg> --pack-asset-namespace=&quot;$(StrideAssetNamespace)&quot;</_StridePackAssetNamespaceArg>
-    </PropertyGroup>
-    <!-- Companion packages (StrideCompanionProject / StrideCompanionPackage, resolved by _StrideResolveCompanionProjects):
-         the packed sdpkg declares their id, version and kind. The asset compiler loads the Assets ones, the editor
-         every one; the game never references them. A companion states its own kind (StridePackageKind). -->
+  <Import Project="$(MSBuildThisFileDirectory)Stride.PackAssets.targets" Condition="'$(_StridePackAssetsImported)' != 'true'" />
+  <Target Name="_StrideGetPackAssetsCommand" DependsOnTargets="_StridePrepareAssetCompiler">
     <PropertyGroup>
-      <_StridePackCompanionArg>@(_StrideCompanion->' --pack-companion=&quot;%(Kind):%(PackageId):%(PackageVersion):%(Replaces):%(Toolkit)&quot;', '')</_StridePackCompanionArg>
-      <_StridePackKindArg Condition="'$(StridePackageKind)' != ''"> --pack-kind=&quot;$(StridePackageKind)&quot;</_StridePackKindArg>
-      <_StridePackKindArg Condition="'$(StrideEditorToolkit)' != ''">$(_StridePackKindArg) --pack-toolkit=&quot;$(StrideEditorToolkit)&quot;</_StridePackKindArg>
-      <!-- The packed sdpkg carries the version of its NuGet package, which a project without a version in its sdpkg has nowhere else -->
-      <_StridePackKindArg Condition="'$(PackageVersion)' != ''">$(_StridePackKindArg) --pack-version=&quot;$(PackageVersion)&quot;</_StridePackKindArg>
+      <_StridePackAssetsCommand>$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; pack</_StridePackAssetsCommand>
+      <_StridePackAssetsToolFiles>$(_StrideAssetCompilerFiles)</_StridePackAssetsToolFiles>
+      <_StridePackAssetsEnvironment>$(_StrideAssetCompilerEnvVars)</_StridePackAssetsEnvironment>
     </PropertyGroup>
-    <Error Condition="'$(StrideContainsAssetTypes)' == 'true' And '@(_StrideHostAssetAssembly)' == ''"
-           Text="StrideContainsAssetTypes=true but none of the target framework(s) '$(TargetFrameworks)$(TargetFramework)' is host-compatible: the asset compiler needs a base netX.0 or net*-windows* build to load. A mobile-only asset package can't ship a host-loadable assembly." />
-    <Exec Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; pack &quot;$(MSBuildProjectFullPath)&quot; --build-path=&quot;$([MSBuild]::NormalizePath('$(ProjectDir)', '$(BaseIntermediateOutputPath)', 'stride\pack'))&quot;$(_StridePackHostAssembliesArg)$(_StridePackAssetNamespaceArg)$(_StridePackCompanionArg)$(_StridePackKindArg)" EnvironmentVariables="$(_StrideAssetCompilerEnvVars)" ConsoleToMsBuild="true">
-      <Output TaskParameter="ConsoleOutput" ItemName="PackAssetsLine" />
-    </Exec>
-    <ItemGroup>
-      <PackAssetsLine Update="@(PackAssetsLine)">
-        <SourcePath>$([System.String]::new('%(Identity)').Split('|')[0])</SourcePath>
-        <PackagePath>$([System.String]::new('%(Identity)').Split('|')[1])</PackagePath>
-      </PackAssetsLine>
-      <None Include="%(PackAssetsLine.SourcePath)">
-        <Pack>true</Pack>
-        <PackagePath>%(PackAssetsLine.PackagePath)</PackagePath>
-      </None>
-    </ItemGroup>
   </Target>
 
   <Target Name="StrideAssetUpdateGeneratedFiles" DependsOnTargets="_StridePrepareAssetCompiler" Condition="'$(StrideCompilerSkipBuild)' != 'true'">

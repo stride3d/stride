@@ -27,7 +27,8 @@ namespace Stride.AssetCompiler.Tasks
         /// <param name="packageKind">What the package carries (StridePackageKind); null or empty for a runtime package.</param>
         /// <param name="packageToolkit">The UI toolkit of an Editor package's views (StrideEditorToolkit); null or empty for a neutral one.</param>
         /// <param name="packageVersion">The version of the NuGet package (PackageVersion); null or empty to keep the version the package loads with.</param>
-        public static bool Run(Core.Diagnostics.Logger logger, string projectFile, string intermediatePackagePath, List<(string SourcePath, string PackagePath)> generatedItems, IReadOnlyList<string> hostAssemblies = null, string assetNamespace = null, IReadOnlyList<string> companionPackages = null, string packageKind = null, string packageToolkit = null, string packageVersion = null)
+        /// <param name="inputs">Receives the files the packing reads, and a <c>**</c> pattern for each folder it lists; null to skip.</param>
+        public static bool Run(Core.Diagnostics.Logger logger, string projectFile, string intermediatePackagePath, List<(string SourcePath, string PackagePath)> generatedItems, IReadOnlyList<string> hostAssemblies = null, string assetNamespace = null, IReadOnlyList<string> companionPackages = null, string packageKind = null, string packageToolkit = null, string packageVersion = null, ICollection<string> inputs = null)
         {
             var package = Package.Load(logger, projectFile, new PackageLoadParameters()
             {
@@ -35,6 +36,13 @@ namespace Stride.AssetCompiler.Tasks
                 LoadAssemblyReferences = false,
                 AutoLoadTemporaryAssets = false,
             });
+
+            void AddInput(string path) => inputs?.Add(path);
+            void AddInputFolder(UDirectory folder) => inputs?.Add(Path.Combine(folder.ToOSPath(), "**", "*.*"));
+
+            AddInput(Path.GetFullPath(projectFile));
+            if (package.FullPath is not null)
+                AddInput(package.FullPath.ToOSPath());
 
             // The packed sdpkg carries the version of the NuGet package it goes in. Without it, a project with no
             // version of its own (no sdpkg, or one that states none) would get the engine's version, or 1.0.0.
@@ -85,6 +93,7 @@ namespace Stride.AssetCompiler.Tasks
             void TryCopyResource(UFile resourceFilePath, UFile targetFilePath)
             {
                 resourcesSourceToTarget.Add(resourceFilePath, targetFilePath);
+                AddInput(resourceFilePath.ToOSPath());
 
                 if (resourcesTargetToSource.TryGetValue(targetFilePath, out var otherResourceFilePath))
                 {
@@ -108,13 +117,18 @@ namespace Stride.AssetCompiler.Tasks
                 }
             }
 
+            // A folder that does not exist yet is an input too: files added to it change the package
             foreach (var resourceFolder in package.ResourceFolders)
             {
+                AddInputFolder(resourceFolder);
                 if (!Directory.Exists(resourceFolder))
                     continue;
 
                 TryCopyDirectory(resourceFolder, resourceOutputPath);
             }
+
+            foreach (var assetFolder in package.GetDistinctAssetFolderPaths())
+                AddInputFolder(assetFolder);
 
             var assetOutputPath = UPath.Combine(outputPath, (UDirectory)"Assets");
             var assets = Package.ListAssetFiles(package, true, true);
@@ -127,6 +141,8 @@ namespace Stride.AssetCompiler.Tasks
                     // Ignore source files
                     if (asset.FilePath.GetFileExtension() == ".cs")
                         continue;
+
+                    AddInput(asset.FilePath.ToOSPath());
 
                     var assetRelativePath = asset.FilePath.MakeRelative(asset.SourceFolder);
                     var outputFile = UPath.Combine(assetOutputPath, assetRelativePath);
@@ -188,6 +204,7 @@ namespace Stride.AssetCompiler.Tasks
                         target = UPath.Combine(target, templateFolder.Group);
                     }
 
+                    AddInputFolder(templateFolder.Path);
                     TryCopyDirectory(templateFolder.Path, target, templateFolder.Exclude);
 
                     // Add template files
@@ -298,6 +315,17 @@ namespace Stride.AssetCompiler.Tasks
             }
 
             return !logger.HasErrors;
+        }
+
+        /// <summary>
+        /// Writes the lists the pack target reads (Stride.PackAssets.targets): the inputs in <c>.inputs</c>, the generated
+        /// items as "source path|package path" in <c>.outputs</c>.
+        /// </summary>
+        public static void WriteUpToDateCheckFiles(string fileBase, IEnumerable<(string SourcePath, string PackagePath)> generatedItems, IEnumerable<string> inputs)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(fileBase)));
+            File.WriteAllLines(fileBase + ".inputs", inputs);
+            File.WriteAllLines(fileBase + ".outputs", generatedItems.Select(x => $"{x.SourcePath}|{x.PackagePath}"));
         }
     }
 }

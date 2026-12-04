@@ -339,11 +339,15 @@ namespace Stride.AssetCompiler
                 {
                     PackageSessionPublicHelper.FindAndSetMSBuildVersion();
 
+                    if (string.IsNullOrEmpty(options.MSBuildUpToDateCheckFileBase))
+                        throw new OptionException("The pack command needs --msbuild-uptodatecheck-filebase, where it lists its inputs and the files to pack.", "msbuild-uptodatecheck-filebase");
+
                     var csprojFile = options.PackageFile;
                     var intermediatePackagePath = options.BuildDirectory;
                     var generatedItems = new List<(string SourcePath, string PackagePath)>();
+                    var inputs = new List<string>();
                     var logger = new LoggerResult();
-                    if (!PackAssetsHelper.Run(logger, csprojFile, intermediatePackagePath, generatedItems, options.PackHostAssemblies, options.PackAssetNamespace, options.PackCompanionPackages, options.PackPackageKind, options.PackPackageToolkit, options.PackPackageVersion))
+                    if (!PackAssetsHelper.Run(logger, csprojFile, intermediatePackagePath, generatedItems, options.PackHostAssemblies, options.PackAssetNamespace, options.PackCompanionPackages, options.PackPackageKind, options.PackPackageToolkit, options.PackPackageVersion, inputs))
                     {
                         foreach (var message in logger.Messages)
                         {
@@ -351,10 +355,7 @@ namespace Stride.AssetCompiler
                         }
                         return (int)BuildResultCode.BuildError;
                     }
-                    foreach (var generatedItem in generatedItems)
-                    {
-                        Console.WriteLine($"{generatedItem.SourcePath}|{generatedItem.PackagePath}");
-                    }
+                    PackAssetsHelper.WriteUpToDateCheckFiles(options.MSBuildUpToDateCheckFileBase, generatedItems, inputs);
                     return (int)BuildResultCode.Successful;
                 }
 

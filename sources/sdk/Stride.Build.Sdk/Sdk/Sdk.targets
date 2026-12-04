@@ -78,11 +78,8 @@
   <!-- Pack content -->
   <!-- ================================================================ -->
   <!-- Must be before the Microsoft.NET.Sdk import: NuGet reads BeforePack into PackDependsOn there.
-       BeforePack runs before Build in a dotnet pack, so the targets it adds build first, as GenerateNuspec does. -->
-  <PropertyGroup>
-    <BeforePack>$(BeforePack);_StridePrepareAssetsForPack</BeforePack>
-    <_StridePackBuildFirst Condition="'$(NoBuild)' != 'true'">Build</_StridePackBuildFirst>
-  </PropertyGroup>
+       The program it runs is set below (_StrideGetPackAssetsCommand). -->
+  <Import Project="$(StrideRoot)sources\assets\Stride.AssetCompiler\build\Stride.PackAssets.targets" Condition="'$(_StridePackAssetsImported)' != 'true'" />
 
   <!-- ================================================================ -->
   <!-- Import base Microsoft.NET.Sdk targets -->
@@ -270,42 +267,14 @@
   <!-- ================================================================ -->
   <!-- Asset Packing Support (StridePackAssets) -->
   <!-- ================================================================ -->
-  <!-- When StridePackAssets=true, use Stride.Core.Tasks to copy .sdpkg, assets and templates
-       into the NuGet package. This is a lightweight operation that doesn't need CompilerApp. -->
-  <Target Name="_StridePrepareAssetsForPack" DependsOnTargets="$(_StridePackBuildFirst);_StrideInferEditorToolkit;_StrideResolveCompanionProjects" Condition="'$(StridePackAssets)' == 'true' Or '$(StrideContainsAssetTypes)' == 'true' Or '$(StridePackageKind)' != '' Or '@(StrideCompanionProject)' != '' Or '@(StrideCompanionPackage)' != ''">
-    <!-- Host-loadable assembly whose types appear in assets: written into the packed sdpkg's
-         HostAssemblies so the host loads the build matching its runtime, one entry per produced
-         framework the host can load (a base netX.0 or a net*-windows*). -->
-    <PropertyGroup Condition="'$(StrideContainsAssetTypes)' == 'true'">
-      <_StrideSingleTargetFramework>$(TargetFramework)</_StrideSingleTargetFramework>
-      <_StrideSingleTargetFramework Condition="$(TargetFramework.EndsWith('-windows')) And '$(TargetPlatformVersion)' != ''">$(TargetFramework)$(TargetPlatformVersion)</_StrideSingleTargetFramework>
-    </PropertyGroup>
-    <ItemGroup Condition="'$(StrideContainsAssetTypes)' == 'true'">
-      <_StrideAssetAssemblyTfm Include="$(TargetFrameworks)" Condition="'$(TargetFrameworks)' != ''" />
-      <_StrideAssetAssemblyTfm Include="$(_StrideSingleTargetFramework)" Condition="'$(TargetFrameworks)' == ''" />
-      <_StrideHostAssetAssemblyTfm Include="@(_StrideAssetAssemblyTfm)"
-                                   Condition="!$([System.String]::Copy('%(Identity)').Contains('-')) Or $([System.String]::Copy('%(Identity)').Contains('-windows'))" />
-      <_StrideHostAssetAssembly Include="lib/%(_StrideHostAssetAssemblyTfm.Identity)/$(AssemblyName).dll" />
-    </ItemGroup>
+  <!-- The program of the pack target (Stride.PackAssets.targets) in a source build: Stride.Core.Tasks, not the asset
+       compiler, which builds after the engine packages. -->
+  <Target Name="_StrideGetPackAssetsCommand">
     <PropertyGroup>
-      <_StridePackHostAssembliesArg Condition="'$(StrideContainsAssetTypes)' == 'true'">@(_StrideHostAssetAssembly->' --pack-host-assembly=&quot;%(Identity)&quot;', '')</_StridePackHostAssembliesArg>
-      <_StridePackCompanionArg>@(_StrideCompanion->' --pack-companion=&quot;%(Kind):%(PackageId):%(PackageVersion):%(Replaces):%(Toolkit)&quot;', '')</_StridePackCompanionArg>
-      <_StridePackKindArg Condition="'$(StridePackageKind)' != ''"> --pack-kind=&quot;$(StridePackageKind)&quot;</_StridePackKindArg>
-      <_StridePackKindArg Condition="'$(StrideEditorToolkit)' != ''">$(_StridePackKindArg) --pack-toolkit=&quot;$(StrideEditorToolkit)&quot;</_StridePackKindArg>
+      <_StridePackAssetsTool>$(StrideRoot)sources/core/Stride.Core.Tasks/bin/$(Configuration)/$(StrideFramework)/Stride.Core.Tasks.dll</_StridePackAssetsTool>
+      <_StridePackAssetsCommand>dotnet &quot;$(_StridePackAssetsTool)&quot; pack-assets</_StridePackAssetsCommand>
+      <_StridePackAssetsToolFiles>$([System.IO.Path]::GetDirectoryName('$(_StridePackAssetsTool)'))/*.dll</_StridePackAssetsToolFiles>
     </PropertyGroup>
-    <Exec Command="dotnet &quot;$(StrideRoot)sources/core/Stride.Core.Tasks/bin/$(Configuration)/$(StrideFramework)/Stride.Core.Tasks.dll&quot; pack-assets &quot;$(MSBuildProjectFile)&quot; &quot;$(IntermediateOutputPath)stride&quot;$(_StridePackHostAssembliesArg)$(_StridePackCompanionArg)$(_StridePackKindArg)" ConsoleToMsBuild="true">
-      <Output TaskParameter="ConsoleOutput" ItemName="PackAssetsLine" />
-    </Exec>
-    <ItemGroup>
-      <PackAssetsLine Update="@(PackAssetsLine)">
-        <SourcePath>$([System.String]::new('%(Identity)').Split('|')[0])</SourcePath>
-        <PackagePath>$([System.String]::new('%(Identity)').Split('|')[1])</PackagePath>
-      </PackAssetsLine>
-      <None Include="%(PackAssetsLine.SourcePath)">
-        <Pack>true</Pack>
-        <PackagePath>%(PackAssetsLine.PackagePath)</PackagePath>
-      </None>
-    </ItemGroup>
   </Target>
 
   <!-- ================================================================ -->

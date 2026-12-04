@@ -49,6 +49,7 @@
     <Compile Include="TestAssetConstantsTargets.cs" />
     <Compile Include="TestAssetCompilerPathTargets.cs" />
     <Compile Include="TestAssetCompilerUpToDateTargets.cs" />
+    <Compile Include="TestPackAssetsTargets.cs" />
     <Compile Include="TestUserDocumentationTargets.cs" />
     <Compile Include="TestD3D12AgilitySDKTargets.cs" />
     <Compile Include="TestFFmpegTool.cs" />
