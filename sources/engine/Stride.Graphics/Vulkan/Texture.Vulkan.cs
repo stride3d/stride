@@ -214,7 +214,7 @@ namespace Stride.Graphics
                     NativePipelineStageMask =
                         IsRenderTarget ? VkPipelineStageFlags.ColorAttachmentOutput :
                         IsDepthStencil ? VkPipelineStageFlags.ColorAttachmentOutput | VkPipelineStageFlags.EarlyFragmentTests | VkPipelineStageFlags.LateFragmentTests :
-                        IsShaderResource || IsUnorderedAccess ? VkPipelineStageFlags.VertexShader | VkPipelineStageFlags.FragmentShader | VkPipelineStageFlags.ComputeShader :
+                        IsShaderResource || IsUnorderedAccess ? GraphicsDevice.ShaderStages :
                         VkPipelineStageFlags.None;
                 }
 
