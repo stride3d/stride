@@ -77,9 +77,11 @@ Two entry points:
 
 `UninstallHelper` also sets `NugetStore.UninstallGuard`, so that the store closes lingering processes before it removes packages: this is why it lives as a disposable member on `MainViewModel` (`uninstallHelper`).
 
+The CLI's `stride sdk uninstall <version>`, and `stride sdk update` when it retires the previous version of a line, run the same check before they delete anything (`PackageProcesses`, shared with the launcher: the processes in the package folders, then the Game Studio marker). They don't ask and close nothing: they list what runs and refuse, as a script has no one to answer. `update` keeps that version, no longer managed, and still moves the line to the new one.
+
 ## Editor discovery
 
-`StrideVersionViewModel.AvailableEditors` is an `ObservableList<string>` populated by scanning every framework folder of the package install paths (`PackageLayout.FrameworkDirectories`; a dev-redirect version scans `bin/<Configuration>/` of the in-tree project instead). The launcher looks for:
+`StrideVersionViewModel.AvailableEditors` is an `ObservableList<string>` populated by scanning every framework folder of the package install paths (`PackageProcesses.FrameworkDirectories`; a dev-redirect version scans `bin/<Configuration>/` of the in-tree project instead). The launcher looks for:
 
 ```
 {InstallPath}/tools/{framework}/Stride.GameStudio.Avalonia.Desktop.{exe|dll}

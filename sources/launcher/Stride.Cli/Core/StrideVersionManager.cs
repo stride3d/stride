@@ -169,6 +169,7 @@ public sealed class StrideVersionManager
     ///   Uninstalls the given Stride version (each of its Game Studios) along with any dependencies they pulled in
     ///   that are no longer used by another installed version. Returns false if it was not installed.
     /// </summary>
+    /// <exception cref="VersionInUseException">A program runs from the packages to remove; nothing was removed.</exception>
     public Task<bool> Uninstall(string versionSpec, IProgress<InstallProgress>? progress = null)
         => Uninstall(new PackageVersion(versionSpec), progress);
 
@@ -201,6 +202,12 @@ public sealed class StrideVersionManager
             if (!stillReferenced.ContainsKey(key) && !locals.Any(local => local.Id == dependency.Id && local.Version.Equals(dependency.Version)))
                 toRemove.Add(dependency);
 
+        // Before anything is deleted: on Windows the delete would stop halfway on locked files, elsewhere it would succeed
+        // under the running program. Refused rather than closed: a Game Studio may have unsaved work.
+        var installPaths = toRemove.Select(package => store.GetInstalledPath(package.Id, package.Version)).Where(path => !string.IsNullOrEmpty(path)).ToList();
+        if (FindRunning(installPaths) is { Count: > 0 } running)
+            throw new VersionInUseException(version, running);
+
         for (var i = 0; i < toRemove.Count; i++)
         {
             var package = toRemove[i];
@@ -211,6 +218,20 @@ public sealed class StrideVersionManager
 
         GameStudioEditors.RemoveMacBundleWhenNoneInstalled(store, Console.WriteLine);
         return true;
+    }
+
+    // The programs running from installPaths, each with its count of processes; when there are none, Game Studio if one runs
+    // there as a dotnet process.
+    internal static List<string> FindRunning(IReadOnlyCollection<string> installPaths)
+    {
+        var processes = PackageProcesses.Find(installPaths);
+        var running = processes.GroupBy(process => process.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .Select(group => $"{group.Key} ({group.Count()})")
+            .ToList();
+        processes.ForEach(process => process.Dispose());
+        if (running.Count == 0 && PackageProcesses.IsEditorRunning(installPaths))
+            running.Add("Game Studio");
+        return running;
     }
 
     // Walks the Stride/Xenko dependency closure of a package into acc, keyed by id/version.
@@ -244,7 +265,8 @@ public sealed class StrideVersionManager
     ///   release or prerelease installed in it is a prerelease), or with <paramref name="tag"/> the custom builds
     ///   of that tag, and the lines of the installed custom builds follow their tag, each managed apart
     ///   (<see cref="VersionRules.UpdateTargets"/>). Returns the versions that were updated. A Game Studio that fails to
-    ///   install doesn't stop its line's update: once every line is done, an <see cref="InvalidOperationException"/> lists them.
+    ///   install, or a previous version that can't be uninstalled because it is in use, doesn't stop its line's update: once
+    ///   every line is done, an <see cref="InvalidOperationException"/> lists them.
     /// </summary>
     public async Task<IReadOnlyList<StrideVersion>> Update(string? line, bool includePrerelease, bool includeNightly, string? tag, IProgress<InstallProgress>? progress, CancellationToken cancellationToken)
     {
@@ -257,7 +279,7 @@ public sealed class StrideVersionManager
             .ToList();
 
         var updated = new List<StrideVersion>();
-        var companionFailures = new List<string>();
+        var failures = new List<string>();
         foreach (var (targetLine, targetTag) in targets)
         {
             var followsPrereleases = includePrerelease || VersionRules.FollowsPrereleases(installed, targetLine);
@@ -286,12 +308,22 @@ public sealed class StrideVersionManager
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    companionFailures.Add($"Stride {newest.Version} is installed, but not all its Game Studios: {exception.Message} Run 'stride sdk install {newest.Version}' to add them.");
+                    failures.Add($"Stride {newest.Version} is installed, but not all its Game Studios: {exception.Message} Run 'stride sdk install {newest.Version}' to add them.");
                 }
             }
 
+            // A version in use is kept and no longer managed, so the line still moves to the new version
             if (retire is not null)
-                await Uninstall(retire, progress);
+            {
+                try
+                {
+                    await Uninstall(retire, progress);
+                }
+                catch (VersionInUseException exception)
+                {
+                    failures.Add($"Stride {retire} was kept: these programs still run from it:{VersionInUseException.ListOf(exception.Programs)}{Environment.NewLine}Run 'stride sdk uninstall {retire}' once they are closed.");
+                }
+            }
 
             if (install)
                 managed[key] = newest.Version.ToString();
@@ -301,8 +333,8 @@ public sealed class StrideVersionManager
         }
 
         managedVersions.Save(managed);
-        if (companionFailures.Count > 0)
-            throw new InvalidOperationException(string.Join(Environment.NewLine, companionFailures));
+        if (failures.Count > 0)
+            throw new InvalidOperationException(string.Join(Environment.NewLine, failures));
         return updated;
     }
 

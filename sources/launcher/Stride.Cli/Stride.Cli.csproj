@@ -14,6 +14,8 @@
     <VersionPrefix>1.0.7</VersionPrefix>
     <Description>Command-line tool for Stride: install Stride versions and create, build, and manage Stride projects.</Description>
     <PackageTags>stride;gamedev;cli;dotnet-tool</PackageTags>
+    <!-- The LibraryImport calls of PackageProcesses. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <!-- License, project/repository URL, icon, copyright and authors shared with the engine packages. -->
   <Import Project="..\..\sdk\Stride.Build.Sdk\Stride.PackageMetadata.props" />
@@ -46,6 +48,9 @@
     <!-- Starts Game Studio in the macOS bundle that Game Studio writes, as the launcher does, and deletes it with the last Game Studio. -->
     <Compile Include="..\..\shared\MacAppBundle.cs" Link="Shared\MacAppBundle.cs" />
     <Compile Include="..\..\shared\MacBundleStart.cs" Link="Shared\MacBundleStart.cs" />
+    <!-- What runs from the packages of a version, which uninstall refuses to delete. -->
+    <Compile Include="..\..\shared\PackageProcesses.cs" Link="Shared\PackageProcesses.cs" />
+    <Compile Include="..\..\shared\Stride.NuGetResolver\HostInstanceMutex.cs" Link="Shared\HostInstanceMutex.cs" />
   </ItemGroup>
   <!-- The .NET installs and the launcher tool, shared with the launcher and its bootstrapper: 'stride launcher'. -->
   <Import Project="..\..\shared\Stride.DotNetEnvironment\Stride.DotNetEnvironment.projitems" Label="Shared" />

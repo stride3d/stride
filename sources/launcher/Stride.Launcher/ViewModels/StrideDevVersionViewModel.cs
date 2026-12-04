@@ -280,7 +280,7 @@ public sealed class StrideDevVersionViewModel : StrideVersionViewModel
     // first configuration built is the one used. A dev-versioned package that is a real package keeps its layout.
     private IEnumerable<string> FrameworkDirectories(string installPath)
     {
-        var packageDirectories = PackageLayout.FrameworkDirectories(installPath).ToList();
+        var packageDirectories = PackageProcesses.FrameworkDirectories(installPath).ToList();
         if (!isDevRedirect || packageDirectories.Count > 0)
             return packageDirectories;
         var configuration = new[] { "Debug", "Release" }
