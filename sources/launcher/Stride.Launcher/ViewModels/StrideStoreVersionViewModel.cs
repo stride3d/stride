@@ -413,6 +413,12 @@ public sealed class StrideStoreVersionViewModel : StrideVersionViewModel
         return Launcher.RetrieveAllStrideVersions(unusedPackagesProgress);
     }
 
+    // Every Game Studio of the build, together: the running processes are checked once for all of them, and none is left
+    // behind to keep the version in the list
+    /// <inheritdoc/>
+    protected override Task UninstallLocalPackage(ProgressReport progressReport)
+        => Store.UninstallPackages([.. Store.MainPackageIds.Select(id => Store.FindLocalPackage(id, LocalPackage!.Version)).OfType<NugetPackage>()], null);
+
     /// <inheritdoc/>
     protected override void UpdateStatus()
     {
