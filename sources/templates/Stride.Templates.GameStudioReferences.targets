@@ -1,0 +1,51 @@
+<Project>
+  <!-- The template packages a Game Studio reads at start, imported by both Game Studio projects so that each package
+       depends on them. -->
+  <ItemGroup>
+    <!-- NuGet dependencies (and build-ordering triggers) on the three template packages, so a Stride
+         install pulls them in. Private=false alone emits a content-only nuspec <dependency> (the templates
+         produce no assembly to reference) — same idiom as the Stride.Core marker dep in
+         Stride.Templates.Common.targets. ReferenceOutputAssembly=false would suppress the dependency.
+         Games is engine-versioned and packed with every build. Starters and Samples are content-versioned
+         (StrideSamplesVersion.props): a normal build does not pack them and the dependency
+         names the exact published version (pinned below); with StridePackContentTemplates=true it follows the
+         produced -devN pack. A PackageReference would not do: restore would fail before the first publish of a new
+         version. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Stride.Templates.Games\Stride.Templates.Games.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Stride.Templates.Games.Starters\Stride.Templates.Games.Starters.csproj">
+      <Private>false</Private>
+      <StrideExactDependency>true</StrideExactDependency>
+    </ProjectReference>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Stride.Templates.Samples\Stride.Templates.Samples.csproj">
+      <Private>false</Private>
+      <StrideExactDependency>true</StrideExactDependency>
+    </ProjectReference>
+    <!-- Build-ordering only (no nuspec dependency): asset packs are fetched on demand by the New
+         Game dialog, not pulled at install time. The reference just makes a dev Game Studio build
+         produce the .nupkg so the packs show up locally. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Stride.Templates.AssetPacks\Stride.Templates.AssetPacks.csproj">
+      <Private>false</Private>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+    </ProjectReference>
+  </ItemGroup>
+  <!-- NuGet records a ProjectReference dependency as ">= version"; the content template packs are pinned to the
+       exact version ("[version]") instead, so an install fails loudly when it is missing from the feed rather than
+       silently resolving to a later content version the engine did not ship with. NuGet's cross-project version
+       query fills _ProjectReferencesWithVersions in a dependency of GenerateNuspec; the pinned ones are marked
+       StrideExactDependency above. NuGet has no public way to set a reference's version range
+       (https://github.com/NuGet/Home/issues/5556), so this changes its private item. -->
+  <Target Name="StridePinExactTemplateDependencies" BeforeTargets="GenerateNuspec">
+    <PropertyGroup>
+      <_StrideExactDependencyNames>;@(ProjectReference->WithMetadataValue('StrideExactDependency', 'true')->'%(Filename)');</_StrideExactDependencyNames>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Condition="$(_StrideExactDependencyNames.Contains(';%(_ProjectReferencesWithVersions.Filename);')) And !$([System.String]::Copy('%(_ProjectReferencesWithVersions.ProjectVersion)').StartsWith('['))">
+        <ProjectVersion>[%(_ProjectReferencesWithVersions.ProjectVersion)]</ProjectVersion>
+      </_ProjectReferencesWithVersions>
+    </ItemGroup>
+    <Message Importance="low" Text="Template dependencies: @(_ProjectReferencesWithVersions->WithMetadataValue('Extension', '.csproj')->'%(Filename) %(ProjectVersion)', ', ')" />
+  </Target>
+</Project>

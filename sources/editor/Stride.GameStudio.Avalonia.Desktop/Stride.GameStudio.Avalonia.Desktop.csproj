@@ -119,6 +119,8 @@
     <None Include="..\..\launcher\MacAppStub\stride-app-stub.bin" Pack="true" PackagePath="lib\$(TargetFramework)\" Visible="false" />
   </ItemGroup>
 
+  <Import Project="..\..\templates\Stride.Templates.GameStudioReferences.targets" />
+
   <Import Project="..\..\shared\Stride.NuGetResolver.Targets\Stride.NuGetResolver.Targets.projitems" Label="Shared" />
 
   <Import Project="$(StrideRoot)sources/sdk/Stride.Build.Sdk.Editor/Sdk/Sdk.targets" />
