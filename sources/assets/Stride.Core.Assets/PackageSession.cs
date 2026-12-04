@@ -386,9 +386,20 @@ public class SolutionProject : PackageContainer
     // project of another toolkit): its assembly is not loaded.
     public bool IsSkippedByThisHost { get; set; }
 
+    // The frameworks the project builds (TargetFrameworks, else TargetFramework); null before its evaluation.
+    public string? TargetFrameworks { get; set; }
+
+    // A companion project (StridePackageKind: Assets or Editor), which a host loads by definition.
+    public bool IsCompanionProject { get; set; }
+
+    // The default of ContainsAssetTypes, as Stride.AssetBuildManifest.targets sets it for a consumer: a companion, or a
+    // library with a plain netX.0 build. An executable or a Windows-only library opts in.
+    public bool ContainsAssetTypesDefault => IsCompanionProject
+        || (Type == ProjectType.Library && (TargetFrameworks is null || TargetFrameworks.Split(';', StringSplitOptions.TrimEntries).Any(VSProjectHelper.IsPlainTargetFramework)));
+
     // Load the built assembly for type resolution (scripts, serialization, inheritable asset types) when
-    // explicitly flagged, otherwise only for libraries.
-    public bool ShouldLoadAssemblyInEditor => !IsSkippedByThisHost && (ContainsAssetTypes ?? (Type == ProjectType.Library));
+    // explicitly flagged, otherwise by default.
+    public bool ShouldLoadAssemblyInEditor => !IsSkippedByThisHost && (ContainsAssetTypes ?? ContainsAssetTypesDefault);
 
     public bool IsImplicitProject { get; set; }
 

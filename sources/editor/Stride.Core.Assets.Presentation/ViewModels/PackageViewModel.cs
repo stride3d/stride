@@ -699,8 +699,7 @@ namespace Stride.Core.Assets.Presentation.ViewModels
             packageSettingsWrapper.ProjectPath = project?.ProjectPath.ToOSPath();
             // Only a Windows executable head has a build-time graphics API choice.
             packageSettingsWrapper.IsWindowsExecutable = project is { Type: ProjectType.Executable, Platform: PlatformType.Windows };
-            // Mirrors SolutionProject.ShouldLoadAssemblyInEditor's unset fallback.
-            packageSettingsWrapper.ContainsAssetTypesDefault = project?.Type == ProjectType.Library;
+            packageSettingsWrapper.ContainsAssetTypesDefault = project?.Project.ContainsAssetTypesDefault ?? false;
             return Session.AssetNodeContainer.GetOrCreateNode(packageSettingsWrapper);
         }
 

@@ -25,18 +25,15 @@
        files with an asset extension of the project (StrideProjectAssetExtensions), which the program reads from the
        project: a file added through a wildcard changes no file the program listed. -->
   <Target Name="_StrideCollectPackAssetsInputs" DependsOnTargets="_StrideGetPackAssetsCommand;_StrideInferEditorToolkit;_StrideResolveCompanionProjects">
-    <!-- The host-loadable assembly of the package (its own dll under lib/<tfm>/), so a host loads the build matching its
-         runtime: one entry per produced framework a host can load, a base netX.0 or a net*-windows*. -->
+    <!-- The host-loadable assembly of the package (its own dll under lib/<tfm>/): the host build only
+         (_StrideHostFramework: the plain netX.0 one, else a net*-windows*), as the build manifest does. The lib folder
+         of a single-framework Windows package names the platform version (net10.0-windows7.0). -->
     <PropertyGroup Condition="'$(StrideContainsAssetTypes)' == 'true'">
-      <_StrideSingleTargetFramework>$(TargetFramework)</_StrideSingleTargetFramework>
-      <_StrideSingleTargetFramework Condition="$(TargetFramework.EndsWith('-windows')) And '$(TargetPlatformVersion)' != ''">$(TargetFramework)$(TargetPlatformVersion)</_StrideSingleTargetFramework>
+      <_StrideHostAssetAssemblyTfm>$(_StrideHostFramework)</_StrideHostAssetAssemblyTfm>
+      <_StrideHostAssetAssemblyTfm Condition="'$(TargetFrameworks)' == '' And $(TargetFramework.EndsWith('-windows')) And '$(TargetPlatformVersion)' != ''">$(TargetFramework)$(TargetPlatformVersion)</_StrideHostAssetAssemblyTfm>
     </PropertyGroup>
-    <ItemGroup Condition="'$(StrideContainsAssetTypes)' == 'true'">
-      <_StrideAssetAssemblyTfm Include="$(TargetFrameworks)" Condition="'$(TargetFrameworks)' != ''" />
-      <_StrideAssetAssemblyTfm Include="$(_StrideSingleTargetFramework)" Condition="'$(TargetFrameworks)' == ''" />
-      <_StrideHostAssetAssemblyTfm Include="@(_StrideAssetAssemblyTfm)"
-                                   Condition="!$([System.String]::Copy('%(Identity)').Contains('-')) Or $([System.String]::Copy('%(Identity)').Contains('-windows'))" />
-      <_StrideHostAssetAssembly Include="lib/%(_StrideHostAssetAssemblyTfm.Identity)/$(AssemblyName).dll" />
+    <ItemGroup Condition="'$(StrideContainsAssetTypes)' == 'true' And '$(_StrideHostAssetAssemblyTfm)' != ''">
+      <_StrideHostAssetAssembly Include="lib/$(_StrideHostAssetAssemblyTfm)/$(AssemblyName).dll" />
     </ItemGroup>
     <Error Condition="'$(StrideContainsAssetTypes)' == 'true' And '@(_StrideHostAssetAssembly)' == ''"
            Text="StrideContainsAssetTypes=true but none of the target framework(s) '$(TargetFrameworks)$(TargetFramework)' is host-compatible: the asset compiler needs a base netX.0 or net*-windows* build to load. A mobile-only asset package can't ship a host-loadable assembly." />
