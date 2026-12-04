@@ -73,29 +73,21 @@ internal static class Launcher
 
         var result = LauncherErrorCode.UnknownError;
 
-        try
+        // Ensure to create parent of lock directory.
+        Directory.CreateDirectory(EditorPath.DefaultTempPath);
+        using (Mutex = FileLock.TryLock(Path.Combine(EditorPath.DefaultTempPath, "launcher.lock")))
         {
-            // Ensure to create parent of lock directory.
-            Directory.CreateDirectory(EditorPath.DefaultTempPath);
-            using (Mutex = FileLock.TryLock(Path.Combine(EditorPath.DefaultTempPath, "launcher.lock")))
+            if (Mutex is not null)
             {
-                if (Mutex is not null)
-                {
-                    Program.RunNewApp<App>(AppMain);
-                }
-                else
-                {
-                    // This message is the window of this start: the bootstrapper that started it has nothing to add.
-                    StartHandshake.SignalStarted();
-                    DisplayError("An instance of Stride Launcher is already running.", MessageBoxImage.Warning);
-                    result = LauncherErrorCode.ServerAlreadyRunning;
-                }
+                Program.RunNewApp<App>(AppMain);
             }
-        }
-        catch (Exception e)
-        {
-            DisplayError($"Cannot start the instance of the Stride Launcher due to the following exception:\n{e.Message}", MessageBoxImage.Error);
-            result = LauncherErrorCode.UnknownError;
+            else
+            {
+                // This message is the window of this start: the bootstrapper that started it has nothing to add.
+                StartHandshake.SignalStarted();
+                DisplayError("An instance of Stride Launcher is already running.", MessageBoxImage.Warning);
+                result = LauncherErrorCode.ServerAlreadyRunning;
+            }
         }
 
         return result;
@@ -330,7 +322,15 @@ internal static class Launcher
 
     private static void CrashReport(CrashReportArgs args)
     {
-        Program.RunNewApp<MinimalApp>(AppMain);
+        try
+        {
+            Program.RunNewApp<MinimalApp>(AppMain);
+        }
+        catch (Exception e)
+        {
+            // Avalonia didn't start, or can't start again (one setup per process): the crash is already in the log
+            WriteCrash($"The crash report could not be shown: {e}");
+        }
 
         CancellationToken AppMain(Application app)
         {
@@ -364,6 +364,7 @@ internal static class Launcher
 
         var englishCulture = new CultureInfo("en-US");
         Thread.CurrentThread.CurrentCulture = Thread.CurrentThread.CurrentUICulture = englishCulture;
+        WriteCrash($"The launcher crashed ({location}): {exception}");
         // On the faulting thread: snapshot the other threads (the crashing thread's stack comes from the exception).
         var threads = Stride.CrashReport.ThreadSnapshot.CaptureAtCurrentThread(out var crashedThreadId, out var crashedThreadName);
         var reportArgs = new CrashReportArgs
@@ -375,6 +376,13 @@ internal static class Launcher
             Threads = threads
         };
         CrashReport(reportArgs);
+    }
+
+    // To the log and stderr, which keep the crash when its window can't open.
+    private static void WriteCrash(string message)
+    {
+        ToolUpdater.Log.Write(message);
+        Console.Error.WriteLine(message);
     }
 
     #endregion // Crash
