@@ -36,7 +36,8 @@ namespace Stride.Audio.Tests
         // Captures poll Instance.FramesPresented; this is a wall-clock deadline rather than a
         // frame budget because the emulator's frame rate collapses to ~2fps during the host
         // MediaCodec/gfxstream cold-start warmup, so a frame count is an unreliable time bound.
-        private static readonly TimeSpan CaptureTimeout = TimeSpan.FromSeconds(60);
+        // On some iOS CI runners, the simulator's first decode takes more than 60 s (2 runs in 30).
+        private static readonly TimeSpan CaptureTimeout = TimeSpan.FromSeconds(120);
 
         // Gold suffix: FFmpeg has both HW (D3D11VA) and SW paths controllable via
         // FFmpegVideoBackendFactory.ForceSoftwareDecode; other backends don't expose a
