@@ -76,12 +76,9 @@
 
     <StrideCompileAssetUpToDateCheckFileBase>$([MSBuild]::NormalizePath('$(ProjectDir)', '$(IntermediateOutputPath)', 'stride\assetcompiler-uptodatecheck'))</StrideCompileAssetUpToDateCheckFileBase>
 
-    <!--The AssetCompiler runs on the build host: it loads host-built engine assemblies for type
-        discovery only, so it resolves project references for the host's native graphics API -
-        never the device API a project targets (the device asset output is driven by the
-        platform switch). Prefer D3D11 on Windows since it's the most universally-available
-        host API, but if a single-API build excluded it, fall back to whichever API IS being
-        built - otherwise the AssetCompiler would look for D3D11 assemblies that don't exist.-->
+    <!-- The API of a multi-API host (StrideMultiGraphicsApiHost: a Windows game test, Game Studio) in its asset build: the
+         compiler runs on it, loads the project with it, and compiles the assets of its one data folder for it.
+         Direct3D11 on Windows when the build holds it, else the API it builds. -->
     <StrideHostGraphicsApi Condition="'$(StrideHostGraphicsApi)' == '' And $([MSBuild]::IsOSPlatform('Windows')) And ($(_StrideGraphicsApis.Contains('Direct3D11')) Or '$(StrideGraphicsApi)' == 'Direct3D11')">Direct3D11</StrideHostGraphicsApi>
     <StrideHostGraphicsApi Condition="'$(StrideHostGraphicsApi)' == '' And $([MSBuild]::IsOSPlatform('Windows')) And '$(StrideGraphicsApi)' != ''">$(StrideGraphicsApi)</StrideHostGraphicsApi>
     <StrideHostGraphicsApi Condition="'$(StrideHostGraphicsApi)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">Direct3D11</StrideHostGraphicsApi>
@@ -222,7 +219,10 @@
       <!-- The assets of a portable build are those of the desktop OS that builds: desktop assets are the same on each -->
       <_StrideAssetCompilerPlatform Condition="'$(_StrideAssetCompilerPlatform)' == ''">$(StridePlatform)</_StrideAssetCompilerPlatform>
       <_StrideAssetCompilerPlatform Condition="'$(_StrideAssetCompilerPlatform)' == ''">$(StrideHostPlatform)</_StrideAssetCompilerPlatform>
-      <StrideCompileAssetCommandProxy>$(StrideCompileAssetCommandProxy) $(StrideCompileAssetOptions) --disable-auto-compile --project-configuration &quot;$(Configuration)&quot; --platform=$(_StrideAssetCompilerPlatform) --project-configuration=$(Configuration) --compile-property:StrideGraphicsApi=$(StrideHostGraphicsApi) --output-path=&quot;$(StrideCompileAssetOutputPath)&quot; --build-path=&quot;$(StrideCompileAssetBuildPath)&quot; --msbuild-uptodatecheck-filebase=&quot;$(StrideCompileAssetUpToDateCheckFileBase)&quot;</StrideCompileAssetCommandProxy>
+      <!-- The assets (the effects) are compiled for the API the project runs; a multi-API host has one data folder for all its APIs -->
+      <_StrideAssetCompilerGraphicsApi>$(StrideGraphicsApi)</_StrideAssetCompilerGraphicsApi>
+      <_StrideAssetCompilerGraphicsApi Condition="'$(StrideMultiGraphicsApiHost)' == 'true'">$(StrideHostGraphicsApi)</_StrideAssetCompilerGraphicsApi>
+      <StrideCompileAssetCommandProxy>$(StrideCompileAssetCommandProxy) $(StrideCompileAssetOptions) --disable-auto-compile --project-configuration &quot;$(Configuration)&quot; --platform=$(_StrideAssetCompilerPlatform) --project-configuration=$(Configuration) --compile-property:StrideGraphicsApi=$(_StrideAssetCompilerGraphicsApi) --output-path=&quot;$(StrideCompileAssetOutputPath)&quot; --build-path=&quot;$(StrideCompileAssetBuildPath)&quot; --msbuild-uptodatecheck-filebase=&quot;$(StrideCompileAssetUpToDateCheckFileBase)&quot;</StrideCompileAssetCommandProxy>
       <!-- Load the session from the .sdbuild manifest chain (positional input). -->
       <StrideCompileAssetCommandProxy>$(StrideCompileAssetCommandProxy) &quot;$(StrideAssetBuildManifestPath)&quot;</StrideCompileAssetCommandProxy>
       <StrideCompileAssetCommandProxy Condition="'$(StrideBuildEngineLogVerbose)' != ''">$(StrideCompileAssetCommandProxy) --verbose</StrideCompileAssetCommandProxy>
@@ -302,7 +302,7 @@
     <Exec Condition="'@(_StrideNativeCrashDump)' != ''"
           WorkingDirectory="$(TargetDir)"
           EnvironmentVariables="$(_StrideCompileAssetAdoptEnvVars)"
-          Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; crash-adopt --dump-dir=&quot;$([System.IO.Path]::TrimEndingDirectorySeparator('$(_StrideCompileAssetNativeDumpDir)'))&quot; --platform=$(_StrideAssetCompilerPlatform) --project-configuration=&quot;$(Configuration)&quot; --compile-property:StrideGraphicsApi=$(StrideHostGraphicsApi)"
+          Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; crash-adopt --dump-dir=&quot;$([System.IO.Path]::TrimEndingDirectorySeparator('$(_StrideCompileAssetNativeDumpDir)'))&quot; --platform=$(_StrideAssetCompilerPlatform) --project-configuration=&quot;$(Configuration)&quot; --compile-property:StrideGraphicsApi=$(_StrideAssetCompilerGraphicsApi)"
           ContinueOnError="true" />
 
     <!-- A native crash that produced a dump is already reported by crash-adopt above; otherwise (a crash with no

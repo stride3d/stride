@@ -188,8 +188,7 @@
   <!-- ================================================================ -->
   <!-- Intermediate output path, once the platform and the API are known -->
   <!-- ================================================================ -->
-  <!-- obj\<Platform>-<Api>\<Config>\. The host-side AssetCompiler is unaffected: it uses StrideHostGraphicsApi
-       (derived from the build OS in Stride.AssetCompiler.targets), not this device value. -->
+  <!-- obj\<Platform>-<Api>\<Config>\ -->
   <PropertyGroup>
     <IntermediateOutputPath Condition="'$(StrideGraphicsApi)' == ''">$(BaseIntermediateOutputPath)$(StridePlatform)\$(Configuration)\</IntermediateOutputPath>
     <IntermediateOutputPath Condition="'$(StrideGraphicsApi)' != ''">$(BaseIntermediateOutputPath)$(StridePlatform)-$(StrideGraphicsApi)\$(Configuration)\</IntermediateOutputPath>
