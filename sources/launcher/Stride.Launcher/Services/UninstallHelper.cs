@@ -28,8 +28,8 @@ internal partial class UninstallHelper : IDisposable
     }
 
     /// <summary>
-    /// Closes all processes that were started from the given directories or one of their subdirectories. If the process has a window,
-    /// this method will spawn a dialog box to ask the user to terminate the process himself.
+    /// Closes all processes that were started from the given directories or one of their subdirectories. If a process may have a
+    /// window (<see cref="IsAskedToClose"/>), this method will spawn a dialog box to ask the user to terminate the process himself.
     /// </summary>
     /// <param name="showMessageAsync">An function that will display a message box with the given text and OK/Cancel buttons, and returns <c>True</c> if the user pressed OK or <c>False</c> if he pressed Cancel.</param>
     /// <param name="uninstallingProgramName">The name of the program being uninstalled, used for displaying a dialog message.</param>
@@ -46,13 +46,13 @@ internal partial class UninstallHelper : IDisposable
         {
             processes = CollectPackageProcesses(paths);
 
-            // Make sure all process with main window are closed
+            // Make sure all processes that may have a window are closed
             processesWithWindow.Clear();
             foreach (var process in processes)
             {
                 try
                 {
-                    if (process.MainWindowHandle != IntPtr.Zero)
+                    if (IsAskedToClose(OperatingSystem.IsWindows(), process.MainWindowHandle))
                     {
                         processesWithWindow.Add(Tuple.Create(process.MainModule!.ModuleName, process));
                     }
@@ -80,7 +80,7 @@ internal partial class UninstallHelper : IDisposable
             }
             else
             {
-                // A Game Studio re-executed on another .NET major is a dotnet process the scan misses; it holds a marker instead.
+                // A Game Studio run by the dotnet muxer is a dotnet process the scan misses; it holds a marker instead.
                 editorRunning = paths.SelectMany(PackageLayout.FrameworkDirectories).Any(HostInstanceMutex.IsHeld);
                 if (editorRunning && !await showMessageAsync($"Can't uninstall {uninstallingProgramName} because Game Studio is still running from it.{Environment.NewLine}{Environment.NewLine}Please close it and press OK to try again, or Cancel to stop."))
                     return false;
@@ -110,6 +110,12 @@ internal partial class UninstallHelper : IDisposable
 
         return true;
     }
+
+    /// <summary>
+    /// Whether the user is asked to close a process found in the paths, rather than the process being killed: on Windows, when it
+    /// has a window. Elsewhere .NET gives no window handle, so any process may have one.
+    /// </summary>
+    internal static bool IsAskedToClose(bool onWindows, IntPtr mainWindowHandle) => !onWindows || mainWindowHandle != IntPtr.Zero;
 
     private static bool IsPathInside(string folder, string path)
     {

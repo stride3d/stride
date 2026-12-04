@@ -27,6 +27,7 @@ internal sealed class Program
     private static readonly ConcurrentQueue<string> logRingbuffer = new();
     private static int terminating;
     private static bool resetGraphicsApiPreference;
+    private static Mutex? instanceMutex;
 
     /// <summary>
     /// Whether the graphics API preference of the settings was unavailable at startup and must be reset to the default.
@@ -90,6 +91,8 @@ internal sealed class Program
             if (processLauncher.RelaunchIfNeeded(initialSessionPath, args))
                 return;
             App.ProcessLauncher = processLauncher;
+            // Lets the launcher see us during uninstall when we run as a dotnet process (see HostInstanceMutex)
+            instanceMutex = HostInstanceMutex.Hold(AppContext.BaseDirectory);
             // The marker of a start that dies while plugins load, beside the user's settings (both editors share them)
             App.LoadingMarker = PluginLoadingMarker.CreateDefault();
             // The extensions the user installed, listed in the internal settings both editors read, their packages beside them
