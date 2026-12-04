@@ -148,9 +148,10 @@ public class CrashCaptureTests
         var dir = CreateWorkDirectory("scrub");
         try
         {
-            File.WriteAllText(Path.Combine(dir, "report.txt"), "at Game.Run() in /home/alice/project/Game.cs\nuser alice, malice\n");
-            // A minidump with one memory range: the path in ASCII, then in UTF-16 in another case with the name alone.
-            var data = Encoding.ASCII.GetBytes("/home/alice/project/Game.so\0").Concat(Encoding.Unicode.GetBytes("/HOME/ALICE alice malice")).ToArray();
+            File.WriteAllText(Path.Combine(dir, "report.txt"), "at Game.Run() in /home/alice/project/Game.cs\nat Lib.Load() in /mnt/c/Users/alice/Lib.cs\nuser alice, malice\n");
+            // A minidump with one memory range: the path in ASCII, then in UTF-16 the path in another case, the name in
+            // another users' root, as a word, and as an environment entry.
+            var data = Encoding.ASCII.GetBytes("/home/alice/project/Game.so\0").Concat(Encoding.Unicode.GetBytes("/HOME/ALICE C:\\Users\\alice\\x alice USER=alice\0")).ToArray();
             var dump = new byte[64 + data.Length];
             "MDMP"u8.CopyTo(dump);
             BitConverter.TryWriteBytes(dump.AsSpan(8), 1);        // one stream
@@ -172,8 +173,8 @@ public class CrashCaptureTests
 
             Assert.False(timedOut, $"probe must terminate, not hang (output: {output})");
             Assert.True(exitCode == 0, $"the dump must be scrubbed (exit {exitCode}, output: {output})");
-            Assert.Equal("at Game.Run() in %USERPROFILE%/project/Game.cs\nuser %USERNAME%, malice\n", output);
-            var expected = Encoding.ASCII.GetBytes("xxxxxxxxxxx/project/Game.so\0").Concat(Encoding.Unicode.GetBytes("xxxxxxxxxxx xxxxx malice")).ToArray();
+            Assert.Equal("at Game.Run() in %USERPROFILE%/project/Game.cs\nat Lib.Load() in /mnt/c/Users/%USERNAME%/Lib.cs\nuser alice, malice\n", output);
+            var expected = Encoding.ASCII.GetBytes("xxxxxxxxxxx/project/Game.so\0").Concat(Encoding.Unicode.GetBytes("xxxxxxxxxxx C:\\Users\\xxxxx\\x alice USER=xxxxx\0")).ToArray();
             Assert.Equal(expected, File.ReadAllBytes(dumpPath)[64..]);
 
             // HOME=/ (some services) is not a home folder to mask: it would mask every path.
@@ -182,7 +183,7 @@ public class CrashCaptureTests
                 ["USERPROFILE"] = null, ["USERNAME"] = null, ["HOME"] = "/", ["USER"] = null,
             });
             Assert.True(exitCode == 0 && !timedOut, $"exit {exitCode}, output: {output}");
-            Assert.Equal("at Game.Run() in /home/alice/project/Game.cs\nuser alice, malice\n", output);
+            Assert.Equal("at Game.Run() in /home/alice/project/Game.cs\nat Lib.Load() in /mnt/c/Users/alice/Lib.cs\nuser alice, malice\n", output);
         }
         finally
         {
