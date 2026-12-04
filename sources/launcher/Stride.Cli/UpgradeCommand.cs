@@ -5,9 +5,19 @@ using Stride.Core;
 using Stride.Core.Assets;
 using Stride.Cli.Core;
 
-// upgrade: migrate a project's assets to a newer installed Stride version (what Game Studio does on open).
+// upgrade: migrate a project's assets to a newer installed Stride version (what Game Studio does on open). The command
+// chooses the version, and so the Asset Compiler that upgrades; the options it doesn't know go to that Asset Compiler.
 internal static class UpgradeCommand
 {
+    // The upgrade options of the Asset Compilers of Stride 4.4. They ignore the options they don't know, and would upgrade
+    // without them, so only these are passed on to them.
+    private static readonly (string[] Names, string Description)[] OptionsOf44 =
+    [
+        (["-v", "--verbose"], "Show more verbose progress logs."),
+        (["--no-backup"], "Skip backing up the files the upgrade overwrites (backup is on by default)."),
+        (["--resave-all"], "Save every asset in the current format, also the ones the upgrade did not change."),
+    ];
+
     public static Command Create(StrideVersionManager manager)
     {
         var path = new Argument<string?>("path")
@@ -16,41 +26,36 @@ internal static class UpgradeCommand
             Description = "Project or solution to upgrade. Defaults to the solution or project in the current directory.",
         };
         var versionOptions = new CliVersion.Options($"Stride version to upgrade to (4.4.0 or newer), installed first when it isn't; {CliVersion.Options.LineHelp}. Defaults to the newest installed release (nightlies: project upgrades might not be fully tested).");
-        var noBackup = new Option<bool>("--no-backup") { Description = "Skip the automatic backup of files the upgrade modifies before editing in place." };
+        // Its own option, as it takes a value: passed on, the file would be taken for the path
         var report = new Option<string?>("--report") { Description = "Write what the upgrade did to each project, in Markdown, to this file (Stride 4.5 and newer). It doesn't change the upgrade-report.md next to the solution." };
-        var verbose = new Option<bool>("--verbose", "-v") { Description = "Show the verbose log of the upgrade, with every step also when all of them are done." };
-        var keepPartial = new Option<bool>("--keep-partial") { Description = "After a failed step, keep the files as the upgrade left them, and record the steps to finish by hand. By default, every file it changed is put back as it was, in every project (Stride 4.5 and newer). Without a backup, the files are always kept." };
-        var markFinished = new Option<bool>("--mark-finished") { Description = "Mark an upgrade kept unfinished as finished once its steps are done by hand, and upgrade (Stride 4.5 and newer)." };
-        var retry = new Option<bool>("--retry") { Description = "Run again the project steps an upgrade kept unfinished left, and upgrade once none is left. Code steps don't run again: do them by hand (Stride 4.5 and newer)." };
         var revert = new Option<bool>("--revert") { Description = "Put back every file the last upgrade changed, in every project, as it was before it, and don't upgrade: for an upgrade that left items to do by hand, whose records name its backup. The files as they are now are kept in a reverted folder of the backup (Stride 4.5 and newer)." };
 
-        var command = new Command("upgrade", "Upgrade a project to a newer installed Stride version.");
+        var command = new CommandWithMoreHelp("upgrade", "Upgrade a project to a newer installed Stride version. The other options go to the Asset Compiler of that version: they are listed below.")
+        {
+            MoreHelp = parseResult => WriteCompilerOptions(manager, versionOptions, parseResult),
+        };
         command.Arguments.Add(path);
         versionOptions.AddTo(command);
-        command.Options.Add(noBackup);
         command.Options.Add(report);
-        command.Options.Add(verbose);
-        command.Options.Add(keepPartial);
-        command.Options.Add(markFinished);
-        command.Options.Add(retry);
         command.Options.Add(revert);
+        command.TreatUnmatchedTokensAsErrors = false;
         command.SetAction(async (parseResult, cancellationToken) =>
         {
             var cwd = Environment.CurrentDirectory;
-            if (parseResult.GetValue(retry) && parseResult.GetValue(markFinished))
-            {
-                Console.Error.WriteLine("--retry and --mark-finished are alternatives: run the steps left again, or mark the upgrade as finished once they are done by hand.");
-                return 1;
-            }
+            // The path argument takes the first token no option of this command takes, also an option of the Asset
+            // Compiler: the path is the first token that isn't an option, and the others are passed on.
+            List<string> passedOn = parseResult.GetValue(path) is { } first ? [first, .. parseResult.UnmatchedTokens] : [.. parseResult.UnmatchedTokens];
+            var pathIndex = passedOn.FindIndex(token => !token.StartsWith('-'));
+            var explicitInput = pathIndex >= 0 ? passedOn[pathIndex] : null;
+            if (pathIndex >= 0)
+                passedOn.RemoveAt(pathIndex);
             var revertUpgrade = parseResult.GetValue(revert);
-            if (revertUpgrade && (parseResult.GetValue(retry) || parseResult.GetValue(markFinished) || parseResult.GetValue(keepPartial) || parseResult.GetValue(noBackup)
-                || parseResult.GetValue(report) is not null || !string.IsNullOrEmpty(parseResult.GetValue(versionOptions.Version)) || versionOptions.Filter(parseResult) != default))
+            if (revertUpgrade && versionOptions.IsGiven(parseResult))
             {
-                Console.Error.WriteLine("--revert puts back the files of the last upgrade and doesn't upgrade: it takes no version, and none of the other upgrade options but --verbose.");
+                Console.Error.WriteLine("--revert puts back the files of the last upgrade with the Asset Compiler that made it: it takes no version.");
                 return 1;
             }
 
-            var explicitInput = parseResult.GetValue(path);
             if (explicitInput is not null && !File.Exists(explicitInput))
             {
                 Console.Error.WriteLine($"'{explicitInput}' does not exist.");
@@ -70,7 +75,7 @@ internal static class UpgradeCommand
 
             PackageVersion target;
             var filter = versionOptions.Filter(parseResult);
-            var unfinishedOnly = false;
+            var onTarget = false;
             if (revertUpgrade)
             {
                 // The asset compiler of the version the last upgrade went to reads its records
@@ -116,15 +121,15 @@ internal static class UpgradeCommand
                     return 1;
                 }
 
-                // Skip when the project already targets the same-or-newer version (no re-reconcile, no downgrade).
-                // Best-effort since the current version can't always be determined; applies to explicit and implicit.
+                // A project on a newer version is never downgraded. One on the target version is upgraded no further, but
+                // the options passed on may end an upgrade kept unfinished, which its Asset Compiler tells. Best-effort since
+                // the current version can't always be determined.
                 PackageVersion? current = null;
                 try { current = manager.ResolveVersion(null, projectDirectory); } catch { /* current unknown; proceed */ }
-                // --mark-finished or --retry on the current version end the upgrade kept unfinished, with nothing to upgrade
-                unfinishedOnly = (parseResult.GetValue(markFinished) || parseResult.GetValue(retry)) && current is not null && target.CompareTo(current) == 0;
-                if (current is not null && target.CompareTo(current) <= 0 && !unfinishedOnly)
+                onTarget = current is not null && target.CompareTo(current) == 0;
+                if (current is not null && (target.CompareTo(current) < 0 || onTarget && passedOn.Count == 0))
                 {
-                    Console.WriteLine($"Project is already on Stride {current}; nothing to upgrade (requested {target}).");
+                    Console.WriteLine(AlreadyOn(current, target));
                     return 0;
                 }
             }
@@ -157,59 +162,85 @@ internal static class UpgradeCommand
                 }
             }
 
-            // The asset compiler backs up the files it modifies before editing in place (default on); forward the opt-out.
             var args = new List<string> { "upgrade", input };
-            if (parseResult.GetValue(noBackup))
-                args.Add("--no-backup");
-            if (parseResult.GetValue(verbose))
-                args.Add("--verbose");
-            if (parseResult.GetValue(report) is { Length: > 0 } reportPath)
+            if (TakesAnyOption(compiler))
             {
-                // An older asset compiler ignores options it doesn't know: one that writes the report uses UpgradeReportWriter
-                if (!DotNetHostSelector.ReferencesType(compiler, "UpgradeReportWriter"))
-                {
-                    Console.Error.WriteLine($"The Asset Compiler of Stride {target} can't write an upgrade report: --report needs a newer version.");
-                    return 1;
-                }
-                args.Add($"--report={Path.GetFullPath(reportPath)}");
-            }
-            if (parseResult.GetValue(keepPartial) || parseResult.GetValue(markFinished) || parseResult.GetValue(retry))
-            {
-                // An older asset compiler always leaves the files of a failed upgrade, and has no unfinished upgrade: one that has
-                // answers the failure question with PackageUpgradeFailedAnswer
-                if (!DotNetHostSelector.ReferencesType(compiler, "PackageUpgradeFailedAnswer"))
-                {
-                    Console.Error.WriteLine($"The Asset Compiler of Stride {target} can't keep, retry or finish an upgrade: --keep-partial, --retry and --mark-finished need a newer version.");
-                    return 1;
-                }
-                if (parseResult.GetValue(keepPartial))
-                    args.Add("--keep-partial");
-                if (parseResult.GetValue(markFinished))
-                    args.Add("--mark-finished");
-                if (parseResult.GetValue(retry))
-                    args.Add("--retry");
-                if (unfinishedOnly)
+                if (parseResult.GetValue(report) is { Length: > 0 } reportPath)
+                    args.Add($"--report={Path.GetFullPath(reportPath)}");
+                if (revertUpgrade)
+                    args.Add("--revert");
+                if (onTarget)
                     args.Add("--unfinished-only");
+                args.AddRange(passedOn);
             }
-            if (revertUpgrade)
+            else
             {
-                // An older asset compiler ignores options it doesn't know, and would upgrade again
-                if (!DotNetHostSelector.ReferencesType(compiler, "UpgradeRevert"))
+                if (revertUpgrade)
                 {
                     Console.Error.WriteLine(RevertUnsupported(target));
                     return 1;
                 }
-                args.Add("--revert");
+                if (parseResult.GetValue(report) is { Length: > 0 })
+                {
+                    Console.Error.WriteLine($"The Asset Compiler of Stride {target} can't write an upgrade report: --report needs a newer version.");
+                    return 1;
+                }
+                if (onTarget)
+                {
+                    Console.WriteLine(AlreadyOn(target, target));
+                    return 0;
+                }
+                if (passedOn.FirstOrDefault(token => !OptionsOf44.Any(option => option.Names.Contains(token))) is { } unknown)
+                {
+                    Console.Error.WriteLine($"The Asset Compiler of Stride {target} doesn't take '{unknown}': it takes {string.Join(", ", OptionsOf44.Select(option => option.Names[^1]))}. The other options need a newer version.");
+                    return 1;
+                }
+                args.AddRange(passedOn);
             }
 
-            Console.WriteLine(revertUpgrade ? $"Reverting the last upgrade of {Path.GetFileName(input)}, the upgrade to Stride {target}..."
-                : unfinishedOnly ? $"Ending the unfinished upgrade of {Path.GetFileName(input)} to Stride {target}..."
-                : $"Upgrading {Path.GetFileName(input)} to Stride {target}...");
+            if (revertUpgrade)
+                Console.WriteLine($"Reverting the last upgrade of {Path.GetFileName(input)}, the upgrade to Stride {target}...");
+            else if (!onTarget)
+                Console.WriteLine($"Upgrading {Path.GetFileName(input)} to Stride {target}...");
             return Tools.Run(compiler, $"the Asset Compiler for Stride {target}", args, wait: true, sessionPath: input, toolReadsHostArgs: false);
         });
 
         return command;
     }
+
+    // An Asset Compiler that rejects the options it doesn't know, and so can take any: those of Stride 4.5, which writes
+    // upgrade reports.
+    private static bool TakesAnyOption(string compiler) => DotNetHostSelector.ReferencesType(compiler, "UpgradeReportWriter");
+
+    // After the help of the command: the options of the Asset Compiler it would run, among the installed versions (help
+    // installs nothing).
+    private static void WriteCompilerOptions(StrideVersionManager manager, CliVersion.Options versionOptions, ParseResult parseResult)
+    {
+        var versionSpec = parseResult.GetValue(versionOptions.Version);
+        var target = !string.IsNullOrEmpty(versionSpec) && !VersionRules.TryParseLine(versionSpec, out _)
+            ? new PackageVersion(versionSpec)
+            : manager.FindUpgradeTarget(versionSpec, versionOptions.Filter(parseResult));
+        var compiler = target is not null && StrideVersionManager.SupportsUpgrade(target) ? manager.LocateAssetCompiler(target) : null;
+        if (target is null || compiler is null)
+        {
+            Console.WriteLine(target is null
+                ? "Install Stride 4.4 or newer to list the options of its Asset Compiler."
+                : $"Install Stride {target} to list the options of its Asset Compiler.");
+            return;
+        }
+
+        Console.WriteLine($"Options of the Asset Compiler of Stride {target} (another version may have others: pass --version for its own):");
+        if (TakesAnyOption(compiler))
+        {
+            Tools.Run(compiler, $"the Asset Compiler for Stride {target}", ["upgrade", "--help"], wait: true, toolReadsHostArgs: false);
+            return;
+        }
+        foreach (var (names, description) in OptionsOf44)
+            Console.WriteLine($"  {string.Join(", ", names),-16}{description}");
+    }
+
+    private static string AlreadyOn(PackageVersion current, PackageVersion target)
+        => $"Project is already on Stride {current}; nothing to upgrade (requested {target}).";
 
     private static string RevertUnsupported(PackageVersion version)
         => $"The project is on Stride {version}, whose Asset Compiler can't revert an upgrade: --revert reverts an upgrade to a newer version, made with a backup. When the upgrade has a backup folder, copy its files back by hand.";

@@ -85,6 +85,21 @@ namespace Stride.AssetCompiler
                 }
             };
 
+            // The options of the upgrade verb, which 'upgrade --help' lists without the others
+            var upgradeOptions = new OptionSet
+            {
+                { "no-backup", "Skip backing up the files the upgrade overwrites (backup is on by default).", v => options.NoBackup = v != null },
+                { "resave-all", "Save every asset in the current format, also the ones the upgrade did not change.", v => options.ResaveAll = v != null },
+                { "no-record", "Don't record in the projects the version a completed upgrade moved them to (StridePackageUpgradeRecord), for projects that keep none, such as the samples of the Stride repository.", v => options.NoUpgradeRecord = v != null },
+                { "report=", "Write what the upgrade did to each project, in Markdown, to this file. It doesn't change the upgrade-report.md next to the solution.", v => options.UpgradeReportPath = v },
+                { "keep-partial", "After a failed step, keep the files as the upgrade left them, and record the steps to finish by hand. By default, every file it changed is put back, in every project. Without a backup, the files are always kept.", v => options.KeepPartialUpgrade = v != null },
+                { "mark-finished", "Mark the upgrades kept unfinished as finished once their steps are done by hand, and upgrade.", v => options.MarkUpgradeFinished = v != null },
+                { "retry", "Run again the project steps the upgrades kept unfinished left, and upgrade once none is left. Code steps don't run again: do them by hand.", v => options.RetryUnfinishedUpgrade = v != null },
+                // Hidden: 'stride upgrade' passes it when the project is on the version of this asset compiler
+                { "unfinished-only", "The project is on the version to upgrade to: don't upgrade, only end the upgrade kept unfinished with --mark-finished or --retry.", v => options.UnfinishedUpgradeOnly = v != null, true },
+                { "revert", "Put back every file the last upgrade changed, in every project, from the backups its records name, and don't upgrade: for an upgrade that left items to do by hand. The files as they are now are kept in a reverted folder of the backup.", v => options.RevertUpgrade = v != null },
+            };
+
             var p = new OptionSet
             {
                 "Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp) All Rights Reserved",
@@ -136,15 +151,6 @@ namespace Stride.AssetCompiler
                 { "pack-version=", "The version of the NuGet package the packed sdpkg goes in (PackageVersion)", v => options.PackPackageVersion = v },
                 { "t|threads=", "Number of threads to create. Default value is the number of hardware threads available.", v => options.ThreadCount = int.Parse(v) },
                 { "test=", "Run a test session.", v => options.TestName = v },
-                { "no-backup", "Upgrade verb only: skip backing up the files the upgrade overwrites (backup is on by default).", v => options.NoBackup = v != null },
-                { "resave-all", "Upgrade verb only: save every asset in the current format, also the ones the upgrade did not change.", v => options.ResaveAll = v != null },
-                { "no-record", "Upgrade verb only: don't record in the projects the version a completed upgrade moved them to (StridePackageUpgradeRecord), for projects that keep none, such as the samples of the Stride repository.", v => options.NoUpgradeRecord = v != null },
-                { "report=", "Upgrade verb only: write what the upgrade did to each project, in Markdown, to this file.", v => options.UpgradeReportPath = v },
-                { "keep-partial", "Upgrade verb only: after a failed step, keep the files as the upgrade left them, and record the steps to finish by hand (by default, every file it changed is put back, in every project).", v => options.KeepPartialUpgrade = v != null },
-                { "mark-finished", "Upgrade verb only: mark the upgrades kept unfinished as finished, and upgrade.", v => options.MarkUpgradeFinished = v != null },
-                { "retry", "Upgrade verb only: run again the project steps the upgrades kept unfinished left, and upgrade once none is left.", v => options.RetryUnfinishedUpgrade = v != null },
-                { "unfinished-only", "Upgrade verb only: with --mark-finished or --retry, don't upgrade: the project is on the version to upgrade to.", v => options.UnfinishedUpgradeOnly = v != null },
-                { "revert", "Upgrade verb only: put back every file the last upgrade changed, in every project, from the backups its records name, and don't upgrade.", v => options.RevertUpgrade = v != null },
                 { "property:", "Properties. Format is name1=value1;name2=value2", v =>
                 {
                     if (!string.IsNullOrEmpty(v))
@@ -181,7 +187,12 @@ namespace Stride.AssetCompiler
                     }
                 }
                 },
+                string.Empty,
+                "=== Options of the upgrade command ===",
+                string.Empty,
             };
+            foreach (var option in upgradeOptions)
+                p.Add(option);
 
             TextWriterLogListener fileLogListener = null;
 
@@ -224,6 +235,15 @@ namespace Stride.AssetCompiler
 
                 var unexpectedArgs = p.Parse(commandArgs);
 
+                if (showHelp && mode == BuilderMode.UpgradeAssets)
+                {
+                    // Options only: 'stride upgrade --help' prints it under its own usage
+                    var upgradeHelp = new OptionSet { p["help"], p["verbose"] };
+                    foreach (var option in upgradeOptions)
+                        upgradeHelp.Add(option);
+                    upgradeHelp.WriteOptionDescriptions(Console.Out);
+                    return (int)BuildResultCode.Successful;
+                }
                 if (showHelp)
                 {
                     p.WriteOptionDescriptions(Console.Out);
@@ -480,7 +500,21 @@ namespace Stride.AssetCompiler
             }
 
             if (options.RevertUpgrade)
+            {
+                if (options.RetryUnfinishedUpgrade || options.MarkUpgradeFinished || options.KeepPartialUpgrade || options.NoBackup || options.ResaveAll || options.UnfinishedUpgradeOnly
+                    || !string.IsNullOrEmpty(options.UpgradeReportPath))
+                {
+                    options.Logger.Error("--revert puts back the files of the last upgrade and doesn't upgrade: it takes none of the other upgrade options.");
+                    return (int)BuildResultCode.CommandLineError;
+                }
                 return RevertLastUpgrade(upgradeTarget, options.Logger);
+            }
+
+            if (options.UnfinishedUpgradeOnly && !options.MarkUpgradeFinished && !options.RetryUnfinishedUpgrade)
+            {
+                options.Logger.Info($"[{System.IO.Path.GetFileName(upgradeTarget)}] is already on Stride {StrideVersion.NuGetVersion}: nothing to upgrade.");
+                return (int)BuildResultCode.Successful;
+            }
 
             // Marked before the load, the upgrades kept unfinished no longer stop the upgrade of their projects. Without an
             // upgrade, the project files are all that change: no load.

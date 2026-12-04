@@ -1,0 +1,109 @@
+// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
+// Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
+
+using System.CommandLine;
+using Stride.Cli.Core;
+using Xunit;
+
+namespace Stride.Cli.Tests;
+
+// Runs 'stride upgrade' on a solution whose project doesn't reference Stride. Every case ends before an Asset Compiler runs.
+[Collection(CommandRunCollection.Name)]
+public sealed class UpgradeCommandTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "Stride.Cli.Tests", Guid.NewGuid().ToString("N"));
+    private readonly string solution;
+
+    public UpgradeCommandTests()
+    {
+        var gameFolder = Directory.CreateDirectory(Path.Combine(root, "Game")).FullName;
+        File.WriteAllText(Path.Combine(gameFolder, "Game.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+              </PropertyGroup>
+            </Project>
+            """);
+        solution = Path.Combine(gameFolder, "Game.slnx");
+        File.WriteAllText(solution, """
+            <Solution>
+              <Project Path="Game.csproj" />
+            </Solution>
+            """);
+    }
+
+    [Fact]
+    public void RevertTakesNoVersion()
+    {
+        var (exitCode, _, error) = RunUpgrade(solution, "--revert", "--version", "4.5.0");
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("--revert puts back the files of the last upgrade", error);
+    }
+
+    [Fact]
+    public void TheOptionsItDoesNotKnowAreLeftToTheAssetCompiler()
+    {
+        // Not a parse error: the command runs, and stops on the project, which has no Stride version to revert
+        var (exitCode, _, error) = RunUpgrade(solution, "--revert", "--keep-partial", "--some-later-option");
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Could not determine the Stride version of the project", error);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ThePathIsTheFirstTokenThatIsNotAnOption(bool withPath)
+    {
+        // Before the path, or without one, an option passed on isn't taken for the path
+        var (exitCode, _, error) = withPath
+            ? RunUpgrade("--keep-partial", solution, "--revert")
+            : RunUpgrade("--keep-partial", "--revert");
+
+        Assert.Equal(1, exitCode);
+        Assert.DoesNotContain("does not exist", error);
+        Assert.Contains(withPath ? "Could not determine the Stride version of the project" : "No solution or project found in the current directory", error);
+    }
+
+    [Fact]
+    public void HelpNamesTheAssetCompilerItsOptionsComeFrom()
+    {
+        var (exitCode, output, _) = RunUpgrade("--help", "--version", "9.9.9");
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("--revert", output);
+        Assert.Contains("Install Stride 9.9.9 to list the options of its Asset Compiler.", output);
+    }
+
+    public void Dispose() => Directory.Delete(root, recursive: true);
+
+    private (int ExitCode, string Output, string Error) RunUpgrade(params string[] arguments)
+    {
+        var command = new RootCommand();
+        command.Subcommands.Add(UpgradeCommand.Create(new StrideVersionManager()));
+        foreach (var option in command.Options)
+            if (option is System.CommandLine.Help.HelpOption helpOption)
+                helpOption.Action = new CliHelpAction();
+
+        var previousDirectory = Environment.CurrentDirectory;
+        var previousOutput = Console.Out;
+        var previousError = Console.Error;
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        try
+        {
+            Environment.CurrentDirectory = root;
+            Console.SetOut(output);
+            Console.SetError(error);
+            var exitCode = command.Parse(["upgrade", .. arguments]).Invoke(new InvocationConfiguration { Output = output, Error = error });
+            return (exitCode, output.ToString(), error.ToString());
+        }
+        finally
+        {
+            Console.SetOut(previousOutput);
+            Console.SetError(previousError);
+            Environment.CurrentDirectory = previousDirectory;
+        }
+    }
+}

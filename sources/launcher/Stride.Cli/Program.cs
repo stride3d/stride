@@ -59,10 +59,11 @@ root.Subcommands.Add(Stride.Cli.Legacy.LegacyCommands.CreateLister(legacyCommand
 root.Subcommands.Add(selfCommand);
 root.Subcommands.Add(versionCommand);
 
-// Let 'stride <hidden-command> --help' render help instead of nothing (the default writer skips Hidden commands).
+// Let 'stride <hidden-command> --help' render help instead of nothing (the default writer skips Hidden commands), and
+// a command add to its help.
 foreach (var option in root.Options)
     if (option is HelpOption helpOption)
-        helpOption.Action = new RevealHiddenHelpAction();
+        helpOption.Action = new CliHelpAction();
 
 // Unexpected exceptions become crash reports (with consent on a TTY). System.CommandLine's default
 // exception handler would swallow them before our catch sees them, so it is disabled.
