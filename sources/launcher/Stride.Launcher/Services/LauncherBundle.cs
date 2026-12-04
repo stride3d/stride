@@ -52,4 +52,11 @@ internal static class LauncherBundle
         log.Write($"Started again in {Bundle.BundlePath}.");
         return true;
     }
+
+    /// <summary>Deletes the bundle when it starts <paramref name="tool"/>, which is uninstalled next: <c>dotnet tool uninstall</c> runs no code of the tool.</summary>
+    public static void Remove(ToolMode tool, StrideLog log)
+    {
+        if (StartsTool(tool))
+            Bundle.Remove(log.Write);
+    }
 }
