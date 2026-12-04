@@ -1,6 +1,6 @@
 <!-- Content template version authority. The exact published version of the content template packages
      (Stride.Templates.Samples, .Games.Starters, .AssetPacks) this engine uses: the Game Studio bridge and the stride CLI
-     resolve this version (or this checkout's -devN pack of it), and Stride.GameStudio depends on it. It is the version of
+     resolve this version (or this checkout's -devN pack of it), and both Game Studio packages depend on it. It is the version of
      the engine release that published them, so a later engine can name an older number. Don't edit it by hand: a release
      that includes the samples (release.yml) commits it once they are published, so it always names content that is on the
      feed. A stable engine refuses to name prerelease content. Keep the _StrideCommittedSamplesVersion line shape: the
