@@ -8,6 +8,7 @@ using Xunit;
 namespace Stride.Cli.Tests;
 
 // Runs 'stride studio <solution>' from a folder with no project. Both cases fail before anything is started.
+[Collection(CommandRunCollection.Name)]
 public sealed class StudioCommandTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "Stride.Cli.Tests", Guid.NewGuid().ToString("N"));
