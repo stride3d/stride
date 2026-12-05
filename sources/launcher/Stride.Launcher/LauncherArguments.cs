@@ -29,5 +29,8 @@ internal struct LauncherArguments
     /// </summary>
     public bool Quiet;
 
+    /// <summary>The update test of CI (<c>/UpdateTest</c>): see <see cref="Services.ToolUpdater.Test"/>.</summary>
+    public bool UpdateTest;
+
     public string[] Args;
 }

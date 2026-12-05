@@ -77,6 +77,7 @@ internal static class Launcher
         if (OperatingSystem.IsMacOS() && ToolMode.Current is { } tool && LauncherBundle.UpdateAndHandOff(tool, args.Args, ToolUpdater.Log))
             return LauncherErrorCode.Success;
 
+        ToolUpdater.Test = args.UpdateTest;
         var result = LauncherErrorCode.UnknownError;
 
         // Ensure to create parent of lock directory.
@@ -138,6 +139,10 @@ internal static class Launcher
             else if (string.Equals(arg, "/Quiet", StringComparison.InvariantCultureIgnoreCase))
             {
                 result.Quiet = true;
+            }
+            else if (string.Equals(arg, "/UpdateTest", StringComparison.InvariantCultureIgnoreCase))
+            {
+                result.UpdateTest = true;
             }
         }
 
