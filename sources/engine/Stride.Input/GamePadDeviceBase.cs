@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using Stride.Core.Collections;
+using Stride.Core.Mathematics;
 
 namespace Stride.Input
 {
@@ -14,13 +15,22 @@ namespace Stride.Input
         private readonly HashSet<GamePadButton> downButtons = new HashSet<GamePadButton>();
         private int index;
         private readonly ButtonCaptureTracker<GamePadButton> buttonTracker;
+        private readonly AnalogCaptureTracker analogTracker;
+
+        // The channels of the analog tracker: the two thumbsticks as one control each, then the two triggers
+        private const int LeftThumbChannel = 0;
+        private const int RightThumbChannel = 1;
+        private const int LeftTriggerChannel = 2;
+        private const int RightTriggerChannel = 3;
+        private const int AnalogChannelCount = 4;
 
         public abstract string Name { get; }
         public abstract Guid Id { get; }
         public abstract Guid ProductId { get; }
         /// <summary>
-        /// The state of the gamepad as scripts and systems see it: neutral while the gamepad is captured, and without buttons
-        /// that were held when a capture ended until they are pressed again.
+        /// The state of the gamepad as scripts and systems see it: neutral while the gamepad is captured, without buttons
+        /// that were held when a capture ended until they are pressed again, and without analog values that were not neutral
+        /// when a capture ended until they return to neutral.
         /// </summary>
         public GamePadState State
         {
@@ -32,6 +42,14 @@ namespace Stride.Input
                 var state = RawState;
                 foreach (var button in buttonTracker.Suppressed)
                     state.Buttons &= ~button;
+                if (analogTracker.IsHidden(LeftThumbChannel))
+                    state.LeftThumb = Vector2.Zero;
+                if (analogTracker.IsHidden(RightThumbChannel))
+                    state.RightThumb = Vector2.Zero;
+                if (analogTracker.IsHidden(LeftTriggerChannel))
+                    state.LeftTrigger = 0f;
+                if (analogTracker.IsHidden(RightTriggerChannel))
+                    state.RightTrigger = 0f;
                 return state;
             }
         }
@@ -71,11 +89,28 @@ namespace Stride.Input
         protected GamePadDeviceBase()
         {
             buttonTracker = CaptureState.TrackButtons(new ReadOnlySet<GamePadButton>(downButtons), new ReadOnlySet<GamePadButton>(pressedButtons), new ReadOnlySet<GamePadButton>(releasedButtons));
+            analogTracker = CaptureState.TrackAnalog(AnalogChannelCount, ReadAnalogMagnitude, ReadAnalogThreshold);
 
             PressedButtons = buttonTracker.Pressed;
             ReleasedButtons = buttonTracker.Released;
             DownButtons = buttonTracker.Down;
         }
+
+        private float ReadAnalogMagnitude(int channel)
+        {
+            var state = RawState;
+            return channel switch
+            {
+                LeftThumbChannel => state.LeftThumb.Length(),
+                RightThumbChannel => state.RightThumb.Length(),
+                LeftTriggerChannel => Math.Abs(state.LeftTrigger),
+                _ => Math.Abs(state.RightTrigger),
+            };
+        }
+
+        // The thumbsticks pass their raw values with no deadzone, and a worn stick can rest well above the default threshold
+        private static float ReadAnalogThreshold(int channel) =>
+            channel is LeftThumbChannel or RightThumbChannel ? AnalogCaptureTracker.ThumbstickThreshold : AnalogCaptureTracker.NeutralThreshold;
 
         protected void SetIndexInternal(int newIndex, bool isDeviceSideChange = true)
         {

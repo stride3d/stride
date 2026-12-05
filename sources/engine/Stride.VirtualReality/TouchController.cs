@@ -30,7 +30,15 @@ namespace Stride.VirtualReality
         private readonly HashSet<TouchControllerButton> touchReleasedButtons = new();
         private readonly ButtonCaptureTracker<TouchControllerButton> pressTracker;
         private readonly ButtonCaptureTracker<TouchControllerButton> touchTracker;
+        private readonly AnalogCaptureTracker analogTracker;
         private IInputSource source;
+
+        // The channels of the analog tracker: trigger, grip, then the thumb axis and the thumbstick as one control each
+        private const int TriggerChannel = 0;
+        private const int GripChannel = 1;
+        private const int ThumbAxisChannel = 2;
+        private const int ThumbstickChannel = 3;
+        private const int AnalogChannelCount = 4;
 
         // Until the input manager updates the controller, the button queries report the backend's input as it is
         private bool sampled;
@@ -39,7 +47,20 @@ namespace Stride.VirtualReality
         {
             pressTracker = CaptureState.TrackButtons(new ReadOnlySet<TouchControllerButton>(pressedButtons), new ReadOnlySet<TouchControllerButton>(pressedDownButtons), new ReadOnlySet<TouchControllerButton>(pressReleasedButtons));
             touchTracker = CaptureState.TrackButtons(new ReadOnlySet<TouchControllerButton>(touchedButtons), new ReadOnlySet<TouchControllerButton>(touchedDownButtons), new ReadOnlySet<TouchControllerButton>(touchReleasedButtons));
+            analogTracker = CaptureState.TrackAnalog(AnalogChannelCount, ReadAnalogMagnitude, ReadAnalogThreshold);
         }
+
+        private float ReadAnalogMagnitude(int channel) => channel switch
+        {
+            TriggerChannel => Math.Abs(RawTrigger),
+            GripChannel => Math.Abs(RawGrip),
+            ThumbAxisChannel => RawThumbAxis.Length(),
+            _ => RawThumbstickAxis.Length(),
+        };
+
+        // The thumb controls pass their raw values with no deadzone, and a worn thumbstick can rest well above the default threshold
+        private static float ReadAnalogThreshold(int channel) =>
+            channel is ThumbAxisChannel or ThumbstickChannel ? AnalogCaptureTracker.ThumbstickThreshold : AnalogCaptureTracker.NeutralThreshold;
 
         public abstract Vector3 Position { get; }
 
@@ -56,14 +77,16 @@ namespace Stride.VirtualReality
         }
 
         /// <summary>
-        /// Gets the trigger value, from 0 to 1. It reads 0 while the controller is captured.
+        /// Gets the trigger value, from 0 to 1. It reads 0 while the controller is captured, and while a value
+        /// held when a capture ended has not returned to neutral.
         /// </summary>
-        public float Trigger => CaptureState.IsMasked ? 0.0f : RawTrigger;
+        public float Trigger => CaptureState.IsMasked ? 0.0f : analogTracker.IsHidden(TriggerChannel) ? 0.0f : RawTrigger;
 
         /// <summary>
-        /// Gets the grip value, from 0 to 1. It reads 0 while the controller is captured.
+        /// Gets the grip value, from 0 to 1. It reads 0 while the controller is captured, and while a value
+        /// held when a capture ended has not returned to neutral.
         /// </summary>
-        public float Grip => CaptureState.IsMasked ? 0.0f : RawGrip;
+        public float Grip => CaptureState.IsMasked ? 0.0f : analogTracker.IsHidden(GripChannel) ? 0.0f : RawGrip;
 
         /// <summary>
         /// Gets whether the index finger points, off the trigger. It reads <c>false</c> while the controller is captured.
@@ -86,14 +109,34 @@ namespace Stride.VirtualReality
         public bool ThumbResting => !CaptureState.IsMasked && RawThumbResting;
 
         /// <summary>
-        /// Gets the thumb position on the touchpad or the thumbstick, depending on the backend. It reads zero while the controller is captured.
+        /// Gets the thumb position on the touchpad or the thumbstick, depending on the backend. It reads zero while the controller
+        /// is captured, and while a position held when a capture ended has not returned to neutral.
         /// </summary>
-        public Vector2 ThumbAxis => CaptureState.IsMasked ? Vector2.Zero : RawThumbAxis;
+        public Vector2 ThumbAxis
+        {
+            get
+            {
+                if (CaptureState.IsMasked)
+                    return Vector2.Zero;
+
+                return analogTracker.IsHidden(ThumbAxisChannel) ? Vector2.Zero : RawThumbAxis;
+            }
+        }
 
         /// <summary>
-        /// Gets the thumbstick position. It reads zero while the controller is captured.
+        /// Gets the thumbstick position. It reads zero while the controller is captured, and while a position
+        /// held when a capture ended has not returned to neutral.
         /// </summary>
-        public Vector2 ThumbstickAxis => CaptureState.IsMasked ? Vector2.Zero : RawThumbstickAxis;
+        public Vector2 ThumbstickAxis
+        {
+            get
+            {
+                if (CaptureState.IsMasked)
+                    return Vector2.Zero;
+
+                return analogTracker.IsHidden(ThumbstickChannel) ? Vector2.Zero : RawThumbstickAxis;
+            }
+        }
 
         /// <summary>
         /// Gets the trigger value reported by the backend, whether or not the controller is captured.

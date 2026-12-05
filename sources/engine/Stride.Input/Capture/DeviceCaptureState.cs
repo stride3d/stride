@@ -105,6 +105,24 @@ public sealed class DeviceCaptureState
         return new(this, down, pressed, released, newPresses);
     }
 
+    /// <summary>
+    /// Creates a tracker that hides the analog controls of a device which are not neutral when a capture ends,
+    /// until they return to neutral.
+    /// </summary>
+    /// <param name="channelCount">The number of analog controls of the device.</param>
+    /// <param name="readMagnitude">Reads the magnitude of a control's current raw value: its distance from rest, or the length of its vector.</param>
+    /// <param name="readThreshold">
+    /// Reads the magnitude below which a control counts as neutral, or <c>null</c> to use
+    /// <see cref="AnalogCaptureTracker.NeutralThreshold"/> for every control. Thumbsticks need a larger threshold,
+    /// around <see cref="AnalogCaptureTracker.ThumbstickThreshold"/>: a worn stick can rest above the smaller one.
+    /// </param>
+    /// <returns>The tracker, which follows this capture state for the lifetime of the device.</returns>
+    /// <remarks>
+    /// The device must apply the tracker in the analog reads it exposes, so that the shared query methods,
+    /// which read the device as it is, never show a hidden control.
+    /// </remarks>
+    public AnalogCaptureTracker TrackAnalog(int channelCount, Func<int, float> readMagnitude, Func<int, float> readThreshold = null) => new(this, channelCount, readMagnitude, readThreshold);
+
     internal int GetPointerPriority(int pointerId) => (uint)pointerId < (uint)pointerPriorities.Length ? pointerPriorities[pointerId] : 0;
 
     internal void SetOwner(object owner, int priority)

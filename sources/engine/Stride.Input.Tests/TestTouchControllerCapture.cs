@@ -106,6 +106,77 @@ public class TestTouchControllerCapture
     }
 
     [Fact]
+    public void TriggerHeldThroughCaptureEndIsHiddenUntilReleased()
+    {
+        var (headless, controller) = Create();
+        using var _ = headless;
+        var owner = new object();
+        headless.Input.TryCapture(controller, owner);
+        controller.TriggerValue = 0.8f;
+        headless.Update();
+
+        headless.Input.Release(controller, owner);
+
+        Assert.Equal(0f, controller.Trigger);
+
+        controller.TriggerValue = 0f;
+        headless.Update();
+
+        Assert.Equal(0f, controller.Trigger);
+
+        controller.TriggerValue = 0.6f;
+        headless.Update();
+
+        Assert.Equal(0.6f, controller.Trigger);
+    }
+
+    [Fact]
+    public void ThumbstickHeldThroughCaptureEndIsHiddenUntilCentered()
+    {
+        var (headless, controller) = Create();
+        using var _ = headless;
+        var owner = new object();
+        headless.Input.TryCapture(controller, owner);
+        controller.Thumbstick = new Vector2(0.5f, -1f);
+        headless.Update();
+
+        headless.Input.Release(controller, owner);
+
+        Assert.Equal(Vector2.Zero, controller.ThumbstickAxis);
+        Assert.Equal(Vector2.Zero, controller.ThumbAxis);
+
+        controller.Thumbstick = new Vector2(0.5f, 0f);
+        headless.Update();
+
+        Assert.Equal(Vector2.Zero, controller.ThumbstickAxis);
+
+        controller.Thumbstick = Vector2.Zero;
+        headless.Update();
+
+        controller.Thumbstick = new Vector2(0.5f, 0.3f);
+        headless.Update();
+
+        Assert.Equal(new Vector2(0.5f, 0.3f), controller.ThumbstickAxis);
+    }
+
+    [Fact]
+    public void AxisNeutralAtCaptureEndIsNotHidden()
+    {
+        var (headless, controller) = Create();
+        using var _ = headless;
+        var owner = new object();
+        headless.Input.TryCapture(controller, owner);
+        headless.Update();
+
+        headless.Input.Release(controller, owner);
+
+        controller.GripValue = 0.7f;
+        headless.Update();
+
+        Assert.Equal(0.7f, controller.Grip);
+    }
+
+    [Fact]
     public void TurningMaskingOffShowsCapturedInput()
     {
         var (headless, controller) = Create();
