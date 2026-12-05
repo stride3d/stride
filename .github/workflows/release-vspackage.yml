@@ -139,6 +139,8 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           token: ${{ steps.release.outputs.token }}  # push the vspackage/<version> tag
+      # package.proj loads the build tasks DLL, an LFS file.
+      - uses: ./.github/actions/lfs-pull
 
       - uses: actions/setup-dotnet@v6
         with:

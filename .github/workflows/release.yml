@@ -372,6 +372,8 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           token: ${{ steps.release.outputs.token }}  # push the tag and the post-release version-bump commit
+      # package.proj loads the build tasks DLL, an LFS file, and the prerequisites installer is built from LFS files.
+      - uses: ./.github/actions/lfs-pull
 
       - name: Commit as the Stride Release bot
         env:
