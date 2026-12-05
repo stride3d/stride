@@ -27,8 +27,9 @@ public static class SelfUpdater
     }
 
     /// <summary>Updates the tool; a launcher run from a build doesn't update itself.</summary>
-    internal static Task SelfUpdate(IViewModelServiceProvider services, NugetStore store, bool includePrerelease)
-        => ToolMode.Current is { } tool ? Task.Run(() => ToolUpdater.RunAsync(services, store, tool, includePrerelease)) : Task.CompletedTask;
+    /// <param name="showDownload">See <see cref="ToolUpdater.RunAsync"/>.</param>
+    internal static Task SelfUpdate(IViewModelServiceProvider services, NugetStore store, bool includePrerelease, Action<string?, string?, int> showDownload)
+        => ToolMode.Current is { } tool ? Task.Run(() => ToolUpdater.RunAsync(services, store, tool, includePrerelease, showDownload)) : Task.CompletedTask;
 
     /// <summary>
     /// Whether the launcher at <paramref name="current"/> may update itself to <paramref name="candidate"/>: releases always;

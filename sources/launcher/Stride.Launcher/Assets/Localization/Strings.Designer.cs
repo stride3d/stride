@@ -652,6 +652,15 @@ namespace Stride.Launcher.Assets.Localization {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Downloading version {0} of the launcher….
+        /// </summary>
+        public static string ToolUpdateDownloading {
+            get {
+                return ResourceManager.GetString("ToolUpdateDownloading", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The launcher updates itself to version {0}. It closes now, and starts again by itself in a moment..
         /// </summary>
         public static string ToolUpdateRestart {

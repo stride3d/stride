@@ -110,6 +110,9 @@ jobs:
 
   # global: the tool as users install it. odd-path: with --tool-path, in a folder named as users' folders can be, which every
   # path of the update script then holds; on Linux the data folder too (on macOS it is already in "Application Support").
+  # no-download: global, with a file where the launcher downloads the update, so that the script falls back: nuget.org, which
+  # hasn't the next version, fails after the uninstall of the candidate (https://github.com/dotnet/sdk/issues/57406 on Linux),
+  # then the user's config installs it from that state.
   Update:
     name: Update (${{ matrix.os }}, ${{ matrix.layout }})
     needs: Package
@@ -117,7 +120,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, ubuntu-24.04, macos-15]
-        layout: [global, odd-path]
+        layout: [global, odd-path, no-download]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -156,14 +159,20 @@ jobs:
           # As StrideFolders.Data: the XDG_DATA_HOME of odd-path doesn't exist yet.
           $data = Join-Path ([Environment]::GetFolderPath('LocalApplicationData', 'DoNotVerify')) stride
           $log = Join-Path $data logs launcher.log
+          $noDownload = '${{ matrix.layout }}' -eq 'no-download'
+          if ($noDownload) {
+            # ToolUpdateDownload.Folder: the launcher can't create it, and logs that it could not download the update.
+            New-Item -ItemType Directory -Force (Join-Path $data update) | Out-Null
+            Set-Content (Join-Path $data update packages) 'not a folder'
+          }
 
           # The candidate from the feed alone: nuget.org may have a package of the same version.
           $config = Join-Path $env:RUNNER_TEMP feed.config
           "<configuration><packageSources><clear /><add key=`"test`" value=`"$feed`" /></packageSources></configuration>" | Set-Content $config
           dotnet tool install @scope Stride.Launcher --version $candidate --configfile $config
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          # The launcher looks for updates on the feeds of the user's NuGet config, which its update script tries after
-          # nuget.org alone.
+          # The launcher looks for updates on the feeds of the user's NuGet config, and downloads the update from the feed
+          # that has it.
           dotnet nuget add source $feed --name launcher-update-test
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -202,11 +211,20 @@ jobs:
 
           $line = dotnet tool list @scope stride.launcher | Select-String '^stride\.launcher\s+(\S+)'
           $installed = if ($line) { $line.Matches[0].Groups[1].Value }
+          # The candidate downloads the packages before it closes, and the script installs from them: without the download, or
+          # when the script had to try again, the update still succeeds from the feed of the user's config. no-download
+          # checks that path.
+          $updateLog = Join-Path $data logs update.log
+          $downloaded = (Test-Path $log) -and (Select-String -Path $log -Pattern "Downloaded Stride\.Launcher and Stride\.Launcher\.\S+ $([regex]::Escape($next)) " -Quiet)
+          $retried = (Test-Path $updateLog) -and (Select-String -Path $updateLog -SimpleMatch 'Trying again' -Quiet)
+          $fellBack = (Test-Path $updateLog) -and (Select-String -Path $updateLog -SimpleMatch "Trying again with the user's NuGet config." -Quiet)
           $failure = if ($null -eq $code) { "the next version didn't log its exit in 15 minutes" }
             elseif (-not $succeeded) { "the next version didn't log the successful update to $next" }
             elseif ($code -ne 0) { "the next version exited with $code" }
             elseif ($installed -ne $next) { "the installed version is $installed" }
-          foreach ($file in $log, (Join-Path $data logs update.log), (Join-Path $data update update.cmd), (Join-Path $data update update.sh)) {
+            elseif ($noDownload -and ($downloaded -or -not $fellBack)) { "the update didn't fall back to the user's config" }
+            elseif (-not $noDownload -and (-not $downloaded -or $retried)) { "the update didn't install from the packages that the candidate downloaded" }
+          foreach ($file in $log, $updateLog, (Join-Path $data update update.cmd), (Join-Path $data update update.sh)) {
             if (Test-Path $file) { echo "::group::$file"; Get-Content $file; echo "::endgroup::" }
           }
           if ($failure) {

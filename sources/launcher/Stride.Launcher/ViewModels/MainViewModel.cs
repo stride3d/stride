@@ -34,6 +34,9 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
     private StrideVersionViewModel? activeVersion;
     private bool isOffline;
     private bool isSynchronizing = true;
+    private string? updateDownloadText;
+    private string? updateDownloadSize;
+    private int updateDownloadProgress;
     private bool isStartingStudio;
     private string currentToolTip;
     private readonly List<(DateTime Time, MessageLevel Level, string Message)> logMessages = [];
@@ -214,6 +217,18 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
     public bool IsOffline { get { return isOffline; } set { SetValue(ref isOffline, value); } }
 
     public bool IsSynchronizing { get { return isSynchronizing; } set { SetValue(ref isSynchronizing, value); } }
+
+    /// <summary>
+    /// Gets what the window shows while an update of the launcher downloads, or null. The window takes no input meanwhile:
+    /// the launcher closes for the update right after.
+    /// </summary>
+    public string? UpdateDownloadText { get { return updateDownloadText; } private set { SetValue(ref updateDownloadText, value); } }
+
+    /// <summary>Gets the size of that download so far, with its total when known, such as "12.7 / 21.4 MB".</summary>
+    public string? UpdateDownloadSize { get { return updateDownloadSize; } private set { SetValue(ref updateDownloadSize, value); } }
+
+    /// <summary>Gets how far that download is, in percent; -1 while its size is unknown.</summary>
+    public int UpdateDownloadProgress { get { return updateDownloadProgress; } private set { SetValue(ref updateDownloadProgress, value); } }
 
     /// <summary>
     /// Gets whether Game Studio is being started (the recent projects can't start another one meanwhile).
@@ -419,7 +434,12 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
             {
                 try
                 {
-                    await SelfUpdater.SelfUpdate(ServiceProvider, store, _settings.IncludePrereleaseUpdates);
+                    await SelfUpdater.SelfUpdate(ServiceProvider, store, _settings.IncludePrereleaseUpdates, (text, size, progress) => Dispatcher.InvokeAsync(() =>
+                    {
+                        UpdateDownloadText = text;
+                        UpdateDownloadSize = size;
+                        UpdateDownloadProgress = progress;
+                    }).Forget());
                 }
                 catch (Exception e)
                 {

@@ -3,7 +3,9 @@
 
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Runtime.Versioning;
+using System.Xml.Linq;
 using Stride.Core;
 using Stride.Core.Presentation.Avalonia.Windows;
 using Stride.DotNetEnvironment;
@@ -22,7 +24,7 @@ public sealed class ToolModeTests
         var package = Path.Combine(Tools, ".store", "stride.launcher");
         var executable = Path.Combine(package, "7.0.1", "stride.launcher.win-x64", "7.0.1", "tools", "net10.0", "win-x64", "Stride.Launcher.exe");
 
-        Assert.Equal(new ToolMode(Tools, package, "7.0.1"), ToolMode.Parse(executable));
+        Assert.Equal(new ToolMode(Tools, package, "7.0.1", "stride.launcher.win-x64"), ToolMode.Parse(executable));
     }
 
     [Theory]
@@ -69,6 +71,115 @@ public sealed class ToolModeTests
         Assert.Equal([.. userConfig, "--configfile", Path.Combine(data.Path, "dotnet-tool-config", "nuget.config")], nuGetOrg);
         Assert.True(File.Exists(Path.Combine(tool.WorkDirectory, "global.json")));
         Assert.Equal(["tool", "update", "--tool-path", @"C:\t", "Stride.Launcher"], tool.UpdateCommandLines("Stride.Launcher", toolPath: @"C:\t").UserConfig);
+    }
+
+    [Fact]
+    public void UpdateCommandLineFromFolder_ReadsAConfigOfThatFolderAlone()
+    {
+        using var data = new TempFolder();
+        var tool = new DotNetTool(DotNetInstall.FromRoot(data.Path), dataDirectory: data.Path);
+        var folder = Path.Combine(data.Path, "O'Brien & co");
+        Directory.CreateDirectory(folder);
+
+        var arguments = tool.UpdateCommandLineFromFolder("Stride.Launcher", "7.0.1", toolPath: null, folder);
+
+        var config = Path.Combine(folder, "nuget.config");
+        Assert.Equal(["tool", "update", "--global", "Stride.Launcher", "--version", "7.0.1", "--allow-downgrade", "--configfile", config], arguments);
+        var sources = XDocument.Load(config).Root!.Element("packageSources")!.Elements().ToList();
+        Assert.Equal(["clear", "add"], sources.Select(x => x.Name.LocalName));
+        Assert.Equal(".", (string?)sources[1].Attribute("value"));
+    }
+
+    [Fact]
+    public void UpdateCommandLineFromDownloaded_IsEmptyWhenTheFolderIsGone()
+    {
+        using var data = new TempFolder();
+        var tool = new DotNetTool(DotNetInstall.FromRoot(data.Path), dataDirectory: data.Path);
+
+        // Deleted while the box that says the launcher closes was open: the script downloads the packages itself.
+        var arguments = ToolUpdateScript.UpdateCommandLineFromDownloaded(tool, "Stride.Launcher", "7.0.1", toolPath: null, Path.Combine(data.Path, "packages"));
+
+        Assert.Empty(arguments);
+    }
+
+    [Fact]
+    public void RidPackageId_TakesThePackageOfExactlyThatRid()
+    {
+        using var folder = new TempFolder();
+        // As in Stride.Launcher 7.0.0-beta2.
+        var pointer = WritePointerPackage(folder.Path, """
+            <RuntimeIdentifierPackage RuntimeIdentifier="win-x64" Id="Stride.Launcher.win-x64" />
+            <RuntimeIdentifierPackage RuntimeIdentifier="linux-x64" Id="Stride.Launcher.linux-x64" />
+            """);
+
+        Assert.Equal("Stride.Launcher.linux-x64", ToolUpdateDownload.RidPackageId(pointer, null, "linux-x64"));
+        Assert.Null(ToolUpdateDownload.RidPackageId(pointer, null, "linux-arm64"));
+    }
+
+    /// <summary>A .NET of a Linux distribution runs as <c>ubuntu.24.04-x64</c>, which no package lists: <c>dotnet tool</c> installed <c>linux-x64</c>.</summary>
+    [Fact]
+    public void RidPackageId_TakesTheInstalledPackageFirst()
+    {
+        using var folder = new TempFolder();
+        var pointer = WritePointerPackage(folder.Path, """
+            <RuntimeIdentifierPackage RuntimeIdentifier="win-x64" Id="Stride.Launcher.win-x64" />
+            <RuntimeIdentifierPackage RuntimeIdentifier="linux-x64" Id="Stride.Launcher.linux-x64" />
+            """);
+
+        Assert.Equal("Stride.Launcher.linux-x64", ToolUpdateDownload.RidPackageId(pointer, "stride.launcher.linux-x64", "ubuntu.24.04-x64"));
+        Assert.Equal("Stride.Launcher.linux-x64", ToolUpdateDownload.RidPackageId(pointer, "stride.launcher.linux-x64", "win-x64"));
+        // A package that the new version no longer lists, or the folder of a tool without RID packages.
+        Assert.Equal("Stride.Launcher.win-x64", ToolUpdateDownload.RidPackageId(pointer, "stride.launcher", "win-x64"));
+        Assert.Null(ToolUpdateDownload.RidPackageId(pointer, "stride.launcher", "ubuntu.24.04-x64"));
+    }
+
+    /// <summary>The id names the file of the download: one that is not a package id could write outside its folder.</summary>
+    [Fact]
+    public void RidPackageId_RefusesAnIdThatIsNotAPackageId()
+    {
+        using var folder = new TempFolder();
+        var pointer = WritePointerPackage(folder.Path, """
+            <RuntimeIdentifierPackage RuntimeIdentifier="win-x64" Id="..\..\Stride.Launcher.win-x64" />
+            <RuntimeIdentifierPackage RuntimeIdentifier="linux-x64" Id="../../Stride.Launcher.linux-x64" />
+            <RuntimeIdentifierPackage RuntimeIdentifier="osx-arm64" Id="/tmp/Stride.Launcher.osx-arm64" />
+            """);
+
+        Assert.Null(ToolUpdateDownload.RidPackageId(pointer, null, "win-x64"));
+        Assert.Null(ToolUpdateDownload.RidPackageId(pointer, "..\\..\\stride.launcher.win-x64", "win-x64"));
+        Assert.Null(ToolUpdateDownload.RidPackageId(pointer, null, "linux-x64"));
+        Assert.Null(ToolUpdateDownload.RidPackageId(pointer, null, "osx-arm64"));
+    }
+
+    /// <summary>Writes the pointer package of a tool whose <c>DotnetToolSettings.xml</c> lists <paramref name="ridPackages"/>.</summary>
+    static string WritePointerPackage(string folder, string ridPackages)
+    {
+        var pointer = Path.Combine(folder, "Stride.Launcher.7.0.1.nupkg");
+        using var zip = ZipFile.Open(pointer, ZipArchiveMode.Create);
+        using var writer = new StreamWriter(zip.CreateEntry("tools/any/any/DotnetToolSettings.xml").Open());
+        writer.Write($"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <DotNetCliTool Version="2">
+              <Commands>
+                <Command Name="stride-launcher" />
+              </Commands>
+              <RuntimeIdentifierPackages>
+            {ridPackages}
+              </RuntimeIdentifierPackages>
+            </DotNetCliTool>
+            """);
+        return pointer;
+    }
+
+    [Fact]
+    public void Scripts_WithoutDownloadedPackages_StartWithNuGetOrg()
+    {
+        var input = Input(command: "/home/u/.dotnet/tools/stride-launcher", relaunch: []);
+
+        foreach (var script in new[] { ToolUpdateScript.UnixScript(input, bundle: null), ToolUpdateScript.WindowsScript(input) })
+        {
+            Assert.DoesNotContain("Trying again with nuget.org.", script);
+            Assert.Contains("Trying again with the user's NuGet config.", script);
+        }
     }
 
     [Fact]
@@ -156,7 +267,7 @@ public sealed class ToolModeTests
             return;
         using var folder = new TempFolder("with space ' $x ");
         using var waited = Process.Start(new ProcessStartInfo("sleep", "2") { UseShellExecute = false })!;
-        var input = UnixScriptRun(folder.Path, waited.Id);
+        var input = UnixScriptRun(folder.Path, waited.Id, downloaded: []);
 
         await RunUnixScriptAsync(input);
 
@@ -168,30 +279,48 @@ public sealed class ToolModeTests
         Assert.Equal("a b", File.ReadAllText(Path.Combine(folder.Path, "relaunched.txt")).Trim());
     }
 
+    /// <summary>The Unix script in /bin/sh installs from the downloaded packages first, then goes on as without them when that fails.</summary>
+    [Theory]
+    [InlineData("user", new[] { "tool update downloaded", "tool update nuget.org", "tool update user" })]
+    [InlineData("downloaded", new[] { "tool update downloaded" })]
+    public async Task UnixScript_TriesTheDownloadedPackagesFirst(string succeeds, string[] expected)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        using var folder = new TempFolder("with space ' $x ");
+        var input = UnixScriptRun(folder.Path, processId: int.MaxValue, downloaded: ["tool", "update", "downloaded"], succeeds);
+
+        await RunUnixScriptAsync(input);
+
+        Assert.Equal("0", File.ReadAllText(input.ResultPath).Trim());
+        Assert.Equal(expected, File.ReadAllLines(Path.Combine(folder.Path, "dotnet.txt")));
+        Assert.Equal(expected.Length > 1, File.ReadAllText(input.LogPath).Contains("Trying again with nuget.org."));
+    }
+
     /// <summary>
-    /// The Windows script in cmd.exe: it says that it started, waits for the process, retries with the user's config, writes
-    /// the result, says that it is done and starts the command.
+    /// The Windows script in cmd.exe: it says that it started, waits for the process, tries the downloaded packages, then
+    /// nuget.org, then the user's config, writes the result, says that it is done and starts the command.
     /// </summary>
     [Fact]
     public async Task WindowsScript_WaitsUpdatesAndStartsTheCommand()
     {
         if (!OperatingSystem.IsWindows())
             return;
-        using var folder = new TempFolder("with space %PATH% é ");
+        using var folder = new TempFolder("with space %PATH% é !PATH! ");
         var marker = Path.Combine(folder.Path, "relaunched.txt");
         var command = Path.Combine(folder.Path, "stride-launcher.cmd");
         File.WriteAllText(command, $"@echo off\r\nchcp 65001 >nul\r\n> \"{marker.Replace("%", "%%")}\" echo %* %STRIDE_TEST%\r\n", new System.Text.UTF8Encoding(false));
         using var waited = Process.Start(new ProcessStartInfo("ping", "-n 3 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
-        // A real dotnet: an unknown option fails, as the first update would, then --version succeeds.
+        // A real dotnet: an unknown option fails, as the first updates would, then --version succeeds.
         var input = new ToolUpdateScript.ScriptInput(waited.Id, DotNetInstall.Current()!.MuxerPath, folder.Path, [new("STRIDE_TEST", "x%y")],
-            NuGetOrgArguments: ["--no-such-option"], UserConfigArguments: ["--version"],
+            DownloadedArguments: ["--no-such-option"], NuGetOrgArguments: ["--no-such-option"], UserConfigArguments: ["--version"],
             Path.Combine(folder.Path, "update.log"), Path.Combine(folder.Path, "result"), Path.Combine(folder.Path, "started"), Path.Combine(folder.Path, "cancelled"), command, "", ["a b", "100%"]);
         var script = Path.Combine(folder.Path, "update.cmd");
         File.WriteAllText(script, ToolUpdateScript.WindowsScript(input), new System.Text.UTF8Encoding(false));
 
         // As ToolUpdateScript.Start runs it.
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe")) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder.Path };
-        foreach (var argument in new[] { "/d", "/c", @".\update.cmd" })
+        foreach (var argument in new[] { "/d", "/v:off", "/c", @".\update.cmd" })
             start.ArgumentList.Add(argument);
         using (var process = Process.Start(start)!)
         {
@@ -202,6 +331,7 @@ public sealed class ToolModeTests
         Assert.True(waited.HasExited);
         Assert.False(File.Exists(input.StartedPath));
         Assert.Equal("0", File.ReadAllText(input.ResultPath).Trim());
+        Assert.Contains("Trying again with nuget.org.", File.ReadAllText(input.LogPath));
         Assert.Contains("Trying again with the user's NuGet config.", File.ReadAllText(input.LogPath));
         Assert.Equal("\"a b\" \"100%\" x%y", File.ReadAllText(marker).Trim());
     }
@@ -262,7 +392,7 @@ public sealed class ToolModeTests
         using var launcher = Process.Start(new ProcessStartInfo("sleep", "60") { UseShellExecute = false })!;
         try
         {
-            var input = UnixScriptRun(folder.Path, launcher.Id);
+            var input = UnixScriptRun(folder.Path, launcher.Id, downloaded: []);
             File.WriteAllText(input.CancelledPath, "");
 
             var elapsed = Stopwatch.StartNew();
@@ -401,22 +531,23 @@ public sealed class ToolModeTests
         => new("{00000000-0000-0000-0000-000000000000}", new Version(product), perMachine, @"C:\Stride\Stride.Launcher.exe");
 
     static ToolUpdateScript.ScriptInput Input(string command, IReadOnlyList<string> relaunch)
-        => new(42, "/usr/share/dotnet/dotnet", "/home/u/.local/share/stride/dotnet-tool", [new("DOTNET_ROOT", "/usr/share/dotnet")],
+        => new(42, "/usr/share/dotnet/dotnet", "/home/u/.local/share/stride/dotnet-tool", [new("DOTNET_ROOT", "/usr/share/dotnet")], [],
             ["tool", "update", "--configfile", "/c/nuget.config"], ["tool", "update"], "/home/u/.local/share/stride/logs/update.log", "/home/u/.local/share/stride/update/result",
             "/home/u/.local/share/stride/update/started", "/home/u/.local/share/stride/update/cancelled", command, ".store/stride.launcher/7.0.0/stride.launcher.linux-x64/7.0.0/tools/net10.0/linux-x64/Stride.Launcher", relaunch);
 
     /// <summary>
     /// The input of a Unix script that runs in <paramref name="folder"/>: its dotnet writes its arguments to <c>dotnet.txt</c>
-    /// and fails with nuget.org alone, and its command writes its arguments to <c>relaunched.txt</c>.
+    /// and succeeds only for the update whose third argument is <paramref name="succeeds"/>, and its command writes its
+    /// arguments to <c>relaunched.txt</c>.
     /// </summary>
     [UnsupportedOSPlatform("windows")]
-    static ToolUpdateScript.ScriptInput UnixScriptRun(string folder, int processId)
+    static ToolUpdateScript.ScriptInput UnixScriptRun(string folder, int processId, IReadOnlyList<string> downloaded, string succeeds = "user")
     {
         var dotnet = Path.Combine(folder, "dotnet");
         var command = Path.Combine(folder, "stride-launcher");
-        WriteExecutable(dotnet, $"#!/bin/sh\necho \"$*\" >> {ToolUpdateScript.ShellQuote(Path.Combine(folder, "dotnet.txt"))}\n[ \"$3\" = user ]\n");
+        WriteExecutable(dotnet, $"#!/bin/sh\necho \"$*\" >> {ToolUpdateScript.ShellQuote(Path.Combine(folder, "dotnet.txt"))}\n[ \"$3\" = {succeeds} ]\n");
         WriteExecutable(command, $"#!/bin/sh\necho \"$*\" > {ToolUpdateScript.ShellQuote(Path.Combine(folder, "relaunched.txt"))}\n");
-        return new(processId, dotnet, folder, [], ["tool", "update", "nuget.org"], ["tool", "update", "user"], Path.Combine(folder, "update.log"),
+        return new(processId, dotnet, folder, [], downloaded, ["tool", "update", "nuget.org"], ["tool", "update", "user"], Path.Combine(folder, "update.log"),
             Path.Combine(folder, "result"), Path.Combine(folder, "started"), Path.Combine(folder, "cancelled"), command, "stride-launcher", ["a b"]);
     }
 

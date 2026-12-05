@@ -56,8 +56,9 @@ internal static class ToolUpdateScript
 
     /// <summary>What a script does, whatever the shell it is written for.</summary>
     /// <param name="Variables">Set first: the launcher it starts and <c>dotnet</c> see them.</param>
-    /// <param name="NuGetOrgArguments">The update with nuget.org alone.</param>
-    /// <param name="UserConfigArguments">The update again with the user's NuGet config, when the first one failed.</param>
+    /// <param name="DownloadedArguments">The update from the packages that the launcher downloaded (<see cref="ToolUpdateDownload"/>); empty when it has none.</param>
+    /// <param name="NuGetOrgArguments">The update with nuget.org alone, when there is none before or it failed.</param>
+    /// <param name="UserConfigArguments">The update again with the user's NuGet config, when the one before failed.</param>
     /// <param name="StartedPath">Written first, to tell the launcher that the script runs, and deleted once the update is done (<see cref="ToolUpdateState"/>).</param>
     /// <param name="CancelledPath">Written by the launcher when the script did not start in time: on Linux and macOS, a script that starts late stops there instead of updating.</param>
     /// <param name="CommandPath">The command of the tool, which starts the launcher at the end.</param>
@@ -68,6 +69,7 @@ internal static class ToolUpdateScript
         string DotnetPath,
         string WorkDirectory,
         IReadOnlyList<KeyValuePair<string, string>> Variables,
+        IReadOnlyList<string> DownloadedArguments,
         IReadOnlyList<string> NuGetOrgArguments,
         IReadOnlyList<string> UserConfigArguments,
         string LogPath,
@@ -102,8 +104,9 @@ internal static class ToolUpdateScript
     /// Starts the script for this process: it updates <paramref name="packageId"/> to <paramref name="version"/> with
     /// <paramref name="dotnet"/> once this process has exited. Returns whether the script runs; why not is in <see cref="Log"/>.
     /// </summary>
+    /// <param name="downloaded">The folder of the packages that the launcher downloaded, which the script tries first; null when it has none.</param>
     /// <param name="macBundle">On macOS, the bundle of the menu entry, which starts the launcher again when it exists.</param>
-    public static async Task<bool> StartAsync(ToolMode tool, DotNetInstall dotnet, string packageId, string version, IReadOnlyList<string> relaunch, string? macBundle)
+    public static async Task<bool> StartAsync(ToolMode tool, DotNetInstall dotnet, string packageId, string version, string? downloaded, IReadOnlyList<string> relaunch, string? macBundle)
     {
         try
         {
@@ -115,8 +118,9 @@ internal static class ToolUpdateScript
             Log.Write($"Updating {packageId} from {tool.Version} to {version} with {dotnet.MuxerPath}, once process {Environment.ProcessId} has exited.");
             var dotnetTool = new DotNetTool(dotnet);
             var (nuGetOrg, userConfig) = dotnetTool.UpdateCommandLines(packageId, version, tool.ToolPath);
+            var fromDownloaded = downloaded != null ? UpdateCommandLineFromDownloaded(dotnetTool, packageId, version, tool.ToolPath, downloaded) : [];
             var input = new ScriptInput(Environment.ProcessId, dotnet.MuxerPath, dotnetTool.WorkDirectory, [.. DotNetTool.Variables, .. dotnet.RootVariables()],
-                nuGetOrg, userConfig, Log.Path, ResultPath, StartedPath, CancelledPath, tool.CommandPath,
+                fromDownloaded, nuGetOrg, userConfig, Log.Path, ResultPath, StartedPath, CancelledPath, tool.CommandPath,
                 Path.GetRelativePath(Path.GetDirectoryName(tool.CommandPath)!, Environment.ProcessPath!), relaunch);
 
             var start = new ProcessStartInfo { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Folder };
@@ -127,8 +131,9 @@ internal static class ToolUpdateScript
                 File.WriteAllText(script, WindowsScript(input), new UTF8Encoding(false));
                 start.FileName = Environment.GetEnvironmentVariable("ComSpec") is { Length: > 0 } shell ? shell : "cmd.exe";
                 // Relative to the working folder, since cmd.exe would expand a percent sign of the full path; with .\ since
-                // NoDefaultCurrentDirectoryInExePath keeps cmd.exe from looking in that folder for a bare name.
-                foreach (var argument in new[] { "/d", "/c", @".\" + Path.GetFileName(script) })
+                // NoDefaultCurrentDirectoryInExePath keeps cmd.exe from looking in that folder for a bare name. /v:off, since
+                // the DelayedExpansion setting of the registry would expand an exclamation mark of the paths.
+                foreach (var argument in new[] { "/d", "/v:off", "/c", @".\" + Path.GetFileName(script) })
                     start.ArgumentList.Add(argument);
             }
             else if (OperatingSystem.IsMacOS())
@@ -169,6 +174,20 @@ internal static class ToolUpdateScript
         {
             Log.Write($"The update could not be started: {e}");
             return false;
+        }
+    }
+
+    /// <summary>The update from the packages in <paramref name="folder"/>, or none when its NuGet config can't be written there: the script then downloads them itself.</summary>
+    internal static IReadOnlyList<string> UpdateCommandLineFromDownloaded(DotNetTool dotnetTool, string packageId, string version, string? toolPath, string folder)
+    {
+        try
+        {
+            return dotnetTool.UpdateCommandLineFromFolder(packageId, version, toolPath, folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"The update can't use the packages in {folder}: {e.Message}");
+            return [];
         }
     }
 
@@ -244,10 +263,16 @@ internal static class ToolUpdateScript
         Line($"del /f /q {started} 2>nul");
         Line("exit /b 2");
         Line(":update");
-        Line($"{BatchArgument(input.DotnetPath)}{BatchArguments(input.NuGetOrgArguments)} >>{log} 2>&1");
-        Line("if %errorlevel% equ 0 goto done");
-        Line($">>{log} echo Trying again with the user's NuGet config.");
-        Line($"{BatchArgument(input.DotnetPath)}{BatchArguments(input.UserConfigArguments)} >>{log} 2>&1");
+        var attempts = Attempts(input);
+        for (var i = 0; i < attempts.Count; i++)
+        {
+            if (i > 0)
+            {
+                Line("if %errorlevel% equ 0 goto done");
+                Line($">>{log} echo {attempts[i].Message}");
+            }
+            Line($"{BatchArgument(input.DotnetPath)}{BatchArguments(attempts[i].Arguments)} >>{log} 2>&1");
+        }
         Line(":done");
         Line($">{result} echo %errorlevel%");
         Line($"del /f /q {started} 2>nul");
@@ -283,13 +308,17 @@ internal static class ToolUpdateScript
         // The launcher writes it before it can exit, so after the wait it is there when this script started too late. No
         // result: the launcher already said that the update could not start.
         Line($"if [ -e {cancelled} ]; then echo \"{CancelledMessage}\" >> {log}; rm -f {started}; exit 3; fi");
-        Line($"{dotnet}{ShellArguments(input.NuGetOrgArguments)} >> {log} 2>&1");
+        var attempts = Attempts(input);
+        Line($"{dotnet}{ShellArguments(attempts[0].Arguments)} >> {log} 2>&1");
         Line("code=$?");
-        Line("if [ \"$code\" -ne 0 ]; then");
-        Line($"  echo \"Trying again with the user's NuGet config.\" >> {log}");
-        Line($"  {dotnet}{ShellArguments(input.UserConfigArguments)} >> {log} 2>&1");
-        Line("  code=$?");
-        Line("fi");
+        foreach (var (arguments, message) in attempts.Skip(1))
+        {
+            Line("if [ \"$code\" -ne 0 ]; then");
+            Line($"  echo \"{message}\" >> {log}");
+            Line($"  {dotnet}{ShellArguments(arguments)} >> {log} 2>&1");
+            Line("  code=$?");
+            Line("fi");
+        }
         // A failed update puts the command back as an apphost of a DLL that a tool of one RID doesn't have, not as the link
         // to the executable it was (every SDK 10.0 on Linux, 10.0.404 included: https://github.com/dotnet/sdk/issues/57406; on
         // macOS, 10.0.404 and 10.0.107 keep the link). It can go once the launcher requires an SDK with the fix: today it takes
@@ -306,6 +335,20 @@ internal static class ToolUpdateScript
             Line($"/usr/bin/open{ShellArguments(MacBundleStart.OpenArguments(bundle, input.Relaunch))} && exit 0");
         Line($"exec {ShellQuote(input.CommandPath)}{ShellArguments(input.Relaunch)} >/dev/null 2>&1");
         return script.ToString();
+    }
+
+    /// <summary>
+    /// The updates that a script runs until one succeeds, each with what it logs before it runs after a failure (no character
+    /// that cmd.exe or sh would read).
+    /// </summary>
+    static List<(IReadOnlyList<string> Arguments, string Message)> Attempts(ScriptInput input)
+    {
+        List<(IReadOnlyList<string>, string)> attempts = [];
+        if (input.DownloadedArguments.Count > 0)
+            attempts.Add((input.DownloadedArguments, ""));
+        attempts.Add((input.NuGetOrgArguments, "Trying again with nuget.org."));
+        attempts.Add((input.UserConfigArguments, "Trying again with the user's NuGet config."));
+        return attempts;
     }
 
     /// <summary>

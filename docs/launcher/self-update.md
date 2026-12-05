@@ -51,6 +51,7 @@ flowchart TD
     Ask["Try again, or Not now<br/>for 7 days"]
     Sdk{"The SDK of its<br/>requires-dotnet is there?"}
     InstallSdk["Windows: offer to install it<br/>elsewhere: say where to get it"]
+    Download["ToolUpdateDownload.DownloadAsync,<br/>its progress over the window"]
     Box["Say that the launcher closes"]
     Script["ToolUpdateScript.StartAsync,<br/>Environment.Exit(0)"]
     Entries["Windows: BootstrapperSetup.RunAsync<br/>Linux: DesktopEntry.Register"]
@@ -65,7 +66,7 @@ flowchart TD
     Ask -- "Try again" --> Sdk
     Ask -- "Not now" --> Entries
     Offer -- "PutOff" --> Entries
-    Sdk -- "yes" --> Box --> Script
+    Sdk -- "yes" --> Download --> Box --> Script
     Sdk -- "no" --> InstallSdk
 ```
 
@@ -73,7 +74,8 @@ flowchart TD
 2. **The choice.** `FindUpdatesAsync` and `ChooseUpdate`, the same choice as the 6.x launchers make. A tool never reinstalls: every tool version is at least the `reinstall-below` of every tool package.
 3. **A version that failed on this machine before.** `FailedUpdate.Offer` asks whether to try again or to put it off for 7 days, since some machines fail at each attempt. A newer version is offered as any update.
 4. **The SDK.** `dotnet tool update` needs the SDK of the package's `requires-dotnet`. On Windows the launcher offers to install it (Microsoft's installer, machine-wide). Elsewhere it shows where to download it. Without it, the launcher stays on its version.
-5. **The restart.** A box says that the launcher closes for the update: the update runs without a window, and without a word it would look like a crash. Then the launcher starts the update script and exits.
+5. **The download.** `ToolUpdateDownload` downloads the pointer package and the package of the RID of the process, as the source the launcher found the update on has them, into `update/packages`. Meanwhile the main window shows how far it is and takes no input, since the launcher closes right after. When anything fails, or nothing arrives for 60 seconds, the script downloads the packages itself, as before. The next start deletes the folder.
+6. **The restart.** A box says that the launcher closes for the update: the update runs without a window, and without a word it would look like a crash. Then the launcher starts the update script and exits.
 
 An exception of the update check shows the error with the log, then closes the launcher, except without network (`HttpRequestException`): the launcher then goes on offline (`MainViewModel.FetchOnlineData`).
 
@@ -93,7 +95,7 @@ The script:
 
 1. Writes `started`, with its process ID on Linux and macOS; on Windows the launcher writes the ID of `cmd.exe` there. The launcher exits only once that file is there (up to 20 seconds): a policy that blocks scripts (AppLocker, a disabled `cmd.exe`) would otherwise close the launcher at every start, with no result to report. When the file doesn't come in time, the launcher says that the update could not start and goes on. A script that starts late must then not update: on Windows the launcher ends `cmd.exe`; on Linux and macOS, `sh -c` and `open` have already returned, so the launcher writes `cancelled`, and the script stops there.
 2. Waits for the launcher's process to end, up to 15 minutes. After that it writes the result `timeout`, deletes `started` and stops. It also stops, without a result, once `cancelled` is there.
-3. Runs `dotnet tool update` for the global tool, or with the `--tool-path` of the install, as the bootstrapper does (`DotNetTool`): from a folder whose `global.json` takes the newest SDK that is not a preview, with nuget.org alone, then once more with the user's NuGet config when that failed. The output goes to `update.log`.
+3. Runs `dotnet tool update` for the global tool, or with the `--tool-path` of the install, as the bootstrapper does (`DotNetTool`): from a folder whose `global.json` takes the newest SDK that is not a preview. It tries the downloaded packages first, with a NuGet config of their folder alone, then nuget.org alone, then the user's NuGet config, until one succeeds. The output goes to `update.log`. `dotnet tool` doesn't check the signature of a package from a folder: the downloaded packages are as trusted as the feed the launcher took them from.
 4. On Linux, after a failure, links the command to the old version again: the SDK puts it back as an apphost of a DLL that a tool of one RID doesn't have.
 5. Writes the exit code to `result`, deletes `started`, then starts the launcher again through its command, with the same arguments. On macOS it opens the launcher's bundle when there is one, so that the launcher runs in it. The command starts the version that is installed then: the new one, or the old one after a failure, which reports it.
 
