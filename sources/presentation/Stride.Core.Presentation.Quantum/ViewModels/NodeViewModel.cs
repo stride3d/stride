@@ -3,7 +3,6 @@
 
 using System.Collections.ObjectModel;
 using System.Dynamic;
-using System.Reflection;
 using Stride.Core.Extensions;
 using Stride.Core.Reflection;
 using Stride.Core.Presentation.Collections;
@@ -179,12 +178,6 @@ public class NodeViewModel : DispatcherViewModel, IDynamicMetaObjectProvider
     /// Gets the level of depth of this node, starting from 0 for the root node.
     /// </summary>
     public int Level => Parent?.Level + 1 ?? 0;
-
-    /// <summary>
-    /// Gets the member info (if any).
-    /// </summary>
-    [Obsolete]
-    public MemberInfo? MemberInfo => null;
 
     /// <summary>
     /// Gets whether this node contains a list.
