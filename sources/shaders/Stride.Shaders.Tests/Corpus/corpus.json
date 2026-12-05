@@ -108,7 +108,8 @@
       "GravitySensor.Windows",
       "ParticlesSample.Windows",
       "PhysicsSample.Windows",
-      "SpriteStudioDemo.Windows"
+      "SpriteStudioDemo.Windows",
+      "Stride.Engine.Tests"
     ],
     "mixin": {
       "mixins": [
@@ -963,6 +964,33 @@
     "mixin": {
       "mixins": [
         "ComputeShaderBase",
+        "CubeStorageTestShader"
+      ],
+      "macros": [
+        [
+          "ThreadNumberX",
+          "4"
+        ],
+        [
+          "ThreadNumberY",
+          "4"
+        ],
+        [
+          "ThreadNumberZ",
+          "1"
+        ]
+      ]
+    }
+  },
+  {
+    "effect": "ComputeEffectShader",
+    "profile": "Level_11_0",
+    "sources": [
+      "Stride.Graphics.Tests.11_0"
+    ],
+    "mixin": {
+      "mixins": [
+        "ComputeShaderBase",
         "BufferBarrierReadTestShader"
       ],
       "macros": [
@@ -1628,6 +1656,18 @@
     "mixin": {
       "mixins": [
         "IndirectDrawTestShader"
+      ]
+    }
+  },
+  {
+    "effect": "InstancedDrawTestShader",
+    "profile": "Level_11_0",
+    "sources": [
+      "Stride.Graphics.Tests"
+    ],
+    "mixin": {
+      "mixins": [
+        "InstancedDrawTestShader"
       ]
     }
   },
@@ -3425,6 +3465,30 @@
     "mixin": {
       "mixins": [
         "SignedDistanceFieldFontShader"
+      ]
+    }
+  },
+  {
+    "effect": "SimpleBufferEffect",
+    "profile": "Level_11_0",
+    "sources": [
+      "Stride.Graphics.Tests"
+    ],
+    "mixin": {
+      "mixins": [
+        "SimpleBufferShader"
+      ]
+    }
+  },
+  {
+    "effect": "SimpleEffect",
+    "profile": "Level_11_0",
+    "sources": [
+      "Stride.Graphics.Tests"
+    ],
+    "mixin": {
+      "mixins": [
+        "SimpleShader"
       ]
     }
   },
@@ -10093,6 +10157,263 @@
           "1"
         ]
       ]
+    }
+  },
+  {
+    "effect": "StrideEditorForwardShadingEffect.Highlight",
+    "profile": "Level_11_0",
+    "sources": [
+      "Stride.GameStudio.AutoTesting"
+    ],
+    "mixin": {
+      "mixins": [
+        "ShaderBase",
+        "ShadingBase",
+        "TransformationBase",
+        "NormalStream",
+        "TransformationWAndVP",
+        "NormalFromMesh",
+        "MaterialSurfacePixelStageCompositor",
+        "HighlightShader"
+      ],
+      "compositions": {
+        "directLightGroups": [
+          {
+            "mixins": [
+              {
+                "class": "LightDirectionalGroup",
+                "generics": [
+                  "1"
+                ]
+              },
+              {
+                "class": "ShadowMapReceiverDirectional",
+                "generics": [
+                  "4",
+                  "1",
+                  "true",
+                  "true",
+                  "false",
+                  "false"
+                ]
+              },
+              {
+                "class": "ShadowMapFilterPcf",
+                "generics": [
+                  "PerView.Lighting",
+                  "5"
+                ]
+              }
+            ]
+          },
+          {
+            "mixins": [
+              "LightClusteredPointGroup"
+            ]
+          },
+          {
+            "mixins": [
+              "LightClusteredSpotGroup"
+            ]
+          }
+        ],
+        "environmentLights": [
+          {
+            "mixins": [
+              "LightSimpleAmbient"
+            ]
+          },
+          {
+            "mixins": [
+              "LightSkyboxShader"
+            ],
+            "compositions": {
+              "lightDiffuseColor": {
+                "mixins": [
+                  {
+                    "class": "SphericalHarmonicsEnvironmentColor",
+                    "generics": [
+                      "3"
+                    ]
+                  }
+                ]
+              },
+              "lightSpecularColor": {
+                "mixins": [
+                  "RoughnessCubeMapEnvironmentColor"
+                ]
+              }
+            }
+          },
+          {
+            "mixins": [
+              "EnvironmentLight"
+            ]
+          }
+        ],
+        "materialPixelStage": {
+          "mixins": [
+            "MaterialSurfaceArray"
+          ],
+          "compositions": {
+            "layers": [
+              {
+                "mixins": [
+                  "MaterialSurfaceDiffuse"
+                ],
+                "compositions": {
+                  "diffuseMap": {
+                    "class": "ComputeColorConstantColorLink",
+                    "generics": [
+                      "Material.DiffuseValue"
+                    ]
+                  }
+                }
+              },
+              {
+                "mixins": [
+                  {
+                    "class": "MaterialSurfaceGlossinessMap",
+                    "generics": [
+                      "false"
+                    ]
+                  }
+                ],
+                "compositions": {
+                  "glossinessMap": {
+                    "class": "ComputeColorConstantFloatLink",
+                    "generics": [
+                      "Material.GlossinessValue"
+                    ]
+                  }
+                }
+              },
+              {
+                "mixins": [
+                  "MaterialSurfaceMetalness"
+                ],
+                "compositions": {
+                  "metalnessMap": {
+                    "class": "ComputeColorConstantFloatLink",
+                    "generics": [
+                      "Material.MetalnessValue"
+                    ]
+                  }
+                }
+              },
+              {
+                "mixins": [
+                  "MaterialSurfaceLightingAndShading"
+                ],
+                "compositions": {
+                  "surfaces": [
+                    {
+                      "class": "MaterialSurfaceShadingDiffuseLambert",
+                      "generics": [
+                        "false"
+                      ]
+                    },
+                    {
+                      "mixins": [
+                        "MaterialSurfaceShadingSpecularMicrofacet"
+                      ],
+                      "compositions": {
+                        "environmentFunction": "MaterialSpecularMicrofacetEnvironmentGGXLUT",
+                        "fresnelFunction": "MaterialSpecularMicrofacetFresnelSchlick",
+                        "geometricShadowingFunction": "MaterialSpecularMicrofacetVisibilitySmithSchlickGGX",
+                        "normalDistributionFunction": "MaterialSpecularMicrofacetNormalDistributionGGX"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "streamInitializerPixelStage": {
+          "mixins": [
+            "MaterialStream",
+            "MaterialPixelShadingStream"
+          ]
+        }
+      },
+      "macros": [
+        [
+          "STRIDE_MULTISAMPLE_COUNT",
+          "1"
+        ]
+      ]
+    }
+  },
+  {
+    "effect": "StrideEditorForwardShadingEffect.Highlight",
+    "profile": "Level_11_0",
+    "sources": [
+      "Stride.GameStudio.AutoTesting"
+    ],
+    "mixin": {
+      "mixins": [
+        "ShaderBase",
+        "ShadingBase",
+        "TransformationBase",
+        "NormalStream",
+        "TransformationWAndVP",
+        "NormalFromMesh",
+        "MaterialSurfacePixelStageCompositor",
+        "HighlightShader"
+      ],
+      "compositions": {
+        "environmentLights": [
+          {
+            "mixins": [
+              "LightConstantWhite"
+            ]
+          }
+        ],
+        "materialPixelStage": {
+          "mixins": [
+            "MaterialSurfaceArray"
+          ],
+          "compositions": {
+            "layers": [
+              {
+                "mixins": [
+                  "MaterialSurfaceDiffuse"
+                ],
+                "compositions": {
+                  "diffuseMap": {
+                    "class": "ComputeColorConstantColorLink",
+                    "generics": [
+                      "Material.DiffuseValue"
+                    ]
+                  }
+                }
+              },
+              {
+                "mixins": [
+                  "MaterialSurfaceLightingAndShading"
+                ],
+                "compositions": {
+                  "surfaces": [
+                    {
+                      "class": "MaterialSurfaceShadingDiffuseLambert",
+                      "generics": [
+                        "false"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "streamInitializerPixelStage": {
+          "mixins": [
+            "MaterialStream",
+            "MaterialPixelShadingStream"
+          ]
+        }
+      }
     }
   },
   {
@@ -29101,6 +29422,125 @@
         "directLightGroups": [
           {
             "mixins": [
+              {
+                "class": "LightDirectionalGroup",
+                "generics": [
+                  "2"
+                ]
+              },
+              {
+                "class": "ShadowMapReceiverDirectional",
+                "generics": [
+                  "4",
+                  "2",
+                  "true",
+                  "true",
+                  "false",
+                  "false"
+                ]
+              },
+              {
+                "class": "ShadowMapFilterDefault",
+                "generics": [
+                  "PerView.Lighting"
+                ]
+              }
+            ]
+          },
+          {
+            "mixins": [
+              "LightClusteredPointGroup"
+            ]
+          },
+          {
+            "mixins": [
+              "LightClusteredSpotGroup"
+            ]
+          }
+        ],
+        "environmentLights": [
+          {
+            "mixins": [
+              "LightSimpleAmbient"
+            ]
+          }
+        ],
+        "materialPixelStage": {
+          "mixins": [
+            "MaterialSurfaceArray"
+          ],
+          "compositions": {
+            "layers": [
+              {
+                "mixins": [
+                  "MaterialSurfaceDiffuse"
+                ],
+                "compositions": {
+                  "diffuseMap": {
+                    "class": "ComputeColorConstantColorLink",
+                    "generics": [
+                      "Material.DiffuseValue"
+                    ]
+                  }
+                }
+              },
+              {
+                "mixins": [
+                  "MaterialSurfaceLightingAndShading"
+                ],
+                "compositions": {
+                  "surfaces": [
+                    {
+                      "class": "MaterialSurfaceShadingDiffuseLambert",
+                      "generics": [
+                        "false"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "streamInitializerPixelStage": {
+          "mixins": [
+            "MaterialStream",
+            "MaterialPixelShadingStream"
+          ]
+        }
+      },
+      "macros": [
+        [
+          "STRIDE_RENDER_TARGET_COUNT",
+          "1"
+        ],
+        [
+          "STRIDE_MULTISAMPLE_COUNT",
+          "1"
+        ]
+      ]
+    }
+  },
+  {
+    "effect": "StrideForwardShadingEffect",
+    "profile": "Level_10_0",
+    "sources": [
+      "Stride.Graphics.Tests.10_0"
+    ],
+    "mixin": {
+      "mixins": [
+        "ShaderBase",
+        "ShadingBase",
+        "TransformationBase",
+        "NormalStream",
+        "TransformationWAndVP",
+        "NormalFromMesh",
+        "MaterialSurfacePixelStageCompositor"
+      ],
+      "compositions": {
+        "directLightGroups": [
+          {
+            "mixins": [
               "LightClusteredPointGroup"
             ]
           },
@@ -36677,6 +37117,125 @@
           {
             "mixins": [
               "EnvironmentLight"
+            ]
+          }
+        ],
+        "materialPixelStage": {
+          "mixins": [
+            "MaterialSurfaceArray"
+          ],
+          "compositions": {
+            "layers": [
+              {
+                "mixins": [
+                  "MaterialSurfaceDiffuse"
+                ],
+                "compositions": {
+                  "diffuseMap": {
+                    "class": "ComputeColorConstantColorLink",
+                    "generics": [
+                      "Material.DiffuseValue"
+                    ]
+                  }
+                }
+              },
+              {
+                "mixins": [
+                  "MaterialSurfaceLightingAndShading"
+                ],
+                "compositions": {
+                  "surfaces": [
+                    {
+                      "class": "MaterialSurfaceShadingDiffuseLambert",
+                      "generics": [
+                        "false"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "streamInitializerPixelStage": {
+          "mixins": [
+            "MaterialStream",
+            "MaterialPixelShadingStream"
+          ]
+        }
+      },
+      "macros": [
+        [
+          "STRIDE_RENDER_TARGET_COUNT",
+          "1"
+        ],
+        [
+          "STRIDE_MULTISAMPLE_COUNT",
+          "1"
+        ]
+      ]
+    }
+  },
+  {
+    "effect": "StrideForwardShadingEffect",
+    "profile": "Level_10_0",
+    "sources": [
+      "Stride.Graphics.Tests.10_0"
+    ],
+    "mixin": {
+      "mixins": [
+        "ShaderBase",
+        "ShadingBase",
+        "TransformationBase",
+        "NormalStream",
+        "TransformationWAndVP",
+        "NormalFromMesh",
+        "MaterialSurfacePixelStageCompositor"
+      ],
+      "compositions": {
+        "directLightGroups": [
+          {
+            "mixins": [
+              {
+                "class": "LightDirectionalGroup",
+                "generics": [
+                  "1"
+                ]
+              },
+              {
+                "class": "ShadowMapReceiverDirectional",
+                "generics": [
+                  "4",
+                  "1",
+                  "true",
+                  "true",
+                  "false",
+                  "false"
+                ]
+              },
+              {
+                "class": "ShadowMapFilterDefault",
+                "generics": [
+                  "PerView.Lighting"
+                ]
+              }
+            ]
+          },
+          {
+            "mixins": [
+              "LightClusteredPointGroup"
+            ]
+          },
+          {
+            "mixins": [
+              "LightClusteredSpotGroup"
+            ]
+          }
+        ],
+        "environmentLights": [
+          {
+            "mixins": [
+              "LightSimpleAmbient"
             ]
           }
         ],
@@ -57068,6 +57627,120 @@
                         "geometricShadowingFunction": "MaterialSpecularMicrofacetVisibilitySmithSchlickGGX",
                         "normalDistributionFunction": "MaterialSpecularMicrofacetNormalDistributionGGX"
                       }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "streamInitializerPixelStage": {
+          "mixins": [
+            "MaterialStream",
+            "MaterialPixelShadingStream"
+          ]
+        }
+      },
+      "macros": [
+        [
+          "STRIDE_RENDER_TARGET_COUNT",
+          "1"
+        ],
+        [
+          "STRIDE_MULTISAMPLE_COUNT",
+          "1"
+        ]
+      ]
+    }
+  },
+  {
+    "effect": "StrideForwardShadingEffect",
+    "profile": "Level_10_0",
+    "sources": [
+      "Stride.Graphics.Tests.10_0"
+    ],
+    "mixin": {
+      "mixins": [
+        "ShaderBase",
+        "ShadingBase",
+        "TransformationBase",
+        "NormalStream",
+        "TransformationWAndVP",
+        "NormalFromMesh",
+        "MaterialSurfacePixelStageCompositor"
+      ],
+      "compositions": {
+        "directLightGroups": [
+          {
+            "mixins": [
+              "LightClusteredPointGroup"
+            ]
+          },
+          {
+            "mixins": [
+              "LightClusteredSpotGroup"
+            ]
+          }
+        ],
+        "environmentLights": [
+          {
+            "mixins": [
+              "LightSimpleAmbient"
+            ]
+          },
+          {
+            "mixins": [
+              "LightSkyboxShader"
+            ],
+            "compositions": {
+              "lightDiffuseColor": {
+                "mixins": [
+                  {
+                    "class": "SphericalHarmonicsEnvironmentColor",
+                    "generics": [
+                      "3"
+                    ]
+                  }
+                ]
+              },
+              "lightSpecularColor": {
+                "mixins": [
+                  "RoughnessCubeMapEnvironmentColor"
+                ]
+              }
+            }
+          }
+        ],
+        "materialPixelStage": {
+          "mixins": [
+            "MaterialSurfaceArray"
+          ],
+          "compositions": {
+            "layers": [
+              {
+                "mixins": [
+                  "MaterialSurfaceDiffuse"
+                ],
+                "compositions": {
+                  "diffuseMap": {
+                    "class": "ComputeColorConstantColorLink",
+                    "generics": [
+                      "Material.DiffuseValue"
+                    ]
+                  }
+                }
+              },
+              {
+                "mixins": [
+                  "MaterialSurfaceLightingAndShading"
+                ],
+                "compositions": {
+                  "surfaces": [
+                    {
+                      "class": "MaterialSurfaceShadingDiffuseLambert",
+                      "generics": [
+                        "false"
+                      ]
                     }
                   ]
                 }
