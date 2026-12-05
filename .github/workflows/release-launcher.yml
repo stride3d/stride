@@ -252,10 +252,18 @@ jobs:
           path: msbuild.binlog
           if-no-files-found: ignore
 
+  # The packages of this run update themselves to a next version on each OS, before they are deployed.
+  UpdateTest:
+    name: Update test
+    needs: Package
+    uses: ./.github/workflows/test-launcher-update.yml
+    with:
+      candidate-artifact: stride-launcher-${{ needs.Package.outputs.tool-version }}
+
   Deploy:
     name: Deploy Launcher
     if: ${{ inputs.deploy && inputs.sign }}
-    needs: Package
+    needs: [Package, UpdateTest]
     runs-on: ubuntu-latest
     environment: production  # requires manual approval in GitHub settings
     permissions:
