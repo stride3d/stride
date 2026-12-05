@@ -3,6 +3,7 @@
 
 using System.Collections.ObjectModel;
 using System.Dynamic;
+using System.Reflection;
 using Stride.Core.Extensions;
 using Stride.Core.Reflection;
 using Stride.Core.Presentation.Collections;
