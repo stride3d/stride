@@ -171,6 +171,8 @@ dotnet msbuild build/samples.proj -t:PrepareSamplesForRelease                   
 
     `Parameters` declares which optional preprocessor-emitted parameters this template opts into. `Icon` and `Screenshots` are relative to the `.sdtpl` file; paths escaping the sample dir (e.g. `../../.sdtpl/shared.png`) are auto-copied into the per-template content at pack time.
 
+    The optional `Offer` key says which dialogs list the template. Without it, the tag decides: a `!TemplateSample` is offered for a new solution (the startup dialog), a `!Template` for an existing one (the new project window). `Offer: NewSolution, ExistingSolution` lists it in both, as `samples/Plugin/Plugin/Plugin.sdtpl` does.
+
 3. **Wire it into a package** by adding a `<StrideSampleTemplate>` item to the appropriate `Stride.Templates.*.csproj`:
 
     ```xml
