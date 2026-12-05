@@ -121,10 +121,107 @@ jobs:
     steps:
       - run: echo "::notice title=Packaged CLI::${{ needs.Package.outputs.version }}"
 
+  # The users' CLI updates itself with `stride self update`. On each OS, update this package to a next version, so a
+  # package whose update code is broken is not deployed: once released, that code can't be fixed.
+  SelfUpdate:
+    name: Self update (${{ matrix.os }})
+    needs: Package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: stride-cli-${{ needs.Package.outputs.version }}
+          path: ${{ runner.temp }}/cli-feed
+
+      - name: Update this package to the next version
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.Package.outputs.version }}
+          DOTNET_CLI_HOME: ${{ runner.temp }}/cli-home  # global tools go to <DOTNET_CLI_HOME>/.dotnet/tools
+          DOTNET_NOLOGO: true
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:VERSION
+          $feed = Join-Path $env:RUNNER_TEMP cli-feed
+          $env:PATH = (Join-Path $env:DOTNET_CLI_HOME .dotnet tools) + [IO.Path]::PathSeparator + $env:PATH
+
+          # The next version: this package with only the version of its nuspec changed.
+          $release = [version]($version -replace '-.*$')
+          $next = "$($release.Major).$($release.Minor).$($release.Build + 1)"
+          $nextFeed = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP cli-next-feed)).FullName
+          $nextPackage = Join-Path $nextFeed "Stride.Cli.$next.nupkg"
+          Copy-Item (Join-Path $feed "Stride.Cli.$version.nupkg") $nextPackage
+          $zip = [IO.Compression.ZipFile]::Open($nextPackage, 'Update')
+          try {
+            $entry = $zip.Entries | Where-Object FullName -like '*.nuspec'
+            $name = $entry.FullName
+            $nuspec = [xml]::new()
+            $stream = $entry.Open(); $nuspec.Load($stream); $stream.Dispose()
+            $nuspec.package.metadata.version = $next
+            $entry.Delete()
+            $stream = $zip.CreateEntry($name).Open(); $nuspec.Save($stream); $stream.Dispose()
+          } finally {
+            $zip.Dispose()
+          }
+
+          # `dotnet tool install` and `update` read the nuget.config of the current folder.
+          Set-Location (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP work))
+          $config = [xml]'<configuration><packageSources><clear /></packageSources></configuration>'
+          foreach ($source in $feed, $nextFeed) {
+            $add = $config.CreateElement('add')
+            $add.SetAttribute('key', (Split-Path $source -Leaf))
+            $add.SetAttribute('value', $source)
+            $config.configuration.packageSources.AppendChild($add) | Out-Null
+          }
+          $config.Save((Join-Path $PWD nuget.config))
+
+          dotnet tool install -g Stride.Cli --version $version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          # self update starts `dotnet tool update` and exits at once, so that dotnet can replace its files.
+          stride self update
+          if ($LASTEXITCODE -ne 0) { echo "::error::stride self update failed."; exit 1 }
+          $deadline = (Get-Date).AddMinutes(3)
+          do {
+            Start-Sleep -Seconds 5
+            $line = dotnet tool list -g stride.cli | Select-String '^stride\.cli\s+(\S+)'
+            $installed = if ($line) { $line.Matches[0].Groups[1].Value }
+          } while ($installed -ne $next -and (Get-Date) -lt $deadline)
+          if ($installed -ne $next) {
+            echo "::error::stride self update didn't update $version to $next in 3 minutes (installed: $installed)."
+            exit 1
+          }
+
+          # The next version holds the files of this package: it says this version.
+          $output = stride version
+          if ($LASTEXITCODE -ne 0) { echo "::error::stride version failed after the update."; exit 1 }
+          $output
+          if (-not ($output | Where-Object { $_ -match "^Stride CLI $([regex]::Escape($version))(\+|$)" })) {
+            echo "::error::After the update to $next, stride version doesn't say Stride CLI $version."
+            exit 1
+          }
+          echo "::notice::stride self update: $version -> $next"
+
+          # Outside the work folder: these read the Stride packages of nuget.org.
+          Set-Location $env:RUNNER_TEMP
+          foreach ($command in @('list', 'available')) {
+            stride sdk $command
+            if ($LASTEXITCODE -ne 0) { echo "::error::stride sdk $command failed after the update."; exit 1 }
+          }
+
   Deploy:
     name: Deploy ${{ needs.Package.outputs.version }}
     if: ${{ inputs.deploy }}
-    needs: Package
+    needs: [Package, SelfUpdate]
     runs-on: windows-2025  # the sign tool needs Windows
     environment: production  # requires manual approval in GitHub settings
     defaults:
