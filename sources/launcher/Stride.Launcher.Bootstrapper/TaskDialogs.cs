@@ -16,8 +16,18 @@ namespace Stride.Launcher.Bootstrapper;
 internal sealed class ProgressText(string initial)
 {
     volatile string text = initial;
+    int step;
 
     public string Text { get => text; set => text = value; }
+
+    /// <summary>The number of steps of the work, as far as it is known.</summary>
+    public int Total { get; set; } = 1;
+
+    /// <summary>Shows the next step, with its number when there are more than one.</summary>
+    public void Next(string description) => Text = StartRules.StepText(++step, Total, description);
+
+    /// <summary>Shows a new description of the current step.</summary>
+    public void Change(string description) => Text = StartRules.StepText(step, Total, description);
 }
 
 /// <summary>A failure to show: what failed, what to do, and the details that "Copy details" copies.</summary>

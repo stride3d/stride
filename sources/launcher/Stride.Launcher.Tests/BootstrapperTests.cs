@@ -54,6 +54,24 @@ public sealed class BootstrapperTests
         Assert.Equal(expected, StartRules.FormatExitCode(exitCode));
     }
 
+    [Theory]
+    [InlineData(false, false, false, 2)] // the tool only needed a runtime: looking, starting
+    [InlineData(true, false, false, 3)] // and the SDK brought it
+    [InlineData(false, true, false, 3)] // first install or repair: looking, installing, starting
+    [InlineData(true, true, false, 4)]
+    [InlineData(true, true, true, 5)] // a broken tool is removed first
+    public void StepCount_CountsTheStepsOfTheStart(bool installsSdk, bool installsTool, bool removesTool, int expected)
+    {
+        Assert.Equal(expected, StartRules.StepCount(installsSdk, installsTool, removesTool));
+    }
+
+    [Fact]
+    public void StepText_NumbersOnlySeveralSteps()
+    {
+        Assert.Equal("Step 2 of 4: Installing Stride Launcher 7.0.0-beta2", StartRules.StepText(2, 4, "Installing Stride Launcher 7.0.0-beta2"));
+        Assert.Equal("Starting Stride Launcher", StartRules.StepText(1, 1, "Starting Stride Launcher"));
+    }
+
     [Fact]
     public void Choose_TakesTheNewestListedReleaseOfTheTool()
     {

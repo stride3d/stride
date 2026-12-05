@@ -35,22 +35,35 @@ internal sealed class LauncherStart(StrideLog log, HttpClient http, IReadOnlyLis
         if (!repair && shim.State == ShimState.Found && ToolShim.FindRuntime(shim.ExecutablePath!, log) is { } runtime)
             return await StartAsync(progress, shim.ExecutablePath!, runtime, cancellationToken);
 
-        progress.Text = "Looking for the latest Stride Launcher";
+        var installsTool = repair || shim.State != ShimState.Found;
+        var removesTool = shim.State is not (ShimState.Found or ShimState.NoShim);
+        bool RunsTool(DotNetInstall dotnet) => dotnet.CanRun(ToolShim.TargetFrameworkMajor(shim.ExecutablePath!) ?? UpdateLine.MinimumSdkMajor);
+
+        // Until the release says which SDK it needs, the oldest one it can need gives the number of steps.
+        progress.Total = StartRules.StepCount(DotNetInstall.Find(x => x.HasUsableSdk(UpdateLine.MinimumSdkMajor)).Install == null, installsTool, removesTool);
+        progress.Next("Looking for the latest Stride Launcher");
         var release = await ToolRelease.FindAsync(http, log, cancellationToken);
         var sdkMajor = release?.Rules.RequiredSdkMajor ?? UpdateLine.MinimumSdkMajor;
         var search = DotNetInstall.Find(x => x.HasUsableSdk(sdkMajor));
         ToolShim.LogSkipped(search, log);
         var dotnet = search.Install;
+        installsTool |= dotnet != null && !RunsTool(dotnet);
+        progress.Total = StartRules.StepCount(dotnet == null, installsTool, removesTool);
         if (dotnet == null)
         {
             var installed = await InstallSdkAsync(progress, sdkMajor, cancellationToken);
             if (installed.Failure != null)
                 return new StartAttempt(installed.Failure);
             dotnet = installed.Install!;
+            // The tool that is there runs when the SDK brought a runtime for it.
+            if (!installsTool && !RunsTool(dotnet))
+            {
+                installsTool = true;
+                progress.Total = StartRules.StepCount(true, installsTool, removesTool);
+            }
         }
 
-        // The tool is there, and runs now that an SDK brought a runtime.
-        if (!repair && shim.State == ShimState.Found && dotnet.CanRun(ToolShim.TargetFrameworkMajor(shim.ExecutablePath!) ?? UpdateLine.MinimumSdkMajor))
+        if (!installsTool)
             return await StartAsync(progress, shim.ExecutablePath!, dotnet, cancellationToken);
 
         var tool = new DotNetTool(dotnet, log);
@@ -71,11 +84,11 @@ internal sealed class LauncherStart(StrideLog log, HttpClient http, IReadOnlyLis
         }
         else if (shim.State != ShimState.NoShim)
         {
-            progress.Text = "Removing the installed Stride Launcher";
+            progress.Next("Removing the installed Stride Launcher");
             // A broken install may fail to uninstall; the update below then says why.
             await tool.UninstallAsync(ToolShim.LauncherPackageId, cancellationToken);
         }
-        progress.Text = release != null ? $"Installing Stride Launcher {release.Version}" : "Installing Stride Launcher";
+        progress.Next(release != null ? $"Installing Stride Launcher {release.Version}" : "Installing Stride Launcher");
         ToolCommandResult result;
         try
         {
@@ -135,7 +148,7 @@ internal sealed class LauncherStart(StrideLog log, HttpClient http, IReadOnlyLis
     async Task<(Failure? Failure, DotNetInstall? Install)> InstallSdkAsync(ProgressText progress, int major, CancellationToken cancellationToken)
     {
         log.Write($"No .NET SDK {major} or later: installing one.");
-        progress.Text = $"Downloading the .NET {major} SDK";
+        progress.Next($"Downloading the .NET {major} SDK");
         SdkDownload sdk;
         try
         {
@@ -147,7 +160,7 @@ internal sealed class LauncherStart(StrideLog log, HttpClient http, IReadOnlyLis
             return (new Failure($"Stride Launcher needs the .NET {major} SDK", $"Its installer could not be found: {e.Message}\n\n{NoSdkHelp}"), null);
         }
 
-        progress.Text = $"Installing the .NET {sdk.Version} SDK";
+        progress.Change($"Installing the .NET {sdk.Version} SDK");
         SdkInstallResult result;
         try
         {
@@ -173,7 +186,7 @@ internal sealed class LauncherStart(StrideLog log, HttpClient http, IReadOnlyLis
 
     async Task<StartAttempt> StartAsync(ProgressText progress, string executable, DotNetInstall dotnet, CancellationToken cancellationToken)
     {
-        progress.Text = "Starting Stride Launcher";
+        progress.Next("Starting Stride Launcher");
         var token = StartHandshake.CreateToken();
         var startInfo = new ProcessStartInfo(executable) { UseShellExecute = false };
         foreach (var argument in StartRules.LauncherArguments(arguments))
