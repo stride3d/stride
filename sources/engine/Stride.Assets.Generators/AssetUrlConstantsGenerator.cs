@@ -28,7 +28,7 @@ public class AssetUrlConstantsGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor IdentifierCollision = new(
         "STRDIAG012",
         "Asset constant identifier collision",
-        "The asset '{0}' maps to identifier '{1}' which is already taken; it was emitted as '{2}'",
+        "The asset '{0}' maps to identifier '{1}' which is already taken. It was emitted as '{2}'.",
         "Stride",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
@@ -36,7 +36,7 @@ public class AssetUrlConstantsGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor ClassNameConflict = new(
         "STRDIAG013",
         "Asset constants class name conflicts with a namespace",
-        "The asset constants class '{0}.{1}' conflicts with an existing namespace; set <StrideAssetConstantsClassName> (e.g. '{2}') to generate under a different name",
+        "The asset constants class '{0}.{1}' conflicts with an existing namespace. Try changing its name or set the <StrideAssetConstantsClassName> property in the .csproj file, in order to generate the assets constants class under a different name (e.g. '{2}').",
         "Stride",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
