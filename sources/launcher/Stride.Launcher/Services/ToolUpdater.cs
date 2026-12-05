@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Stride.Core;
 using Stride.Core.Packages;
@@ -23,17 +24,26 @@ internal static class ToolUpdater
     /// <summary>The steps of the launcher; the output of the update itself is in <see cref="ToolUpdateScript.Log"/>.</summary>
     public static StrideLog Log { get; } = new("launcher");
 
+    /// <summary>
+    /// The update test of CI (<c>/UpdateTest</c>, which the update passes to the launcher it starts again): the launcher updates
+    /// without the box that says it closes, and once it has nothing to update, it exits, with 0 after a successful update.
+    /// </summary>
+    public static bool Test { get; set; }
+
     public static async Task RunAsync(IViewModelServiceProvider services, NugetStore store, ToolMode tool, bool includePrerelease)
     {
         var dialogs = services.Get<IDialogService>();
         Log.Write($"Stride Launcher {SelfUpdater.Version} runs as a .NET tool from {Environment.ProcessPath}.");
-        if (ToolUpdateScript.ConsumeResult() is { } previous)
+        var previous = ToolUpdateScript.ConsumeResult();
+        if (previous != null)
         {
             Log.Write($"The update of the previous run to {previous.Version} ended with {previous.Code}.");
             if (!previous.Succeeded)
             {
                 if (previous.Version is { } failedVersion)
                     SaveFailure(new FailedUpdate(failedVersion));
+                if (Test)
+                    ExitTest(1);
                 // No new attempt in this run: the script would start the launcher again, which would try again.
                 await dialogs.MessageBoxAsync(string.Format(Strings.ToolUpdateFailed, SelfUpdater.DisplayVersion, ToolUpdateScript.Log.Path), MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
@@ -71,6 +81,9 @@ internal static class ToolUpdater
             }
         }
 
+        if (Test)
+            ExitTest(previous?.Succeeded == true ? 0 : 2);
+
         // Neither step may stop the launcher: they are done again at the next start.
         try
         {
@@ -100,7 +113,7 @@ internal static class ToolUpdater
         }
 
         // The update runs after the launcher has exited, without a window: without a word, it would look like a crash.
-        if (!askedAfterFailure)
+        if (!askedAfterFailure && !Test)
             await dialogs.MessageBoxAsync(string.Format(Strings.ToolUpdateRestart, package.Version), MessageBoxButton.OK, MessageBoxImage.Information);
 
         // A quote can't go through the Windows script.
@@ -108,6 +121,8 @@ internal static class ToolUpdater
         if (!await ToolUpdateScript.StartAsync(tool, dotnet, package.Id, package.Version.ToString(), relaunch, OperatingSystem.IsMacOS() ? LauncherBundle.Bundle.BundlePath : null))
         {
             SaveFailure(new FailedUpdate(package.Version.ToString()));
+            if (Test)
+                ExitTest(1);
             await dialogs.MessageBoxAsync(string.Format(Strings.ToolUpdateNotStarted, package.Version, ToolUpdateScript.Log.Path), MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
@@ -115,6 +130,14 @@ internal static class ToolUpdater
         Log.Write($"Exiting for the update to {package.Version}.");
         Launcher.Mutex?.Dispose();
         Environment.Exit(0);
+    }
+
+    /// <summary>Ends the update test (<see cref="Test"/>) with <paramref name="code"/>, which the log says.</summary>
+    [DoesNotReturn]
+    static void ExitTest(int code)
+    {
+        Log.Write($"Update test: exiting with {code}.");
+        Environment.Exit(code);
     }
 
     /// <summary>Asks whether to try again the update to <paramref name="version"/>, which failed on this machine. "Not now" puts it off.</summary>
