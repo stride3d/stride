@@ -77,3 +77,36 @@ jobs:
           dotnet test sources\launcher\Stride.Cli.Tests `
             --no-build `
             -c ${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+
+  # The tests of the launcher's Linux and macOS code: the update script runs in a real /bin/sh there, from a folder with a
+  # space, a quote and a dollar sign.
+  Tests:
+    if: >
+      github.event_name == 'workflow_dispatch'
+      || github.event_name == 'workflow_call'
+      || (github.event.pull_request.draft == false && (github.repository == 'stride3d/stride' || vars.STRIDE_ENABLE_PUSH_CI == 'true'))
+    name: Launcher tests (${{ matrix.os }}, ${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+      - uses: ./.github/actions/stride-checkout
+        with:
+          exclude: samples
+      - name: Build
+        run: |
+          dotnet build sources/launcher/Stride.Launcher.Tests \
+            -nr:false \
+            -v:m -p:WarningLevel=0 \
+            -p:Configuration=${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }} \
+            -p:StrideSkipAutoPack=true
+      - name: Test
+        run: |
+          dotnet test sources/launcher/Stride.Launcher.Tests \
+            --no-build \
+            -c ${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
