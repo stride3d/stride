@@ -387,6 +387,7 @@ namespace Stride.Core.Presentation.Controls
             if (!value.HasValue)
                 return string.Empty;
 
+            // Math.Round accepts at most 15 digits for a double.
             var decimalPlaces = Math.Min(DecimalPlaces, 15);
             var coercedValue = decimalPlaces < 0 ? value.Value : Math.Round(value.Value, decimalPlaces);
             return coercedValue.ToString(CultureInfo.InvariantCulture);

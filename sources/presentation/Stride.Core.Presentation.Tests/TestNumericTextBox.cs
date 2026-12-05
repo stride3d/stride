@@ -208,7 +208,8 @@ namespace Stride.Core.Presentation.Tests
                 await dispatcher.InvokeAsync(() =>
                 {
                     const double value = 0.1234567890123456;
-                    var textBox = new TestableNumericTextBox();
+                    // Formatting does not need theme resources shared across UI threads.
+                    var textBox = new TestableNumericTextBox { OverridesDefaultStyle = true };
                     textBox.BeginInit();
                     textBox.DecimalPlaces = decimalPlaces;
                     textBox.Value = value;
