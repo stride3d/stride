@@ -21,6 +21,12 @@
     <Compile Include="..\..\engine\Stride.Assets\Templates\AssetPackPlacement.cs">
       <Link>AssetPackPlacement.cs</Link>
     </Compile>
+    <Compile Include="..\..\assets\Stride.Core.Assets\Templates\TemplateType.cs">
+      <Link>TemplateType.cs</Link>
+    </Compile>
+    <Compile Include="..\..\assets\Stride.Core.Assets\Templates\TemplateOffer.cs">
+      <Link>TemplateOffer.cs</Link>
+    </Compile>
   </ItemGroup>
   <ItemGroup>
     <!-- Stride.Core for ILogger / GlobalLogger, Stride.Core.Design for the YamlFilePaths of AssetPackPlacement; no need

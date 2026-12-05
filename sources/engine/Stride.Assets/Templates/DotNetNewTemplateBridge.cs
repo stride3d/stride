@@ -256,8 +256,12 @@ public static class DotNetNewTemplateBridge
             var templateContentDir = source != null && shortName != null
                 ? Path.Combine(source.InstallSource, "content", shortName)
                 : null;
+            var templateType = sdtpl?.Type ?? (template.TagsCollection.TryGetValue("type", out var kind) && kind == "project" ? TemplateType.Standard : TemplateType.Sample);
+
             var description = new TemplateDotNetNewDescription
             {
+                TemplateType = templateType,
+                TemplateOffer = sdtpl?.Offer ?? GetOfferFromType(templateType),
                 Id = sdtpl?.Id ?? TryParseGuid(template.Identity),
                 Name = sdtpl?.Name ?? template.Name ?? shortName ?? template.Identity,
                 Description = sdtpl?.Description ?? template.Description,
@@ -299,6 +303,14 @@ public static class DotNetNewTemplateBridge
         if (added > 0)
             TemplateManager.RegisterPackage(SyntheticPackage);
     }
+
+    private static TemplateOffer GetOfferFromType(TemplateType type) =>
+        type switch
+        {
+            TemplateType.Sample => TemplateOffer.NewSolution,
+            TemplateType.Standard => TemplateOffer.ExistingSolution,
+            _ => TemplateOffer.None,
+        };
 
     /// <summary>
     /// The asset-pack item templates available for the New Game flow, in registry order. When
