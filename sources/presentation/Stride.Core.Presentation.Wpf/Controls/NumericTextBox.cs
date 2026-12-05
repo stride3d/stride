@@ -202,7 +202,7 @@ namespace Stride.Core.Presentation.Controls
         public double? Value { get { return (double?)GetValue(ValueProperty); } set { SetValue(ValueProperty, value); } }
 
         /// <summary>
-        /// Gets or sets the number of decimal places displayed in the <see cref="NumericTextBox"/>.
+        /// Gets or sets the number of decimal places displayed, capped at 15; negative values disable rounding.
         /// </summary>
         public int DecimalPlaces { get { return (int)GetValue(DecimalPlacesProperty); } set { SetValue(DecimalPlacesProperty, value); } }
 
@@ -387,7 +387,8 @@ namespace Stride.Core.Presentation.Controls
             if (!value.HasValue)
                 return string.Empty;
 
-            var decimalPlaces = DecimalPlaces;
+            // Math.Round accepts at most 15 digits for a double.
+            var decimalPlaces = Math.Min(DecimalPlaces, 15);
             var coercedValue = decimalPlaces < 0 ? value.Value : Math.Round(value.Value, decimalPlaces);
             return coercedValue.ToString(CultureInfo.InvariantCulture);
         }

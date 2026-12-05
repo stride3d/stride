@@ -50,6 +50,85 @@ public sealed class NumericTextBoxTests
         Assert.Equal("1.23", box.Text);
     }
 
+    [AvaloniaTheory]
+    [InlineData(16)]
+    [InlineData(100)]
+    [InlineData(int.MaxValue)]
+    public void ExcessiveDecimalPlacesRoundToFifteenPlaces(int decimalPlaces)
+    {
+        const double value = 0.1234567890123456;
+        var (window, box) = Show(new NumericTextBox { DecimalPlaces = decimalPlaces, Value = value });
+        try
+        {
+            Assert.Equal("0.123456789012346", box.Text);
+            Assert.Equal(value, box.Value);
+            Assert.Equal(decimalPlaces, box.DecimalPlaces);
+
+            box.Value = null;
+            Assert.Equal(string.Empty, box.Text);
+            box.Value = value;
+            Assert.Equal("0.123456789012346", box.Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(16)]
+    [InlineData(100)]
+    [InlineData(int.MaxValue)]
+    public void ChangingToExcessiveDecimalPlacesRoundsToFifteenPlaces(int decimalPlaces)
+    {
+        const double value = 0.1234567890123456;
+        var (window, box) = Show(new NumericTextBox { DecimalPlaces = 2, Value = value });
+        try
+        {
+            Assert.Equal("0.12", box.Text);
+            box.DecimalPlaces = decimalPlaces;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("0.123456789012346", box.Text);
+            Assert.Equal(value, box.Value);
+            Assert.Equal(decimalPlaces, box.DecimalPlaces);
+
+            box.DecimalPlaces = 2;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("0.12", box.Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void SupportedDecimalPlacesKeepTheirRoundingBehavior()
+    {
+        const double value = 0.1234567890123456;
+        foreach (var decimalPlaces in new[] { int.MinValue, -2, -1 }.Concat(Enumerable.Range(0, 16)))
+        {
+            var expected = (decimalPlaces < 0 ? value : Math.Round(value, decimalPlaces)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var (window, box) = Show(new NumericTextBox { DecimalPlaces = decimalPlaces, Value = value });
+            try
+            {
+                Assert.Equal(expected, box.Text);
+                Assert.Equal(value, box.Value);
+                Assert.Equal(decimalPlaces, box.DecimalPlaces);
+
+                box.DecimalPlaces = 2;
+                box.DecimalPlaces = decimalPlaces;
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(expected, box.Text);
+                Assert.Equal(value, box.Value);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    }
+
     [AvaloniaFact]
     public void TextUpdatesTheValueWithinBounds()
     {
