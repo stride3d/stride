@@ -1204,6 +1204,39 @@ public partial class NugetStore : INugetDownloadProgress
         }
         return res;
     }
+
+    /// <summary>
+    /// Downloads the file of exactly <paramref name="version"/> of <paramref name="packageId"/> from <paramref name="source"/>,
+    /// as the source has it, to <paramref name="path"/>, without installing it. Returns false when the source doesn't have it.
+    /// </summary>
+    /// <param name="source">A source of the store, such as <see cref="NugetServerPackage.Source"/>; its credentials are used.</param>
+    /// <param name="progress">Called as the file downloads, with the bytes downloaded so far and the size of the file (0 while unknown).</param>
+    public async Task<bool> DownloadPackageFileAsync(string source, string packageId, PackageVersion version, string path, Action<long, long>? progress, CancellationToken cancellationToken)
+    {
+        var packageSource = PackageSources.FirstOrDefault(x => x.Source == source) ?? new PackageSource(source);
+        // A repository of its own, not the cached one of the source: its downloads report to this call alone.
+        var repository = new SourceRepository(packageSource, [new Lazy<INuGetResourceProvider>(() => new DownloadProgressHandlerProvider(new FileDownloadProgress(progress))), .. Repository.Provider.GetCoreV3()]);
+        var resource = await repository.GetResourceAsync<FindPackageByIdResource>(cancellationToken);
+        using var cacheContext = new SourceCacheContext { NoCache = true, DirectDownload = true };
+        bool found;
+        await using (var file = File.Create(path))
+            found = await resource.CopyNupkgToStreamAsync(packageId, version.ToNuGetVersion(), file, cacheContext, NativeLogger, cancellationToken);
+        if (!found)
+            File.Delete(path);
+        return found;
+    }
+
+    private sealed class FileDownloadProgress(Action<long, long>? progress) : INugetDownloadProgress
+    {
+        private long downloaded;
+        private long total;
+
+        public void DownloadStarted(long length) => Interlocked.Add(ref total, length);
+
+        public void DownloadAdvanced(long bytesRead) => progress?.Invoke(Interlocked.Add(ref downloaded, bytesRead), Interlocked.Read(ref total));
+
+        public void DownloadCompleted() => progress?.Invoke(Interlocked.Read(ref downloaded), Interlocked.Read(ref total));
+    }
     #endregion
 
 

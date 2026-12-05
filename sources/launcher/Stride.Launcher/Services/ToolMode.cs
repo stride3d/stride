@@ -12,7 +12,11 @@ namespace Stride.Launcher.Services;
 /// <param name="ToolsDirectory">The folder of the global tools, with the command of each one.</param>
 /// <param name="PackageDirectory">The folder of the tool in the store, with each installed version.</param>
 /// <param name="Version">The installed version, as its folder in the store names it.</param>
-internal sealed record ToolMode(string ToolsDirectory, string PackageDirectory, string Version)
+/// <param name="RidPackage">
+/// The package that <c>dotnet tool</c> chose for this machine, in lower case as its folder in the store names it, such as
+/// <c>stride.launcher.linux-x64</c>; null when the path ends before it.
+/// </param>
+internal sealed record ToolMode(string ToolsDirectory, string PackageDirectory, string Version, string? RidPackage = null)
 {
     /// <summary>The tool this launcher runs as; null for the launcher the setup installs, and for a build.</summary>
     public static ToolMode? Current { get; } = Parse(Environment.ProcessPath);
@@ -81,10 +85,12 @@ internal sealed record ToolMode(string ToolsDirectory, string PackageDirectory, 
     {
         string? child = null;
         string? grandChild = null;
+        string? greatGrandChild = null;
         for (var directory = Path.GetDirectoryName(executablePath); !string.IsNullOrEmpty(directory); directory = Path.GetDirectoryName(directory))
         {
             if (Path.GetFileName(directory) == ".store" && child != null && grandChild != null && Path.GetDirectoryName(directory) is { Length: > 0 } toolsDirectory)
-                return new ToolMode(toolsDirectory, child, Path.GetFileName(grandChild));
+                return new ToolMode(toolsDirectory, child, Path.GetFileName(grandChild), greatGrandChild != null ? Path.GetFileName(greatGrandChild) : null);
+            greatGrandChild = grandChild;
             grandChild = child;
             child = directory;
         }

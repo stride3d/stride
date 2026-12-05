@@ -14,7 +14,7 @@
              x:Class="Stride.Launcher.Views.MainView"
              x:DataType="vm:MainViewModel">
   <Grid ClipToBounds="True">
-    <DockPanel>
+    <DockPanel IsEnabled="{Binding UpdateDownloadText, Converter={x:Static ObjectConverters.IsNull}}">
       <!-- Status -->
       <Border DockPanel.Dock="Bottom"
               Background="{DynamicResource AccentBrush}"
@@ -1055,6 +1055,22 @@
         </Transitions>
       </Border.Transitions>
       <vw:Announcement DataContext="{Binding Announcement}" />
+    </Border>
+    <!-- An update of the launcher downloads: nothing may start meanwhile, since the launcher closes for the update right after -->
+    <Border Background="#80000000"
+            IsVisible="{Binding UpdateDownloadText, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Border Classes="card" Width="440" Padding="20"
+              HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="{DynamicResource MenuFlyoutPresenterBackground}">
+        <StackPanel Spacing="12">
+          <TextBlock Text="{Binding UpdateDownloadText}" TextWrapping="Wrap" />
+          <ProgressBar Minimum="0" Maximum="100" Height="6"
+                       Value="{Binding UpdateDownloadProgress}"
+                       IsIndeterminate="{Binding UpdateDownloadProgress, Converter={vw:ProgressToIndeterminatedConverter}}" />
+          <!-- Digits of one width: the size changes many times a second -->
+          <TextBlock Text="{Binding UpdateDownloadSize}" HorizontalAlignment="Right" FontFeatures="+tnum" Opacity="0.7" />
+        </StackPanel>
+      </Border>
     </Border>
   </Grid>
 </UserControl>

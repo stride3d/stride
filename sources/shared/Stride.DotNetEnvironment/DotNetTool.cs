@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 
 namespace Stride.DotNetEnvironment;
 
@@ -68,6 +69,23 @@ internal sealed class DotNetTool
         PrepareFolders();
         var arguments = UpdateArguments(packageId, version, toolPath);
         return ([.. arguments, "--configfile", configFile], arguments);
+    }
+
+    /// <summary>
+    /// The command line of <see cref="UpdateAsync"/> that installs from <paramref name="folder"/> alone, where the packages
+    /// were downloaded: with a NuGet config of that folder, written in it.
+    /// </summary>
+    public IReadOnlyList<string> UpdateCommandLineFromFolder(string packageId, string version, string? toolPath, string folder)
+    {
+        PrepareFolders();
+        var config = Path.Combine(folder, "nuget.config");
+        // NuGet reads a relative source from the folder of its config, and would expand a %VAR% of the full path.
+        var document = new XDocument(new XElement("configuration",
+            new XElement("packageSources",
+                new XElement("clear"),
+                new XElement("add", new XAttribute("key", "downloaded"), new XAttribute("value", ".")))));
+        WriteIfChanged(config, document.ToString());
+        return [.. UpdateArguments(packageId, version, toolPath), "--configfile", config];
     }
 
     /// <summary>The variables of every command: no first-run banner.</summary>
@@ -194,12 +212,12 @@ internal sealed class DotNetTool
               </packageSources>
             </configuration>
             """);
+    }
 
-        static void WriteIfChanged(string path, string content)
-        {
-            if (!File.Exists(path) || File.ReadAllText(path) != content)
-                File.WriteAllText(path, content);
-        }
+    static void WriteIfChanged(string path, string content)
+    {
+        if (!File.Exists(path) || File.ReadAllText(path) != content)
+            File.WriteAllText(path, content);
     }
 
     async Task<(int ExitCode, string Output)> RunAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken, bool logOutput = true)

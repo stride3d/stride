@@ -651,6 +651,10 @@ Do you want to close anyway?</value>
 The details are in {1}</value>
     <comment>MessageBox at the start after a failed update of the .NET tool. {0}: launcher version; {1}: path of the log</comment>
   </data>
+  <data name="ToolUpdateDownloading" xml:space="preserve">
+    <value>Downloading version {0} of the launcher…</value>
+    <comment>Shown over the main window while the update of the .NET tool downloads, before ToolUpdateRestart, above a progress bar and the size downloaded so far. {0}: new version</comment>
+  </data>
   <data name="ToolUpdateRestart" xml:space="preserve">
     <value>The launcher updates itself to version {0}. It closes now, and starts again by itself in a moment.</value>
     <comment>MessageBox before the .NET tool exits for its update. {0}: new version</comment>
