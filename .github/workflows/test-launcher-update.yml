@@ -1,0 +1,204 @@
+name: Test Launcher Update
+
+# The launcher, a .NET tool, updates itself with a script that outlives it. On each OS, the candidate (the launcher of this
+# commit, or the packages of the release that calls this workflow) is installed as the global tool, finds the next version
+# on a local feed, updates to it with its own update code, and the next version starts again and reports the update. Once
+# released, a launcher whose update is broken can't be fixed by an update.
+# On PRs, it runs for the launcher's own code and what its update uses. Shared engine code (sources/core,
+# sources/presentation, sources/sdk) is left to the run before each release.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/test-launcher-update.yml'
+      - 'sources/assets/Stride.Core.Packages/**'
+      - 'sources/launcher/MacAppStub/**'
+      - 'sources/launcher/Stride.Launcher/**'
+      - 'sources/launcher/Stride.Launcher.Release.targets'
+      - 'sources/shared/**'
+      - '!**/*.md'
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      candidate-artifact:
+        description: The artifact that holds the tool packages to test, in launcher-tool/; empty to pack them from this commit.
+        default: ''
+        type: string
+
+concurrency:
+  group: test-launcher-update-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  Package:
+    # Fork-friendly, as build-launcher.yml: on forks, PRs run only when STRIDE_ENABLE_PUSH_CI is set on the fork.
+    if: >
+      github.event_name != 'pull_request'
+      || (github.event.pull_request.draft == false && (github.repository == 'stride3d/stride' || vars.STRIDE_ENABLE_PUSH_CI == 'true'))
+    name: Package the candidate and the next version
+    runs-on: windows-latest
+    outputs:
+      candidate: ${{ steps.pack.outputs.candidate }}
+      next: ${{ steps.pack.outputs.next }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+          fetch-depth: 0
+      - uses: ./.github/actions/runner-folders
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download the candidate
+        if: ${{ inputs.candidate-artifact != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.candidate-artifact }}
+          path: ${{ runner.temp }}/candidate
+
+      # The next version is above every release on nuget.org, so that the update takes it and not a release from there.
+      - name: Pack
+        id: pack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $feed = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP launcher-feed)
+          function Pack([string] $output, [string[]] $properties) {
+            dotnet msbuild build\package.proj -t:PackageLauncherTool -m -nr:false -v:m -p:StrideSign=false "-p:StrideLauncherToolPackageDir=$output" @properties
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            Copy-Item (Join-Path $output *.nupkg) $feed
+          }
+
+          if ('${{ inputs.candidate-artifact }}') {
+            Copy-Item (Join-Path $env:RUNNER_TEMP candidate launcher-tool *.nupkg) $feed
+          } else {
+            Pack (Join-Path $env:RUNNER_TEMP candidate) @()
+          }
+          $candidate = foreach ($package in Get-ChildItem $feed -Filter *.nupkg) {
+            $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
+            try {
+              $reader = [IO.StreamReader]::new(($zip.Entries | Where-Object { $_.FullName -eq $_.Name -and $_.Name -like '*.nuspec' }).Open())
+              $metadata = ([xml]$reader.ReadToEnd()).package.metadata
+              $reader.Dispose()
+            } finally {
+              $zip.Dispose()
+            }
+            if ($metadata.id -eq 'Stride.Launcher') { $metadata.version }
+          }
+          if (@($candidate).Count -ne 1) { echo "::error::No single Stride.Launcher package among the candidate's: $candidate"; exit 1 }
+
+          $release = [version]($candidate -replace '-.*$')
+          $next = if ($candidate.Contains('-')) { $release } else { [version]::new($release.Major, $release.Minor, $release.Build + 1) }
+          $released = (Invoke-RestMethod https://api.nuget.org/v3-flatcontainer/stride.launcher/index.json).versions |
+            Where-Object { -not $_.Contains('-') } | ForEach-Object { [version]$_ } | Sort-Object | Select-Object -Last 1
+          if ($released -ge $next) { $next = [version]::new($released.Major, $released.Minor, $released.Build + 1) }
+          Pack (Join-Path $env:RUNNER_TEMP next) "-p:StrideLauncherToolVersion=$next"
+
+          Get-ChildItem $feed | ForEach-Object Name
+          echo "::notice::Candidate $candidate, next version $next"
+          echo "candidate=$candidate" >> $env:GITHUB_OUTPUT
+          echo "next=$next" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: launcher-update-feed
+          path: ${{ runner.temp }}/launcher-feed/*.nupkg
+          if-no-files-found: error
+          retention-days: 3
+
+  Update:
+    name: Update (${{ matrix.os }})
+    needs: Package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: launcher-update-feed
+          path: ${{ runner.temp }}/launcher-feed
+
+      # The runner is used once: the test installs the global tool and changes the user's NuGet config, as on a user's
+      # machine. /UpdateTest: the launcher updates without asking, and once it has nothing to update, it logs its exit code
+      # and exits.
+      - name: Update the candidate to the next version
+        shell: pwsh
+        env:
+          CANDIDATE: ${{ needs.Package.outputs.candidate }}
+          NEXT: ${{ needs.Package.outputs.next }}
+          DOTNET_NOLOGO: true
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidate = $env:CANDIDATE
+          $next = $env:NEXT
+          $feed = Join-Path $env:RUNNER_TEMP launcher-feed
+          $data = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) stride
+          $log = Join-Path $data logs launcher.log
+
+          # The candidate from the feed alone: nuget.org may have a package of the same version.
+          $config = Join-Path $env:RUNNER_TEMP feed.config
+          "<configuration><packageSources><clear /><add key=`"test`" value=`"$feed`" /></packageSources></configuration>" | Set-Content $config
+          dotnet tool install -g Stride.Launcher --version $candidate --configfile $config
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # The launcher looks for updates on the feeds of the user's NuGet config, which its update script tries after
+          # nuget.org alone.
+          dotnet nuget add source $feed --name launcher-update-test
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          if ($IsLinux) {
+            if (-not (Get-Command Xvfb -ErrorAction SilentlyContinue)) {
+              sudo apt-get install -y --no-install-recommends xvfb
+              if ($LASTEXITCODE -ne 0) { exit 1 }
+            }
+            # Not xvfb-run: its display ends with the candidate, before the next version starts.
+            Start-Process Xvfb -ArgumentList ':99', '-screen', '0', '1280x1024x24'
+            $env:DISPLAY = ':99'
+            Start-Sleep -Seconds 2
+          }
+
+          $command = Join-Path $HOME .dotnet tools ('stride-launcher' + ($IsWindows ? '.cmd' : ''))
+          Start-Process $command -ArgumentList '/UpdateTest'
+
+          # The log of the next version: its start, the result of the update, then its exit code.
+          $started = "Stride Launcher $([regex]::Escape($next))(\+\S*)? runs as a .NET tool"
+          $updated = "The update of the previous run to $([regex]::Escape($next)) ended with 0\."
+          $deadline = (Get-Date).AddMinutes(15)
+          $code = $null
+          while ($null -eq $code -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 5
+            if (-not (Test-Path $log)) { continue }
+            $lines = Get-Content $log
+            # LineNumber counts from 1: the index of the line after the start.
+            $start = ($lines | Select-String $started | Select-Object -Last 1).LineNumber
+            if (-not $start -or $start -ge $lines.Count) { continue }
+            $exit = $lines[$start..($lines.Count - 1)] | Select-String 'Update test: exiting with (\d+)\.' | Select-Object -First 1
+            if ($exit) {
+              $code = [int]$exit.Matches[0].Groups[1].Value
+              $succeeded = [bool]($lines[$start..($lines.Count - 1)] | Select-String $updated)
+            }
+          }
+
+          $line = dotnet tool list -g stride.launcher | Select-String '^stride\.launcher\s+(\S+)'
+          $installed = if ($line) { $line.Matches[0].Groups[1].Value }
+          $failure = if ($null -eq $code) { "the next version didn't log its exit in 15 minutes" }
+            elseif (-not $succeeded) { "the next version didn't log the successful update to $next" }
+            elseif ($code -ne 0) { "the next version exited with $code" }
+            elseif ($installed -ne $next) { "the installed version is $installed" }
+          foreach ($file in $log, (Join-Path $data logs update.log), (Join-Path $data update update.cmd), (Join-Path $data update update.sh)) {
+            if (Test-Path $file) { echo "::group::$file"; Get-Content $file; echo "::endgroup::" }
+          }
+          if ($failure) {
+            Get-Process | Where-Object ProcessName -like '*Stride*' | Format-Table Id, ProcessName, Path -AutoSize
+            echo "::error::The update of $candidate to ${next}: $failure."
+            exit 1
+          }
+          echo "::notice::The launcher updated itself from $candidate to $next."
