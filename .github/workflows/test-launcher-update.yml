@@ -108,13 +108,16 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # global: the tool as users install it. odd-path: with --tool-path, in a folder named as users' folders can be, which every
+  # path of the update script then holds; on Linux the data folder too (on macOS it is already in "Application Support").
   Update:
-    name: Update (${{ matrix.os }})
+    name: Update (${{ matrix.os }}, ${{ matrix.layout }})
     needs: Package
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2025, ubuntu-24.04, macos-15]
+        layout: [global, odd-path]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -141,13 +144,23 @@ jobs:
           $candidate = $env:CANDIDATE
           $next = $env:NEXT
           $feed = Join-Path $env:RUNNER_TEMP launcher-feed
-          $data = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) stride
+          $odd = "with space é O'Brien"
+          if ('${{ matrix.layout }}' -eq 'odd-path') {
+            $tools = Join-Path $env:RUNNER_TEMP "tools $odd"
+            $scope = '--tool-path', $tools
+            if ($IsLinux) { $env:XDG_DATA_HOME = Join-Path $env:RUNNER_TEMP "data $odd" }
+          } else {
+            $tools = Join-Path $HOME .dotnet tools
+            $scope = @('--global')
+          }
+          # As StrideFolders.Data: the XDG_DATA_HOME of odd-path doesn't exist yet.
+          $data = Join-Path ([Environment]::GetFolderPath('LocalApplicationData', 'DoNotVerify')) stride
           $log = Join-Path $data logs launcher.log
 
           # The candidate from the feed alone: nuget.org may have a package of the same version.
           $config = Join-Path $env:RUNNER_TEMP feed.config
           "<configuration><packageSources><clear /><add key=`"test`" value=`"$feed`" /></packageSources></configuration>" | Set-Content $config
-          dotnet tool install -g Stride.Launcher --version $candidate --configfile $config
+          dotnet tool install @scope Stride.Launcher --version $candidate --configfile $config
           if ($LASTEXITCODE -ne 0) { exit 1 }
           # The launcher looks for updates on the feeds of the user's NuGet config, which its update script tries after
           # nuget.org alone.
@@ -165,7 +178,7 @@ jobs:
             Start-Sleep -Seconds 2
           }
 
-          $command = Join-Path $HOME .dotnet tools ('stride-launcher' + ($IsWindows ? '.cmd' : ''))
+          $command = Join-Path $tools ('stride-launcher' + ($IsWindows ? '.cmd' : ''))
           Start-Process $command -ArgumentList '/UpdateTest'
 
           # The log of the next version: its start, the result of the update, then its exit code.
@@ -187,7 +200,7 @@ jobs:
             }
           }
 
-          $line = dotnet tool list -g stride.launcher | Select-String '^stride\.launcher\s+(\S+)'
+          $line = dotnet tool list @scope stride.launcher | Select-String '^stride\.launcher\s+(\S+)'
           $installed = if ($line) { $line.Matches[0].Groups[1].Value }
           $failure = if ($null -eq $code) { "the next version didn't log its exit in 15 minutes" }
             elseif (-not $succeeded) { "the next version didn't log the successful update to $next" }
