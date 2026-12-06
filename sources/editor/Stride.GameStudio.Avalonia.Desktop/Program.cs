@@ -189,7 +189,7 @@ internal sealed class Program
             .UsePlatformDetect()
             // Linux: Vulkan first, so that the compositor can import the memory of the Vulkan textures the editor's games
             // render into (GpuFramePresenter); then Avalonia's usual GLX, then software rendering
-            .With(new X11PlatformOptions { RenderingMode = [X11RenderingMode.Vulkan, X11RenderingMode.Glx, X11RenderingMode.Software] })
+            .With(new X11PlatformOptions { RenderingMode = [X11RenderingMode.Vulkan, X11RenderingMode.Glx, X11RenderingMode.Software], WmClass="stride-game-studio" })
             .WithInterFont()
             .LogToTrace();
 
