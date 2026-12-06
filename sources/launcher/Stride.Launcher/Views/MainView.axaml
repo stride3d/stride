@@ -40,7 +40,8 @@
                      Text="{Binding Source={x:Static srv:SelfUpdater.DisplayVersion}, StringFormat=Launcher v{0}}"/>
         </Grid>
       </Border>
-      <Grid ColumnDefinitions="Auto, *" Margin="10">
+      <!-- Centered past this width, so that the cards and the text stay readable on wide screens -->
+      <Grid ColumnDefinitions="Auto, *" Margin="10" MaxWidth="1920">
         <!-- FIRST COLUMN -->
         <DockPanel Grid.Column="0" Width="400" Margin="0 0 12 0">
           <Border Classes="card" DockPanel.Dock="Bottom"
@@ -952,29 +953,10 @@
         </Grid>
 
         <!-- Release notes -->
-        <Grid Grid.Column="1"
-              Classes="rn-slide"
-              Classes.visible="{Binding ActiveReleaseNotes?.IsActive, FallbackValue={x:False}, TargetNullValue={x:False}}"
-              IsHitTestVisible="{Binding ActiveReleaseNotes?.IsActive, FallbackValue={x:False}, TargetNullValue={x:False}}"
-              IsEnabled="{Binding ActiveReleaseNotes?.IsActive, FallbackValue={x:False}, TargetNullValue={x:False}}">
-          <Grid.Styles>
-            <Style Selector="Grid.rn-slide.visible">
-              <Setter Property="RenderTransform" Value="translateX(0)"/>
-            </Style>
-            <Style Selector="Grid.rn-slide:not(.visible)">
-              <!--
-                This moves the panel beyond the rightmost side of the window.
-                The value here is based on the MaxWidth of the Launcher window (2560) - widfth of the first column (400).
-                It should be in sync with the same animation for the release note panel below.
-              -->
-              <Setter Property="RenderTransform" Value="translateX(2160px)"/>
-            </Style>
-          </Grid.Styles>
-          <Grid.Transitions>
-            <Transitions>
-              <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.5" Easing="CubicEaseInOut"/>
-            </Transitions>
-          </Grid.Transitions>
+        <vw:SlideOut Grid.Column="1"
+                     IsOpen="{Binding ActiveReleaseNotes?.IsActive, FallbackValue={x:False}, TargetNullValue={x:False}}"
+                     IsHitTestVisible="{Binding ActiveReleaseNotes?.IsActive, FallbackValue={x:False}, TargetNullValue={x:False}}"
+                     IsEnabled="{Binding ActiveReleaseNotes?.IsActive, FallbackValue={x:False}, TargetNullValue={x:False}}">
           <Border Classes="card" CornerRadius="{StaticResource ControlCornerRadius}"
                   Background="{DynamicResource NeutralBackgroundBrush}">
             <DockPanel>
@@ -1034,28 +1016,14 @@
                   </Grid>
             </DockPanel>
           </Border>
-        </Grid>
+        </vw:SlideOut>
       </Grid>
     </DockPanel>
     <!-- Announcements -->
-    <Border Classes="ann-slide"
-            Classes.visible="{Binding Announcement, Converter={sd:ObjectToBool}}"
-            IsHitTestVisible="{Binding Announcement, Converter={sd:ObjectToBool}}">
-      <Border.Styles>
-        <Style Selector="Border.ann-slide.visible">
-          <Setter Property="RenderTransform" Value="translateX(0)"/>
-        </Style>
-        <Style Selector="Border.ann-slide:not(.visible)">
-          <Setter Property="RenderTransform" Value="translateX(2160px)"/>
-        </Style>
-      </Border.Styles>
-      <Border.Transitions>
-        <Transitions>
-          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.5" Easing="CubicEaseInOut"/>
-        </Transitions>
-      </Border.Transitions>
+    <vw:SlideOut IsOpen="{Binding Announcement, Converter={sd:ObjectToBool}}"
+                 IsHitTestVisible="{Binding Announcement, Converter={sd:ObjectToBool}}">
       <vw:Announcement DataContext="{Binding Announcement}" />
-    </Border>
+    </vw:SlideOut>
     <!-- An update of the launcher downloads: nothing may start meanwhile, since the launcher closes for the update right after -->
     <Border Background="#80000000"
             IsVisible="{Binding UpdateDownloadText, Converter={x:Static ObjectConverters.IsNotNull}}">
