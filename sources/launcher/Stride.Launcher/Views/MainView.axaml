@@ -1006,7 +1006,12 @@
                                        Markdown="{Binding ActiveReleaseNotes?.MarkdownContent}"
                                        BaseUri="{Binding ActiveReleaseNotes?.BaseUrl}"
                                        IsVisible="{Binding ActiveReleaseNotes?.IsLoaded, FallbackValue={x:False}, TargetNullValue={x:False}}"
-                                       ScrollViewer.AllowAutoHide="False" Padding="4" />
+                                       ScrollViewer.AllowAutoHide="False" Padding="4">
+                      <Interaction.Behaviors>
+                        <vw:MarkdownLinkStatusBehavior StatusTarget="{Binding CurrentToolTip}"
+                                                       DefaultValue="{x:Static l:Strings.ToolTipDefault}"/>
+                      </Interaction.Behaviors>
+                    </mv:MarkdownViewer>
                     <TextBlock Text="{x:Static l:Strings.NoReleaseNotes}"
                                TextWrapping="Wrap" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center"
                                IsVisible="{Binding ActiveReleaseNotes?.IsUnavailable, FallbackValue={x:False}, TargetNullValue={x:False}}" />

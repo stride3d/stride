@@ -1,6 +1,7 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="using:Stride.Launcher.Assets.Localization"
+             xmlns:mvi="using:MarkView.Avalonia.Rendering.Inlines"
              xmlns:vm="using:Stride.Launcher.ViewModels"
              x:Class="Stride.Launcher.App"
              RequestedThemeVariant="Dark">
@@ -16,6 +17,8 @@
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
           <SolidColorBrush x:Key="AccentBrush" Color="{DynamicResource SystemAccentColor}" />
+          <!-- The links of the Markdown texts, in a shade of the accent that reads on the background, as Fluent's hyperlinks -->
+          <SolidColorBrush x:Key="LinkBrush" Color="{DynamicResource SystemAccentColorDark1}" />
           <SolidColorBrush x:Key="TileBorderBrush" Color="Transparent" />
           <SolidColorBrush x:Key="CardBorderBrush" Color="#17000000" />
           <BoxShadows x:Key="CardShadow">0 1 2 #17000000</BoxShadows>
@@ -33,6 +36,7 @@
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="AccentBrush" Color="{DynamicResource SystemAccentColor}" />
+          <SolidColorBrush x:Key="LinkBrush" Color="{DynamicResource SystemAccentColorLight2}" />
           <SolidColorBrush x:Key="CardBorderBrush" Color="#17FFFFFF" />
           <BoxShadows x:Key="CardShadow">0 1 2 #17FFFFFF</BoxShadows>
           <SolidColorBrush x:Key="ChromeWhiteBrush" Color="{StaticResource SystemChromeWhiteColor}" />
@@ -83,6 +87,9 @@
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="avares://MarkView.Avalonia/Themes/MarkdownTheme.axaml" />
+    <Style Selector="mvi|MarkdownHyperlink.markdown-link, mvi|MarkdownHyperlink.markdown-footnote-ref">
+      <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+    </Style>
 
     <Style Selector="Border.card">
       <Setter Property="BorderThickness" Value="1" />
