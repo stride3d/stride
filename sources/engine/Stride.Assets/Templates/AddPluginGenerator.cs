@@ -24,6 +24,7 @@ public sealed class AddPluginGenerator : SessionTemplateGenerator
 {
     /// <summary>Short name of the dotnet new template this generator dispatches.</summary>
     public const string PluginTemplateShortName = "stride-plugin";
+    public const string PluginExampleTemplateShortName = "stride-plugin-example";
 
     private readonly IAddPluginParameterPrompt? prompt;
     private readonly PackageLoadParameters? loadParameters;
@@ -42,7 +43,8 @@ public sealed class AddPluginGenerator : SessionTemplateGenerator
     {
         ArgumentNullException.ThrowIfNull(templateDescription);
         return templateDescription is TemplateDotNetNewDescription dnn
-            && string.Equals(dnn.TemplateShortName, PluginTemplateShortName, StringComparison.Ordinal);
+            && new[] { PluginTemplateShortName, PluginExampleTemplateShortName }
+                .Any(x => string.Equals(dnn.TemplateShortName, x, StringComparison.Ordinal));
     }
 
     protected override PackageLoadParameters? AssemblyLoadParameters => loadParameters;

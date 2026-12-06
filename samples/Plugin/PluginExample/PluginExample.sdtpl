@@ -1,0 +1,10 @@
+!Template
+Id: 2B7C0A5E-8593-4ECC-8F04-13673C443B23
+Name: "Plugin example"
+Scope: Session
+Offer: NewSolution, ExistingSolution
+Description: Create a plugin (runtime, assets and editor projects) with a custom asset, its compiler and an editor gizmo
+FullDescription: |
+   A plugin as three packages: the runtime library (holds a custom component and the runtime asset definition), the assets companion package (the design-time asset definition, its compiler, its template and the component's icon) and the editor companion package (the component's gizmo). The game references the runtime package only: Game Studio and the asset compiler load companion packages on their own.
+Group: General
+DefaultOutputName: MyPlugin

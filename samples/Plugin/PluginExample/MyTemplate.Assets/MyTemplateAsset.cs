@@ -6,7 +6,7 @@ namespace MyTemplate.Assets;
 /// <summary>
 /// An asset of the plugin, compiled to <see cref="MyTemplateData"/> by <see cref="MyTemplateAssetCompiler"/>.
 /// </summary>
-[DataContract("MyTemplateAsset")]
+[DataContract(nameof(MyTemplateAsset))]
 [AssetDescription(".sdmytemplate")]
 [AssetContentType(typeof(MyTemplateData))]
 [AssetFormatVersion("MyTemplate", "1.0.0.0")]
