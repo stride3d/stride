@@ -49,12 +49,12 @@ public static class GraphicsApiHostResolver
 
         var baseDir = AppContext.BaseDirectory;
         var apiDir = Path.Combine(baseDir, api);
-        if (!Directory.Exists(apiDir))
+        if (!IsStaged(apiDir))
         {
-            // Selected API's folder is absent: a flat build (no per-API layout — flat DLLs load
-            // normally) or the API wasn't built. Tell them apart by whether any subfolder holds the engine.
+            // Selected API isn't staged: a flat build (no per-API layout — flat DLLs load normally) or
+            // the API wasn't built. Tell them apart by whether any subfolder holds the engine.
             var available = Directory.GetDirectories(baseDir)
-                .Where(d => File.Exists(Path.Combine(d, "Stride.Graphics.dll")))
+                .Where(IsStaged)
                 .Select(Path.GetFileName)
                 .ToList();
             if (available.Count == 0)
@@ -93,6 +93,10 @@ public static class GraphicsApiHostResolver
         UnavailablePreference = null;
         return api;
     }
+
+    // A folder can hold some files of an API without its engine, such as package DLLs a build left there.
+    static bool IsStaged(string apiDir)
+        => File.Exists(Path.Combine(apiDir, "Stride.Graphics.dll"));
 
     static string PickStaged(List<string?> available)
         => GraphicsApiSelector.KnownApis.FirstOrDefault(k => available.Contains(k, StringComparer.OrdinalIgnoreCase)) ?? available[0]!;
