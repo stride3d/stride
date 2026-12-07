@@ -12,7 +12,8 @@
   <PropertyGroup Condition=" '$(TargetFramework)' == '$(StrideFrameworkAndroid)' ">
     <AndroidManifest>Platforms\Android\AndroidManifest.xml</AndroidManifest>
   </PropertyGroup>
-  <!-- The natives of every graphics API, in each API variant: a package has one runtimes/ folder for all of them -->
+  <!-- The natives of every graphics API, in each API variant: a package has one runtimes/ folder for all of them. Outputs
+       for one API leave out those of the others: StrideGraphicsApiSpecificNative in build\Stride.GraphicsApiSpecificPackages.targets -->
   <ItemGroup>
     <StrideNativeLib Include="..\..\..\deps\MoltenVK\$(StridePlatformDeps)\**\*.*">
       <Link>runtimes\%(RecursiveDir)native\%(Filename)%(Extension)</Link>
