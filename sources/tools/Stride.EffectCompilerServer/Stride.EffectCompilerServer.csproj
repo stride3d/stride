@@ -12,6 +12,9 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Mono.Options" />
+    <!-- Compiles the effects of remote games for their API, Direct3D12 included: keeps spirv_to_dxil, which the graphics
+         API filter drops from outputs of another API -->
+    <PackageReference Include="Stride.Dependencies.SpirvToDxil" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\shared\SharedAssemblyInfo.cs">

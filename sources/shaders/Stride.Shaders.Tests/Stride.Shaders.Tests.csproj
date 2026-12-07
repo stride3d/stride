@@ -35,6 +35,9 @@
     <PackageReference Include="Silk.NET.DXGI" />
     <PackageReference Include="Silk.NET.Direct3D.Compilers" />
     <PackageReference Include="Silk.NET.SPIRV.Cross" />
+    <!-- Direct reference so builds for another API keep spirv_to_dxil (Direct3D12 only for the graphics API filter):
+         the tests compile Direct3D12 effects and call it directly -->
+    <PackageReference Include="Stride.Dependencies.SpirvToDxil" />
     <!-- Native spirv-cross.dll comes from Stride.Dependencies.SpirvCross (via Stride.Shaders.Compilers), not Silk -->
     <PackageReference Include="Silk.NET.SPIRV.Cross.Native" ExcludeAssets="all" PrivateAssets="all" />
     <!-- Software Vulkan for GPU-less CI runners and reproducible rasterization (see Module) -->
