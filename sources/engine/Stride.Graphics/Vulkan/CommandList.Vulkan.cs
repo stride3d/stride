@@ -198,12 +198,23 @@ namespace Stride.Graphics
 
         private unsafe void FlushInternal(bool wait)
         {
+            // The new command buffer starts with nothing bound: keep the state of the old one, so recording goes on as without a flush
+            var pipelineState = activePipeline;
+            var descriptorSets = boundDescriptorSets.ToArray();
+            var boundBuffers = SaveBoundBuffers();
+            var stencilReference = activeStencilReference;
+
             var commandListFenceValue = GraphicsDevice.ExecuteCommandListInternal(Close());
 
             if (wait)
                 GraphicsDevice.CommandListFence.WaitForFenceCPUInternal(commandListFenceValue);
 
             Reset();
+
+            SetPipelineState(pipelineState);
+            boundDescriptorSets.AddRange(descriptorSets);
+            RestoreBoundBuffers(boundBuffers);
+            activeStencilReference = stencilReference;
         }
 
         /// <summary>

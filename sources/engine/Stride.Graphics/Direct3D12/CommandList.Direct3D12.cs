@@ -37,6 +37,9 @@ namespace Stride.Graphics
 
         private PipelineState boundPipelineState;
         private DescriptorSet[] boundDescriptorSets;
+        // Set on the native Command List since its last reset, for a flush to set them again on the next one
+        private int? boundStencilReference;
+        private Color4? boundBlendFactor;
         private int descriptorRecreateCount;
         private readonly ID3D12DescriptorHeap*[] descriptorHeaps = new ID3D12DescriptorHeap*[2];
         private readonly List<ResourceBarrierDescription> pendingBarriers = new(16);
@@ -186,6 +189,12 @@ namespace Stride.Graphics
 
             boundPipelineState = null;
             boundDescriptorSets = null;
+            boundStencilReference = null;
+            boundBlendFactor = null;
+
+            // The new native command list has no viewport or scissor: the next draw sets them again, even if they did not change
+            viewportDirty = true;
+            scissorsDirty = true;
 
             //
             // Reset the command list state.
@@ -277,12 +286,19 @@ namespace Stride.Graphics
         ///   <see langword="true"/> to wait for completion; otherwise, <see langword="false"/>.
         /// </param>
         /// <remarks>
-        ///   This method finalizes the current Command List, submits it for execution, and resets
-        ///   the state for future commands. If <paramref name="wait"/> is <see langword="true"/>,
+        ///   This method finalizes the current Command List, submits it for execution, and starts a new one
+        ///   with the same state bound. If <paramref name="wait"/> is <see langword="true"/>,
         ///   the method will block until the Command List execution is finished.
         /// </remarks>
         private void FlushInternal(bool wait)
         {
+            // The new native Command List starts with nothing bound: keep the state of the old one, so recording goes on as without a flush
+            var pipelineState = boundPipelineState;
+            var descriptorSets = boundDescriptorSets;
+            var boundBuffers = SaveBoundBuffers();
+            var stencilReference = boundStencilReference;
+            var blendFactor = boundBlendFactor;
+
             var commandList = Close();
             var commandListFenceValue = GraphicsDevice.ExecuteCommandListInternal(commandList);
 
@@ -291,12 +307,18 @@ namespace Stride.Graphics
 
             Reset();
 
-            // Restore states
-            if (boundPipelineState is not null)
-                SetPipelineState(boundPipelineState);
-
-            NativeCommandList.SetDescriptorHeaps(NumDescriptorHeaps: 2, in descriptorHeaps[0]);
             SetRenderTargetsImpl(depthStencilBuffer, RenderTargets);
+            if (pipelineState is not null)
+            {
+                SetPipelineState(pipelineState);
+                if (descriptorSets is not null)
+                    SetDescriptorSets(0, descriptorSets);
+            }
+            RestoreBoundBuffers(boundBuffers);
+            if (stencilReference is not null)
+                SetStencilReference(stencilReference.Value);
+            if (blendFactor is not null)
+                SetBlendFactor(blendFactor.Value);
         }
 
         /// <summary>
@@ -442,6 +464,7 @@ namespace Stride.Graphics
         /// <seealso cref="SetPipelineState(PipelineState)"/>
         public void SetStencilReference(int stencilReference)
         {
+            boundStencilReference = stencilReference;
             NativeCommandList.OMSetStencilRef((uint) stencilReference);
         }
 
@@ -462,6 +485,7 @@ namespace Stride.Graphics
         /// <seealso cref="SetPipelineState(PipelineState)"/>
         public void SetBlendFactor(Color4 blendFactor)
         {
+            boundBlendFactor = blendFactor;
             scoped Span<float> blendFactorFloats = blendFactor.AsSpan<Color4, float>();
 
             NativeCommandList.OMSetBlendFactor(blendFactorFloats);
