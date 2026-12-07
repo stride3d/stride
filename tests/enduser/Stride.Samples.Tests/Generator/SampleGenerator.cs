@@ -154,7 +154,8 @@ public static class SampleGenerator
         var upgrade = RunDotnet([FindAssetCompiler(), "upgrade", solution, "--no-backup"], directory, log, UpgradeTimeoutSeconds, nodeReuse: true);
         if (upgrade.ExitCode != 0)
         {
-            // The session restores the sample first: a version that no feed has fails the upgrade with the NuGet errors
+            // The session restores the sample first: a version that no feed has fails the upgrade with the NuGet errors, or,
+            // when a feed has a newer one, stops it before the code migration
             if (!upgrade.Output.Any(IsStridePackageNotFound))
                 throw new InvalidOperationException($"The upgrade of {sampleName} to Stride {StridePackageUpgrader.CurrentVersion} failed (exit code {upgrade.ExitCode}); see {log}:\n{Tail(upgrade.Output)}");
 
@@ -168,11 +169,14 @@ public static class SampleGenerator
     }
 
     // NU1101: no feed has the package; NU1102: no feed has that version of it; NU1103: the feeds have only prereleases
-    // above that version, such as the dev packages of this engine
+    // above that version, such as the dev packages of this engine. A feed with a newer version (NuGet takes it with warning
+    // NU1603) stops the upgrade with the version the sample names.
     private static bool IsStridePackageNotFound(string line)
         => (line.Contains("NU1101", StringComparison.Ordinal) || line.Contains("NU1102", StringComparison.Ordinal))
             && line.Contains("Unable to find package Stride", StringComparison.Ordinal)
-            || line.Contains("NU1103", StringComparison.Ordinal) && line.Contains("Unable to find a stable package Stride", StringComparison.Ordinal);
+            || line.Contains("NU1103", StringComparison.Ordinal) && line.Contains("Unable to find a stable package Stride", StringComparison.Ordinal)
+            || line.Contains("is stopped: [", StringComparison.Ordinal) && line.Contains("] names Stride.", StringComparison.Ordinal)
+                && line.Contains(", which no feed has: NuGet restored", StringComparison.Ordinal);
 
     internal static string Tail(IReadOnlyList<string> lines) => string.Join('\n', lines.Skip(Math.Max(0, lines.Count - 40)));
 

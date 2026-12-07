@@ -198,6 +198,36 @@ partial class PackageSession
         }
     }
 
+    // Why the restore of a project can't serve the source migration of an upgrader, or null when it can: no feed has the
+    // version of one of the upgrader's packages that the project names, and NuGet restored a newer one with only a warning
+    // (NU1603). The code rules would run against the new packages, where the old symbols they look for are gone.
+    private string? FindSubstitutedRestore(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
+    {
+        LockFile lockFile;
+        try
+        {
+            var assetsFile = LoadOrGetCachedProject(project.FullPath.ToOSPath(), loadParameters).GetPropertyValue("ProjectAssetsFile");
+            if (string.IsNullOrEmpty(assetsFile) || !File.Exists(assetsFile))
+                return null;
+            lockFile = new LockFileFormat().Read(assetsFile);
+        }
+        catch (Exception)
+        {
+            // A project that can't be evaluated is left to its load to report
+            return null;
+        }
+
+        if (lockFile.LogMessages.FirstOrDefault(x => x.Code == NuGet.Common.NuGetLogCode.NU1603 && x.LibraryId is { } id && AssetRegistry.GetPackageUpgrader(id) == upgrader)?.LibraryId is not { } package)
+            return null;
+        bool IsPackage(string name) => string.Equals(name, package, StringComparison.OrdinalIgnoreCase);
+        var resolved = lockFile.Targets.SelectMany(x => x.Libraries).FirstOrDefault(x => IsPackage(x.Name))?.Version;
+        // The project names it, or one of its packages depends on it
+        var named = (lockFile.PackageSpec?.TargetFrameworks.SelectMany(x => x.Dependencies).Where(x => IsPackage(x.Name)).Select(x => x.LibraryRange.VersionRange?.MinVersion) ?? [])
+            .Concat(lockFile.Targets.SelectMany(x => x.Libraries).SelectMany(x => x.Dependencies).Where(x => IsPackage(x.Id)).Select(x => x.VersionRange?.MinVersion))
+            .FirstOrDefault(x => x is not null && x != resolved);
+        return $"[{project.Name}] names {package} {named}, which no feed has: NuGet restored {resolved} instead, so its source code can't be migrated: add a feed that has {package} {named} and upgrade again";
+    }
+
     private async Task PreLoadPackageDependencies(ILogger log, SolutionProject project, PackageLoadParameters loadParameters)
     {
         ArgumentNullException.ThrowIfNull(log);

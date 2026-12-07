@@ -439,6 +439,23 @@ public class TestUpgradedVersionRecord : IDisposable
     }
 
     [Fact]
+    public void AProjectRestoredOnANewerPackageThanItNamesStopsTheUpgrade()
+    {
+        var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.0" />""", sdk: true);
+        // No feed has 1.0.0: NuGet restores 2.0.0 with only a warning
+        WriteLocalFeed(("UpgradeRecord.CodeRules", "2.0.0"));
+        var before = ReadFiles(game);
+
+        var result = LoadAndSave(WriteSolution(game), out var report, parameters => parameters.AutoCompileProjects = true);
+
+        Assert.Equal(before, ReadFiles(game));
+        Assert.DoesNotContain(new UFile(game), CodeRunner.MigratedProjects);
+        AssertError(result, "The upgrade of [Game] is stopped: [Game] names UpgradeRecord.CodeRules 1.0.0, which no feed has: NuGet restored 2.0.0 instead");
+        Assert.Equal(new Dictionary<string, UpgradeStepStatus> { ["Continue the upgrade"] = UpgradeStepStatus.Failed },
+            StepStatuses(report, game, "UpgradeRecord.CodeRules"));
+    }
+
+    [Fact]
     public void AnUnrestoredSolutionIsUpgradedWhenNoSourceMigrationApplies()
     {
         var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.Succeeds" Version="1.0.0" />""");
