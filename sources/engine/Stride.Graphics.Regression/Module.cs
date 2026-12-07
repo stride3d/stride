@@ -19,6 +19,13 @@ internal static class Module
         if (Environment.GetEnvironmentVariable("STRIDE_CRASH_MODE") == null)
             Environment.SetEnvironmentVariable("STRIDE_CRASH_MODE", "save");
 
+#if STRIDE_GRAPHICS_API_VULKAN
+        // The validation layer reports each message only 10 times per instance, and all tests of a run share one
+        // instance: without this, a test passes when earlier tests already had its validation error.
+        if (Environment.GetEnvironmentVariable("VK_LAYER_ENABLE_MESSAGE_LIMIT") == null)
+            Environment.SetEnvironmentVariable("VK_LAYER_ENABLE_MESSAGE_LIMIT", "false");
+#endif
+
         // Default to software rendering unless STRIDE_TESTS_GPU=1 is set.
         // This ensures Test Explorer and dotnet test match the gold images out of the box.
         // macOS defaults to GPU (MoltenVK) since that's the real-world Apple renderer;
