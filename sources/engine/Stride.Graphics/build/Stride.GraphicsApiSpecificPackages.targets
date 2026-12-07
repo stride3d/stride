@@ -27,12 +27,20 @@
          the consumer graph.  A pure runtime Vulkan project that also compiles
          HLSL at runtime can opt back in with a direct <PackageReference>. -->
     <StrideGraphicsApiSpecificPackage Include="Silk.NET.Direct3D.Compilers" GraphicsApis="Direct3D11;Direct3D12" />
-    <StrideGraphicsApiSpecificPackage Include="WinPixEventRuntime"          GraphicsApis="Direct3D12" />
     <StrideGraphicsApiSpecificPackage Include="Vortice.Vulkan"              GraphicsApis="Vulkan" />
     <!-- spirv_to_dxil compiles Direct3D12 effects only. Multi-API hosts (the asset compiler, Game Studio) keep their
          natives whatever their APIs. A project built for another API that compiles Direct3D12 effects (the effect
          compiler server) references the package itself. -->
     <StrideGraphicsApiSpecificPackage Include="Stride.Dependencies.SpirvToDxil" GraphicsApis="Direct3D12" />
+  </ItemGroup>
+
+  <!-- Natives (file names without extension) that a Stride library ships for every graphics API, as a package has one
+       runtimes/ folder, but that only the assemblies of some APIs load. An output for one API leaves out those of the
+       other APIs, from packages and project references alike; a multi-API host keeps them all, in its root. -->
+  <ItemGroup>
+    <StrideGraphicsApiSpecificNative Include="WinPixEventRuntime" GraphicsApis="Direct3D12" />
+    <!-- Every VR backend of Stride.VirtualReality is Direct3D11 only -->
+    <StrideGraphicsApiSpecificNative Include="openvr_api;openxr_loader" GraphicsApis="Direct3D11" />
   </ItemGroup>
 
   <!-- Stride libraries that pull API-specific packages.  A package is treated
@@ -61,6 +69,20 @@
       <_StrideGraphicsApiFolders>$(_StrideKnownGraphicsApis)</_StrideGraphicsApiFolders>
       <_StrideGraphicsApiFolders Condition="'$(_StrideGraphicsApiFolders)' == ''">Direct3D11;Direct3D12;Vulkan;Null</_StrideGraphicsApiFolders>
     </PropertyGroup>
+  </Target>
+
+  <!-- The StrideGraphicsApiSpecificNative names an output for one API leaves out, as ;name;name; -->
+  <Target Name="_StrideComputeDroppedGraphicsApiNatives">
+    <ItemGroup Condition="'$(StrideGraphicsApi)' != '' And '$(StrideMultiGraphicsApiHost)' != 'true'">
+      <_StrideDroppedGraphicsApiNative Include="@(StrideGraphicsApiSpecificNative)"
+        Condition="!$([System.String]::Copy(';%(StrideGraphicsApiSpecificNative.GraphicsApis);').Contains(';$(StrideGraphicsApi);'))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_StrideDroppedGraphicsApiNatives Condition="'@(_StrideDroppedGraphicsApiNative)' != ''">;@(_StrideDroppedGraphicsApiNative);</_StrideDroppedGraphicsApiNatives>
+    </PropertyGroup>
+    <ItemGroup>
+      <_StrideDroppedGraphicsApiNative Remove="@(_StrideDroppedGraphicsApiNative)" />
+    </ItemGroup>
   </Target>
 
   <UsingTask TaskName="StrideGetRequestedGraphicsApiPackages" AssemblyFile="$(StrideBuildTasksAssembly)" />
@@ -114,7 +136,7 @@
   <Target Name="_StrideSelectGraphicsApiPackageFiles"
           AfterTargets="ResolvePackageAssets"
           BeforeTargets="ResolveLockFileCopyLocalFiles"
-          DependsOnTargets="_StrideComputeOutputGraphicsApis;_StrideComputeKeptGraphicsApiPackages"
+          DependsOnTargets="_StrideComputeOutputGraphicsApis;_StrideComputeKeptGraphicsApiPackages;_StrideComputeDroppedGraphicsApiNatives"
           Condition="'$(StrideGraphicsApi)' != '' Or '$(StrideMultiGraphicsApiHost)' == 'true'">
     <PropertyGroup>
       <_StrideGraphicsApiPackageIds>;@(StrideGraphicsApiSpecificPackage);</_StrideGraphicsApiPackageIds>
@@ -145,6 +167,13 @@
       <NativeCopyLocalItems Remove="@(_StrideGraphicsApiPackageRemoved)" />
       <RuntimeCopyLocalItems Include="@(_StrideGraphicsApiPackageAdded)" />
       <_StrideGraphicsApiCandidate Remove="@(_StrideGraphicsApiCandidate)" />
+    </ItemGroup>
+    <!-- The natives of another API, in the packages of Stride libraries only: another package can ship a file of that name -->
+    <ItemGroup Condition="'$(_StrideDroppedGraphicsApiNatives)' != ''">
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"
+        Condition="$(_StrideDroppedGraphicsApiNatives.Contains(';%(Filename);')) And $(_StrideContributorIds.Contains(';%(NuGetPackageId);'))" />
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)"
+        Condition="$(_StrideDroppedGraphicsApiNatives.Contains(';%(Filename);')) And $(_StrideContributorIds.Contains(';%(NuGetPackageId);'))" />
     </ItemGroup>
   </Target>
 

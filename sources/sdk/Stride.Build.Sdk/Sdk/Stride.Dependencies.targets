@@ -166,7 +166,7 @@
        without one, under runtimes/<rid>/native/, those of _StridePulledNativeRuntimes. Natives
        outside runtimes/ keep their path. An iOS app links them instead: _StrideSetupNativeLibrariesiOS in
        Stride.Core.NativeLibraries.targets. -->
-  <Target Name="_StridePullNativeLibraries" DependsOnTargets="StrideGetNativeLibraries;_StrideComputeNativeRuntimes"
+  <Target Name="_StridePullNativeLibraries" DependsOnTargets="StrideGetNativeLibraries;_StrideComputeNativeRuntimes;_StrideComputeDroppedGraphicsApiNatives"
           Condition="'$(_StridePullsNativeLibraries)' == 'true'">
     <!-- win-x64, win; linux-musl-x64, linux-musl, linux, unix; iossimulator-arm64, iossimulator, unix -->
     <PropertyGroup Condition="$(RuntimeIdentifier.Contains('-'))">
@@ -194,6 +194,11 @@
       <_StridePulledFallback Remove="@(_StridePulledNativeLibrary)" MatchOnMetadata="TargetPath" MatchOnMetadataOptions="PathLike" />
       <_StridePulledNativeLibrary Include="@(_StridePulledFallback)" />
       <_StridePulledFallback Remove="@(_StridePulledFallback)" />
+    </ItemGroup>
+    <!-- An output for one API leaves out the natives of the other APIs (StrideGraphicsApiSpecificNative in
+         Stride.GraphicsApiSpecificPackages.targets) -->
+    <ItemGroup Condition="'$(_StrideDroppedGraphicsApiNatives)' != ''">
+      <_StridePulledNativeLibrary Remove="@(_StridePulledNativeLibrary)" Condition="$(_StrideDroppedGraphicsApiNatives.Contains(';%(Filename);'))" />
     </ItemGroup>
     <!-- Two libraries can ship the same file: copy it once -->
     <StrideDistinct Items="@(_StridePulledNativeLibrary)" KeyMetadata="TargetPath" Condition="'@(_StridePulledNativeLibrary)' != ''">

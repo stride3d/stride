@@ -371,6 +371,7 @@ One task, `StrideSelectGraphicsApiFiles` (called from `Stride.GraphicsApiSpecifi
 - An output for one API (a game, a per-API test) gets them flat. A multi-API host (Game Studio, the asset compiler, the Windows game tests, `StrideMultiGraphicsApiHost`) gets each API's files in its `<Api>/` subfolder.
 - A package assembly built per API comes from the `lib/<tfm>/<Api>/` folder of the package.
 - An API-specific package (`StrideGraphicsApiSpecificPackage`, such as `Silk.NET.Direct3D12`, `Vortice.Vulkan` or `Stride.Dependencies.SpirvToDxil`) is dropped when the output holds none of its APIs, unless the project asks for it with its own `PackageReference`. A multi-API host keeps the natives of every such package, in its root.
+- A native that a Stride library ships for every API but only some APIs load (`StrideGraphicsApiSpecificNative`, by file name: `WinPixEventRuntime` for Direct3D12, the VR loaders `openvr_api` and `openxr_loader` for Direct3D11) is left out of the outputs for one other API, from packages and project references alike. A multi-API host keeps it, in its root.
 
 **Note:** This is non-standard MSBuild. IDEs may default IntelliSense to the first API.
 
