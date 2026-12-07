@@ -135,6 +135,40 @@ public class TestHostFramework : TestBase
         }
     }
 
+    [Theory]
+    // As the upgrade to 4.3 changes the Game library of a 4.1 New Game
+    [InlineData("Library", "net6.0-windows;net6.0", "net10.0", "net10.0")]
+    // A value still in the list stays, though a new load would pick net10.0
+    [InlineData("Exe", "net10.0-windows;net10.0", "net10.0;net10.0-windows", "net10.0-windows")]
+    public void UpdateCrossTargetingValuesPicksAValueOfTheChangedList(string outputType, string targetFrameworks, string changedTargetFrameworks, string expected)
+    {
+        var directory = Path.Combine(DirectoryTestBase, nameof(TestHostFramework));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, $"{Guid.NewGuid():N}.csproj");
+        File.WriteAllText(path, $"""
+            <Project>
+              <PropertyGroup>
+                <OutputType>{outputType}</OutputType>
+                <TargetFrameworks>{targetFrameworks}</TargetFrameworks>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        var project = VSProjectHelper.LoadProject(path);
+        try
+        {
+            project.Xml.Properties.Single(x => x.Name == "TargetFrameworks").Value = changedTargetFrameworks;
+            VSProjectHelper.UpdateCrossTargetingValues(project);
+            Assert.Equal(expected, project.GetPropertyValue("TargetFramework"));
+        }
+        finally
+        {
+            project.ProjectCollection.UnloadAllProjects();
+            project.ProjectCollection.Dispose();
+            File.Delete(path);
+        }
+    }
+
     // The properties the targets give a fixture project, for its outer build (null) or one inner build
     private Dictionary<string, string> EvaluateTargets(string projectXml, string? targetFramework)
     {

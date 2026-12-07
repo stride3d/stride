@@ -2,9 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
-using System.IO;
 using System.Linq;
-using Microsoft.Build.Evaluation;
 using Stride.Core;
 using Stride.Core.Diagnostics;
 using Stride.Core.IO;
@@ -32,9 +30,9 @@ namespace Stride.Assets
             var portableEntries = entries.Where(x => !x.Contains('-') && !x.StartsWith("uap", StringComparison.OrdinalIgnoreCase)).ToArray();
             if (portableEntries.Length == 0
                 || project.GetPropertyValue("RuntimeIdentifier").Length > 0
-                || IsSetOutsidePackages(project, "StridePlatform"))
+                || IsSetByProject(project, "StridePlatform"))
                 return;
-            if (IsSetOutsidePackages(project, "StrideGraphicsApi") && project.GetPropertyValue("StrideGraphicsApi") == "Vulkan")
+            if (IsSetByProject(project, "StrideGraphicsApi") && project.GetPropertyValue("StrideGraphicsApi") == "Vulkan")
                 return;
 
             if (hostPlatform != PlatformType.Windows && hostPlatform != PlatformType.Linux && hostPlatform != PlatformType.macOS)
@@ -73,21 +71,6 @@ namespace Stride.Assets
             context.IsDirty = true;
             project.ReevaluateIfNecessary();
             context.Log.Info($"[{context.ProjectFullPath.GetFileName()}] Set {change}, the platform of this machine: an executable that names no platform now runs on every desktop OS, with Vulkan only.");
-        }
-
-        // A value that the project or its own imports set, not one that the targets of the Stride packages it restored before
-        // the upgrade set by default
-        private static bool IsSetOutsidePackages(Project project, string name)
-        {
-            var property = project.GetProperty(name);
-            if (property is null || property.EvaluatedValue.Length == 0)
-                return false;
-            if (property.Xml is null)
-                return property.IsGlobalProperty || property.IsEnvironmentProperty;
-
-            var packageRoot = project.GetPropertyValue("NuGetPackageRoot");
-            return packageRoot.Length == 0
-                || !property.Xml.ContainingProject.FullPath.StartsWith(Path.GetFullPath(packageRoot), StringComparison.OrdinalIgnoreCase);
         }
     }
 }

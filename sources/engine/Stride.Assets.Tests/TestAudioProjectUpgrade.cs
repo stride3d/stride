@@ -139,6 +139,28 @@ namespace Stride.Assets.Tests
             Assert.Equal(warns, log.Messages.Any(m => m.Type == LogMessageType.Warning && m.Text.Contains("C# 14", StringComparison.Ordinal)));
         }
 
+        [Theory]
+        // The .NET SDK gives net6.0 C# 10 by default: not the project's choice, which gets C# 14 on net10.0
+        [InlineData("", false)]
+        [InlineData("<LangVersion>10.0</LangVersion>", true)]
+        public void WarnsOnlyWhenTheProjectSetsLangVersion(string languageVersion, bool warns)
+        {
+            var (context, log) = Upgrade($"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net6.0</TargetFramework>
+                    {languageVersion}
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Stride.Engine" Version="4.5.0" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            Assert.Equal("10.0", context.Project.GetPropertyValue("LangVersion"));
+            Assert.Equal(warns, log.Messages.Any(m => m.Type == LogMessageType.Warning && m.Text.Contains("C# 14", StringComparison.Ordinal)));
+        }
+
         private static ProjectItemElement[] PackageReferences(ProjectUpgradeContext context)
             => context.Project.Xml.Items.Where(x => x.ItemType == "PackageReference").ToArray();
 

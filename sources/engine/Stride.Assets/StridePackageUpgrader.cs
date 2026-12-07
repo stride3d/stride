@@ -271,6 +271,22 @@ namespace Stride.Assets
             return tfm is null || tfm.IsGlobalProperty ? null : tfm;
         }
 
+        // A value that the project or its own imports set, not a default of the .NET SDK, of MSBuild, or of the packages the
+        // project restored before the upgrade (such as the targets of the old Stride packages)
+        private static bool IsSetByProject(Project project, string name)
+        {
+            var property = project.GetProperty(name);
+            if (property is null || property.EvaluatedValue.Length == 0)
+                return false;
+            if (property.Xml is null)
+                return property.IsGlobalProperty || property.IsEnvironmentProperty;
+
+            var file = property.Xml.ContainingProject.FullPath;
+            return !new[] { "NuGetPackageRoot", "NetCoreRoot", "MSBuildExtensionsPath" }
+                .Select(project.GetPropertyValue)
+                .Any(root => root.Length > 0 && file.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        }
+
         // 4.1: drop the old Stride ref from Linux/macOS executables (no longer needed for runtime.json),
         // and bump net4.x/net5/netstandard2.0 to net6.0.
         private static void UpgradeProjectTo41(ProjectUpgradeContext context)
@@ -462,9 +478,10 @@ namespace Stride.Assets
         {
             var project = context.Project;
 
-            // Game.Audio is now an extension property, which needs C# 14
+            // Game.Audio is now an extension property, which needs C# 14. The default of an old framework (C# 10 for net6.0)
+            // is not the project's choice: it gets C# 14 on net10.0.
             var languageVersion = project.GetPropertyValue("LangVersion");
-            if (double.TryParse(languageVersion, NumberStyles.Float, CultureInfo.InvariantCulture, out var version) && version < 14)
+            if (IsSetByProject(project, "LangVersion") && double.TryParse(languageVersion, NumberStyles.Float, CultureInfo.InvariantCulture, out var version) && version < 14)
                 context.Log.Warning($"[{context.ProjectFullPath.GetFileName()}] sets LangVersion {languageVersion}: Game.Audio is now an extension property, which needs C# 14. Raise LangVersion, or use Services.GetService<AudioSystem>() instead.");
 
             var packageReferences = project.Xml.ItemGroups.SelectMany(g => g.Items).Where(x => x.ItemType == "PackageReference").ToArray();
