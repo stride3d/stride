@@ -239,10 +239,9 @@ namespace Stride.Graphics
         /// <summary>
         ///   Closes and executes the Command List.
         /// </summary>
-        public partial void Flush()
+        public partial GpuSyncPoint Flush()
         {
-            var commandList = Close();
-            GraphicsDevice.ExecuteCommandList(commandList);
+            return GraphicsDevice.ExecuteCommandList(Close());
         }
 
         /// <summary>
@@ -310,7 +309,7 @@ namespace Stride.Graphics
             var blendFactor = boundBlendFactor;
 
             var commandList = Close();
-            var syncPoint = GraphicsDevice.ExecuteCommandListInternal(commandList);
+            var syncPoint = GraphicsDevice.ExecuteCommandList(commandList);
 
             if (wait)
                 syncPoint.Wait();

@@ -193,9 +193,9 @@ namespace Stride.Graphics
         /// <summary>
         ///   Closes and executes the Command List.
         /// </summary>
-        public partial void Flush()
+        public partial GpuSyncPoint Flush()
         {
-            GraphicsDevice.ExecuteCommandList(Close());
+            return GraphicsDevice.ExecuteCommandList(Close());
         }
 
         internal unsafe void FlushInternal(bool wait)
@@ -206,7 +206,7 @@ namespace Stride.Graphics
             var boundBuffers = SaveBoundBuffers();
             var stencilReference = activeStencilReference;
 
-            var syncPoint = GraphicsDevice.ExecuteCommandListInternal(Close());
+            var syncPoint = GraphicsDevice.ExecuteCommandList(Close());
 
             if (wait)
                 syncPoint.Wait();

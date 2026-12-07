@@ -366,20 +366,18 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        /// Executes a deferred command list.
-        /// </summary>
-        /// <param name="commandList">The deferred command list.</param>
-        public void ExecuteCommandList(CompiledCommandList commandList)
-        {
-            ExecuteCommandListInternal(commandList);
-        }
-
-        /// <summary>
         /// Executes multiple deferred command lists.
         /// </summary>
         /// <param name="count">Number of command lists to execute.</param>
         /// <param name="commandLists">The deferred command lists.</param>
-        public unsafe void ExecuteCommandLists(int count, CompiledCommandList[] commandLists)
+        /// <returns>
+        ///   The sync point of the submission: once it is completed, the GPU has run the commands of the Command Lists.
+        /// </returns>
+        /// <exception cref="ArgumentNullException"><paramref name="commandLists"/> is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        ///   <paramref name="count"/> is greater than the length of <paramref name="commandLists"/>.
+        /// </exception>
+        public unsafe GpuSyncPoint ExecuteCommandLists(int count, CompiledCommandList[] commandLists)
         {
             if (commandLists == null) throw new ArgumentNullException(nameof(commandLists));
             if (count > commandLists.Length) throw new ArgumentOutOfRangeException(nameof(count));
@@ -392,6 +390,7 @@ namespace Stride.Graphics
             Uploader.Submit();
 
             ulong commandListFenceValue;
+            GpuSyncPoint syncPoint;
             lock (GraphicsQueue.Lock)
             {
                 // No GPU wait on the semaphore for the earlier submissions: pipeline barriers order the commands of a queue
@@ -411,7 +410,7 @@ namespace Stride.Graphics
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandLists[i].NativeCommandBuffer);
                 }
 
-                var syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWait);
+                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWait);
                 for (int i = 0; i < count; i++)
                     SetWriteSyncPoints(commandLists[i], syncPoint);
 
@@ -430,6 +429,7 @@ namespace Stride.Graphics
 
             nativeResourceCollector.Release();
             graphicsResourceLinkCollector.Release();
+            return syncPoint;
         }
 
         internal void CheckResult(VkResult vkResult, [CallerArgumentExpression("vkResult")] string call = null)
@@ -1184,10 +1184,13 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Executes a Compiled Command List.
+        /// Executes a deferred command list.
         /// </summary>
-        /// <returns>The sync point of the execution of the Command List.</returns>
-        internal unsafe GpuSyncPoint ExecuteCommandListInternal(CompiledCommandList commandList)
+        /// <param name="commandList">The deferred command list.</param>
+        /// <returns>
+        ///   The sync point of the submission: once it is completed, the GPU has run the commands of the Command List.
+        /// </returns>
+        public unsafe GpuSyncPoint ExecuteCommandList(CompiledCommandList commandList)
         {
             //if (nativeUploadBuffer != VkBuffer.Null)
             //{

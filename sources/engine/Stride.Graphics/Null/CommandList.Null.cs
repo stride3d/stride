@@ -55,9 +55,10 @@ namespace Stride.Graphics
         /// <summary>
         ///   Closes and executes the Command List.
         /// </summary>
-        public partial void Flush()
+        public partial GpuSyncPoint Flush()
         {
             NullHelper.ToImplement();
+            return default;
         }
 
         /// <summary>
