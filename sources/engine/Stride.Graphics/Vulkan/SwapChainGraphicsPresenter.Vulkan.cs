@@ -103,7 +103,8 @@ namespace Stride.Graphics
             // Code is inspired from https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html (good code example)
             // except we start the loop from vkQueueSubmit+vkQueuePresent and then proceed with preparing next frame resources
 
-            lock (GraphicsDevice.QueueLock)
+            var queue = GraphicsDevice.GraphicsQueue;
+            lock (queue.Lock)
             {
                 // Signal semaphore (that we will wait on during present for GPU=>GPU sync, to make sure all previous command buffers have been executed)
                 var submitSemaphore = submitSemaphores[currentBufferIndex];
@@ -118,7 +119,7 @@ namespace Stride.Graphics
                     pSignalSemaphoreInfos = &signalInfo,
                 };
 
-                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkQueueSubmit2(GraphicsDevice.NativeCommandQueue, 1, &submitInfo, frameFences[currentFrameIndex]));
+                queue.Submit(submitInfo, frameFences[currentFrameIndex]);
 
                 var currentBufferIndexCopy = currentBufferIndex;
                 var swapChainCopy = swapChain;
@@ -133,7 +134,7 @@ namespace Stride.Graphics
                 };
 
                 // Present
-                var presentResult = GraphicsDevice.NativeDeviceApi.vkQueuePresentKHR(GraphicsDevice.NativeCommandQueue, &presentInfo);
+                var presentResult = GraphicsDevice.NativeDeviceApi.vkQueuePresentKHR(queue.NativeQueue, &presentInfo);
                 if (presentResult == VkResult.ErrorOutOfDateKHR || presentResult == VkResult.SuboptimalKHR || presentResult == VkResult.ErrorSurfaceLostKHR
                     || presentResult == VkResult.ErrorFullScreenExclusiveModeLostEXT)
                 {
@@ -208,7 +209,7 @@ namespace Stride.Graphics
             backBuffer.NativePipelineStageMask = VkPipelineStageFlags.TopOfPipe;
             backBuffer.LayoutTracker.Set(uint.MaxValue, BarrierLayout.Undefined);
 
-            lock (GraphicsDevice.QueueLock)
+            lock (GraphicsDevice.GraphicsQueue.Lock)
             {
                 // The layouts the submissions left belong to the previous image
                 backBuffer.SubmittedLayouts = default;
@@ -223,7 +224,7 @@ namespace Stride.Graphics
                     pWaitSemaphoreInfos = &waitInfo,
                 };
 
-                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkQueueSubmit2(GraphicsDevice.NativeCommandQueue, 1, &submitInfo, VkFence.Null));
+                GraphicsDevice.GraphicsQueue.Submit(submitInfo, VkFence.Null);
             }
         }
 

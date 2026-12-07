@@ -18,7 +18,7 @@ namespace Stride.Graphics
         /// </summary>
         /// <remarks>
         ///   The copies and the command lists run on the same queue, so the last submitted write completes after the others.
-        ///   It is set under <see cref="GraphicsDevice.QueueLock"/>, in submission order.
+        ///   It is set under <see cref="CommandQueue.Lock"/> of the queue, in submission order.
         /// </remarks>
         internal GpuSyncPoint WriteSyncPoint;
         /// <summary>

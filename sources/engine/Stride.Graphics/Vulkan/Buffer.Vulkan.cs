@@ -319,7 +319,7 @@ namespace Stride.Graphics
             // Without data or a clear, the contents stay undefined and nothing is submitted
             if (SizeInBytes > 0 && (dataPointer != IntPtr.Zero || clearContents))
             {
-                var commandBuffer = GraphicsDevice.NativeCopyCommandPools.Value.GetObject(GraphicsDevice.CopyFence.GetCompletedValue());
+                var commandBuffer = GraphicsDevice.NativeCopyCommandPools.Value.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
 
                 var beginInfo = new VkCommandBufferBeginInfo { sType = VkStructureType.CommandBufferBeginInfo, flags = VkCommandBufferUsageFlags.OneTimeSubmit };
                 GraphicsDevice.NativeDeviceApi.vkBeginCommandBuffer(commandBuffer, &beginInfo);

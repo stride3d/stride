@@ -104,7 +104,7 @@ namespace Stride.Graphics
         {
             CommandBufferPool = new CommandBufferPool(GraphicsDevice, false);
 
-            descriptorPool = GraphicsDevice.DescriptorPools.GetObject(GraphicsDevice.CommandListFence.GetCompletedValue());
+            descriptorPool = GraphicsDevice.DescriptorPools.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
             allocatedTypeCounts = new uint[DescriptorSetLayout.DescriptorTypeCount];
             allocatedSetCount = 0;
 
@@ -135,7 +135,7 @@ namespace Stride.Graphics
             renderingDirty = true;
 
             currentCommandList.Builder = this;
-            currentCommandList.NativeCommandBuffer = CommandBufferPool.GetObject(GraphicsDevice.CommandListFence.GetCompletedValue());
+            currentCommandList.NativeCommandBuffer = CommandBufferPool.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
             currentCommandList.DescriptorPools = GraphicsDevice.DescriptorPoolLists.Acquire();
             currentCommandList.StagingResources = GraphicsDevice.StagingResourceLists.Acquire();
             currentCommandList.QueryPools = GraphicsDevice.QueryPoolLists.Acquire();
@@ -359,7 +359,7 @@ namespace Stride.Graphics
             {
                 // Retrieve a new pool
                 OpenCommandList.DescriptorPools.Add(descriptorPool);
-                descriptorPool = GraphicsDevice.DescriptorPools.GetObject(GraphicsDevice.CommandListFence.GetCompletedValue());
+                descriptorPool = GraphicsDevice.DescriptorPools.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
 
                 allocatedSetCount = 1;
                 for (int i = 0; i < DescriptorSetLayout.DescriptorTypeCount; i++)
@@ -2162,7 +2162,7 @@ namespace Stride.Graphics
 
             if (descriptorPool != VkDescriptorPool.Null)
             {
-                GraphicsDevice.DescriptorPools.RecycleObject(GraphicsDevice.CommandListFence.LastSignaledValue, descriptorPool);
+                GraphicsDevice.DescriptorPools.RecycleObject(GraphicsDevice.GraphicsQueue.Fence.LastSignaledValue, descriptorPool);
                 descriptorPool = VkDescriptorPool.Null;
             }
 

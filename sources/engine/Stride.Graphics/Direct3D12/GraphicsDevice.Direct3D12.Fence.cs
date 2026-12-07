@@ -10,8 +10,6 @@ using Silk.NET.Core.Native;
 using Silk.NET.DXGI;
 using Silk.NET.Direct3D12;
 
-using static Stride.Graphics.ComPtrHelpers;
-
 namespace Stride.Graphics;
 
 public unsafe partial class GraphicsDevice
@@ -29,14 +27,6 @@ public unsafe partial class GraphicsDevice
     {
         private readonly object lockObject = new();
 
-        /// <summary>
-        ///   Gets the internal Direct3D 12 Fence.
-        /// </summary>
-        /// <remarks>
-        ///   If the reference is going to be kept, use <c>AddRef()</c> on the COM pointer to increment the internal
-        ///   reference count, and <see cref="ComPtr{T}.Dispose()"/> when no longer needed to release the object.
-        /// </remarks>
-        public ComPtr<ID3D12Fence> Fence => ToComPtr(fence);
         private readonly ID3D12Fence* fence;
 
         private ulong nextFenceValue = 1;
@@ -172,8 +162,13 @@ public unsafe partial class GraphicsDevice
         }
 
         /// <summary>
+        ///   Gets the last fence value the GPU has completed.
+        /// </summary>
+        internal ulong GetCompletedValue() => fence->GetCompletedValue();
+
+        /// <summary>
         ///   Signals <see cref="NextFenceValue"/> from the GPU (i.e., using a Command Queue), then increments it.
-        ///   Call under <see cref="QueueLock"/>.
+        ///   Only the <see cref="CommandQueue"/> that owns the fence calls it, under its lock.
         /// </summary>
         /// <param name="nativeCommandQueue">The Command Queue to signal the fence.</param>
         /// <returns>The sync point of the signaled value.</returns>

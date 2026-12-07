@@ -83,8 +83,7 @@ internal sealed partial class ExportableTexture
             signalSemaphoreInfoCount = 1,
             pSignalSemaphoreInfos = &signalInfo,
         };
-        lock (device.QueueLock)
-            device.CheckResult(device.NativeDeviceApi.vkQueueSubmit2(device.NativeCommandQueue, 1, &submitInfo, VkFence.Null));
+        device.GraphicsQueue.Submit(submitInfo, VkFence.Null);
     }
 
     /// <summary>
@@ -108,16 +107,15 @@ internal sealed partial class ExportableTexture
             waitSemaphoreInfoCount = 1,
             pWaitSemaphoreInfos = &waitInfo,
         };
-        lock (device.QueueLock)
-            device.CheckResult(device.NativeDeviceApi.vkQueueSubmit2(device.NativeCommandQueue, 1, &submitInfo, VkFence.Null));
+        device.GraphicsQueue.Submit(submitInfo, VkFence.Null);
     }
 
     /// <inheritdoc />
     public unsafe void Dispose()
     {
         // The importer is done with the Texture when it is disposed: release it once the GPU is done too
-        lock (device.QueueLock)
-            device.NativeDeviceApi.vkQueueWaitIdle(device.NativeCommandQueue);
+        lock (device.GraphicsQueue.Lock)
+            device.NativeDeviceApi.vkQueueWaitIdle(device.GraphicsQueue.NativeQueue);
         if (readySemaphore != VkSemaphore.Null)
             device.NativeDeviceApi.vkDestroySemaphore(readySemaphore, null);
         if (releasedSemaphore != VkSemaphore.Null)

@@ -65,13 +65,16 @@ namespace Stride.Graphics
         ///   the pipelines of an earlier run to it.
         /// </summary>
         internal VkPipelineCache NativePipelineCache;
-        internal VkQueue NativeCommandQueue;
+
+        /// <summary>
+        ///   The queue that runs the command lists, the copies and the presents.
+        /// </summary>
+        internal CommandQueue GraphicsQueue;
 
         /// <summary>
         ///   Whether the device can export memory and semaphores as POSIX file descriptors (<see cref="ExportableTexture"/>).
         /// </summary>
         internal bool HasExternalObjectsSupport;
-        internal object QueueLock = new object();
 
         internal ThreadLocal<CommandBufferPool> NativeCopyCommandPools;
 
@@ -95,8 +98,6 @@ namespace Stride.Graphics
         private object nativeUploadBufferLock = new();
 
         internal FenceHelper FrameFence;
-        internal FenceHelper CommandListFence;
-        internal FenceHelper CopyFence;
 
         internal HeapPool DescriptorPools;
         internal const uint MaxDescriptorSetCount = 256;
@@ -294,11 +295,11 @@ namespace Stride.Graphics
         public unsafe void End()
         {
             ulong frameFenceValue;
-            lock (QueueLock)
+            lock (GraphicsQueue.Lock)
             {
                 // Add a dependency between command list fence and frame fence
                 frameFenceValue = FrameFence.NextFenceValue;
-                var waitInfo = SemaphoreSubmit(CommandListFence.Semaphore, CommandListFence.LastSignaledValue);
+                var waitInfo = SemaphoreSubmit(GraphicsQueue.Fence.Semaphore, GraphicsQueue.Fence.LastSignaledValue);
                 var signalInfo = SemaphoreSubmit(FrameFence.Semaphore, frameFenceValue);
                 var submitInfo = new VkSubmitInfo2
                 {
@@ -309,7 +310,7 @@ namespace Stride.Graphics
                     pSignalSemaphoreInfos = &signalInfo,
                 };
 
-                CheckResult(NativeDeviceApi.vkQueueSubmit2(NativeCommandQueue, 1, &submitInfo, VkFence.Null));
+                GraphicsQueue.Submit(submitInfo, VkFence.Null);
                 FrameFence.MarkSignaled(frameFenceValue);
             }
 
@@ -381,12 +382,12 @@ namespace Stride.Graphics
             var commandBufferCount = 0;
 
             ulong commandListFenceValue;
-            lock (QueueLock)
+            lock (GraphicsQueue.Lock)
             {
-                // No GPU wait on the command list or copy semaphores: the copies go to this same queue (ExecuteAndWaitCopyQueueGPU),
-                // and pipeline barriers order the commands of a queue across its submissions, so the barriers that end the copies
-                // and those of the command lists cover what earlier submissions wrote. A wait on a value this queue signals drains the GPU.
-                commandListFenceValue = CommandListFence.NextFenceValue;
+                // No GPU wait on the semaphore: the copies go to this same queue (ExecuteAndWaitCopyQueueGPU), and pipeline
+                // barriers order the commands of a queue across its submissions, so the barriers that end the copies and those
+                // of the command lists cover what earlier submissions wrote. A wait on a value this queue signals drains the GPU.
+                commandListFenceValue = GraphicsQueue.Fence.NextFenceValue;
 
                 for (int i = 0; i < count; i++)
                 {
@@ -395,19 +396,7 @@ namespace Stride.Graphics
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandLists[i].NativeCommandBuffer);
                 }
 
-                // Submit commands
-                var signalInfo = SemaphoreSubmit(CommandListFence.Semaphore, commandListFenceValue);
-                var submitInfo = new VkSubmitInfo2
-                {
-                    sType = VkStructureType.SubmitInfo2,
-                    commandBufferInfoCount = (uint)commandBufferCount,
-                    pCommandBufferInfos = commandBufferInfos,
-                    signalSemaphoreInfoCount = 1,
-                    pSignalSemaphoreInfos = &signalInfo,
-                };
-
-                CheckResult(NativeDeviceApi.vkQueueSubmit2(NativeCommandQueue, 1, &submitInfo, VkFence.Null));
-                var syncPoint = CommandListFence.MarkSignaled(commandListFenceValue);
+                var syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount);
                 for (int i = 0; i < count; i++)
                     SetWriteSyncPoints(commandLists[i], syncPoint);
 
@@ -768,7 +757,7 @@ namespace Stride.Graphics
             var pipelineCacheCreateInfo = new VkPipelineCacheCreateInfo { sType = VkStructureType.PipelineCacheCreateInfo };
             CheckResult(NativeDeviceApi.vkCreatePipelineCache(&pipelineCacheCreateInfo, null, out NativePipelineCache));
 
-            NativeDeviceApi.vkGetDeviceQueue(0, 0, out NativeCommandQueue);
+            GraphicsQueue = new CommandQueue(this, familyIndex: 0, queueIndex: 0);
 
             NativeCopyCommandPools = new(() => new CommandBufferPool(this, false), true);
             layoutCorrectionCommandBuffers = new CommandBufferPool(this, false);
@@ -777,8 +766,6 @@ namespace Stride.Graphics
 
             // Fence for next frame and resource cleaning
             FrameFence = new(this);
-            CopyFence = new(this);
-            CommandListFence = new(this);
 
             nativeResourceCollector = new NativeResourceCollector(this);
             graphicsResourceLinkCollector = new GraphicsResourceLinkCollector(this);
@@ -913,7 +900,7 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Ends the copy command buffer that writes a Graphics Resource, submits it, and signals the copy semaphore after it.
+        ///   Ends the copy command buffer that writes a Graphics Resource, submits it, and signals the semaphore of the queue after it.
         /// </summary>
         /// <param name="commandBuffer">The copy command buffer, still recording.</param>
         /// <param name="resource">The Graphics Resource the copy writes. Its CPU access waits for the copy.</param>
@@ -929,23 +916,10 @@ namespace Stride.Graphics
                                                VkPipelineStageFlags.AllCommands, VkAccessFlags.MemoryRead | VkAccessFlags.MemoryWrite)]);
             CheckResult(NativeDeviceApi.vkEndCommandBuffer(commandBuffer));
 
-            lock (QueueLock)
+            var commandBufferInfo = CommandBufferSubmit(commandBuffer);
+            lock (GraphicsQueue.Lock)
             {
-                var copyFenceValue = CopyFence.NextFenceValue;
-
-                var commandBufferInfo = CommandBufferSubmit(commandBuffer);
-                var signalInfo = SemaphoreSubmit(CopyFence.Semaphore, copyFenceValue);
-                var submitInfo = new VkSubmitInfo2
-                {
-                    sType = VkStructureType.SubmitInfo2,
-                    commandBufferInfoCount = 1,
-                    pCommandBufferInfos = &commandBufferInfo,
-                    signalSemaphoreInfoCount = 1,
-                    pSignalSemaphoreInfos = &signalInfo,
-                };
-
-                CheckResult(NativeDeviceApi.vkQueueSubmit2(NativeCommandQueue, 1, &submitInfo, VkFence.Null));
-                var syncPoint = CopyFence.MarkSignaled(copyFenceValue);
+                var syncPoint = GraphicsQueue.Submit(&commandBufferInfo, 1);
                 resource.WriteSyncPoint = syncPoint;
                 return syncPoint;
             }
@@ -1094,8 +1068,7 @@ namespace Stride.Graphics
             DescriptorPools.Dispose();
 
             FrameFence.Dispose();
-            CopyFence.Dispose();
-            CommandListFence.Dispose();
+            GraphicsQueue.Dispose();
 
             layoutCorrectionCommandBuffers.Dispose();
             layoutCorrectionCommandBuffers = null;
@@ -1201,10 +1174,10 @@ namespace Stride.Graphics
 
             ulong commandListFenceValue;
             GpuSyncPoint syncPoint;
-            lock (QueueLock)
+            lock (GraphicsQueue.Lock)
             {
-                // No GPU wait on our own semaphores, as in ExecuteCommandLists
-                commandListFenceValue = CommandListFence.NextFenceValue;
+                // No GPU wait on the semaphore, as in ExecuteCommandLists
+                commandListFenceValue = GraphicsQueue.Fence.NextFenceValue;
 
                 // Submit commands, after the barriers that bring what it assumed into place
                 var commandBufferInfos = stackalloc VkCommandBufferSubmitInfo[2];
@@ -1212,18 +1185,8 @@ namespace Stride.Graphics
                 if (CorrectAssumedLayouts(commandList.RecordedTransitions, commandListFenceValue) is { } correction)
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(correction);
                 commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandList.NativeCommandBuffer);
-                var signalInfo = SemaphoreSubmit(CommandListFence.Semaphore, commandListFenceValue);
-                var submitInfo = new VkSubmitInfo2
-                {
-                    sType = VkStructureType.SubmitInfo2,
-                    commandBufferInfoCount = (uint)commandBufferCount,
-                    pCommandBufferInfos = commandBufferInfos,
-                    signalSemaphoreInfoCount = 1,
-                    pSignalSemaphoreInfos = &signalInfo,
-                };
 
-                CheckResult(NativeDeviceApi.vkQueueSubmit2(NativeCommandQueue, 1, &submitInfo, VkFence.Null));
-                syncPoint = CommandListFence.MarkSignaled(commandListFenceValue);
+                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount);
                 SetWriteSyncPoints(commandList, syncPoint);
 
                 if (IsDebugMode)
@@ -1238,7 +1201,7 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   Gives the staging Graphics Resources and the Query Pools a Command List writes the sync point of its submission.
-        ///   Called under <see cref="QueueLock"/>, so they always keep the sync point of their last submitted write.
+        ///   Called under the lock of <see cref="GraphicsQueue"/>, so they always keep the sync point of their last submitted write.
         /// </summary>
         private static void SetWriteSyncPoints(CompiledCommandList commandList, GpuSyncPoint syncPoint)
         {
@@ -1256,7 +1219,7 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   Replays the layout changes a command list recorded on the layouts the earlier submissions left (see
-        ///   <see cref="SubmittedLayoutReplay"/>), and records the barriers it needs before it. Called under <see cref="QueueLock"/>.
+        ///   <see cref="SubmittedLayoutReplay"/>), and records the barriers it needs before it. Called under the lock of <see cref="GraphicsQueue"/>.
         /// </summary>
         /// <returns>A command buffer to submit just before the command list, or <see langword="null"/> if it needs none.</returns>
         private unsafe VkCommandBuffer? CorrectAssumedLayouts(List<RecordedTransition> recordedTransitions, ulong fenceValue)
@@ -1274,7 +1237,7 @@ namespace Stride.Graphics
             if (layoutCorrectionBarriers.Count == 0)
                 return null;
 
-            var commandBuffer = layoutCorrectionCommandBuffers.GetObject(CommandListFence.GetCompletedValue());
+            var commandBuffer = layoutCorrectionCommandBuffers.GetObject(GraphicsQueue.Fence.GetCompletedValue());
             var beginInfo = new VkCommandBufferBeginInfo { sType = VkStructureType.CommandBufferBeginInfo, flags = VkCommandBufferUsageFlags.OneTimeSubmit };
             CheckResult(NativeDeviceApi.vkBeginCommandBuffer(commandBuffer, &beginInfo));
             PipelineBarriers.Record(NativeDeviceApi, commandBuffer, imageBarriers: CollectionsMarshal.AsSpan(layoutCorrectionBarriers));
@@ -1356,7 +1319,7 @@ namespace Stride.Graphics
         ///   A timeline semaphore whose values are signaled in order, each by one queue submission.
         /// </summary>
         /// <remarks>
-        ///   A submission signals <see cref="NextFenceValue"/>, then calls <see cref="MarkSignaled"/>, under <see cref="QueueLock"/>.
+        ///   A submission signals <see cref="NextFenceValue"/>, then calls <see cref="MarkSignaled"/>, under the lock of the <see cref="CommandQueue"/> that owns the semaphore.
         /// </remarks>
         internal sealed unsafe class FenceHelper : IDisposable
         {
@@ -1604,7 +1567,7 @@ namespace Stride.Graphics
             var commandPoolCreateInfo = new VkCommandPoolCreateInfo
             {
                 sType = VkStructureType.CommandPoolCreateInfo,
-                queueFamilyIndex = 0, //device.NativeCommandQueue.FamilyIndex
+                queueFamilyIndex = graphicsDevice.GraphicsQueue.FamilyIndex,
                 flags = VkCommandPoolCreateFlags.ResetCommandBuffer
             };
 
