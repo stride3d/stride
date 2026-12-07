@@ -171,7 +171,7 @@ namespace Stride.Graphics
                     // NOTE: This is a huge perf-hit in realtime, so it should be only used in rare cases
                     //       (i.e., Back-Buffer resize or application exit).
                     //       Also, we currently do that one by one but we might want to batch them if it proves too slow.
-                    GraphicsDevice.CommandListFence.LastSignaled.Wait();
+                    GraphicsDevice.GraphicsQueue.Fence.LastSignaled.Wait();
 
                     nativeDeviceChild->Release();
                 }

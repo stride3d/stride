@@ -144,7 +144,7 @@ namespace Stride.Graphics
             // TODO: Note that it won't be available right away because CommandAllocators is currently not using a PriorityQueue but a simple Queue
             if (currentCommandList.NativeCommandAllocator.IsNotNull())
             {
-                GraphicsDevice.CommandAllocators.RecycleObject(GraphicsDevice.CommandListFence.LastSignaledValue, currentCommandList.NativeCommandAllocator);
+                GraphicsDevice.CommandAllocators.RecycleObject(GraphicsDevice.GraphicsQueue.Fence.LastSignaledValue, currentCommandList.NativeCommandAllocator);
                 currentCommandList.NativeCommandAllocator = null;
             }
 
@@ -192,7 +192,7 @@ namespace Stride.Graphics
             currentCommandList.RecordedTransitions = GraphicsDevice.RecordedTransitionLists.Acquire();
 
             // Get a new allocator and unused command list
-            currentCommandList.NativeCommandAllocator = GraphicsDevice.CommandAllocators.GetObject(GraphicsDevice.CommandListFence.Fence.GetCompletedValue());
+            currentCommandList.NativeCommandAllocator = GraphicsDevice.CommandAllocators.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
             ResetCommandList();
 
             boundPipelineState = null;
@@ -1072,7 +1072,7 @@ namespace Stride.Graphics
             // If we need to create a new heap, get one from the pool
             if (createNewHeap)
             {
-                srvHeap = GraphicsDevice.SrvHeaps.GetObject(GraphicsDevice.CommandListFence.Fence.GetCompletedValue());
+                srvHeap = GraphicsDevice.SrvHeaps.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
                 srvHeapOffset = 0;
                 srvMapping.Clear();
             }
@@ -1106,7 +1106,7 @@ namespace Stride.Graphics
             // If we need to create a new heap, get one from the pool
             if (createNewHeap)
             {
-                samplerHeap = GraphicsDevice.SamplerHeaps.GetObject(GraphicsDevice.CommandListFence.Fence.GetCompletedValue());
+                samplerHeap = GraphicsDevice.SamplerHeaps.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
                 samplerHeapOffset = 0;
                 samplerMapping.Clear();
             }
