@@ -337,13 +337,14 @@ namespace Stride.Graphics
         /// </summary>
         public void End()
         {
-            FrameFence.Signal(nativeCommandQueue, FrameFence.NextFenceValue);
-            FrameFence.NextFenceValue++;
+            ulong frameFenceValue;
+            lock (QueueLock)
+                frameFenceValue = FrameFence.Signal(nativeCommandQueue);
 
             // Throttle CPU ahead of GPU so the deferred-release queue stays bounded.
-            if (FrameFence.NextFenceValue > (ulong)MaxFramesInFlight)
+            if (frameFenceValue >= (ulong)MaxFramesInFlight)
             {
-                FrameFence.WaitForFenceCPUInternal(FrameFence.NextFenceValue - (ulong)MaxFramesInFlight);
+                FrameFence.WaitForFenceCPUInternal(frameFenceValue + 1 - (ulong)MaxFramesInFlight);
                 FrameTemporaryResources.ReleaseCompleted(FrameFence);
             }
 
@@ -384,19 +385,20 @@ namespace Stride.Graphics
 
             var commandListToExecute = stackalloc ID3D12CommandList*[count];
 
+            ulong commandListFenceValue;
             lock (QueueLock)
             {
                 // No GPU wait on the Command List or copy fences: the copies go to this same queue
                 // (ExecuteAndWaitCopyQueueGPU), and a queue runs its ExecuteCommandLists calls in order.
                 // Waiting here on a value this queue signals drained the GPU before each submission.
-                var commandListFenceValue = CommandListFence.NextFenceValue++;
+                commandListFenceValue = CommandListFence.NextFenceValue;
 
                 // A Command List whose assumed layouts need barriers runs after them, and after the ones before it
                 int pendingCount = 0;
                 for (int index = 0; index < count; index++)
                 {
                     var commandList = commandLists[index];
-                    if (RecordLayoutCorrections(commandList.RecordedTransitions, commandListFenceValue + 1))
+                    if (RecordLayoutCorrections(commandList.RecordedTransitions, commandListFenceValue))
                     {
                         if (pendingCount > 0)
                             nativeCommandQueue->ExecuteCommandLists((uint) pendingCount, commandListToExecute);
@@ -405,13 +407,16 @@ namespace Stride.Graphics
                         nativeCommandQueue->ExecuteCommandLists(NumCommandLists: 1, in correction);
                     }
                     commandListToExecute[pendingCount++] = commandList.NativeCommandList.AsComPtr<ID3D12GraphicsCommandList7, ID3D12CommandList>();
-                    RecycleCommandListResources(commandList, commandListFenceValue + 1);
                 }
 
                 nativeCommandQueue->ExecuteCommandLists((uint) pendingCount, commandListToExecute);
 
-                CommandListFence.Signal(NativeCommandQueue, commandListFenceValue + 1);
+                CommandListFence.Signal(NativeCommandQueue);
             }
+
+            // After the signal: a staging resource gets a fence value another thread may wait on
+            for (int index = 0; index < count; index++)
+                RecycleCommandListResources(commandLists[index], commandListFenceValue);
 
             if (IsDebugMode)
                 FlushDebugMessages();
@@ -663,8 +668,6 @@ namespace Stride.Graphics
             FrameFence = new FenceHelper(this);
             CommandListFence = new FenceHelper(this);
 
-            // Start at 0 for Command List (we wait for previous Command List signal and 0 is already set by default)
-            CommandListFence.NextFenceValue = 0;
             CopyFence = new FenceHelper(this);
 
             //
@@ -898,10 +901,9 @@ namespace Stride.Graphics
                 nativeCommandQueue->ExecuteCommandLists(NumCommandLists: 1, in commandList);
 
                 // The pool reuses a Command Allocator once the Command List fence reaches its value
-                var commandListFenceValue = CommandListFence.NextFenceValue++;
-                CommandListFence.Signal(NativeCommandQueue, commandListFenceValue + 1);
+                var commandListFenceValue = CommandListFence.Signal(NativeCommandQueue);
 
-                CommandAllocators.RecycleObject(commandListFenceValue + 1, copyCommandAllocator);
+                CommandAllocators.RecycleObject(commandListFenceValue, copyCommandAllocator);
                 copyCommandAllocator = default;
             }
         }
@@ -918,14 +920,9 @@ namespace Stride.Graphics
         {
             lock (QueueLock)
             {
-                var copyFenceValue = CopyFence.NextFenceValue++;
-                var nextCopyFenceValue = copyFenceValue + 1;
-
                 ExecuteCopyCommandList();
 
-                CopyFence.Signal(NativeCommandQueue, nextCopyFenceValue);
-
-                return nextCopyFenceValue;
+                return CopyFence.Signal(NativeCommandQueue);
             }
         }
 
@@ -963,8 +960,10 @@ namespace Stride.Graphics
             if (nativeDevice is null || nativeDevice->GetDeviceRemovedReason() < 0)
                 return;
 
-            FrameFence.Signal(NativeCommandQueue, FrameFence.NextFenceValue);
-            if (!FrameFence.WaitForFenceCPUInternal(FrameFence.NextFenceValue, GpuIdleTimeoutMs))
+            ulong frameFenceValue;
+            lock (QueueLock)
+                frameFenceValue = FrameFence.Signal(NativeCommandQueue);
+            if (!FrameFence.WaitForFenceCPUInternal(frameFenceValue, GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] GPU queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown. A pending Present whose window was already destroyed can never complete.");
         }
 
@@ -1304,9 +1303,9 @@ namespace Stride.Graphics
             lock (QueueLock)
             {
                 // No GPU wait on our own fences, as in ExecuteCommandLists
-                commandListFenceValue = CommandListFence.NextFenceValue++;
+                commandListFenceValue = CommandListFence.NextFenceValue;
 
-                if (RecordLayoutCorrections(commandList.RecordedTransitions, commandListFenceValue + 1))
+                if (RecordLayoutCorrections(commandList.RecordedTransitions, commandListFenceValue))
                 {
                     var correction = (ID3D12CommandList*) layoutCorrectionCommandList;
                     nativeCommandQueue->ExecuteCommandLists(NumCommandLists: 1, in correction);
@@ -1315,7 +1314,7 @@ namespace Stride.Graphics
                 var nativeCommandList = commandList.NativeCommandList.AsComPtr<ID3D12GraphicsCommandList7, ID3D12CommandList>();
                 nativeCommandQueue->ExecuteCommandLists(NumCommandLists: 1, ref nativeCommandList);
 
-                CommandListFence.Signal(NativeCommandQueue, commandListFenceValue + 1);
+                CommandListFence.Signal(NativeCommandQueue);
 
                 if (IsDebugMode)
                 {
@@ -1327,9 +1326,9 @@ namespace Stride.Graphics
                 }
             }
 
-            RecycleCommandListResources(commandList, commandListFenceValue + 1);
+            RecycleCommandListResources(commandList, commandListFenceValue);
 
-            return commandListFenceValue + 1;
+            return commandListFenceValue;
         }
 
         /// <summary>

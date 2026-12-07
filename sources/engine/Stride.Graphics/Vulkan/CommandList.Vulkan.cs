@@ -2118,7 +2118,7 @@ namespace Stride.Graphics
 
             if (descriptorPool != VkDescriptorPool.Null)
             {
-                GraphicsDevice.DescriptorPools.RecycleObject(GraphicsDevice.CommandListFence.NextFenceValue - 1, descriptorPool);
+                GraphicsDevice.DescriptorPools.RecycleObject(GraphicsDevice.CommandListFence.LastSignaledValue, descriptorPool);
                 descriptorPool = VkDescriptorPool.Null;
             }
 
