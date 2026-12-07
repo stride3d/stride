@@ -516,15 +516,12 @@ namespace Stride.Graphics
             // Close and submit
             GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkEndCommandBuffer(commandBuffer));
 
-            var copyFenceValue = GraphicsDevice.ExecuteAndWaitCopyQueueGPU(commandBuffer);
-            GraphicsDevice.NativeCopyCommandPools.Value.RecycleObject(copyFenceValue, commandBuffer);
+            var copySyncPoint = GraphicsDevice.ExecuteAndWaitCopyQueueGPU(commandBuffer, this);
+            GraphicsDevice.NativeCopyCommandPools.Value.RecycleObject(copySyncPoint.Value, commandBuffer);
 
             // Done writing the upload buffer: a replaced one is collected only once the GPU is done with it
             if (uploadLease != null)
                 GraphicsDevice.ReleaseUploadBuffer(uploadLease);
-
-            // Make sure any subsequent CPU access (i.e. MapSubresource) will wait for copy command list to be finished
-            CopyFenceValue = copyFenceValue;
         }
 
         /// <inheritdoc/>

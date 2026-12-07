@@ -415,7 +415,9 @@ namespace Stride.Graphics
                 };
 
                 CheckResult(NativeDeviceApi.vkQueueSubmit2(NativeCommandQueue, 1, &submitInfo, VkFence.Null));
-                CommandListFence.MarkSignaled(commandListFenceValue);
+                var syncPoint = CommandListFence.MarkSignaled(commandListFenceValue);
+                for (int i = 0; i < count; i++)
+                    SetWriteSyncPoints(commandLists[i], syncPoint);
 
                 if (IsDebugMode)
                 {
@@ -892,7 +894,13 @@ namespace Stride.Graphics
             Collect(lease.Memory);
         }
 
-        internal unsafe ulong ExecuteAndWaitCopyQueueGPU(VkCommandBuffer commandBuffer)
+        /// <summary>
+        ///   Submits the copy command buffer that writes a Graphics Resource, and signals the copy semaphore after it.
+        /// </summary>
+        /// <param name="commandBuffer">The copy command buffer.</param>
+        /// <param name="resource">The Graphics Resource the copy writes. Its CPU access waits for the copy.</param>
+        /// <returns>The sync point of the copy.</returns>
+        internal unsafe GpuSyncPoint ExecuteAndWaitCopyQueueGPU(VkCommandBuffer commandBuffer, GraphicsResource resource)
         {
             lock (QueueLock)
             {
@@ -910,9 +918,9 @@ namespace Stride.Graphics
                 };
 
                 CheckResult(NativeDeviceApi.vkQueueSubmit2(NativeCommandQueue, 1, &submitInfo, VkFence.Null));
-                CopyFence.MarkSignaled(copyFenceValue);
-
-                return copyFenceValue;
+                var syncPoint = CopyFence.MarkSignaled(copyFenceValue);
+                resource.WriteSyncPoint = syncPoint;
+                return syncPoint;
             }
         }
 
@@ -1162,7 +1170,11 @@ namespace Stride.Graphics
             }
         }
 
-        internal unsafe ulong ExecuteCommandListInternal(CompiledCommandList commandList)
+        /// <summary>
+        ///   Executes a Compiled Command List.
+        /// </summary>
+        /// <returns>The sync point of the execution of the Command List.</returns>
+        internal unsafe GpuSyncPoint ExecuteCommandListInternal(CompiledCommandList commandList)
         {
             //if (nativeUploadBuffer != VkBuffer.Null)
             //{
@@ -1174,6 +1186,7 @@ namespace Stride.Graphics
             //}
 
             ulong commandListFenceValue;
+            GpuSyncPoint syncPoint;
             lock (QueueLock)
             {
                 commandListFenceValue = CommandListFence.NextFenceValue;
@@ -1210,7 +1223,8 @@ namespace Stride.Graphics
                 };
 
                 CheckResult(NativeDeviceApi.vkQueueSubmit2(NativeCommandQueue, 1, &submitInfo, VkFence.Null));
-                CommandListFence.MarkSignaled(commandListFenceValue);
+                syncPoint = CommandListFence.MarkSignaled(commandListFenceValue);
+                SetWriteSyncPoints(commandList, syncPoint);
 
                 if (IsDebugMode)
                     DebugAggregateLocalCounters(commandList.Builder.DebugScopeExtractLocalCounters());
@@ -1219,7 +1233,25 @@ namespace Stride.Graphics
             // Collect resources
             RecycleCommandListResources(commandList, commandListFenceValue);
 
-            return commandListFenceValue;
+            return syncPoint;
+        }
+
+        /// <summary>
+        ///   Gives the staging Graphics Resources and the Query Pools a Command List writes the sync point of its submission.
+        ///   Called under <see cref="QueueLock"/>, so they always keep the sync point of their last submitted write.
+        /// </summary>
+        private static void SetWriteSyncPoints(CompiledCommandList commandList, GpuSyncPoint syncPoint)
+        {
+            foreach (var stagingResource in commandList.StagingResources)
+            {
+                stagingResource.WriteSyncPoint = syncPoint;
+            }
+
+            foreach (var queryPool in commandList.QueryPools)
+            {
+                queryPool.WriteSyncPoint = syncPoint;
+                queryPool.UpdatingCommandList = null;
+            }
         }
 
         /// <summary>
@@ -1253,21 +1285,9 @@ namespace Stride.Graphics
 
         private void RecycleCommandListResources(CompiledCommandList commandList, ulong commandListFenceValue)
         {
-            // Set fence on staging textures
-            foreach (var stagingResource in commandList.StagingResources)
-            {
-                stagingResource.CommandListFenceValue = commandListFenceValue;
-            }
-
             StagingResourceLists.Release(commandList.StagingResources);
             commandList.StagingResources.Clear();
 
-            // Query pools can be read back once this submission has run
-            foreach (var queryPool in commandList.QueryPools)
-            {
-                queryPool.CommandListFenceValue = commandListFenceValue;
-                queryPool.UpdatingCommandList = null;
-            }
             commandList.QueryPools.Clear();
             QueryPoolLists.Release(commandList.QueryPools);
 
@@ -1371,13 +1391,20 @@ namespace Stride.Graphics
             public ulong LastCompletedFence => Volatile.Read(ref lastCompletedFence);
 
             /// <summary>
+            ///   Gets the sync point of the last signal: once it is completed, all the work signaled on this semaphore is.
+            /// </summary>
+            public GpuSyncPoint LastSignaled => new(this, LastSignaledValue);
+
+            /// <summary>
             ///   Records that a submission signals <paramref name="fenceValue"/>, which must be <see cref="NextFenceValue"/>.
             /// </summary>
-            internal void MarkSignaled(ulong fenceValue)
+            /// <returns>The sync point of the signaled value.</returns>
+            internal GpuSyncPoint MarkSignaled(ulong fenceValue)
             {
                 Debug.Assert(fenceValue == nextFenceValue);
                 Volatile.Write(ref lastSignaledValue, fenceValue);
                 Volatile.Write(ref nextFenceValue, fenceValue + 1);
+                return new GpuSyncPoint(this, fenceValue);
             }
 
             internal ulong GetCompletedValue()
@@ -1418,8 +1445,15 @@ namespace Stride.Graphics
             /// <exception cref="InvalidOperationException"><paramref name="fenceValue"/> is not signaled yet, so the wait would never end.</exception>
             internal void WaitForFenceCPUInternal(ulong fenceValue)
             {
+                WaitForFenceCPUInternal(fenceValue, Timeout.Infinite);
+            }
+
+            /// <returns><see langword="true"/> if the value was reached; <see langword="false"/> if the wait timed out.</returns>
+            /// <exception cref="InvalidOperationException"><paramref name="fenceValue"/> is not signaled yet, so the wait would never end.</exception>
+            internal bool WaitForFenceCPUInternal(ulong fenceValue, int millisecondsTimeout)
+            {
                 if (IsFenceCompleteInternal(fenceValue))
-                    return;
+                    return true;
 
                 // Nothing will ever signal a value above the last signaled one
                 var lastSignaled = LastSignaledValue;
@@ -1434,9 +1468,14 @@ namespace Stride.Graphics
                     pSemaphores = &semaphore,
                     pValues = &fenceValue,
                 };
-                var vkResult = graphicsDevice.NativeDeviceApi.vkWaitSemaphores(graphicsDevice.NativeDevice, &waitInfo, ulong.MaxValue);
+                var timeoutInNanoseconds = millisecondsTimeout == Timeout.Infinite ? ulong.MaxValue : (ulong) millisecondsTimeout * 1_000_000;
+                var vkResult = graphicsDevice.NativeDeviceApi.vkWaitSemaphores(graphicsDevice.NativeDevice, &waitInfo, timeoutInNanoseconds);
+                if (vkResult == VkResult.Timeout)
+                    return false;
+
                 // On a lost device the wait returns at once, and only the counter shows the loss
                 UpdateLastCompletedFence(Math.Max(fenceValue, CheckLost(vkResult, GetCompletedValue(), "vkWaitSemaphores")));
+                return true;
             }
 
             // Several threads update it: it only moves forward

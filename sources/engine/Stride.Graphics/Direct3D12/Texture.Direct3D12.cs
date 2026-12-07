@@ -260,6 +260,7 @@ namespace Stride.Graphics
                     result.Throw();
 
                 var commandList = GraphicsDevice.NativeCopyCommandList;
+                GpuSyncPoint copySyncPoint;
                 lock (GraphicsDevice.NativeCopyCommandListLock)
                 {
                     GraphicsDevice.ResetCopyCommandList();
@@ -336,7 +337,7 @@ namespace Stride.Graphics
                     if (result.IsFailure)
                         result.Throw();
 
-                    CopyFenceValue = GraphicsDevice.ExecuteAndWaitCopyQueueGPU();
+                    copySyncPoint = GraphicsDevice.ExecuteAndWaitCopyQueueGPU(this);
 
                     // Done writing the upload buffer: a replaced one is released only once the GPU is done with it
                     GraphicsDevice.ReleaseUploadBuffer(uploadLease);
@@ -344,7 +345,7 @@ namespace Stride.Graphics
 
                 // Defer temp texture release until the copy queue finishes executing.
                 // The copy commands reference this resource, so we can't release it immediately.
-                GraphicsDevice.CopyTemporaryResources.Enqueue(CopyFenceValue.Value, tempTexture);
+                GraphicsDevice.CopyTemporaryResources.Enqueue(copySyncPoint.Value, tempTexture);
                 tempTexture.Handle = null;
             }
 
@@ -473,14 +474,11 @@ namespace Stride.Graphics
                         if (result.IsFailure)
                             result.Throw();
 
-                        var copyFenceValue = GraphicsDevice.ExecuteAndWaitCopyQueueGPU();
+                        GraphicsDevice.ExecuteAndWaitCopyQueueGPU(this);
 
                         // Done writing the upload buffer: a replaced one is released only once the GPU is done with it
                         if (uploadLease != null)
                             GraphicsDevice.ReleaseUploadBuffer(uploadLease);
-
-                        // Make sure any subsequent CPU access (i.e. MapSubresource) will wait for copy command list to be finished
-                        CopyFenceValue = copyFenceValue;
                     }
                 }
 

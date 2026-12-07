@@ -22,9 +22,9 @@ namespace Stride.Graphics
         internal CommandList UpdatingCommandList;
 
         /// <summary>
-        ///   The fence value of the last submitted Command List that writes queries of this pool.
+        ///   The sync point of the last submitted Command List that writes queries of this pool.
         /// </summary>
-        internal ulong? CommandListFenceValue;
+        internal GpuSyncPoint WriteSyncPoint;
 
         /// <summary>
         ///   Attempts to retrieve the data of all the queries in the pool. Every query must have been written.
@@ -40,7 +40,7 @@ namespace Stride.Graphics
             // previous use
             if (UpdatingCommandList is not null)
                 return false;
-            if (CommandListFenceValue is ulong fenceValue && !GraphicsDevice.CommandListFence.IsFenceCompleteInternal(fenceValue))
+            if (!WriteSyncPoint.IsCompleted)
                 return false;
 
             fixed (long* dataPointer = &dataArray[0])
@@ -86,7 +86,7 @@ namespace Stride.Graphics
 
             NeedsReset = true;
             UpdatingCommandList = null;
-            CommandListFenceValue = null;
+            WriteSyncPoint = default;
         }
 
         /// <inheritdoc/>

@@ -79,6 +79,11 @@ public unsafe partial class GraphicsDevice
         public ulong LastSignaledValue => Volatile.Read(ref lastSignaledValue);
 
         /// <summary>
+        ///   Gets the sync point of the last signal: once it is completed, all the work signaled on this fence is.
+        /// </summary>
+        public GpuSyncPoint LastSignaled => new(this, LastSignaledValue);
+
+        /// <summary>
         ///   Gets the last fence value known to be completed by the GPU.
         /// </summary>
         public ulong LastCompletedFence => Volatile.Read(ref lastCompletedFence);
@@ -171,8 +176,8 @@ public unsafe partial class GraphicsDevice
         ///   Call under <see cref="QueueLock"/>.
         /// </summary>
         /// <param name="nativeCommandQueue">The Command Queue to signal the fence.</param>
-        /// <returns>The signaled fence value.</returns>
-        internal ulong Signal(ID3D12CommandQueue* nativeCommandQueue)
+        /// <returns>The sync point of the signaled value.</returns>
+        internal GpuSyncPoint Signal(ID3D12CommandQueue* nativeCommandQueue)
         {
             var fenceValue = nextFenceValue;
             HResult result = nativeCommandQueue->Signal(fence, fenceValue);
@@ -182,21 +187,7 @@ public unsafe partial class GraphicsDevice
 
             Volatile.Write(ref lastSignaledValue, fenceValue);
             Volatile.Write(ref nextFenceValue, fenceValue + 1);
-            return fenceValue;
-        }
-
-        /// <summary>
-        ///   Queues a GPU-side wait, and returns immediately.
-        ///   A GPU-side wait is where the GPU waits until the specified fence reaches or exceeds the specified value.
-        /// </summary>
-        /// <param name="nativeCommandQueue">The Command Queue to wait the fence.</param>
-        /// <param name="fenceValue">The fence value to wait for.</param>
-        internal void Wait(ID3D12CommandQueue* nativeCommandQueue, ulong fenceValue)
-        {
-            HResult result = nativeCommandQueue->Wait(fence, fenceValue);
-
-            if (result.IsFailure)
-                result.Throw();
+            return new GpuSyncPoint(this, fenceValue);
         }
 
         // Nothing will ever signal a value above the last signaled one: the wait would never end
