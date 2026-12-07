@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
+  <metadata>
+    <id>Stride.Dependencies.SpirvToDxil</id>
+    <version>$version$</version>
+    <authors>Stride Contributors</authors>
+    <description>Mesa's spirv_to_dxil with Stride's patch, which compiles the SPIR-V of Stride effects to DXIL for Direct3D 12. Built from Mesa commit $commit$.</description>
+    <license type="expression">MIT</license>
+    <repository type="git" url="https://github.com/stride3d/stride" commit="$strideCommit$" />
+    <readme>README.md</readme>
+  </metadata>
+  <files>
+    <file src="win-x64/spirv_to_dxil.dll" target="runtimes/win-x64/native/" />
+    <file src="win-arm64/spirv_to_dxil.dll" target="runtimes/win-arm64/native/" />
+    <file src="tools/VERSION.txt" target="tools/" />
+    <file src="README.md" target="" />
+  </files>
+</package>
