@@ -138,11 +138,11 @@ namespace Stride.Graphics
                 currentCommandList.SamplerHeaps.Clear();
             }
 
-            // Available right now (NextFenceValue - 1)
+            // Never submitted, so available right now
             // TODO: Note that it won't be available right away because CommandAllocators is currently not using a PriorityQueue but a simple Queue
             if (currentCommandList.NativeCommandAllocator.IsNotNull())
             {
-                GraphicsDevice.CommandAllocators.RecycleObject(GraphicsDevice.CommandListFence.NextFenceValue - 1, currentCommandList.NativeCommandAllocator);
+                GraphicsDevice.CommandAllocators.RecycleObject(GraphicsDevice.CommandListFence.LastSignaledValue, currentCommandList.NativeCommandAllocator);
                 currentCommandList.NativeCommandAllocator = null;
             }
 

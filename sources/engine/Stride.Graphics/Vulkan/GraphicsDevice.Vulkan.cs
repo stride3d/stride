@@ -288,11 +288,13 @@ namespace Stride.Graphics
         /// </summary>
         public unsafe void End()
         {
+            ulong frameFenceValue;
             lock (QueueLock)
             {
                 // Add a dependency between command list fence and frame fence
-                var waitInfo = SemaphoreSubmit(CommandListFence.Semaphore, CommandListFence.NextFenceValue);
-                var signalInfo = SemaphoreSubmit(FrameFence.Semaphore, FrameFence.NextFenceValue++);
+                frameFenceValue = FrameFence.NextFenceValue;
+                var waitInfo = SemaphoreSubmit(CommandListFence.Semaphore, CommandListFence.LastSignaledValue);
+                var signalInfo = SemaphoreSubmit(FrameFence.Semaphore, frameFenceValue);
                 var submitInfo = new VkSubmitInfo2
                 {
                     sType = VkStructureType.SubmitInfo2,
@@ -303,12 +305,13 @@ namespace Stride.Graphics
                 };
 
                 CheckResult(NativeDeviceApi.vkQueueSubmit2(NativeCommandQueue, 1, &submitInfo, VkFence.Null));
+                FrameFence.MarkSignaled(frameFenceValue);
             }
 
             // Throttle CPU ahead of GPU so the deferred-release queue stays bounded.
-            if (FrameFence.NextFenceValue > (ulong)MaxFramesInFlight)
+            if (frameFenceValue >= (ulong)MaxFramesInFlight)
             {
-                FrameFence.WaitForFenceCPUInternal(FrameFence.NextFenceValue - (ulong)MaxFramesInFlight);
+                FrameFence.WaitForFenceCPUInternal(frameFenceValue + 1 - (ulong)MaxFramesInFlight);
                 nativeResourceCollector.Release();
                 graphicsResourceLinkCollector.Release();
                 TrimRetiredBufferAllocations();
@@ -372,25 +375,24 @@ namespace Stride.Graphics
             var commandBufferInfos = stackalloc VkCommandBufferSubmitInfo[count * 2];
             var commandBufferCount = 0;
 
-            ulong nextCommandListFenceValue;
+            ulong commandListFenceValue;
             lock (QueueLock)
             {
-                var commandListFenceValue = CommandListFence.NextFenceValue++;
-                nextCommandListFenceValue = commandListFenceValue + 1;
+                commandListFenceValue = CommandListFence.NextFenceValue;
 
                 for (int i = 0; i < count; i++)
                 {
-                    if (CorrectAssumedLayouts(commandLists[i].RecordedTransitions, nextCommandListFenceValue) is { } correction)
+                    if (CorrectAssumedLayouts(commandLists[i].RecordedTransitions, commandListFenceValue) is { } correction)
                         commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(correction);
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandLists[i].NativeCommandBuffer);
                 }
 
                 // Make sure all copies are done as well
-                var copyFenceValue = CopyFence.NextFenceValue;
+                var copyFenceValue = CopyFence.LastSignaledValue;
 
                 var waitInfos = stackalloc VkSemaphoreSubmitInfo[]
                 {
-                    SemaphoreSubmit(CommandListFence.Semaphore, commandListFenceValue),
+                    SemaphoreSubmit(CommandListFence.Semaphore, CommandListFence.LastSignaledValue),
                     SemaphoreSubmit(CopyFence.Semaphore, copyFenceValue),
                 };
 
@@ -400,7 +402,7 @@ namespace Stride.Graphics
                 LastGPUSyncCopyFenceToCommandFence = copyFenceValue;
 
                 // Submit commands
-                var signalInfo = SemaphoreSubmit(CommandListFence.Semaphore, nextCommandListFenceValue);
+                var signalInfo = SemaphoreSubmit(CommandListFence.Semaphore, commandListFenceValue);
                 var submitInfo = new VkSubmitInfo2
                 {
                     sType = VkStructureType.SubmitInfo2,
@@ -413,6 +415,7 @@ namespace Stride.Graphics
                 };
 
                 CheckResult(NativeDeviceApi.vkQueueSubmit2(NativeCommandQueue, 1, &submitInfo, VkFence.Null));
+                CommandListFence.MarkSignaled(commandListFenceValue);
 
                 if (IsDebugMode)
                 {
@@ -424,7 +427,7 @@ namespace Stride.Graphics
             // Collect resources
             for (int i = 0; i < count; i++)
             {
-                RecycleCommandListResources(commandLists[i], nextCommandListFenceValue);
+                RecycleCommandListResources(commandLists[i], commandListFenceValue);
             }
 
             nativeResourceCollector.Release();
@@ -753,7 +756,6 @@ namespace Stride.Graphics
             FrameFence = new(this);
             CopyFence = new(this);
             CommandListFence = new(this);
-            CommandListFence.NextFenceValue = 0; // start at 0 for command list (we wait for previous command list signal and 0 is already set by default)
 
             nativeResourceCollector = new NativeResourceCollector(this);
             graphicsResourceLinkCollector = new GraphicsResourceLinkCollector(this);
@@ -894,11 +896,10 @@ namespace Stride.Graphics
         {
             lock (QueueLock)
             {
-                var copyFenceValue = CopyFence.NextFenceValue++;
-                var nextCopyFenceValue = copyFenceValue + 1;
+                var copyFenceValue = CopyFence.NextFenceValue;
 
                 var commandBufferInfo = CommandBufferSubmit(commandBuffer);
-                var signalInfo = SemaphoreSubmit(CopyFence.Semaphore, nextCopyFenceValue);
+                var signalInfo = SemaphoreSubmit(CopyFence.Semaphore, copyFenceValue);
                 var submitInfo = new VkSubmitInfo2
                 {
                     sType = VkStructureType.SubmitInfo2,
@@ -909,8 +910,9 @@ namespace Stride.Graphics
                 };
 
                 CheckResult(NativeDeviceApi.vkQueueSubmit2(NativeCommandQueue, 1, &submitInfo, VkFence.Null));
+                CopyFence.MarkSignaled(copyFenceValue);
 
-                return nextCopyFenceValue;
+                return copyFenceValue;
             }
         }
 
@@ -1171,17 +1173,16 @@ namespace Stride.Graphics
             //    nativeUploadBufferMemory = VkDeviceMemory.Null;
             //}
 
-            ulong nextCommandListFenceValue;
+            ulong commandListFenceValue;
             lock (QueueLock)
             {
-                var commandListFenceValue = CommandListFence.NextFenceValue++;
-                nextCommandListFenceValue = commandListFenceValue + 1;
+                commandListFenceValue = CommandListFence.NextFenceValue;
                 // Make sure all copies are done as well
-                var copyFenceValue = CopyFence.NextFenceValue;
+                var copyFenceValue = CopyFence.LastSignaledValue;
 
                 var waitInfos = stackalloc VkSemaphoreSubmitInfo[]
                 {
-                    SemaphoreSubmit(CommandListFence.Semaphore, commandListFenceValue),
+                    SemaphoreSubmit(CommandListFence.Semaphore, CommandListFence.LastSignaledValue),
                     SemaphoreSubmit(CopyFence.Semaphore, copyFenceValue),
                 };
 
@@ -1193,10 +1194,10 @@ namespace Stride.Graphics
                 // Submit commands, after the barriers that bring what it assumed into place
                 var commandBufferInfos = stackalloc VkCommandBufferSubmitInfo[2];
                 var commandBufferCount = 0;
-                if (CorrectAssumedLayouts(commandList.RecordedTransitions, nextCommandListFenceValue) is { } correction)
+                if (CorrectAssumedLayouts(commandList.RecordedTransitions, commandListFenceValue) is { } correction)
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(correction);
                 commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandList.NativeCommandBuffer);
-                var signalInfo = SemaphoreSubmit(CommandListFence.Semaphore, nextCommandListFenceValue);
+                var signalInfo = SemaphoreSubmit(CommandListFence.Semaphore, commandListFenceValue);
                 var submitInfo = new VkSubmitInfo2
                 {
                     sType = VkStructureType.SubmitInfo2,
@@ -1209,15 +1210,16 @@ namespace Stride.Graphics
                 };
 
                 CheckResult(NativeDeviceApi.vkQueueSubmit2(NativeCommandQueue, 1, &submitInfo, VkFence.Null));
+                CommandListFence.MarkSignaled(commandListFenceValue);
 
                 if (IsDebugMode)
                     DebugAggregateLocalCounters(commandList.Builder.DebugScopeExtractLocalCounters());
             }
 
             // Collect resources
-            RecycleCommandListResources(commandList, nextCommandListFenceValue);
+            RecycleCommandListResources(commandList, commandListFenceValue);
 
-            return nextCommandListFenceValue;
+            return commandListFenceValue;
         }
 
         /// <summary>
@@ -1330,12 +1332,20 @@ namespace Stride.Graphics
             }
         }
 
-        internal unsafe struct FenceHelper : IDisposable
+        /// <summary>
+        ///   A timeline semaphore whose values are signaled in order, each by one queue submission.
+        /// </summary>
+        /// <remarks>
+        ///   A submission signals <see cref="NextFenceValue"/>, then calls <see cref="MarkSignaled"/>, under <see cref="QueueLock"/>.
+        /// </remarks>
+        internal sealed unsafe class FenceHelper : IDisposable
         {
-            private GraphicsDevice graphicsDevice;
-            public VkSemaphore Semaphore;
-            public ulong NextFenceValue = 1;
-            public ulong LastCompletedFence;
+            private readonly GraphicsDevice graphicsDevice;
+            public readonly VkSemaphore Semaphore;
+
+            private ulong nextFenceValue = 1;
+            private ulong lastSignaledValue;
+            private ulong lastCompletedFence;
 
             public FenceHelper(GraphicsDevice graphicsDevice)
             {
@@ -1343,6 +1353,31 @@ namespace Stride.Graphics
                 var timelineInfo = new VkSemaphoreTypeCreateInfo { sType = VkStructureType.SemaphoreTypeCreateInfo, semaphoreType = VkSemaphoreType.Timeline };
                 var createInfo = new VkSemaphoreCreateInfo { sType = VkStructureType.SemaphoreCreateInfo, pNext = &timelineInfo };
                 graphicsDevice.CheckResult(graphicsDevice.NativeDeviceApi.vkCreateSemaphore(graphicsDevice.NativeDevice, &createInfo, null, out Semaphore));
+            }
+
+            /// <summary>
+            ///   Gets the value the next submission signals.
+            /// </summary>
+            public ulong NextFenceValue => Volatile.Read(ref nextFenceValue);
+
+            /// <summary>
+            ///   Gets the last value a submission signals, or 0 if none does.
+            /// </summary>
+            public ulong LastSignaledValue => Volatile.Read(ref lastSignaledValue);
+
+            /// <summary>
+            ///   Gets the last value known to be completed by the GPU.
+            /// </summary>
+            public ulong LastCompletedFence => Volatile.Read(ref lastCompletedFence);
+
+            /// <summary>
+            ///   Records that a submission signals <paramref name="fenceValue"/>, which must be <see cref="NextFenceValue"/>.
+            /// </summary>
+            internal void MarkSignaled(ulong fenceValue)
+            {
+                Debug.Assert(fenceValue == nextFenceValue);
+                Volatile.Write(ref lastSignaledValue, fenceValue);
+                Volatile.Write(ref nextFenceValue, fenceValue + 1);
             }
 
             internal ulong GetCompletedValue()
@@ -1357,7 +1392,7 @@ namespace Stride.Graphics
             ///   complete, and its pending command buffers would be reused (the driver crashes on the next submit).
             /// </summary>
             /// <returns>The completed value; <c>UINT64_MAX</c> once the loss was reported, so teardown can release everything.</returns>
-            private readonly ulong CheckLost(VkResult vkResult, ulong completedValue, string call)
+            private ulong CheckLost(VkResult vkResult, ulong completedValue, string call)
             {
                 if (vkResult != VkResult.ErrorDeviceLost && completedValue != ulong.MaxValue)
                 {
@@ -1374,34 +1409,48 @@ namespace Stride.Graphics
             internal bool IsFenceCompleteInternal(ulong fenceValue)
             {
                 // Try to avoid checking the fence if possible
-                if (fenceValue > LastCompletedFence)
-                    LastCompletedFence = Math.Max(LastCompletedFence, GetCompletedValue()); // Protect against race conditions
+                if (fenceValue <= LastCompletedFence)
+                    return true;
 
-                return fenceValue <= LastCompletedFence;
+                return fenceValue <= UpdateLastCompletedFence(GetCompletedValue());
             }
 
+            /// <exception cref="InvalidOperationException"><paramref name="fenceValue"/> is not signaled yet, so the wait would never end.</exception>
             internal void WaitForFenceCPUInternal(ulong fenceValue)
             {
                 if (IsFenceCompleteInternal(fenceValue))
                     return;
 
-                // TODO D3D12 in case of concurrency, this lock could end up blocking too long a second thread with lower fenceValue then first one
-                //lock (Fence)
+                // Nothing will ever signal a value above the last signaled one
+                var lastSignaled = LastSignaledValue;
+                if (fenceValue > lastSignaled)
+                    throw new InvalidOperationException($"Waiting on fence value {fenceValue}, but the last value signaled is {lastSignaled}.");
+
+                var semaphore = Semaphore;
+                var waitInfo = new VkSemaphoreWaitInfo
                 {
-                    fixed (VkSemaphore* semaphore = &Semaphore)
-                    {
-                        var waitInfo = new VkSemaphoreWaitInfo
-                        {
-                            sType = VkStructureType.SemaphoreWaitInfo,
-                            semaphoreCount = 1,
-                            pSemaphores = semaphore,
-                            pValues = &fenceValue,
-                        };
-                        var vkResult = graphicsDevice.NativeDeviceApi.vkWaitSemaphores(graphicsDevice.NativeDevice, &waitInfo, ulong.MaxValue);
-                        // On a lost device the wait returns at once, and only the counter shows the loss
-                        LastCompletedFence = Math.Max(fenceValue, CheckLost(vkResult, GetCompletedValue(), "vkWaitSemaphores"));
-                    }
+                    sType = VkStructureType.SemaphoreWaitInfo,
+                    semaphoreCount = 1,
+                    pSemaphores = &semaphore,
+                    pValues = &fenceValue,
+                };
+                var vkResult = graphicsDevice.NativeDeviceApi.vkWaitSemaphores(graphicsDevice.NativeDevice, &waitInfo, ulong.MaxValue);
+                // On a lost device the wait returns at once, and only the counter shows the loss
+                UpdateLastCompletedFence(Math.Max(fenceValue, CheckLost(vkResult, GetCompletedValue(), "vkWaitSemaphores")));
+            }
+
+            // Several threads update it: it only moves forward
+            private ulong UpdateLastCompletedFence(ulong completedValue)
+            {
+                var current = LastCompletedFence;
+                while (completedValue > current)
+                {
+                    var previous = Interlocked.CompareExchange(ref lastCompletedFence, completedValue, current);
+                    if (previous == current)
+                        return completedValue;
+                    current = previous;
                 }
+                return current;
             }
 
             public void Dispose()

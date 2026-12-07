@@ -187,7 +187,7 @@ namespace Stride.Graphics
             if (immediately)
             {
                 if (nativeQueryHeap is not null)
-                    GraphicsDevice.CommandListFence.WaitForFenceCPUInternal(GraphicsDevice.CommandListFence.NextFenceValue);
+                    GraphicsDevice.CommandListFence.WaitForFenceCPUInternal(GraphicsDevice.CommandListFence.LastSignaledValue);
 
                 SafeRelease(ref nativeQueryHeap);
                 SafeRelease(ref readbackBuffer);

@@ -370,7 +370,7 @@ namespace Stride.Graphics
                 GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkEndCommandBuffer(commandBuffer));
 
                 var copyFenceValue = GraphicsDevice.ExecuteAndWaitCopyQueueGPU(commandBuffer);
-                GraphicsDevice.NativeCopyCommandPools.Value.RecycleObject(GraphicsDevice.CopyFence.NextFenceValue, commandBuffer);
+                GraphicsDevice.NativeCopyCommandPools.Value.RecycleObject(copyFenceValue, commandBuffer);
 
                 // Done writing the upload buffer: a replaced one is collected only once the GPU is done with it
                 if (uploadLease != null)

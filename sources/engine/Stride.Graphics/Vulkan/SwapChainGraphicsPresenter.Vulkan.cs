@@ -103,7 +103,7 @@ namespace Stride.Graphics
             {
                 // Signal semaphore (that we will wait on during present for GPU=>GPU sync, to make sure all previous command buffers have been executed)
                 var submitSemaphore = submitSemaphores[currentBufferIndex];
-                var waitInfo = GraphicsDevice.SemaphoreSubmit(GraphicsDevice.FrameFence.Semaphore, GraphicsDevice.FrameFence.NextFenceValue - 1);
+                var waitInfo = GraphicsDevice.SemaphoreSubmit(GraphicsDevice.FrameFence.Semaphore, GraphicsDevice.FrameFence.LastSignaledValue);
                 var signalInfo = GraphicsDevice.SemaphoreSubmit(submitSemaphore);
                 var submitInfo = new VkSubmitInfo2
                 {
@@ -198,14 +198,13 @@ namespace Stride.Graphics
                 backBuffer.SubmittedLayouts = default;
 
                 // Signal vkAcquireNextImageKHR Fence => GraphicsDevice.CommandList (so that next command list will wait for this to complete)
-                var commandListFenceValue = GraphicsDevice.CommandListFence.NextFenceValue++;
-                var nextCommandListFenceValue = commandListFenceValue + 1;
+                var commandListFenceValue = GraphicsDevice.CommandListFence.NextFenceValue;
                 var waitInfos = stackalloc VkSemaphoreSubmitInfo[]
                 {
-                    GraphicsDevice.SemaphoreSubmit(GraphicsDevice.CommandListFence.Semaphore, commandListFenceValue),
+                    GraphicsDevice.SemaphoreSubmit(GraphicsDevice.CommandListFence.Semaphore, GraphicsDevice.CommandListFence.LastSignaledValue),
                     GraphicsDevice.SemaphoreSubmit(acquireSemaphores[currentFrameIndex]),
                 };
-                var signalInfo = GraphicsDevice.SemaphoreSubmit(GraphicsDevice.CommandListFence.Semaphore, nextCommandListFenceValue);
+                var signalInfo = GraphicsDevice.SemaphoreSubmit(GraphicsDevice.CommandListFence.Semaphore, commandListFenceValue);
                 var submitInfo = new VkSubmitInfo2
                 {
                     sType = VkStructureType.SubmitInfo2,
@@ -216,6 +215,7 @@ namespace Stride.Graphics
                 };
 
                 GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkQueueSubmit2(GraphicsDevice.NativeCommandQueue, 1, &submitInfo, VkFence.Null));
+                GraphicsDevice.CommandListFence.MarkSignaled(commandListFenceValue);
             }
         }
 
