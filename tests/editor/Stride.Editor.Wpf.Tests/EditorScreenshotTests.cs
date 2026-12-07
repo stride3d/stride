@@ -69,6 +69,10 @@ public class EditorScreenshotTests
         // The games, the runner's settings and its logs: in the checkout (on CI, on its drive), out of git
         var testsDir = Path.Combine(worktree, "bin", "editor-tests");
         var runDir = Path.Combine(testsDir, fixtureName + "-gamestudio");
+        // The NuGet config of the repository's samples: a game written for an older engine restores that release
+        // from nuget.org before its upgrade, and the new build still comes from bin/packages
+        Directory.CreateDirectory(testsDir);
+        File.Copy(Path.Combine(worktree, "samples", "nuget.config"), Path.Combine(testsDir, "nuget.config"), overwrite: true);
 
         var dll = typeof(EditorScreenshotTests).Assembly.Location;
         var exe = ResolveAutoTestingExe(dll, worktree);
