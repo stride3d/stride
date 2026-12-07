@@ -77,10 +77,6 @@ internal struct DeferredReleaseQueue
         {
             queryHeap.Release();
         }
-        else if (resource is ComPtr<ID3D12Fence> fence)
-        {
-            fence.Release();
-        }
         else if (resource is GraphicsResourceLink resourceLink)
         {
             resourceLink.ReferenceCount--;
