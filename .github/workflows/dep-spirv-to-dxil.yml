@@ -1,9 +1,10 @@
-name: "Dep: Build spirv_to_dxil (Mesa)"
+name: "Dep: Build & Deploy spirv_to_dxil (Mesa)"
 
-# RIDs: win-x64, and win-arm64 on a GitHub-hosted Windows on ARM runner, natively as in dep-lavapipe.yml.
+# Builds Mesa's spirv_to_dxil with deps/spirv-to-dxil/mesa-pipeline.patch and packs it as Stride.Dependencies.SpirvToDxil,
+# for win-x64, and for win-arm64 natively on a GitHub-hosted Windows on ARM runner as in dep-lavapipe.yml.
 #
 # Debug files: as in dep-freetype.yml, the build compiles with debug info (/Z7 and /DEBUG next to meson's release
-# flags), the DLL ships without its .pdb, and the .pdb goes to the symbols pre-release (dep-symbols.yml).
+# flags), the package gets the DLL without its .pdb, and the .pdb goes to the symbols pre-release (dep-symbols.yml).
 
 on:
   workflow_dispatch:
@@ -15,6 +16,9 @@ on:
       ref:
         description: Mesa ref to build (branch, tag, SHA, or refs/merge-requests/<id>/head); the default is the release Stride ships
         default: mesa-26.3.1
+        required: false
+      version:
+        description: NuGet package version (leave empty for the Mesa version and the next build number)
         required: false
 
 env:
@@ -28,6 +32,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       commit: ${{ steps.resolve.outputs.commit }}
+      official: ${{ steps.version.outputs.official }}
       version: ${{ steps.version.outputs.version }}
       number: ${{ steps.version.outputs.number }}
       source: ${{ steps.version.outputs.source }}
@@ -49,17 +54,18 @@ jobs:
 
       # Mesa's meson.build reads its version from the VERSION file. The patches make it a build of ours: the metadata
       # of the version counts them.
-      - name: Version
+      - name: Package version
         id: version
         shell: pwsh
         run: |
           $commit = '${{ steps.resolve.outputs.commit }}'
           $file = @(git -C mesa-src show "${commit}:VERSION")
           if ($file.Count -ne 1 -or $file[0] -notmatch '^\d+\.\d+\.\d+(-devel|-rc\d+)?$') { throw "VERSION isn't one line 'N.N.N[-devel|-rcN]': '$file'" }
+          "official=$($file[0])" >> $env:GITHUB_OUTPUT
           $patches = @(Get-ChildItem stride-src/deps/spirv-to-dxil/*.patch).Count
-          stride-src/.github/scripts/dep-version.ps1 -Name spirv-to-dxil -Official $file[0] `
+          stride-src/.github/scripts/dep-version.ps1 -Name spirv-to-dxil -PackageId Stride.Dependencies.SpirvToDxil -Official $file[0] `
             -Source mesa-src -Commit $commit -Upstream https://gitlab.freedesktop.org/mesa/mesa.git `
-            -TagPrefix mesa- -Marker "patches-$patches"
+            -TagPrefix mesa- -Marker "patches-$patches" -Override '${{ github.event.inputs.version }}'
 
   build-windows:
     name: Build spirv_to_dxil (${{ matrix.rid }})
@@ -147,18 +153,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path out, symbols | Out-Null
           $dll = Get-ChildItem -Recurse mesa-src/_build -Filter spirv_to_dxil.dll | Select-Object -First 1
-          Copy-Item $dll.FullName out/spirv_to_dxil.dll
+          Copy-Item $dll.FullName out/
           Copy-Item ($dll.FullName -replace '\.dll$', '.pdb') symbols/
-          # Record commits for traceability
-          $mesaCommit = git -C mesa-src rev-parse HEAD
-          $lines = @(
-            "Version: ${{ needs.resolve.outputs.version }}"
-            "Mesa: $env:MESA_REPOSITORY @ $mesaCommit"
-          )
-          if ('${{ needs.resolve.outputs.source }}') { $lines += '${{ needs.resolve.outputs.source }}' }
-          $lines += "Stride: ${{ github.server_url }}/${{ github.repository }} @ ${{ github.sha }} (for workflow and deps/spirv-to-dxil/mesa-pipeline.patch)"
-          $lines += "Debug files: ${{ github.server_url }}/${{ github.repository }}/releases/tag/deps/spirv-to-dxil/${{ needs.resolve.outputs.number }}"
-          $lines | Out-File out/VERSION.txt
           Get-ChildItem out, symbols
 
       - name: Upload artifact
@@ -173,8 +169,95 @@ jobs:
           name: symbols-spirv-to-dxil-${{ matrix.rid }}
           path: symbols/
 
-  symbols:
+  pack:
+    name: Pack NuGet ${{ needs.resolve.outputs.number }}
     needs: [resolve, build-windows]
+    runs-on: windows-2025-vs2026
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: deps/spirv-to-dxil
+
+      - name: Download Windows x64 artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: spirv_to_dxil-win-x64
+          path: deps/spirv-to-dxil/win-x64
+
+      - name: Download Windows ARM64 artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: spirv_to_dxil-win-arm64
+          path: deps/spirv-to-dxil/win-arm64
+
+      - name: Write VERSION.txt and README.md
+        shell: pwsh
+        run: |
+          $lines = @(
+            "Mesa ${{ needs.resolve.outputs.official }} (ref ${{ env.MESA_REF }}), with deps/spirv-to-dxil/mesa-pipeline.patch"
+            "Version: ${{ needs.resolve.outputs.version }}"
+            "Repository: ${{ env.MESA_REPOSITORY }}"
+            "Commit: ${{ needs.resolve.outputs.commit }}"
+          )
+          if ('${{ needs.resolve.outputs.source }}') { $lines += '${{ needs.resolve.outputs.source }}' }
+          $lines += @(
+            ""
+            "Stride: ${{ github.server_url }}/${{ github.repository }} @ ${{ github.sha }}"
+            "Built: $(Get-Date -AsUTC -Format yyyy-MM-dd)"
+            "Workflow: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          )
+          # The symbols job creates this pre-release after publish, which runs on stride3d/stride only
+          if ('${{ github.repository }}' -eq 'stride3d/stride') {
+            $lines += "Debug files: ${{ github.server_url }}/${{ github.repository }}/releases/tag/deps/spirv-to-dxil/${{ needs.resolve.outputs.number }}"
+          }
+          New-Item -ItemType Directory -Force deps/spirv-to-dxil/tools | Out-Null
+          $lines | Set-Content deps/spirv-to-dxil/tools/VERSION.txt
+          $block = @('```') + $lines + @('```')
+          $block | Add-Content $env:GITHUB_STEP_SUMMARY
+          @(
+            "# Stride.Dependencies.SpirvToDxil"
+            ""
+            "Mesa's spirv_to_dxil with Stride's patch, which compiles the SPIR-V of Stride effects to DXIL for Direct3D 12."
+            ""
+            "## Build"
+            ""
+          ) + $block | Set-Content deps/spirv-to-dxil/README.md
+
+      - name: Pack NuGet
+        shell: pwsh
+        run: |
+          $commitHash = '${{ needs.resolve.outputs.commit }}'.Substring(0, 10)
+          nuget pack deps/spirv-to-dxil/Stride.Dependencies.SpirvToDxil.nuspec `
+            -Version "${{ needs.resolve.outputs.version }}" `
+            -Properties "commit=$commitHash;strideCommit=${{ github.sha }}" `
+            -OutputDirectory nupkg
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Stride.Dependencies.SpirvToDxil.nupkg
+          path: nupkg/*.nupkg
+
+      - uses: actions/upload-artifact@v7
+        with: { name: version-spirv-to-dxil, path: deps/spirv-to-dxil/tools/VERSION.txt }
+
+  # Signing and pushing are shared by all dependencies: nuget.org trusts dep-publish.yml
+  publish:
+    name: Publish ${{ needs.resolve.outputs.number }}
+    needs: [resolve, pack]
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/dep-publish.yml
+    secrets: inherit # without it, the called job gets no secret, not even those of its environment
+    with:
+      artifact: Stride.Dependencies.SpirvToDxil.nupkg
+
+  # After publish: a package that was not published gets no debug files
+  symbols:
+    needs: [resolve, pack, publish]
     permissions:
       actions: read
       contents: write
@@ -182,4 +265,4 @@ jobs:
     with:
       name: spirv-to-dxil
       version: ${{ needs.resolve.outputs.number }}
-      notes-artifact: spirv_to_dxil-win-x64
+      notes-artifact: version-spirv-to-dxil
