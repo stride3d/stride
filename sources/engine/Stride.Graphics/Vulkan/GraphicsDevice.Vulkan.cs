@@ -97,7 +97,6 @@ namespace Stride.Graphics
         internal FenceHelper FrameFence;
         internal FenceHelper CommandListFence;
         internal FenceHelper CopyFence;
-        internal ulong LastGPUSyncCopyFenceToCommandFence;
 
         internal HeapPool DescriptorPools;
         internal const uint MaxDescriptorSetCount = 256;
@@ -378,6 +377,9 @@ namespace Stride.Graphics
             ulong commandListFenceValue;
             lock (QueueLock)
             {
+                // No GPU wait on the command list or copy semaphores: the copies go to this same queue (ExecuteAndWaitCopyQueueGPU),
+                // and pipeline barriers order the commands of a queue across its submissions, so the barriers that end the copies
+                // and those of the command lists cover what earlier submissions wrote. A wait on a value this queue signals drains the GPU.
                 commandListFenceValue = CommandListFence.NextFenceValue;
 
                 for (int i = 0; i < count; i++)
@@ -387,20 +389,6 @@ namespace Stride.Graphics
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandLists[i].NativeCommandBuffer);
                 }
 
-                // Make sure all copies are done as well
-                var copyFenceValue = CopyFence.LastSignaledValue;
-
-                var waitInfos = stackalloc VkSemaphoreSubmitInfo[]
-                {
-                    SemaphoreSubmit(CommandListFence.Semaphore, CommandListFence.LastSignaledValue),
-                    SemaphoreSubmit(CopyFence.Semaphore, copyFenceValue),
-                };
-
-                // Do we need to wait for CopyFence?
-                var waitSemaphoreCount = copyFenceValue > LastGPUSyncCopyFenceToCommandFence ? 2 : 1;
-                // Remember that we waited
-                LastGPUSyncCopyFenceToCommandFence = copyFenceValue;
-
                 // Submit commands
                 var signalInfo = SemaphoreSubmit(CommandListFence.Semaphore, commandListFenceValue);
                 var submitInfo = new VkSubmitInfo2
@@ -408,8 +396,6 @@ namespace Stride.Graphics
                     sType = VkStructureType.SubmitInfo2,
                     commandBufferInfoCount = (uint)commandBufferCount,
                     pCommandBufferInfos = commandBufferInfos,
-                    waitSemaphoreInfoCount = (uint)waitSemaphoreCount,
-                    pWaitSemaphoreInfos = &waitInfos[0],
                     signalSemaphoreInfoCount = 1,
                     pSignalSemaphoreInfos = &signalInfo,
                 };
@@ -895,13 +881,22 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Submits the copy command buffer that writes a Graphics Resource, and signals the copy semaphore after it.
+        ///   Ends the copy command buffer that writes a Graphics Resource, submits it, and signals the copy semaphore after it.
         /// </summary>
-        /// <param name="commandBuffer">The copy command buffer.</param>
+        /// <param name="commandBuffer">The copy command buffer, still recording.</param>
         /// <param name="resource">The Graphics Resource the copy writes. Its CPU access waits for the copy.</param>
         /// <returns>The sync point of the copy.</returns>
+        /// <remarks>
+        ///   The command buffer ends with a barrier that makes its writes, layout transitions included, visible to every
+        ///   later command of the queue: the submissions don't wait for the copies.
+        /// </remarks>
         internal unsafe GpuSyncPoint ExecuteAndWaitCopyQueueGPU(VkCommandBuffer commandBuffer, GraphicsResource resource)
         {
+            PipelineBarriers.Record(NativeDeviceApi, commandBuffer, memoryBarriers: [
+                PipelineBarriers.MemoryBarrier(VkPipelineStageFlags.AllCommands, VkAccessFlags.MemoryWrite,
+                                               VkPipelineStageFlags.AllCommands, VkAccessFlags.MemoryRead | VkAccessFlags.MemoryWrite)]);
+            CheckResult(NativeDeviceApi.vkEndCommandBuffer(commandBuffer));
+
             lock (QueueLock)
             {
                 var copyFenceValue = CopyFence.NextFenceValue;
@@ -1189,20 +1184,8 @@ namespace Stride.Graphics
             GpuSyncPoint syncPoint;
             lock (QueueLock)
             {
+                // No GPU wait on our own semaphores, as in ExecuteCommandLists
                 commandListFenceValue = CommandListFence.NextFenceValue;
-                // Make sure all copies are done as well
-                var copyFenceValue = CopyFence.LastSignaledValue;
-
-                var waitInfos = stackalloc VkSemaphoreSubmitInfo[]
-                {
-                    SemaphoreSubmit(CommandListFence.Semaphore, CommandListFence.LastSignaledValue),
-                    SemaphoreSubmit(CopyFence.Semaphore, copyFenceValue),
-                };
-
-                // Do we need to wait for CopyFence?
-                var waitSemaphoreCount = copyFenceValue > LastGPUSyncCopyFenceToCommandFence ? 2 : 1;
-                // Remember that we waited
-                LastGPUSyncCopyFenceToCommandFence = copyFenceValue;
 
                 // Submit commands, after the barriers that bring what it assumed into place
                 var commandBufferInfos = stackalloc VkCommandBufferSubmitInfo[2];
@@ -1216,8 +1199,6 @@ namespace Stride.Graphics
                     sType = VkStructureType.SubmitInfo2,
                     commandBufferInfoCount = (uint)commandBufferCount,
                     pCommandBufferInfos = commandBufferInfos,
-                    waitSemaphoreInfoCount = (uint)waitSemaphoreCount,
-                    pWaitSemaphoreInfos = &waitInfos[0],
                     signalSemaphoreInfoCount = 1,
                     pSignalSemaphoreInfos = &signalInfo,
                 };

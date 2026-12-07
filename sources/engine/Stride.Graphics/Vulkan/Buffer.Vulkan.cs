@@ -366,9 +366,6 @@ namespace Stride.Graphics
                 PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [
                     PipelineBarriers.BufferBarrier(NativeBuffer, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferWrite, dstStages, NativeAccessMask)]);
 
-                // Close and submit
-                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkEndCommandBuffer(commandBuffer));
-
                 var copySyncPoint = GraphicsDevice.ExecuteAndWaitCopyQueueGPU(commandBuffer, this);
                 GraphicsDevice.NativeCopyCommandPools.Value.RecycleObject(copySyncPoint.Value, commandBuffer);
 
