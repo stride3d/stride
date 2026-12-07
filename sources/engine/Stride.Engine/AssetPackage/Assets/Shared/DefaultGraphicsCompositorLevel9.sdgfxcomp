@@ -1,6 +1,6 @@
 !GraphicsCompositorAsset
 Id: 9af53371-51ba-49fc-b420-ee7874892e75
-SerializedVersion: {Stride: 3.1.0.3}
+SerializedVersion: {Stride: 3.1.0.4}
 Tags: []
 Cameras:
     de2e75c3b2b23e54162686363f3f138e:
@@ -75,10 +75,6 @@ SharedRenderers:
         GBufferRenderStage: null
         PostEffects: null
         LightShafts: null
-        VRSettings:
-            Enabled: false
-            RequiredApis: {}
-            Overlays: {}
         MSAALevel: None
         MSAAResolver: {}
     b83eea5d6052fff4db0c8d7efa7568f6: !Stride.Rendering.Compositing.DebugRenderer,Stride.Rendering

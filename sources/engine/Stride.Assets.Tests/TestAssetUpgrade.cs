@@ -30,8 +30,10 @@ namespace Stride.Assets.Tests
         static TestAssetUpgrade()
         {
             // Registers what nothing else here loads, as the editor does with the packages of a project: the particle types
-            // (components, the render feature of compositors) and the asset types of the physics plugins, with their upgraders
+            // (components, the render feature of compositors), the VR headset provider of compositors and the asset types of
+            // the physics plugins, with their upgraders
             RuntimeHelpers.RunModuleConstructor(typeof(Stride.Particles.Components.ParticleSystemComponent).Module.ModuleHandle);
+            RuntimeHelpers.RunModuleConstructor(typeof(Stride.VirtualReality.VRHeadsetProvider).Module.ModuleHandle);
             AssemblyRegistry.Register(typeof(Stride.Physics.Assets.ColliderShapeAsset).Assembly, AssemblyCommonCategories.Assets);
             AssemblyRegistry.Register(typeof(Stride.BepuPhysics.Assets.HullAsset).Assembly, AssemblyCommonCategories.Assets);
         }
