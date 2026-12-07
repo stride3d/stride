@@ -19,6 +19,9 @@
     <RuntimeHostConfigurationOption Include="Stride.Engine.RemoteEffectCompilerEnabled" Value="$(StrideRemoteEffectCompilerEnabled)" Trim="true" />
   </ItemGroup>
 
+  <!-- Whether the project's upgrades ran up to the packages it references -->
+  <Import Project="$(MSBuildThisFileDirectory)Stride.Upgrade.targets" />
+
   <!-- Asset URL constants generator inputs (in-repo projects import this from Sdk.targets instead) -->
   <Import Project="$(MSBuildThisFileDirectory)Stride.AssetConstants.targets" Condition="'$(StrideAssetConstantsImported)' == ''" />
 </Project>
