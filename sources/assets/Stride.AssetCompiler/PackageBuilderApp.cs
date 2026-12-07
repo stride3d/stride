@@ -96,6 +96,7 @@ namespace Stride.AssetCompiler
                 { "report=", "Write what the upgrade did to each project, in Markdown, to this file. It doesn't change the upgrade-report.md next to the solution.", v => options.UpgradeReportPath = v },
                 { "keep-partial", "After a failed step, keep the files as the upgrade left them, and record the steps to finish by hand. By default, every file it changed is put back, in every project. Without a backup, the files are always kept.", v => options.KeepPartialUpgrade = v != null },
                 { "mark-finished", "Mark the upgrades kept unfinished as finished once their steps are done by hand, and upgrade.", v => options.MarkUpgradeFinished = v != null },
+                { "from=", "The Stride version the upgrade starts from, for projects whose Stride references were raised by hand (a NuGet update): it overrides the version of their Stride upgrade record (StrideUpgradeRecord), or stands in for a missing one, as for a Stride 4.4 project updated to 4.5 packages. Give the version of the references to count the steps up to them as done by hand.", v => options.UpgradeFromVersion = v },
                 { "retry", "Run again the project steps the upgrades kept unfinished left, and upgrade once none is left. Code steps don't run again: do them by hand.", v => options.RetryUnfinishedUpgrade = v != null },
                 // Hidden: 'stride upgrade' passes it when the project is on the version of this asset compiler
                 { "unfinished-only", "The project is on the version to upgrade to: don't upgrade, only end the upgrade kept unfinished with --mark-finished or --retry.", v => options.UnfinishedUpgradeOnly = v != null, true },
@@ -471,10 +472,16 @@ namespace Stride.AssetCompiler
                 return (int)BuildResultCode.CommandLineError;
             }
 
+            if (options.UpgradeFromVersion is not null && !PackageVersion.TryParse(options.UpgradeFromVersion, out _))
+            {
+                options.Logger.Error($"--from takes a version, such as 4.4.3: '{options.UpgradeFromVersion}' isn't one.");
+                return (int)BuildResultCode.CommandLineError;
+            }
+
             if (options.RevertUpgrade)
             {
                 if (options.RetryUnfinishedUpgrade || options.MarkUpgradeFinished || options.KeepPartialUpgrade || options.NoBackup || options.ResaveAll || options.UnfinishedUpgradeOnly
-                    || !string.IsNullOrEmpty(options.UpgradeReportPath))
+                    || !string.IsNullOrEmpty(options.UpgradeReportPath) || options.UpgradeFromVersion is not null)
                 {
                     options.Logger.Error("--revert puts back the files of the last upgrade and doesn't upgrade: it takes none of the other upgrade options.");
                     return (int)BuildResultCode.CommandLineError;
@@ -517,6 +524,8 @@ namespace Stride.AssetCompiler
                 RecordUpgradedVersions = !options.NoUpgradeRecord,
                 PackageUpgradeFailed = _ => options.KeepPartialUpgrade ? PackageUpgradeFailedAnswer.Keep : PackageUpgradeFailedAnswer.Revert,
                 RetryUnfinishedUpgrades = options.RetryUnfinishedUpgrade,
+                // A Stride version: plugin upgraders keep their own records
+                UpgradeFromVersions = options.UpgradeFromVersion is { } from ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [Stride.Assets.StridePackageUpgrader.UpgraderName] = from } : null,
             };
 
             // Load (compiling the project assemblies) is the slow phase; forward each message it logs live.

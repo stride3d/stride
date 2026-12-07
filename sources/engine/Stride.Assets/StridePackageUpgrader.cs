@@ -104,6 +104,52 @@ namespace Stride.Assets
             }
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Every <c>Stride.*</c> reference above <paramref name="fromVersion"/> goes back to it, and <c>Stride.XunitRunner</c> back
+        /// to its name before 4.5. The references that steps above it add stay: those packages exist at every version an upgrade
+        /// starts from, and the steps add them only when they are missing. A reference set in an imported file
+        /// (<c>Directory.Build.props</c>) is shared with other projects, so the project is left as it is.
+        /// </remarks>
+        public override bool DowngradeProjectReferences(UFile projectFullPath, string fromVersion, UpgradeBackup backup, ILogger log)
+        {
+            var from = new PackageVersion(fromVersion);
+            var projectPath = projectFullPath.ToOSPath();
+            try
+            {
+                var project = VSProjectHelper.LoadProject(projectPath);
+                try
+                {
+                    var references = project.GetItems("PackageReference")
+                        .Where(x => x.EvaluatedInclude.StartsWith("Stride.", StringComparison.Ordinal) && !IsSkippedPackage(x.EvaluatedInclude))
+                        .Where(x => PackageVersion.TryParse(x.GetMetadataValue("Version"), out var version) && version.Version > from.Version)
+                        .ToList();
+                    if (references.Count == 0 || references.Any(x => x.IsImported || x.GetMetadata("Version").IsImported))
+                        return false;
+
+                    foreach (var reference in references)
+                    {
+                        if (from.Version < new System.Version(4, 5) && string.Equals(reference.EvaluatedInclude, "Stride.XunitRunner", StringComparison.OrdinalIgnoreCase))
+                            reference.Rename("xunit.runner.stride");
+                        reference.SetMetadataValue("Version", fromVersion).Xml.ExpressedAsAttribute = true;
+                    }
+                    backup?.Snapshot(projectPath);
+                    project.Save();
+                    return true;
+                }
+                finally
+                {
+                    project.ProjectCollection.UnloadAllProjects();
+                    project.ProjectCollection.Dispose();
+                }
+            }
+            catch (Exception e)
+            {
+                log.Error($"Unable to put the Stride references of [{Path.GetFileName(projectPath)}] back to version [{fromVersion}]", e);
+                return false;
+            }
+        }
+
         /// <summary>
         /// Declares the Roslyn-driven source-code migrations. Names are literal strings frozen at
         /// authoring time (never <c>nameof</c>) so a later engine refactor can't retarget an old gate.

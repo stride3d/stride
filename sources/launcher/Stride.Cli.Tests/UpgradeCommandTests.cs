@@ -97,6 +97,31 @@ public sealed class UpgradeCommandTests : IDisposable
     }
 
     [Fact]
+    public void TheOldestUpgradeRecordOfTheProjectsIsRead()
+    {
+        var gameFolder = Path.GetDirectoryName(solution)!;
+        Assert.Null(StrideVersionManager.FindOldestUpgradeRecord(gameFolder));
+
+        File.WriteAllText(Path.Combine(gameFolder, "Game.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <StrideUpgradeRecord Include="MyPlugin" Version="1.0.0" />
+                <StrideUpgradeRecord Include="Stride" Version="4.5.4" />
+              </ItemGroup>
+            </Project>
+            """);
+        File.WriteAllText(Path.Combine(gameFolder, "Game.Windows.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <StrideUpgradeRecord Include="Stride" Version="4.5.2-beta" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        Assert.Equal("4.5.2-beta", StrideVersionManager.FindOldestUpgradeRecord(gameFolder)?.ToString());
+    }
+
+    [Fact]
     public void HelpNamesTheAssetCompilerItsOptionsComeFrom()
     {
         var (exitCode, output, _) = RunUpgrade("--help", "--version", "9.9.9");

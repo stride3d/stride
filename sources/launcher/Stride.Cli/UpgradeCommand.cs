@@ -126,7 +126,11 @@ internal static class UpgradeCommand
                 // the current version can't always be determined.
                 PackageVersion? current = null;
                 try { current = manager.ResolveVersion(null, Path.GetDirectoryName(Path.GetFullPath(input))!); } catch { /* current unknown; proceed */ }
-                onTarget = current is not null && target.CompareTo(current) == 0;
+                // References raised by hand above the version the last upgrade recorded (a NuGet update), or an upgrade asked from
+                // a version (--from), are upgraded although the packages are on the target
+                var raisedByHand = passedOn.Contains("--from") || passedOn.Any(x => x.StartsWith("--from=", StringComparison.Ordinal))
+                    || (current is not null && StrideVersionManager.FindOldestUpgradeRecord(Path.GetDirectoryName(Path.GetFullPath(input))!) is { } record && record.Version < current.Version);
+                onTarget = current is not null && target.CompareTo(current) == 0 && !raisedByHand;
                 if (current is not null && (target.CompareTo(current) < 0 || onTarget && passedOn.Count == 0))
                 {
                     Console.WriteLine(AlreadyOn(current, target));
