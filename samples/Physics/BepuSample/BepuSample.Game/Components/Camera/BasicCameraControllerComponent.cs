@@ -6,6 +6,7 @@ using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Input;
+using System.Numerics;
 
 namespace BepuSample.Game.Components.Camera
 {
@@ -158,7 +159,7 @@ namespace BepuSample.Game.Components.Camera
                     // a stick not entirely pushed forward should make the entity move slower.
                     if (dir.Length() > 1f)
                     {
-                        dir = Vector3.Normalize(dir);
+                        dir = Vector3.NormalizeSafe(dir);
                     }
                 }
 
@@ -239,15 +240,15 @@ namespace BepuSample.Game.Components.Camera
         private void UpdateTransform()
         {
             // Get the local coordinate system
-            var rotation = Matrix.RotationQuaternion(Entity.Transform.Rotation);
+            var rotation = Matrix4x4.CreateFromQuaternion(Entity.Transform.Rotation);
 
             // Enforce the global up-vector by adjusting the local x-axis
             var right = Vector3.Cross(rotation.Forward, upVector);
             var up = Vector3.Cross(right, rotation.Forward);
 
             // Stabilize
-            right.Normalize();
-            up.Normalize();
+            right = Vector3.NormalizeSafe(right);
+            up = Vector3.NormalizeSafe(up);
 
             // Adjust pitch. Prevent it from exceeding up and down facing. Stabilize edge cases.
             var currentPitch = MathUtil.PiOverTwo - MathF.Acos(Vector3.Dot(rotation.Forward, upVector));
@@ -261,7 +262,7 @@ namespace BepuSample.Game.Components.Camera
             Entity.Transform.Position += finalTranslation;
 
             // Yaw around global up-vector, pitch and roll in local space
-            Entity.Transform.Rotation *= Quaternion.RotationAxis(right, pitch) * Quaternion.RotationAxis(upVector, yaw);
+            Entity.Transform.Rotation = Quaternion.Concatenate(Entity.Transform.Rotation, Quaternion.Concatenate(Quaternion.CreateFromAxisAngle(Vector3.NormalizeSafe(right), pitch), Quaternion.CreateFromAxisAngle(Vector3.NormalizeSafe(upVector), yaw)));
         }
     }
 }
