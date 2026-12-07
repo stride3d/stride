@@ -1049,37 +1049,6 @@ msgctxt "ToolTip"
 msgid "Lock the sprite borders"
 msgstr ""
 
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:213
-msgctxt "Menu"
-msgid "Get"
-msgstr "Hent"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:214
-msgctxt "Menu"
-msgid "Set"
-msgstr "Sett"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:253
-msgid "Variables:"
-msgstr "Variabler:"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:302
-msgid "Functions:"
-msgstr "Funksjoner"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:346
-msgctxt "Button"
-msgid "Static method"
-msgstr "Statisk metode"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:347
-msgid "Return type..."
-msgstr ""
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:354
-msgid "Function parameters:"
-msgstr "Funksjonsparametre:"
-
 #: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/EntityHierarchyEditor/Views/EntityHierarchyEditorView.xaml:576
 msgctxt "ToolTip"
 msgid "Overlays..."
@@ -1115,6 +1084,27 @@ msgstr ""
 msgctxt "Label"
 msgid "Plugin name:"
 msgstr ""
+
+#~ msgctxt "Menu"
+#~ msgid "Get"
+#~ msgstr "Hent"
+
+#~ msgctxt "Menu"
+#~ msgid "Set"
+#~ msgstr "Sett"
+
+#~ msgid "Variables:"
+#~ msgstr "Variabler:"
+
+#~ msgid "Functions:"
+#~ msgstr "Funksjoner"
+
+#~ msgctxt "Button"
+#~ msgid "Static method"
+#~ msgstr "Statisk metode"
+
+#~ msgid "Function parameters:"
+#~ msgstr "Funksjonsparametre:"
 
 #, fuzzy
 #~ msgctxt "Message"

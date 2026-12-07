@@ -54,8 +54,6 @@ namespace Stride.Assets.Presentation
         private static ResourceDictionary skeletonTemplateDictionary;
         private static ResourceDictionary spriteFontTemplateDictionary;
         private static ResourceDictionary graphicsCompositorTemplateDictionary;
-        private static ResourceDictionary visualScriptingTemplateDictionary;
-        private static ResourceDictionary visualScriptingGraphTemplatesDictionary;
         // Replaced, never changed: the editor games read them on their threads while an assembly registers
         private static volatile IReadOnlyDictionary<Type, Type> assetHighlighterTypes = new Dictionary<Type, Type>();
         private static readonly object TypeMapsLock = new object();
@@ -81,15 +79,15 @@ namespace Stride.Assets.Presentation
         /// </summary>
         /// <remarks>
         /// They live in the agnostic assemblies, whose plugins are the cross-platform editor's default plugins (this editor does
-        /// not load them), and next to cross-platform types that this editor has its own versions of (the script and visual
-        /// script editors): this plugin registers them one by one.
+        /// not load them), and next to cross-platform types that this editor has its own versions of (the script editor): this
+        /// plugin registers them one by one.
         /// </remarks>
         internal static readonly Type[] SharedViewModelTypes =
         {
             typeof(AnimationViewModel), typeof(EffectLogViewModel), typeof(GameSettingsViewModel), typeof(GraphicsCompositorViewModel),
             typeof(MaterialViewModel), typeof(ModelViewModel), typeof(PrecompiledSpriteFontViewModel), typeof(PrefabViewModel),
             typeof(ProceduralModelViewModel), typeof(SceneViewModel), typeof(SkeletonViewModel), typeof(SkyboxViewModel),
-            typeof(SpriteFontViewModel), typeof(SpriteSheetViewModel), typeof(VisualScriptViewModel),
+            typeof(SpriteFontViewModel), typeof(SpriteSheetViewModel),
             typeof(GraphicsCompositorEditorViewModel), typeof(PrefabEditorViewModel), typeof(SceneEditorViewModel), typeof(SpriteSheetEditorViewModel),
             typeof(AnimationPreviewViewModel), typeof(EntityPreviewViewModel), typeof(MaterialPreviewViewModel), typeof(ModelPreviewViewModel),
             typeof(PrecompiledSpriteFontPreviewViewModel), typeof(ProceduralModelPreviewViewModel), typeof(SkyboxPreviewViewModel),
@@ -123,10 +121,8 @@ namespace Stride.Assets.Presentation
             skeletonTemplateDictionary = (ResourceDictionary)Application.LoadComponent(new Uri("/Stride.Assets.Editor.Wpf;component/View/SkeletonPropertyTemplates.xaml", UriKind.RelativeOrAbsolute));
             spriteFontTemplateDictionary = (ResourceDictionary)Application.LoadComponent(new Uri("/Stride.Assets.Editor.Wpf;component/View/SpriteFontPropertyTemplates.xaml", UriKind.RelativeOrAbsolute));
             graphicsCompositorTemplateDictionary = (ResourceDictionary)Application.LoadComponent(new Uri("/Stride.Assets.Editor.Wpf;component/View/GraphicsCompositorTemplates.xaml", UriKind.RelativeOrAbsolute));
-            visualScriptingTemplateDictionary = (ResourceDictionary)Application.LoadComponent(new Uri("/Stride.Assets.Editor.Wpf;component/View/VisualScriptingTemplates.xaml", UriKind.RelativeOrAbsolute));
-            visualScriptingGraphTemplatesDictionary = (ResourceDictionary)Application.LoadComponent(new Uri("/Stride.Assets.Editor.Wpf;component/AssetEditors/VisualScriptEditor/Views/GraphTemplates.xaml", UriKind.RelativeOrAbsolute));
 
-            // Make Visual Script colors available to StaticResourceConverter
+            // Make the connector colors of the graphics compositor editor available to StaticResourceConverter
             Application.Current.Resources.MergedDictionaries.Add(imageDictionary);
 
             // Make script editor styles and icons available to StaticResourceConverter
@@ -170,8 +166,7 @@ namespace Stride.Assets.Presentation
             foreach (var dictionary in new[]
                      {
                          imageDictionary, animationPropertyTemplateDictionary, entityPropertyTemplateDictionary, materialPropertyTemplateDictionary,
-                         skeletonTemplateDictionary, spriteFontTemplateDictionary, graphicsCompositorTemplateDictionary, visualScriptingTemplateDictionary,
-                         visualScriptingGraphTemplatesDictionary,
+                         skeletonTemplateDictionary, spriteFontTemplateDictionary, graphicsCompositorTemplateDictionary,
                      })
             {
                 RegisterResourceDictionary(context, dictionary);
@@ -213,7 +208,6 @@ namespace Stride.Assets.Presentation
             // The updaters of this editor only
             context.NodePresenterUpdaters.Register(new EntityHierarchyEditorNodeUpdater());
             context.NodePresenterUpdaters.Register(new SpriteFontAssetNodeUpdater());
-            context.NodePresenterUpdaters.Register(new VisualScriptNodeUpdater());
 
             // Connects to effect compiler (to import new effect permutations discovered by running the game), until the
             // session closes

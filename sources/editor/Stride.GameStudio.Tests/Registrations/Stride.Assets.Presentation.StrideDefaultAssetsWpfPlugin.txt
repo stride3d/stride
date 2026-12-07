@@ -11,7 +11,6 @@ AssetViewModelTypes:
   Stride.Assets.Models.SkeletonAsset -> Stride.Assets.Presentation.ViewModels.SkeletonViewModel
   Stride.Assets.Rendering.GraphicsCompositorAsset -> Stride.Assets.Presentation.ViewModels.GraphicsCompositorViewModel
   Stride.Assets.Scripts.ScriptSourceFileAsset -> Stride.Assets.Presentation.ViewModel.ScriptSourceFileAssetViewModel
-  Stride.Assets.Scripts.VisualScriptAsset -> Stride.Assets.Presentation.ViewModels.VisualScriptViewModel
   Stride.Assets.Skyboxes.SkyboxAsset -> Stride.Assets.Presentation.ViewModels.SkyboxViewModel
   Stride.Assets.Sprite.SpriteSheetAsset -> Stride.Assets.Presentation.ViewModels.SpriteSheetViewModel
   Stride.Assets.SpriteFont.PrecompiledSpriteFontAsset -> Stride.Assets.Presentation.ViewModels.PrecompiledSpriteFontViewModel
@@ -23,7 +22,6 @@ AssetEditorViewModelTypes:
   Stride.Assets.Presentation.ViewModels.PrefabViewModel -> Stride.Assets.Editor.ViewModels.PrefabEditorViewModel
   Stride.Assets.Presentation.ViewModels.SceneViewModel -> Stride.Assets.Editor.ViewModels.SceneEditorViewModel
   Stride.Assets.Presentation.ViewModels.SpriteSheetViewModel -> Stride.Assets.Editor.ViewModels.SpriteSheetEditorViewModel
-  Stride.Assets.Presentation.ViewModels.VisualScriptViewModel -> Stride.Assets.Presentation.AssetEditors.VisualScriptEditor.VisualScriptEditorViewModel
 AssetEditorViewTypes:
   Stride.Assets.Editor.ViewModels.GraphicsCompositorEditorViewModel -> Stride.Assets.Presentation.AssetEditors.GraphicsCompositorEditor.Views.GraphicsCompositorEditorView
   Stride.Assets.Editor.ViewModels.PrefabEditorViewModel -> Stride.Assets.Presentation.AssetEditors.PrefabEditor.Views.PrefabEditorView
@@ -113,8 +111,6 @@ TemplateProviders:
   Stride.Assets.Presentation.TemplateProviders.ModelNodeNameTemplateProvider ModelNodeNameTemplateProvider
   Stride.Assets.Presentation.TemplateProviders.MorphWeightTemplateProvider MorphWeight
   Stride.Assets.Presentation.TemplateProviders.MorphWeightsTemplateProvider MorphWeights
-  Stride.Assets.Presentation.TemplateProviders.ScriptTextEditorTemplateProvider ScriptTextEditor
-  Stride.Assets.Presentation.TemplateProviders.ScriptVariableReferenceTemplateProvider ScriptVariableReferenceTemplateProvider
   Stride.Assets.Presentation.TemplateProviders.ShaderClassNodeMixinReferenceTemplateProvider ShaderClassNodeMixinReference
   Stride.Assets.Presentation.TemplateProviders.SkeletonModelPropertyTemplateProvider SkeletonHumanoidBoneMappingList
   Stride.Assets.Presentation.TemplateProviders.SkeletonModelPropertyTemplateProvider SkeletonNodeInformationList

@@ -4,7 +4,6 @@ using Stride.Core.Assets;
 using Stride.Assets.Effect;
 using Stride.Assets.Entities;
 using Stride.Assets.Materials;
-using Stride.Assets.Scripts;
 using Stride.Assets.Skyboxes;
 using Stride.Assets.Textures;
 
@@ -39,10 +38,6 @@ namespace Stride.Assets
     }
 
     public class DefaultRenderTextureFactory : DefaultAssetFactory<RenderTextureAsset>
-    {
-    }
-
-    public class DefaultVisualScriptFactory : DefaultAssetFactory<VisualScriptAsset>
     {
     }
 }

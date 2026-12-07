@@ -1062,37 +1062,6 @@ msgctxt "ToolTip"
 msgid "Lock the sprite borders"
 msgstr "锁定 sprite 边框"
 
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:213
-msgctxt "Menu"
-msgid "Get"
-msgstr "获取"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:214
-msgctxt "Menu"
-msgid "Set"
-msgstr "设置"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:253
-msgid "Variables:"
-msgstr "变量:"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:302
-msgid "Functions:"
-msgstr "函数:"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:346
-msgctxt "Button"
-msgid "Static method"
-msgstr "静态方法"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:347
-msgid "Return type..."
-msgstr "返回类型..."
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:354
-msgid "Function parameters:"
-msgstr "函数参数:"
-
 #: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/EntityHierarchyEditor/Views/EntityHierarchyEditorView.xaml:576
 msgctxt "ToolTip"
 msgid "Overlays..."
@@ -1128,6 +1097,30 @@ msgstr ""
 msgctxt "Label"
 msgid "Plugin name:"
 msgstr ""
+
+#~ msgctxt "Menu"
+#~ msgid "Get"
+#~ msgstr "获取"
+
+#~ msgctxt "Menu"
+#~ msgid "Set"
+#~ msgstr "设置"
+
+#~ msgid "Variables:"
+#~ msgstr "变量:"
+
+#~ msgid "Functions:"
+#~ msgstr "函数:"
+
+#~ msgctxt "Button"
+#~ msgid "Static method"
+#~ msgstr "静态方法"
+
+#~ msgid "Return type..."
+#~ msgstr "返回类型..."
+
+#~ msgid "Function parameters:"
+#~ msgstr "函数参数:"
 
 #~ msgctxt "Message"
 #~ msgid "Select an orientation."

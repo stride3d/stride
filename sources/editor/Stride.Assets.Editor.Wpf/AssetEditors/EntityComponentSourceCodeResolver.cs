@@ -48,10 +48,6 @@ namespace Stride.Assets.Presentation.AssetEditors
         {
         }
 
-        public Compilation LatestCompilation { get; private set; }
-
-        public event EventHandler LatestCompilationChanged;
-
         public async Task Initialize(SessionViewModel session, ProjectWatcher watcher, CancellationToken token)
         {
             this.watcher = watcher;
@@ -67,10 +63,6 @@ namespace Stride.Assets.Presentation.AssetEditors
         {
             //Handle Scripts discovery
             var gameProjectCompilation = await project.GetCompilationAsync(token);
-
-            // Update latest compilation
-            LatestCompilation = gameProjectCompilation;
-            LatestCompilationChanged?.Invoke(this, EventArgs.Empty);
 
             var assemblyFullName = gameProjectCompilation.Assembly.Name;
 

@@ -46,7 +46,6 @@ namespace Stride.UI.Tests.Regression
             sprites = Content.Load<SpriteSheet>("UIImages");
 
             // Also draw a texture during the clear renderer
-            // TODO: Use a custom compositor as soon as we have visual scripting?
             var topChildRenderer = ((SceneCameraRenderer)SceneSystem.GraphicsCompositor.Game).Child;
             var forwardRenderer = (topChildRenderer as SceneRendererCollection)?.Children.OfType<ForwardRenderer>().FirstOrDefault() ?? (ForwardRenderer)topChildRenderer;
             forwardRenderer.Clear = new ClearAndDrawTextureRenderer { Color = forwardRenderer.Clear.Color, Texture = sprites["GameScreen"].Texture };

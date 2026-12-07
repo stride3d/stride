@@ -1053,37 +1053,6 @@ msgctxt "ToolTip"
 msgid "Lock the sprite borders"
 msgstr ""
 
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:213
-msgctxt "Menu"
-msgid "Get"
-msgstr ""
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:214
-msgctxt "Menu"
-msgid "Set"
-msgstr ""
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:253
-msgid "Variables:"
-msgstr "Zmienne:"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:302
-msgid "Functions:"
-msgstr "Funkcje:"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:346
-msgctxt "Button"
-msgid "Static method"
-msgstr "Metoda statyczna"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:347
-msgid "Return type..."
-msgstr "Zwracany typ..."
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:354
-msgid "Function parameters:"
-msgstr "Parametry funkcji:"
-
 #: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/EntityHierarchyEditor/Views/EntityHierarchyEditorView.xaml:576
 msgctxt "ToolTip"
 msgid "Overlays..."
@@ -1119,3 +1088,19 @@ msgstr ""
 msgctxt "Label"
 msgid "Plugin name:"
 msgstr ""
+
+#~ msgid "Variables:"
+#~ msgstr "Zmienne:"
+
+#~ msgid "Functions:"
+#~ msgstr "Funkcje:"
+
+#~ msgctxt "Button"
+#~ msgid "Static method"
+#~ msgstr "Metoda statyczna"
+
+#~ msgid "Return type..."
+#~ msgstr "Zwracany typ..."
+
+#~ msgid "Function parameters:"
+#~ msgstr "Parametry funkcji:"

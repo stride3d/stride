@@ -3,7 +3,6 @@
 
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
-using Avalonia.VisualTree;
 using Stride.Assets.Editor.Avalonia.Views;
 using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Assets.Editor.ViewModels;
@@ -21,7 +20,6 @@ public sealed class EditorViewTests
         Assert.Equal(typeof(SpriteSheetEditorView), views[typeof(SpriteSheetEditorViewModel)]);
         Assert.Equal(typeof(GraphicsCompositorEditorView), views[typeof(GraphicsCompositorEditorViewModel)]);
         Assert.Equal(typeof(ScriptSourceFileEditorView), views[typeof(ScriptSourceFileEditorViewModel)]);
-        Assert.Equal(typeof(VisualScriptEditorView), views[typeof(VisualScriptEditorViewModel)]);
         Assert.Equal(typeof(EntityHierarchyEditorView), views[typeof(EntityHierarchyEditorViewModel)]);
         Assert.All(views.Values, x => Assert.True(typeof(IAssetEditorView).IsAssignableFrom(x)));
     }
@@ -30,7 +28,6 @@ public sealed class EditorViewTests
     [InlineData(typeof(SpriteSheetEditorView))]
     [InlineData(typeof(GraphicsCompositorEditorView))]
     [InlineData(typeof(ScriptSourceFileEditorView))]
-    [InlineData(typeof(VisualScriptEditorView))]
     [InlineData(typeof(EntityHierarchyEditorView))]
     public void TheEditorViewsLoadTheirMarkup(Type viewType)
     {
@@ -40,20 +37,6 @@ public sealed class EditorViewTests
         window.Show();
 
         Assert.NotNull(view.Content);
-    }
-
-    [AvaloniaFact]
-    public void TheVisualScriptViewSaysVisualScriptsAreNotSupported()
-    {
-        var view = new VisualScriptEditorView();
-        var window = new Window { Content = view };
-
-        window.Show();
-
-        // Visual scripts are not supported
-        var message = view.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "Message");
-        Assert.Contains("not supported", message.Text);
-        window.Close();
     }
 
     [AvaloniaFact]

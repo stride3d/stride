@@ -614,7 +614,7 @@ namespace Stride.Assets.Presentation.ViewModel
                     }
                     else
                     {
-                        // A shader or a visual script: the same asset as when the project opens, and its file already holds its content
+                        // A shader: the same asset as when the project opens, and its file already holds its content
                         assetItem = projectViewModel.Package.LoadProjectAsset(Logger, docFile, document.Link, new UFile(project.FilePath).GetFullDirectory());
                         if (assetItem == null)
                             continue;

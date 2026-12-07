@@ -89,11 +89,6 @@ namespace Stride.Assets
         partial class ScriptSourceFileAsset
         {
         }
-
-        [Display((int)AssetDisplayPriority.Scripts + 50, "Visual Script")]
-        partial class VisualScriptAsset
-        {
-        }
     }
 
     namespace Skyboxes

@@ -981,12 +981,4 @@
   <SolidColorBrush x:Key="FallbackConnector" Color="#c5c5c5" />
   <SolidColorBrush x:Key="FallbackConnectorMouseOver" Color="#ebebeb" />
 
-  <SolidColorBrush x:Key="ExecutionConnectorDisconnected" Color="#727171" />
-  <SolidColorBrush x:Key="ExecutionConnector" Color="#c5c5c5" />
-  <SolidColorBrush x:Key="ExecutionConnectorMouseOver" Color="#ebebeb" />
-
-  <SolidColorBrush x:Key="ValueConnectorDisconnected" Color="#668639" />
-  <SolidColorBrush x:Key="ValueConnector" Color="#82DF40" />
-  <SolidColorBrush x:Key="ValueConnectorMouseOver" Color="#ADFF25" />
-
 </ResourceDictionary>

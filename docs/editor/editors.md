@@ -2,7 +2,7 @@
 
 ## Overview
 
-The concrete asset editors live in `Stride.Assets.Editor.Wpf` under `sources/editor/Stride.Assets.Editor.Wpf/AssetEditors/`, except the editors of plugin assets, which live in the plugin's `Editor` package: the UI page and library editors are in `Stride.UI.Editor` (view models) and `Stride.UI.Editor.Wpf` (views), under `sources/plugins/UI/`. Most editor folders contain a `ViewModels/` subdirectory and a `Views/` subdirectory; ScriptEditor and VisualScriptEditor are exceptions where files sit flat at the folder root. The table below is the entry point for locating any existing editor; its folders are relative to `AssetEditors/` unless they name a project.
+The concrete asset editors live in `Stride.Assets.Editor.Wpf` under `sources/editor/Stride.Assets.Editor.Wpf/AssetEditors/`, except the editors of plugin assets, which live in the plugin's `Editor` package: the UI page and library editors are in `Stride.UI.Editor` (view models) and `Stride.UI.Editor.Wpf` (views), under `sources/plugins/UI/`. Most editor folders contain a `ViewModels/` subdirectory and a `Views/` subdirectory; ScriptEditor is an exception where files sit flat at the folder root. The table below is the entry point for locating any existing editor; its folders are relative to `AssetEditors/` unless they name a project.
 
 ## Editors
 
@@ -15,7 +15,6 @@ The concrete asset editors live in `Stride.Assets.Editor.Wpf` under `sources/edi
 | `UILibraryEditorViewModel` | `UILibraryAsset` | `AssetCompositeHierarchyEditorViewModel` | Yes | `Stride.UI.Editor/ViewModels/` |
 | `GraphicsCompositorEditorViewModel` | `GraphicsCompositorAsset` | `AssetEditorViewModel` | No | `GraphicsCompositorEditor/` |
 | `ScriptEditorViewModel` | Script assets | `AssetEditorViewModel` | No | `ScriptEditor/` |
-| `VisualScriptEditorViewModel` | `VisualScriptAsset` | `AssetEditorViewModel` | No | `VisualScriptEditor/` |
 
 ### SpriteSheetEditorViewModel
 
@@ -105,23 +104,6 @@ The concrete asset editors live in `Stride.Assets.Editor.Wpf` under `sources/edi
 **Notable:**
 - The lightest editor — mostly a shell around the embedded code editor control.
 - Undo/redo is delegated to the code editor itself rather than `IUndoRedoService`; the standard transaction infrastructure does not apply here.
-
-### VisualScriptEditorViewModel
-
-**What it does:** Node-graph editor for visual scripting. Blocks represent operations; edges represent data and control flow between them.
-
-**Key types:**
-
-| Class | Role |
-|---|---|
-| `VisualScriptEditorViewModel` | Editor ViewModel (`VisualScriptEditor/`) |
-| `VisualScriptMethodEditorViewModel` | Per-method graph editing |
-| `VisualScriptBlockViewModel` | Node ViewModel for each block |
-| `VisualScriptLinkViewModel` | Edge ViewModel for each connection |
-
-**Notable:**
-- Similar to `GraphicsCompositorEditorViewModel` in structure: a pure data-structure editor with no game instance.
-- ViewModel files sit at the folder root (no `ViewModels/` subdir); views are in `Views/` as usual.
 
 ## Shared Game Editor Infrastructure
 

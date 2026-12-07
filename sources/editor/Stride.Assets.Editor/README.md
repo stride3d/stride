@@ -15,9 +15,9 @@ node presenter updaters of the Stride asset types. **Level: Editor.** `Stride.As
 
 ## Implementations
 
-* The editors of the scene, the prefab, the sprite sheet, the graphics compositor, the script and the visual script
-  (`ViewModels`), their editor games and services (`EditorGame`, `SceneEditor`, `AssetEditors`), gizmos (`Gizmos`,
-  `AssetEditors/Gizmos`) and debug shapes.
+* The editors of the scene, the prefab, the sprite sheet, the graphics compositor and the script (`ViewModels`), their
+  editor games and services (`EditorGame`, `SceneEditor`, `AssetEditors`), gizmos (`Gizmos`, `AssetEditors/Gizmos`) and
+  debug shapes.
 * The previews and preview view models (`Preview`, `ViewModels/Preview`), the thumbnail compilers (`Thumbnails`), the
   build services that know Stride asset types (`EditorGame/ContentLoader`).
 * The asset template generators and the view models of their dialogs (`Templates`), the entity factories and add-asset

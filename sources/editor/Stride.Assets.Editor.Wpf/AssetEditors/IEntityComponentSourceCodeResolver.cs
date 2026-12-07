@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using Stride.Assets.Presentation.Services;
 using Stride.Core.IO;
 
 namespace Stride.Assets.Presentation.AssetEditors
@@ -11,7 +10,7 @@ namespace Stride.Assets.Presentation.AssetEditors
     /// <summary>
     /// Provides information about scripts in loaded assemblies.
     /// </summary>
-    public interface IEntityComponentSourceCodeResolver : IScriptCompilationProvider
+    public interface IEntityComponentSourceCodeResolver
     {
         /// <summary>
         /// Gets script types that exist in a source file.
