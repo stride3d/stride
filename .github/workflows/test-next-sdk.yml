@@ -1,0 +1,26 @@
+name: Test Next SDK
+
+# Checks Stride against the next .NET SDK, before users get it: today, the packaging tests on a machine with only the
+# .NET 11 SDK installed, as for a user whose SDK 10 a Visual Studio update replaced with SDK 11.
+
+on:
+  # Weekly, off the top of the hour
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-next-sdk-${{ github.ref }}
+  cancel-in-progress: true
+
+# Fork-friendly: the schedule runs the jobs only when STRIDE_ENABLE_SCHEDULED_CI is set on the repository.
+# workflow_dispatch always runs.
+jobs:
+  Packaging-SDK11-Only:
+    if: github.event_name != 'schedule' || vars.STRIDE_ENABLE_SCHEDULED_CI == 'true'
+    uses: ./.github/workflows/test-enduser.yml
+    with:
+      sdk-11-only: true
