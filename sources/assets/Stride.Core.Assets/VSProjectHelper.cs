@@ -597,57 +597,44 @@ public static class VSProjectHelper
             }
         }
 
-        var project = Open(new Microsoft.Build.Evaluation.ProjectCollection(globalProperties));
-
-        // Support for cross-targeting: reload the project with one value of each list
-        void TryReloadWithOneValue(string valuePropertyName, string valuesPropertyName)
-        {
-            if (globalProperties.ContainsKey(valuePropertyName))
-                return;
-
-            var propertyValue = project.GetPropertyValue(valuePropertyName);
-            var propertyValues = project.GetPropertyValue(valuesPropertyName);
-            if (string.IsNullOrWhiteSpace(propertyValue) && !string.IsNullOrWhiteSpace(propertyValues))
-            {
-                var value = PickCrossTargetingValue(project, valuePropertyName, propertyValues);
-                project.ProjectCollection.UnloadAllProjects();
-                project.ProjectCollection.Dispose();
-
-                globalProperties.Add(valuePropertyName, value);
-                project = Open(new Microsoft.Build.Evaluation.ProjectCollection(globalProperties));
-            }
-        }
-
         // With its formatting: the callers that change the project save it, and the file is the user's
-        MicrosoftProject Open(Microsoft.Build.Evaluation.ProjectCollection collection)
-            => new(ProjectRootElement.Open(fullProjectLocation, collection, preserveFormatting: true), null, null, collection);
-
-        // One by one, as a condition of a list may depend on the value picked before
-        foreach (var (valuePropertyName, valuesPropertyName) in CrossTargetingProperties)
-            TryReloadWithOneValue(valuePropertyName, valuesPropertyName);
-
+        var collection = new Microsoft.Build.Evaluation.ProjectCollection(globalProperties);
+        var project = new MicrosoftProject(ProjectRootElement.Open(fullProjectLocation, collection, preserveFormatting: true), null, null, collection);
+        PickCrossTargetingValues(project);
         return project;
     }
 
     /// <summary>
-    /// Evaluates again, with another value of the list, a project that <see cref="LoadProject"/> loaded with a value of
-    /// <c>TargetFrameworks</c>, <c>RuntimeIdentifiers</c> or <c>StrideGraphicsApis</c> that a change of the project took out of that list.
+    /// Evaluates again a project that <see cref="LoadProject"/> loaded, with one value of each of its <c>TargetFrameworks</c>,
+    /// <c>RuntimeIdentifiers</c> and <c>StrideGraphicsApis</c> lists as the change of the project left them.
     /// </summary>
     /// <param name="project">The project, with its changes.</param>
     public static void UpdateCrossTargetingValues(MicrosoftProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
+        PickCrossTargetingValues(project);
+    }
+
+    // Evaluates the project with one value of each list, as a build of it: the values the caller gave stay, and so do the ones
+    // the project sets itself. In place, so that the evaluations share the parsed imports of the collection.
+    private static void PickCrossTargetingValues(MicrosoftProject project)
+    {
         // One by one, as a condition of a list may depend on the value picked before
         foreach (var (valuePropertyName, valuesPropertyName) in CrossTargetingProperties)
         {
-            if (!project.GlobalProperties.TryGetValue(valuePropertyName, out var value))
+            if (project.ProjectCollection.GlobalProperties.ContainsKey(valuePropertyName))
                 continue;
 
             project.ReevaluateIfNecessary();
             var propertyValues = project.GetPropertyValue(valuesPropertyName);
             var entries = propertyValues.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            if (entries.Length > 0 && !entries.Contains(value, StringComparer.OrdinalIgnoreCase))
-                project.SetGlobalProperty(valuePropertyName, PickCrossTargetingValue(project, valuePropertyName, propertyValues));
+            if (entries.Length == 0)
+                continue;
+            var isKept = project.GlobalProperties.TryGetValue(valuePropertyName, out var value)
+                ? entries.Contains(value, StringComparer.OrdinalIgnoreCase)
+                : !string.IsNullOrWhiteSpace(project.GetPropertyValue(valuePropertyName));
+            if (!isKept)
+                project.SetGlobalProperty(valuePropertyName, PickCrossTargetingValue(project, valuePropertyName, propertyValues, entries));
         }
         project.ReevaluateIfNecessary();
     }
@@ -662,10 +649,10 @@ public static class VSProjectHelper
 
     // The value of the list that the project is evaluated with. Of TargetFrameworks, a library gets the build the editor and the asset
     // compiler load; an executable gets the first, whose platform the editor shows.
-    private static string PickCrossTargetingValue(MicrosoftProject project, string valuePropertyName, string propertyValues)
+    private static string PickCrossTargetingValue(MicrosoftProject project, string valuePropertyName, string propertyValues, string[] entries)
     {
         var value = valuePropertyName == "TargetFramework" && GetProjectTypeFromProject(project) == ProjectType.Library ? GetHostTargetFramework(propertyValues) : null;
-        return value ?? propertyValues.Split(';').First().Trim();
+        return value ?? entries[0];
     }
 
     /// <summary>
@@ -858,8 +845,8 @@ public static class VSProjectHelper
             ArgumentNullException.ThrowIfNull(logger);
 
             // Make sure that we are using the project collection from the loaded project, otherwise we are getting
-            // weird cache behavior with the msbuild system
-            var projectInstance = new ProjectInstance(project.Xml, project.ProjectCollection.GlobalProperties, project.ToolsVersion, project.ProjectCollection);
+            // weird cache behavior with the msbuild system. The project's global properties hold the values LoadProject picked.
+            var projectInstance = new ProjectInstance(project.Xml, project.GlobalProperties, project.ToolsVersion, project.ProjectCollection);
 
             BuildTask = Task.Run(() =>
             {
