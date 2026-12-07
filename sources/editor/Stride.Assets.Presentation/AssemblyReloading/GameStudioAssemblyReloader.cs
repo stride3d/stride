@@ -588,6 +588,15 @@ namespace Stride.Assets.Presentation.AssemblyReloading
                 base.VisitObject(obj, descriptor, visitMembers);
             }
 
+            public override void VisitObjectMember(object container, ObjectDescriptor containerDescriptor, IMemberDescriptor member, object value)
+            {
+                // Use the declared type of the member, not the runtime type of its value: when they are equal the Yaml gets no tag,
+                // and after the reload the object is recreated from the type of the unloaded assembly.
+                if (value != null && ProcessObject(value, member.Type)) return;
+
+                base.VisitObjectMember(container, containerDescriptor, member, value);
+            }
+
             public override void VisitCollectionItem(IEnumerable collection, CollectionDescriptor descriptor, int index, object item, ITypeDescriptor itemDescriptor)
             {
                 if (ProcessObject(item, descriptor.ElementType)) return;
