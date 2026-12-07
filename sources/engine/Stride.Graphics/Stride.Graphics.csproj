@@ -24,6 +24,11 @@
       <RelativePath>runtimes\win-x64\native\%(Filename)%(Extension)</RelativePath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </StrideNativeLib>
+    <StrideNativeLib Include="$(PkgWinPixEventRuntime)\bin\ARM64\WinPixEventRuntime.dll" Condition="'$(TargetFramework)' == '$(StrideFramework)'">
+      <Link>runtimes\win-arm64\native\%(Filename)%(Extension)</Link>
+      <RelativePath>runtimes\win-arm64\native\%(Filename)%(Extension)</RelativePath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </StrideNativeLib>
     <StrideNativeLib Include="..\..\..\deps\freetype\$(StridePlatformDeps)\**\*.*">
       <Link>runtimes\%(RecursiveDir)native\%(Filename)%(Extension)</Link>
       <RelativePath>runtimes\%(RecursiveDir)native\%(Filename)%(Extension)</RelativePath>
