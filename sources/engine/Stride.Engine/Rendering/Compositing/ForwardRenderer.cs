@@ -669,32 +669,12 @@ namespace Stride.Rendering.Compositing
                         using (drawContext.PushRenderTargetsAndRestore())
                         {
                             ViewCount = 2;
-                            bool isWindowsMixedReality = false;
 
                             for (var i = 0; i < 2; i++)
                             {
-                                // For VR GraphicsPresenter such as WindowsMixedRealityGraphicsPresenter
-                                var graphicsPresenter = drawContext.GraphicsDevice.Presenter;
-                                if (graphicsPresenter.LeftEyeBuffer != null)
-                                {
-                                    isWindowsMixedReality = true;
-
-                                    MSAALevel = MultisampleCount.None;
-                                    currentRenderTargets.Clear();
-
-                                    if (i == 0)
-                                    {
-                                        currentRenderTargets.Add(graphicsPresenter.LeftEyeBuffer);
-                                    }
-                                    else
-                                    {
-                                        currentRenderTargets.Add(graphicsPresenter.RightEyeBuffer);
-                                    }
-                                }
-
                                 drawContext.CommandList.SetRenderTargets(currentDepthStencil, CollectionsMarshal.AsSpan(currentRenderTargets));
 
-                                if (!hasPostEffects && !isWindowsMixedReality) // need to change the viewport between each eye
+                                if (!hasPostEffects) // need to change the viewport between each eye
                                 {
                                     var frameSize = VRSettings.VRDevice.ActualRenderFrameSize;
                                     drawContext.CommandList.SetViewport(new Viewport(i * frameSize.Width / 2, 0, frameSize.Width / 2, frameSize.Height));

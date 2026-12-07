@@ -43,14 +43,11 @@ namespace Stride.Games
     public class GameContextUWPCoreWindow : GameContext<CoreWindow>
     {
         /// <inheritDoc/>
-        public GameContextUWPCoreWindow(CoreWindow control, int requestedWidth = 0, int requestedHeight = 0, bool isWindowsMixedReality = false)
+        public GameContextUWPCoreWindow(CoreWindow control, int requestedWidth = 0, int requestedHeight = 0)
             : base(control ?? CoreWindow.GetForCurrentThread(), requestedWidth, requestedHeight)
         {
             ContextType = AppContextType.UWPCoreWindow;
-            IsWindowsMixedReality = isWindowsMixedReality;
         }
-
-        internal bool IsWindowsMixedReality { get; }
     }
 }
 #endif
