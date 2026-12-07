@@ -49,6 +49,28 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Copies the bound Buffers, for <see cref="RestoreBoundBuffers"/> to bind them again on the new native Command List of a flush.
+        /// </summary>
+        private (BoundBuffer[] VertexBuffers, BoundBuffer IndexBuffer) SaveBoundBuffers()
+            => ((BoundBuffer[]) boundVertexBuffers.Clone(), boundIndexBuffer);
+
+        /// <summary>
+        ///   Binds again the Buffers copied by <see cref="SaveBoundBuffers"/>.
+        /// </summary>
+        private void RestoreBoundBuffers((BoundBuffer[] VertexBuffers, BoundBuffer IndexBuffer) saved)
+        {
+            for (var index = 0; index < saved.VertexBuffers.Length; index++)
+            {
+                var vertexBuffer = saved.VertexBuffers[index];
+                if (vertexBuffer.Buffer is not null)
+                    SetVertexBuffer(index, vertexBuffer.Buffer, vertexBuffer.Offset, vertexBuffer.Stride);
+            }
+
+            if (saved.IndexBuffer.Buffer is not null)
+                SetIndexBuffer(saved.IndexBuffer.Buffer, saved.IndexBuffer.Offset, saved.IndexBuffer.Is32Bits);
+        }
+
+        /// <summary>
         ///   Binds again the slots that hold a Buffer whose native resource was replaced, so the next draws read the new one.
         /// </summary>
         private void RebindBuffer(Buffer buffer)
