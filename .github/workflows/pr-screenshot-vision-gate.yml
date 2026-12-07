@@ -5,7 +5,8 @@ name: Screenshot Vision Gate
 # failing. This workflow runs in base context (has the key) on the BASE checkout (trusted comparator),
 # over the PR's uploaded image artifacts and the PR's own gold images — data only, so no PR-built code
 # ever runs with the key. It posts a "Screenshot-Vision-Gate" status on the PR head: pending from the
-# start of a screenshot run, then its verdict. A run with no screenshots keeps the verdict of an
+# start of a screenshot run (linked to that run, then to the gate run while it judges), then its
+# verdict. A run with no screenshots keeps the verdict of an
 # earlier run on the same commit. Mark it required to make deferrals blocking.
 
 on:
@@ -42,6 +43,19 @@ jobs:
     if: github.event.workflow_run.event == 'pull_request' && github.event.action == 'completed'
     runs-on: ubuntu-24.04
     steps:
+      - name: Post pending gate status on PR head, linked to this run
+        uses: actions/github-script@v9
+        with:
+          script: |
+            await github.rest.repos.createCommitStatus({
+              owner: context.repo.owner, repo: context.repo.repo,
+              sha: context.payload.workflow_run.head_sha,
+              context: 'Screenshot-Vision-Gate',
+              state: 'pending',
+              target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              description: 'Judging the screenshots',
+            });
+
       # Base checkout: trusted comparator source and vision prompts — pinned EXPLICITLY to the repo
       # default branch, never the PR. This is the key-exfiltration boundary: the gate runs with
       # ANTHROPIC_API_KEY in scope, so it must execute only trusted (base) code over the PR's uploaded
