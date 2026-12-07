@@ -162,24 +162,31 @@
     <!-- Host for the compiler process. The compiler loads the project's assemblies, so a project on a newer .NET
          major than the compiler's own runs the compiler on that major (newest installed minor, previews included):
          the compiler ships a runtimeconfig template with {MAJOR} in place of the version, filled in here, per
-         project under obj/ so parallel builds never share a file. -->
+         project under obj/ so parallel builds never share a file. The compiler also loads the MSBuild of an SDK of
+         the major it runs on: when no SDK of that major is installed, it runs on the major of this build's SDK. -->
     <PropertyGroup>
       <_StrideAssetCompilerMajor>$([System.Text.RegularExpressions.Regex]::Match('$(StrideCompileAssetCommand)', '[\\/]net(\d+)\.\d+').Groups[1].Value)</_StrideAssetCompilerMajor>
       <!-- The outer build of a multi-targeting project has no TargetFramework; the editor loads the first one, so do we. -->
       <_StrideProjectTargetFramework>$(TargetFramework)</_StrideProjectTargetFramework>
       <_StrideProjectTargetFramework Condition="'$(_StrideProjectTargetFramework)' == ''">$([System.String]::Copy('$(TargetFrameworks)').Split(';')[0])</_StrideProjectTargetFramework>
       <_StrideProjectNetMajor>$([System.Text.RegularExpressions.Regex]::Match('$(_StrideProjectTargetFramework.Trim())', '^net(\d+)\.\d+').Groups[1].Value)</_StrideProjectNetMajor>
+      <_StrideAssetCompilerHostMajor>$(_StrideAssetCompilerMajor)</_StrideAssetCompilerHostMajor>
+      <_StrideAssetCompilerHostMajor Condition="'$(_StrideProjectNetMajor)' != '' And '$(_StrideAssetCompilerMajor)' != '' And '$(_StrideProjectNetMajor)' &gt; '$(_StrideAssetCompilerMajor)'">$(_StrideProjectNetMajor)</_StrideAssetCompilerHostMajor>
+      <_StrideBuildSdkMajor>$([System.Text.RegularExpressions.Regex]::Match('$(NETCoreSdkVersion)', '^(\d+)\.').Groups[1].Value)</_StrideBuildSdkMajor>
+      <_StrideSdkDirectory Condition="'$(NetCoreRoot)' != '' And '$(_StrideAssetCompilerHostMajor)' != '' And '$(_StrideBuildSdkMajor)' != '' And '$(_StrideBuildSdkMajor)' &gt; '$(_StrideAssetCompilerHostMajor)'">$([MSBuild]::NormalizeDirectory('$(NetCoreRoot)', 'sdk'))</_StrideSdkDirectory>
+      <_StrideHostMajorSdks Condition="'$(_StrideSdkDirectory)' != '' And Exists('$(_StrideSdkDirectory)')">$([System.IO.Directory]::GetDirectories('$(_StrideSdkDirectory)', '$(_StrideAssetCompilerHostMajor).*'))</_StrideHostMajorSdks>
+      <_StrideAssetCompilerHostMajor Condition="'$(_StrideSdkDirectory)' != '' And Exists('$(_StrideSdkDirectory)') And '$(_StrideHostMajorSdks)' == ''">$(_StrideBuildSdkMajor)</_StrideAssetCompilerHostMajor>
       <StrideAssetCompilerHost Condition="'$(StrideAssetCompilerHost)' == ''">dotnet</StrideAssetCompilerHost>
     </PropertyGroup>
-    <PropertyGroup Condition="'$(_StrideProjectNetMajor)' != '' And '$(_StrideAssetCompilerMajor)' != '' And '$(_StrideProjectNetMajor)' &gt; '$(_StrideAssetCompilerMajor)'">
+    <PropertyGroup Condition="'$(_StrideAssetCompilerHostMajor)' != '' And '$(_StrideAssetCompilerHostMajor)' != '$(_StrideAssetCompilerMajor)'">
       <_StrideAssetCompilerRuntimeConfigTemplate>$([System.IO.Path]::ChangeExtension('$(StrideCompileAssetCommand)', '.runtimeconfig.template.json'))</_StrideAssetCompilerRuntimeConfigTemplate>
-      <_StrideAssetCompilerRuntimeConfig>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'stride', 'Stride.AssetCompiler.net$(_StrideProjectNetMajor).runtimeconfig.json'))</_StrideAssetCompilerRuntimeConfig>
+      <_StrideAssetCompilerRuntimeConfig>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'stride', 'Stride.AssetCompiler.net$(_StrideAssetCompilerHostMajor).runtimeconfig.json'))</_StrideAssetCompilerRuntimeConfig>
       <StrideAssetCompilerHost>dotnet exec --runtimeconfig &quot;$(_StrideAssetCompilerRuntimeConfig)&quot;</StrideAssetCompilerHost>
     </PropertyGroup>
     <Error Condition="'$(_StrideAssetCompilerRuntimeConfig)' != '' And !Exists('$(_StrideAssetCompilerRuntimeConfigTemplate)')"
-           Text="This project targets .NET $(_StrideProjectNetMajor), but the Stride asset compiler has no runtime config template to run on it (expected $(_StrideAssetCompilerRuntimeConfigTemplate))." />
+           Text="The Stride asset compiler must run on .NET $(_StrideAssetCompilerHostMajor) for this project, but it has no runtime config template to run on it (expected $(_StrideAssetCompilerRuntimeConfigTemplate))." />
     <PropertyGroup Condition="'$(_StrideAssetCompilerRuntimeConfig)' != ''">
-      <_StrideAssetCompilerRuntimeConfigContent>$([System.IO.File]::ReadAllText('$(_StrideAssetCompilerRuntimeConfigTemplate)').Replace('{MAJOR}', '$(_StrideProjectNetMajor)'))</_StrideAssetCompilerRuntimeConfigContent>
+      <_StrideAssetCompilerRuntimeConfigContent>$([System.IO.File]::ReadAllText('$(_StrideAssetCompilerRuntimeConfigTemplate)').Replace('{MAJOR}', '$(_StrideAssetCompilerHostMajor)'))</_StrideAssetCompilerRuntimeConfigContent>
     </PropertyGroup>
     <WriteLinesToFile Condition="'$(_StrideAssetCompilerRuntimeConfig)' != ''" File="$(_StrideAssetCompilerRuntimeConfig)" Lines="$([MSBuild]::Escape($(_StrideAssetCompilerRuntimeConfigContent)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>

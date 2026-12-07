@@ -38,6 +38,27 @@ public class DotNetHostSelectorTests
         Assert.Equal(DecisionKind.UseCurrent, Resolve(10, 8, null, null, false, Wpf, Full).Kind);
     }
 
+    static readonly DotNetInstall NoSdk10 = Install(["10.0.11", "11.0.2", "12.0.0"], ["10.0.11", "11.0.2", "12.0.0"], ["11.0.100", "12.0.100"]);
+
+    [Fact]
+    public void WithoutAnSdkOfItsOwnMajorMovesToTheNextMajorWithOne()
+    {
+        var decision = Resolve(10, null, null, null, false, Wpf, NoSdk10);
+        Assert.Equal(DecisionKind.Relaunch, decision.Kind);
+        Assert.Equal(11, decision.Major);
+        Assert.Equal(11, Resolve(10, 10, null, null, false, Wpf, NoSdk10).Major);
+    }
+
+    [Fact]
+    public void WithoutAnSdkOfItsOwnMajorStaysWhenItCannotMove()
+    {
+        // A global.json pin, an editor already re-executed, and no higher major with both the SDK and the frameworks.
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, null, 10, null, false, Wpf, NoSdk10).Kind);
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, null, null, null, true, Wpf, NoSdk10).Kind);
+        var noDesktop11 = Install(["10.0.11", "11.0.2"], ["10.0.11"], ["11.0.100"]);
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, null, null, null, false, Wpf, noDesktop11).Kind);
+    }
+
     [Fact]
     public void RelaunchesOnTheRequiredMajor()
     {

@@ -21,8 +21,9 @@ namespace Stride.Core.Assets;
 /// <summary>
 /// Picks the .NET major a host (Game Studio, launcher, CLI) starts the editor on. The editor loads the game's
 /// assemblies into its own process, so a game targeting a newer major than the editor's build needs the editor
-/// re-executed on that major: <c>dotnet exec --runtimeconfig</c> with a generated config. Framework-only on
-/// purpose: it runs before the NuGet resolver and is linked into the launcher and the CLI.
+/// re-executed on that major: <c>dotnet exec --runtimeconfig</c> with a generated config. The editor also hosts the
+/// MSBuild of an SDK of the major it runs on, so without an SDK of its own major it moves to the next major that has
+/// one. Framework-only on purpose: it runs before the NuGet resolver and is linked into the launcher and the CLI.
 /// </summary>
 public static class DotNetHostSelector
 {
@@ -57,13 +58,14 @@ public static class DotNetHostSelector
         var relaunched = argList.Contains(RelaunchedArg);
         var forced = !relaunched && Environment.GetEnvironmentVariable(ForceRelaunchEnv) == "1";
 
-        // The common case, a session on our own major, is settled without looking at the .NET installation.
+        // A re-executed editor, or one that global.json pins, stays on a major at or above the one it needs without
+        // looking at the .NET installation. Otherwise the installation says whether an SDK of our own major is there.
         var sessionDirectory = sessionPath != null ? Path.GetDirectoryName(Path.GetFullPath(sessionPath)) : null;
         var overrideMajor = ReadOverride(argList);
         var globalJsonMajor = sessionDirectory != null ? GetGlobalJsonSdkMajor(sessionDirectory) : null;
         var requiredMajor = sessionPath != null ? GetRequiredMajor(sessionPath) : null;
-        var (wanted, _, _) = WantedMajor(requiredMajor, globalJsonMajor, overrideMajor);
-        if (!forced && (wanted == null || wanted <= currentMajor))
+        var (wanted, exact, _) = WantedMajor(requiredMajor, globalJsonMajor, overrideMajor);
+        if (!forced && (wanted == null || wanted <= currentMajor) && (relaunched || exact))
             return new Decision(DecisionKind.UseCurrent, currentMajor);
 
         var install = DotNetInstall.Detect();
@@ -94,9 +96,16 @@ public static class DotNetHostSelector
         bool relaunched, IReadOnlyList<string> frameworks, DotNetInstall? install)
     {
         var (wanted, exact, source) = WantedMajor(requiredMajor, globalJsonMajor, overrideMajor);
-        // Never below the app's own major: a game's assemblies load on any major at or above their TFM.
+        // Never below the app's own major: a game's assemblies load on any major at or above their TFM. The editor
+        // hosts the MSBuild of an SDK of the major it runs on: without one of its own major, it moves to the lowest
+        // higher major that has one. Without any, it stays, and its MSBuild lookup reports the missing SDK.
         if (wanted == null || wanted <= currentMajor)
+        {
+            if (!relaunched && !exact && install != null && !install.HasSdk(currentMajor)
+                && FirstUsableMajor(install, frameworks, install.Majors().Where(m => m > currentMajor)) is { } next)
+                return new Decision(DecisionKind.Relaunch, next, Install: install);
             return new Decision(DecisionKind.UseCurrent, currentMajor);
+        }
 
         var major = wanted.Value;
         // The messages name what asked for the major: the project, an explicit choice, or global.json.
@@ -111,13 +120,9 @@ public static class DotNetHostSelector
         if (install == null)
             return new Decision(DecisionKind.Missing, major, $"{request}, but no .NET installation was found.");
 
-        // Lowest major that has every framework the app needs and an SDK (the editor hosts MSBuild in-process).
         IEnumerable<int> candidates = exact ? [major] : install.Majors().Where(m => m >= major);
-        foreach (var candidate in candidates)
-        {
-            if (frameworks.All(f => install.Highest(f, candidate) != null) && install.HasSdk(candidate))
-                return new Decision(DecisionKind.Relaunch, candidate, Install: install);
-        }
+        if (FirstUsableMajor(install, frameworks, candidates) is { } usable)
+            return new Decision(DecisionKind.Relaunch, usable, Install: install);
 
         var missingFrameworks = frameworks.Where(f => install.Highest(f, major) == null).ToList();
         var missing = new List<string>();
@@ -128,6 +133,17 @@ public static class DotNetHostSelector
         var plural = missing.Count > 1 || missingFrameworks.Count > 1;
         return new Decision(DecisionKind.Missing, major,
             $"{request}, but {string.Join(" and ", missing)} of .NET {major} {(plural ? "are" : "is")} not installed under {install.Root}.\n\nInstall the .NET {major} SDK from https://dotnet.microsoft.com/download and try again.");
+    }
+
+    // First of the candidates that has every framework the app needs and an SDK (the editor hosts MSBuild in-process).
+    static int? FirstUsableMajor(DotNetInstall install, IReadOnlyList<string> frameworks, IEnumerable<int> candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (frameworks.All(f => install.Highest(f, candidate) != null) && install.HasSdk(candidate))
+                return candidate;
+        }
+        return null;
     }
 
     /// <summary>The explicit major from <c>--framework</c> (a TFM or a number), else from <see cref="RuntimeMajorEnv"/>.</summary>

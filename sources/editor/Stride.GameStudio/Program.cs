@@ -239,11 +239,11 @@ public static partial class Program
                 }
             }
 
-            // The session may need a newer .NET major than we run on: re-execute on it before any window.
-            // The AutoTesting host stays put.
-            if (appHosted == null && !UPath.IsNullOrEmpty(initialSessionPath))
+            // The session may need a newer .NET major than we run on, or no SDK of our own major may be installed:
+            // re-execute on the right major before any window. The AutoTesting host stays put.
+            if (appHosted == null)
             {
-                var hostDecision = ResolveHost(initialSessionPath.ToOSPath(), args);
+                var hostDecision = ResolveHost(UPath.IsNullOrEmpty(initialSessionPath) ? null : initialSessionPath.ToOSPath(), args);
                 if (hostDecision.Kind == DotNetHostSelector.DecisionKind.Relaunch)
                 {
                     StartRelaunched(hostDecision, args);
