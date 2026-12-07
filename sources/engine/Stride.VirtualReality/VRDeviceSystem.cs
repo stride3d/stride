@@ -10,6 +10,10 @@ using Stride.Input;
 
 namespace Stride.VirtualReality
 {
+    /// <summary>
+    /// Finds, starts and updates the VR device that a <c>ForwardRenderer</c> with VR enabled renders to.
+    /// </summary>
+    [GameSystem]
     public class VRDeviceSystem : GameSystemBase
     {
         private static bool physicalDeviceInUse;
