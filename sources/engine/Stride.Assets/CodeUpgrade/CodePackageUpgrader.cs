@@ -144,6 +144,8 @@ public abstract class CodePackageUpgrader : PackageUpgrader, ICodeUpgradeProvide
                     project.Save();
                     context.IsDirty = false;
                     changedFiles.Add(projectFullPath.ToOSPath());
+                    // The next steps see the project as a build of it now, such as net10.0 once its frameworks moved there
+                    VSProjectHelper.UpdateCrossTargetingValues(project);
                 }
                 changedFiles.AddRange(context.ApplyChanges());
 

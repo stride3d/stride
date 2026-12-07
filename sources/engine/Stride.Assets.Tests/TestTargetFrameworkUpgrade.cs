@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 using Microsoft.Build.Evaluation;
 using Stride.Core;
 using Stride.Core.Assets;
@@ -113,6 +114,34 @@ namespace Stride.Assets.Tests
             var context = Upgrade(path, ProjectType.Executable, PlatformType.Windows, StridePackageUpgrader.UpgradeProjectTo42);
 
             Assert.False(context.IsDirty);
+        }
+
+        [Fact]
+        public void TheStepsAfterTheFrameworkUpgradeSeeTheNewFramework()
+        {
+            // A 4.1 Game library, loaded for its net6.0 build: C# 10 there would make the 4.5 step warn
+            var path = Path.Combine(directory, "Game.csproj");
+            File.WriteAllText(path, """
+                <Project>
+                  <PropertyGroup>
+                    <TargetFrameworks>net6.0</TargetFrameworks>
+                    <LangVersion Condition="'$(TargetFramework)' == 'net6.0'">10.0</LangVersion>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Stride.Engine" Version="4.1.0.1" />
+                  </ItemGroup>
+                </Project>
+                """);
+            var upgrader = (CodePackageUpgrader)AssetRegistry.GetPackageUpgrader("Stride.Engine");
+            var session = new PackageSession();
+            var solutionProject = new SolutionProject(new Package(), Guid.NewGuid(), path) { Type = ProjectType.Library, Platform = PlatformType.Shared, IsImplicitProject = true };
+            var report = session.UpgradeReport.GetOrAdd(new UFile(path), upgrader, new PackageVersion("4.1.0.1"));
+            var log = new LoggerResult();
+
+            upgrader.RetrySteps(session, solutionProject, report, log);
+
+            Assert.Equal("net10.0", XDocument.Load(path).Descendants("TargetFrameworks").Single().Value);
+            Assert.DoesNotContain(log.Messages, m => m.Type is LogMessageType.Warning or LogMessageType.Error);
         }
 
         private string WriteProject(string property, string value)

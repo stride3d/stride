@@ -26,7 +26,7 @@ namespace Stride.Assets
             if (entries.Length == 0 || !entries.All(x => x.Contains("-windows", StringComparison.OrdinalIgnoreCase)))
                 return;
             // Set by the project, false included, or a companion project, which a host loads anyway
-            if (IsSetOutsidePackages(project, SolutionProject.ContainsAssetTypesProperty) || IsSetOutsidePackages(project, "StridePackageKind"))
+            if (IsSetByProject(project, SolutionProject.ContainsAssetTypesProperty) || IsSetByProject(project, "StridePackageKind"))
                 return;
 
             var propertyGroup = project.Xml.PropertyGroups.FirstOrDefault(x => string.IsNullOrEmpty(x.Condition)) ?? project.Xml.AddPropertyGroup();
