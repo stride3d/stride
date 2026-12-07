@@ -59,6 +59,11 @@ public unsafe partial class GraphicsDevice
 
 
         /// <summary>
+        ///   Gets the Direct3D 12 fence, for a queue that waits for one of its values.
+        /// </summary>
+        internal ID3D12Fence* NativeFence => fence;
+
+        /// <summary>
         ///   Gets the fence value the next <see cref="Signal"/> will use.
         /// </summary>
         public ulong NextFenceValue => Volatile.Read(ref nextFenceValue);

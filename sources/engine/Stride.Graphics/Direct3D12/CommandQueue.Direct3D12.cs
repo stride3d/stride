@@ -34,10 +34,16 @@ internal sealed unsafe class CommandQueue : IDisposable
     public GraphicsDevice.FenceHelper Fence { get; }
 
     /// <summary>
+    ///   Gets the type of the Command Lists the queue runs.
+    /// </summary>
+    public CommandListType Type { get; }
+
+    /// <summary>
     ///   Creates a Command Queue of the given type, and its fence.
     /// </summary>
     public CommandQueue(GraphicsDevice device, CommandListType type)
     {
+        Type = type;
         var description = new CommandQueueDesc { Type = type };
         HResult result = device.NativeDevice.CreateCommandQueue(in description, out ComPtr<ID3D12CommandQueue> queue);
 
@@ -77,6 +83,20 @@ internal sealed unsafe class CommandQueue : IDisposable
             Submit(&commandList, 1);
             return Fence.Signal(nativeQueue);
         }
+    }
+
+    /// <summary>
+    ///   Makes the queue wait on the GPU for a sync point of another queue, before the work submitted after this call.
+    ///   Call under <see cref="Lock"/>.
+    /// </summary>
+    public void Wait(GpuSyncPoint syncPoint)
+    {
+        if (syncPoint.Fence is not { } fence || fence == Fence)
+            return;
+
+        HResult result = nativeQueue->Wait(fence.NativeFence, syncPoint.Value);
+        if (result.IsFailure)
+            result.Throw();
     }
 
     /// <summary>

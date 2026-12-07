@@ -14,6 +14,7 @@ namespace Stride.Graphics
         internal List<GraphicsResource> StagingResources;
         internal List<QueryPool> QueryPools;
         internal List<RecordedTransition> RecordedTransitions;
+        internal List<PendingUpload> UploadUses;
     }
 }
 #endif

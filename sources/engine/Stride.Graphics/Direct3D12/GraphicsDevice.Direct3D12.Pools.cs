@@ -256,19 +256,20 @@ public unsafe partial class GraphicsDevice
     ///   A value indicating whether the pool should be accessed in a thread-safe manner.
     ///   If <see langword="true"/>, access to the pool will be synchronized using locks.
     /// </param>
+    /// <param name="type">The type of the Command Lists the allocators record.</param>
     /// <remarks>
     ///   This class manages the lifecycle of <see cref="ID3D12CommandAllocator"/> instances, creating
     ///   new allocators as needed and resetting them for reuse. It is designed to optimize resource
     ///   usage in scenarios where multiple command allocators are required.
     /// </remarks>
-    internal class CommandAllocatorPool(GraphicsDevice graphicsDevice, bool threadSafe)
+    internal class CommandAllocatorPool(GraphicsDevice graphicsDevice, bool threadSafe, CommandListType type = CommandListType.Direct)
         : ResourcePool<ID3D12CommandAllocator>(graphicsDevice, threadSafe)
     {
         /// <inheritdoc/>
         protected override ComPtr<ID3D12CommandAllocator> CreateObject()
         {
             // No Command Allocator ready to be used, let's create a new one
-            HResult result = GraphicsDevice.NativeDevice.CreateCommandAllocator(CommandListType.Direct, out ComPtr<ID3D12CommandAllocator> commandAllocator);
+            HResult result = GraphicsDevice.NativeDevice.CreateCommandAllocator(type, out ComPtr<ID3D12CommandAllocator> commandAllocator);
 
             if (result.IsFailure)
                 result.Throw();
