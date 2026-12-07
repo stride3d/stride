@@ -1,5 +1,7 @@
 name: "Dep: Build spirv_to_dxil (Mesa)"
 
+# RIDs: win-x64, and win-arm64 on a GitHub-hosted Windows on ARM runner, natively as in dep-lavapipe.yml.
+#
 # Debug files: as in dep-freetype.yml, the build compiles with debug info (/Z7 and /DEBUG next to meson's release
 # flags), the DLL ships without its .pdb, and the .pdb goes to the symbols pre-release (dep-symbols.yml).
 
@@ -15,34 +17,35 @@ on:
         default: mesa-26.3.1
         required: false
 
+env:
+  MESA_REPOSITORY: ${{ github.event.inputs.repository || 'https://gitlab.freedesktop.org/mesa/mesa.git' }}
+  MESA_REF: ${{ github.event.inputs.ref || 'mesa-26.3.1' }}
+
 jobs:
-  build-windows:
-    name: Build spirv_to_dxil (Windows x64)
-    runs-on: windows-2025-vs2026
+  # The builds fetch this one commit, so every RID gets the same sources even when the ref moves during the run.
+  resolve:
+    name: Resolve Mesa ref and version
+    runs-on: ubuntu-24.04
     outputs:
+      commit: ${{ steps.resolve.outputs.commit }}
+      version: ${{ steps.version.outputs.version }}
       number: ${{ steps.version.outputs.number }}
+      source: ${{ steps.version.outputs.source }}
     steps:
-      - name: Checkout Stride (for patch file)
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           path: stride-src
           sparse-checkout: |
             deps/spirv-to-dxil
             .github/scripts
 
-      - name: Clone Mesa
-        shell: pwsh
+      - name: Resolve ref to a commit
+        id: resolve
         run: |
-          $url = "${{ github.event.inputs.repository || 'https://gitlab.freedesktop.org/mesa/mesa.git' }}"
-          $ref = "${{ github.event.inputs.ref || 'mesa-26.3.1' }}"
-          git init mesa-src
-          # Keep LF line endings — our patch is LF, and on Windows runners
-          # autocrlf=true would otherwise add CR which breaks `git apply`.
-          git -C mesa-src config core.autocrlf false
-          git -C mesa-src config core.eol lf
-          git -C mesa-src remote add origin $url
-          git -C mesa-src fetch --depth 1 origin $ref
-          git -C mesa-src checkout FETCH_HEAD
+          git init -q mesa-src
+          git -C mesa-src remote add origin "$MESA_REPOSITORY"
+          git -C mesa-src fetch -q --depth 1 --filter=tree:0 origin "$MESA_REF"
+          echo "commit=$(git -C mesa-src rev-parse 'FETCH_HEAD^{commit}')" >> "$GITHUB_OUTPUT"
 
       # Mesa's meson.build reads its version from the VERSION file. The patches make it a build of ours: the metadata
       # of the version counts them.
@@ -50,12 +53,41 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          $file = @(Get-Content mesa-src/VERSION)
+          $commit = '${{ steps.resolve.outputs.commit }}'
+          $file = @(git -C mesa-src show "${commit}:VERSION")
           if ($file.Count -ne 1 -or $file[0] -notmatch '^\d+\.\d+\.\d+(-devel|-rc\d+)?$') { throw "VERSION isn't one line 'N.N.N[-devel|-rcN]': '$file'" }
           $patches = @(Get-ChildItem stride-src/deps/spirv-to-dxil/*.patch).Count
           stride-src/.github/scripts/dep-version.ps1 -Name spirv-to-dxil -Official $file[0] `
-            -Source mesa-src -Commit HEAD -Upstream https://gitlab.freedesktop.org/mesa/mesa.git `
+            -Source mesa-src -Commit $commit -Upstream https://gitlab.freedesktop.org/mesa/mesa.git `
             -TagPrefix mesa- -Marker "patches-$patches"
+
+  build-windows:
+    name: Build spirv_to_dxil (${{ matrix.rid }})
+    needs: resolve
+    strategy:
+      matrix:
+        include:
+          - { rid: win-x64, arch: x64, runner: windows-2025-vs2026 }
+          - { rid: win-arm64, arch: arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout Stride (for patch file)
+        uses: actions/checkout@v7
+        with:
+          path: stride-src
+          sparse-checkout: deps/spirv-to-dxil
+
+      - name: Clone Mesa
+        shell: pwsh
+        run: |
+          git init mesa-src
+          # Keep LF line endings — our patch is LF, and on Windows runners
+          # autocrlf=true would otherwise add CR which breaks `git apply`.
+          git -C mesa-src config core.autocrlf false
+          git -C mesa-src config core.eol lf
+          git -C mesa-src remote add origin $env:MESA_REPOSITORY
+          git -C mesa-src fetch --depth 1 origin ${{ needs.resolve.outputs.commit }}
+          git -C mesa-src checkout FETCH_HEAD
 
       - name: Apply Stride pipeline patch
         shell: pwsh
@@ -72,7 +104,7 @@ jobs:
       - name: Setup MSVC environment
         uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: x64
+          arch: ${{ matrix.arch }}
 
       - name: Configure Mesa
         shell: cmd
@@ -119,36 +151,35 @@ jobs:
           Copy-Item ($dll.FullName -replace '\.dll$', '.pdb') symbols/
           # Record commits for traceability
           $mesaCommit = git -C mesa-src rev-parse HEAD
-          $mesaUrl = git -C mesa-src config --get remote.origin.url
           $lines = @(
-            "Version: ${{ steps.version.outputs.version }}"
-            "Mesa: $mesaUrl @ $mesaCommit"
+            "Version: ${{ needs.resolve.outputs.version }}"
+            "Mesa: $env:MESA_REPOSITORY @ $mesaCommit"
           )
-          if ('${{ steps.version.outputs.source }}') { $lines += '${{ steps.version.outputs.source }}' }
+          if ('${{ needs.resolve.outputs.source }}') { $lines += '${{ needs.resolve.outputs.source }}' }
           $lines += "Stride: ${{ github.server_url }}/${{ github.repository }} @ ${{ github.sha }} (for workflow and deps/spirv-to-dxil/mesa-pipeline.patch)"
-          $lines += "Debug files: ${{ github.server_url }}/${{ github.repository }}/releases/tag/deps/spirv-to-dxil/${{ steps.version.outputs.number }}"
+          $lines += "Debug files: ${{ github.server_url }}/${{ github.repository }}/releases/tag/deps/spirv-to-dxil/${{ needs.resolve.outputs.number }}"
           $lines | Out-File out/VERSION.txt
           Get-ChildItem out, symbols
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: spirv_to_dxil-win-x64
+          name: spirv_to_dxil-${{ matrix.rid }}
           path: out/
 
       - name: Upload symbols
         uses: actions/upload-artifact@v7
         with:
-          name: symbols-spirv-to-dxil-win-x64
+          name: symbols-spirv-to-dxil-${{ matrix.rid }}
           path: symbols/
 
   symbols:
-    needs: build-windows
+    needs: [resolve, build-windows]
     permissions:
       actions: read
       contents: write
     uses: ./.github/workflows/dep-symbols.yml
     with:
       name: spirv-to-dxil
-      version: ${{ needs.build-windows.outputs.number }}
+      version: ${{ needs.resolve.outputs.number }}
       notes-artifact: spirv_to_dxil-win-x64

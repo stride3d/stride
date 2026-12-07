@@ -53,7 +53,7 @@ jobs:
       RUN_ID: ${{ inputs.run-id || github.run_id }}
     steps:
       # Each artifact goes in a folder of its own, named after it. download-artifact with a pattern extracts a single
-      # match without that folder (spirv_to_dxil has one RID).
+      # match without that folder.
       - name: Download symbols
         env:
           GH_TOKEN: ${{ github.token }}
