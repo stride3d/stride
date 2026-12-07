@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core.Mathematics;
+using System.Numerics;
 
 namespace Stride.Audio
 {
@@ -16,12 +17,12 @@ namespace Stride.Audio
         /// <remarks>
         /// The audio layer takes distances and directions from this matrix and inverts it, so it holds no scale.
         /// </remarks>
-        public static Matrix Create(Vector3 position, Vector3 forward, Vector3 up)
+        public static Matrix4x4 Create(Vector3 position, Vector3 forward, Vector3 up)
         {
             // Rows as in the world matrix of an entity: right, up, forward (its Z axis) and position.
-            var right = Vector3.Normalize(Vector3.Cross(up, forward));
+            var right = Vector3.NormalizeSafe(Vector3.Cross(up, forward));
             up = Vector3.Cross(forward, right);
-            return new Matrix(
+            return new Matrix4x4(
                 right.X, right.Y, right.Z, 0,
                 up.X, up.Y, up.Z, 0,
                 forward.X, forward.Y, forward.Z, 0,

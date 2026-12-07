@@ -6,6 +6,7 @@ using Stride.Core.Mathematics;
 using Stride.Graphics;
 using Stride.Graphics.Regression;
 using Stride.Rendering.Sprites;
+using System.Numerics;
 
 namespace Stride.Engine.Tests
 {
@@ -319,7 +320,7 @@ namespace Stride.Engine.Tests
             {
                 Sprite = sprite,
                 SpriteType = SpriteType.Sprite,
-                WorldMatrix = Matrix.Identity,
+                WorldMatrix = Matrix4x4.Identity,
             };
 
             renderSprite.CalculateBoundingBox();
@@ -359,7 +360,7 @@ namespace Stride.Engine.Tests
             {
                 Sprite = sprite,
                 SpriteType = SpriteType.Sprite,
-                WorldMatrix = Matrix.Scaling(2f, 2f, 1f) * Matrix.RotationZ(MathUtil.PiOverTwo) * Matrix.Translation(10f, 20f, 30f),
+                WorldMatrix = Matrix4x4.CreateScale(2f, 2f, 1f) * Matrix4x4.CreateRotationZ(MathUtil.PiOverTwo) * Matrix4x4.CreateTranslation(10f, 20f, 30f),
             };
 
             renderSprite.CalculateBoundingBox();
@@ -388,7 +389,7 @@ namespace Stride.Engine.Tests
             {
                 Sprite = sprite,
                 SpriteType = SpriteType.Sprite,
-                WorldMatrix = Matrix.Identity,
+                WorldMatrix = Matrix4x4.Identity,
             };
 
             renderSprite.CalculateBoundingBox();
@@ -416,7 +417,7 @@ namespace Stride.Engine.Tests
             {
                 Sprite = sprite,
                 SpriteType = SpriteType.Billboard,
-                WorldMatrix = Matrix.Scaling(2f, 2f, 2f) * Matrix.Translation(1f, 2f, 3f),
+                WorldMatrix = Matrix4x4.CreateScale(2f, 2f, 2f) * Matrix4x4.CreateTranslation(1f, 2f, 3f),
             };
 
             renderSprite.CalculateBoundingBox();
@@ -437,7 +438,7 @@ namespace Stride.Engine.Tests
             {
                 Sprite = new Sprite(),
                 SpriteType = SpriteType.Sprite,
-                WorldMatrix = Matrix.Identity,
+                WorldMatrix = Matrix4x4.Identity,
             };
 
             renderSprite.CalculateBoundingBox();

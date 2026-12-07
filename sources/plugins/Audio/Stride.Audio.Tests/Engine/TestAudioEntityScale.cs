@@ -7,6 +7,7 @@ using Stride.Engine;
 using Stride.Games;
 using Stride.Rendering;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Audio.Tests.Engine
 {
@@ -65,25 +66,25 @@ namespace Stride.Audio.Tests.Engine
             CheckTransform(game, scene, entity, () => (emitter.Position, emitter.Forward, emitter.Up, emitter.WorldTransform));
         }
 
-        private void CheckTransform(Game game, SceneInstance scene, Entity entity, Func<(Vector3 Position, Vector3 Forward, Vector3 Up, Matrix WorldTransform)> read)
+        private void CheckTransform(Game game, SceneInstance scene, Entity entity, Func<(Vector3 Position, Vector3 Forward, Vector3 Up, Matrix4x4 WorldTransform)> read)
         {
             // An entity that never had a scale leaves the default orientation.
             DrawFrame(game, scene);
             AssertNear(new Vector3(0, 0, 1), read().Forward);
             AssertNear(new Vector3(0, 1, 0), read().Up);
-            AssertNear(Matrix.Identity, read().WorldTransform);
+            AssertNear(Matrix4x4.Identity, read().WorldTransform);
 
             // A quarter turn around X: forward points down and up points forward.
-            var quarterTurnX = Matrix.RotationX(MathUtil.PiOverTwo);
+            var quarterTurnX = Matrix4x4.CreateRotationX(MathUtil.PiOverTwo);
             entity.Transform.Scale = Vector3.One;
-            entity.Transform.Rotation = Quaternion.RotationX(MathUtil.PiOverTwo);
+            entity.Transform.Rotation = Quaternion.CreateRotationX(MathUtil.PiOverTwo);
             DrawFrame(game, scene);
             AssertNear(new Vector3(0, -1, 0), read().Forward);
             AssertNear(new Vector3(0, 0, 1), read().Up);
             AssertNear(quarterTurnX, read().WorldTransform);
 
             // The entity turns and moves while an axis has no scale: only the position follows.
-            entity.Transform.Rotation = Quaternion.RotationY(MathUtil.PiOverTwo);
+            entity.Transform.Rotation = Quaternion.CreateRotationY(MathUtil.PiOverTwo);
             for (var i = 0; i < ZeroScales.Length; i++)
             {
                 var position = new Vector3(i + 1, 0, 0);
@@ -93,7 +94,7 @@ namespace Stride.Audio.Tests.Engine
                 Assert.Equal(position, read().Position);
                 AssertNear(new Vector3(0, -1, 0), read().Forward);
                 AssertNear(new Vector3(0, 0, 1), read().Up);
-                AssertNear(quarterTurnX * Matrix.Translation(position), read().WorldTransform);
+                AssertNear(quarterTurnX * Matrix4x4.CreateTranslation(position), read().WorldTransform);
             }
 
             // With a scale again, the orientation follows the rotation: a quarter turn around Y brings forward to X.
@@ -102,7 +103,7 @@ namespace Stride.Audio.Tests.Engine
             DrawFrame(game, scene);
             AssertNear(new Vector3(1, 0, 0), read().Forward);
             AssertNear(new Vector3(0, 1, 0), read().Up);
-            AssertNear(Matrix.RotationY(MathUtil.PiOverTwo) * Matrix.Translation(entity.Transform.Position), read().WorldTransform);
+            AssertNear(Matrix4x4.CreateRotationY(MathUtil.PiOverTwo) * Matrix4x4.CreateTranslation(entity.Transform.Position), read().WorldTransform);
         }
 
         private static void AssertNear(Vector3 expected, Vector3 actual)
@@ -110,10 +111,10 @@ namespace Stride.Audio.Tests.Engine
             Assert.True(Vector3.Distance(expected, actual) < 1e-4f, $"Expected {expected}, was {actual}");
         }
 
-        private static void AssertNear(Matrix expected, Matrix actual)
+        private static void AssertNear(Matrix4x4 expected, Matrix4x4 actual)
         {
             for (var i = 0; i < 16; i++)
-                Assert.True(MathF.Abs(expected[i] - actual[i]) < 1e-4f, $"Expected {expected}, was {actual}");
+                Assert.True(MathF.Abs(expected[i / 4, i % 4] - actual[i / 4, i % 4]) < 1e-4f, $"Expected {expected}, was {actual}");
         }
 
         /// <summary>

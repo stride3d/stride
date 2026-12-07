@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Stride.Core.Mathematics;
 using Stride.Rendering;
+using System.Numerics;
 
 namespace Stride.Assets.Models.Humanoid;
 
@@ -56,7 +57,7 @@ internal sealed class HumanoidRetargeter
     private readonly Quaternion[] motion = new Quaternion[HumanoidBones.Count];
     private readonly Quaternion?[] targetWorldRotations;
     private readonly Quaternion[] worldRotations;
-    private readonly Matrix[] worldMatrices;
+    private readonly Matrix4x4[] worldMatrices;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HumanoidRetargeter"/> class.
@@ -104,7 +105,7 @@ internal sealed class HumanoidRetargeter
         var nodeCount = target.Nodes.Length;
         targetWorldRotations = new Quaternion?[nodeCount];
         worldRotations = new Quaternion[nodeCount];
-        worldMatrices = new Matrix[nodeCount];
+        worldMatrices = new Matrix4x4[nodeCount];
 
         AnimatedTargetNodes = Enumerable.Range(0, HumanoidBones.Count).Select(x => target.BoneNodes[x]).Where(x => x >= 0).Order().ToList();
     }
@@ -132,14 +133,14 @@ internal sealed class HumanoidRetargeter
     /// <param name="nodes">The nodes of the skeleton, parents first.</param>
     /// <param name="localTransforms">The local transform of each node.</param>
     /// <param name="worldMatrices">Receives the model-space matrix of each node.</param>
-    public static void ComputeWorldMatrices(ModelNodeDefinition[] nodes, ReadOnlySpan<TransformTRS> localTransforms, Span<Matrix> worldMatrices)
+    public static void ComputeWorldMatrices(ModelNodeDefinition[] nodes, ReadOnlySpan<TransformTRS> localTransforms, Span<Matrix4x4> worldMatrices)
     {
         for (var i = 0; i < nodes.Length; ++i)
         {
             var local = localTransforms[i];
-            Matrix.Transformation(ref local.Scale, ref local.Rotation, ref local.Position, out var matrix);
+            Matrix4x4.CreateTransformation(local.Scale, local.Rotation, local.Position, out var matrix);
             var parent = nodes[i].ParentIndex;
-            worldMatrices[i] = parent >= 0 ? Matrix.Multiply(matrix, worldMatrices[parent]) : matrix;
+            worldMatrices[i] = parent >= 0 ? Matrix4x4.Multiply(matrix, worldMatrices[parent]) : matrix;
         }
     }
 
@@ -157,7 +158,7 @@ internal sealed class HumanoidRetargeter
     /// The local transform of each target node, read only for the nodes no bone maps; empty to keep them at rest.
     /// The mapped nodes below such a node keep their world rotation.
     /// </param>
-    public void Retarget(ReadOnlySpan<Matrix> sourceBoneWorld, Span<TransformTRS> targetLocal, bool rootMotion, out TransformTRS root, ReadOnlySpan<TransformTRS> unmappedLocal = default)
+    public void Retarget(ReadOnlySpan<Matrix4x4> sourceBoneWorld, Span<TransformTRS> targetLocal, bool rootMotion, out TransformTRS root, ReadOnlySpan<TransformTRS> unmappedLocal = default)
     {
         // Motion of each bone away from the canonical pose; a bone the source does not map moves with its parent
         for (var bone = 0; bone < HumanoidBones.Count; ++bone)
@@ -184,7 +185,7 @@ internal sealed class HumanoidRetargeter
         // Hips displacement from rest, in the character frame, scaled to the target's legs
         var hips = (int)HumanoidBone.Hips;
         var hipsNode = target.BoneNodes[hips];
-        var sourceDisplacement = Vector3.Transform(sourceBoneWorld[hips].TranslationVector - sourceRestHips, source.ToCharacter);
+        var sourceDisplacement = Vector3.Transform(sourceBoneWorld[hips].Translation - sourceRestHips, source.ToCharacter);
         var hipsDisplacement = Vector3.Transform(sourceDisplacement * legRatio, target.ToWorld);
         var hipsPosition = target.RestPosition(HumanoidBone.Hips) + hipsDisplacement;
 
@@ -193,7 +194,7 @@ internal sealed class HumanoidRetargeter
         {
             // The model transform carries the root: the skeleton keeps what is left, in the model's space
             SplitRootMotion(motion[hips], hipsDisplacement, out root.Position, out root.Rotation);
-            var inverseRootRotation = Quaternion.Invert(root.Rotation);
+            var inverseRootRotation = Quaternion.Inverse(root.Rotation);
             hipsPosition = Vector3.Transform(hipsPosition - root.Position, inverseRootRotation);
             foreach (var node in AnimatedTargetNodes)
                 targetWorldRotations[node] = Then(targetWorldRotations[node]!.Value, inverseRootRotation);
@@ -207,7 +208,7 @@ internal sealed class HumanoidRetargeter
             var local = targetWorldRotations[i] == null && !unmappedLocal.IsEmpty ? unmappedLocal[i] : target.Nodes[i].Transform;
             if (targetWorldRotations[i] is { } worldRotation)
             {
-                local.Rotation = Quaternion.Normalize(Then(worldRotation, Quaternion.Invert(parentRotation)));
+                local.Rotation = Quaternion.NormalizeSafe(Then(worldRotation, Quaternion.Inverse(parentRotation)));
                 worldRotations[i] = worldRotation;
             }
             else
@@ -216,10 +217,10 @@ internal sealed class HumanoidRetargeter
             }
 
             if (i == hipsNode)
-                local.Position = parent >= 0 ? Vector3.TransformCoordinate(hipsPosition, Matrix.Invert(worldMatrices[parent])) : hipsPosition;
+                local.Position = parent >= 0 ? Vector3.TransformCoordinate(hipsPosition, Matrix4x4.Invert(worldMatrices[parent], out var inverse) ? inverse : default) : hipsPosition;
 
-            Matrix.Transformation(ref local.Scale, ref local.Rotation, ref local.Position, out var matrix);
-            worldMatrices[i] = parent >= 0 ? Matrix.Multiply(matrix, worldMatrices[parent]) : matrix;
+            Matrix4x4.CreateTransformation(local.Scale, local.Rotation, local.Position, out var matrix);
+            worldMatrices[i] = parent >= 0 ? Matrix4x4.Multiply(matrix, worldMatrices[parent]) : matrix;
             targetLocal[i] = local;
         }
     }
@@ -238,8 +239,8 @@ internal sealed class HumanoidRetargeter
         rotation = Quaternion.Identity;
         if (forward.LengthSquared() > 1e-8f)
         {
-            forward.Normalize();
-            var turn = Quaternion.RotationAxis(CanonicalUp, MathF.Atan2(-forward.X, -forward.Z));
+            forward = Vector3.NormalizeSafe(forward);
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.NormalizeSafe(CanonicalUp), MathF.Atan2(-forward.X, -forward.Z));
             rotation = Then(Then(target.ToCharacter, turn), target.ToWorld);
         }
     }
@@ -247,7 +248,7 @@ internal sealed class HumanoidRetargeter
     /// <summary>
     /// Combines two rotations: <paramref name="first"/>, then <paramref name="second"/>.
     /// </summary>
-    private static Quaternion Then(Quaternion first, Quaternion second) => Quaternion.Multiply(first, second);
+    private static Quaternion Then(Quaternion first, Quaternion second) => Quaternion.Concatenate(first, second);
 
     private static Vector3 GetCanonicalDirection(HumanoidBone bone)
     {
@@ -289,7 +290,7 @@ internal sealed class HumanoidRetargeter
     {
         public readonly ModelNodeDefinition[] Nodes;
         public readonly int[] BoneNodes = new int[HumanoidBones.Count];
-        public readonly Matrix[] RestWorld;
+        public readonly Matrix4x4[] RestWorld;
         public readonly Quaternion ToCharacter;
         public readonly Quaternion ToWorld;
 
@@ -319,7 +320,7 @@ internal sealed class HumanoidRetargeter
             if (missing.Count > 0)
                 throw new InvalidOperationException($"The {side} skeleton does not map the required humanoid bones {string.Join(", ", missing)}.");
 
-            RestWorld = new Matrix[Nodes.Length];
+            RestWorld = new Matrix4x4[Nodes.Length];
             ComputeWorldMatrices(Nodes, Nodes.Select(x => x.Transform).ToArray(), RestWorld);
 
             // Character frame: up from the hips to the head, right from the left leg to the right leg
@@ -328,19 +329,19 @@ internal sealed class HumanoidRetargeter
             var right = RestPosition(HumanoidBone.RightUpperLeg) - RestPosition(HumanoidBone.LeftUpperLeg);
             if (up.LengthSquared() < 1e-12f || Vector3.Dot(RestPosition(HumanoidBone.Spine) - hips, up) < 0)
                 throw new InvalidOperationException($"The {side} skeleton has no clear up direction at rest: its {HumanoidBone.Head} and {HumanoidBone.Spine} must be above its {HumanoidBone.Hips}.");
-            up.Normalize();
+            up = Vector3.NormalizeSafe(up);
             right -= Vector3.Dot(right, up) * up;
             if (right.LengthSquared() < 1e-12f)
                 throw new InvalidOperationException($"The {side} skeleton has no clear side direction at rest: its {HumanoidBone.LeftUpperLeg} and {HumanoidBone.RightUpperLeg} must be side by side.");
-            right.Normalize();
+            right = Vector3.NormalizeSafe(right);
 
             // Rows are the world images of the character axes: right (+X), up (+Y) and back (+Z)
-            var characterToWorld = Matrix.Identity;
-            characterToWorld.Right = right;
-            characterToWorld.Up = up;
-            characterToWorld.Backward = Vector3.Cross(right, up);
-            ToWorld = Quaternion.Normalize(Quaternion.RotationMatrix(characterToWorld));
-            ToCharacter = Quaternion.Invert(ToWorld);
+            var characterToWorld = Matrix4x4.Identity;
+            characterToWorld.SetRight(right);
+            characterToWorld.SetUp(up);
+            characterToWorld.SetBackward(Vector3.Cross(right, up));
+            ToWorld = Quaternion.NormalizeSafe(Quaternion.CreateFromRotationMatrix(characterToWorld));
+            ToCharacter = Quaternion.Inverse(ToWorld);
 
             // Bones in enum order: a parent comes before its children. A bone the other skeleton does not map, or with no direction,
             // takes the alignment of its nearest ancestor both skeletons map
@@ -358,7 +359,7 @@ internal sealed class HumanoidRetargeter
 
                 RestWorld[BoneNodes[i]].Decompose(out _, out Quaternion restRotation, out _);
                 RestCanonical[i] = Then(Then(restRotation, ToCharacter), alignments[i]);
-                FromRestCanonical[i] = Quaternion.Invert(RestCanonical[i]);
+                FromRestCanonical[i] = Quaternion.Inverse(RestCanonical[i]);
             }
 
             LegLength = GetLegLength(RestPosition);
@@ -366,14 +367,14 @@ internal sealed class HumanoidRetargeter
                 throw new InvalidOperationException($"The {side} skeleton has legs of length zero at rest.");
         }
 
-        public Vector3 RestPosition(HumanoidBone bone) => RestWorld[BoneNodes[(int)bone]].TranslationVector;
+        public Vector3 RestPosition(HumanoidBone bone) => RestWorld[BoneNodes[(int)bone]].Translation;
 
         /// <summary>
         /// Gets the position of each mapped bone in another skeleton whose nodes have the names this one maps, in its own pose.
         /// </summary>
         public Func<HumanoidBone, Vector3> GetBodyPositions(Skeleton body)
         {
-            var world = new Matrix[body.Nodes.Length];
+            var world = new Matrix4x4[body.Nodes.Length];
             ComputeWorldMatrices(body.Nodes, body.Nodes.Select(x => x.Transform).ToArray(), world);
             return bone =>
             {
@@ -381,7 +382,7 @@ internal sealed class HumanoidRetargeter
                 var node = Array.FindIndex(body.Nodes, x => x.Name == name);
                 if (node < 0)
                     throw new InvalidOperationException($"The animation has no node '{name}', which the source skeleton maps to {bone}.");
-                return world[node].TranslationVector;
+                return world[node].Translation;
             };
         }
 
@@ -429,7 +430,7 @@ internal sealed class HumanoidRetargeter
                     return Quaternion.Identity;
                 var heading = Vector3.Transform(RestPosition(toes) - RestPosition(bone), ToCharacter);
                 heading.Y = 0;
-                return heading.LengthSquared() > 1e-12f ? Quaternion.BetweenDirections(Vector3.Normalize(heading), CanonicalForward) : Quaternion.Identity;
+                return heading.LengthSquared() > 1e-12f ? Quaternion.CreateFromDirections(Vector3.NormalizeSafe(heading), CanonicalForward) : Quaternion.Identity;
             }
 
             foreach (var child in GetDirectionChildren(bone))
@@ -439,7 +440,7 @@ internal sealed class HumanoidRetargeter
                 var direction = Vector3.Transform(RestPosition(child) - RestPosition(bone), ToCharacter);
                 if (direction.LengthSquared() < 1e-12f)
                     continue;
-                return Quaternion.BetweenDirections(Vector3.Normalize(direction), GetCanonicalDirection(bone));
+                return Quaternion.CreateFromDirections(Vector3.NormalizeSafe(direction), GetCanonicalDirection(bone));
             }
             return parentAlignment;
         }

@@ -8,6 +8,7 @@ using Stride.Graphics;
 using Stride.Graphics.Regression;
 using Stride.Rendering;
 using Stride.Rendering.Compositing;
+using System.Numerics;
 
 namespace Stride.Engine.Tests;
 

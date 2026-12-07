@@ -10,6 +10,7 @@ using Stride.Engine;
 using Stride.Graphics;
 using Stride.Rendering;
 using Stride.Rendering.Compositing;
+using System.Numerics;
 
 namespace Stride.VirtualReality
 {
@@ -24,7 +25,7 @@ namespace Stride.VirtualReality
         private CameraComponent camera;
         private bool previousUseCustomProjectionMatrix;
         private bool previousUseCustomViewMatrix;
-        private Matrix previousCameraProjection;
+        private Matrix4x4 previousCameraProjection;
 
         [DataMember(10)]
         public bool Enabled { get; set; }
@@ -152,10 +153,10 @@ namespace Stride.VirtualReality
         }
 
         /// <inheritdoc/>
-        protected internal override void ComputeViews(RenderContext context, CameraComponent camera, Span<Matrix> viewMatrices, Span<Matrix> projectionMatrices)
+        protected internal override void ComputeViews(RenderContext context, CameraComponent camera, Span<Matrix4x4> viewMatrices, Span<Matrix4x4> projectionMatrices)
         {
             Vector3 cameraPos, cameraScale;
-            Matrix cameraRot;
+            Matrix4x4 cameraRot;
 
             if (!previousUseCustomViewMatrix)
             {
@@ -164,14 +165,14 @@ namespace Stride.VirtualReality
             else
             {
                 camera.ViewMatrix.Decompose(out cameraScale, out cameraRot, out cameraPos);
-                cameraRot.Transpose();
-                Vector3.Negate(ref cameraPos, out cameraPos);
-                Vector3.TransformCoordinate(ref cameraPos, ref cameraRot, out cameraPos);
+                cameraRot = Matrix4x4.Transpose(cameraRot);
+                cameraPos = -cameraPos;
+                cameraPos = Vector3.TransformCoordinate(cameraPos, cameraRot);
             }
 
             if (IgnoreCameraRotation)
             {
-                cameraRot = Matrix.Identity;
+                cameraRot = Matrix4x4.Identity;
             }
 
             for (var i = 0; i < 2; ++i)

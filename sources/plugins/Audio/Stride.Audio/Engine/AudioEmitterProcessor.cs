@@ -9,6 +9,7 @@ using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Media;
 using Stride.Rendering;
+using System.Numerics;
 
 namespace Stride.Audio
 {
@@ -103,7 +104,7 @@ namespace Stride.Audio
         {
             // initialize the AudioEmitter first position
             data.TransformComponent.UpdateWorldMatrix(); // ensure the worldMatrix is correct
-            data.AudioEmitter = new AudioEmitter { Position = data.TransformComponent.WorldMatrix.TranslationVector };
+            data.AudioEmitter = new AudioEmitter { Position = data.TransformComponent.WorldMatrix.Translation };
 
             // create a SoundInstance for each listener activated and for each sound controller of the EmitterComponent.
             foreach (var listener in audioSystem.Listeners.Keys)
@@ -144,7 +145,7 @@ namespace Stride.Audio
 
                 var emitter = associatedData.AudioEmitter;
                 var worldMatrix = associatedData.TransformComponent.WorldMatrix;
-                var pos = worldMatrix.TranslationVector;
+                var pos = worldMatrix.Translation;
 
                 // Units per second, as the audio backends expect. No velocity without a previous frame to compare with.
                 emitter.Velocity = associatedData.HasPreviousPosition && elapsedSeconds > 0
@@ -154,8 +155,8 @@ namespace Stride.Audio
                 emitter.Position = pos;
 
                 // An axis with a scale of zero has no direction: the emitter keeps the orientation it had.
-                var forward = (Vector3)worldMatrix.Row3;
-                var up = (Vector3)worldMatrix.Row2;
+                var forward = worldMatrix.Z.AsVector3();
+                var up = worldMatrix.Y.AsVector3();
                 if (forward.Length() > MathUtil.ZeroTolerance && up.Length() > MathUtil.ZeroTolerance)
                 {
                     emitter.Forward = forward;

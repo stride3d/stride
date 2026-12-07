@@ -14,6 +14,7 @@ using Stride.Core.Serialization.Contents;
 using Stride.Importer.ThreeD;
 using Stride.Rendering;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Assets.Tests;
 
@@ -55,8 +56,8 @@ public class TestHumanoidRetargetImport
 
         var plainLocals = new TransformTRS[skeleton.Nodes.Length];
         var retargetedLocals = new TransformTRS[skeleton.Nodes.Length];
-        var plainWorld = new Matrix[skeleton.Nodes.Length];
-        var retargetedWorld = new Matrix[skeleton.Nodes.Length];
+        var plainWorld = new Matrix4x4[skeleton.Nodes.Length];
+        var retargetedWorld = new Matrix4x4[skeleton.Nodes.Length];
         for (var key = 0; key < hipsPositions.KeyFrames.Count; ++key)
         {
             var time = hipsPositions.KeyFrames[key].Time;
@@ -208,8 +209,8 @@ public class TestHumanoidRetargetImport
                     mannequinLocals[int.Parse(channelName.Split('[', ']')[3])].Rotation = rotation.KeyFrames[key].Value;
             }
             PlayFile(knight, animation.AnimationClips, hipsPositions.KeyFrames[key].Time, knightLocals);
-            knightTurns.Add(TurnAngle(HeadInChest(knight, knightLocals, knightChest, knightHead) * Quaternion.Invert(knightRest)));
-            mannequinTurns.Add(TurnAngle(HeadInChest(mannequin, mannequinLocals, chest, head) * Quaternion.Invert(mannequinRest)));
+            knightTurns.Add(TurnAngle(Quaternion.Concatenate(HeadInChest(knight, knightLocals, knightChest, knightHead), Quaternion.Inverse(knightRest))));
+            mannequinTurns.Add(TurnAngle(Quaternion.Concatenate(HeadInChest(mannequin, mannequinLocals, chest, head), Quaternion.Inverse(mannequinRest))));
         }
 
         var knightRange = knightTurns.Max() - knightTurns.Min();
@@ -275,16 +276,16 @@ public class TestHumanoidRetargetImport
 
     private static Quaternion HeadInChest(Skeleton skeleton, TransformTRS[] locals, int chest, int head)
     {
-        var world = new Matrix[skeleton.Nodes.Length];
+        var world = new Matrix4x4[skeleton.Nodes.Length];
         HumanoidRetargeter.ComputeWorldMatrices(skeleton.Nodes, locals, world);
         world[chest].Decompose(out _, out Quaternion chestRotation, out _);
         world[head].Decompose(out _, out Quaternion headRotation, out _);
-        return headRotation * Quaternion.Invert(chestRotation);
+        return Quaternion.Concatenate(headRotation, Quaternion.Inverse(chestRotation));
     }
 
     private static float TurnAngle(Quaternion rotation)
     {
-        rotation.Normalize();
+        rotation = Quaternion.Normalize(rotation);
         return 2 * MathF.Acos(Math.Min(1, MathF.Abs(rotation.W))) * 180 / MathF.PI;
     }
 

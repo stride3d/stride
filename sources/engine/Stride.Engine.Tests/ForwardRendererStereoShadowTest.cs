@@ -17,6 +17,7 @@ using Stride.Rendering.Materials;
 using Stride.Rendering.Materials.ComputeColors;
 using Stride.Rendering.ProceduralModels;
 using Stride.Rendering.Shadows;
+using System.Numerics;
 
 namespace Stride.Engine.Tests;
 
@@ -40,7 +41,7 @@ public class ForwardRendererStereoShadowTest : EngineTestBase
     private readonly SideBySideViews views = new()
     {
         // 3 m above the floor, looking 35 degrees down: the views show the floor up to past the last split
-        HeadView = Matrix.LookAtRH(new Vector3(0, 3, 0), new Vector3(0, 3 - MathF.Sin(MathUtil.DegreesToRadians(35)), -MathF.Cos(MathUtil.DegreesToRadians(35))), Vector3.UnitY),
+        HeadView = Matrix4x4.CreateLookAt(new Vector3(0, 3, 0), new Vector3(0, 3 - MathF.Sin(MathUtil.DegreesToRadians(35)), -MathF.Cos(MathUtil.DegreesToRadians(35))), Vector3.UnitY),
         // Far more than a person's, as in a world scaled down: an eye drawn with the other eye's matrices moves the lit
         // strip past EdgeMargin, and each eye's depth differs from the depth of the shared view by about 0.6 m.
         EyeDistance = 1,
@@ -103,7 +104,7 @@ public class ForwardRendererStereoShadowTest : EngineTestBase
                 },
             },
         };
-        light.Transform.Rotation = Quaternion.RotationX(-MathUtil.PiOverTwo + 0.2f);
+        light.Transform.Rotation = Quaternion.CreateRotationX(-MathUtil.PiOverTwo + 0.2f);
         Scene.Entities.Add(light);
     }
 
@@ -137,7 +138,7 @@ public class ForwardRendererStereoShadowTest : EngineTestBase
             var shadowed = new List<(Int2 Pixel, float Brightness, int Cascade)>();
             var shadowedPerCascade = new int[CascadeCount];
             var view = views.ViewMatrices[eye];
-            var inverseViewProjection = Matrix.Invert(view * views.ProjectionMatrix);
+            var inverseViewProjection = Matrix4x4.Invert(view * views.ProjectionMatrix, out var inverse) ? inverse : default;
             var viewWidth = width / 2;
             for (var y = 0; y < height; y++)
             {
@@ -200,7 +201,7 @@ public class ForwardRendererStereoShadowTest : EngineTestBase
     {
         public float[] CascadeSplits { get; private set; }
 
-        public Matrix LightingView { get; private set; }
+        public Matrix4x4 LightingView { get; private set; }
 
         public RenderSystem RenderSystem { get => inner.RenderSystem; set => inner.RenderSystem = value; }
 

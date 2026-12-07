@@ -9,6 +9,7 @@ using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Rendering;
 using static Stride.Assets.Editor.Tests.EntityHierarchyEditorTests;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.Tests;
 
@@ -20,7 +21,7 @@ public sealed class RectangleSelectionTests
 {
     // A camera at (0, 0, 10) looking at the origin, with a 90° field of view: a point at the origin is at the center of the
     // view, and a point 5 units aside is halfway to the edge
-    private static readonly Matrix ViewProjection = Matrix.LookAtRH(new Vector3(0, 0, 10), Vector3.Zero, Vector3.UnitY) * Matrix.PerspectiveFovRH(MathUtil.PiOverTwo, 1.0f, 0.1f, 100.0f);
+    private static readonly Matrix4x4 ViewProjection = Matrix4x4.CreateLookAt(new Vector3(0, 0, 10), Vector3.Zero, Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(MathUtil.PiOverTwo, 1.0f, 0.1f, 100.0f);
 
     [Fact]
     public void APointIsInTheRectangleItProjectsInto()

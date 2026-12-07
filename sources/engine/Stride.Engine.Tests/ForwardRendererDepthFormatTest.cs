@@ -10,6 +10,7 @@ using Stride.Graphics.Regression;
 using Stride.Rendering;
 using Stride.Rendering.Compositing;
 using Stride.Rendering.ProceduralModels;
+using System.Numerics;
 
 namespace Stride.Engine.Tests;
 
