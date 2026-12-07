@@ -67,7 +67,7 @@ public class STRDIAG011UndeclaredProjectAssetExtension : DiagnosticAnalyzer
         if (!symbol.AllInterfaces.Contains(projectAsset, SymbolEqualityComparer.Default))
             return;
 
-        // Generator assets (e.g. visual scripts) emit code at design time; their source is not an asset-build input.
+        // Generator assets emit code at design time; their source is not an asset-build input.
         if (generatorAsset is not null && symbol.AllInterfaces.Contains(generatorAsset, SymbolEqualityComparer.Default))
             return;
 

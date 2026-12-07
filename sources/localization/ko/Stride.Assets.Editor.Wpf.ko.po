@@ -1059,37 +1059,6 @@ msgctxt "ToolTip"
 msgid "Lock the sprite borders"
 msgstr "스프라이트 경계 잠금"
 
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:213
-msgctxt "Menu"
-msgid "Get"
-msgstr "얻다"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:214
-msgctxt "Menu"
-msgid "Set"
-msgstr "설정하다"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:253
-msgid "Variables:"
-msgstr "값:"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:302
-msgid "Functions:"
-msgstr "기능:"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:346
-msgctxt "Button"
-msgid "Static method"
-msgstr "고정된 방법"
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:347
-msgid "Return type..."
-msgstr "반환 타입..."
-
-#: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/VisualScriptEditor/Views/VisualScriptEditorView.xaml:354
-msgid "Function parameters:"
-msgstr "기능 상수:"
-
 #: ../editor/Stride.Assets.Editor.Wpf/AssetEditors/EntityHierarchyEditor/Views/EntityHierarchyEditorView.xaml:576
 msgctxt "ToolTip"
 msgid "Overlays..."
@@ -1125,6 +1094,30 @@ msgstr ""
 msgctxt "Label"
 msgid "Plugin name:"
 msgstr ""
+
+#~ msgctxt "Menu"
+#~ msgid "Get"
+#~ msgstr "얻다"
+
+#~ msgctxt "Menu"
+#~ msgid "Set"
+#~ msgstr "설정하다"
+
+#~ msgid "Variables:"
+#~ msgstr "값:"
+
+#~ msgid "Functions:"
+#~ msgstr "기능:"
+
+#~ msgctxt "Button"
+#~ msgid "Static method"
+#~ msgstr "고정된 방법"
+
+#~ msgid "Return type..."
+#~ msgstr "반환 타입..."
+
+#~ msgid "Function parameters:"
+#~ msgstr "기능 상수:"
 
 #~ msgctxt "Message"
 #~ msgid "Select an orientation."

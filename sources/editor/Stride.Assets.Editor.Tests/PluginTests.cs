@@ -78,7 +78,6 @@ public sealed class PluginTests
         Assert.Equal(typeof(SceneViewModel), types[typeof(SceneAsset)]);
         Assert.Equal(typeof(PrefabViewModel), types[typeof(PrefabAsset)]);
         Assert.Equal(typeof(GameSettingsViewModel), types[typeof(GameSettingsAsset)]);
-        Assert.Equal(typeof(VisualScriptViewModel), types[typeof(VisualScriptAsset)]);
         Assert.False(types.ContainsKey(typeof(TextureAsset)));
         // The editor plugin declares none: its assembly has no asset view model
         Assert.Empty(PluginRegistrations.Of(new StrideEditorPlugin(), typeof(Stride.Core.Assets.Editor.Editors.IAssetEditorView)).AssetViewModelTypes);

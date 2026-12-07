@@ -18,8 +18,8 @@ by the WPF and the cross-platform (Avalonia) Game Studio. **Level: Presentation.
 * The view models of the Stride assets (`ViewModels`: material, model, skeleton, sprite sheet, scene, prefab, game settings,
   script source file...) and the items of the entity hierarchies (entities, folders, roots). The editors reach the hierarchy
   through `IEntityHierarchyEditorViewModel`, which each editor implements.
-* The small contracts they use: `IEntityHierarchyItemViewModel`, `IEditorDesignPartViewModel<,>`, the add-asset policy
-  interface and `IScriptCompilationProvider`.
+* The small contracts they use: `IEntityHierarchyItemViewModel`, `IEditorDesignPartViewModel<,>`, and the add-asset policy
+  interface.
 * No plugin: the cross-platform editor registers these view models through `StrideDefaultAssetsPlugin` of
   `Stride.Assets.Editor`, which names this assembly in its `ScannedAssemblies`. The WPF editor registers the view models
   it shares itself.
