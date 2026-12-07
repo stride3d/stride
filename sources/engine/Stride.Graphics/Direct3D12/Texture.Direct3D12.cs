@@ -70,7 +70,7 @@ namespace Stride.Graphics
         ///   Specify <see langword="null"/> if no initial data is needed.
         /// </param>
         /// <exception cref="NotSupportedException">
-        ///   The Texture is initialized with <see cref="GraphicsResourceUsage.Staging"/> and staging Textures
+        ///   The Texture is initialized with <see cref="CpuAccess.Read"/> and staging Textures
         ///   cannot be created with initial data (<paramref name="dataBoxes"/> must be <see langword="null"/> or empty).
         /// </exception>
         public void Recreate(DataBox[] dataBoxes = null)
@@ -142,7 +142,7 @@ namespace Stride.Graphics
                     MultisampleCount = (MultisampleCount) description.SampleDesc.Count,
                     Format = (PixelFormat) description.Format,
                     MipLevelCount = description.MipLevels,
-                    Usage = GraphicsResourceUsage.Default,
+                    CpuAccess = CpuAccess.None,
                     ArraySize = description.DepthOrArraySize,
                     Flags = TextureFlags.None
                 };
@@ -182,7 +182,7 @@ namespace Stride.Graphics
         ///   for Depth-Stencil Textures is not supported,
         /// </exception>
         /// <exception cref="NotSupportedException">
-        ///   The Texture is initialized with <see cref="GraphicsResourceUsage.Staging"/> and staging Textures
+        ///   The Texture is initialized with <see cref="CpuAccess.Read"/> and staging Textures
         ///   cannot be created with initial data (<paramref name="dataBoxes"/> must be <see langword="null"/> or empty).
         /// </exception>
         private partial void InitializeFromImpl(DataBox[] dataBoxes)
@@ -196,7 +196,7 @@ namespace Stride.Graphics
             // If no underlying resource, we must create it and copy the init data to it if needed
             if (NativeDeviceChild.IsNull())
             {
-                if (Usage == GraphicsResourceUsage.Staging)
+                if (CpuAccess == CpuAccess.Read)
                 {
                     InitializeStagingTexture();
 

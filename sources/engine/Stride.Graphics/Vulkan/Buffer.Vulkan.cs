@@ -236,10 +236,9 @@ namespace Stride.Graphics
             createInfo.usage |= VkBufferUsageFlags.TransferSrc;
 
             // We always fill using transfer
-            //if (bufferDescription.Usage != GraphicsResourceUsage.Immutable)
-                createInfo.usage |= VkBufferUsageFlags.TransferDst;
+            createInfo.usage |= VkBufferUsageFlags.TransferDst;
 
-            if (Usage == GraphicsResourceUsage.Staging)
+            if (CpuAccess == CpuAccess.Read)
             {
                 NativeAccessMask = VkAccessFlags.HostRead | VkAccessFlags.HostWrite;
                 NativePipelineStageMask |= VkPipelineStageFlags.Host;
@@ -306,7 +305,7 @@ namespace Stride.Graphics
 
             // Allocate memory
             var memoryProperties = VkMemoryPropertyFlags.DeviceLocal;
-            if (bufferDescription.Usage == GraphicsResourceUsage.Staging || Usage == GraphicsResourceUsage.Dynamic)
+            if (bufferDescription.CpuAccess == CpuAccess.Read || CpuAccess == CpuAccess.Write)
             {
                 memoryProperties = VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent;
                 IsHostVisibleHeap = true;
@@ -322,7 +321,7 @@ namespace Stride.Graphics
             }
 
             // Without data or a clear, the contents stay undefined and nothing is submitted
-            if (SizeInBytes > 0 && dataPointer != IntPtr.Zero && Usage == GraphicsResourceUsage.Dynamic)
+            if (SizeInBytes > 0 && dataPointer != IntPtr.Zero && CpuAccess == CpuAccess.Write)
             {
                 // Host-visible memory: the submissions that read it see what the host wrote before them
                 void* mappedMemory;

@@ -89,9 +89,9 @@ namespace Stride.Graphics
         public BufferDescription Description => bufferDescription;
 
         /// <summary>
-        ///   Gets a value that indicates how the Buffer is to be read from and written to.
+        ///   Gets how the CPU reaches the memory of the Buffer.
         /// </summary>
-        public GraphicsResourceUsage Usage => bufferDescription.Usage;
+        public CpuAccess CpuAccess => bufferDescription.CpuAccess;
 
         /// <summary>
         ///   Gets a combination of flags describing the type of the Buffer.
@@ -151,7 +151,7 @@ namespace Stride.Graphics
         /// <returns>A new instance of the Buffer as a staging resource.</returns>
         public Buffer ToStaging()
         {
-            var stagingDesc = Description with { Usage = GraphicsResourceUsage.Staging, BufferFlags = BufferFlags.None };
+            var stagingDesc = Description with { CpuAccess = CpuAccess.Read, BufferFlags = BufferFlags.None };
 
             var buffer = GraphicsDevice.IsDebugMode
                 ? new Buffer(GraphicsDevice, GetDebugName(in stagingDesc, elementType: null, ElementCount))
@@ -197,7 +197,7 @@ namespace Stride.Graphics
         /// <returns>A string representing the debug name of the Buffer.</returns>
         private static string GetDebugName(ref readonly BufferDescription bufferDescription, string? elementType = null, int elementSize = 0)
         {
-            return GetDebugName(bufferDescription.Usage, bufferDescription.BufferFlags, bufferDescription.SizeInBytes, elementType, elementSize);
+            return GetDebugName(bufferDescription.CpuAccess, bufferDescription.BufferFlags, bufferDescription.SizeInBytes, elementType, elementSize);
         }
 
         /// <summary>
@@ -209,9 +209,9 @@ namespace Stride.Graphics
         /// <param name="elementType">The name of the type of the elements in the Buffer.</param>
         /// <param name="elementSize">The size in bytes of an element in the Buffer.</param>
         /// <returns>A string representing the debug name of the Buffer.</returns>
-        private static string GetDebugName(GraphicsResourceUsage bufferUsage, BufferFlags bufferFlags, int sizeInBytes, string? elementType = null, int elementSize = 0)
+        private static string GetDebugName(CpuAccess bufferUsage, BufferFlags bufferFlags, int sizeInBytes, string? elementType = null, int elementSize = 0)
         {
-            var usage = bufferUsage != GraphicsResourceUsage.Default
+            var usage = bufferUsage != CpuAccess.None
                 ? $"{bufferUsage} "
                 : string.Empty;
 
@@ -279,7 +279,7 @@ namespace Stride.Graphics
         public void GetData<TData>(CommandList commandList, TData[] toData) where TData : unmanaged
         {
             // Get data from this resource
-            if (Description.Usage == GraphicsResourceUsage.Staging)
+            if (Description.CpuAccess == CpuAccess.Read)
             {
                 // Directly if this is a staging resource
                 GetData(commandList, this, toData);
@@ -311,7 +311,7 @@ namespace Stride.Graphics
         public void GetData<TData>(CommandList commandList, ref TData toData) where TData : unmanaged
         {
             // Get data from this resource
-            if (Description.Usage == GraphicsResourceUsage.Staging)
+            if (Description.CpuAccess == CpuAccess.Read)
             {
                 // Directly if this is a staging resource
                 GetData(commandList, this, ref toData);
@@ -422,7 +422,7 @@ namespace Stride.Graphics
         /// <param name="fromData">The data to copy from.</param>
         /// <param name="offsetInBytes">The offset in bytes to write to.</param>
         /// <exception cref="ArgumentException">
-        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="GraphicsResourceUsage.Default"/>.
+        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
         ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
@@ -441,7 +441,7 @@ namespace Stride.Graphics
         /// <param name="fromData">The array of data to copy from.</param>
         /// <param name="offsetInBytes">The offset in bytes from the start of the Buffer where data is to be written.</param>
         /// <exception cref="ArgumentException">
-        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="GraphicsResourceUsage.Default"/>.
+        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
         ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
@@ -459,7 +459,7 @@ namespace Stride.Graphics
         /// <param name="fromData">The pointer to the data to copy from.</param>
         /// <param name="offsetInBytes">The offset in bytes from the start of the Buffer where data is to be written.</param>
         /// <exception cref="ArgumentException">
-        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="GraphicsResourceUsage.Default"/>.
+        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
         ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
@@ -482,7 +482,7 @@ namespace Stride.Graphics
         ///   The length of <paramref name="fromData"/> is larger than the size of the Buffer.
         /// </exception>
         /// <exception cref="ArgumentException">
-        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="GraphicsResourceUsage.Default"/>.
+        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
         ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
@@ -496,8 +496,8 @@ namespace Stride.Graphics
             if (fromDataAsBytes.Length > SizeInBytes)
                 throw new ArgumentException("The length of the source data to upload is larger than the size of the Buffer");
 
-            // If the Buffer is declared as Default usage, we can only use UpdateSubresource, which is not optimal but better than nothing
-            if (Description.Usage == GraphicsResourceUsage.Default)
+            // A Buffer in GPU memory can only be written with UpdateSubresource, which is not optimal but better than nothing
+            if (Description.CpuAccess == CpuAccess.None)
             {
                 // Set up the dest region inside the Buffer
                 if (Description.BufferFlags.HasFlag(BufferFlags.ConstantBuffer))
@@ -513,10 +513,10 @@ namespace Stride.Graphics
             else
             {
                 if (offsetInBytes > 0)
-                    throw new ArgumentException("Offsets are only supported for Textures declared with {nameof(GraphicsResourceUsage)}.{nameof(GraphicsResourceUsage.Default)}", nameof(offsetInBytes));
+                    throw new ArgumentException($"Offsets are only supported for Buffers declared with {nameof(CpuAccess)}.{nameof(CpuAccess.None)}", nameof(offsetInBytes));
 
                 // Map the Buffer to CPU-writable memory
-                var mappedResource = commandList.MapSubResource(this, subResourceIndex: 0, Usage == GraphicsResourceUsage.Staging ? MapMode.Write : MapMode.WriteDiscard);
+                var mappedResource = commandList.MapSubResource(this, subResourceIndex: 0, CpuAccess == CpuAccess.Read ? MapMode.Write : MapMode.WriteDiscard);
                 var toData = new Span<TData>((void*) mappedResource.DataBox.DataPointer, fromData.Length);
                 fromData.CopyTo(toData);
                 //Utilities.CopyWithAlignmentFallback((void*)mappedResource.DataBox.DataPointer, pointer, (uint)sizeInBytes);
@@ -553,11 +553,11 @@ namespace Stride.Graphics
         /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
         /// <param name="bufferSize">Size of the Buffer in bytes.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of Buffer.</param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-        public static Buffer New(GraphicsDevice device, int bufferSize, BufferFlags bufferFlags, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+        public static Buffer New(GraphicsDevice device, int bufferSize, BufferFlags bufferFlags, CpuAccess cpuAccess = CpuAccess.None)
         {
-            return New(device, bufferSize, elementSize: 0, bufferFlags, viewFormat: PixelFormat.None, usage);
+            return New(device, bufferSize, elementSize: 0, bufferFlags, viewFormat: PixelFormat.None, cpuAccess);
         }
 
         /// <summary>
@@ -567,14 +567,14 @@ namespace Stride.Graphics
         /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
         /// <param name="elementCount">Number of elements of type <typeparamref name="T"/> the Buffer will contain.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of Buffer.</param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-        public static Buffer<T> New<T>(GraphicsDevice device, int elementCount, BufferFlags bufferFlags, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+        public static Buffer<T> New<T>(GraphicsDevice device, int elementCount, BufferFlags bufferFlags, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
         {
             int elementSize = Unsafe.SizeOf<T>();
             int bufferSize = elementSize * elementCount;
 
-            var description = NewDescription(bufferSize, elementSize, bufferFlags, usage);
+            var description = NewDescription(bufferSize, elementSize, bufferFlags, cpuAccess);
 
             return new Buffer<T>(device, description, bufferFlags, viewFormat: PixelFormat.None, dataPointer: IntPtr.Zero);
         }
@@ -589,11 +589,11 @@ namespace Stride.Graphics
         ///   View format used if the Buffer is used as a Shader Resource View,
         ///   or <see cref="PixelFormat.None"/> if not.
         /// </param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-        public static Buffer New(GraphicsDevice device, int bufferSize, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+        public static Buffer New(GraphicsDevice device, int bufferSize, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, CpuAccess cpuAccess = CpuAccess.None)
         {
-            return New(device, bufferSize, elementSize: 0, bufferFlags, viewFormat, usage);
+            return New(device, bufferSize, elementSize: 0, bufferFlags, viewFormat, cpuAccess);
         }
 
         /// <summary>
@@ -603,11 +603,11 @@ namespace Stride.Graphics
         /// <param name="bufferSize">Size of the Buffer in bytes.</param>
         /// <param name="elementSize">Size of an element in the Buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of Buffer.</param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-        public static Buffer New(GraphicsDevice device, int bufferSize, int elementSize, BufferFlags bufferFlags, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+        public static Buffer New(GraphicsDevice device, int bufferSize, int elementSize, BufferFlags bufferFlags, CpuAccess cpuAccess = CpuAccess.None)
         {
-            return New(device, bufferSize, elementSize, bufferFlags, viewFormat: PixelFormat.None, usage);
+            return New(device, bufferSize, elementSize, bufferFlags, viewFormat: PixelFormat.None, cpuAccess);
         }
 
         /// <summary>
@@ -621,13 +621,13 @@ namespace Stride.Graphics
         ///   View format used if the Buffer is used as a Shader Resource View,
         ///   or <see cref="PixelFormat.None"/> if not.
         /// </param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-        public static Buffer New(GraphicsDevice device, int bufferSize, int elementSize, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+        public static Buffer New(GraphicsDevice device, int bufferSize, int elementSize, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, CpuAccess cpuAccess = CpuAccess.None)
         {
             viewFormat = CheckPixelFormat(bufferFlags, elementSize, viewFormat);
 
-            var description = NewDescription(bufferSize, elementSize, bufferFlags, usage);
+            var description = NewDescription(bufferSize, elementSize, bufferFlags, cpuAccess);
 
             var buffer = device.IsDebugMode
                 ? new Buffer(device, GetDebugName(in description, elementType: null, elementSize))
@@ -643,11 +643,11 @@ namespace Stride.Graphics
         /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
         /// <param name="value">The initial value for the element in the Buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of Buffer.</param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-        public static Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, BufferFlags bufferFlags, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+        public static Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, BufferFlags bufferFlags, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
         {
-            return New(device, in value, bufferFlags, viewFormat: PixelFormat.None, usage);
+            return New(device, in value, bufferFlags, viewFormat: PixelFormat.None, cpuAccess);
         }
 
         /// <summary>
@@ -661,9 +661,9 @@ namespace Stride.Graphics
         ///   View format used if the Buffer is used as a Shader Resource View,
         ///   or <see cref="PixelFormat.None"/> if not.
         /// </param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-        public static unsafe Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+        public static unsafe Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
         {
             int sizeOfT = sizeof(T);
             int bufferSize = sizeOfT;
@@ -671,7 +671,7 @@ namespace Stride.Graphics
 
             viewFormat = CheckPixelFormat(bufferFlags, elementSize, viewFormat);
 
-            var description = NewDescription(bufferSize, elementSize, bufferFlags, usage);
+            var description = NewDescription(bufferSize, elementSize, bufferFlags, cpuAccess);
 
             fixed (T* ptrValue = &value)
                 return device.IsDebugMode
@@ -686,11 +686,11 @@ namespace Stride.Graphics
         /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
         /// <param name="initialValue">The initial data the Buffer will contain.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of Buffer.</param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-        public static Buffer<T> New<T>(GraphicsDevice device, T[] initialValue, BufferFlags bufferFlags, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+        public static Buffer<T> New<T>(GraphicsDevice device, T[] initialValue, BufferFlags bufferFlags, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
         {
-            return New(device, (ReadOnlySpan<T>) initialValue.AsSpan(), bufferFlags, viewFormat: PixelFormat.None, usage);
+            return New(device, (ReadOnlySpan<T>) initialValue.AsSpan(), bufferFlags, viewFormat: PixelFormat.None, cpuAccess);
         }
 
         /// <summary>
@@ -704,11 +704,11 @@ namespace Stride.Graphics
         ///   View format used if the Buffer is used as a Shader Resource View,
         ///   or <see cref="PixelFormat.None"/> if not.
         /// </param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-        public static Buffer<T> New<T>(GraphicsDevice device, T[] initialValue, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+        public static Buffer<T> New<T>(GraphicsDevice device, T[] initialValue, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
         {
-            return New(device, (ReadOnlySpan<T>) initialValue.AsSpan(), bufferFlags, viewFormat, usage);
+            return New(device, (ReadOnlySpan<T>) initialValue.AsSpan(), bufferFlags, viewFormat, cpuAccess);
         }
 
         /// <summary>
@@ -722,16 +722,16 @@ namespace Stride.Graphics
         ///   View format used if the Buffer is used as a Shader Resource View,
         ///   or <see cref="PixelFormat.None"/> if not.
         /// </param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-        public static unsafe Buffer<T> New<T>(GraphicsDevice device, ReadOnlySpan<T> initialValues, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+        public static unsafe Buffer<T> New<T>(GraphicsDevice device, ReadOnlySpan<T> initialValues, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
         {
             int elementSize = sizeof(T);
             int bufferSize = elementSize * initialValues.Length;
 
             viewFormat = CheckPixelFormat(bufferFlags, elementSize, viewFormat);
 
-            var description = NewDescription(bufferSize, elementSize, bufferFlags, usage);
+            var description = NewDescription(bufferSize, elementSize, bufferFlags, cpuAccess);
 
             fixed (void* ptrInitialValue = initialValues)
                 return device.IsDebugMode
@@ -757,15 +757,15 @@ namespace Stride.Graphics
         ///   View format used if the Buffer is used as a Shader Resource View,
         ///   or <see cref="PixelFormat.None"/> if not.
         /// </param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-        public static Buffer New(GraphicsDevice device, ReadOnlySpan<byte> initialValues, int elementSize, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable)
+        public static Buffer New(GraphicsDevice device, ReadOnlySpan<byte> initialValues, int elementSize, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, CpuAccess cpuAccess = CpuAccess.None)
         {
             var buffer = device.IsDebugMode
-                ? new Buffer(device, GetDebugName(GraphicsResourceUsage.Default, bufferFlags, initialValues.Length, elementType: null, elementSize))
+                ? new Buffer(device, GetDebugName(CpuAccess.None, bufferFlags, initialValues.Length, elementType: null, elementSize))
                 : new Buffer(device);
 
-            return buffer.InitializeFrom(initialValues, elementSize, bufferFlags, viewFormat, usage);
+            return buffer.InitializeFrom(initialValues, elementSize, bufferFlags, viewFormat, cpuAccess);
         }
 
         /// <summary>
@@ -782,12 +782,12 @@ namespace Stride.Graphics
         ///   </list>
         /// </param>
         /// <param name="bufferFlags">The buffer flags to specify the type of Buffer.</param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
         [Obsolete("This method is obsolete. Use the span-based methods instead")]
-        public static Buffer New(GraphicsDevice device, DataPointer dataPointer, int elementSize, BufferFlags bufferFlags, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+        public static Buffer New(GraphicsDevice device, DataPointer dataPointer, int elementSize, BufferFlags bufferFlags, CpuAccess cpuAccess = CpuAccess.None)
         {
-            return New(device, dataPointer, elementSize, bufferFlags, viewFormat: PixelFormat.None, usage);
+            return New(device, dataPointer, elementSize, bufferFlags, viewFormat: PixelFormat.None, cpuAccess);
         }
 
         /// <summary>
@@ -808,16 +808,16 @@ namespace Stride.Graphics
         ///   View format used if the Buffer is used as a Shader Resource View,
         ///   or <see cref="PixelFormat.None"/> if not.
         /// </param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new instance of <see cref="Buffer"/>.</returns>
         [Obsolete("This method is obsolete. Use the span-based methods instead")]
-        public static Buffer New(GraphicsDevice device, DataPointer dataPointer, int elementSize, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+        public static Buffer New(GraphicsDevice device, DataPointer dataPointer, int elementSize, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, CpuAccess cpuAccess = CpuAccess.None)
         {
             int bufferSize = dataPointer.Size;
 
             viewFormat = CheckPixelFormat(bufferFlags, elementSize, viewFormat);
 
-            var description = NewDescription(bufferSize, elementSize, bufferFlags, usage);
+            var description = NewDescription(bufferSize, elementSize, bufferFlags, cpuAccess);
 
             var buffer = device.IsDebugMode
                 ? new Buffer(device, GetDebugName(in description, elementType: null, elementSize))
@@ -843,15 +843,15 @@ namespace Stride.Graphics
         ///   View format used if the Buffer is used as a Shader Resource View,
         ///   or <see cref="PixelFormat.None"/> if not.
         /// </param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>This same instance of <see cref="Buffer"/> already initialized.</returns>
-        internal unsafe Buffer InitializeFrom(ReadOnlySpan<byte> initialValues, int elementSize, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable)
+        internal unsafe Buffer InitializeFrom(ReadOnlySpan<byte> initialValues, int elementSize, BufferFlags bufferFlags, PixelFormat viewFormat = PixelFormat.None, CpuAccess cpuAccess = CpuAccess.None)
         {
             int bufferSize = initialValues.Length;
 
             viewFormat = CheckPixelFormat(bufferFlags, elementSize, viewFormat);
 
-            var description = NewDescription(bufferSize, elementSize, bufferFlags, usage);
+            var description = NewDescription(bufferSize, elementSize, bufferFlags, cpuAccess);
             fixed (void* ptrInitialValue = initialValues)
                 return InitializeFromImpl(description, bufferFlags, viewFormat, (nint) ptrInitialValue);
         }
@@ -942,16 +942,16 @@ namespace Stride.Graphics
         /// <param name="bufferSize">The size in bytes of the Buffer.</param>
         /// <param name="elementSize">The size in bytes of each element (in case of a <strong>Structured Buffer</strong>).</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of Buffer.</param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>A new <see cref="BufferDescription"/>.</returns>
-        private static BufferDescription NewDescription(int bufferSize, int elementSize, BufferFlags bufferFlags, GraphicsResourceUsage usage)
+        private static BufferDescription NewDescription(int bufferSize, int elementSize, BufferFlags bufferFlags, CpuAccess cpuAccess)
         {
             return new BufferDescription
             {
                 SizeInBytes = bufferSize,
                 StructureByteStride = bufferFlags.HasFlag(BufferFlags.StructuredBuffer) ? elementSize : 0,
                 BufferFlags = bufferFlags,
-                Usage = usage
+                CpuAccess = cpuAccess
             };
         }
 
@@ -1050,7 +1050,7 @@ namespace Stride.Graphics
         /// <param name="fromData">The data to copy from.</param>
         /// <param name="offsetInBytes">The offset in bytes to write to.</param>
         /// <exception cref="ArgumentException">
-        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="GraphicsResourceUsage.Default"/>.
+        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
         ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
@@ -1068,7 +1068,7 @@ namespace Stride.Graphics
         /// <param name="fromData">The array of data to copy from.</param>
         /// <param name="offsetInBytes">The offset in bytes from the start of the Buffer where data is to be written.</param>
         /// <exception cref="ArgumentException">
-        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="GraphicsResourceUsage.Default"/>.
+        ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
         ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about

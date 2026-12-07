@@ -26,8 +26,8 @@ public class TestTextureUploadOffset : GraphicTestGameBase
             // Each 4-byte buffer upload leaves the upload buffer at another offset modulo 12
             for (int i = 0; i < 3; i++)
             {
-                using var buffer = Buffer.New(device, in i, BufferFlags.VertexBuffer, GraphicsResourceUsage.Default);
-                using var texture = Texture.New2D(device, 1, 1, PixelFormat.R32G32B32_Float, data, usage: GraphicsResourceUsage.Default);
+                using var buffer = Buffer.New(device, in i, BufferFlags.VertexBuffer, CpuAccess.None);
+                using var texture = Texture.New2D(device, 1, 1, PixelFormat.R32G32B32_Float, data);
                 buffer.SetData(commandList, in i);
                 texture.SetData(commandList, data);
                 Assert.Equal(data, texture.GetData<float>(commandList));

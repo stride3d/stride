@@ -157,16 +157,50 @@ public abstract unsafe partial class GraphicsResourceBase
     }
 
     /// <summary>
-    ///   Gets the CPU access flags from the intended resource usage.
+    ///   Gets the Direct3D 11 usage of a resource from how the CPU reaches its memory.
     /// </summary>
-    /// <param name="usage">The intended usage for the resource.</param>
-    /// <returns>A combination of one or more <see cref="CpuAccessFlag"/> flags.</returns>
-    internal static CpuAccessFlag GetCpuAccessFlagsFromUsage(GraphicsResourceUsage usage)
+    /// <remarks>
+    ///   <see cref="CpuAccess.None"/> is <see cref="Usage.Default"/>, never <see cref="Usage.Immutable"/>: a resource can be
+    ///   written after its creation, with <see cref="CommandList.UpdateSubResource"/>.
+    /// </remarks>
+    internal static Usage GetUsageFromCpuAccess(CpuAccess cpuAccess)
+    {
+        return cpuAccess switch
+        {
+            CpuAccess.None => Usage.Default,
+            CpuAccess.Write => Usage.Dynamic,
+            CpuAccess.Read => Usage.Staging,
+
+            _ => throw new ArgumentOutOfRangeException(nameof(cpuAccess))
+        };
+    }
+
+    /// <summary>
+    ///   Gets how the CPU reaches the memory of a resource from its Direct3D 11 usage.
+    /// </summary>
+    internal static CpuAccess GetCpuAccessFromUsage(Usage usage)
     {
         return usage switch
         {
-            GraphicsResourceUsage.Dynamic => CpuAccessFlag.Write,
-            GraphicsResourceUsage.Staging => CpuAccessFlag.Read | CpuAccessFlag.Write,
+            Usage.Default or Usage.Immutable => CpuAccess.None,
+            Usage.Dynamic => CpuAccess.Write,
+            Usage.Staging => CpuAccess.Read,
+
+            _ => throw new ArgumentOutOfRangeException(nameof(usage))
+        };
+    }
+
+    /// <summary>
+    ///   Gets the CPU access flags from how the CPU reaches the memory of a resource.
+    /// </summary>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the resource.</param>
+    /// <returns>A combination of one or more <see cref="CpuAccessFlag"/> flags.</returns>
+    internal static CpuAccessFlag GetCpuAccessFlagsFromCpuAccess(CpuAccess cpuAccess)
+    {
+        return cpuAccess switch
+        {
+            CpuAccess.Write => CpuAccessFlag.Write,
+            CpuAccess.Read => CpuAccessFlag.Read | CpuAccessFlag.Write,
 
             _ => CpuAccessFlag.None
         };

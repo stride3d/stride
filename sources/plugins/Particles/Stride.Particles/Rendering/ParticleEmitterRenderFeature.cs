@@ -418,7 +418,7 @@ namespace Stride.Particles.Rendering
                     VertexBufferSize = vertexBufferSize;
 
                     VertexBuffer = renderDrawContext.GraphicsContext.Allocator.GetTemporaryBuffer(
-                        new BufferDescription(VertexBufferSize, BufferFlags.VertexBuffer, GraphicsResourceUsage.Dynamic));
+                        new BufferDescription(VertexBufferSize, BufferFlags.VertexBuffer, CpuAccess.Write));
                 }
 
                 // Build the shared index buffer - only when necessary
@@ -447,7 +447,7 @@ namespace Stride.Particles.Rendering
                     }
 
                     IndexBuffer = renderDrawContext.GraphicsContext.Allocator.GetTemporaryBuffer(
-                        new BufferDescription(IndexBufferSize, BufferFlags.IndexBuffer, GraphicsResourceUsage.Dynamic));
+                        new BufferDescription(IndexBufferSize, BufferFlags.IndexBuffer, CpuAccess.Write));
 
                     var indexCount = IndexBufferSize / IndexStride;
                     indexCount = ((indexCount / 6) * 6);

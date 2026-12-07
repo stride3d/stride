@@ -158,7 +158,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                     3, 7
                 };
 
-                vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[8], GraphicsResourceUsage.Dynamic);
+                vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[8], CpuAccess.Write);
                 RebuildVertexBuffer(commandList, parameters);
 
                 MeshDraw = new MeshDraw

@@ -51,14 +51,12 @@ namespace Stride.Graphics
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="bufferSize">Size of the Buffer in bytes.</param>
             /// <param name="additionalFlags">Additional flags. For example, you can specify <see cref="BufferFlags.IndexBuffer"/> to create a combined Raw/Index Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
             [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
-            public static Buffer New(GraphicsDevice device, int bufferSize, BufferFlags additionalFlags = BufferFlags.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+            public static Buffer New(GraphicsDevice device, int bufferSize, BufferFlags additionalFlags = BufferFlags.None, CpuAccess cpuAccess = CpuAccess.None)
             {
-                return Buffer.New(device, bufferSize, BufferFlags.RawBuffer | additionalFlags, usage);
+                return Buffer.New(device, bufferSize, BufferFlags.RawBuffer | additionalFlags, cpuAccess);
             }
 
             /// <summary>
@@ -67,13 +65,11 @@ namespace Stride.Graphics
             /// <typeparam name="T">Type of the data stored in the Buffer.</typeparam>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="additionalFlags">Additional flags. For example, you can specify <see cref="BufferFlags.IndexBuffer"/> to create a combined Raw/Index Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, BufferFlags additionalFlags = BufferFlags.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, BufferFlags additionalFlags = BufferFlags.None, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
             {
-                return Buffer.New<T>(device, elementCount: 1, BufferFlags.RawBuffer | additionalFlags, usage);
+                return Buffer.New<T>(device, elementCount: 1, BufferFlags.RawBuffer | additionalFlags, cpuAccess);
             }
 
             /// <summary>
@@ -83,13 +79,11 @@ namespace Stride.Graphics
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="value">The value to initialize the Raw Buffer.</param>
             /// <param name="additionalFlags">Additional flags. For example, you can specify <see cref="BufferFlags.IndexBuffer"/> to create a combined Raw/Index Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, BufferFlags additionalFlags = BufferFlags.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, BufferFlags additionalFlags = BufferFlags.None, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
             {
-                return Buffer.New(device, in value, BufferFlags.RawBuffer | additionalFlags, usage);
+                return Buffer.New(device, in value, BufferFlags.RawBuffer | additionalFlags, cpuAccess);
             }
 
             /// <summary>
@@ -99,13 +93,11 @@ namespace Stride.Graphics
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="data">The data to initialize the Raw Buffer.</param>
             /// <param name="additionalFlags">Additional flags. For example, you can specify <see cref="BufferFlags.IndexBuffer"/> to create a combined Raw/Index Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, T[] data, BufferFlags additionalFlags = BufferFlags.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, T[] data, BufferFlags additionalFlags = BufferFlags.None, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
             {
-                return Buffer.New(device, (ReadOnlySpan<T>) data, BufferFlags.RawBuffer | additionalFlags, PixelFormat.None, usage);
+                return Buffer.New(device, (ReadOnlySpan<T>) data, BufferFlags.RawBuffer | additionalFlags, PixelFormat.None, cpuAccess);
             }
 
             /// <summary>
@@ -114,13 +106,11 @@ namespace Stride.Graphics
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="data">The data to initialize the Raw Buffer.</param>
             /// <param name="additionalFlags">Additional flags. For example, you can specify <see cref="BufferFlags.IndexBuffer"/> to create a combined Raw/Index Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer New(GraphicsDevice device, ReadOnlySpan<byte> data, BufferFlags additionalFlags = BufferFlags.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+            public static Buffer New(GraphicsDevice device, ReadOnlySpan<byte> data, BufferFlags additionalFlags = BufferFlags.None, CpuAccess cpuAccess = CpuAccess.None)
             {
-                return Buffer.New(device, data, elementSize: 0, BufferFlags.RawBuffer | additionalFlags, PixelFormat.None, usage);
+                return Buffer.New(device, data, elementSize: 0, BufferFlags.RawBuffer | additionalFlags, PixelFormat.None, cpuAccess);
             }
 
             /// <summary>
@@ -129,14 +119,12 @@ namespace Stride.Graphics
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="dataPointer">The data pointer to the data to initialize the Raw Buffer.</param>
             /// <param name="additionalFlags">Additional flags. For example, you can specify <see cref="BufferFlags.IndexBuffer"/> to create a combined Raw/Index Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
             [Obsolete("This method is obsolete. Use the span-based methods instead")]
-            public static Buffer New(GraphicsDevice device, DataPointer dataPointer, BufferFlags additionalFlags = BufferFlags.None, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+            public static Buffer New(GraphicsDevice device, DataPointer dataPointer, BufferFlags additionalFlags = BufferFlags.None, CpuAccess cpuAccess = CpuAccess.None)
             {
-                return Buffer.New(device, dataPointer, elementSize: 0, BufferFlags.RawBuffer | additionalFlags, usage);
+                return Buffer.New(device, dataPointer, elementSize: 0, BufferFlags.RawBuffer | additionalFlags, cpuAccess);
             }
         }
     }

@@ -112,7 +112,7 @@ namespace Stride.Graphics
             // Create vertex buffers
             vertexBuffers = new Buffer[VertexBufferCount];
             for (int j = 0; j < VertexBufferCount; j++)
-                vertexBuffers[j] = Buffer.Vertex.New(graphicsContext.CommandList.GraphicsDevice, new Vertex2DPositionTexture[VertexBufferLength], GraphicsResourceUsage.Dynamic);
+                vertexBuffers[j] = Buffer.Vertex.New(graphicsContext.CommandList.GraphicsDevice, new Vertex2DPositionTexture[VertexBufferLength], CpuAccess.Write);
 
             vertexBuffersBinding = new VertexBufferBinding[VertexBufferCount];
             for (int j = 0; j < VertexBufferCount; j++)
