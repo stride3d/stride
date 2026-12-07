@@ -35,9 +35,10 @@ internal sealed partial class PendingUpload
     ///   Whether the upload was submitted. Until then it is in the batch that <see cref="ResourceUploader"/> records.
     /// </summary>
     /// <remarks>
-    ///   Written last, under the lock of the graphics queue: after <see cref="SyncPoint"/>, the
-    ///   <see cref="GraphicsResource.WriteSyncPoint"/> of <see cref="Owner"/>, and the list of the uploads the graphics queue
-    ///   takes over. A thread that reads it without a lock and sees <see langword="true"/> reads those after it.
+    ///   Written last with <see cref="Volatile.Write{T}(ref T, T)"/>, under the lock of the graphics queue: after
+    ///   <see cref="SyncPoint"/>, the <see cref="GraphicsResource.WriteSyncPoint"/> of <see cref="Owner"/>, and the list of
+    ///   the uploads the graphics queue takes over. A thread that reads it without a lock, such as
+    ///   <see cref="GraphicsResource.IsUploadComplete"/>, and sees <see langword="true"/> reads those after it.
     /// </remarks>
     public bool IsSubmitted;
 
@@ -88,6 +89,23 @@ public abstract partial class GraphicsResource
     }
 
     /// <summary>
+    ///   Gets a value indicating whether the graphics queue can use the resource without waiting for its initial upload:
+    ///   there is none, it completed, or it was submitted on the graphics queue itself, which runs its submissions in order.
+    ///   An upload still in the batch being recorded is not complete. Neither waits nor submits the batch.
+    /// </summary>
+    internal bool IsUploadComplete
+    {
+        get
+        {
+            if (PendingUpload is not { } upload)
+                return true;
+            if (!Volatile.Read(ref upload.IsSubmitted))
+                return false;
+            return upload.SyncPoint.Fence == GraphicsDevice.GraphicsQueue.Fence || upload.SyncPoint.IsCompleted;
+        }
+    }
+
+    /// <summary>
     ///   Leaves the upload of the native resource, if any, to the graphics queue: the resource itself, not the parent of a
     ///   View, is destroyed or gets a new native resource.
     /// </summary>
@@ -121,6 +139,19 @@ public abstract partial class GraphicsResource
         if (resource?.PendingUpload is { } upload)
             uses.Add(upload);
     }
+}
+
+#else
+
+namespace Stride.Graphics;
+
+public abstract partial class GraphicsResource
+{
+    /// <summary>
+    ///   Gets a value indicating whether the graphics queue can use the resource without waiting for its initial upload:
+    ///   always, as this graphics API uploads the initial data when it creates the resource.
+    /// </summary>
+    internal bool IsUploadComplete => true;
 }
 
 #endif

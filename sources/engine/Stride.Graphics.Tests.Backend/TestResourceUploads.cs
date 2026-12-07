@@ -200,6 +200,45 @@ public class TestResourceUploads : BackendTestGameBase
         RunGameTest(game);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnUploadIsCompleteOnceTheGraphicsQueueNeedsNoWaitForIt(bool useCopyQueue)
+    {
+        var previous = GraphicsDevice.UseCopyQueue;
+        GraphicsDevice.UseCopyQueue = useCopyQueue;
+        try
+        {
+            var game = new TestResourceUploads();
+            game.FrameGameSystem.IsUnitTestFeeding = true;
+            game.FrameGameSystem.Draw(0, () =>
+            {
+                var device = game.GraphicsDevice;
+
+                using var empty = Texture.New2D(device, 32, 32, PixelFormat.R8G8B8A8_UNorm);
+                Assert.True(empty.IsUploadComplete);
+
+                using var texture = Texture.New2D(device, 32, 32, PixelFormat.R8G8B8A8_UNorm, new Color[32 * 32]);
+                Assert.False(texture.IsUploadComplete);
+
+                // On the graphics queue, the later submissions run after the upload; on a copy queue, the upload has to complete
+                device.Uploader.Submit();
+                if (device.CopyQueue != device.GraphicsQueue)
+                {
+                    Assert.NotNull(texture.PendingUpload);
+                    texture.WriteSyncPoint.Wait();
+                }
+                Assert.True(texture.IsUploadComplete);
+            });
+
+            RunGameTest(game);
+        }
+        finally
+        {
+            GraphicsDevice.UseCopyQueue = previous;
+        }
+    }
+
     // Direct3D 12 always has copy queues; Vulkan uses a family with transfer but neither graphics nor compute
     private static bool HasCopyQueue(GraphicsDevice device)
     {
