@@ -513,9 +513,6 @@ namespace Stride.Graphics
                                                   texDstStages, NativeAccessMask, NativeLayout)]);
             }
 
-            // Close and submit
-            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkEndCommandBuffer(commandBuffer));
-
             var copySyncPoint = GraphicsDevice.ExecuteAndWaitCopyQueueGPU(commandBuffer, this);
             GraphicsDevice.NativeCopyCommandPools.Value.RecycleObject(copySyncPoint.Value, commandBuffer);
 

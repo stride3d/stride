@@ -197,25 +197,17 @@ namespace Stride.Graphics
                 // The layouts the submissions left belong to the previous image
                 backBuffer.SubmittedLayouts = default;
 
-                // Signal vkAcquireNextImageKHR Fence => GraphicsDevice.CommandList (so that next command list will wait for this to complete)
-                var commandListFenceValue = GraphicsDevice.CommandListFence.NextFenceValue;
-                var waitInfos = stackalloc VkSemaphoreSubmitInfo[]
-                {
-                    GraphicsDevice.SemaphoreSubmit(GraphicsDevice.CommandListFence.Semaphore, GraphicsDevice.CommandListFence.LastSignaledValue),
-                    GraphicsDevice.SemaphoreSubmit(acquireSemaphores[currentFrameIndex]),
-                };
-                var signalInfo = GraphicsDevice.SemaphoreSubmit(GraphicsDevice.CommandListFence.Semaphore, commandListFenceValue);
+                // The commands submitted from now on wait for the image: the wait of an empty batch also holds the
+                // batches submitted after it on the queue
+                var waitInfo = GraphicsDevice.SemaphoreSubmit(acquireSemaphores[currentFrameIndex]);
                 var submitInfo = new VkSubmitInfo2
                 {
                     sType = VkStructureType.SubmitInfo2,
-                    waitSemaphoreInfoCount = 2,
-                    pWaitSemaphoreInfos = &waitInfos[0],
-                    signalSemaphoreInfoCount = 1,
-                    pSignalSemaphoreInfos = &signalInfo,
+                    waitSemaphoreInfoCount = 1,
+                    pWaitSemaphoreInfos = &waitInfo,
                 };
 
                 GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkQueueSubmit2(GraphicsDevice.NativeCommandQueue, 1, &submitInfo, VkFence.Null));
-                GraphicsDevice.CommandListFence.MarkSignaled(commandListFenceValue);
             }
         }
 
