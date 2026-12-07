@@ -404,7 +404,6 @@ namespace Stride.Graphics
                 return;
             }
 
-            GraphicsDevice.UploadBufferLease uploadLease;
             var uploader = GraphicsDevice.Uploader;
             lock (uploader.Lock)
             {
@@ -422,7 +421,8 @@ namespace Stride.Graphics
                     totalSize += dataBoxes[i].SlicePitch * GetMipMapDescription(mipSlice).Depth;
                 }
 
-                var uploadMemory = GraphicsDevice.AllocateUploadBuffer(totalSize, out var uploadResource, out var uploadOffset, out uploadLease);
+                var uploadMemory = uploader.AllocateUploadMemory(totalSize, alignment: 0, out var uploadBuffer, out var uploadOffset);
+                var uploadResource = uploadBuffer.Buffer;
 
                 // Upload buffer barrier
                 var uploadBarrier = PipelineBarriers.BufferBarrier(uploadResource, VkPipelineStageFlags.Host, VkAccessFlags.HostWrite, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferRead, (ulong) uploadOffset, (ulong) totalSize);
@@ -500,9 +500,6 @@ namespace Stride.Graphics
                 else
                     uploader.AddImage(this, totalSize);
             }
-
-            // Done writing the upload buffer: a replaced one is collected only once the frame is completed
-            GraphicsDevice.ReleaseUploadBuffer(uploadLease);
         }
 
         /// <inheritdoc/>

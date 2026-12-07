@@ -214,18 +214,15 @@ namespace Stride.Graphics
             else if (heapType == HeapType.Default && hasInitData)
             {
                 // Buffers implicitly promote to CopyDest and decay back to Common at the end of the submission: no barriers
-                var uploadMemory = GraphicsDevice.AllocateUploadBuffer(SizeInBytes, out var uploadResource, out var uploadOffset, out var uploadLease);
-                MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
-
                 var uploader = GraphicsDevice.Uploader;
                 lock (uploader.Lock)
                 {
-                    uploader.Record()->CopyBufferRegion(NativeResource, DstOffset: 0, uploadResource, (ulong) uploadOffset, (ulong) SizeInBytes);
+                    var uploadMemory = uploader.AllocateUploadMemory(SizeInBytes, alignment: 0, out var uploadBuffer, out var uploadOffset);
+                    MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
+
+                    uploader.Record()->CopyBufferRegion(NativeResource, DstOffset: 0, uploadBuffer.Resource, (ulong) uploadOffset, (ulong) SizeInBytes);
                     uploader.Add(this, layout: null, SizeInBytes);
                 }
-
-                // Done writing the upload buffer: a replaced one is released only once the frame is completed
-                GraphicsDevice.ReleaseUploadBuffer(uploadLease);
             }
 
             // Default-heap buffers live in Common — non-default heaps live in their

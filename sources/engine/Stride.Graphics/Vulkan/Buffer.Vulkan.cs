@@ -333,7 +333,6 @@ namespace Stride.Graphics
             }
             else if (SizeInBytes > 0 && (dataPointer != IntPtr.Zero || clearContents))
             {
-                GraphicsDevice.UploadBufferLease uploadLease = null;
                 var uploader = GraphicsDevice.Uploader;
                 lock (uploader.Lock)
                 {
@@ -342,7 +341,8 @@ namespace Stride.Graphics
                     if (dataPointer != IntPtr.Zero)
                     {
                         var sizeInBytes = bufferDescription.SizeInBytes;
-                        var uploadMemory = GraphicsDevice.AllocateUploadBuffer(sizeInBytes, out var uploadResource, out var uploadOffset, out uploadLease);
+                        var uploadMemory = uploader.AllocateUploadMemory(sizeInBytes, alignment: 0, out var uploadBuffer, out var uploadOffset);
+                        var uploadResource = uploadBuffer.Buffer;
 
                         MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) sizeInBytes);
 
@@ -366,10 +366,6 @@ namespace Stride.Graphics
 
                     uploader.AddBuffer(this, NativeBuffer, NativeAccessMask, SizeInBytes);
                 }
-
-                // Done writing the upload buffer: a replaced one is collected only once the frame is completed
-                if (uploadLease != null)
-                    GraphicsDevice.ReleaseUploadBuffer(uploadLease);
             }
             else
             {

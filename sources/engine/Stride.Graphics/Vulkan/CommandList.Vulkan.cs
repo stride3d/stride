@@ -141,6 +141,7 @@ namespace Stride.Graphics
             currentCommandList.QueryPools = GraphicsDevice.QueryPoolLists.Acquire();
             currentCommandList.RecordedTransitions = GraphicsDevice.RecordedTransitionLists.Acquire();
             currentCommandList.UploadUses = GraphicsDevice.PendingUploadLists.Acquire();
+            currentCommandList.UploadBuffers = GraphicsDevice.UploadBufferLists.Acquire();
 
             var beginInfo = new VkCommandBufferBeginInfo
             {
@@ -184,6 +185,9 @@ namespace Stride.Graphics
 
             activePipeline = null;
             ClearBoundBuffers();
+
+            // The next recording fills upload buffers of its own: these ones are retired when this one is submitted
+            uploadBuffer = null;
 
             var result = currentCommandList;
             currentCommandList = default;
@@ -2035,15 +2039,10 @@ namespace Stride.Graphics
             }
 
             var offsetAlignment = Texture.GetCopyOffsetAlignment(blockSize);
-            var uploadMemory = GraphicsDevice.AllocateUploadBuffer(lengthInBytes + offsetAlignment - 1, out var uploadResource, out var uploadOffset, out var uploadLease);
-            var padding = (offsetAlignment - uploadOffset % offsetAlignment) % offsetAlignment;
-            uploadMemory += padding;
-            uploadOffset += padding;
+            var uploadMemory = AllocateUploadMemory(lengthInBytes, offsetAlignment, out var uploadBuffer, out var uploadOffset);
+            var uploadResource = uploadBuffer.Buffer;
 
             MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) databox.DataPointer, (uint) lengthInBytes);
-
-            // Done writing the upload buffer: a replaced one is collected only after this frame, which runs the copy below
-            GraphicsDevice.ReleaseUploadBuffer(uploadLease);
 
             // The host wrote the upload buffer, the copy reads it
             AddPendingBarrier(PipelineBarriers.BufferBarrier(uploadResource, VkPipelineStageFlags.Host, VkAccessFlags.HostWrite, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferRead,
@@ -2201,6 +2200,8 @@ namespace Stride.Graphics
         protected internal override void OnDestroyed(bool immediately = false)
         {
             GraphicsDevice.WaitIdle();
+
+            RetireUnsubmittedUploadBuffers();
 
             if (descriptorPool != VkDescriptorPool.Null)
             {

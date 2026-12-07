@@ -274,8 +274,9 @@ namespace Stride.Graphics
                     NativeDevice.GetCopyableFootprints(in nativeDescription, FirstSubresource: 0, (uint)subresourceCount, BaseOffset: 0,
                         ref placedSubresources.GetReference(), ref rowCounts.GetReference(), ref rowSizeInBytes.GetReference(), ref textureCopySize);
 
-                    nint uploadMemory = GraphicsDevice.AllocateUploadBuffer((int)textureCopySize,
-                        out ComPtr<ID3D12Resource> uploadResource, out int uploadOffset, out var uploadLease, D3D12.TextureDataPlacementAlignment);
+                    nint uploadMemory = uploader.AllocateUploadMemory((int)textureCopySize, D3D12.TextureDataPlacementAlignment,
+                        out var uploadBuffer, out int uploadOffset);
+                    var uploadResource = uploadBuffer.Resource;
 
                     for (int i = 0; i < subresourceCount; ++i)
                     {
@@ -344,9 +345,6 @@ namespace Stride.Graphics
                     }
 
                     uploader.Add(this, layout: null, (long) textureCopySize);
-
-                    // Done writing the upload buffer: a replaced one is released only once the frame is completed
-                    GraphicsDevice.ReleaseUploadBuffer(uploadLease);
                 }
 
                 // The copies read the temporary texture: it is released once the frame, which ends after them, is completed
@@ -392,7 +390,6 @@ namespace Stride.Graphics
                 if (hasInitData)
                 {
                     var uploader = GraphicsDevice.Uploader;
-                    GraphicsDevice.UploadBufferLease uploadLease;
                     lock (uploader.Lock)
                     {
                         var commandList = ToComPtr(uploader.Record());
@@ -423,11 +420,9 @@ namespace Stride.Graphics
                                                            ref rowSizeInBytes.GetReference(),
                                                            ref textureCopySize);
 
-                        nint uploadMemory = GraphicsDevice.AllocateUploadBuffer((int) textureCopySize,
-                                                                                out ComPtr<ID3D12Resource> uploadResource,
-                                                                                out int uploadOffset,
-                                                                                out uploadLease,
-                                                                                D3D12.TextureDataPlacementAlignment);
+                        nint uploadMemory = uploader.AllocateUploadMemory((int) textureCopySize, D3D12.TextureDataPlacementAlignment,
+                                                                          out var uploadBuffer, out int uploadOffset);
+                        var uploadResource = uploadBuffer.Resource;
                         for (int i = 0; i < subresourceCount; ++i)
                         {
                             scoped ref readonly var databox = ref initialData[i];
@@ -454,7 +449,7 @@ namespace Stride.Graphics
                                 }
                             }
 
-                            // Adjust upload offset (circular dependency between GetCopyableFootprints and AllocateUploadBuffer)
+                            // Adjust upload offset (circular dependency between GetCopyableFootprints and AllocateUploadMemory)
                             placedSubresource.Offset += (ulong) uploadOffset;
 
                             var dest = new TextureCopyLocation { Type = TextureCopyType.SubresourceIndex, PResource = NativeResource, SubresourceIndex = (uint) i };
@@ -474,9 +469,6 @@ namespace Stride.Graphics
 
                         uploader.Add(this, desiredLayout, (long) textureCopySize);
                     }
-
-                    // Done writing the upload buffer: a replaced one is released only once the frame is completed
-                    GraphicsDevice.ReleaseUploadBuffer(uploadLease);
                 }
                 else if (desiredLayout != BarrierLayout.Common)
                 {

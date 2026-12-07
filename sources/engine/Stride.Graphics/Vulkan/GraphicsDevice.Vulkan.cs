@@ -99,14 +99,6 @@ namespace Stride.Graphics
         private readonly HashSet<Buffer> buffersWithRetiredAllocations = new();
         private readonly List<Buffer> buffersToTrim = new();
 
-        private VkBuffer nativeUploadBuffer;
-        private VkDeviceMemory nativeUploadBufferMemory;
-        private IntPtr nativeUploadBufferStart;
-        private int nativeUploadBufferSize;
-        private int nativeUploadBufferOffset;
-        private UploadBufferLease nativeUploadBufferLease;   // The callers still writing the current upload buffer
-        private object nativeUploadBufferLock = new();
-
         /// <summary>
         ///   The frames of the device, which end at sync points of <see cref="GraphicsQueue"/> and <see cref="CopyQueue"/>.
         /// </summary>
@@ -329,6 +321,7 @@ namespace Stride.Graphics
                 graphicsResourceLinkCollector.Release();
                 TrimRetiredBufferAllocations();
             }
+            UploadBuffers.Reclaim();
         }
 
         internal void AddBufferWithRetiredAllocations(Buffer buffer)
@@ -424,7 +417,7 @@ namespace Stride.Graphics
             // Collect resources
             for (int i = 0; i < count; i++)
             {
-                RecycleCommandListResources(commandLists[i], commandListFenceValue);
+                RecycleCommandListResources(commandLists[i], syncPoint);
             }
 
             nativeResourceCollector.Release();
@@ -806,6 +799,7 @@ namespace Stride.Graphics
                 Log.Info($"Vulkan: uploads on queue family {copyFamilyIndex} (transfer only, minImageTransferGranularity {granularity.width}x{granularity.height}x{granularity.depth})");
             }
 
+            UploadBuffers = new UploadBufferPool(this);
             Uploader = new ResourceUploader(this, CopyQueue);
             layoutCorrectionCommandBuffers = new CommandBufferPool(this, false);
 
@@ -846,145 +840,6 @@ namespace Stride.Graphics
                 string extensionName = Encoding.UTF8.GetString(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 
                 throw new NotSupportedException($"Required Vulkan extension {extensionName} is not supported by the current physical device.");
-            }
-        }
-
-        /// <summary>
-        ///   Allocates (or reuses) a Buffer prepared for uploading data from the CPU so it can later
-        ///   be copied from that Buffer to a destination Graphics Resource on the GPU.
-        /// </summary>
-        /// <param name="size">The size of the requested upload buffer, in bytes.</param>
-        /// <param name="resource">When the method returns, contains the allocated upload Buffer.</param>
-        /// <param name="offset">
-        ///   When the method returns, contains the offset in bytes from the start of <paramref name="resource"/>
-        ///   where data can be written to.
-        /// </param>
-        /// <param name="lease">
-        ///   Passed to <see cref="ReleaseUploadBuffer"/> once the caller is done writing the memory; until then another thread
-        ///   can replace the buffer without unmapping it. A replaced buffer is collected only after the current frame, so the
-        ///   copies submitted or recorded in it can still read it.
-        /// </param>
-        /// <returns>
-        ///   A pointer to the mapped Buffer memory that can be written. It already takes into account the
-        ///   <paramref name="offset"/>.
-        /// </returns>
-        internal unsafe IntPtr AllocateUploadBuffer(int size, out VkBuffer resource, out int offset, out UploadBufferLease lease)
-        {
-            lock (nativeUploadBufferLock)
-            {
-                if (nativeUploadBuffer == VkBuffer.Null || nativeUploadBufferOffset + size > nativeUploadBufferSize)
-                {
-                    // The replaced upload buffer is unmapped and collected once its last caller is done writing it
-                    if (nativeUploadBuffer != VkBuffer.Null)
-                    {
-                        nativeUploadBufferLease.Replaced = true;
-                        if (nativeUploadBufferLease.Count == 0)
-                            CollectUploadBuffer(nativeUploadBufferLease);
-                    }
-
-                    // Allocate new buffer
-                    // TODO D3D12 recycle old ones (using fences to know when GPU is done with them)
-                    // TODO D3D12 ResourceStates.CopySource not working?
-                    nativeUploadBufferSize = Math.Max(4 * 1024 * 1024, size);
-
-                    var bufferCreateInfo = new VkBufferCreateInfo
-                    {
-                        sType = VkStructureType.BufferCreateInfo,
-                        size = (ulong)nativeUploadBufferSize,
-                        flags = VkBufferCreateFlags.None,
-                        usage = VkBufferUsageFlags.TransferSrc,
-                    };
-
-                    // The uploads and the command lists read it: shared by their queue families, without ownership transfers
-                    var queueFamilyIndices = stackalloc uint[] { GraphicsQueue.FamilyIndex, CopyQueue.FamilyIndex };
-                    if (CopyQueue.FamilyIndex != GraphicsQueue.FamilyIndex)
-                    {
-                        bufferCreateInfo.sharingMode = VkSharingMode.Concurrent;
-                        bufferCreateInfo.queueFamilyIndexCount = 2;
-                        bufferCreateInfo.pQueueFamilyIndices = queueFamilyIndices;
-                    }
-                    CheckResult(NativeDeviceApi.vkCreateBuffer(&bufferCreateInfo, null, out nativeUploadBuffer));
-                    AllocateAndMapUploadBufferMemory();
-                    nativeUploadBufferOffset = 0;
-                    nativeUploadBufferLease = new UploadBufferLease { Buffer = nativeUploadBuffer, Memory = nativeUploadBufferMemory };
-                }
-
-                // Bump allocate
-                nativeUploadBufferLease.Count++;
-                lease = nativeUploadBufferLease;
-                resource = nativeUploadBuffer;
-                offset = nativeUploadBufferOffset;
-                nativeUploadBufferOffset += size;
-
-                return nativeUploadBufferStart + offset;
-            }
-        }
-
-        /// <summary>
-        ///   The callers that took space in one upload buffer and are still writing it. An upload buffer that is
-        ///   replaced stays mapped until the last of them calls <see cref="ReleaseUploadBuffer"/>.
-        /// </summary>
-        internal sealed class UploadBufferLease
-        {
-            internal VkBuffer Buffer;
-            internal VkDeviceMemory Memory;
-            internal int Count;
-            internal bool Replaced;
-        }
-
-        /// <summary>
-        ///   Ends a use of the upload buffer that <see cref="AllocateUploadBuffer"/> gave <paramref name="lease"/> for. The last
-        ///   use of a buffer that was replaced meanwhile unmaps it and collects it.
-        /// </summary>
-        internal void ReleaseUploadBuffer(UploadBufferLease lease)
-        {
-            lock (nativeUploadBufferLock)
-            {
-                if (--lease.Count == 0 && lease.Replaced)
-                    CollectUploadBuffer(lease);
-            }
-        }
-
-        private unsafe void CollectUploadBuffer(UploadBufferLease lease)
-        {
-            NativeDeviceApi.vkUnmapMemory(lease.Memory);
-            Collect(lease.Buffer);
-            Collect(lease.Memory);
-        }
-
-        private unsafe void AllocateAndMapUploadBufferMemory()
-        {
-            NativeDeviceApi.vkGetBufferMemoryRequirements(nativeUploadBuffer, out var memoryRequirements);
-
-            var allocateInfo = new VkMemoryAllocateInfo
-            {
-                sType = VkStructureType.MemoryAllocateInfo,
-                allocationSize = memoryRequirements.size,
-                // Vulkan guarantees that a buffer can take host-visible, coherent memory
-                memoryTypeIndex = FindMemoryTypeIndex(memoryRequirements.memoryTypeBits, VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent),
-            };
-
-            var result = NativeDeviceApi.vkAllocateMemory(&allocateInfo, null, out nativeUploadBufferMemory);
-            if (result == VkResult.Success)
-            {
-                result = NativeDeviceApi.vkBindBufferMemory(nativeUploadBuffer, nativeUploadBufferMemory, 0);
-                if (result == VkResult.Success)
-                {
-                    fixed (IntPtr* nativeUploadBufferStartPtr = &nativeUploadBufferStart)
-                        result = NativeDeviceApi.vkMapMemory(nativeUploadBufferMemory, 0, (ulong)nativeUploadBufferSize, VkMemoryMapFlags.None, (void**)nativeUploadBufferStartPtr);
-                }
-                if (result != VkResult.Success)
-                    NativeDeviceApi.vkFreeMemory(nativeUploadBufferMemory, null);
-            }
-
-            if (result != VkResult.Success)
-            {
-                // The next upload creates a new buffer
-                NativeDeviceApi.vkDestroyBuffer(nativeUploadBuffer, null);
-                nativeUploadBuffer = VkBuffer.Null;
-                nativeUploadBufferMemory = VkDeviceMemory.Null;
-                nativeUploadBufferLease = null;
-                CheckResult(result);
             }
         }
 
@@ -1079,23 +934,12 @@ namespace Stride.Graphics
             EmptyTexture.Dispose();
             EmptyTexture = null;
 
-            // Mark upload buffer for destruction
-            if (nativeUploadBuffer != VkBuffer.Null)
-            {
-                NativeDeviceApi.vkUnmapMemory(nativeUploadBufferMemory);
-                nativeResourceCollector.Add(Frames.LastCompletedFrame, nativeUploadBuffer);
-                nativeResourceCollector.Add(Frames.LastCompletedFrame, nativeUploadBufferMemory);
-
-                nativeUploadBuffer = VkBuffer.Null;
-                nativeUploadBufferMemory = VkDeviceMemory.Null;
-                nativeUploadBufferLease = null;
-            }
-
             // Release fenced resources
             nativeResourceCollector.Dispose();
             DescriptorPools.Dispose();
 
             Uploader.Dispose();
+            UploadBuffers.Dispose();
             if (CopyQueue != GraphicsQueue)
                 CopyQueue.Dispose();
             GraphicsQueue.Dispose();
@@ -1192,15 +1036,6 @@ namespace Stride.Graphics
         /// </returns>
         public unsafe GpuSyncPoint ExecuteCommandList(CompiledCommandList commandList)
         {
-            //if (nativeUploadBuffer != VkBuffer.Null)
-            //{
-            //    NativeDevice.UnmapMemory(nativeUploadBufferMemory);
-            //    TemporaryResources.Enqueue(new BufferInfo(NextFenceValue, nativeUploadBuffer, nativeUploadBufferMemory));
-
-            //    nativeUploadBuffer = VkBuffer.Null;
-            //    nativeUploadBufferMemory = VkDeviceMemory.Null;
-            //}
-
             // The command list can use the resources whose upload is in the batch
             Uploader.Submit();
 
@@ -1228,7 +1063,7 @@ namespace Stride.Graphics
             }
 
             // Collect resources
-            RecycleCommandListResources(commandList, commandListFenceValue);
+            RecycleCommandListResources(commandList, syncPoint);
 
             return syncPoint;
         }
@@ -1280,8 +1115,13 @@ namespace Stride.Graphics
             return commandBuffer;
         }
 
-        private void RecycleCommandListResources(CompiledCommandList commandList, ulong commandListFenceValue)
+        private void RecycleCommandListResources(CompiledCommandList commandList, GpuSyncPoint syncPoint)
         {
+            var commandListFenceValue = syncPoint.Value;
+
+            UploadBuffers.Retire(commandList.UploadBuffers, syncPoint);
+            UploadBufferLists.Release(commandList.UploadBuffers);
+
             StagingResourceLists.Release(commandList.StagingResources);
             commandList.StagingResources.Clear();
 
