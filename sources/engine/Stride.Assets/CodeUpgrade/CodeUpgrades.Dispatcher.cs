@@ -66,6 +66,8 @@ public static partial class CodeUpgrades
                         string reason;
                         if (moved.Any(x => call.Callbacks.Contains(x.Span)))
                             reason = "it holds a `Dispatcher` call that moved";
+                        else if (call.ByRef)
+                            reason = "the callback takes the item by `ref`, and the new `ForEach` passes it by value";
                         else if (call.Local)
                             callChanges = MoveLocalCallbacks(semanticModel, text, call, out reason, cancellationToken) is { } change ? [change] : null;
                         else
@@ -101,12 +103,14 @@ public static partial class CodeUpgrades
     /// <param name="Callbacks">The span of the callback arguments.</param>
     /// <param name="Local">Whether the overload has a per-batch local.</param>
     /// <param name="ParameterNames">The callback's parameter names to use when it has none (an anonymous method).</param>
-    private sealed record DispatcherCall(InvocationExpressionSyntax Invocation, IMethodSymbol Method, TextSpan Callbacks, bool Local, string[] ParameterNames);
+    /// <param name="ByRef">Whether the callback is a <c>ValueAction</c>, which takes the item by <c>ref</c>.</param>
+    private sealed record DispatcherCall(InvocationExpressionSyntax Invocation, IMethodSymbol Method, TextSpan Callbacks, bool Local, string[] ParameterNames, bool ByRef);
 
     /// <summary>
     /// A call to an overload that has a counterpart taking a state: <c>For(int, int, Action&lt;int&gt;)</c>,
     /// <c>ForBatched(int, Action&lt;int, int&gt;)</c>, the <c>ForEach</c> overloads taking an <c>Action&lt;T&gt;</c>,
-    /// and the <c>For</c>/<c>ForEach</c> overloads with a per-batch local.
+    /// and the <c>For</c>/<c>ForEach</c> overloads with a per-batch local; also <c>ForEach(ConcurrentCollector&lt;T&gt;, ValueAction&lt;T&gt;)</c>,
+    /// which has none.
     /// </summary>
     private static DispatcherCall GetDispatcherCall(InvocationExpressionSyntax invocation, IMethodSymbol method)
     {
@@ -116,7 +120,8 @@ public static partial class CodeUpgrades
 
         var local = parameters.Any(x => x.Name == "initializeLocal");
         var callbackIndex = local ? parameters.IndexOf(parameters.First(x => x.Name == "initializeLocal")) : parameters.Length - 1;
-        if (!local && !IsAction(parameters[^1].Type))
+        var byRef = parameters[^1].Type is INamedTypeSymbol { TypeKind: TypeKind.Delegate, Name: "ValueAction" };
+        if (!local && !byRef && !IsAction(parameters[^1].Type))
             return null;
 
         var known = (method.Name, parameters.Length, local) switch
@@ -135,7 +140,7 @@ public static partial class CodeUpgrades
         if (arguments.Count == 0)
             return null;
         var span = TextSpan.FromBounds(arguments.Min(x => x.SpanStart), arguments.Max(x => x.Span.End));
-        return new DispatcherCall(invocation, method, span, local, known);
+        return new DispatcherCall(invocation, method, span, local, known, byRef);
 
         static bool IsAction(ITypeSymbol type) => type is INamedTypeSymbol { TypeKind: TypeKind.Delegate, Name: "Action" } action && action.ContainingNamespace?.ToDisplayString() == "System";
     }

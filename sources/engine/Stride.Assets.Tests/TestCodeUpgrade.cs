@@ -1350,8 +1350,16 @@ public class TestCodeUpgrade
 
         namespace Stride.Core.Threading
         {
+            public class ConcurrentCollector<T>
+            {
+                public T[] Items;
+                public int Count;
+            }
+
             public static class Dispatcher
             {
+                public delegate void ValueAction<T>(ref T obj);
+
                 public static void For(int fromInclusive, int toExclusive, System.Action<int> action) { }
                 public static void For<TLocal>(int fromInclusive, int toExclusive, System.Func<TLocal> initializeLocal, System.Action<int, TLocal> action, System.Action<TLocal> finalizeLocal = null) { }
                 public static void ForBatched(int items, System.Action<int, int> executeBatch) { }
@@ -1361,6 +1369,7 @@ public class TestCodeUpgrade
                 public static void ForEach<TKey, TValue>(System.Collections.Generic.Dictionary<TKey, TValue> collection, System.Action<System.Collections.Generic.KeyValuePair<TKey, TValue>> action) { }
                 public static void ForEach<TItem, TLocal, TList>(TList collection, System.Func<TLocal> initializeLocal, System.Action<TItem, TLocal> action, System.Action<TLocal> finalizeLocal = null) where TList : System.Collections.Generic.IReadOnlyList<TItem> { }
                 public static void ForEach<TKey, TValue, TLocal>(System.Collections.Generic.Dictionary<TKey, TValue> collection, System.Func<TLocal> initializeLocal, System.Action<System.Collections.Generic.KeyValuePair<TKey, TValue>, TLocal> action, System.Action<TLocal> finalizeLocal = null) { }
+                public static void ForEach<T>(ConcurrentCollector<T> collection, ValueAction<T> action) { }
             }
         }
 
@@ -1463,7 +1472,7 @@ public class TestCodeUpgrade
                 {
                     private readonly List<int> items = new();
 
-                    public void Update(Dictionary<int, int> map, System.Action<int> callback)
+                    public void Update(Dictionary<int, int> map, System.Action<int> callback, ConcurrentCollector<int> collector)
                     {
                         // Writes a captured local
                         var count = 0;
@@ -1479,6 +1488,8 @@ public class TestCodeUpgrade
                         // Calls a local function that captures
                         void Log(int i) => System.Console.WriteLine(i + count);
                         Dispatcher.For(0, 10, i => Log(i));
+                        // Takes the item by ref
+                        Dispatcher.ForEach(collector, (ref int item) => item++);
                     }
                 }
             }
@@ -1496,6 +1507,7 @@ public class TestCodeUpgrade
             "Dispatcher.For → static lambda with a state: the callback writes its parameter `list`, which the loop would share",
             "Dispatcher.For → static lambda with a state: the callback is neither a lambda nor a method",
             "Dispatcher.For → static lambda with a state: the callback calls the local function `Log`, which isn't static",
+            "Dispatcher.ForEach → static lambda with a state: the callback takes the item by `ref`, and the new `ForEach` passes it by value",
         ], (await ReportAsync(source, DispatcherUpgrade)).MissedChanges.Select(x => x.Change));
     }
 
