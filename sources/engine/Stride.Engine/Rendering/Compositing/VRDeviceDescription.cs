@@ -12,7 +12,7 @@ namespace Stride.Rendering.Compositing
     public class VRDeviceDescription
     {
         [DataMember(10)]
-        public VRApi Api { get; set; }
+        public VRApi Api { get; set; } = VRApi.OpenXR;
 
         /// <summary>
         /// Scales the render resolution,

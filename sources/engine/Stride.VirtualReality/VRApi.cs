@@ -4,7 +4,6 @@ namespace Stride.VirtualReality
 {
     public enum VRApi
     {
-        Oculus = 0,
         OpenVR = 1,
         OpenXR = 3,
         Dummy = 100,

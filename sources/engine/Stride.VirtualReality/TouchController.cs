@@ -256,7 +256,6 @@ namespace Stride.VirtualReality
 
         /// <summary>
         /// Vibrate the controller for a fixed duration. Do so at specified frequency/amplitude if supported by runtime.
-        /// Oculus runtime supports vibrating at frequency 0.0, 0.5, or 1.0, and amplitude in range [0.0, 1.0]
         /// openVR supports vibrating, but does not support frequency or amplitude
         /// openXR currently does not support vibration.
         /// </summary>

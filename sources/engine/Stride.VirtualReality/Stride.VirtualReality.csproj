@@ -4,8 +4,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TargetFrameworks>$(StrideRuntimeTargetFrameworks)</TargetFrameworks>
     <StrideGraphicsApiDependent>true</StrideGraphicsApiDependent>
-    <StrideNativeOutputName>libstridevr</StrideNativeOutputName>
-    <StrideNativeWindowsArm64Enabled>false</StrideNativeWindowsArm64Enabled>
     <StrideAssemblyProcessor>true</StrideAssemblyProcessor>
     <StrideAssemblyProcessorOptions>--serialization --parameter-key</StrideAssemblyProcessorOptions>
     <StrideCodeAnalysis>true</StrideCodeAnalysis>
@@ -33,12 +31,6 @@
     <ProjectReference Include="..\Stride.Games\Stride.Games.csproj" />
     <ProjectReference Include="..\Stride.Graphics\Stride.Graphics.csproj" />
     <ProjectReference Include="..\Stride.Input\Stride.Input.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="Stride.Native.Libs.targets">
-      <SubType>Designer</SubType>
-    </None>
-    <None Include="OculusOVR\OculusOVR.cpp" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Silk.NET.OpenXR" PrivateAssets="compile" />

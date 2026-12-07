@@ -69,14 +69,6 @@ namespace Stride.VirtualReality
                             Device = new DummyDevice(Services);
                             break;
                         }
-                        case VRApi.Oculus:
-                        {
-#if STRIDE_GRAPHICS_API_DIRECT3D11
-                            Device = new OculusOvrHmd();
-                                
-#endif
-                            break;
-                        }
                         case VRApi.OpenVR:
                         {
 #if STRIDE_GRAPHICS_API_DIRECT3D11
