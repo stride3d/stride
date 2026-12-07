@@ -5,14 +5,13 @@ The libraries that Stride uses but doesn't build with the engine. Each one is bu
 
 ## Two kinds of folders
 
-- **Package recipes**: `spirv-tools`, `spirv-cross`, `lavapipe`, `llvm-windows` and `assimp` hold the project or the
-  `.nuspec` of a `Stride.Dependencies.*` package. The workflow builds and packs it, and publishes it to nuget.org once
-  a maintainer approves the `production` environment. `sources/Directory.Packages.props` pins the version that Stride
-  uses.
+- **Package recipes**: `spirv-tools`, `spirv-cross`, `spirv-to-dxil`, `lavapipe`, `llvm-windows` and `assimp` hold the
+  project or the `.nuspec` of a `Stride.Dependencies.*` package. The workflow builds and packs it, and publishes it to
+  nuget.org once a maintainer approves the `production` environment. `sources/Directory.Packages.props` pins the
+  version that Stride uses.
 - **Committed binaries**: the other folders hold the libraries themselves, in Git LFS. To update one, run its
   workflow, copy the files of its artifact here, and commit them. The `VERSION.txt` (or `README.md`) of the folder
-  names the version, the source, its commit and the run that built it. `spirv_to_dxil.dll` is in
-  `sources/shaders/Stride.Shaders.Compilers/native`, its patch here in `spirv-to-dxil`.
+  names the version, the source, its commit and the run that built it.
 
 ## Versions
 
