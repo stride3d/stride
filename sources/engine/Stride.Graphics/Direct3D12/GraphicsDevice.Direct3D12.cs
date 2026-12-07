@@ -336,21 +336,14 @@ namespace Stride.Graphics
         /// <summary>
         ///   Executes a Compiled Command List.
         /// </summary>
-        /// <param name="commandList">The Compiled Command List to execute.</param>
-        /// <remarks>
-        ///   A Compiled Command List is a list of commands that have been recorded for execution on the Graphics Device
-        ///   at a later time. This method executes the commands in the list. This is known as <em>deferred execution</em>.
-        /// </remarks>
-        public void ExecuteCommandList(CompiledCommandList commandList)
-        {
-            ExecuteCommandListInternal(commandList);
-        }
-
         /// <summary>
         ///   Executes multiple Compiled Command Lists.
         /// </summary>
         /// <param name="count">The number of Compiled Command Lists to execute.</param>
         /// <param name="commandLists">The Compiled Command Lists to execute.</param>
+        /// <returns>
+        ///   The sync point of the submission: once it is completed, the GPU has run the commands of the Command Lists.
+        /// </returns>
         /// <exception cref="ArgumentNullException"><paramref name="commandLists"/> is <see langword="null"/>.</exception>
         /// <exception cref="ArgumentOutOfRangeException">
         ///   <paramref name="count"/> is greater than the length of <paramref name="commandLists"/>.
@@ -359,7 +352,7 @@ namespace Stride.Graphics
         ///   A Compiled Command List is a list of commands that have been recorded for execution on the Graphics Device
         ///   at a later time. This method executes the commands in the list. This is known as <em>deferred execution</em>.
         /// </remarks>
-        public void ExecuteCommandLists(int count, CompiledCommandList[] commandLists)
+        public GpuSyncPoint ExecuteCommandLists(int count, CompiledCommandList[] commandLists)
         {
             ArgumentNullException.ThrowIfNull(commandLists);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(count, commandLists.Length);
@@ -370,6 +363,7 @@ namespace Stride.Graphics
             Uploader.Submit();
 
             ulong commandListFenceValue;
+            GpuSyncPoint syncPoint;
             lock (GraphicsQueue.Lock)
             {
                 commandListFenceValue = GraphicsQueue.Fence.NextFenceValue;
@@ -396,7 +390,7 @@ namespace Stride.Graphics
 
                 GraphicsQueue.Submit(commandListToExecute, (uint) pendingCount);
 
-                var syncPoint = GraphicsQueue.Signal();
+                syncPoint = GraphicsQueue.Signal();
                 for (int index = 0; index < count; index++)
                     SetStagingWriteSyncPoints(commandLists[index], syncPoint);
             }
@@ -408,6 +402,7 @@ namespace Stride.Graphics
                 FlushDebugMessages();
 
             ReleaseTemporaryResources();
+            return syncPoint;
         }
 
         /// <summary>
@@ -1182,11 +1177,15 @@ namespace Stride.Graphics
         /// <summary>
         ///   Executes a Compiled Command List.
         /// </summary>
-        /// <param name="commandList">
-        ///   The Compiled Command List to execute.
-        /// </param>
-        /// <returns>The sync point of the execution of the Command List.</returns>
-        internal GpuSyncPoint ExecuteCommandListInternal(CompiledCommandList commandList)
+        /// <param name="commandList">The Compiled Command List to execute.</param>
+        /// <returns>
+        ///   The sync point of the submission: once it is completed, the GPU has run the commands of the Command List.
+        /// </returns>
+        /// <remarks>
+        ///   A Compiled Command List is a list of commands that have been recorded for execution on the Graphics Device
+        ///   at a later time. This method executes the commands in the list. This is known as <em>deferred execution</em>.
+        /// </remarks>
+        public GpuSyncPoint ExecuteCommandList(CompiledCommandList commandList)
         {
             // The Command List can use the resources whose upload is in the batch
             Uploader.Submit();

@@ -523,7 +523,10 @@ namespace Stride.Graphics
         /// <summary>
         ///   Closes and executes the Command List.
         /// </summary>
-        public partial void Flush();
+        /// <returns>
+        ///   The sync point of the execution: once it is completed, the GPU has run the commands recorded until now.
+        /// </returns>
+        public partial GpuSyncPoint Flush();
 
         /// <summary>
         ///   Indicates that recording to the Command List has finished.

@@ -170,12 +170,15 @@ namespace Stride.Graphics
         ///   Closes and executes the Command List.
         /// </summary>
         /// <remarks>
-        ///   This flushes the immediate context, so that a frame with no swap-chain <c>Present</c> (headless) reaches the GPU too.
+        ///   This signals the fence of the sync point and flushes the immediate context, so that a frame with no swap-chain
+        ///   <c>Present</c> (headless) reaches the GPU too.
         /// </remarks>
-        public partial void Flush()
+        public partial GpuSyncPoint Flush()
         {
             AddDrawsToFrameCounters();
+            var syncPoint = GraphicsDevice.SignalGraphics();
             nativeDeviceContext->Flush();
+            return syncPoint;
         }
 
         /// <summary>

@@ -37,6 +37,15 @@ namespace Stride.Graphics
         private ID3D11DeviceContext* nativeDeviceContext;
         private uint nativeDeviceContextVersion;
 
+        // The immediate context as ID3D11DeviceContext4, which signals GraphicsFence; null without GraphicsFence
+        private ID3D11DeviceContext4* nativeDeviceContext4;
+
+        /// <summary>
+        ///   Gets the fence the immediate context signals at <see cref="CommandList.Flush"/>, or <see langword="null"/>
+        ///   when the driver has no <c>ID3D11Fence</c>: then every <see cref="GpuSyncPoint"/> is completed.
+        /// </summary>
+        internal FenceHelper GraphicsFence { get; private set; }
+
         private ID3D11InfoQueue* nativeInfoQueue;
 
         // GBV message IDs from D3D11_MESSAGE_ID, populated lazily via reflection so the scan
@@ -231,24 +240,37 @@ namespace Stride.Graphics
         ///   Executes a Compiled Command List.
         /// </summary>
         /// <param name="commandList">The Compiled Command List to execute.</param>
+        /// <returns>
+        ///   The sync point of the submission: once it is completed, the GPU has run the commands of the Command List.
+        /// </returns>
         /// <exception cref="NotImplementedException">Deferred CommandList execution is not implemented for Direct3D 11.</exception>"
         /// <remarks>
         ///   A Compiled Command List is a list of commands that have been recorded for execution on the Graphics Device
         ///   at a later time. This method executes the commands in the list. This is known as <em>deferred execution</em>.
         /// </remarks>
-        public void ExecuteCommandList(CompiledCommandList commandList) => throw new NotImplementedException();
+        public GpuSyncPoint ExecuteCommandList(CompiledCommandList commandList) => throw new NotImplementedException();
 
         /// <summary>
         ///   Executes multiple Compiled Command Lists.
         /// </summary>
         /// <param name="count">The number of Compiled Command Lists to execute.</param>
         /// <param name="commandLists">The Compiled Command Lists to execute.</param>
+        /// <returns>
+        ///   The sync point of the submission: once it is completed, the GPU has run the commands of the Command Lists.
+        /// </returns>
         /// <exception cref="NotImplementedException">Deferred CommandList execution is not implemented for Direct3D 11.</exception>"
         /// <remarks>
         ///   A Compiled Command List is a list of commands that have been recorded for execution on the Graphics Device
         ///   at a later time. This method executes the commands in the list. This is known as <em>deferred execution</em>.
         /// </remarks>
-        public void ExecuteCommandLists(int count, CompiledCommandList[] commandLists) => throw new NotImplementedException();
+        public GpuSyncPoint ExecuteCommandLists(int count, CompiledCommandList[] commandLists) => throw new NotImplementedException();
+
+        /// <summary>
+        ///   Signals <see cref="GraphicsFence"/> after the commands recorded so far. Called on the render thread, which then
+        ///   flushes the context.
+        /// </summary>
+        /// <returns>The sync point of the signal, or <see langword="default"/> without <see cref="GraphicsFence"/>.</returns>
+        internal GpuSyncPoint SignalGraphics() => GraphicsFence is null ? default : GraphicsFence.Signal(nativeDeviceContext4);
 
         /// <summary>
         ///   Simulates a device loss: from now on, the status says <see cref="GraphicsDeviceStatus.Reset"/>.
@@ -406,6 +428,21 @@ namespace Stride.Graphics
             }
 
             IsProfilingSupported = IsDebugMode || deviceCreationFlags.HasFlag(DeviceCreationFlags.GpuMarkers);
+
+            GraphicsFence = FenceHelper.TryCreate(nativeDevice);
+            if (GraphicsFence is not null)
+            {
+                HResult result = nativeDeviceContext->QueryInterface(out ComPtr<ID3D11DeviceContext4> context4);
+                if (result.IsSuccess)
+                {
+                    nativeDeviceContext4 = context4.Handle;
+                }
+                else
+                {
+                    GraphicsFence.Dispose();
+                    GraphicsFence = null;
+                }
+            }
 
             if (IsDebugMode)
             {
@@ -757,6 +794,10 @@ namespace Stride.Graphics
 
             nativeDeviceContext->ClearState();
             nativeDeviceContext->Flush();
+
+            SafeRelease(ref nativeDeviceContext4);
+            GraphicsFence?.Dispose();
+            GraphicsFence = null;
 
             // The immediate context holds a reference on the device: the device is not freed while it lives
             SafeRelease(ref nativeDeviceContext);
