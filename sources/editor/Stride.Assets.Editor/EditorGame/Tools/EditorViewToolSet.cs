@@ -7,6 +7,7 @@ using Stride.Core.Mathematics;
 using Stride.Input;
 using Stride.Assets.Editor.AssetEditors.EntityHierarchyEditor.Tools;
 using Stride.Assets.Editor.AssetEditors.Gizmos;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.EditorGame.Tools;
 

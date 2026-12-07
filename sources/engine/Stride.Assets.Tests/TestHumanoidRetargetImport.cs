@@ -14,6 +14,7 @@ using Stride.Core.Serialization.Contents;
 using Stride.Importer.ThreeD;
 using Stride.Rendering;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Assets.Tests;
 
@@ -54,8 +55,8 @@ public class TestHumanoidRetargetImport
 
         var plainLocals = new TransformTRS[skeleton.Nodes.Length];
         var retargetedLocals = new TransformTRS[skeleton.Nodes.Length];
-        var plainWorld = new Matrix[skeleton.Nodes.Length];
-        var retargetedWorld = new Matrix[skeleton.Nodes.Length];
+        var plainWorld = new Matrix4x4[skeleton.Nodes.Length];
+        var retargetedWorld = new Matrix4x4[skeleton.Nodes.Length];
         for (var key = 0; key < hipsPositions.KeyFrames.Count; ++key)
         {
             var time = hipsPositions.KeyFrames[key].Time;

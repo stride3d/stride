@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core.Mathematics;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.EditorGame.Tools;
 
@@ -60,7 +61,7 @@ internal static class RectangleSelection
     /// <param name="rectangle">The rectangle, in normalized view coordinates.</param>
     /// <param name="bounds">The box, in world space.</param>
     /// <param name="viewProjection">The view and projection matrices of the camera of the view.</param>
-    public static bool Contains(RectangleF rectangle, BoundingBox bounds, Matrix viewProjection)
+    public static bool Contains(RectangleF rectangle, BoundingBox bounds, Matrix4x4 viewProjection)
     {
         foreach (var corner in bounds.GetCorners())
         {
@@ -77,7 +78,7 @@ internal static class RectangleSelection
     /// <param name="rectangle">The rectangle, in normalized view coordinates.</param>
     /// <param name="point">The point, in world space.</param>
     /// <param name="viewProjection">The view and projection matrices of the camera of the view.</param>
-    public static bool Contains(RectangleF rectangle, Vector3 point, Matrix viewProjection)
+    public static bool Contains(RectangleF rectangle, Vector3 point, Matrix4x4 viewProjection)
     {
         var clip = Vector4.Transform(new Vector4(point, 1.0f), viewProjection);
         if (clip.W <= MathUtil.ZeroTolerance)

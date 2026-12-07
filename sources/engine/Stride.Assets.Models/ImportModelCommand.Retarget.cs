@@ -11,6 +11,7 @@ using Stride.Core.BuildEngine;
 using Stride.Core.Mathematics;
 using Stride.Core.Serialization.Contents;
 using Stride.Rendering;
+using System.Numerics;
 
 namespace Stride.Assets.Models
 {
@@ -175,8 +176,8 @@ namespace Stride.Assets.Models
             var rootRotationOut = new AnimationCurve<Quaternion>();
 
             var fileLocals = new TransformTRS[fileNodes.Length];
-            var fileWorld = new Matrix[fileNodes.Length];
-            var boneWorld = new Matrix[HumanoidBones.Count];
+            var fileWorld = new Matrix4x4[fileNodes.Length];
+            var boneWorld = new Matrix4x4[HumanoidBones.Count];
             var targetLocals = new TransformTRS[targetSkeleton.Nodes.Length];
             foreach (var time in keyTimes)
             {

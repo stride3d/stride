@@ -15,6 +15,7 @@ using Stride.Core.Presentation.Quantum.ViewModels;
 using Stride.GameStudio.Avalonia.Tests.Helpers;
 using Stride.GameStudio.Avalonia.Views;
 using Point = Avalonia.Point;
+using System.Numerics;
 
 namespace Stride.GameStudio.Avalonia.Tests;
 
