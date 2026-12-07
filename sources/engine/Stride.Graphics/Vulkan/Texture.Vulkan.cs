@@ -273,7 +273,8 @@ namespace Stride.Graphics
             // Allocate and bind memory
             GraphicsDevice.NativeDeviceApi.vkGetBufferMemoryRequirements(NativeBuffer, out var memoryRequirements);
 
-            AllocateMemory(VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent, memoryRequirements);
+            // Read back: memory the CPU caches when there is some
+            AllocateMemory(VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent, memoryRequirements, preferredProperties: VkMemoryPropertyFlags.HostCached);
 
             if (NativeMemory != VkDeviceMemory.Null)
             {

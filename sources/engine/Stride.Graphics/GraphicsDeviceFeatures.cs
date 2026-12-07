@@ -170,6 +170,16 @@ public partial struct GraphicsDeviceFeatures
     public readonly bool HasResourceRenaming;
 
     /// <summary>
+    ///   A value indicating if <see cref="Buffer.Map"/> can map a <see cref="CpuAccess.Write"/> or <see cref="CpuAccess.Read"/>
+    ///   Buffer, from any thread, and keep it mapped while the GPU uses it: on Direct3D 12 and Vulkan.
+    /// </summary>
+    /// <remarks>
+    ///   Not on Direct3D 11, where only the render thread can use the device context, and a native map waits for the GPU;
+    ///   nor on the Null device. There, a Buffer is mapped with <see cref="CommandList.MapSubResource"/> on the render thread.
+    /// </remarks>
+    public readonly bool HasBufferMapping;
+
+    /// <summary>
     ///   A value indicating if the <see cref="GraphicsDevice"/> supports index buffers of 32-bit indices.
     /// </summary>
     /// <seealso cref="Buffer.Index"/>
@@ -292,7 +302,7 @@ public partial struct GraphicsDeviceFeatures
                $"HasMultiThreadingConcurrentResources: {HasMultiThreadingConcurrentResources}, " +
                $"HasDriverCommandLists: {HasDriverCommandLists}, HasSRgb: {HasSRgb}, " +
                $"HasDepthAsSRV: {HasDepthAsSRV}, HasDepthAsReadOnlyRT: {HasDepthAsReadOnlyRT}, " +
-               $"HasMultiSampleDepthAsSRV: {HasMultiSampleDepthAsSRV}, HasResourceRenaming: {HasResourceRenaming}, " +
+               $"HasMultiSampleDepthAsSRV: {HasMultiSampleDepthAsSRV}, HasResourceRenaming: {HasResourceRenaming}, HasBufferMapping: {HasBufferMapping}, " +
                $"HasIndex32Bits: {HasIndex32Bits}, HasGeometryShaders: {HasGeometryShaders}, " +
                $"HasPixelShaderUnorderedAccess: {HasPixelShaderUnorderedAccess}, " +
                $"BindlessTier: {BindlessTier} (GPU: {GpuBindless.Tier}{(GpuBindless.Detail is null ? "" : $", {GpuBindless.Detail}")}), " +

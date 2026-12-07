@@ -58,6 +58,8 @@ namespace Stride.Graphics
             CurrentProfile = GraphicsProfileHelper.FromFeatureLevel(nativeDevice.GetFeatureLevel());
 
             HasResourceRenaming = true;
+            // A mapped Buffer can't be used by the GPU
+            HasBufferMapping = false;
 
             HasComputeShaders = CheckComputeShadersSupport();
             HasDoublePrecision = CheckDoubleOpsInShadersSupport();

@@ -444,16 +444,20 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Finds the first memory type allowed by <paramref name="memoryTypeBits"/> that has all the <paramref name="properties"/>.
+        ///   Finds the first memory type allowed by <paramref name="memoryTypeBits"/> that has all the <paramref name="properties"/>,
+        ///   and the <paramref name="preferredProperties"/> too when there is one.
         /// </summary>
         /// <exception cref="NotSupportedException">No memory type of the device matches.</exception>
-        internal uint FindMemoryTypeIndex(uint memoryTypeBits, VkMemoryPropertyFlags properties)
+        internal uint FindMemoryTypeIndex(uint memoryTypeBits, VkMemoryPropertyFlags properties, VkMemoryPropertyFlags preferredProperties = VkMemoryPropertyFlags.None)
         {
             NativeInstanceApi.vkGetPhysicalDeviceMemoryProperties(NativePhysicalDevice, out var memoryProperties);
-            for (int i = 0; i < memoryProperties.memoryTypeCount; i++)
+            foreach (var wanted in (ReadOnlySpan<VkMemoryPropertyFlags>) [properties | preferredProperties, properties])
             {
-                if ((memoryTypeBits & (1u << i)) != 0 && (memoryProperties.memoryTypes[i].propertyFlags & properties) == properties)
-                    return (uint)i;
+                for (int i = 0; i < memoryProperties.memoryTypeCount; i++)
+                {
+                    if ((memoryTypeBits & (1u << i)) != 0 && (memoryProperties.memoryTypes[i].propertyFlags & wanted) == wanted)
+                        return (uint)i;
+                }
             }
 
             throw new NotSupportedException($"No Vulkan memory type of the device has the properties {properties} (allowed types: 0x{memoryTypeBits:X}).");

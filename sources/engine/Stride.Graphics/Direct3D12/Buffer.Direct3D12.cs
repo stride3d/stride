@@ -98,7 +98,30 @@ namespace Stride.Graphics
         {
             GraphicsDevice?.RegisterBufferMemoryUsage(-SizeInBytes);
 
+            // Released with the resource
+            mappedMemory = null;
+
             base.OnDestroyed(immediately);
+        }
+
+        private unsafe partial byte* MapImpl()
+        {
+            // Upload memory is written, never read: an empty read range
+            var noRead = new D3D12Range { Begin = 0, End = 0 };
+            void* memory = null;
+            HResult result = CpuAccess == CpuAccess.Write
+                ? NativeResource.Map(Subresource: 0, in noRead, ref memory)
+                : NativeResource.Map(Subresource: 0, in NullRef<D3D12Range>(), ref memory);
+
+            if (result.IsFailure)
+                result.Throw();
+
+            return (byte*) memory;
+        }
+
+        private partial void UnmapImpl()
+        {
+            NativeResource.Unmap(Subresource: 0, pWrittenRange: in NullRef<D3D12Range>());
         }
 
         /// <summary>
@@ -117,6 +140,8 @@ namespace Stride.Graphics
         /// </exception>
         public void Recreate(IntPtr dataPointer)
         {
+            ThrowIfMapped();
+
             bool hasInitData = dataPointer != IntPtr.Zero;
 
             // Final post-init state derived from the buffer's flags. Consumed by

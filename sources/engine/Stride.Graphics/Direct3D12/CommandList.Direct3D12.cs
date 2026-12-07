@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 using Silk.NET.Core.Native;
 using Silk.NET.DXGI;
@@ -2560,6 +2561,8 @@ namespace Stride.Graphics
             }
             else if (resource is Buffer buffer)
             {
+                // A discard would also replace the native buffer under Buffer.Map's memory
+                buffer.ThrowIfMapped();
                 usage = buffer.CpuAccess;
 
                 if (lengthInBytes == 0)
@@ -2631,6 +2634,9 @@ namespace Stride.Graphics
             if (result.IsFailure)
                 result.Throw();
 
+            if (resource is Buffer mappedBuffer)
+                Interlocked.Increment(ref mappedBuffer.SubResourceMapCount);
+
             var mappedData = new DataBox((IntPtr)((byte*) mappedMemory + memoryOffset), rowPitch, depthStride);
             return new MappedResource(resource, subResourceIndex, mappedData, offsetInBytes, lengthInBytes);
         }
@@ -2648,6 +2654,9 @@ namespace Stride.Graphics
             scoped ref var fullRange = ref NullRef<D3D12Range>();
 
             unmapped.Resource.NativeResource.Unmap((uint) unmapped.SubResourceIndex, pWrittenRange: in fullRange);
+
+            if (unmapped.Resource is Buffer unmappedBuffer)
+                Interlocked.Decrement(ref unmappedBuffer.SubResourceMapCount);
         }
 
         #region DescriptorHeapWrapper structure

@@ -82,6 +82,7 @@ public unsafe partial struct GraphicsDeviceFeatures
         HasPixelShaderUnorderedAccess = true;
 
         HasResourceRenaming = false;
+        HasBufferMapping = true;
 
         HasMultiThreadingConcurrentResources = true;
         HasDriverCommandLists = true;

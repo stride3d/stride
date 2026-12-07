@@ -48,6 +48,7 @@ namespace Stride.Graphics
             HasPixelShaderUnorderedAccess = deviceRoot.EnabledFeatures.fragmentStoresAndAtomics;
 
             HasResourceRenaming = false;
+            HasBufferMapping = true;
 
             var physicalDevice = deviceRoot.NativePhysicalDevice;
             var instanceApi = deviceRoot.NativeInstanceApi;

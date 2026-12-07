@@ -158,6 +158,11 @@ namespace Stride.Graphics
             base.OnDestroyed(immediately);
         }
 
+        // Not reached: Map throws first, as the device has no GraphicsDeviceFeatures.HasBufferMapping
+        private unsafe partial byte* MapImpl() => throw new NotSupportedException();
+
+        private partial void UnmapImpl() => throw new NotSupportedException();
+
         /// <summary>
         ///   Replaces the native buffer with a new one initialized with the provided data, keeping the description.
         /// </summary>
