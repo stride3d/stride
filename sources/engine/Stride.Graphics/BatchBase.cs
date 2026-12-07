@@ -93,7 +93,7 @@ namespace Stride.Graphics
         private Texture[] drawTextures;
         private List<Buffer> lastFrameBuffers;
 
-        private protected readonly int vertexStructSize;
+        private readonly int vertexStructSize;
         private readonly int indexStructSize;
 
         /// <summary>
@@ -428,17 +428,34 @@ namespace Stride.Graphics
             DrawBatchPerTextureAndPass(sprites, offset, count);
         }
 
-        private protected virtual void DrawBatchPerTextureAndPass(ElementInfo[] sprites, int offset, int count)
+        private void DrawBatchPerTextureAndPass(ElementInfo[] sprites, int offset, int count)
         {
+#if STRIDE_GRAPHICS_API_DIRECT3D11
+            // Direct3D 11 streams the elements of every draw into the same buffers of the context: each map appends after the
+            // previous draws with no-overwrite, and the first map after the buffers wrap discards them, so that the driver keeps
+            // their old contents until the draws that read them are done.
+            ResourceContext.VertexBuffer ??= Buffer.New(graphicsDevice, new BufferDescription(ResourceContext.VertexCount * vertexStructSize, BufferFlags.VertexBuffer, GraphicsResourceUsage.Dynamic)).DisposeBy(ResourceContext);
+            ResourceContext.IndexBuffer ??= Buffer.New(graphicsDevice, new BufferDescription(ResourceContext.IndexCount * indexStructSize, BufferFlags.IndexBuffer, GraphicsResourceUsage.Dynamic)).DisposeBy(ResourceContext);
+            GraphicsContext.CommandList.SetVertexBuffer(0, ResourceContext.VertexBuffer, 0, vertexStructSize);
+            if (ResourceContext.IsIndexBufferDynamic)
+                GraphicsContext.CommandList.SetIndexBuffer(ResourceContext.IndexBuffer, 0, indexStructSize == sizeof(int));
+#else
+            // The other APIs take new temporary buffers for each draw
             ResourceContext.VertexBufferPosition = ResourceContext.VertexCount;
             ResourceContext.IndexBufferPosition = ResourceContext.IndexCount;
+#endif
             for (int end = offset + count; offset < end;)
             {
-                if (ResourceContext.VertexBufferPosition == ResourceContext.VertexCount || ResourceContext.IndexBufferPosition == ResourceContext.IndexCount) // Buffer is full, fetch the next ones
+                var mapMode = MapMode.WriteNoOverwrite;
+                ref var firstElementInfo = ref sprites[offset];
+                if (ResourceContext.VertexBufferPosition + firstElementInfo.VertexCount > ResourceContext.VertexCount ||
+                    ResourceContext.IndexBufferPosition + firstElementInfo.IndexCount > ResourceContext.IndexCount) // Buffer is full, start over or fetch the next ones
                 {
                     ResourceContext.VertexBufferPosition = 0;
                     ResourceContext.IndexBufferPosition = 0;
-
+#if STRIDE_GRAPHICS_API_DIRECT3D11
+                    mapMode = MapMode.WriteDiscard;
+#else
                     ResourceContext.VertexBuffer = GraphicsContext.Allocator.GetTemporaryBuffer(new BufferDescription(ResourceContext.VertexCount * vertexStructSize, BufferFlags.VertexBuffer, GraphicsResourceUsage.Dynamic));
                     GraphicsContext.CommandList.SetVertexBuffer(0, ResourceContext.VertexBuffer, 0, vertexStructSize);
                     lastFrameBuffers.Add(ResourceContext.VertexBuffer);
@@ -449,12 +466,13 @@ namespace Stride.Graphics
                         GraphicsContext.CommandList.SetIndexBuffer(ResourceContext.IndexBuffer, 0, indexStructSize == sizeof(int));
                         lastFrameBuffers.Add(ResourceContext.IndexBuffer);
                     }
+#endif
                 }
 
                 int indexCount = 0, vertexCount = 0;
                 int batchStart = offset;
                 for (int vertexLeft = ResourceContext.VertexCount - ResourceContext.VertexBufferPosition, indexLeft = ResourceContext.IndexCount - ResourceContext.IndexBufferPosition;
-                     offset < end && vertexCount < vertexLeft && indexCount < indexLeft;
+                     offset < end && vertexCount + sprites[offset].VertexCount <= vertexLeft && indexCount + sprites[offset].IndexCount <= indexLeft;
                      offset++)
                 {
                     ref var spriteElementInfo = ref sprites[offset];
@@ -467,9 +485,9 @@ namespace Stride.Graphics
                 var offsetIndexInBytes = ResourceContext.IndexBufferPosition * indexStructSize;
 
                 var mappedIndices = new MappedResource();
-                var mappedVertices = GraphicsContext.CommandList.MapSubResource(ResourceContext.VertexBuffer, 0, MapMode.WriteNoOverwrite, false, offsetVertexInBytes, vertexCount * vertexStructSize);
+                var mappedVertices = GraphicsContext.CommandList.MapSubResource(ResourceContext.VertexBuffer, 0, mapMode, false, offsetVertexInBytes, vertexCount * vertexStructSize);
                 if (ResourceContext.IsIndexBufferDynamic)
-                    mappedIndices = GraphicsContext.CommandList.MapSubResource(ResourceContext.IndexBuffer, 0, MapMode.WriteNoOverwrite, false, offsetIndexInBytes, indexCount * indexStructSize);
+                    mappedIndices = GraphicsContext.CommandList.MapSubResource(ResourceContext.IndexBuffer, 0, mapMode, false, offsetIndexInBytes, indexCount * indexStructSize);
 
                 var vertexPointer = mappedVertices.DataBox.DataPointer;
                 var indexPointer = mappedIndices.DataBox.DataPointer;
