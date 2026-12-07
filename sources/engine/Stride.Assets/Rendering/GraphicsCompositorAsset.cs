@@ -38,9 +38,10 @@ namespace Stride.Assets.Rendering
     [AssetUpgrader(StrideConfig.LogicalPackageName, "2.1.0.2", "3.1.0.1", typeof(RenderingSplitUpgrader))]
     [AssetUpgrader(StrideConfig.LogicalPackageName, "3.1.0.1", "3.1.0.2", typeof(ParticleFeatureOwnershipUpgrader))]
     [AssetUpgrader(StrideConfig.LogicalPackageName, "3.1.0.2", "3.1.0.3", typeof(UIFeatureOwnershipUpgrader))]
+    [AssetUpgrader(StrideConfig.LogicalPackageName, "3.1.0.3", "3.1.0.4", typeof(VirtualRealityProviderUpgrader))]
     public partial class GraphicsCompositorAsset : Asset
     {
-        private const string CurrentVersion = "3.1.0.3";
+        private const string CurrentVersion = "3.1.0.4";
 
         /// <summary>
         /// The default file extension used by the <see cref="GraphicsCompositorAsset"/>.
@@ -233,6 +234,114 @@ namespace Stride.Assets.Rendering
                     items.Insert(index, new YamlScalarNode(newKey), item.Value);
                 }
             }
+        }
+
+        // In 4.5, the VRSettings of a forward renderer became its VirtualReality provider, a VRHeadsetProvider. Settings that
+        // don't turn VR on and list no API or overlay go (the renderer has no provider); the others are tagged, owned by a
+        // derived compositor, and lose the APIs that are gone: Oculus becomes OpenXR, Windows Mixed Reality is dropped.
+        internal sealed class VirtualRealityProviderUpgrader : AssetUpgraderBase
+        {
+            internal const string HeadsetProviderTag = "!Stride.Rendering.Compositing.VRHeadsetProvider,Stride.Engine";
+
+            protected override void UpgradeAsset(AssetMigrationContext context, PackageVersion currentVersion, PackageVersion targetVersion, dynamic asset, PackageLoadingAssetFile assetFile, OverrideUpgraderHint overrideHint)
+            {
+                YamlNode assetNode = asset.Node;
+                var isDerived = asset.Archetype != null;
+                foreach (var renderer in assetNode.AllNodes.OfType<YamlMappingNode>().ToList())
+                {
+                    var members = renderer.Children;
+                    var index = members.ToList().FindIndex(x => IsVRSettings(x.Key));
+                    if (index < 0)
+                        continue;
+
+                    var settings = members[index].Value as YamlMappingNode;
+                    members.RemoveAt(index);
+                    if (settings == null)
+                        continue;
+
+                    if (!KeepsProvider(settings))
+                        continue;
+
+                    StripOverrides(settings);
+                    UpgradeApis(context, settings);
+                    settings.Tag = HeadsetProviderTag;
+                    members.Insert(index, new YamlScalarNode("VirtualReality" + (isDerived ? OverrideType.New.ToText() : "")), settings);
+                }
+            }
+
+            /// <summary>
+            /// Whether the <c>VRSettings</c> of a forward renderer become a provider: they turn VR on, or list an API that is still
+            /// supported or an overlay. The project upgrade adds the <c>Stride.VirtualReality</c> package for the same compositors.
+            /// </summary>
+            internal static bool KeepsProvider(YamlMappingNode settings)
+                => IsTrue(settings, "Enabled")
+                    || !IsEmpty(settings, "Overlays")
+                    || Member(settings, "RequiredApis") is YamlMappingNode apis && apis.Children.Any(x => Api(x.Value) != "WindowsMixedReality");
+
+            /// <summary>
+            /// Whether a member key is the <c>VRSettings</c> of a forward renderer.
+            /// </summary>
+            internal static bool IsVRSettings(YamlNode key) => key is YamlScalarNode { Value: { } name } && WithoutOverride(name) == "VRSettings";
+
+            // Drops the Windows Mixed Reality APIs and makes the Oculus ones OpenXR
+            private static void UpgradeApis(AssetMigrationContext context, YamlMappingNode settings)
+            {
+                if (Member(settings, "RequiredApis") is not YamlMappingNode apis)
+                    return;
+
+                var hasOpenXR = apis.Children.Any(x => Api(x.Value) == "OpenXR");
+                foreach (var item in apis.Children.ToList())
+                {
+                    switch (Api(item.Value))
+                    {
+                        case "WindowsMixedReality":
+                            apis.Children.Remove(item.Key);
+                            context.Log.Warning("Windows Mixed Reality is no longer supported: it is removed from the VR APIs of this compositor.");
+                            break;
+                        case "Oculus" when hasOpenXR:
+                            apis.Children.Remove(item.Key);
+                            context.Log.Warning("The Oculus API is no longer supported: it is removed from the VR APIs of this compositor, which already lists OpenXR, the API of Meta's runtime.");
+                            break;
+                        case "Oculus":
+                            ((YamlMappingNode)item.Value).Children[new YamlScalarNode("Api")] = new YamlScalarNode("OpenXR");
+                            hasOpenXR = true;
+                            context.Log.Warning("The Oculus API is no longer supported: this compositor uses OpenXR, the API of Meta's runtime, in its place.");
+                            break;
+                    }
+                }
+            }
+
+            private static string Api(YamlNode item)
+                => item is YamlMappingNode mapping && Member(mapping, "Api") is YamlScalarNode { Value: { } api } ? api : null;
+
+            private static YamlNode Member(YamlMappingNode mapping, string name)
+                => mapping.Children.FirstOrDefault(x => x.Key is YamlScalarNode { Value: { } key } && WithoutOverride(key) == name).Value;
+
+            private static bool IsTrue(YamlMappingNode mapping, string name)
+                => Member(mapping, name) is YamlScalarNode { Value: "true" };
+
+            private static bool IsEmpty(YamlMappingNode mapping, string name)
+                => Member(mapping, name) is not YamlMappingNode { Children.Count: > 0 };
+
+            // The provider is new in a derived compositor, as the base has none: nothing inside it overrides the base
+            private static void StripOverrides(YamlMappingNode settings)
+            {
+                foreach (var mapping in settings.AllNodes.OfType<YamlMappingNode>().ToList())
+                {
+                    var items = mapping.Children;
+                    for (var i = 0; i < items.Count; i++)
+                    {
+                        if (items[i].Key is YamlScalarNode { Value: { } key } && WithoutOverride(key) != key)
+                        {
+                            var value = items[i].Value;
+                            items.RemoveAt(i);
+                            items.Insert(i, new YamlScalarNode(WithoutOverride(key)), value);
+                        }
+                    }
+                }
+            }
+
+            private static string WithoutOverride(string key) => key.TrimEnd('*', '!');
         }
     }
 }

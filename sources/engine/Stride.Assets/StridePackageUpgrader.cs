@@ -272,6 +272,23 @@ namespace Stride.Assets
                     MethodOverrideRename("Stride.VirtualReality.TouchController", "IsTouchReleased", "IsRawTouchReleased", SyntaxKind.ProtectedKeyword)),
             ]);
 
+            registry.Code("4.5.10.0",
+            [
+                // 4.5.10: VR left Stride.Engine for the optional Stride.VirtualReality package: Game.VRDeviceSystem and
+                // ForwardRenderer.VRSettings are extension properties there, and the compositing types moved to its namespace.
+                Rewrite("Use `Game.VRDeviceSystem` and `ForwardRenderer.VRSettings` as extension members of `Stride.VirtualReality`",
+                    MemberToExtension("Stride.Engine.Game", "VRDeviceSystem", "Stride.VirtualReality"),
+                    MemberToExtension("Stride.Rendering.Compositing.ForwardRenderer", "VRSettings", "Stride.VirtualReality")),
+                Rewrite("Move the VR compositing types to `Stride.VirtualReality`, and rename `VRRendererSettings` to `VRHeadsetProvider`",
+                    TypeRename("Stride.Rendering.Compositing.VRRendererSettings", "Stride.VirtualReality.VRHeadsetProvider"),
+                    TypeRename("Stride.Rendering.Compositing.VRDeviceDescription", "Stride.VirtualReality.VRDeviceDescription"),
+                    TypeRename("Stride.Rendering.Compositing.VROverlayRenderer", "Stride.VirtualReality.VROverlayRenderer")),
+
+                // 4.5.10: the Oculus API is gone; Meta's runtime implements OpenXR.
+                Rewrite("Use `VRApi.OpenXR` in place of `VRApi.Oculus`, whose API is gone",
+                    MemberRename("Stride.VirtualReality.VRApi", "Oculus", "OpenXR")) with { MayChangeBehaviour = true },
+            ]);
+
             // Structural csproj migrations, gated by the version each change landed at. Run against the
             // NEW-version project (after the reference bump) by UpgradeBeforeAssembliesLoaded.
             registry.Project("4.1.0.0", "Target .NET 6, and remove the `Stride` reference of Linux and macOS executables", UpgradeProjectTo41);
@@ -285,6 +302,7 @@ namespace Stride.Assets
             registry.Project("4.5.7.0", "Raise the minimum Android version (`SupportedOSPlatformVersion`) of Android projects to Android 13 (API 33)", UpgradeAndroidToApi33);
             registry.Project("4.5.8.0", "Give an executable that names no platform the platform of the machine that upgrades it (`net10.0-windows` on Windows), since such an executable now runs on every desktop OS, with Vulkan only", UpgradePortableExecutable);
             registry.Project("4.5.9.0", "Set `StrideContainsAssetTypes` on a library that targets Windows only, since the asset compiler and Game Studio now load such a library only when it asks for it", UpgradeWindowsOnlyLibrary);
+            registry.Project("4.5.10.0", "Add a `Stride.VirtualReality` reference to a project that uses VR, since VR left `Stride.Engine`", UpgradeVirtualRealityPackage);
         }
 
         private static bool IsSkippedPackage(string packageName)
@@ -523,12 +541,7 @@ namespace Stride.Assets
         internal static void UpgradeProjectTo45(ProjectUpgradeContext context)
         {
             var project = context.Project;
-
-            // Game.Audio is now an extension property, which needs C# 14. The default of an old framework (C# 10 for net6.0)
-            // is not the project's choice: it gets C# 14 on net10.0.
-            var languageVersion = project.GetPropertyValue("LangVersion");
-            if (IsSetByProject(project, "LangVersion") && double.TryParse(languageVersion, NumberStyles.Float, CultureInfo.InvariantCulture, out var version) && version < 14)
-                context.Log.Warning($"[{context.ProjectFullPath.GetFileName()}] sets LangVersion {languageVersion}: Game.Audio is now an extension property, which needs C# 14. Raise LangVersion, or use Services.GetService<AudioSystem>() instead.");
+            WarnIfBelowCSharp14(context, "Game.Audio is now an extension property", "Services.GetService<AudioSystem>()");
 
             var packageReferences = project.Xml.ItemGroups.SelectMany(g => g.Items).Where(x => x.ItemType == "PackageReference").ToArray();
             if (packageReferences.Any(x => string.Equals(x.Include, "Stride.Audio", StringComparison.OrdinalIgnoreCase))
@@ -558,6 +571,15 @@ namespace Stride.Assets
                 reference.AddMetadata(metadata.Name, metadata.Value, metadata.ExpressedAsAttribute);
             context.IsDirty = true;
             context.Log.Info($"Added the {packageId} package reference: {reason}.");
+        }
+
+        // Warns a project that sets a LangVersion below C# 14, which extension members need. The default of an old framework
+        // (C# 10 for net6.0) is not the project's choice: it gets C# 14 on net10.0.
+        private static void WarnIfBelowCSharp14(ProjectUpgradeContext context, string change, string instead)
+        {
+            var languageVersion = context.Project.GetPropertyValue("LangVersion");
+            if (IsSetByProject(context.Project, "LangVersion") && double.TryParse(languageVersion, NumberStyles.Float, CultureInfo.InvariantCulture, out var version) && version < 14)
+                context.Log.Warning($"[{context.ProjectFullPath.GetFileName()}] sets LangVersion {languageVersion}: {change}, and extension members need C# 14. Raise LangVersion, or use {instead} instead.");
         }
 
         // The asset file extensions whose asset types a plugin package's Assets companion holds, with that package:

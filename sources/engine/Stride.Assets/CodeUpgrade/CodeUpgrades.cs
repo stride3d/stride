@@ -314,6 +314,55 @@ public static partial class CodeUpgrades
     }
 
     /// <summary>
+    /// Migrates a type renamed or moved to another namespace: <c>OldNs.Foo</c> → <c>NewNs.Bar</c>. A qualified reference
+    /// (in code, a <c>using</c> alias or a cref) gets the new full name; a simple one gets the new name, and its file the
+    /// <c>using</c> of the new namespace when the namespace changed.
+    /// </summary>
+    /// <param name="typeName">The full metadata name of the type, e.g. <c>"Stride.Rendering.Compositing.VRRendererSettings"</c>.</param>
+    /// <param name="newTypeName">The new full name of the type.</param>
+    public static SymbolRewrite TypeRename(string typeName, string newTypeName)
+    {
+        ArgumentNullException.ThrowIfNull(typeName);
+        ArgumentNullException.ThrowIfNull(newTypeName);
+        var oldName = TypeName(typeName);
+        var newName = TypeName(newTypeName);
+        var newNamespace = newTypeName[..^(newName.Length + 1)];
+        var sameNamespace = typeName[..^oldName.Length] == newTypeName[..^newName.Length];
+
+        return new SymbolRewrite(
+            compilation => compilation.GetTypeByMetadataName(typeName) is { } type ? [type] : [],
+            (editor, referenceNode, symbol) =>
+            {
+                if (referenceNode is not SimpleNameSyntax name || name.Identifier.ValueText != oldName)
+                    return;
+
+                var renamed = name.WithIdentifier(SyntaxFactory.Identifier(name.Identifier.LeadingTrivia, newName, name.Identifier.TrailingTrivia));
+                switch (name.Parent)
+                {
+                    case QualifiedNameSyntax qualified when qualified.Right == name:
+                        editor.ReplaceNode(qualified, sameNamespace ? qualified.WithRight(renamed) : SyntaxFactory.ParseTypeName(FullName(qualified)).WithTriviaFrom(qualified));
+                        return;
+                    case MemberAccessExpressionSyntax access when access.Name == name:
+                        editor.ReplaceNode(access, sameNamespace ? access.WithName(renamed) : SyntaxFactory.ParseExpression(FullName(access)).WithTriviaFrom(access));
+                        return;
+                    case NameMemberCrefSyntax cref when cref.Parent is QualifiedCrefSyntax qualifiedCref && qualifiedCref.Member == cref:
+                        editor.ReplaceNode(qualifiedCref, sameNamespace
+                            ? qualifiedCref.WithMember(cref.WithName(renamed))
+                            : SyntaxFactory.QualifiedCref(SyntaxFactory.ParseTypeName(newNamespace), cref.WithName(renamed.WithoutTrivia())).WithTriviaFrom(qualifiedCref));
+                        return;
+                }
+
+                editor.ReplaceNode(name, renamed);
+                // Import the namespace once per file (the callback sees the root as edited so far)
+                if (!sameNamespace)
+                    editor.ReplaceNode(editor.OriginalRoot, (root, _) => root is CompilationUnitSyntax unit ? AddUsing(unit, newNamespace) : root);
+            }) { Description = sameNamespace ? $"Rename `{oldName}` to `{newName}`" : $"Rename `{oldName}` to `{newTypeName}`" };
+
+        // A reference through global:: keeps it
+        string FullName(SyntaxNode qualified) => qualified.ToString().StartsWith("global::", StringComparison.Ordinal) ? "global::" + newTypeName : newTypeName;
+    }
+
+    /// <summary>
     /// Migrates a removed method that returned its receiver, so that the call can simply go:
     /// <c>Buffer.New(...).RecreateWith(data)</c> → <c>Buffer.New(...)</c>. Matches the method
     /// <paramref name="methodName"/> on <paramref name="declaringType"/> (its full metadata name) and

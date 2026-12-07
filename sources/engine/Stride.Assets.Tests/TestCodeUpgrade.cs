@@ -693,6 +693,109 @@ public class TestCodeUpgrade
         AssertCompiles(result);
     }
 
+    [Fact]
+    public async Task MemberRenameRenamesAnEnumValue()
+    {
+        // The 4.5.10 shape: VRApi.Oculus became VRApi.OpenXR.
+        var source = """
+            namespace TestNs
+            {
+                enum VRApi { Oculus = 0, OpenVR = 1, OpenXR = 3 }
+                enum Other { Oculus }
+                class Usage
+                {
+                    VRApi A() => VRApi.Oculus;
+                    bool B(VRApi api) => api is VRApi.Oculus;
+                    int C(VRApi api) { switch (api) { case VRApi.Oculus: return 1; default: return 0; } }
+                    Other D() => Other.Oculus;
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, Rewrite(MemberRename("TestNs.VRApi", "Oculus", "OpenXR")));
+
+        Assert.Contains("VRApi A() => VRApi.OpenXR;", result);
+        Assert.Contains("api is VRApi.OpenXR;", result);
+        Assert.Contains("case VRApi.OpenXR:", result);
+        Assert.Contains("Other D() => Other.Oculus;", result);
+    }
+
+    private const string RenamedTypeSource = """
+        namespace Old.Compositing
+        {
+            public class VRRendererSettings { public bool Enabled; }
+            public class Other { }
+        }
+        namespace New.VirtualReality
+        {
+            public class VRHeadsetProvider { public bool Enabled; }
+        }
+        """;
+
+    [Fact]
+    public async Task TypeRenameRenamesSimpleReferencesAndImportsTheNamespace()
+    {
+        var source = """
+            using Old.Compositing;
+
+            """ + RenamedTypeSource + """
+
+            namespace UserNs
+            {
+                class Mine : VRRendererSettings { }
+                class Usage
+                {
+                    VRRendererSettings A() => new VRRendererSettings { Enabled = true };
+                    string B() => nameof(VRRendererSettings);
+                    Other C() => null;
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, Rewrite(TypeRename("Old.Compositing.VRRendererSettings", "New.VirtualReality.VRHeadsetProvider")));
+
+        Assert.Equal(1, result.Split("using New.VirtualReality;").Length - 1);
+        Assert.Contains("class Mine : VRHeadsetProvider { }", result);
+        Assert.Contains("VRHeadsetProvider A() => new VRHeadsetProvider { Enabled = true };", result);
+        Assert.Contains("nameof(VRHeadsetProvider)", result);
+        // The other types of the old namespace stay, and so does its using
+        Assert.Contains("Other C() => null;", result);
+        Assert.Contains("using Old.Compositing;", result);
+        AssertCompiles(result);
+    }
+
+    [Fact]
+    public async Task TypeRenameGivesQualifiedReferencesTheNewFullName()
+    {
+        var source = """
+            using Alias = Old.Compositing.VRRendererSettings;
+
+            """ + RenamedTypeSource + """
+
+            namespace UserNs
+            {
+                /// <summary>Uses <see cref="Old.Compositing.VRRendererSettings"/>.</summary>
+                class Usage
+                {
+                    Old.Compositing.VRRendererSettings A() => new global::Old.Compositing.VRRendererSettings();
+                    Alias B() => new Alias();
+                    string C() => nameof(Old.Compositing.VRRendererSettings);
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, Rewrite(TypeRename("Old.Compositing.VRRendererSettings", "New.VirtualReality.VRHeadsetProvider")));
+
+        Assert.Contains("using Alias = New.VirtualReality.VRHeadsetProvider;", result);
+        Assert.Contains("New.VirtualReality.VRHeadsetProvider A() => new global::New.VirtualReality.VRHeadsetProvider();", result);
+        Assert.Contains("Alias B() => new Alias();", result);
+        Assert.Contains("nameof(New.VirtualReality.VRHeadsetProvider)", result);
+        Assert.Contains("""<see cref="New.VirtualReality.VRHeadsetProvider"/>""", result);
+        // Nothing to import: every reference is qualified
+        Assert.DoesNotContain("using New.VirtualReality;", result);
+        AssertCompiles(result);
+    }
+
     // The runner's fold: a step that throws is reported failed and changes nothing, and the steps after it still run
     [Fact]
     public async Task TheFoldReportsWhatEachStepDid()
