@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using Stride.Core;
-using Stride.Core.Mathematics;
 using Stride.Games;
 using Stride.Graphics;
 using Stride.Input;
@@ -40,12 +39,6 @@ namespace Stride.VirtualReality
         public int MirrorHeight;
 
         public bool RequestPassthrough;
-
-        public bool PreviousUseCustomProjectionMatrix;
-
-        public bool PreviousUseCustomViewMatrix;
-
-        public Matrix PreviousCameraProjection;
 
         public float ResolutionScale;
 

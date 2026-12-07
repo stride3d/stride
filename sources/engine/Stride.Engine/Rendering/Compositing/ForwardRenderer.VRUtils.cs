@@ -9,7 +9,7 @@ namespace Stride.Rendering.Compositing
 {
     public partial class ForwardRenderer
     {
-        private static unsafe void ComputeCommonViewMatrices(RenderContext context, Matrix* viewMatrices, Matrix* projectionMatrices)
+        private static void ComputeCommonViewMatrices(RenderContext context, ReadOnlySpan<Matrix> viewMatrices, ReadOnlySpan<Matrix> projectionMatrices)
         {
             // there are some limitations to this technique:
             //  both eyes view matrices must be facing the same direction
