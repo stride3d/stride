@@ -140,6 +140,8 @@ namespace Stride.Graphics
                 currentCommandList.SamplerHeaps.Clear();
             }
 
+            RetireUnsubmittedUploadBuffers();
+
             // Never submitted, so available right now
             // TODO: Note that it won't be available right away because CommandAllocators is currently not using a PriorityQueue but a simple Queue
             if (currentCommandList.NativeCommandAllocator.IsNotNull())
@@ -191,6 +193,7 @@ namespace Stride.Graphics
             currentCommandList.StagingResources = GraphicsDevice.StagingResourceLists.Acquire();
             currentCommandList.RecordedTransitions = GraphicsDevice.RecordedTransitionLists.Acquire();
             currentCommandList.UploadUses = GraphicsDevice.PendingUploadLists.Acquire();
+            currentCommandList.UploadBuffers = GraphicsDevice.UploadBufferLists.Acquire();
 
             // Get a new allocator and unused command list
             currentCommandList.NativeCommandAllocator = GraphicsDevice.CommandAllocators.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
@@ -281,6 +284,9 @@ namespace Stride.Graphics
 
             ClearBoundBuffers();
             boundDescriptorSets = null;
+
+            // The next recording fills upload buffers of its own: these ones are retired when this one is submitted
+            uploadBuffer = null;
 
             var commandList = currentCommandList;
             currentCommandList = default;
@@ -2364,8 +2370,7 @@ namespace Stride.Graphics
                 NativeDevice.GetCopyableFootprints(in resourceDescription, FirstSubresource: 0, NumSubresources: 1, BaseOffset: 0,
                                                    ref footprint, ref rowCount, ref rowSizeInBytes, ref uploadSize);
 
-                var uploadMemory = GraphicsDevice.AllocateUploadBuffer((int)uploadSize, out var uploadResource, out var uploadOffset, out var uploadLease,
-                                                                       D3D12.TextureDataPlacementAlignment);
+                var uploadMemory = AllocateUploadMemory((int)uploadSize, D3D12.TextureDataPlacementAlignment, out var uploadBuffer, out var uploadOffset);
 
                 var uploadRowPitch = (int)footprint.Footprint.RowPitch;
                 for (int slice = 0; slice < footprint.Footprint.Depth; slice++)
@@ -2381,9 +2386,6 @@ namespace Stride.Graphics
                     }
                 }
 
-                // Done writing the upload buffer: a replaced one is released only after this frame, which runs the copy below
-                GraphicsDevice.ReleaseUploadBuffer(uploadLease);
-
                 footprint.Offset = (ulong)uploadOffset;
 
                 BeginTransfer(resource, BarrierLayout.CopyDest, destinationTransferTransitions);
@@ -2397,7 +2399,7 @@ namespace Stride.Graphics
                 };
                 var srcRegion = new TextureCopyLocation
                 {
-                    PResource = uploadResource,
+                    PResource = uploadBuffer.Resource,
                     Type = TextureCopyType.PlacedFootprint,
                     PlacedFootprint = footprint
                 };
@@ -2413,18 +2415,15 @@ namespace Stride.Graphics
             void UpdateBuffer()
             {
                 var uploadSize = region.Right - region.Left;
-                var uploadMemory = GraphicsDevice.AllocateUploadBuffer(uploadSize, out var uploadResource, out var uploadOffset, out var uploadLease);
+                var uploadMemory = AllocateUploadMemory(uploadSize, alignment: 0, out var uploadBuffer, out var uploadOffset);
 
                 MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) sourceData.DataPointer, (uint) uploadSize);
-
-                // Done writing the upload buffer: a replaced one is released only after this frame, which runs the copy below
-                GraphicsDevice.ReleaseUploadBuffer(uploadLease);
 
                 ResourceBarrierTransition(resource, BarrierLayout.CopyDest);
                 FlushResourceBarriers();
 
                 NativeCommandList.CopyBufferRegion(pDstBuffer: resource.NativeResource, DstOffset: (ulong)region.Left,
-                                                                      uploadResource, (ulong)uploadOffset, (ulong)uploadSize);
+                                                                      uploadBuffer.Resource, (ulong)uploadOffset, (ulong)uploadSize);
             }
         }
 

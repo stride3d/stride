@@ -205,16 +205,6 @@ namespace Stride.Graphics
         /// </summary>
         internal DescriptorAllocator RenderTargetViewAllocator;
 
-        // Buffer prepared for uploading data from the CPU so it can later be copied from that Buffer
-        // to a destination Graphics Resource on the GPU.
-        // It's a single large Buffer that is reused for every upload operation. Functions like a bump allocator
-        // where the application can request a certain size and it is carved out of the large Buffer and returned.
-        private ID3D12Resource* nativeUploadBuffer;
-        private nint nativeUploadBufferMappedAddress;   // Start address of the upload buffer mapped to CPU memory
-        private int nativeUploadBufferOffset;           // Offset in bytes from the start of the upload buffer where data can be written
-        private UploadBufferLease nativeUploadBufferLease;   // The callers still writing the current upload buffer
-        private readonly object nativeUploadBufferLock = new();
-
         /// <summary>
         ///   The size in bytes of a Descriptor in a Descriptor heap for Shader Resource Views (SRVs), Unordered Acess Views (UAVs), etc.
         /// </summary>
@@ -331,6 +321,7 @@ namespace Stride.Graphics
                     Frames.Wait(frame + 1 - (ulong)MaxFramesOfUploads);
                 FrameTemporaryResources.ReleaseCompleted(Frames);
             }
+            UploadBuffers.Reclaim();
         }
 
         /// <summary>
@@ -396,7 +387,7 @@ namespace Stride.Graphics
             }
 
             for (int index = 0; index < count; index++)
-                RecycleCommandListResources(commandLists[index], commandListFenceValue);
+                RecycleCommandListResources(commandLists[index], syncPoint);
 
             if (IsDebugMode)
                 FlushDebugMessages();
@@ -610,6 +601,7 @@ namespace Stride.Graphics
             RenderTargetViewAllocator = new DescriptorAllocator(this, DescriptorHeapType.Rtv);
 
             CopyQueue = UseCopyQueue ? new CommandQueue(this, CommandListType.Copy) : GraphicsQueue;
+            UploadBuffers = new UploadBufferPool(this);
             Uploader = new ResourceUploader(this, CopyQueue);
 
             drawCommandSignature = CreateCommandSignature(IndirectArgumentType.Draw, (uint) sizeof(DrawArguments));
@@ -691,135 +683,6 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Allocates (or reuses) a Buffer prepared for uploading data from the CPU so it can later
-        ///   be copied from that Buffer to a destination Graphics Resource on the GPU.
-        /// </summary>
-        /// <param name="size">The size of the requested upload buffer, in bytes.</param>
-        /// <param name="resource">When the method returns, contains a pointer to the allocated upload Buffer.</param>
-        /// <param name="offset">
-        ///   When the method returns, contains the offset in bytes from the start of <paramref name="resource"/>
-        ///   where data can be written to.
-        /// </param>
-        /// <param name="lease">
-        ///   Passed to <see cref="ReleaseUploadBuffer"/> once the caller is done writing the memory; until then another thread
-        ///   can replace the buffer without unmapping it. A replaced buffer is released only after the current frame, so the
-        ///   copies submitted or recorded in it can still read it.
-        /// </param>
-        /// <param name="alignment">Optional alignment requisites on the returned writeable address.</param>
-        /// <returns>
-        ///   A pointer to the mapped Buffer memory that can be written. It already takes into account the
-        ///   <paramref name="offset"/>.
-        /// </returns>
-        internal IntPtr AllocateUploadBuffer(int size, out ComPtr<ID3D12Resource> resource, out int offset, out UploadBufferLease lease, int alignment = 0)
-        {
-            Debug.Assert(size > 0, "Size must be greater than zero.");
-            Debug.Assert(alignment >= 0, "Alignment must be zero or greater.");
-
-            lock (nativeUploadBufferLock)
-            {
-                return AllocateUploadBufferLocked(size, out resource, out offset, out lease, alignment);
-            }
-        }
-
-        private IntPtr AllocateUploadBufferLocked(int size, out ComPtr<ID3D12Resource> resource, out int offset, out UploadBufferLease lease, int alignment)
-        {
-            // Ensure the correct alignment for the offset in the current upload buffer
-            if (alignment > 0)
-                nativeUploadBufferOffset = (nativeUploadBufferOffset + alignment - 1) / alignment * alignment;
-
-            // If we have no upload buffer ready or its size is insufficient
-            if (nativeUploadBuffer is null || (ulong)(nativeUploadBufferOffset + size) > nativeUploadBuffer->GetDesc().Width)
-            {
-                // The replaced upload buffer is unmapped and released once its last caller is done writing it
-                if (nativeUploadBuffer is not null)
-                {
-                    nativeUploadBufferLease.Replaced = true;
-                    if (nativeUploadBufferLease.Count == 0)
-                        ReleaseReplacedUploadBuffer(nativeUploadBufferLease);
-                }
-
-                // Allocate new buffer
-                // TODO: D3D12: Recycle old ones (using fences to know when GPU is done with them)
-                // TODO: D3D12: ResourceStates.CopySource not working?
-
-                var bufferSize = Math.Max(4 * 1024 * 1024, size); // 4 MB minimum size
-
-                var heapProperties = new HeapProperties { Type = HeapType.Upload };
-                var resourceDesc = new ResourceDesc
-                {
-                    Dimension = ResourceDimension.Buffer,
-                    Width = (ulong) bufferSize,
-                    Height = 1,
-                    DepthOrArraySize = 1,
-                    MipLevels = 1,
-                    Alignment = 0,
-
-                    SampleDesc = { Count = 1, Quality = 0 },
-
-                    Format = Format.FormatUnknown,
-                    Layout = TextureLayout.LayoutRowMajor,
-                    Flags = ResourceFlags.None
-                };
-
-                HResult result = nativeDevice->CreateCommittedResource(in heapProperties, HeapFlags.None, in resourceDesc,
-                                                                       ResourceStates.GenericRead, pOptimizedClearValue: null,
-                                                                       out ComPtr<ID3D12Resource> uploadBuffer);
-                if (result.IsFailure)
-                    result.Throw();
-
-                nativeUploadBuffer = uploadBuffer;
-
-                void* mappedBufferAddress = null;
-                result = uploadBuffer.Map(Subresource: 0, pReadRange: in NullRef<Silk.NET.Direct3D12.Range>(), ref mappedBufferAddress);
-
-                if (result.IsFailure)
-                    result.Throw();
-
-                nativeUploadBufferMappedAddress = (nint) mappedBufferAddress;
-                nativeUploadBufferOffset = 0;
-                nativeUploadBufferLease = new UploadBufferLease { Buffer = nativeUploadBuffer };
-            }
-
-            // Bump allocate
-            nativeUploadBufferLease.Count++;
-            lease = nativeUploadBufferLease;
-            resource = ToComPtr(nativeUploadBuffer);
-            offset = nativeUploadBufferOffset;
-            nativeUploadBufferOffset += size;
-            return nativeUploadBufferMappedAddress + offset;
-        }
-
-        /// <summary>
-        ///   The callers that took space in one upload buffer and are still writing it. An upload buffer that is
-        ///   replaced stays mapped until the last of them calls <see cref="ReleaseUploadBuffer"/>.
-        /// </summary>
-        internal sealed class UploadBufferLease
-        {
-            internal ID3D12Resource* Buffer;
-            internal int Count;
-            internal bool Replaced;
-        }
-
-        /// <summary>
-        ///   Ends a use of the upload buffer that <see cref="AllocateUploadBuffer"/> gave <paramref name="lease"/> for. The last
-        ///   use of a buffer that was replaced meanwhile unmaps it and puts it in the temporary resources of the frame.
-        /// </summary>
-        internal void ReleaseUploadBuffer(UploadBufferLease lease)
-        {
-            lock (nativeUploadBufferLock)
-            {
-                if (--lease.Count == 0 && lease.Replaced)
-                    ReleaseReplacedUploadBuffer(lease);
-            }
-        }
-
-        private void ReleaseReplacedUploadBuffer(UploadBufferLease lease)
-        {
-            lease.Buffer->Unmap(Subresource: 0, pWrittenRange: null);
-            FrameTemporaryResources.Enqueue(Frames.CurrentFrame, ToComPtr(lease.Buffer));
-        }
-
-        /// <summary>
         ///   Releases and removes Graphics Resources that were marked for deletion but put temporarily on hold
         ///   until the GPU is done with them.
         /// </summary>
@@ -891,6 +754,7 @@ namespace Stride.Graphics
         private void ReleaseDevice()
         {
             Uploader.Dispose();
+            UploadBuffers.Dispose();
             if (CopyQueue != GraphicsQueue)
                 CopyQueue.Dispose();
             GraphicsQueue.Dispose();
@@ -900,9 +764,6 @@ namespace Stride.Graphics
             SafeRelease(ref drawCommandSignature);
             SafeRelease(ref drawIndexedCommandSignature);
             SafeRelease(ref dispatchCommandSignature);
-
-            SafeRelease(ref nativeUploadBuffer);
-            nativeUploadBufferLease = null;
 
             // Release all deferred resources (GPU is fully flushed at this point)
             FrameTemporaryResources.ReleaseAll();
@@ -1215,7 +1076,7 @@ namespace Stride.Graphics
                 }
             }
 
-            RecycleCommandListResources(commandList, commandListFenceValue);
+            RecycleCommandListResources(commandList, syncPoint);
 
             return syncPoint;
         }
@@ -1326,8 +1187,13 @@ namespace Stride.Graphics
         ///     the point at which the resources are no longer in use to avoid synchronization issues.
         ///   </para>
         /// </remarks>
-        private void RecycleCommandListResources(CompiledCommandList commandList, ulong fenceValue)
+        private void RecycleCommandListResources(CompiledCommandList commandList, GpuSyncPoint syncPoint)
         {
+            var fenceValue = syncPoint.Value;
+
+            UploadBuffers.Retire(commandList.UploadBuffers, syncPoint);
+            UploadBufferLists.Release(commandList.UploadBuffers);
+
             StagingResourceLists.Release(commandList.StagingResources);
             commandList.StagingResources.Clear();
 
