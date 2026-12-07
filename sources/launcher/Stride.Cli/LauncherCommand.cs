@@ -76,37 +76,15 @@ internal static class LauncherCommand
             return 1;
         }
 
-        // A windowed app that outlives this command, with none of its handles: a caller that reads the output of this
-        // command would wait for the launcher to exit. Its apphost doesn't look at the PATH: a dotnet only in ~/.dotnet is
-        // found through the root variables.
-        ProcessStartInfo startInfo;
-        if (OperatingSystem.IsWindows())
-        {
-            // A shell execute passes no handle, and the variables of this process, which exits next.
-            foreach (var (name, value) in dotnet.RootVariables())
-                Environment.SetEnvironmentVariable(name, value);
-            startInfo = new ProcessStartInfo(executable) { UseShellExecute = true };
-        }
-        else
-        {
-            // Pipes that are closed right away, in place of this command's input and output.
-            startInfo = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            dotnet.SetRootVariables(startInfo);
-        }
+        // Its apphost doesn't look at the PATH: a dotnet only in ~/.dotnet is found through the root variables.
+        var startInfo = new ProcessStartInfo(executable);
+        dotnet.SetRootVariables(startInfo);
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
         try
         {
-            using var process = Process.Start(startInfo);
-            if (process is null)
-                return 1;
-            if (!OperatingSystem.IsWindows())
-            {
-                process.StandardInput.Close();
-                process.StandardOutput.Close();
-                process.StandardError.Close();
-            }
-            return 0;
+            using var process = DetachedProcess.Start(startInfo);
+            return process is null ? 1 : 0;
         }
         catch (Win32Exception e)
         {
