@@ -7,6 +7,7 @@ using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
 using Stride.Core;
 
 namespace Stride.Assets;
@@ -20,7 +21,8 @@ namespace Stride.Assets;
 /// <remarks>
 /// A migration must work on the code as the user wrote it, and never rely on what an earlier migration changed: the runner
 /// also runs it alone on the original solution, and reports each change it made there but not in the fold. A document it
-/// can't change is reported with <see cref="CodeUpgradeUnits.Failed"/>, and the other documents still change.
+/// can't change is reported with <see cref="CodeUpgradeUnits.Failed"/>, and the other documents still change. Code it
+/// finds but leaves unchanged on purpose is reported with <see cref="CodeUpgradeUnits.LeftUnchanged"/>.
 /// </remarks>
 /// <param name="solution">The solution opened against the from-version closure (symbols resolve at the old version).</param>
 /// <param name="targets">The projects to migrate (their <see cref="ProjectId"/>s).</param>
@@ -29,11 +31,11 @@ namespace Stride.Assets;
 public delegate Task<Solution> CodeUpgrade(Solution solution, IReadOnlyList<ProjectId> targets, CancellationToken cancellationToken);
 
 /// <summary>
-/// Reports, from a running <see cref="CodeUpgrade"/>, the documents it could not change.
+/// Reports, from a running <see cref="CodeUpgrade"/>, the documents it could not change and the code it left unchanged.
 /// </summary>
 public static class CodeUpgradeUnits
 {
-    private static readonly AsyncLocal<Action<DocumentId, Exception>?> CurrentHandler = new();
+    private static readonly AsyncLocal<Handlers?> CurrentHandlers = new();
 
     /// <summary>
     /// Reports that the running step could not change the document <paramref name="documentId"/>: the runner leaves it as it was
@@ -43,24 +45,43 @@ public static class CodeUpgradeUnits
     {
         ArgumentNullException.ThrowIfNull(documentId);
         ArgumentNullException.ThrowIfNull(exception);
-        if (CurrentHandler.Value is { } handler)
-            handler(documentId, exception);
+        if (CurrentHandlers.Value is { } handlers)
+            handlers.Failed(documentId, exception);
         else
             ExceptionDispatchInfo.Throw(exception);
     }
 
-    // Sends the failures to handler until the result is disposed; called from the async method that runs the step, so the
-    // step and the tasks it starts see the handler
-    internal static IDisposable Collect(Action<DocumentId, Exception> handler)
+    /// <summary>
+    /// Reports that the running step found code to change at <paramref name="span"/> of the document <paramref name="documentId"/>,
+    /// but left it unchanged, e.g. as the change would alter what the code does: the upgrade report lists it as a change not made.
+    /// Outside the runner, it does nothing.
+    /// </summary>
+    /// <param name="documentId">The document, as the step got it.</param>
+    /// <param name="span">The code left unchanged, in the document as the step got it.</param>
+    /// <param name="change">
+    /// The change and why it was not made, in one line, e.g. <c>Dispatcher.For → static lambda with a state: the callback writes the captured `count`</c>.
+    /// </param>
+    public static void LeftUnchanged(DocumentId documentId, TextSpan span, string change)
     {
-        var previous = CurrentHandler.Value;
-        CurrentHandler.Value = handler;
+        ArgumentNullException.ThrowIfNull(documentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(change);
+        CurrentHandlers.Value?.LeftUnchanged(documentId, span, change);
+    }
+
+    // Sends the reports to the handlers until the result is disposed; called from the async method that runs the step, so the
+    // step and the tasks it starts see the handlers
+    internal static IDisposable Collect(Action<DocumentId, Exception> failed, Action<DocumentId, TextSpan, string> leftUnchanged)
+    {
+        var previous = CurrentHandlers.Value;
+        CurrentHandlers.Value = new Handlers(failed, leftUnchanged);
         return new Scope(previous);
     }
 
-    private sealed class Scope(Action<DocumentId, Exception>? previous) : IDisposable
+    private sealed record Handlers(Action<DocumentId, Exception> Failed, Action<DocumentId, TextSpan, string> LeftUnchanged);
+
+    private sealed class Scope(Handlers? previous) : IDisposable
     {
-        public void Dispose() => CurrentHandler.Value = previous;
+        public void Dispose() => CurrentHandlers.Value = previous;
     }
 }
 

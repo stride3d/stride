@@ -87,7 +87,8 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
     /// </summary>
     /// <remarks>
     /// To report the changes a step did not make, each step also runs alone on the original solution, once an earlier step
-    /// changed it: a change it makes there is made when its own edits in the fold touch that place.
+    /// changed it: a change it makes there is made when its own edits in the fold touch that place. The code a step reports
+    /// with <see cref="CodeUpgradeUnits.LeftUnchanged"/> in the fold is a change not made too.
     /// </remarks>
     internal static async Task<Solution> ApplyStepsAsync(Solution solution, ProjectId projectId, IReadOnlyList<(CodeStep Step, string Id)> steps,
         UpgraderReport? report, string projectName, ILogger log, CancellationToken cancellationToken)
@@ -96,16 +97,17 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
         var original = solution;
         var frozen = new HashSet<DocumentId>();
         var foldChanged = false;
-        // Each change not made, with its document and its place in the original code, until the fold ends
-        var missedPlaces = new List<(UpgradeStepResult Result, int Index, DocumentId Document, int Start)>();
+        // Each change not made, with its document and its place in the code it was found in, until the fold ends
+        var missedPlaces = new List<(UpgradeStepResult Result, int Index, DocumentId Document, int Start, Solution Found)>();
         foreach (var (step, id) in steps)
         {
             var result = report?.Find(id);
             var failedDocuments = new List<(DocumentId Document, Exception Exception)>();
+            var leftUnchanged = new List<(DocumentId Document, TextSpan Span, string Change)>();
             Solution upgraded;
             try
             {
-                using (CodeUpgradeUnits.Collect((document, exception) => failedDocuments.Add((document, exception))))
+                using (CodeUpgradeUnits.Collect((document, exception) => failedDocuments.Add((document, exception)), (document, span, change) => leftUnchanged.Add((document, span, change))))
                     upgraded = await step.Upgrade(solution, targets, cancellationToken);
             }
             catch (Exception e) when (e is not NotImplementedException)
@@ -132,6 +134,14 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
                 result.ChangedFiles.AddRange(changes.Keys.Select(x => upgraded.GetDocument(x)?.FilePath).OfType<string>());
                 if (foldChanged)
                     await AddMissedChangesAsync(result, step, id, original, solution, changes, frozen, targets, missedPlaces, projectName, log, cancellationToken);
+                foreach (var (documentId, span, change) in leftUnchanged)
+                {
+                    if (frozen.Contains(documentId) || solution.GetDocument(documentId) is not { FilePath: { } path } document)
+                        continue;
+                    var position = (await document.GetTextAsync(cancellationToken)).Lines.GetLinePosition(span.Start);
+                    missedPlaces.Add((result, result.MissedChanges.Count, documentId, span.Start, solution));
+                    result.MissedChanges.Add(new UpgradeMissedChange(path, position.Line + 1, position.Character + 1, change));
+                }
                 result.SetRan();
             }
             foldChanged |= changes.Count > 0;
@@ -139,12 +149,14 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
         }
 
         // The place of each change not made, in the code the upgrade writes: the steps before and after it moved it
-        var finalChanges = await GetTextChangesAsync(solution, original, cancellationToken);
-        foreach (var (result, index, documentId, start) in missedPlaces)
+        var finalChanges = new Dictionary<Solution, Dictionary<DocumentId, List<TextChange>>>();
+        foreach (var (result, index, documentId, start, found) in missedPlaces)
         {
             if (solution.GetDocument(documentId) is not { } document)
                 continue;
-            var place = MapSpan(new TextSpan(start, 0), finalChanges.GetValueOrDefault(documentId) ?? []);
+            if (!finalChanges.TryGetValue(found, out var changes))
+                finalChanges[found] = changes = await GetTextChangesAsync(solution, found, cancellationToken);
+            var place = MapSpan(new TextSpan(start, 0), changes.GetValueOrDefault(documentId) ?? []);
             var position = (await document.GetTextAsync(cancellationToken)).Lines.GetLinePosition(place.Start);
             result.MissedChanges[index] = result.MissedChanges[index] with { Line = position.Line + 1, Column = position.Character + 1 };
         }
@@ -155,12 +167,13 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
     // earlier steps, none of its own edits in the fold touches; missedPlaces gets their places in the original code
     private static async Task AddMissedChangesAsync(UpgradeStepResult result, CodeStep step, string id, Solution original, Solution input,
         Dictionary<DocumentId, List<TextChange>> foldChanges, HashSet<DocumentId> frozen, IReadOnlyList<ProjectId> targets,
-        List<(UpgradeStepResult Result, int Index, DocumentId Document, int Start)> missedPlaces, string projectName, ILogger log, CancellationToken cancellationToken)
+        List<(UpgradeStepResult Result, int Index, DocumentId Document, int Start, Solution Found)> missedPlaces, string projectName, ILogger log, CancellationToken cancellationToken)
     {
         Dictionary<DocumentId, List<TextChange>> intended;
         try
         {
-            using (CodeUpgradeUnits.Collect((_, _) => { }))
+            // What it leaves unchanged here, it reports in the fold
+            using (CodeUpgradeUnits.Collect((_, _) => { }, (_, _, _) => { }))
                 intended = await GetTextChangesAsync(await step.Upgrade(original, targets, cancellationToken), original, cancellationToken);
         }
         catch (Exception e) when (e is not NotImplementedException)
@@ -188,7 +201,7 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
                     continue;
                 var start = ToWords(text, change).Span.Start;
                 var position = text.Lines.GetLinePosition(start);
-                missedPlaces.Add((result, result.MissedChanges.Count, documentId, start));
+                missedPlaces.Add((result, result.MissedChanges.Count, documentId, start, original));
                 result.MissedChanges.Add(new UpgradeMissedChange(path, position.Line + 1, position.Character + 1, DescribeChange(text, change)));
             }
         }

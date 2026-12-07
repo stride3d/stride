@@ -1488,6 +1488,62 @@ public class TestCodeUpgrade
         var result = await ApplyAsync(source, DispatcherUpgrade);
 
         Assert.Equal(source.ReplaceLineEndings(), result.ReplaceLineEndings());
+        Assert.Equal(
+        [
+            "Dispatcher.For → static lambda with a state: the callback writes the captured `count`",
+            "Dispatcher.ForEach → static lambda with a state: a dictionary has no index for the loop",
+            "Dispatcher.For → static lambda with a state: the range doesn't start at a constant",
+            "Dispatcher.For → static lambda with a state: the callback writes its parameter `list`, which the loop would share",
+            "Dispatcher.For → static lambda with a state: the callback is neither a lambda nor a method",
+            "Dispatcher.For → static lambda with a state: the callback calls the local function `Log`, which isn't static",
+        ], (await ReportAsync(source, DispatcherUpgrade)).MissedChanges.Select(x => x.Change));
+    }
+
+    // What the runner reports of a step run alone on source
+    private static async Task<UpgradeStepResult> ReportAsync(string source, CodeStep step)
+    {
+        var (workspace, solution, projectId, documentId) = CreateSolution(source, DocumentationMode.Parse);
+        using var _ = workspace;
+        var report = new UpgraderReport("My", new PackageVersion("0.9.0"), new PackageVersion("1.0.0"), [new UpgradeStepInfo("My-1.0.0-C1", step.Title, null)]);
+        await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, [(step, "My-1.0.0-C1")], report, "Test.csproj", new LoggerResult(), CancellationToken.None);
+        return Assert.Single(report.Steps);
+    }
+
+    // A call left unchanged no longer compiles on the new Dispatcher: the report lists it, at its place in the upgraded code
+    [Fact]
+    public async Task DispatcherCallbacksLeftAloneAreReported()
+    {
+        var source = OldDispatcherSource + """
+            namespace Game
+            {
+                public static class Blocked
+                {
+                    public static int Count()
+                    {
+                        var blocked = 0;
+                        Dispatcher.For(0, 10, i => { blocked = i; });
+                        return blocked;
+                    }
+                }
+            }
+            """;
+        var (workspace, solution, projectId, documentId) = CreateSolution(source, DocumentationMode.Parse);
+        using var _ = workspace;
+        List<(CodeStep Step, string Id)> steps =
+        [
+            (Custom("Adds a line", async (input, targets, cancellationToken)
+                => input.WithDocumentText(documentId, SourceText.From("// One\n" + await input.GetDocument(documentId)!.GetTextAsync(cancellationToken)))), "My-1.0.0-C1"),
+            (DispatcherUpgrade, "My-1.0.0-C2"),
+        ];
+        var report = new UpgraderReport("My", new PackageVersion("0.9.0"), new PackageVersion("1.0.0"), steps.Select(x => new UpgradeStepInfo(x.Id, x.Step.Title, null)));
+
+        solution = await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, steps, report, "Test.csproj", new LoggerResult(), CancellationToken.None);
+
+        Assert.Equal([UpgradeStepStatus.Done, UpgradeStepStatus.Partial], report.Steps.Select(x => x.Status));
+        var missed = Assert.Single(report.Steps[1].MissedChanges);
+        Assert.Equal("Dispatcher.For → static lambda with a state: the callback writes the captured `blocked`", missed.Change);
+        var line = (await solution.GetDocument(documentId)!.GetTextAsync()).Lines[missed.Line - 1].ToString();
+        Assert.StartsWith("Dispatcher.For(0, 10, i => { blocked = i; });", line[(missed.Column - 1)..], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1502,9 +1558,10 @@ public class TestCodeUpgrade
 
                     private void Process(int value) { }
 
-                    public void Update()
+                    public void Update(System.Action<int> callback)
                     {
                         Dispatcher.ForEach(groups, group => Dispatcher.ForEach(group, item => Process(item)));
+                        Dispatcher.ForEach(groups, group => Dispatcher.ForEach(group, callback));
                     }
                 }
             }
@@ -1513,6 +1570,13 @@ public class TestCodeUpgrade
         var result = await ApplyAsync(source, DispatcherUpgrade);
 
         Assert.Contains("Dispatcher.ForEach(groups, group => Dispatcher.ForEach(group, this, static (state, item) => state.Process(item)));", result);
+        // The inner call can't move: the outer one does
+        Assert.Contains("Dispatcher.ForEach(groups, callback, static (state, group) => Dispatcher.ForEach(group, state));", result);
+        Assert.Equal(
+        [
+            "Dispatcher.ForEach → static lambda with a state: it holds a `Dispatcher` call that moved",
+            "Dispatcher.ForEach → static lambda with a state: the callback is neither a lambda nor a method",
+        ], (await ReportAsync(source, DispatcherUpgrade)).MissedChanges.Select(x => x.Change));
     }
 
     [Fact]
