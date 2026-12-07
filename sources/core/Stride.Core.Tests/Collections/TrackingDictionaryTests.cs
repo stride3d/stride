@@ -62,6 +62,44 @@ public class TrackingDictionaryTests
     }
 
     [Fact]
+    public void RemovePair_RemovesMatchingItemAndTriggersEventBeforeRemoval()
+    {
+        var dict = new TrackingDictionary<string, int> { { "key1", 10 } };
+        TrackingCollectionChangedEventArgs? eventArgs = null;
+        var containedDuringEvent = false;
+        dict.CollectionChanged += (sender, args) =>
+        {
+            eventArgs = args;
+            containedDuringEvent = dict.ContainsKey("key1");
+        };
+
+        var result = ((ICollection<KeyValuePair<string, int>>)dict).Remove(new KeyValuePair<string, int>("key1", 10));
+
+        Assert.True(result);
+        Assert.Empty(dict);
+        Assert.NotNull(eventArgs);
+        Assert.Equal(NotifyCollectionChangedAction.Remove, eventArgs.Action);
+        Assert.Equal("key1", eventArgs.Key);
+        Assert.Equal(10, eventArgs.Item);
+        // Same timing as Remove(key): subscribers see the item before it is removed
+        Assert.True(containedDuringEvent);
+    }
+
+    [Fact]
+    public void RemovePair_IgnoresPairWithOtherValue()
+    {
+        var dict = new TrackingDictionary<string, int> { { "key1", 10 } };
+        var eventCount = 0;
+        dict.CollectionChanged += (sender, args) => eventCount++;
+
+        var result = ((ICollection<KeyValuePair<string, int>>)dict).Remove(new KeyValuePair<string, int>("key1", 20));
+
+        Assert.False(result);
+        Assert.Equal(10, dict["key1"]);
+        Assert.Equal(0, eventCount);
+    }
+
+    [Fact]
     public void Indexer_Set_UpdatesValueAndTriggersEvents()
     {
         var dict = new TrackingDictionary<string, int> { { "key1", 10 } };
