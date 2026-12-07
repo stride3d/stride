@@ -1,11 +1,14 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Avalonia.Xaml.Interactivity;
 
 namespace Stride.Assets.Editor.Avalonia.Behaviors;
@@ -33,6 +36,7 @@ public abstract class AutoCompletePickerBehavior : Behavior<AutoCompleteBox>
             box.LostFocus += OnLostFocus;
             box.TextChanged += OnTextChanged;
             box.DropDownClosed += OnDropDownClosed;
+            box.SelectionChanged += OnSelectionChanged;
             box.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         }
     }
@@ -46,6 +50,7 @@ public abstract class AutoCompletePickerBehavior : Behavior<AutoCompleteBox>
             box.LostFocus -= OnLostFocus;
             box.TextChanged -= OnTextChanged;
             box.DropDownClosed -= OnDropDownClosed;
+            box.SelectionChanged -= OnSelectionChanged;
             box.RemoveHandler(InputElement.KeyDownEvent, OnKeyDown);
         }
         base.OnDetaching();
@@ -58,15 +63,17 @@ public abstract class AutoCompletePickerBehavior : Behavior<AutoCompleteBox>
 
     private void OnGotFocus(object? sender, FocusChangedEventArgs e)
     {
-        if (AssociatedObject is { IsDropDownOpen: false, ItemsSource: not null } box)
+        // A press on an item of the list gives it the focus, which the box takes back to its text while it closes the list
+        // to pick the item: opening the list again then would lose the pick
+        if (AssociatedObject is { IsDropDownOpen: false, ItemsSource: not null } box
+            && !IsInList(box, e.Source as IInputElement) && !IsInList(box, e.OldFocusedElement))
             box.IsDropDownOpen = true;
     }
 
-    private void OnLostFocus(object? sender, RoutedEventArgs e)
+    private void OnLostFocus(object? sender, FocusChangedEventArgs e)
     {
-        // The list of the box is part of it: the focus only leaves when it goes to another control. A press on an item of
-        // the list also takes the focus, and closes the list, before the item is picked: commit once the press is handled.
-        if (AssociatedObject is { IsKeyboardFocusWithin: false })
+        // The list of the box is part of it: the focus only leaves when it goes to another control, not to the list
+        if (AssociatedObject is { IsKeyboardFocusWithin: false } box && !IsInList(box, e.NewFocusedElement))
             Dispatcher.UIThread.Post(Commit);
     }
 
@@ -82,6 +89,13 @@ public abstract class AutoCompletePickerBehavior : Behavior<AutoCompleteBox>
         // An item picked in the list: the box shows its text. The list also closes when the text is cleared, with an item
         // still selected, which is no pick.
         if (AssociatedObject is { SelectedItem: { } item } box && GetItemText(item) is { } text && text == box.Text)
+            Commit();
+    }
+
+    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        // A press on an item of the list closes it before the item is picked
+        if (AssociatedObject is { IsDropDownOpen: false, SelectedItem: { } item } box && GetItemText(item) is { } text && text == box.Text)
             Commit();
     }
 
@@ -105,6 +119,12 @@ public abstract class AutoCompletePickerBehavior : Behavior<AutoCompleteBox>
                 break;
         }
     }
+
+    /// <summary>
+    /// Whether an element is in the list of the box, which shows in a popup, out of the box's own visual tree.
+    /// </summary>
+    private static bool IsInList(AutoCompleteBox box, IInputElement? element)
+        => element is Visual target && box.GetVisualDescendants().OfType<Popup>().FirstOrDefault()?.Child is { } list && list.IsVisualAncestorOf(target);
 
     /// <summary>
     /// Finds the text of the item the open list shows first for the text of the box: the item with this text, otherwise the
