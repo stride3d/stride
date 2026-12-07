@@ -44,6 +44,12 @@ internal sealed class AndroidGameDeployer : IGameDeployer
         var devices = await Task.Run(listDeviceSerials, cancellationToken);
         if (devices.Count == 0)
         {
+            if (!startProject)
+            {
+                // Build project only compiles the game when there is no device to install it on
+                logger.Warning(Tr._p("Message", "No Android device found: the game is built but not installed."));
+                return request;
+            }
             logger.Error(Tr._p("Message", "No Android device found for execution."));
             return null;
         }

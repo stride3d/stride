@@ -46,6 +46,20 @@ public sealed class AndroidGameDeployerTests
     }
 
     [Fact]
+    public async Task AnAndroidBuildWithoutADeviceOnlyBuilds()
+    {
+        var deployer = new AndroidGameDeployer(() => [], () => "adb", (_, _) => (0, []));
+        var request = new GameProjectBuildRequest("MyGame.Android.csproj", "Android", new Dictionary<string, string>());
+        var logger = new LoggerResult();
+
+        var prepared = await deployer.PrepareBuildAsync(null!, request, false, logger, CancellationToken.None);
+
+        Assert.Same(request, prepared);
+        Assert.False(logger.HasErrors);
+        Assert.Contains(logger.Messages, x => x.Type == LogMessageType.Warning && x.Text == "No Android device found: the game is built but not installed.");
+    }
+
+    [Fact]
     public async Task AnAndroidGameStartsWithAdbOnTheDeviceItWasInstalledOn()
     {
         var adb = new FakeAdb("R58M123");
@@ -150,6 +164,25 @@ public sealed class AndroidGameDeployerTests
         Assert.Equal("-s R58M123", request.Properties["AdbTarget"]);
         Assert.Empty(adb.Runs);
         Assert.Empty(launcher.Games);
+    }
+
+    [Fact]
+    public async Task BuildProjectWithoutAnAndroidDeviceOnlyBuilds()
+    {
+        await using var fixture = await EditorSessionFixture.OpenExecutableAsync(PlatformType.Android);
+        var (builder, launcher) = RegisterFakes(fixture);
+        var adb = new FakeAdb();
+        var buildAndRun = new BuildAndRunViewModel(fixture.ServiceProvider) { Session = fixture.Session };
+        buildAndRun.RegisterDeployer(PlatformType.Android, adb.CreateDeployer());
+
+        Assert.Equal(GameBuildOutcome.Succeeded, await buildAndRun.BuildAsync(false));
+
+        var request = Assert.Single(builder.Requests);
+        Assert.Equal("Build", request.Target);
+        Assert.False(request.Properties.ContainsKey("AdbTarget"));
+        Assert.Empty(adb.Runs);
+        Assert.Empty(launcher.Games);
+        Assert.Contains("No Android device found: the game is built but not installed.", Messages(buildAndRun));
     }
 
     private static (FakeGameProjectBuilder Builder, FakeGameLauncher Launcher) RegisterFakes(EditorSessionFixture fixture)
