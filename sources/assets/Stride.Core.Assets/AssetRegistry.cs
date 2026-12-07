@@ -106,24 +106,6 @@ public static class AssetRegistry
         }
     }
 
-    public static bool IsProjectCodeGeneratorAssetFileExtension(string? extension)
-    {
-        if (extension == null) return false;
-        lock (RegisteredAssetFileExtensions)
-        {
-            var valid = RegisteredAssetFileExtensions.ContainsKey(extension);
-            if (valid)
-            {
-                var type = RegisteredDefaultAssetExtension.Where(x => x.Value == extension).Select(x => x.Key).FirstOrDefault();
-                if (type != null)
-                {
-                    return typeof(IProjectFileGeneratorAsset).IsAssignableFrom(type);
-                }
-            }
-            return false;
-        }
-    }
-
     public static bool IsProjectAssetFileExtension(string? extension)
     {
         if (extension == null) return false;

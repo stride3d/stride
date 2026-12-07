@@ -6,8 +6,8 @@ namespace Stride.Core.CompilerServices.Analyzers;
 
 // Warns when an IProjectAsset type's [AssetDescription] extension is missing from
 // StrideProjectAssetExtensions (the build property selecting which project-source files reach the
-// .sdbuild manifest); forgetting it silently drops those assets. Skips .cs and generator assets,
-// which aren't asset-build inputs.
+// .sdbuild manifest); forgetting it silently drops those assets. Skips .cs, which isn't an
+// asset-build input.
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public class STRDIAG011UndeclaredProjectAssetExtension : DiagnosticAnalyzer
 {
@@ -50,25 +50,20 @@ public class STRDIAG011UndeclaredProjectAssetExtension : DiagnosticAnalyzer
             return;
 
         var declared = ParseExtensions(raw);
-        var generatorAsset = WellKnownReferences.IProjectFileGeneratorAsset(context.Compilation);
 
         context.RegisterSymbolAction(
-            symbolContext => AnalyzeSymbol(symbolContext, projectAsset, generatorAsset, assetDescription, declared),
+            symbolContext => AnalyzeSymbol(symbolContext, projectAsset, assetDescription, declared),
             SymbolKind.NamedType);
     }
 
     private static void AnalyzeSymbol(SymbolAnalysisContext context, INamedTypeSymbol projectAsset,
-        INamedTypeSymbol? generatorAsset, INamedTypeSymbol assetDescription, HashSet<string> declared)
+        INamedTypeSymbol assetDescription, HashSet<string> declared)
     {
         var symbol = (INamedTypeSymbol)context.Symbol;
         if (symbol.TypeKind != TypeKind.Class || symbol.IsAbstract)
             return;
 
         if (!symbol.AllInterfaces.Contains(projectAsset, SymbolEqualityComparer.Default))
-            return;
-
-        // Generator assets emit code at design time; their source is not an asset-build input.
-        if (generatorAsset is not null && symbol.AllInterfaces.Contains(generatorAsset, SymbolEqualityComparer.Default))
             return;
 
         if (!symbol.TryGetAttribute(assetDescription, out var attribute))

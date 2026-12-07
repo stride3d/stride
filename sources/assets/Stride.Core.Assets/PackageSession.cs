@@ -168,7 +168,7 @@ public abstract class PackageContainer
                 }
 
                 // Add new files to .csproj
-                if (asset.Asset is IProjectAsset projectAsset)
+                if (asset.Asset is IProjectAsset)
                 {
                     var projectFullPath = (asset.Package.Container as SolutionProject)?.FullPath;
                     var projectInclude = asset.GetProjectInclude();
@@ -184,28 +184,7 @@ public abstract class PackageContainer
                     if (project.Items.All(x => x.EvaluatedInclude != projectInclude)
                         && (string.Compare(project.GetPropertyValue("EnableDefaultCompileItems"), "true", true, CultureInfo.InvariantCulture) != 0))
                     {
-                        if (projectAsset is IProjectFileGeneratorAsset generatorAsset)
-                        {
-                            var generatedInclude = asset.GetGeneratedInclude();
-
-                            project.AddItem("None", projectInclude,
-                            [
-                                new KeyValuePair<string, string>("Generator", generatorAsset.Generator),
-                                new KeyValuePair<string, string?>("LastGenOutput", new UFile(generatedInclude).GetFileName())
-                            ]);
-
-                            project.AddItem("Compile", generatedInclude,
-                            [
-                                new KeyValuePair<string, string>("AutoGen", "True"),
-                                new KeyValuePair<string, string>("DesignTime", "True"),
-                                new KeyValuePair<string, string>("DesignTimeSharedInput", "True"),
-                                new KeyValuePair<string, string?>("DependentUpon", new UFile(projectInclude).GetFileName())
-                            ]);
-                        }
-                        else
-                        {
-                            project.AddItem("Compile", projectInclude);
-                        }
+                        project.AddItem("Compile", projectInclude);
                     }
                 }
             }
@@ -2212,7 +2191,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 {
                     //If we are within a csproj we need to remove the file from there as well
                     var projectFullPath = (assetItem.Package?.Container as SolutionProject)?.FullPath;
-                    if (projectFullPath is not null && assetItem.Asset is IProjectAsset projectAsset)
+                    if (projectFullPath is not null && assetItem.Asset is IProjectAsset)
                     {
                         var projectInclude = assetItem.GetProjectInclude();
 
@@ -2225,22 +2204,6 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                         if (projectItem?.IsImported == false)
                         {
                             project.RemoveItem(projectItem);
-                        }
-
-                        //delete any generated file as well
-                        if (assetItem.Asset is IProjectFileGeneratorAsset generatorAsset)
-                        {
-                            var generatedAbsolutePath = assetItem.GetGeneratedAbsolutePath().ToOSPath();
-
-                            UpgradeBackup?.Snapshot(generatedAbsolutePath);
-                            File.Delete(generatedAbsolutePath);
-
-                            var generatedInclude = assetItem.GetGeneratedInclude();
-                            var generatedItem = project.Items.FirstOrDefault(x => (x.ItemType == "Compile" || x.ItemType == "None" || x.ItemType == "AdditionalFiles") && x.EvaluatedInclude == generatedInclude);
-                            if (generatedItem is not null)
-                            {
-                                project.RemoveItem(generatedItem);
-                            }
                         }
                     }
 

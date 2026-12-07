@@ -135,7 +135,7 @@ internal static class ToolCommands
     }
 
     // asset: advanced escape hatch — forward a verb and arguments straight to the Asset Compiler. Hidden because
-    // 'stride upgrade' covers the common case and build/pack/generate-code normally run via 'dotnet build'/'pack'.
+    // 'stride upgrade' covers the common case and build/pack normally run via 'dotnet build'/'pack'.
     public static Command CreateAsset(StrideVersionManager manager)
     {
         var versionOptions = new CliVersion.Options($"Stride version to use instead of the one from a project in the current directory; {CliVersion.Options.LineHelp}.");

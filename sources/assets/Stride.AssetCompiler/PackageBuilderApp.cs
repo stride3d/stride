@@ -34,7 +34,6 @@ namespace Stride.AssetCompiler
         {
             Build,
             Pack,
-            UpdateGeneratedFiles,
             UpgradeAssets,
             AdoptCrashes,
         }
@@ -115,7 +114,7 @@ namespace Stride.AssetCompiler
                     typeof(Program).Assembly.GetName().Version.Build) + $" [{Stride.Graphics.GraphicsDevice.Platform}]",
                 string.Format("Usage: {0} <command> <input> [options]*", exeName),
                 string.Empty,
-                "Commands: build | pack | upgrade | generate-code",
+                "Commands: build | pack | upgrade",
                 string.Empty,
                 "=== Options ===",
                 string.Empty,
@@ -216,12 +215,11 @@ namespace Stride.AssetCompiler
                         case "build": mode = BuilderMode.Build; break;
                         case "pack": mode = BuilderMode.Pack; break;
                         case "upgrade": mode = BuilderMode.UpgradeAssets; break;
-                        case "generate-code": mode = BuilderMode.UpdateGeneratedFiles; break;
                         // Internal: the MSBuild targets run this after a build to adopt any createdump minidumps.
                         case "crash-adopt": mode = BuilderMode.AdoptCrashes; break;
                         case "help": showHelp = true; break;
                         default:
-                            Console.Error.WriteLine($"Unknown command '{args[0]}'. Expected: build, pack, upgrade, generate-code.");
+                            Console.Error.WriteLine($"Unknown command '{args[0]}'. Expected: build, pack, upgrade.");
                             return (int)BuildResultCode.CommandLineError;
                     }
                     commandArgs = args[1..];
@@ -232,7 +230,7 @@ namespace Stride.AssetCompiler
                 }
                 else
                 {
-                    Console.Error.WriteLine("A command is required: build, pack, upgrade, generate-code.");
+                    Console.Error.WriteLine("A command is required: build, pack, upgrade.");
                     return (int)BuildResultCode.CommandLineError;
                 }
 
@@ -271,8 +269,8 @@ namespace Stride.AssetCompiler
                         options.PackageFile = input;
                 }
 
-                // upgrade / generate-code bypass ValidateOptions but still need an input file.
-                if ((mode == BuilderMode.UpgradeAssets || mode == BuilderMode.UpdateGeneratedFiles) && string.IsNullOrEmpty(options.PackageFile))
+                // upgrade bypasses ValidateOptions but still needs an input file.
+                if (mode == BuilderMode.UpgradeAssets && string.IsNullOrEmpty(options.PackageFile))
                 {
                     Console.Error.WriteLine("This command requires an input package/project file.");
                     return (int)BuildResultCode.CommandLineError;
@@ -301,42 +299,6 @@ namespace Stride.AssetCompiler
                     // Post-build native-crash adoption (Linux/macOS): read createdump's minidumps, sign and store
                     // them, then send on CI or leave for 'stride crash send'. No session/builder needed.
                     return CompilerCrashCapture.AdoptNativeDumps(options);
-                }
-
-                if (mode == BuilderMode.UpdateGeneratedFiles)
-                {
-                    PackageSessionPublicHelper.FindAndSetMSBuildVersion();
-
-                    var csprojFile = options.PackageFile;
-
-                    var logger = new LoggerResult();
-                    var projectDirectory = new UDirectory(Path.GetDirectoryName(csprojFile));
-                    var package = Package.Load(logger, csprojFile, new PackageLoadParameters()
-                    {
-                        LoadMissingDependencies = false,
-                        AutoCompileProjects = false,
-                        LoadAssemblyReferences = false,
-                        AutoLoadTemporaryAssets = true,
-                        TemporaryAssetFilter = assetFile => AssetRegistry.IsProjectCodeGeneratorAssetFileExtension(assetFile.FilePath.GetFileExtension().ToLowerInvariant())
-                    });
-
-                    foreach (var assetItem in package.TemporaryAssets)
-                    {
-                        if (assetItem.Asset is IProjectFileGeneratorAsset projectGeneratorAsset)
-                        {
-                            try
-                            {
-                                options.Logger.Info($"Processing: {assetItem}");
-                                projectGeneratorAsset.SaveGeneratedAsset(assetItem);
-                            }
-                            catch (Exception e)
-                            {
-                                options.Logger.Error($"Unhandled exception while updating generated files for {assetItem}", e);
-                            }
-                        }
-                    }
-
-                    return (int)BuildResultCode.Successful;
                 }
 
                 if (mode == BuilderMode.UpgradeAssets)

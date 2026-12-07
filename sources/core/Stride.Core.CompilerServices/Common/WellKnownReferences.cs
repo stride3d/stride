@@ -47,11 +47,6 @@ internal static class WellKnownReferences
         return compilation.GetTypeByMetadataName("Stride.Core.Assets.IProjectAsset");
     }
 
-    public static INamedTypeSymbol? IProjectFileGeneratorAsset(Compilation compilation)
-    {
-        return compilation.GetTypeByMetadataName("Stride.Core.Assets.IProjectFileGeneratorAsset");
-    }
-
     public static INamedTypeSymbol? AssetDescriptionAttribute(Compilation compilation)
     {
         return compilation.GetTypeByMetadataName("Stride.Core.Assets.AssetDescriptionAttribute");
