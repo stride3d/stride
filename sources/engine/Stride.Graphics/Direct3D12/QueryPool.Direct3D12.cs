@@ -20,7 +20,6 @@ namespace Stride.Graphics
     public unsafe partial class QueryPool
     {
         private ID3D12Resource* readbackBuffer;
-        private ID3D12Fence* readbackFence;
 
         private ID3D12QueryHeap* nativeQueryHeap;
 
@@ -34,17 +33,13 @@ namespace Stride.Graphics
         internal ComPtr<ID3D12QueryHeap> NativeQueryHeap => ToComPtr(nativeQueryHeap);
 
         /// <summary>
-        ///   The fence value of when the read-back of Queries data has completed.
+        ///   Whether Queries were written since the last read-back was queued.
         /// </summary>
-        internal ulong CompletedValue;
-        /// <summary>
-        ///   The fence value signaled for a pending read-back of Queries data.
-        /// </summary>
-        internal ulong PendingValue;
-        /// <summary>
-        ///   The fence value of the last queued read-back of Queries data.
-        /// </summary>
-        private ulong queuedValue;
+        internal bool WrittenSinceReadback;
+
+        // The queued read-back of the Queries data into readbackBuffer, until TryGetData sees it completed
+        private bool readbackQueued;
+        private GpuSyncPoint readbackSyncPoint;
 
         /// <summary>
         ///   Attempts to retrieve data from the in-flight GPU queries.
@@ -63,11 +58,19 @@ namespace Stride.Graphics
         {
             HResult result;
 
-            // If readback has completed, return the data from the staging buffer
-            if (readbackFence->GetCompletedValue() == PendingValue)
+            if (readbackQueued)
             {
-                CompletedValue = PendingValue;
+                if (!readbackSyncPoint.IsCompleted)
+                    return false;
 
+                // The Queries written after the read-back was queued count as read too: there is one read-back at a time
+                readbackQueued = false;
+                WrittenSinceReadback = false;
+            }
+
+            // Nothing written since the last read-back: return its data
+            if (!WrittenSinceReadback)
+            {
                 Silk.NET.Direct3D12.Range range = default;
                 void* mappedData = null;
 
@@ -87,10 +90,6 @@ namespace Stride.Graphics
 
             // Queue the readback once: more readbacks would still use the Query Heap after the first one completes,
             // when the pool is written again or released
-            if (queuedValue == PendingValue)
-                return false;
-
-            // Otherwise, queue readback
             var commandList = GraphicsDevice.NativeCopyCommandList;
 
             lock (GraphicsDevice.NativeCopyCommandListLock)
@@ -105,14 +104,8 @@ namespace Stride.Graphics
                 if (result.IsFailure)
                     result.Throw();
 
-                GraphicsDevice.ExecuteCopyCommandList();
-
-                result = GraphicsDevice.NativeCommandQueue.Signal(readbackFence, PendingValue);
-
-                if (result.IsFailure)
-                    result.Throw();
-
-                queuedValue = PendingValue;
+                readbackSyncPoint = GraphicsDevice.ExecuteCopyCommandList();
+                readbackQueued = true;
             }
 
             return false;
@@ -168,22 +161,15 @@ namespace Stride.Graphics
 
             readbackBuffer = resource;
 
-            result = NativeDevice.CreateFence(InitialValue: 0, FenceFlags.None, out ComPtr<ID3D12Fence> fence);
-
-            if (result.IsFailure)
-                result.Throw();
-
-            readbackFence = fence;
-
-            CompletedValue = 0;
-            PendingValue = 0;
-            queuedValue = 0;
+            WrittenSinceReadback = false;
+            readbackQueued = false;
+            readbackSyncPoint = default;
         }
 
         /// <inheritdoc/>
         protected internal override void OnDestroyed(bool immediately = false)
         {
-            // The frames in flight may still write the queries, read them back and signal the read-back fence
+            // The frames in flight may still write the queries and read them back
             if (immediately)
             {
                 if (nativeQueryHeap is not null)
@@ -191,7 +177,6 @@ namespace Stride.Graphics
 
                 SafeRelease(ref nativeQueryHeap);
                 SafeRelease(ref readbackBuffer);
-                SafeRelease(ref readbackFence);
             }
             else
             {
@@ -200,23 +185,11 @@ namespace Stride.Graphics
                     GraphicsDevice.FrameTemporaryResources.Enqueue(frameFenceValue, ToComPtr(nativeQueryHeap));
                 if (readbackBuffer is not null)
                     GraphicsDevice.FrameTemporaryResources.Enqueue(frameFenceValue, ToComPtr(readbackBuffer));
-                if (readbackFence is not null)
-                    GraphicsDevice.FrameTemporaryResources.Enqueue(frameFenceValue, ToComPtr(readbackFence));
                 nativeQueryHeap = null;
                 readbackBuffer = null;
-                readbackFence = null;
             }
 
             base.OnDestroyed(immediately);
-        }
-
-        /// <summary>
-        ///   Resets the internal state to ensure the completed value is ahead of the current readback fence value.
-        /// </summary>
-        internal void ResetInternal()
-        {
-            if (CompletedValue <= readbackFence->GetCompletedValue())
-                CompletedValue = readbackFence->GetCompletedValue() + 1;
         }
     }
 }

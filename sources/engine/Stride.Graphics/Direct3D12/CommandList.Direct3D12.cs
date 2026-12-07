@@ -1287,7 +1287,7 @@ namespace Stride.Graphics
         {
             NativeCommandList.EndQuery(queryPool.NativeQueryHeap, Silk.NET.Direct3D12.QueryType.Timestamp, (uint) index);
 
-            queryPool.PendingValue = queryPool.CompletedValue + 1;
+            queryPool.WrittenSinceReadback = true;
         }
 
         /// <summary>
