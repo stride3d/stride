@@ -116,7 +116,7 @@ public static class MeshExtension
         if (services.GetService<GraphicsContext>() is { } context)
         {
             output = new byte[buffer.SizeInBytes];
-            if (buffer.Description.Usage == GraphicsResourceUsage.Staging) // Directly if this is a staging resource
+            if (buffer.Description.CpuAccess == CpuAccess.Read) // Directly if this is a staging resource
             {
                 buffer.GetData(context.CommandList, buffer, output);
             }

@@ -1168,7 +1168,7 @@ namespace Stride.Graphics
             switch (resourceLink.Resource)
             {
                 case Texture texture:
-                    if (texture.Usage == GraphicsResourceUsage.Dynamic)
+                    if (texture.CpuAccess == CpuAccess.Write)
                     {
                         // Increase the reference count until GPU is done with the resource
                         resourceLink.ReferenceCount++;
@@ -1177,7 +1177,7 @@ namespace Stride.Graphics
                     break;
 
                 case Buffer buffer:
-                    if (buffer.Usage == GraphicsResourceUsage.Dynamic)
+                    if (buffer.CpuAccess == CpuAccess.Write)
                     {
                         // Increase the reference count until GPU is done with the resource
                         resourceLink.ReferenceCount++;

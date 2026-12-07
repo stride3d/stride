@@ -58,7 +58,7 @@ public sealed class LineRenderObject : RenderObject, IDisposable
         if (_vertexBuffer is null || _vertexBuffer.SizeInBytes < VertexCount * LineVertex.Size)
         {
             _vertexBuffer?.Dispose();
-            _vertexBuffer = Buffer.Vertex.New(commandList.GraphicsDevice, bufferSize: _vertices.Length * LineVertex.Size, GraphicsResourceUsage.Dynamic);
+            _vertexBuffer = Buffer.Vertex.New(commandList.GraphicsDevice, bufferSize: _vertices.Length * LineVertex.Size, CpuAccess.Write);
         }
 
         _vertexBuffer.SetData(commandList, (ReadOnlySpan<LineVertex>)_vertices.AsSpan(0, VertexCount));

@@ -38,14 +38,11 @@ public partial class Texture
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new three-dimensional Texture.</returns>
-    public static Texture New3D(GraphicsDevice device, int width, int height, int depth, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+    public static Texture New3D(GraphicsDevice device, int width, int height, int depth, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
     {
-        return New3D(device, width, height, depth, MipMapCount.One, format, textureFlags, usage);
+        return New3D(device, width, height, depth, MipMapCount.One, format, textureFlags, cpuAccess);
     }
 
     /// <summary>
@@ -73,14 +70,11 @@ public partial class Texture
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new three-dimensional Texture.</returns>
-    public static Texture New3D(GraphicsDevice device, int width, int height, int depth, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+    public static Texture New3D(GraphicsDevice device, int width, int height, int depth, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
     {
-        var description = TextureDescription.New3D(width, height, depth, mipCount, format, textureFlags, usage);
+        var description = TextureDescription.New3D(width, height, depth, mipCount, format, textureFlags, cpuAccess);
 
         return new Texture(device).InitializeFrom(description);
     }
@@ -113,18 +107,15 @@ public partial class Texture
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Immutable"/>, meaning it will need read access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new three-dimensional Texture.</returns>
-    public static unsafe Texture New3D<T>(GraphicsDevice device, int width, int height, int depth, PixelFormat format, T[] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable) where T : unmanaged
+    public static unsafe Texture New3D<T>(GraphicsDevice device, int width, int height, int depth, PixelFormat format, T[] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
     {
         fixed (T* texture = textureData)
         {
             var dataBox = GetDataBox(format, width, height, depth, textureData, (nint) texture);
 
-            return New3D(device, width, height, depth, MipMapCount.One, format, [dataBox], textureFlags, usage);
+            return New3D(device, width, height, depth, MipMapCount.One, format, [dataBox], textureFlags, cpuAccess);
         }
     }
 
@@ -157,14 +148,11 @@ public partial class Texture
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new three-dimensional Texture.</returns>
-    public static Texture New3D(GraphicsDevice device, int width, int height, int depth, MipMapCount mipCount, PixelFormat format, DataBox[] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+    public static Texture New3D(GraphicsDevice device, int width, int height, int depth, MipMapCount mipCount, PixelFormat format, DataBox[] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
     {
-        var description = TextureDescription.New3D(width, height, depth, mipCount, format, textureFlags, usage);
+        var description = TextureDescription.New3D(width, height, depth, mipCount, format, textureFlags, cpuAccess);
 
         return new Texture(device).InitializeFrom(description, textureData);
     }

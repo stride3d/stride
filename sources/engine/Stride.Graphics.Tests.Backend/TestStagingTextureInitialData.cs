@@ -37,7 +37,7 @@ public class TestStagingTextureInitialData : BackendTestGameBase
             game.FrameGameSystem.Draw(frame, () =>
             {
                 for (var i = 0; i < TexturesPerFrame; i++)
-                    Texture.New2D(game.GraphicsDevice, 16, 16, PixelFormat.R8G8B8A8_UNorm, data, TextureFlags.None, GraphicsResourceUsage.Staging).Dispose();
+                    Texture.New2D(game.GraphicsDevice, 16, 16, PixelFormat.R8G8B8A8_UNorm, data, TextureFlags.None, CpuAccess.Read).Dispose();
 
                 if (currentFrame == WarmUpFrame)
                     warmUpMemory = GetPrivateMemory();

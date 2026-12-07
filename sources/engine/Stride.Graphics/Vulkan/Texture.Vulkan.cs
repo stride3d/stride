@@ -160,7 +160,7 @@ namespace Stride.Graphics
             var arrayCount = Dimension == TextureDimension.Texture3D ? 1 : arrayOrDepthCount;
             NativeResourceRange = new VkImageSubresourceRange(NativeImageAspect, (uint) mipLevel, (uint) mipCount, (uint) arraySlice, (uint) arrayCount);
 
-            if (Usage == GraphicsResourceUsage.Staging)
+            if (CpuAccess == CpuAccess.Read)
             {
                 if (NativeImage != VkImage.Null)
                     throw new InvalidOperationException();
@@ -315,7 +315,7 @@ namespace Stride.Graphics
                     break;
             }
 
-            // TODO VULKAN: Can we restrict more based on GraphicsResourceUsage?
+            // TODO VULKAN: Can we restrict more based on CpuAccess?
             createInfo.usage |= VkImageUsageFlags.TransferSrc | VkImageUsageFlags.TransferDst;
 
             if (IsRenderTarget)
@@ -399,7 +399,7 @@ namespace Stride.Graphics
             if (dataBoxes is not { Length: > 0 })
             {
                 // No content to wait for: the graphics queue moves the image into its layout before its next submission
-                if (Usage != GraphicsResourceUsage.Staging)
+                if (CpuAccess != CpuAccess.Read)
                     GraphicsDevice.Uploader.AddHandover(this);
                 return;
             }
@@ -430,7 +430,7 @@ namespace Stride.Graphics
                 // Upload buffer barrier
                 var uploadBarrier = PipelineBarriers.BufferBarrier(uploadResource, VkPipelineStageFlags.Host, VkAccessFlags.HostWrite, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferRead, (ulong) uploadOffset, (ulong) totalSize);
 
-                if (Usage == GraphicsResourceUsage.Staging)
+                if (CpuAccess == CpuAccess.Read)
                 {
                     PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [
                         uploadBarrier,
@@ -463,7 +463,7 @@ namespace Stride.Graphics
 
                     MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) (dataBoxes[i].DataPointer), (uint) subresourceSize);
 
-                    if (Usage == GraphicsResourceUsage.Staging)
+                    if (CpuAccess == CpuAccess.Read)
                     {
                         var copy = new VkBufferCopy
                         {
@@ -498,7 +498,7 @@ namespace Stride.Graphics
                 IsInitialized = true;
 
                 // The image moves from TransferDstOptimal to its layout after the copies
-                if (Usage == GraphicsResourceUsage.Staging)
+                if (CpuAccess == CpuAccess.Read)
                     uploader.AddBuffer(this, NativeBuffer, NativeAccessMask, totalSize);
                 else
                     uploader.AddImage(this, totalSize);

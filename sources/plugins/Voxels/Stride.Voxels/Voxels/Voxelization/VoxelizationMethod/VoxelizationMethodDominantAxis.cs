@@ -110,7 +110,7 @@ namespace Stride.Rendering.Voxels
             var multisampleCount = VoxelUtils.GetSupportedMultisampleCount(storageContext.device, PixelFormat.R8G8B8A8_UNorm, MultisampleCount);
             if (VoxelUtils.DisposeTextureBySpecs(MSAARenderTarget, new Vector3(ViewSize.X, ViewSize.Y, 1), PixelFormat.R8G8B8A8_UNorm, multisampleCount))
             {
-                MSAARenderTarget = Texture.New(storageContext.device, TextureDescription.New2D(ViewSize.X, ViewSize.Y, new MipMapCount(false), PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget, 1, GraphicsResourceUsage.Default, multisampleCount), null);
+                MSAARenderTarget = Texture.New(storageContext.device, TextureDescription.New2D(ViewSize.X, ViewSize.Y, new MipMapCount(false), PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget, 1, CpuAccess.None, multisampleCount), null);
             }
 
             drawContext.CommandList.ResetTargets();

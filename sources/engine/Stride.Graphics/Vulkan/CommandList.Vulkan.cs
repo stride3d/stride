@@ -904,7 +904,7 @@ namespace Stride.Graphics
         /// </summary>
         private void BeginTransfers(Texture source, Texture destination)
         {
-            if (source.Usage == GraphicsResourceUsage.Staging)
+            if (source.CpuAccess == CpuAccess.Read)
             {
                 BeginBufferTransfer(source.NativeBuffer, source.NativePipelineStageMask, source.NativeAccessMask, VkAccessFlags.TransferRead);
             }
@@ -913,7 +913,7 @@ namespace Stride.Graphics
                 TransitionTexture(source, range: null, uint.MaxValue, BarrierLayout.CopySource, sourceTransferTransitions);
             }
 
-            if (destination.Usage == GraphicsResourceUsage.Staging)
+            if (destination.CpuAccess == CpuAccess.Read)
             {
                 BeginBufferTransfer(destination.NativeBuffer, destination.NativePipelineStageMask, destination.NativeAccessMask, VkAccessFlags.TransferWrite);
             }
@@ -932,12 +932,12 @@ namespace Stride.Graphics
         /// </summary>
         private void EndTransfers(Texture source, Texture destination)
         {
-            if (source.Usage == GraphicsResourceUsage.Staging)
+            if (source.CpuAccess == CpuAccess.Read)
                 EndBufferTransfer(source.NativeBuffer, source.NativePipelineStageMask, source.NativeAccessMask, VkAccessFlags.TransferRead);
             else
                 RestoreAfterTransfer(source, sourceTransferTransitions, BarrierLayout.CopySource);
 
-            if (destination.Usage == GraphicsResourceUsage.Staging)
+            if (destination.CpuAccess == CpuAccess.Read)
                 EndBufferTransfer(destination.NativeBuffer, destination.NativePipelineStageMask, destination.NativeAccessMask, VkAccessFlags.TransferWrite);
             else
                 RestoreAfterTransfer(destination, destinationTransferTransitions, BarrierLayout.CopyDest);
@@ -1653,9 +1653,9 @@ namespace Stride.Graphics
                     var depth = Texture.CalculateMipSize(sourceTexture.Depth, mipLevel);
 
                     // Copy
-                    if (destinationTexture.Usage == GraphicsResourceUsage.Staging)
+                    if (destinationTexture.CpuAccess == CpuAccess.Read)
                     {
-                        if (sourceTexture.Usage == GraphicsResourceUsage.Staging)
+                        if (sourceTexture.CpuAccess == CpuAccess.Read)
                         {
                             var copy = new VkBufferCopy
                             {
@@ -1684,7 +1684,7 @@ namespace Stride.Graphics
                     {
                         var destinationSubresource = new VkImageSubresourceLayers(destinationParent.NativeImageAspect, (uint) mipLevel, (uint) arraySlice, layerCount: 1);
 
-                        if (sourceTexture.Usage == GraphicsResourceUsage.Staging)
+                        if (sourceTexture.CpuAccess == CpuAccess.Read)
                         {
                             var copy = new VkBufferImageCopy
                             {
@@ -1728,7 +1728,7 @@ namespace Stride.Graphics
                 };
                 GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(NativeCommandBuffer, sourceBuffer.NativeBuffer, destinationBuffer.NativeBuffer, regionCount: 1, &copy);
 
-                if (destinationBuffer.Usage == GraphicsResourceUsage.Staging)
+                if (destinationBuffer.CpuAccess == CpuAccess.Read)
                 {
                     // Host access waits for the submission
                     destinationBuffer.UpdatingCommandList = this;
@@ -1812,9 +1812,9 @@ namespace Stride.Graphics
                 BeginTransfers(sourceParent, destinationParent);
 
                 // Copy
-                if (destinationTexture.Usage == GraphicsResourceUsage.Staging)
+                if (destinationTexture.CpuAccess == CpuAccess.Read)
                 {
-                    if (sourceTexture.Usage == GraphicsResourceUsage.Staging)
+                    if (sourceTexture.CpuAccess == CpuAccess.Read)
                     {
                         throw new NotImplementedException();
                         //var copy = new VkBufferCopy
@@ -1847,7 +1847,7 @@ namespace Stride.Graphics
                 {
                     var destinationSubresource = GetSubresourceLayers(destinationTexture, destinationParent.NativeImageAspect, destinationSubResource);
 
-                    if (sourceTexture.Usage == GraphicsResourceUsage.Staging)
+                    if (sourceTexture.CpuAccess == CpuAccess.Read)
                     {
                         if (region.Left != 0 || region.Top != 0 || region.Front != 0
                             && region.Right != mipmapDescription.Width || region.Bottom != mipmapDescription.Height || region.Back != mipmapDescription.Depth)
@@ -1895,7 +1895,7 @@ namespace Stride.Graphics
                 var copy = new VkBufferCopy { srcOffset = srcOffset, dstOffset = dstOffset, size = size };
                 GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(NativeCommandBuffer, sourceBuffer.NativeBuffer, destinationBuffer.NativeBuffer, regionCount: 1, &copy);
 
-                if (destinationBuffer.Usage == GraphicsResourceUsage.Staging)
+                if (destinationBuffer.CpuAccess == CpuAccess.Read)
                 {
                     destinationBuffer.UpdatingCommandList = this;
                     OpenCommandList.StagingResources.Add(destinationBuffer);
@@ -1933,7 +1933,7 @@ namespace Stride.Graphics
         ///   <para>
         ///     A Graphics Resource cannot be used as a destination if:
         ///     <list type="bullet">
-        ///       <item>The resource was created with <see cref="GraphicsResourceUsage.Immutable"/> or <see cref="GraphicsResourceUsage.Dynamic"/>.</item>
+        ///       <item>The resource was created with <see cref="CpuAccess.Write"/>.</item>
         ///       <item>The resource was created as a Depth-Stencil Buffer.</item>
         ///       <item>The resource is a Texture created with multi-sampling capability (see <see cref="TextureDescription.MultisampleCount"/>).</item>
         ///     </list>
@@ -2114,12 +2114,12 @@ namespace Stride.Graphics
             if (resource == null) throw new ArgumentNullException("resource");
 
             var rowPitch = 0;
-            var usage = GraphicsResourceUsage.Default;
+            var usage = CpuAccess.None;
             var memoryOffset = offsetInBytes;
 
             if (resource is Texture texture)
             {
-                usage = texture.Usage;
+                usage = texture.CpuAccess;
                 if (lengthInBytes == 0)
                     lengthInBytes = texture.ComputeSubResourceSize(subResourceIndex) - offsetInBytes;
                 rowPitch = texture.ComputeRowPitch(subResourceIndex % texture.MipLevelCount);
@@ -2130,7 +2130,7 @@ namespace Stride.Graphics
             {
                 if (resource is Buffer buffer)
                 {
-                    usage = buffer.Usage;
+                    usage = buffer.CpuAccess;
                     if (lengthInBytes == 0)
                         lengthInBytes = buffer.SizeInBytes - offsetInBytes;
                 }
@@ -2139,13 +2139,13 @@ namespace Stride.Graphics
             if (mapMode == MapMode.Read || mapMode == MapMode.ReadWrite || mapMode == MapMode.Write)
             {
                 // Is non-staging ever possible for Read/Write?
-                if (usage != GraphicsResourceUsage.Staging)
+                if (usage != CpuAccess.Read)
                     throw new InvalidOperationException();
             }
 
             // Discarding gives a buffer new memory: commands that are recorded or in flight keep reading the old one.
             // Dynamic Textures are not renamed: their image is device-local and not mappable.
-            var isDiscard = mapMode == MapMode.WriteDiscard && usage != GraphicsResourceUsage.Staging && resource is Buffer;
+            var isDiscard = mapMode == MapMode.WriteDiscard && usage != CpuAccess.Read && resource is Buffer;
             if (isDiscard)
             {
                 var discardedBuffer = (Buffer) resource;

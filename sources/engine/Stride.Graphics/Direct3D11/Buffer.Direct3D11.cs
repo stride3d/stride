@@ -94,9 +94,9 @@ namespace Stride.Graphics
                 {
                     ByteWidth = (uint) bufferDescription.SizeInBytes,
                     StructureByteStride = (uint) bufferDescription.StructureByteStride,
-                    CPUAccessFlags = (uint) GetCpuAccessFlagsFromUsage(bufferDescription.Usage),
+                    CPUAccessFlags = (uint) GetCpuAccessFlagsFromCpuAccess(bufferDescription.CpuAccess),
                     BindFlags = 0,
-                    Usage = (Usage) bufferDescription.Usage
+                    Usage = GetUsageFromCpuAccess(bufferDescription.CpuAccess)
                 };
 
                 if (bufferDescription.BufferFlags.HasFlag(BufferFlags.ConstantBuffer))

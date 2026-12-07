@@ -116,7 +116,7 @@ namespace Stride.Graphics
                 if (constantBuffer != null)
                     ReleaseBuffer();
 
-                constantBuffer = allocator.GetTemporaryBuffer(new BufferDescription(Size, BufferFlags.ConstantBuffer, GraphicsResourceUsage.Dynamic));
+                constantBuffer = allocator.GetTemporaryBuffer(new BufferDescription(Size, BufferFlags.ConstantBuffer, CpuAccess.Write));
                 constantBuffer.Destroyed += OnBufferDestroyed;
             }
 #pragma warning restore 162
@@ -169,7 +169,7 @@ namespace Stride.Graphics
                         if (bufferPoolAllocationResult.Buffer != null)
                             bufferPoolAllocationResult.Buffer.Dispose();
 
-                        bufferPoolAllocationResult.Buffer = Buffer.Constant.New(graphicsDevice, size, graphicsDevice.Features.HasResourceRenaming ? GraphicsResourceUsage.Dynamic : GraphicsResourceUsage.Default);
+                        bufferPoolAllocationResult.Buffer = Buffer.Constant.New(graphicsDevice, size, graphicsDevice.Features.HasResourceRenaming ? CpuAccess.Write : CpuAccess.None);
                         //bufferPoolAllocationResult.Buffer = Buffer.New(graphicsDevice, size, BufferFlags.ConstantBuffer);
                     }
                 }

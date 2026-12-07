@@ -28,7 +28,7 @@ public class TestMapSubResource : GraphicTestGameBase
             var commandList = game.GraphicsContext.CommandList;
             // Direct3D 12 creates a staging Buffer without initial data: the GPU copies it
             using var source = Buffer.Vertex.New(device, Values);
-            using var buffer = Buffer.New(device, SizeInBytes, BufferFlags.None, GraphicsResourceUsage.Staging);
+            using var buffer = Buffer.New(device, SizeInBytes, BufferFlags.None, CpuAccess.Read);
             commandList.Copy(source, buffer);
 
             // Without a length, the whole Buffer

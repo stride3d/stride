@@ -15,7 +15,7 @@ namespace Stride.Graphics
         /// </summary>
         /// <param name="sizeInBytes">Size of the Buffer in bytes.</param>
         /// <param name="bufferFlags">Buffer flags describing the type of Buffer.</param>
-        /// <param name="usage">The usage for the Buffer, which determines who can read/write data.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <param name="structureByteStride">
         ///   <para>
         ///     If the Buffer is a <strong>Structured Buffer</strong> or a <strong>Typed Buffer</strong>, this parameter indicates
@@ -24,11 +24,11 @@ namespace Stride.Graphics
         ///   </para>
         ///   <para>For any other kind of Buffer, this parameter can be 0.</para>
         /// </param>
-        public BufferDescription(int sizeInBytes, BufferFlags bufferFlags, GraphicsResourceUsage usage, int structureByteStride = 0)
+        public BufferDescription(int sizeInBytes, BufferFlags bufferFlags, CpuAccess cpuAccess, int structureByteStride = 0)
         {
             SizeInBytes = sizeInBytes;
             BufferFlags = bufferFlags;
-            Usage = usage;
+            CpuAccess = cpuAccess;
             StructureByteStride = structureByteStride;
         }
 
@@ -44,9 +44,9 @@ namespace Stride.Graphics
         public BufferFlags BufferFlags;
 
         /// <summary>
-        ///   Usage for the <see cref="Buffer"/>, which determines who can read / write data.
+        ///   How the CPU reaches the memory of the <see cref="Buffer"/>.
         /// </summary>
-        public GraphicsResourceUsage Usage;
+        public CpuAccess CpuAccess;
 
         /// <summary>
         ///   The size in bytes of the structure (each element in the <see cref="Buffer"/>) when it represents a
@@ -60,7 +60,7 @@ namespace Stride.Graphics
         {
             return SizeInBytes == other.SizeInBytes
                 && BufferFlags == other.BufferFlags
-                && Usage == other.Usage
+                && CpuAccess == other.CpuAccess
                 && StructureByteStride == other.StructureByteStride;
         }
 
@@ -76,7 +76,7 @@ namespace Stride.Graphics
         /// <inheritdoc/>
         public override readonly int GetHashCode()
         {
-            return HashCode.Combine(SizeInBytes, BufferFlags, Usage, StructureByteStride);
+            return HashCode.Combine(SizeInBytes, BufferFlags, CpuAccess, StructureByteStride);
         }
 
         public static bool operator ==(BufferDescription left, BufferDescription right) => left.Equals(right);

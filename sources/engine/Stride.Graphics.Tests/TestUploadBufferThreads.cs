@@ -54,7 +54,7 @@ public class TestUploadBufferThreads : GraphicTestGameBase
 
                             var data = new byte[size * size * 2];
                             Array.Fill(data, value);
-                            var buffer = Buffer.New(device, data, elementSize: 0, BufferFlags.VertexBuffer, usage: GraphicsResourceUsage.Default);
+                            var buffer = Buffer.New(device, data, elementSize: 0, BufferFlags.VertexBuffer, cpuAccess: CpuAccess.None);
                             lock (buffers)
                                 buffers.Add((buffer, value));
                         }

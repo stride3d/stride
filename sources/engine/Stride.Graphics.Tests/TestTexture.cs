@@ -105,7 +105,7 @@ namespace Stride.Graphics.Tests
                     data[0] = 255;
                     data[31] = 1;
 
-                    var texture = Texture.New1D(game.GraphicsDevice, width: 256, PixelFormat.R8_UNorm, data, usage: GraphicsResourceUsage.Default);
+                    var texture = Texture.New1D(game.GraphicsDevice, width: 256, PixelFormat.R8_UNorm, data, cpuAccess: CpuAccess.None);
 
                     // Perform a Texture read-back and test
                     CheckTexture(game.GraphicsContext, texture, data);
@@ -176,7 +176,7 @@ namespace Stride.Graphics.Tests
                     data[0] = 255;
                     data[31] = 1;
 
-                    var texture = Texture.New2D(device, width: 256, height: 256, PixelFormat.R8_UNorm, data, usage: GraphicsResourceUsage.Default);
+                    var texture = Texture.New2D(device, width: 256, height: 256, PixelFormat.R8_UNorm, data, cpuAccess: CpuAccess.None);
 
                     // Perform a Texture read-back and test
                     CheckTexture(game.GraphicsContext, texture, data);
@@ -299,7 +299,7 @@ namespace Stride.Graphics.Tests
                     for (int c = 0; c < width; c++)
                         data[s * width * height + r * width + c] = (byte)((s * 17) ^ (r * 3) ^ c);
 
-                    var texture = Texture.New3D(device, width: 32, height: 32, depth: 32, PixelFormat.R8_UNorm, data, usage: GraphicsResourceUsage.Default);
+                    var texture = Texture.New3D(device, width: 32, height: 32, depth: 32, PixelFormat.R8_UNorm, data, cpuAccess: CpuAccess.None);
 
                     // Perform a Texture read-back and test
                     CheckTexture(game.GraphicsContext, texture, data);
@@ -535,11 +535,11 @@ namespace Stride.Graphics.Tests
         }
 
         [SkippableTheory]
-        [InlineData(GraphicsProfile.Level_9_1, GraphicsResourceUsage.Staging)]
-        [InlineData(GraphicsProfile.Level_9_1, GraphicsResourceUsage.Default)]
-        [InlineData(GraphicsProfile.Level_10_0, GraphicsResourceUsage.Staging)]
-        [InlineData(GraphicsProfile.Level_10_0, GraphicsResourceUsage.Default)]
-        public void TestGetData(GraphicsProfile profile, GraphicsResourceUsage usage)
+        [InlineData(GraphicsProfile.Level_9_1, CpuAccess.Read)]
+        [InlineData(GraphicsProfile.Level_9_1, CpuAccess.None)]
+        [InlineData(GraphicsProfile.Level_10_0, CpuAccess.Read)]
+        [InlineData(GraphicsProfile.Level_10_0, CpuAccess.None)]
+        public void TestGetData(GraphicsProfile profile, CpuAccess usage)
         {
             var testArray = profile >= GraphicsProfile.Level_10_0;
 
@@ -550,7 +550,7 @@ namespace Stride.Graphics.Tests
                     const int height = width;
                     var arraySize = testArray ? 2 : 1;
 
-                    TextureFlags[] flags = usage is GraphicsResourceUsage.Default
+                    TextureFlags[] flags = usage is CpuAccess.None
                         ? [ TextureFlags.ShaderResource, TextureFlags.RenderTarget, TextureFlags.RenderTarget | TextureFlags.ShaderResource ]
                         : [ TextureFlags.None ];
 
@@ -567,11 +567,11 @@ namespace Stride.Graphics.Tests
         }
 
         [SkippableTheory]
-        [InlineData(GraphicsProfile.Level_9_1, GraphicsResourceUsage.Staging)]
-        [InlineData(GraphicsProfile.Level_10_0, GraphicsResourceUsage.Staging)]
-        [InlineData(GraphicsProfile.Level_9_1, GraphicsResourceUsage.Default)]
-        [InlineData(GraphicsProfile.Level_10_0, GraphicsResourceUsage.Default)]
-        public void TestCopy(GraphicsProfile profile, GraphicsResourceUsage usageSource)
+        [InlineData(GraphicsProfile.Level_9_1, CpuAccess.Read)]
+        [InlineData(GraphicsProfile.Level_10_0, CpuAccess.Read)]
+        [InlineData(GraphicsProfile.Level_9_1, CpuAccess.None)]
+        [InlineData(GraphicsProfile.Level_10_0, CpuAccess.None)]
+        public void TestCopy(GraphicsProfile profile, CpuAccess usageSource)
         {
             var testArray = profile >= GraphicsProfile.Level_10_0;
 
@@ -595,7 +595,7 @@ namespace Stride.Graphics.Tests
 
                             var data = CreateDebugTextureData(width, height, 3, arraySize, pixelFormat, colorComputer);
 
-                            TextureFlags[] sourceFlags = usageSource == GraphicsResourceUsage.Default
+                            TextureFlags[] sourceFlags = usageSource == CpuAccess.None
                                 ? [ TextureFlags.ShaderResource, TextureFlags.RenderTarget, TextureFlags.RenderTarget | TextureFlags.ShaderResource ]
                                 : [ TextureFlags.None ];
 
@@ -678,13 +678,13 @@ namespace Stride.Graphics.Tests
         ///   such as whether it can be treated as a Render Target or a Shader Resource View.
         /// </param>
         /// <param name="usage">
-        ///   The <see cref="GraphicsResourceUsage"/> that specifies how the Texture will be used
+        ///   The <see cref="CpuAccess"/> that specifies how the Texture will be used
         ///   (e.g., static, dynamic, or staging).
         /// </param>
         /// <returns>
         ///   The created <see cref="Texture"/>.
         /// </returns>
-        private unsafe Texture CreateDebugTexture(GraphicsDevice device, byte[] data, int width, int height, int mipmaps, int arraySize, PixelFormat format, TextureFlags flags, GraphicsResourceUsage usage)
+        private unsafe Texture CreateDebugTexture(GraphicsDevice device, byte[] data, int width, int height, int mipmaps, int arraySize, PixelFormat format, TextureFlags flags, CpuAccess usage)
         {
             var sizeInBytes = format.SizeInBytes;
 
@@ -726,7 +726,7 @@ namespace Stride.Graphics.Tests
         ///   such as whether it can be treated as a Render Target or a Shader Resource View.
         /// </param>
         /// <param name="usage">
-        ///   The <see cref="GraphicsResourceUsage"/> that specifies how the Texture will be used
+        ///   The <see cref="CpuAccess"/> that specifies how the Texture will be used
         ///   (e.g., static, dynamic, or staging).
         /// </param>
         /// <param name="dataComputer">
@@ -735,7 +735,7 @@ namespace Stride.Graphics.Tests
         /// </param>
         private void CheckDebugTextureData(GraphicsContext graphicsContext, Texture debugTexture,
             int width, int height, int mipmaps, int arraySize,
-            PixelFormat format, TextureFlags flags, GraphicsResourceUsage usage, ColorComputer dataComputer)
+            PixelFormat format, TextureFlags flags, CpuAccess usage, ColorComputer dataComputer)
         {
             var pixelSize = format.SizeInBytes;
 

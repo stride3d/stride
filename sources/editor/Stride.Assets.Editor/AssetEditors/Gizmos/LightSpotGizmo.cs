@@ -157,13 +157,13 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                 if (lightSpot.ProjectiveTexture != null)    // If no projection texture has been supplied, we render the regular cone:
                 {
                     indices = BuildRectangleIndexBuffer();
-                    vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[9], GraphicsResourceUsage.Dynamic);
+                    vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[9], CpuAccess.Write);
                     RebuildRectangleVertexBuffer(commandList, lightSpot);
                 }
                 else    // If a projection texture has been supplied, we render a rectangular frustum instead:
                 {
                     indices = BuildConeIndexBuffer();
-                    vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[4 * Tesselation + 1], GraphicsResourceUsage.Dynamic);
+                    vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[4 * Tesselation + 1], CpuAccess.Write);
                     RebuildConeVertexBuffer(commandList, lightSpot);
                 }
 

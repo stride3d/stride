@@ -180,7 +180,7 @@ namespace Stride.Rendering.ProceduralModels
                 }
             }
 
-            var vertexBuffer = Buffer.New(graphicsDevice, vertexBufferData, BufferFlags.VertexBuffer, GraphicsResourceUsage.Default);
+            var vertexBuffer = Buffer.New(graphicsDevice, vertexBufferData, BufferFlags.VertexBuffer, CpuAccess.None);
             meshDraw.VertexBuffers = [ new VertexBufferBinding(vertexBuffer, layout, data.Vertices.Length) ];
             if (needsTempDevice)
             {

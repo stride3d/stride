@@ -39,9 +39,9 @@ namespace Stride.Graphics.Data
         public BufferFlags BufferFlags { get; set; }
 
         /// <summary>
-        /// Usage of this buffer.
+        /// How the CPU reaches the memory of the buffer.
         /// </summary>
-        public GraphicsResourceUsage Usage { get; set; }
+        public CpuAccess CpuAccess { get; set; }
 
         /// <summary>
         /// The size of the structure (in bytes) when it represents a structured/typed buffer.

@@ -33,7 +33,7 @@ namespace Stride.Graphics.Data
                     var graphicsDeviceService = services.GetSafeServiceAs<IGraphicsDeviceService>();
 
                     buffer.AttachToGraphicsDevice(graphicsDeviceService.GraphicsDevice);
-                    buffer.InitializeFrom(bufferData.Content, bufferData.StructureByteStride, bufferData.BufferFlags, PixelFormat.None, bufferData.Usage);
+                    buffer.InitializeFrom(bufferData.Content, bufferData.StructureByteStride, bufferData.BufferFlags, PixelFormat.None, bufferData.CpuAccess);
                 }
             }
             else

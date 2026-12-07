@@ -766,7 +766,7 @@ namespace Stride.Graphics
                 Format = Description.BackBufferFormat,
                 MipLevelCount = 1,
                 MultisampleCount = MultisampleCount.None,
-                Usage = GraphicsResourceUsage.Default
+                CpuAccess = CpuAccess.None
             };
             backBuffer.InitializeWithoutResources(backBufferDescription);
 

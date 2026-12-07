@@ -41,7 +41,7 @@ namespace Stride.Graphics
         ///   The Buffer is a Structured Buffer, but <c>StructureByteStride</c> is less than or equal to 0.
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        ///   A Buffer with <see cref="GraphicsResourceUsage.Staging"/> cannot be created with initial data
+        ///   A Buffer with <see cref="CpuAccess.Read"/> cannot be created with initial data
         ///   (<paramref name="dataPointer"/> is not <see cref="IntPtr.Zero"/>).
         /// </exception>
         protected partial Buffer InitializeFromImpl(ref readonly BufferDescription description, BufferFlags bufferFlags, PixelFormat viewFormat, IntPtr dataPointer)
@@ -112,7 +112,7 @@ namespace Stride.Graphics
         ///   The Buffer is a Structured Buffer, but <c>StructureByteStride</c> is less than or equal to 0.
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        ///   A Buffer with <see cref="GraphicsResourceUsage.Staging"/> cannot be created with initial data
+        ///   A Buffer with <see cref="CpuAccess.Read"/> cannot be created with initial data
         ///   (<paramref name="dataPointer"/> is not <see cref="IntPtr.Zero"/>).
         /// </exception>
         public void Recreate(IntPtr dataPointer)
@@ -149,7 +149,7 @@ namespace Stride.Graphics
 
             var heapType = HeapType.Default;
             IsHostVisibleHeap = false;
-            if (Usage == GraphicsResourceUsage.Staging)
+            if (CpuAccess == CpuAccess.Read)
             {
                 // Per our own definition of staging resource (read-back only)
                 if (hasInitData)
@@ -159,7 +159,7 @@ namespace Stride.Graphics
                 desiredResourceState = ResourceStates.CopyDest;
                 IsHostVisibleHeap = true;
             }
-            else if (Usage == GraphicsResourceUsage.Dynamic)
+            else if (CpuAccess == CpuAccess.Write)
             {
                 heapType = HeapType.Upload;
                 desiredResourceState = ResourceStates.GenericRead;

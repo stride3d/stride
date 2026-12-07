@@ -49,7 +49,7 @@ public class TestCopyCommandAllocators : BackendTestGameBase
                 for (var i = 0; i < UploadsPerFrame; i++)
                 {
                     Texture.New2D(device, 16, 16, PixelFormat.R8G8B8A8_UNorm, data).Dispose();
-                    Buffer.New(device, data, BufferFlags.VertexBuffer, GraphicsResourceUsage.Default).Dispose();
+                    Buffer.New(device, data, BufferFlags.VertexBuffer, CpuAccess.None).Dispose();
                 }
 
                 if (currentFrame == WarmUpFrame)

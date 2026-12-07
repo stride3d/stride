@@ -434,8 +434,8 @@ namespace Stride.Graphics
             // Direct3D 11 streams the elements of every draw into the same buffers of the context: each map appends after the
             // previous draws with no-overwrite, and the first map after the buffers wrap discards them, so that the driver keeps
             // their old contents until the draws that read them are done.
-            ResourceContext.VertexBuffer ??= Buffer.New(graphicsDevice, new BufferDescription(ResourceContext.VertexCount * vertexStructSize, BufferFlags.VertexBuffer, GraphicsResourceUsage.Dynamic)).DisposeBy(ResourceContext);
-            ResourceContext.IndexBuffer ??= Buffer.New(graphicsDevice, new BufferDescription(ResourceContext.IndexCount * indexStructSize, BufferFlags.IndexBuffer, GraphicsResourceUsage.Dynamic)).DisposeBy(ResourceContext);
+            ResourceContext.VertexBuffer ??= Buffer.New(graphicsDevice, new BufferDescription(ResourceContext.VertexCount * vertexStructSize, BufferFlags.VertexBuffer, CpuAccess.Write)).DisposeBy(ResourceContext);
+            ResourceContext.IndexBuffer ??= Buffer.New(graphicsDevice, new BufferDescription(ResourceContext.IndexCount * indexStructSize, BufferFlags.IndexBuffer, CpuAccess.Write)).DisposeBy(ResourceContext);
             GraphicsContext.CommandList.SetVertexBuffer(0, ResourceContext.VertexBuffer, 0, vertexStructSize);
             if (ResourceContext.IsIndexBufferDynamic)
                 GraphicsContext.CommandList.SetIndexBuffer(ResourceContext.IndexBuffer, 0, indexStructSize == sizeof(int));
@@ -456,13 +456,13 @@ namespace Stride.Graphics
 #if STRIDE_GRAPHICS_API_DIRECT3D11
                     mapMode = MapMode.WriteDiscard;
 #else
-                    ResourceContext.VertexBuffer = GraphicsContext.Allocator.GetTemporaryBuffer(new BufferDescription(ResourceContext.VertexCount * vertexStructSize, BufferFlags.VertexBuffer, GraphicsResourceUsage.Dynamic));
+                    ResourceContext.VertexBuffer = GraphicsContext.Allocator.GetTemporaryBuffer(new BufferDescription(ResourceContext.VertexCount * vertexStructSize, BufferFlags.VertexBuffer, CpuAccess.Write));
                     GraphicsContext.CommandList.SetVertexBuffer(0, ResourceContext.VertexBuffer, 0, vertexStructSize);
                     lastFrameBuffers.Add(ResourceContext.VertexBuffer);
 
                     if (ResourceContext.IsIndexBufferDynamic)
                     {
-                        ResourceContext.IndexBuffer = GraphicsContext.Allocator.GetTemporaryBuffer(new BufferDescription(ResourceContext.IndexCount * indexStructSize, BufferFlags.IndexBuffer, GraphicsResourceUsage.Dynamic));
+                        ResourceContext.IndexBuffer = GraphicsContext.Allocator.GetTemporaryBuffer(new BufferDescription(ResourceContext.IndexCount * indexStructSize, BufferFlags.IndexBuffer, CpuAccess.Write));
                         GraphicsContext.CommandList.SetIndexBuffer(ResourceContext.IndexBuffer, 0, indexStructSize == sizeof(int));
                         lastFrameBuffers.Add(ResourceContext.IndexBuffer);
                     }

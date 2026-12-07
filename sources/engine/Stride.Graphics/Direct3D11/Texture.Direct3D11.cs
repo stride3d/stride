@@ -879,8 +879,8 @@ namespace Stride.Graphics
                 BindFlags = (uint) GetBindFlagsFromTextureFlags(textureDescription.Flags),
                 Format = (Format) textureDescription.Format,
                 MipLevels = (uint) textureDescription.MipLevelCount,
-                Usage = (Usage) textureDescription.Usage,
-                CPUAccessFlags = (uint) GetCpuAccessFlagsFromUsage(textureDescription.Usage),
+                Usage = GetUsageFromCpuAccess(textureDescription.CpuAccess),
+                CPUAccessFlags = (uint) GetCpuAccessFlagsFromCpuAccess(textureDescription.CpuAccess),
                 MiscFlags = (uint) textureDescription.Options
             };
             return desc;
@@ -919,7 +919,7 @@ namespace Stride.Graphics
                 MultisampleCount = (MultisampleCount) description.SampleDesc.Count,
                 Format = (PixelFormat) description.Format,
                 MipLevelCount = (int) description.MipLevels,
-                Usage = (GraphicsResourceUsage) description.Usage,
+                CpuAccess = GetCpuAccessFromUsage(description.Usage),
                 ArraySize = (int) description.ArraySize,
                 Flags = TextureFlags.None,
                 Options = TextureOptions.None
@@ -1013,8 +1013,8 @@ namespace Stride.Graphics
                 BindFlags = (uint) GetBindFlagsFromTextureFlags(flags),
                 Format = format,
                 MipLevels = (uint) textureDescription.MipLevelCount,
-                Usage = (Usage) textureDescription.Usage,
-                CPUAccessFlags = (uint) GetCpuAccessFlagsFromUsage(textureDescription.Usage),
+                Usage = GetUsageFromCpuAccess(textureDescription.CpuAccess),
+                CPUAccessFlags = (uint) GetCpuAccessFlagsFromCpuAccess(textureDescription.CpuAccess),
                 MiscFlags = (uint) textureDescription.Options
             };
 
@@ -1082,8 +1082,8 @@ namespace Stride.Graphics
                 BindFlags = (uint) GetBindFlagsFromTextureFlags(textureDescription.Flags),
                 Format = (Format) textureDescription.Format,
                 MipLevels = (uint) textureDescription.MipLevelCount,
-                Usage = (Usage) textureDescription.Usage,
-                CPUAccessFlags = (uint) GetCpuAccessFlagsFromUsage(textureDescription.Usage),
+                Usage = GetUsageFromCpuAccess(textureDescription.CpuAccess),
+                CPUAccessFlags = (uint) GetCpuAccessFlagsFromCpuAccess(textureDescription.CpuAccess),
                 MiscFlags = (uint) textureDescription.Options
             };
             return desc;
@@ -1115,23 +1115,6 @@ namespace Stride.Graphics
                 PixelFormat.D32_Float_S8X24_UInt => true,
 
                 _ => false
-            };
-        }
-
-        /// <summary>
-        ///   Gets the CPU access flags from the intended Texture usage.
-        /// </summary>
-        /// <param name="usage">The intended usage of the Texture.</param>
-        /// <returns>A combination of one or more <see cref="CpuAccessFlag"/> flags.</returns>
-        private new CpuAccessFlag GetCpuAccessFlagsFromUsage(GraphicsResourceUsage usage)
-        {
-            return usage switch
-            {
-                // Depth-Stencil Textures may not be used in combination with CpuAccessFlags
-                // when the usage is Default
-                GraphicsResourceUsage.Default when IsDepthStencil => CpuAccessFlag.None,
-
-                _ => GraphicsResourceBase.GetCpuAccessFlagsFromUsage(usage)
             };
         }
     }

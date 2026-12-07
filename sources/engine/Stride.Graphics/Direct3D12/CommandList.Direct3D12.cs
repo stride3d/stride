@@ -687,7 +687,7 @@ namespace Stride.Graphics
             ResourceBarrierTransition(resource, transferLayout);
 
             transitions.Clear();
-            if (resource is Texture { Usage: not GraphicsResourceUsage.Staging })
+            if (resource is Texture { CpuAccess: not CpuAccess.Read })
                 transitions.AddRange(barrierTransitions);
         }
 
@@ -1704,10 +1704,10 @@ namespace Stride.Graphics
                 var sourceParent = sourceTexture.RootTexture;
                 var destinationParent = destinationTexture.RootTexture;
 
-                if (destinationTexture.Usage == GraphicsResourceUsage.Staging)
+                if (destinationTexture.CpuAccess == CpuAccess.Read)
                 {
                     // Copy staging Texture -> staging Texture
-                    if (sourceTexture.Usage == GraphicsResourceUsage.Staging)
+                    if (sourceTexture.CpuAccess == CpuAccess.Read)
                     {
                         CopyStagingTextureToStagingTexture(sourceTexture, destinationTexture);
                     }
@@ -1835,7 +1835,7 @@ namespace Stride.Graphics
 
                 NativeCommandList.CopyResource(destinationBuffer.NativeResource, sourceBuffer.NativeResource);
 
-                if (destinationBuffer.Usage == GraphicsResourceUsage.Staging)
+                if (destinationBuffer.CpuAccess == CpuAccess.Read)
                 {
                     // Host access waits for the submission
                     destinationBuffer.UpdatingCommandList = this;
@@ -2059,8 +2059,8 @@ namespace Stride.Graphics
             //
             void CopyBetweenTextures(Texture sourceTexture, Texture destinationTexture)
             {
-                if (sourceTexture.Usage == GraphicsResourceUsage.Staging &&
-                    destinationTexture.Usage == GraphicsResourceUsage.Staging)
+                if (sourceTexture.CpuAccess == CpuAccess.Read &&
+                    destinationTexture.CpuAccess == CpuAccess.Read)
                 {
                     throw new NotImplementedException("Copy region of staging resources is not supported yet"); // TODO: Implement copy region for staging resources
                 }
@@ -2069,7 +2069,7 @@ namespace Stride.Graphics
                 BeginTransfer(destination, BarrierLayout.CopyDest, destinationTransferTransitions);
                 FlushResourceBarriers();
 
-                if (sourceTexture.Usage == GraphicsResourceUsage.Staging)
+                if (sourceTexture.CpuAccess == CpuAccess.Read)
                 {
                     throw new NotImplementedException("Copy region from staging texture is not supported yet");
                 }
@@ -2083,7 +2083,7 @@ namespace Stride.Graphics
 
                 SkipInit(out TextureCopyLocation destRegion);
 
-                if (destinationTexture.Usage == GraphicsResourceUsage.Staging)
+                if (destinationTexture.CpuAccess == CpuAccess.Read)
                 {
                     var destinationParent = destinationTexture.RootTexture;
 
@@ -2203,7 +2203,7 @@ namespace Stride.Graphics
         ///   <para>
         ///     A Graphics Resource cannot be used as a destination if:
         ///     <list type="bullet">
-        ///       <item>The resource was created with <see cref="GraphicsResourceUsage.Immutable"/> or <see cref="GraphicsResourceUsage.Dynamic"/>.</item>
+        ///       <item>The resource was created with <see cref="CpuAccess.Write"/>.</item>
         ///       <item>The resource was created as a Depth-Stencil Buffer.</item>
         ///       <item>The resource is a Texture created with multi-sampling capability (see <see cref="TextureDescription.MultisampleCount"/>).</item>
         ///     </list>
@@ -2467,8 +2467,8 @@ namespace Stride.Graphics
         ///     Usage Instructions:
         ///     <list type="bullet">
         ///       <item>
-        ///         Ensure the <paramref name="resource"/> was created with the correct usage.
-        ///         For example, you should specify <see cref="GraphicsResourceUsage.Dynamic"/> if you plan to update its contents frequently.
+        ///         Ensure the <paramref name="resource"/> was created with the correct <see cref="CpuAccess"/>.
+        ///         For example, you should specify <see cref="CpuAccess.Write"/> if you plan to update its contents frequently.
         ///       </item>
         ///       <item>This method can be called multiple times, and nested calls are supported.</item>
         ///       <item>
@@ -2488,8 +2488,8 @@ namespace Stride.Graphics
         ///       <item>If your graphics API supports them, use fences for synchronization to ensure proper coordination between the CPU and GPU.</item>
         ///       <item>Ensure that the Buffer data is properly aligned to meet the requirements of your graphics API.</item>
         ///       <item>
-        ///         Stick to simple usage models (e.g., <see cref="GraphicsResourceUsage.Dynamic"/> for <strong>upload</strong>, <see cref="GraphicsResourceUsage.Default"/>,
-        ///         <see cref="GraphicsResourceUsage.Staging"/> for <strong>readback</strong>) unless advanced models are necessary for your application.
+        ///         Stick to simple models (<see cref="CpuAccess.Write"/> for <strong>upload</strong>, <see cref="CpuAccess.Read"/>
+        ///         for <strong>readback</strong>) unless advanced models are necessary for your application.
         ///       </item>
         ///     </list>
         ///   </para>
@@ -2539,11 +2539,11 @@ namespace Stride.Graphics
             var rowPitch = 0;
             var depthStride = 0;
             var memoryOffset = offsetInBytes;
-            GraphicsResourceUsage usage;
+            CpuAccess usage;
 
             if (resource is Texture texture)
             {
-                usage = texture.Usage;
+                usage = texture.CpuAccess;
 
                 if (lengthInBytes == 0)
                     lengthInBytes = texture.ComputeSubResourceSize(subResourceIndex) - offsetInBytes;
@@ -2551,7 +2551,7 @@ namespace Stride.Graphics
                 rowPitch = texture.ComputeRowPitch(subResourceIndex % texture.MipLevelCount);
                 depthStride = texture.ComputeSlicePitch(subResourceIndex % texture.MipLevelCount);
 
-                if (usage == GraphicsResourceUsage.Staging)
+                if (usage == CpuAccess.Read)
                 {
                     // Internally it's a Buffer, so adapt resource index and offset
                     memoryOffset += texture.ComputeBufferOffset(subResourceIndex, depthSlice: 0);
@@ -2560,7 +2560,7 @@ namespace Stride.Graphics
             }
             else if (resource is Buffer buffer)
             {
-                usage = buffer.Usage;
+                usage = buffer.CpuAccess;
 
                 if (lengthInBytes == 0)
                     lengthInBytes = buffer.SizeInBytes - offsetInBytes;
@@ -2570,7 +2570,7 @@ namespace Stride.Graphics
             if (mapMode is MapMode.Read or MapMode.ReadWrite or MapMode.Write)
             {
                 // Is non-staging even possible for Read/Write?
-                if (usage != GraphicsResourceUsage.Staging)
+                if (usage != CpuAccess.Read)
                     throw new ArgumentException("Read / Write / ReadWrite is only supported for staging resources", nameof(mapMode));
             }
 
