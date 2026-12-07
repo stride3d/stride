@@ -177,7 +177,7 @@ partial class PackageSession
                 var upgrader = AssetRegistry.GetPackageUpgrader(packageReference.EvaluatedInclude);
                 if (upgrader is null)
                     continue;
-                var raisedByHandFrom = FindRaisedByHandFrom(project.Package, msProject, upgrader, range.MinVersion);
+                var raisedByHandFrom = FindRaisedByHandFrom(project.Package, msProject, upgrader, range.MinVersion, loadParameters);
                 // Already at/above the target, or below the minimum supported (the real upgrade path reports that).
                 if ((range.MinVersion >= upgrader.Attribute.UpdatedVersionRange.MinVersion && raisedByHandFrom is null)
                     || range.MinVersion < upgrader.Attribute.PackageMinimumVersion)
@@ -212,18 +212,83 @@ partial class PackageSession
         }
     }
 
-    // The version the record of the upgrader names in the project, when the project's references were raised by hand above it (a
-    // NuGet update) up to at most the upgrader's target: its upgrade starts from there. Null when the references are where the
-    // last upgrade moved them, or the project has no record, or the user chose to upgrade it from its references. Gates compare
-    // the numbers, so only the number counts here too.
-    private PackageVersion? FindRaisedByHandFrom(Package package, Microsoft.Build.Evaluation.Project msProject, PackageUpgrader upgrader, PackageVersion referenceVersion)
+    // The version the upgrade of the project starts from, when the project's references were raised by hand above it (a NuGet
+    // update) up to at most the upgrader's target: its UpgradeFromVersions entry, else the version its record names. Null
+    // when the references are at or below that version, or there is neither, or the user chose to upgrade the project from its
+    // references. Gates compare the numbers, so only the number counts here too.
+    private PackageVersion? FindRaisedByHandFrom(Package package, Microsoft.Build.Evaluation.Project msProject, PackageUpgrader upgrader, PackageVersion referenceVersion, PackageLoadParameters loadParameters)
     {
         if (referenceVersion.Version > upgrader.Attribute.UpdatedVersionRange?.MinVersion?.Version
             || UpgradesFromReferences(package)
-            || VSProjectHelper.GetUpgradeRecordVersion(msProject, upgrader.Attribute.Name) is not { } record
-            || !PackageVersion.TryParse(record, out var recordVersion))
+            || (loadParameters.UpgradeFromVersions?.GetValueOrDefault(upgrader.Attribute.Name) ?? VSProjectHelper.GetUpgradeRecordVersion(msProject, upgrader.Attribute.Name)) is not { } from
+            || !PackageVersion.TryParse(from, out var fromVersion))
             return null;
-        return recordVersion.Version < referenceVersion.Version ? recordVersion : null;
+        return fromVersion.Version < referenceVersion.Version ? fromVersion : null;
+    }
+
+    // Puts back to the version of its record each reference raised by hand whose upgrade has code steps (see
+    // PackageUpgrader.DowngradeProjectReferences), and returns these projects, to restore again: the upgrade from that version
+    // then runs these steps against the packages the code was written for. Asks first, as it writes the project. A project whose
+    // upgrade only has project steps stays on its references: they run on the new packages.
+    private List<SolutionProject> PutBackReferencesRaisedByHand(IEnumerable<SolutionProject> projects, PackageLoadParameters loadParameters, ILogger log)
+    {
+        var putBack = new List<SolutionProject>();
+        if (CodeUpgradeRunner.Instance is not { } codeUpgradeRunner)
+            return putBack;
+        foreach (var project in projects)
+        {
+            if (project.FullPath is null || !File.Exists(project.FullPath.ToOSPath()) || IsUpgradeEnded(project.Package))
+                continue;
+            var projectPath = project.FullPath.ToOSPath();
+            Microsoft.Build.Evaluation.Project msProject;
+            try
+            {
+                msProject = LoadOrGetCachedProject(projectPath, loadParameters);
+            }
+            catch (Exception)
+            {
+                // A project that can't be evaluated is left to its load to report
+                continue;
+            }
+
+            foreach (var packageReference in msProject.GetItems("PackageReference").ToList())
+            {
+                if (AssetRegistry.GetPackageUpgrader(packageReference.EvaluatedInclude) is not { } upgrader
+                    || !PackageVersionRange.TryParse(packageReference.GetMetadataValue("Version"), out var range) || range.MinVersion is null
+                    || FindRaisedByHandFrom(project.Package, msProject, upgrader, range.MinVersion, loadParameters) is not { } from
+                    || referencesPutBack.ContainsKey(project)
+                    || !codeUpgradeRunner.HasSourceMigrations([new PendingCodeUpgrade(upgrader, project.FullPath, from)]))
+                    continue;
+
+                var pending = new PendingPackageUpgrade(upgrader, new PackageDependency(packageReference.EvaluatedInclude, new PackageVersionRange(from)), null) { RaisedByHandTo = range.MinVersion };
+                if (!PackageLoadParameters.ShouldUpgrade(RequestPackageUpgrade(project.Package, [pending], loadParameters, log)) || UpgradesFromReferences(project.Package))
+                    break;
+
+                var projectText = File.ReadAllText(projectPath);
+                if (!upgrader.DowngradeProjectReferences(project.FullPath, from.ToString(), UpgradeBackup, log))
+                {
+                    log.Warning($"The package references of [{project.Name}] to [{packageReference.EvaluatedInclude}] were raised by hand to [{range.MinVersion}], and can't be put back to [{from}], the version its upgrade starts from: its upgrade runs on them, without its code steps between the two versions.");
+                    break;
+                }
+                referencesPutBack[project] = (upgrader, from, projectText);
+                putBack.Add(project);
+                log.Info($"The package references of [{project.Name}] to [{packageReference.EvaluatedInclude}] were raised by hand to [{range.MinVersion}]: they are put back to [{from}], the version its upgrade starts from, so that the upgrade from there migrates its code.");
+                break;
+            }
+        }
+        return putBack;
+    }
+
+    // Writes back the project file of a project whose references were put back to the version of its record, as it was with the
+    // references raised by hand; returns that version, or null when they weren't put back
+    private PackageVersion? UndoReferencesPutBack(SolutionProject project)
+    {
+        if (!referencesPutBack.Remove(project, out var putBack))
+            return null;
+        var projectPath = project.FullPath.ToOSPath();
+        File.WriteAllText(projectPath, putBack.ProjectText);
+        ClearCachedProject(projectPath);
+        return putBack.From;
     }
 
     // Upgraded from its references raised by hand: the steps between its record and them count as done by hand, and the record
@@ -427,10 +492,11 @@ partial class PackageSession
 
                     // Check if upgrade is necessary: references raised by hand are upgraded from the version the last upgrade recorded
                     var editorVersion = packageUpgrader.Attribute.UpdatedVersionRange.MinVersion;
-                    var raisedByHandFrom = msProject is not null ? FindRaisedByHandFrom(package, msProject, packageUpgrader, dependencyVersion.MinVersion) : null;
+                    var raisedByHandFrom = msProject is not null ? FindRaisedByHandFrom(package, msProject, packageUpgrader, dependencyVersion.MinVersion, loadParameters) : null;
                     if (dependencyVersion.MinVersion == editorVersion && raisedByHandFrom is null)
                     {
-                        // A record behind these references, not a hand bump: the user chose to upgrade from the references
+                        // A record behind these references, not a hand bump: the user chose to upgrade from the references, or
+                        // gave a version at or above them to start from
                         if (msProject is not null && VSProjectHelper.GetUpgradeRecordVersion(msProject, packageUpgrader.Attribute.Name) is { } record
                             && PackageVersion.TryParse(record, out var recordVersion) && recordVersion.Version < dependencyVersion.MinVersion.Version
                             && PackageLoadParameters.ShouldUpgrade(RequestPackageUpgrade(package, [], loadParameters, log)))

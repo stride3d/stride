@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core.Diagnostics;
+using Stride.Core.IO;
 
 namespace Stride.Core.Assets;
 
@@ -63,6 +64,19 @@ public abstract class PackageUpgrader
     /// </summary>
     /// <param name="id">The ID of a step, e.g. <c>Stride-4.5.0-P2</c>.</param>
     public virtual bool CanRetryStep(string id) => false;
+
+    /// <summary>
+    /// Puts back to <paramref name="fromVersion"/> the references of a project raised by hand above the version its last upgrade
+    /// recorded (a NuGet update), before its restore, so that the upgrade from that version runs its code steps against the packages
+    /// the code was written for. Returns false by default: the upgrade then runs on the references as they are, and its code steps
+    /// between the two versions don't run.
+    /// </summary>
+    /// <param name="projectFullPath">The project file.</param>
+    /// <param name="fromVersion">The version the record names, suffix included, e.g. <c>4.5.4-beta</c>.</param>
+    /// <param name="backup">The upgrade backup, which gets the project file before it is written; <c>null</c> for none.</param>
+    /// <param name="log">The log.</param>
+    /// <returns>Whether every reference of the upgrader's packages that the project file names is now at <paramref name="fromVersion"/>; nothing is written otherwise.</returns>
+    public virtual bool DowngradeProjectReferences(UFile projectFullPath, string fromVersion, UpgradeBackup? backup, ILogger log) => false;
 
     /// <summary>
     /// Performs a preprocessing step of package migration, before assembly references are loaded.

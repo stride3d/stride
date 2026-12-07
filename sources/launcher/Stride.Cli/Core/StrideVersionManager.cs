@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System.Diagnostics;
 using System.Text.Json;
+using System.Xml.Linq;
 using Stride.Assets.Templates;
 using Stride.Core;
 using Stride.Core.Packages;
@@ -408,6 +409,33 @@ public sealed class StrideVersionManager
     {
         var projectFiles = GetProjectFiles(workingDirectory);
         return projectFiles.Count == 0 ? null : ReadProjectVersion(projectFiles);
+    }
+
+    /// <summary>
+    ///   The oldest version the upgrades of Stride recorded in the projects of <paramref name="location"/> (their
+    ///   <c>StrideUpgradeRecord</c>), or null when none has one. Best-effort: it reads the project files, not
+    ///   the files they import.
+    /// </summary>
+    public static PackageVersion? FindOldestUpgradeRecord(string location)
+    {
+        PackageVersion? oldest = null;
+        foreach (var projectFile in GetProjectFiles(location))
+        {
+            try
+            {
+                foreach (var record in XDocument.Load(projectFile).Descendants().Where(x => x.Name.LocalName == "StrideUpgradeRecord"
+                    && string.Equals((string?)x.Attribute("Include"), "Stride", StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (PackageVersion.TryParse((string?)record.Attribute("Version") ?? "", out var version) && (oldest is null || version.Version < oldest.Version))
+                        oldest = version;
+                }
+            }
+            catch (Exception e) when (e is IOException or System.Xml.XmlException)
+            {
+                // A project that can't be read has no record that counts here
+            }
+        }
+        return oldest;
     }
 
     // Restores then reads the Stride version from the first project that pins one. Always restores first so a

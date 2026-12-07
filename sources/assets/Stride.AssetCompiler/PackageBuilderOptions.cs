@@ -31,6 +31,8 @@ namespace Stride.AssetCompiler
         public bool RetryUnfinishedUpgrade { get; set; }
         // Upgrade verb only: nothing to upgrade, only mark finished or retry the upgrades kept unfinished.
         public bool UnfinishedUpgradeOnly { get; set; }
+        // Upgrade verb only: the version the upgrade starts from, over the version of the record, when the references are above it.
+        public string UpgradeFromVersion { get; set; }
         // Upgrade verb only: put back the files of the last upgrade from its backups, and don't upgrade.
         public bool RevertUpgrade { get; set; }
         // This should not be a list

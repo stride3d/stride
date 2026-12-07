@@ -635,6 +635,10 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
     private readonly HashSet<Package> failedUpgrades = [];
     private readonly HashSet<Package> refusedUpgrades = [];
 
+    // The projects whose references raised by hand were put back to the version of their record during this load, with that
+    // version and the project file as it was (see PutBackReferencesRaisedByHand)
+    private readonly Dictionary<SolutionProject, (PackageUpgrader Upgrader, PackageVersion From, string ProjectText)> referencesPutBack = [];
+
     // Returns true when the upgrade of a project can't go on. When it was stopped by the source-code migration pre-pass, or a
     // project it references failed its upgrade, the package fails its upgrade too, and the report of each of its upgraders says
     // why. When a project it references is not upgraded by choice, it is not upgraded either, as if refused: nothing failed.
@@ -1973,6 +1977,26 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 }
             }
 
+            // References raised by hand go back to the version of the record, and restore there, so that the code pass below migrates
+            // their code against the packages it was written for. Where these packages can't be restored, the project goes back to
+            // its references raised by hand, and its upgrade runs without these code steps.
+            if (dependenciesRestoredUpFront)
+            {
+                foreach (var project in PutBackReferencesRaisedByHand(projectsToLoad, loadParameters, log))
+                {
+                    unrestoredProjects.Remove(project);
+                    RestoreUpFront(project);
+                    var reason = unrestoredProjects.Contains(project) ? "its packages at that version can't be restored"
+                        : FindSubstitutedRestore(project, referencesPutBack[project].Upgrader, loadParameters);
+                    if (reason is null)
+                        continue;
+                    var from = UndoReferencesPutBack(project);
+                    log.Warning($"[{project.Name}] keeps its references raised by hand: {reason}. Its upgrade from [{from}] runs without the code steps between that version and its references, and the upgrade report lists them: fix the code from the build errors.");
+                    unrestoredProjects.Remove(project);
+                    RestoreUpFront(project);
+                }
+            }
+
             // Source-code migration pre-pass: rewrite user .cs against the old closure before refs are bumped. When source
             // migrations apply, it needs a restored solution, or projects without a solution file. When it can't run, the upgrade
             // of the projects it covers, and of the projects that reference them, stops before anything is written (see
@@ -2040,6 +2064,13 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 }
             }
 
+            // A project whose upgrade stopped is left as it was: with its references raised by hand, restored again when it loads
+            foreach (var project in referencesPutBack.Keys.Where(x => stoppedSessionUpgrade is not null || stoppedUpgrades.ContainsKey(x)).ToList())
+            {
+                UndoReferencesPutBack(project);
+                unrestoredProjects.Add(project);
+            }
+
             // Note: list can grow as dependencies get loaded
             for (int i = 0; i < Projects.Count; ++i)
             {
@@ -2064,6 +2095,13 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
         }
         finally
         {
+            // A cancelled load upgrades nothing: the references put back are raised again
+            if (cancelToken is { IsCancellationRequested: true })
+            {
+                foreach (var project in referencesPutBack.Keys.ToList())
+                    UndoReferencesPutBack(project);
+            }
+            referencesPutBack.Clear();
             dependenciesRestoredUpFront = false;
             unrestoredProjects.Clear();
             // Clean up all cached MSBuild projects
