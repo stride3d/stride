@@ -40,9 +40,9 @@ internal sealed unsafe partial class PendingUpload
 ///     its data, or once it copies <see cref="SubmitSize"/> bytes.
 ///   </para>
 ///   <para>
-///     A Texture is uploaded between barriers from and back to <see cref="BarrierLayout.Common"/>, the only layout a copy
-///     queue can hand over. The first submission of the graphics queue that uses the resource takes the upload over (see
-///     <see cref="TakeOver"/>).
+///     A Texture is uploaded in <see cref="BarrierLayout.Common"/>, the layout a copy queue hands over (on the graphics
+///     queue, between barriers to <see cref="BarrierLayout.CopyDest"/> and back). The first submission of the graphics
+///     queue that uses the resource takes the upload over (see <see cref="TakeOver"/>).
 ///   </para>
 /// </remarks>
 internal sealed unsafe class ResourceUploader : IDisposable
@@ -72,6 +72,11 @@ internal sealed unsafe class ResourceUploader : IDisposable
     ///   Gets the queue the batches are submitted on: a copy queue, or the graphics queue when the device has none.
     /// </summary>
     public CommandQueue Queue { get; }
+
+    /// <summary>
+    ///   Gets a value indicating whether the batches run on the graphics queue.
+    /// </summary>
+    public bool IsOnGraphicsQueue => Queue == device.GraphicsQueue;
 
     public ResourceUploader(GraphicsDevice device, CommandQueue queue)
     {
@@ -196,7 +201,7 @@ internal sealed unsafe class ResourceUploader : IDisposable
             foreach (var upload in batch)
             {
                 // On the graphics queue, a Buffer needs nothing more: the queue runs its submissions in order
-                if (Queue == device.GraphicsQueue && upload.Layout is null)
+                if (IsOnGraphicsQueue && upload.Layout is null)
                     MarkTakenOver(upload);
                 else
                     submitted.Add(upload);
@@ -218,7 +223,7 @@ internal sealed unsafe class ResourceUploader : IDisposable
         if (submitted.Count == 0)
             return;
 
-        var sameQueue = Queue == device.GraphicsQueue;
+        var sameQueue = IsOnGraphicsQueue;
         GpuSyncPoint wait = default;
         foreach (var commandListUses in uses)
         {
