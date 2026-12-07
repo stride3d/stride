@@ -22,14 +22,12 @@ internal static class Tools
 
         if (CreateStartInfo(executable, forwardedArgs, sessionPath, toolReadsHostArgs) is not { } startInfo)
             return 1;
-        // A detached editor must not share this console: dotnet.exe is a console program and would be tied to it.
-        startInfo.CreateNoWindow = !wait;
 
         // On macOS, a detached Game Studio starts in the bundle that it writes, else there itself after its own start.
         if (!wait && OperatingSystem.IsMacOS() && MacBundleStart.StartGameStudio(startInfo, Console.Error.WriteLine))
             return 0;
 
-        var process = Process.Start(startInfo);
+        using var process = wait ? Process.Start(startInfo) : DetachedProcess.Start(startInfo);
         if (process is null)
         {
             Console.Error.WriteLine($"Failed to start {executable}.");
@@ -113,7 +111,8 @@ internal static class Tools
         var args = forwardedArgs.ToList();
         if (!DotNetHostSelector.SupportsHostSelection(Path.ChangeExtension(executable, ".dll")))
             RemoveFrameworkOption(args);
-        if (Process.Start(Wine.StartInfo(wine, [executable, .. args])) is null)
+        using var process = DetachedProcess.Start(Wine.StartInfo(wine, [executable, .. args]));
+        if (process is null)
         {
             Console.Error.WriteLine($"Failed to start {executable} under Wine.");
             return 1;
