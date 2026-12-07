@@ -178,7 +178,7 @@ namespace Stride.Graphics
                 else
                 {
                     // Schedule the resource for destruction (as soon as we are done with it)
-                    GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.FrameFence.NextFenceValue, NativeResource);
+                    GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.Frames.CurrentFrame, NativeResource);
                 }
             }
 

@@ -173,18 +173,18 @@ namespace Stride.Graphics
             if (immediately)
             {
                 if (nativeQueryHeap is not null)
-                    GraphicsDevice.GraphicsQueue.Fence.WaitForFenceCPUInternal(GraphicsDevice.GraphicsQueue.Fence.LastSignaledValue);
+                    GraphicsDevice.GraphicsQueue.Fence.LastSignaled.Wait();
 
                 SafeRelease(ref nativeQueryHeap);
                 SafeRelease(ref readbackBuffer);
             }
             else
             {
-                var frameFenceValue = GraphicsDevice.FrameFence.NextFenceValue;
+                var frame = GraphicsDevice.Frames.CurrentFrame;
                 if (nativeQueryHeap is not null)
-                    GraphicsDevice.FrameTemporaryResources.Enqueue(frameFenceValue, ToComPtr(nativeQueryHeap));
+                    GraphicsDevice.FrameTemporaryResources.Enqueue(frame, ToComPtr(nativeQueryHeap));
                 if (readbackBuffer is not null)
-                    GraphicsDevice.FrameTemporaryResources.Enqueue(frameFenceValue, ToComPtr(readbackBuffer));
+                    GraphicsDevice.FrameTemporaryResources.Enqueue(frame, ToComPtr(readbackBuffer));
                 nativeQueryHeap = null;
                 readbackBuffer = null;
             }

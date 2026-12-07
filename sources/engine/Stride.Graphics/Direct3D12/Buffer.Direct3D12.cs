@@ -186,7 +186,7 @@ namespace Stride.Graphics
             // leaks the prior ref on repeated Recreate. Avoid OnDestroyed so Destroyed doesn't fire.
             if (NativeDeviceChild.IsNotNull())
             {
-                GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.FrameFence.NextFenceValue, NativeResource);
+                GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.Frames.CurrentFrame, NativeResource);
                 UnsetNativeDeviceChild();
             }
 

@@ -233,12 +233,12 @@ namespace Stride.Graphics
         internal int SamplerHandleIncrementSize;
 
         /// <summary>
-        ///   Fence used to track the completion of commands for the current frame.
+        ///   The frames of the device, which end at sync points of <see cref="GraphicsQueue"/>.
         /// </summary>
-        internal FenceHelper FrameFence;
+        internal readonly FrameTimeline Frames = new();
 
         /// <summary>
-        ///   Resources awaiting deferred release once the frame fence has been reached.
+        ///   Resources awaiting deferred release once the GPU has completed their frame.
         /// </summary>
         internal DeferredReleaseQueue FrameTemporaryResources = new();
 
@@ -319,15 +319,15 @@ namespace Stride.Graphics
         /// </summary>
         public void End()
         {
-            ulong frameFenceValue;
+            ulong frame;
             lock (GraphicsQueue.Lock)
-                frameFenceValue = FrameFence.Signal(NativeCommandQueue).Value;
+                frame = Frames.EndFrame(GraphicsQueue.Signal());
 
             // Throttle CPU ahead of GPU so the deferred-release queue stays bounded.
-            if (frameFenceValue >= (ulong)MaxFramesInFlight)
+            if (frame >= (ulong)MaxFramesInFlight)
             {
-                FrameFence.WaitForFenceCPUInternal(frameFenceValue + 1 - (ulong)MaxFramesInFlight);
-                FrameTemporaryResources.ReleaseCompleted(FrameFence);
+                Frames.Wait(frame + 1 - (ulong)MaxFramesInFlight);
+                FrameTemporaryResources.ReleaseCompleted(Frames);
             }
 
             // The temporary resources of the copies the GPU finished, such as those of staging textures with initial data
@@ -629,9 +629,6 @@ namespace Stride.Graphics
             drawIndexedCommandSignature = CreateCommandSignature(IndirectArgumentType.DrawIndexed, (uint) sizeof(DrawIndexedArguments));
             dispatchCommandSignature = CreateCommandSignature(IndirectArgumentType.Dispatch, (uint) sizeof(DispatchArguments));
 
-            // Fence for next frame and resource cleaning
-            FrameFence = new FenceHelper(this);
-
             //
             // Enables the Direct3D 12 debug layer if available.
             //
@@ -832,7 +829,7 @@ namespace Stride.Graphics
         private void ReleaseReplacedUploadBuffer(UploadBufferLease lease)
         {
             lease.Buffer->Unmap(Subresource: 0, pWrittenRange: null);
-            FrameTemporaryResources.Enqueue(FrameFence.NextFenceValue, ToComPtr(lease.Buffer));
+            FrameTemporaryResources.Enqueue(Frames.CurrentFrame, ToComPtr(lease.Buffer));
         }
 
         /// <summary>
@@ -896,7 +893,7 @@ namespace Stride.Graphics
         /// </remarks>
         internal void ReleaseTemporaryResources()
         {
-            FrameTemporaryResources.ReleaseCompleted(FrameFence);
+            FrameTemporaryResources.ReleaseCompleted(Frames);
             CopyTemporaryResources.ReleaseCompleted(GraphicsQueue.Fence);
         }
 
@@ -919,10 +916,7 @@ namespace Stride.Graphics
             if (nativeDevice is null || nativeDevice->GetDeviceRemovedReason() < 0)
                 return;
 
-            ulong frameFenceValue;
-            lock (GraphicsQueue.Lock)
-                frameFenceValue = FrameFence.Signal(NativeCommandQueue).Value;
-            if (!FrameFence.WaitForFenceCPUInternal(frameFenceValue, GpuIdleTimeoutMs))
+            if (!GraphicsQueue.Signal().Wait(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] GPU queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown. A pending Present whose window was already destroyed can never complete.");
         }
 
@@ -972,8 +966,6 @@ namespace Stride.Graphics
             // Release all deferred resources (GPU is fully flushed at this point)
             FrameTemporaryResources.ReleaseAll();
             CopyTemporaryResources.ReleaseAll();
-
-            FrameFence.Dispose();
 
             // Release pools
             CommandAllocators.Dispose();
@@ -1413,14 +1405,14 @@ namespace Stride.Graphics
             {
                 // Increase the reference count until GPU is done with the resource
                 resourceLink.ReferenceCount++;
-                FrameTemporaryResources.Enqueue(FrameFence.NextFenceValue, resourceLink);
+                FrameTemporaryResources.Enqueue(Frames.CurrentFrame, resourceLink);
             }
 
             if (resourceLink.Resource is Buffer { Usage: GraphicsResourceUsage.Dynamic })
             {
                 // Increase the reference count until GPU is done with the resource
                 resourceLink.ReferenceCount++;
-                FrameTemporaryResources.Enqueue(FrameFence.NextFenceValue, resourceLink);
+                FrameTemporaryResources.Enqueue(Frames.CurrentFrame, resourceLink);
             }
         }
     }

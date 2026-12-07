@@ -97,7 +97,10 @@ namespace Stride.Graphics
         private UploadBufferLease nativeUploadBufferLease;   // The callers still writing the current upload buffer
         private object nativeUploadBufferLock = new();
 
-        internal FenceHelper FrameFence;
+        /// <summary>
+        ///   The frames of the device, which end at sync points of <see cref="GraphicsQueue"/>.
+        /// </summary>
+        internal readonly FrameTimeline Frames = new();
 
         internal HeapPool DescriptorPools;
         internal const uint MaxDescriptorSetCount = 256;
@@ -292,32 +295,16 @@ namespace Stride.Graphics
         /// <summary>
         ///     Unmarks context as active on the current thread.
         /// </summary>
-        public unsafe void End()
+        public void End()
         {
-            ulong frameFenceValue;
+            ulong frame;
             lock (GraphicsQueue.Lock)
-            {
-                // Add a dependency between command list fence and frame fence
-                frameFenceValue = FrameFence.NextFenceValue;
-                var waitInfo = SemaphoreSubmit(GraphicsQueue.Fence.Semaphore, GraphicsQueue.Fence.LastSignaledValue);
-                var signalInfo = SemaphoreSubmit(FrameFence.Semaphore, frameFenceValue);
-                var submitInfo = new VkSubmitInfo2
-                {
-                    sType = VkStructureType.SubmitInfo2,
-                    waitSemaphoreInfoCount = 1,
-                    pWaitSemaphoreInfos = &waitInfo,
-                    signalSemaphoreInfoCount = 1,
-                    pSignalSemaphoreInfos = &signalInfo,
-                };
-
-                GraphicsQueue.Submit(submitInfo, VkFence.Null);
-                FrameFence.MarkSignaled(frameFenceValue);
-            }
+                frame = Frames.EndFrame(GraphicsQueue.Signal());
 
             // Throttle CPU ahead of GPU so the deferred-release queue stays bounded.
-            if (frameFenceValue >= (ulong)MaxFramesInFlight)
+            if (frame >= (ulong)MaxFramesInFlight)
             {
-                FrameFence.WaitForFenceCPUInternal(frameFenceValue + 1 - (ulong)MaxFramesInFlight);
+                Frames.Wait(frame + 1 - (ulong)MaxFramesInFlight);
                 nativeResourceCollector.Release();
                 graphicsResourceLinkCollector.Release();
                 TrimRetiredBufferAllocations();
@@ -764,9 +751,6 @@ namespace Stride.Graphics
 
             DescriptorPools = new HeapPool(this, true);
 
-            // Fence for next frame and resource cleaning
-            FrameFence = new(this);
-
             nativeResourceCollector = new NativeResourceCollector(this);
             graphicsResourceLinkCollector = new GraphicsResourceLinkCollector(this);
 
@@ -1055,8 +1039,8 @@ namespace Stride.Graphics
             if (nativeUploadBuffer != VkBuffer.Null)
             {
                 NativeDeviceApi.vkUnmapMemory(nativeUploadBufferMemory);
-                nativeResourceCollector.Add(FrameFence.LastCompletedFence, nativeUploadBuffer);
-                nativeResourceCollector.Add(FrameFence.LastCompletedFence, nativeUploadBufferMemory);
+                nativeResourceCollector.Add(Frames.LastCompletedFrame, nativeUploadBuffer);
+                nativeResourceCollector.Add(Frames.LastCompletedFrame, nativeUploadBufferMemory);
 
                 nativeUploadBuffer = VkBuffer.Null;
                 nativeUploadBufferMemory = VkDeviceMemory.Null;
@@ -1067,7 +1051,6 @@ namespace Stride.Graphics
             nativeResourceCollector.Dispose();
             DescriptorPools.Dispose();
 
-            FrameFence.Dispose();
             GraphicsQueue.Dispose();
 
             layoutCorrectionCommandBuffers.Dispose();
@@ -1271,7 +1254,7 @@ namespace Stride.Graphics
 
         internal void Collect(NativeResource nativeResource)
         {
-            nativeResourceCollector.Add(FrameFence.NextFenceValue, nativeResource);
+            nativeResourceCollector.Add(Frames.CurrentFrame, nativeResource);
         }
 
         /// <summary>
@@ -1295,7 +1278,7 @@ namespace Stride.Graphics
                     {
                         // Increase the reference count until GPU is done with the resource
                         resourceLink.ReferenceCount++;
-                        graphicsResourceLinkCollector.Add(FrameFence.NextFenceValue, resourceLink);
+                        graphicsResourceLinkCollector.Add(Frames.CurrentFrame, resourceLink);
                     }
                     break;
 
@@ -1304,13 +1287,13 @@ namespace Stride.Graphics
                     {
                         // Increase the reference count until GPU is done with the resource
                         resourceLink.ReferenceCount++;
-                        graphicsResourceLinkCollector.Add(FrameFence.NextFenceValue, resourceLink);
+                        graphicsResourceLinkCollector.Add(Frames.CurrentFrame, resourceLink);
                     }
                     break;
 
                 case QueryPool _:
                     resourceLink.ReferenceCount++;
-                    graphicsResourceLinkCollector.Add(FrameFence.NextFenceValue, resourceLink);
+                    graphicsResourceLinkCollector.Add(Frames.CurrentFrame, resourceLink);
                     break;
             }
         }
@@ -1403,12 +1386,6 @@ namespace Stride.Graphics
                     return true;
 
                 return fenceValue <= UpdateLastCompletedFence(GetCompletedValue());
-            }
-
-            /// <exception cref="InvalidOperationException"><paramref name="fenceValue"/> is not signaled yet, so the wait would never end.</exception>
-            internal void WaitForFenceCPUInternal(ulong fenceValue)
-            {
-                WaitForFenceCPUInternal(fenceValue, Timeout.Infinite);
             }
 
             /// <returns><see langword="true"/> if the value was reached; <see langword="false"/> if the wait timed out.</returns>
@@ -1801,11 +1778,11 @@ namespace Stride.Graphics
             GraphicsDevice = graphicsDevice;
         }
 
-        public void Add(ulong frameFenceValue, T item)
+        public void Add(ulong frame, T item)
         {
             lock (items)
             {
-                items.Enqueue(new KeyValuePair<ulong, T>(frameFenceValue, item));
+                items.Enqueue(new KeyValuePair<ulong, T>(frame, item));
             }
         }
 
@@ -1824,7 +1801,7 @@ namespace Stride.Graphics
         {
             lock (items)
             {
-                while (items.Count > 0 && GraphicsDevice.FrameFence.IsFenceCompleteInternal(items.Peek().Key))
+                while (items.Count > 0 && GraphicsDevice.Frames.IsCompleted(items.Peek().Key))
                 {
                     ReleaseObject(items.Dequeue().Value);
                 }
