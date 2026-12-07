@@ -84,6 +84,7 @@ namespace Stride.Graphics
             GraphicsDevice.RegisterBufferMemoryUsage(-SizeInBytes);
 
             ReleaseNativeObjects();
+            OrphanPendingUpload();
 
             base.OnDestroyed(immediately);
         }
@@ -140,6 +141,7 @@ namespace Stride.Graphics
                     NativeMemory = free.Memory;
                     NativeBufferView = free.View;
                     WriteSyncPoint = default;
+                    OrphanPendingUpload();
                     needsNewAllocation = false;
                 }
                 else
@@ -221,6 +223,9 @@ namespace Stride.Graphics
 
         private unsafe void Recreate(IntPtr dataPointer, bool clearContents)
         {
+            // A new native buffer: the upload of the previous one doesn't apply
+            OrphanPendingUpload();
+
             var createInfo = new VkBufferCreateInfo
             {
                 sType = VkStructureType.BufferCreateInfo,
@@ -317,25 +322,24 @@ namespace Stride.Graphics
             }
 
             // Without data or a clear, the contents stay undefined and nothing is submitted
-            if (SizeInBytes > 0 && (dataPointer != IntPtr.Zero || clearContents))
+            if (SizeInBytes > 0 && dataPointer != IntPtr.Zero && Usage == GraphicsResourceUsage.Dynamic)
             {
-                var commandBuffer = GraphicsDevice.NativeCopyCommandPools.Value.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
-
-                var beginInfo = new VkCommandBufferBeginInfo { sType = VkStructureType.CommandBufferBeginInfo, flags = VkCommandBufferUsageFlags.OneTimeSubmit };
-                GraphicsDevice.NativeDeviceApi.vkBeginCommandBuffer(commandBuffer, &beginInfo);
-
-                // Copy to upload buffer
+                // Host-visible memory: the submissions that read it see what the host wrote before them
+                void* mappedMemory;
+                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(NativeMemory, 0, (ulong) SizeInBytes, VkMemoryMapFlags.None, &mappedMemory));
+                MemoryUtilities.CopyWithAlignmentFallback(mappedMemory, (void*) dataPointer, (uint) SizeInBytes);
+                GraphicsDevice.NativeDeviceApi.vkUnmapMemory(NativeMemory);
+                WriteSyncPoint = default;
+            }
+            else if (SizeInBytes > 0 && (dataPointer != IntPtr.Zero || clearContents))
+            {
                 GraphicsDevice.UploadBufferLease uploadLease = null;
-                if (dataPointer != IntPtr.Zero)
+                var uploader = GraphicsDevice.Uploader;
+                lock (uploader.Lock)
                 {
-                    if (Usage == GraphicsResourceUsage.Dynamic)
-                    {
-                        void* uploadMemory;
-                        GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(NativeMemory, 0, (ulong) SizeInBytes, VkMemoryMapFlags.None, &uploadMemory));
-                        MemoryUtilities.CopyWithAlignmentFallback(uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
-                        GraphicsDevice.NativeDeviceApi.vkUnmapMemory(NativeMemory);
-                    }
-                    else
+                    var commandBuffer = uploader.Record();
+
+                    if (dataPointer != IntPtr.Zero)
                     {
                         var sizeInBytes = bufferDescription.SizeInBytes;
                         var uploadMemory = GraphicsDevice.AllocateUploadBuffer(sizeInBytes, out var uploadResource, out var uploadOffset, out uploadLease);
@@ -355,21 +359,15 @@ namespace Stride.Graphics
                         };
                         GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(commandBuffer, uploadResource, NativeBuffer, 1, &bufferCopy);
                     }
+                    else
+                    {
+                        GraphicsDevice.NativeDeviceApi.vkCmdFillBuffer(commandBuffer, NativeBuffer, 0, NativeSizeInBytes, 0);
+                    }
+
+                    uploader.AddBuffer(this, NativeBuffer, NativeAccessMask, SizeInBytes);
                 }
-                else
-                {
-                    GraphicsDevice.NativeDeviceApi.vkCmdFillBuffer(commandBuffer, NativeBuffer, 0, NativeSizeInBytes, 0);
-                }
 
-                // Barrier
-                var dstStages = CommandList.FixStagesForAccess(NativePipelineStageMask, NativeAccessMask);
-                PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [
-                    PipelineBarriers.BufferBarrier(NativeBuffer, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferWrite, dstStages, NativeAccessMask)]);
-
-                var copySyncPoint = GraphicsDevice.ExecuteAndWaitCopyQueueGPU(commandBuffer, this);
-                GraphicsDevice.NativeCopyCommandPools.Value.RecycleObject(copySyncPoint.Value, commandBuffer);
-
-                // Done writing the upload buffer: a replaced one is collected only once the GPU is done with it
+                // Done writing the upload buffer: a replaced one is collected only once the frame is completed
                 if (uploadLease != null)
                     GraphicsDevice.ReleaseUploadBuffer(uploadLease);
             }

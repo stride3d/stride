@@ -89,22 +89,22 @@ namespace Stride.Graphics
             }
 
             // Queue the readback once: more readbacks would still use the Query Heap after the first one completes,
-            // when the pool is written again or released
-            var commandList = GraphicsDevice.NativeCopyCommandList;
-
-            lock (GraphicsDevice.NativeCopyCommandListLock)
+            // when the pool is written again or released.
+            // On the graphics queue: a copy queue only resolves the timestamps of its own query heaps (CopyQueueTimestamp)
+            var queue = GraphicsDevice.GraphicsQueue;
+            lock (queue.Lock)
             {
-                GraphicsDevice.ResetCopyCommandList();
+                var commandList = GraphicsDevice.BeginInternalCommandList(queue.Fence.NextFenceValue);
 
-                commandList.ResolveQueryData(nativeQueryHeap, Silk.NET.Direct3D12.QueryType.Timestamp,
-                                             StartIndex: 0, (uint) QueryCount, readbackBuffer, AlignedDestinationBufferOffset: 0);
+                commandList->ResolveQueryData(nativeQueryHeap, Silk.NET.Direct3D12.QueryType.Timestamp,
+                                              StartIndex: 0, (uint) QueryCount, readbackBuffer, AlignedDestinationBufferOffset: 0);
 
-                result = commandList.Close();
+                result = commandList->Close();
 
                 if (result.IsFailure)
                     result.Throw();
 
-                readbackSyncPoint = GraphicsDevice.ExecuteCopyCommandList();
+                readbackSyncPoint = queue.Execute((ID3D12CommandList*) commandList);
                 readbackQueued = true;
             }
 

@@ -4,6 +4,7 @@
 #if STRIDE_GRAPHICS_API_DIRECT3D12
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 using Silk.NET.Core.Native;
@@ -247,6 +248,13 @@ namespace Stride.Graphics
                 throw new ArgumentException($"Resource '{unorderedAccessView}' has missing Unordered Access View.");
 
             var bindingOffset = BindingOffsets[slot];
+            Record(bindingOffset, unorderedAccessView, DescriptorSourceKind.UnorderedAccessView, offset: 0, size: 0);
+
+            WriteUnorderedAccessView(bindingOffset, unorderedAccessView);
+        }
+
+        private void WriteUnorderedAccessView(int bindingOffset, GraphicsResource unorderedAccessView)
+        {
             var destDescriptorRangeStart = new CpuDescriptorHandle(SrvStart.Ptr + (nuint) bindingOffset);
 
             nativeDevice.CopyDescriptorsSimple(NumDescriptors: 1, destDescriptorRangeStart,
@@ -301,7 +309,22 @@ namespace Stride.Graphics
                 case DescriptorSourceKind.ConstantBuffer:
                     WriteConstantBuffer(bindingOffset, (Buffer) resource, source.Offset, source.Size);
                     break;
+
+                case DescriptorSourceKind.UnorderedAccessView:
+                    WriteUnorderedAccessView(bindingOffset, resource);
+                    break;
             }
+        }
+
+        /// <summary>
+        ///   Adds the pending uploads of the Graphics Resources the Descriptors were written from to the uploads of a Command List.
+        /// </summary>
+        internal void TrackUploads(List<PendingUpload> uses)
+        {
+            var sources = pool!.SrvSources!;
+            var srvCount = Description!.SrvCount;
+            for (var i = 0; i < srvCount; i++)
+                GraphicsResource.TrackUpload(uses, sources[srvIndex + i].Resource);
         }
 
         /// <summary>
@@ -323,11 +346,11 @@ namespace Stride.Graphics
         }
     }
 
-    // Unordered Access Views are not recorded: a discard only recreates Dynamic resources, which can't have them
     internal enum DescriptorSourceKind : byte
     {
         ShaderResourceView,
-        ConstantBuffer
+        ConstantBuffer,
+        UnorderedAccessView
     }
 
     /// <summary>

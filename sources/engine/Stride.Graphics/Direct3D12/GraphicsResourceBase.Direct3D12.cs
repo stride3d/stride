@@ -163,15 +163,23 @@ namespace Stride.Graphics
         {
             Destroyed?.Invoke(this, EventArgs.Empty);
 
+            // The graphics queue takes the upload of the native resource over, at the latest before the frame ends
+            if (this is GraphicsResource resource)
+            {
+                if (immediately)
+                    GraphicsDevice.Uploader.SubmitUploadOf(resource);
+                resource.OrphanPendingUpload();
+            }
+
             if (nativeDeviceChild is not null)
             {
                 if (immediately)
                 {
-                    // We make sure all previous Command Lists are completed (GPU -> CPU sync point)
+                    // We make sure all previous Command Lists are completed (GPU -> CPU sync point), and the uploads they used
                     // NOTE: This is a huge perf-hit in realtime, so it should be only used in rare cases
                     //       (i.e., Back-Buffer resize or application exit).
                     //       Also, we currently do that one by one but we might want to batch them if it proves too slow.
-                    GraphicsDevice.GraphicsQueue.Fence.LastSignaled.Wait();
+                    GraphicsDevice.Uploader.TakeOverAndSignal().Wait();
 
                     nativeDeviceChild->Release();
                 }

@@ -113,8 +113,10 @@ namespace Stride.Graphics
         /// </summary>
         internal D3DFeatureLevel CurrentFeatureLevel;
 
-        // The Command Allocator of CommandAllocators the copy Command List records into; under NativeCopyCommandListLock
-        private ComPtr<ID3D12CommandAllocator> copyCommandAllocator;
+        /// <summary>
+        ///   Records the initial data of the Graphics Resources and submits it in batches.
+        /// </summary>
+        internal ResourceUploader Uploader;
 
         // Command signatures of the indirect calls: one argument each and no root arguments, so no root signature
         private ID3D12CommandSignature* drawCommandSignature;
@@ -136,22 +138,11 @@ namespace Stride.Graphics
         /// </summary>
         internal ID3D12CommandSignature* DispatchCommandSignature => dispatchCommandSignature;
 
-        private ID3D12GraphicsCommandList7* nativeCopyCommandList;
-
-        /// <summary>
-        ///   Gets the internal Direct3D 12 Command List used for copy commands.
-        /// </summary>
-        /// <remarks>
-        ///   If the reference is going to be kept, use <c>AddRef()</c> on the COM pointer to increment the internal
-        ///   reference count, and <see cref="ComPtr{T}.Dispose()"/> when no longer needed to release the object.
-        /// </remarks>
-        internal ComPtr<ID3D12GraphicsCommandList7> NativeCopyCommandList => ToComPtr(nativeCopyCommandList);
-
-        internal object NativeCopyCommandListLock = new();
-
-        // Moves subresources into the layouts the next Command List assumed (see SubmittedLayoutReplay); under the lock of GraphicsQueue
-        private ID3D12GraphicsCommandList7* layoutCorrectionCommandList;
+        // Records the device's own work on GraphicsQueue, such as the barriers before a Command List; under the lock of GraphicsQueue
+        private ID3D12GraphicsCommandList7* internalCommandList;
         private readonly List<RecordedTransition> layoutCorrections = [];
+        private readonly List<D3D12TextureBarrier> layoutCorrectionBarriers = [];
+        private readonly List<List<PendingUpload>> submittedUploadUses = [];
 
         /// <summary>
         ///   Represents the size, in bytes, of the resource heap dedicated to Shader Resource Views.
@@ -243,11 +234,6 @@ namespace Stride.Graphics
         internal DeferredReleaseQueue FrameTemporaryResources = new();
 
         /// <summary>
-        ///   Resources awaiting deferred release once the fence of <see cref="GraphicsQueue"/> has been reached.
-        /// </summary>
-        internal DeferredReleaseQueue CopyTemporaryResources = new();
-
-        /// <summary>
         ///   Gets the tick frquency of timestamp queries, in hertz.
         /// </summary>
         public long TimestampFrequency { get; private set; }
@@ -319,9 +305,15 @@ namespace Stride.Graphics
         /// </summary>
         public void End()
         {
+            // The frame ends after the uploads recorded in it, and after the graphics queue took over the ones of the
+            // resources released in it: their native resources are released once the frame is completed
             ulong frame;
-            lock (GraphicsQueue.Lock)
-                frame = Frames.EndFrame(GraphicsQueue.Signal());
+            lock (Uploader.Lock)
+            {
+                Uploader.SubmitLocked();
+                lock (GraphicsQueue.Lock)
+                    frame = Frames.EndFrame(Uploader.TakeOverAndSignal());
+            }
 
             // Throttle CPU ahead of GPU so the deferred-release queue stays bounded.
             if (frame >= (ulong)MaxFramesInFlight)
@@ -329,9 +321,6 @@ namespace Stride.Graphics
                 Frames.Wait(frame + 1 - (ulong)MaxFramesInFlight);
                 FrameTemporaryResources.ReleaseCompleted(Frames);
             }
-
-            // The temporary resources of the copies the GPU finished, such as those of staging textures with initial data
-            CopyTemporaryResources.ReleaseCompleted(GraphicsQueue.Fence);
         }
 
         /// <summary>
@@ -367,24 +356,29 @@ namespace Stride.Graphics
 
             var commandListToExecute = stackalloc ID3D12CommandList*[count];
 
+            // The Command Lists can use the resources whose upload is in the batch
+            Uploader.Submit();
+
             ulong commandListFenceValue;
             lock (GraphicsQueue.Lock)
             {
-                // No GPU wait on the fence: the copies go to this same queue (ExecuteAndWaitCopyQueueGPU), and a queue
-                // runs its ExecuteCommandLists calls in order. Waiting here on a value this queue signals drained the GPU
-                // before each submission.
                 commandListFenceValue = GraphicsQueue.Fence.NextFenceValue;
+
+                submittedUploadUses.Clear();
+                for (int index = 0; index < count; index++)
+                    submittedUploadUses.Add(commandLists[index].UploadUses);
+                Uploader.TakeOver(CollectionsMarshal.AsSpan(submittedUploadUses), commandListFenceValue);
 
                 // A Command List whose assumed layouts need barriers runs after them, and after the ones before it
                 int pendingCount = 0;
                 for (int index = 0; index < count; index++)
                 {
                     var commandList = commandLists[index];
-                    if (RecordLayoutCorrections(commandList.RecordedTransitions, commandListFenceValue))
+                    var correction = RecordLayoutCorrections(commandList.RecordedTransitions, commandListFenceValue);
+                    if (correction is not null)
                     {
                         GraphicsQueue.Submit(commandListToExecute, (uint) pendingCount);
                         pendingCount = 0;
-                        var correction = (ID3D12CommandList*) layoutCorrectionCommandList;
                         GraphicsQueue.Submit(&correction, 1);
                     }
                     commandListToExecute[pendingCount++] = commandList.NativeCommandList.AsComPtr<ID3D12GraphicsCommandList7, ID3D12CommandList>();
@@ -610,20 +604,7 @@ namespace Stride.Graphics
             DepthStencilViewAllocator = new DescriptorAllocator(this, DescriptorHeapType.Dsv);
             RenderTargetViewAllocator = new DescriptorAllocator(this, DescriptorHeapType.Rtv);
 
-            // Prepare copy command list (start it closed, so that every new use start with a Reset)
-            var commandAllocator = CommandAllocators.GetObject(completedFenceValue: 0);
-
-            result = nativeDevice->CreateCommandList(nodeMask: 0, CommandListType.Direct, commandAllocator, pInitialState: ref NullRef<ID3D12PipelineState>(),
-                                                     out ComPtr<ID3D12GraphicsCommandList7> commandList);
-            if (result.IsFailure)
-                result.Throw();
-
-            nativeCopyCommandList = commandList;
-
-            commandList.Close();
-
-            // Nothing was recorded into it: the first copy can take it again
-            CommandAllocators.RecycleObject(fenceValue: 0, commandAllocator);
+            Uploader = new ResourceUploader(this, GraphicsQueue);
 
             drawCommandSignature = CreateCommandSignature(IndirectArgumentType.Draw, (uint) sizeof(DrawArguments));
             drawIndexedCommandSignature = CreateCommandSignature(IndirectArgumentType.DrawIndexed, (uint) sizeof(DrawIndexedArguments));
@@ -833,56 +814,6 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Resets the copy Command List to record into a Command Allocator of <see cref="CommandAllocators"/>.
-        ///   Called under <see cref="NativeCopyCommandListLock"/>.
-        /// </summary>
-        internal void ResetCopyCommandList()
-        {
-            copyCommandAllocator = CommandAllocators.GetObject(GraphicsQueue.Fence.GetCompletedValue());
-
-            HResult result = nativeCopyCommandList->Reset(copyCommandAllocator, pInitialState: ref NullRef<ID3D12PipelineState>());
-            if (result.IsFailure)
-                result.Throw();
-        }
-
-        /// <summary>
-        ///   Submits the copy Command List, and gives its Command Allocator back to <see cref="CommandAllocators"/>,
-        ///   which resets it once the GPU is done with it. Called under <see cref="NativeCopyCommandListLock"/>.
-        /// </summary>
-        /// <returns>The sync point of the copies.</returns>
-        internal GpuSyncPoint ExecuteCopyCommandList()
-        {
-            lock (GraphicsQueue.Lock)
-            {
-                // For now, we execute everything on the graphics queue otherwise ResourceBarrier won't work
-                // Improvement: on Copy Queue: we'll need to make sure to use only Common/Copy (and go back to Common before transfer); then a Signal
-                //              on Graphics Queue: Wait for Signal and then ResourceBarrier
-                //              https://learn.microsoft.com/en-us/windows/win32/direct3d12/user-mode-heap-synchronization
-                var syncPoint = GraphicsQueue.Execute((ID3D12CommandList*) nativeCopyCommandList);
-
-                // The pool reuses a Command Allocator once the fence of the queue reaches its value
-                CommandAllocators.RecycleObject(syncPoint.Value, copyCommandAllocator);
-                copyCommandAllocator = default;
-                return syncPoint;
-            }
-        }
-
-        /// <summary>
-        ///   Submits the copy Command List that writes a Graphics Resource, and signals the fence of the queue after it.
-        /// </summary>
-        /// <param name="resource">The Graphics Resource the copy writes. Its CPU access waits for the copy.</param>
-        /// <returns>The sync point of the copy.</returns>
-        internal GpuSyncPoint ExecuteAndWaitCopyQueueGPU(GraphicsResource resource)
-        {
-            lock (GraphicsQueue.Lock)
-            {
-                var syncPoint = ExecuteCopyCommandList();
-                resource.WriteSyncPoint = syncPoint;
-                return syncPoint;
-            }
-        }
-
-        /// <summary>
         ///   Releases and removes Graphics Resources that were marked for deletion but put temporarily on hold
         ///   until the GPU is done with them.
         /// </summary>
@@ -894,7 +825,6 @@ namespace Stride.Graphics
         internal void ReleaseTemporaryResources()
         {
             FrameTemporaryResources.ReleaseCompleted(Frames);
-            CopyTemporaryResources.ReleaseCompleted(GraphicsQueue.Fence);
         }
 
         /// <summary>
@@ -916,6 +846,7 @@ namespace Stride.Graphics
             if (nativeDevice is null || nativeDevice->GetDeviceRemovedReason() < 0)
                 return;
 
+            Uploader.Submit();
             if (!GraphicsQueue.Signal().Wait(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] GPU queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown. A pending Present whose window was already destroyed can never complete.");
         }
@@ -951,10 +882,10 @@ namespace Stride.Graphics
         /// </summary>
         private void ReleaseDevice()
         {
+            Uploader.Dispose();
             GraphicsQueue.Dispose();
 
-            SafeRelease(ref nativeCopyCommandList);
-            SafeRelease(ref layoutCorrectionCommandList);
+            SafeRelease(ref internalCommandList);
 
             SafeRelease(ref drawCommandSignature);
             SafeRelease(ref drawIndexedCommandSignature);
@@ -965,7 +896,6 @@ namespace Stride.Graphics
 
             // Release all deferred resources (GPU is fully flushed at this point)
             FrameTemporaryResources.ReleaseAll();
-            CopyTemporaryResources.ReleaseAll();
 
             // Release pools
             CommandAllocators.Dispose();
@@ -1243,18 +1173,20 @@ namespace Stride.Graphics
         /// <returns>The sync point of the execution of the Command List.</returns>
         internal GpuSyncPoint ExecuteCommandListInternal(CompiledCommandList commandList)
         {
+            // The Command List can use the resources whose upload is in the batch
+            Uploader.Submit();
+
             ulong commandListFenceValue;
             GpuSyncPoint syncPoint;
             lock (GraphicsQueue.Lock)
             {
-                // No GPU wait on the fence, as in ExecuteCommandLists
                 commandListFenceValue = GraphicsQueue.Fence.NextFenceValue;
 
-                if (RecordLayoutCorrections(commandList.RecordedTransitions, commandListFenceValue))
-                {
-                    var correction = (ID3D12CommandList*) layoutCorrectionCommandList;
+                Uploader.TakeOver(new ReadOnlySpan<List<PendingUpload>>(in commandList.UploadUses), commandListFenceValue);
+
+                var correction = RecordLayoutCorrections(commandList.RecordedTransitions, commandListFenceValue);
+                if (correction is not null)
                     GraphicsQueue.Submit(&correction, 1);
-                }
 
                 syncPoint = GraphicsQueue.Execute(commandList.NativeCommandList.AsComPtr<ID3D12GraphicsCommandList7, ID3D12CommandList>());
                 SetStagingWriteSyncPoints(commandList, syncPoint);
@@ -1288,54 +1220,75 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   Replays the layout changes a Command List recorded on the layouts the earlier submissions left (see
-        ///   <see cref="SubmittedLayoutReplay"/>), and records the barriers it needs before it in
-        ///   <see cref="layoutCorrectionCommandList"/>. Called under the lock of <see cref="GraphicsQueue"/>.
+        ///   <see cref="SubmittedLayoutReplay"/>), and records the barriers it needs before it. Called under the lock of <see cref="GraphicsQueue"/>.
         /// </summary>
-        /// <returns><see langword="true"/> if <see cref="layoutCorrectionCommandList"/> must run just before the Command List.</returns>
-        private bool RecordLayoutCorrections(List<RecordedTransition> recordedTransitions, ulong fenceValue)
+        /// <returns>A Command List to submit just before the Command List, or <see langword="null"/> if it needs none.</returns>
+        private ID3D12CommandList* RecordLayoutCorrections(List<RecordedTransition> recordedTransitions, ulong fenceValue)
         {
             layoutCorrections.Clear();
             SubmittedLayoutReplay.Replay(recordedTransitions, layoutCorrections);
 
-            // A resource disposed since its transition was recorded can no longer be used by the Command List
-            layoutCorrections.RemoveAll(correction => correction.Resource.NativeResource.Handle is null);
-            if (layoutCorrections.Count == 0)
-                return false;
+            layoutCorrectionBarriers.Clear();
+            foreach (var correction in layoutCorrections)
+            {
+                // A resource disposed since its transition was recorded can no longer be used by the Command List
+                if (correction.Resource.NativeResource.Handle is not null)
+                    layoutCorrectionBarriers.Add(CommandList.TextureBarrier(correction.Resource, correction.Subresource, correction.LayoutBefore, correction.LayoutAfter));
+            }
+            if (layoutCorrectionBarriers.Count == 0)
+                return null;
 
-            var commandAllocator = CommandAllocators.GetObject(GraphicsQueue.Fence.GetCompletedValue());
-            HResult result;
-            if (layoutCorrectionCommandList is null)
+            return RecordInternalBarriers(layoutCorrectionBarriers, fenceValue);
+        }
+
+        /// <summary>
+        ///   Records Texture barriers in the internal Command List, to submit on <see cref="GraphicsQueue"/> before its
+        ///   next signal. Called under the lock of <see cref="GraphicsQueue"/>.
+        /// </summary>
+        /// <param name="barriers">The barriers.</param>
+        /// <param name="fenceValue">The value of the fence of <see cref="GraphicsQueue"/> that its next signal will use.</param>
+        /// <returns>The closed Command List.</returns>
+        internal ID3D12CommandList* RecordInternalBarriers(List<D3D12TextureBarrier> barriers, ulong fenceValue)
+        {
+            var commandList = BeginInternalCommandList(fenceValue);
+
+            fixed (D3D12TextureBarrier* pBarriers = CollectionsMarshal.AsSpan(barriers))
             {
-                result = nativeDevice->CreateCommandList(nodeMask: 0, CommandListType.Direct, commandAllocator, pInitialState: ref NullRef<ID3D12PipelineState>(),
-                                                         out ComPtr<ID3D12GraphicsCommandList7> commandList);
-                layoutCorrectionCommandList = commandList;
+                var group = new D3D12BarrierGroup { Type = D3D12BarrierType.Texture, NumBarriers = (uint) barriers.Count, PBarriers = pBarriers };
+                commandList->Barrier(1, (BarrierGroup*) &group);
             }
-            else
-            {
-                result = layoutCorrectionCommandList->Reset(commandAllocator, pInitialState: ref NullRef<ID3D12PipelineState>());
-            }
+
+            HResult result = commandList->Close();
             if (result.IsFailure)
                 result.Throw();
 
-            var count = layoutCorrections.Count;
-            Span<D3D12TextureBarrier> barriers = count <= 64 ? stackalloc D3D12TextureBarrier[count] : new D3D12TextureBarrier[count];
-            for (int i = 0; i < count; i++)
-            {
-                var correction = layoutCorrections[i];
-                barriers[i] = CommandList.TextureBarrier(correction.Resource, correction.Subresource, correction.LayoutBefore, correction.LayoutAfter);
-            }
-            fixed (D3D12TextureBarrier* pBarriers = barriers)
-            {
-                var group = new D3D12BarrierGroup { Type = D3D12BarrierType.Texture, NumBarriers = (uint) count, PBarriers = pBarriers };
-                layoutCorrectionCommandList->Barrier(1, (BarrierGroup*) &group);
-            }
+            return (ID3D12CommandList*) commandList;
+        }
 
-            result = layoutCorrectionCommandList->Close();
+        /// <summary>
+        ///   Resets the internal Command List to record the device's own work on <see cref="GraphicsQueue"/>, to submit
+        ///   before its next signal. Called under the lock of <see cref="GraphicsQueue"/>.
+        /// </summary>
+        /// <param name="fenceValue">The value of the fence of <see cref="GraphicsQueue"/> that its next signal will use.</param>
+        internal ID3D12GraphicsCommandList7* BeginInternalCommandList(ulong fenceValue)
+        {
+            var commandAllocator = CommandAllocators.GetObject(GraphicsQueue.Fence.GetCompletedValue());
+            HResult result;
+            if (internalCommandList is null)
+            {
+                result = nativeDevice->CreateCommandList(nodeMask: 0, CommandListType.Direct, commandAllocator, pInitialState: ref NullRef<ID3D12PipelineState>(),
+                                                         out ComPtr<ID3D12GraphicsCommandList7> commandList);
+                internalCommandList = commandList;
+            }
+            else
+            {
+                result = internalCommandList->Reset(commandAllocator, pInitialState: ref NullRef<ID3D12PipelineState>());
+            }
             if (result.IsFailure)
                 result.Throw();
 
             CommandAllocators.RecycleObject(fenceValue, commandAllocator);
-            return true;
+            return internalCommandList;
         }
 
         /// <summary>
@@ -1363,6 +1316,9 @@ namespace Stride.Graphics
         {
             StagingResourceLists.Release(commandList.StagingResources);
             commandList.StagingResources.Clear();
+
+            commandList.UploadUses.Clear();
+            PendingUploadLists.Release(commandList.UploadUses);
 
             // CPU-side only, and already replayed at submission: unlike the GPU resources below, they need no fence
             commandList.RecordedTransitions.Clear();

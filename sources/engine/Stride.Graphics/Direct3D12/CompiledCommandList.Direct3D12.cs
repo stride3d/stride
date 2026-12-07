@@ -44,6 +44,11 @@ public unsafe partial struct CompiledCommandList
     ///   The texture layout changes this Command List recorded, replayed at submission (see <see cref="SubmittedLayoutReplay"/>).
     /// </summary>
     internal List<RecordedTransition> RecordedTransitions;
+
+    /// <summary>
+    ///   The pending uploads of the Graphics Resources this Command List uses, which its submission takes over.
+    /// </summary>
+    internal List<PendingUpload> UploadUses;
 }
 
 #endif

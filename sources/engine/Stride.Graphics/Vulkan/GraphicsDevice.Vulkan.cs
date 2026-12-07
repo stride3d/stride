@@ -76,12 +76,16 @@ namespace Stride.Graphics
         /// </summary>
         internal bool HasExternalObjectsSupport;
 
-        internal ThreadLocal<CommandBufferPool> NativeCopyCommandPools;
+        /// <summary>
+        ///   Records the initial data of the Graphics Resources and submits it in batches.
+        /// </summary>
+        internal ResourceUploader Uploader;
 
         // Command buffers that move subresources into the layouts the next command buffer assumed (see SubmittedLayoutReplay)
         private CommandBufferPool layoutCorrectionCommandBuffers;
         private readonly List<RecordedTransition> layoutCorrections = new();
         private readonly List<VkImageMemoryBarrier2> layoutCorrectionBarriers = new();
+        private readonly List<List<PendingUpload>> submittedUploadUses = new();
         private NativeResourceCollector nativeResourceCollector;
         private GraphicsResourceLinkCollector graphicsResourceLinkCollector;
 
@@ -297,9 +301,15 @@ namespace Stride.Graphics
         /// </summary>
         public void End()
         {
+            // The frame ends after the uploads recorded in it, and after the graphics queue took over the ones of the
+            // resources released in it: their native resources are released once the frame is completed
             ulong frame;
-            lock (GraphicsQueue.Lock)
-                frame = Frames.EndFrame(GraphicsQueue.Signal());
+            lock (Uploader.Lock)
+            {
+                Uploader.SubmitLocked();
+                lock (GraphicsQueue.Lock)
+                    frame = Frames.EndFrame(Uploader.TakeOverAndSignal());
+            }
 
             // Throttle CPU ahead of GPU so the deferred-release queue stays bounded.
             if (frame >= (ulong)MaxFramesInFlight)
@@ -364,17 +374,25 @@ namespace Stride.Graphics
             if (commandLists == null) throw new ArgumentNullException(nameof(commandLists));
             if (count > commandLists.Length) throw new ArgumentOutOfRangeException(nameof(count));
 
-            // Each command list may be preceded by the barriers that bring what it assumed into place
-            var commandBufferInfos = stackalloc VkCommandBufferSubmitInfo[count * 2];
+            // The handover of the uploads first, then each command list, preceded by the barriers that bring what it assumed into place
+            var commandBufferInfos = stackalloc VkCommandBufferSubmitInfo[count * 2 + 1];
             var commandBufferCount = 0;
+
+            // The command lists can use the resources whose upload is in the batch
+            Uploader.Submit();
 
             ulong commandListFenceValue;
             lock (GraphicsQueue.Lock)
             {
-                // No GPU wait on the semaphore: the copies go to this same queue (ExecuteAndWaitCopyQueueGPU), and pipeline
-                // barriers order the commands of a queue across its submissions, so the barriers that end the copies and those
-                // of the command lists cover what earlier submissions wrote. A wait on a value this queue signals drains the GPU.
+                // No GPU wait on the semaphore for the earlier submissions: pipeline barriers order the commands of a queue
+                // across its submissions. A wait on a value this queue signals drains the GPU.
                 commandListFenceValue = GraphicsQueue.Fence.NextFenceValue;
+
+                submittedUploadUses.Clear();
+                for (int i = 0; i < count; i++)
+                    submittedUploadUses.Add(commandLists[i].UploadUses);
+                if (Uploader.TakeOver(CollectionsMarshal.AsSpan(submittedUploadUses), commandListFenceValue, out var uploadWait) is { } handover)
+                    commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(handover);
 
                 for (int i = 0; i < count; i++)
                 {
@@ -383,7 +401,7 @@ namespace Stride.Graphics
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandLists[i].NativeCommandBuffer);
                 }
 
-                var syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount);
+                var syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWait);
                 for (int i = 0; i < count; i++)
                     SetWriteSyncPoints(commandLists[i], syncPoint);
 
@@ -746,7 +764,7 @@ namespace Stride.Graphics
 
             GraphicsQueue = new CommandQueue(this, familyIndex: 0, queueIndex: 0);
 
-            NativeCopyCommandPools = new(() => new CommandBufferPool(this, false), true);
+            Uploader = new ResourceUploader(this, GraphicsQueue);
             layoutCorrectionCommandBuffers = new CommandBufferPool(this, false);
 
             DescriptorPools = new HeapPool(this, true);
@@ -883,32 +901,6 @@ namespace Stride.Graphics
             Collect(lease.Memory);
         }
 
-        /// <summary>
-        ///   Ends the copy command buffer that writes a Graphics Resource, submits it, and signals the semaphore of the queue after it.
-        /// </summary>
-        /// <param name="commandBuffer">The copy command buffer, still recording.</param>
-        /// <param name="resource">The Graphics Resource the copy writes. Its CPU access waits for the copy.</param>
-        /// <returns>The sync point of the copy.</returns>
-        /// <remarks>
-        ///   The command buffer ends with a barrier that makes its writes, layout transitions included, visible to every
-        ///   later command of the queue: the submissions don't wait for the copies.
-        /// </remarks>
-        internal unsafe GpuSyncPoint ExecuteAndWaitCopyQueueGPU(VkCommandBuffer commandBuffer, GraphicsResource resource)
-        {
-            PipelineBarriers.Record(NativeDeviceApi, commandBuffer, memoryBarriers: [
-                PipelineBarriers.MemoryBarrier(VkPipelineStageFlags.AllCommands, VkAccessFlags.MemoryWrite,
-                                               VkPipelineStageFlags.AllCommands, VkAccessFlags.MemoryRead | VkAccessFlags.MemoryWrite)]);
-            CheckResult(NativeDeviceApi.vkEndCommandBuffer(commandBuffer));
-
-            var commandBufferInfo = CommandBufferSubmit(commandBuffer);
-            lock (GraphicsQueue.Lock)
-            {
-                var syncPoint = GraphicsQueue.Submit(&commandBufferInfo, 1);
-                resource.WriteSyncPoint = syncPoint;
-                return syncPoint;
-            }
-        }
-
         private unsafe void AllocateAndMapUploadBufferMemory()
         {
             NativeDeviceApi.vkGetBufferMemoryRequirements(nativeUploadBuffer, out var memoryRequirements);
@@ -958,6 +950,7 @@ namespace Stride.Graphics
         /// </summary>
         partial void WaitForGPUIdle()
         {
+            Uploader.Submit();
             WaitIdle();
         }
 
@@ -1051,14 +1044,11 @@ namespace Stride.Graphics
             nativeResourceCollector.Dispose();
             DescriptorPools.Dispose();
 
+            Uploader.Dispose();
             GraphicsQueue.Dispose();
 
             layoutCorrectionCommandBuffers.Dispose();
             layoutCorrectionCommandBuffers = null;
-            foreach (var nativeCopyCommandPool in NativeCopyCommandPools.Values)
-                nativeCopyCommandPool.Dispose();
-            NativeCopyCommandPools.Dispose();
-            NativeCopyCommandPools = null;
 
             if (NativePipelineCache != VkPipelineCache.Null)
             {
@@ -1155,21 +1145,26 @@ namespace Stride.Graphics
             //    nativeUploadBufferMemory = VkDeviceMemory.Null;
             //}
 
+            // The command list can use the resources whose upload is in the batch
+            Uploader.Submit();
+
             ulong commandListFenceValue;
             GpuSyncPoint syncPoint;
             lock (GraphicsQueue.Lock)
             {
-                // No GPU wait on the semaphore, as in ExecuteCommandLists
+                // No GPU wait on the semaphore for the earlier submissions, as in ExecuteCommandLists
                 commandListFenceValue = GraphicsQueue.Fence.NextFenceValue;
 
-                // Submit commands, after the barriers that bring what it assumed into place
-                var commandBufferInfos = stackalloc VkCommandBufferSubmitInfo[2];
+                // Submit commands, after the handover of the uploads and the barriers that bring what it assumed into place
+                var commandBufferInfos = stackalloc VkCommandBufferSubmitInfo[3];
                 var commandBufferCount = 0;
+                if (Uploader.TakeOver(new ReadOnlySpan<List<PendingUpload>>(in commandList.UploadUses), commandListFenceValue, out var uploadWait) is { } handover)
+                    commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(handover);
                 if (CorrectAssumedLayouts(commandList.RecordedTransitions, commandListFenceValue) is { } correction)
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(correction);
                 commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandList.NativeCommandBuffer);
 
-                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount);
+                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWait);
                 SetWriteSyncPoints(commandList, syncPoint);
 
                 if (IsDebugMode)
@@ -1233,6 +1228,9 @@ namespace Stride.Graphics
         {
             StagingResourceLists.Release(commandList.StagingResources);
             commandList.StagingResources.Clear();
+
+            commandList.UploadUses.Clear();
+            PendingUploadLists.Release(commandList.UploadUses);
 
             commandList.QueryPools.Clear();
             QueryPoolLists.Release(commandList.QueryPools);
@@ -1539,12 +1537,15 @@ namespace Stride.Graphics
     {
         private readonly VkCommandPool commandPool;
 
-        public unsafe CommandBufferPool(GraphicsDevice graphicsDevice, bool threadsafe) : base(graphicsDevice, threadsafe)
+        /// <summary>
+        ///   Creates a pool of command buffers for a queue family, by default the one of the graphics queue.
+        /// </summary>
+        public unsafe CommandBufferPool(GraphicsDevice graphicsDevice, bool threadsafe, uint? queueFamilyIndex = null) : base(graphicsDevice, threadsafe)
         {
             var commandPoolCreateInfo = new VkCommandPoolCreateInfo
             {
                 sType = VkStructureType.CommandPoolCreateInfo,
-                queueFamilyIndex = graphicsDevice.GraphicsQueue.FamilyIndex,
+                queueFamilyIndex = queueFamilyIndex ?? graphicsDevice.GraphicsQueue.FamilyIndex,
                 flags = VkCommandPoolCreateFlags.ResetCommandBuffer
             };
 

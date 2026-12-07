@@ -18,7 +18,9 @@ namespace Stride.Graphics
         /// </summary>
         /// <remarks>
         ///   The copies and the command lists run on the same queue, so the last submitted write completes after the others.
-        ///   It is set under <see cref="CommandQueue.Lock"/> of the queue, in submission order.
+        ///   It is set under <see cref="CommandQueue.Lock"/> of the queue, in submission order. A CPU access reads it without a
+        ///   lock, so only once no write can change it: the upload is submitted (see <see cref="PendingUpload.IsSubmitted"/>, set
+        ///   after it), or the Command Lists that write the resource were submitted by the thread that reads it.
         /// </remarks>
         internal GpuSyncPoint WriteSyncPoint;
         /// <summary>
@@ -116,6 +118,7 @@ namespace Stride.Graphics
             base.SwapInternal(other);
 
             (WriteSyncPoint, otherResource.WriteSyncPoint)                     = (otherResource.WriteSyncPoint, WriteSyncPoint);
+            SwapPendingUpload(otherResource);
             (UpdatingCommandList, otherResource.UpdatingCommandList)           = (otherResource.UpdatingCommandList, UpdatingCommandList);
             (NativeMemory, otherResource.NativeMemory)                         = (otherResource.NativeMemory, NativeMemory);
             (NativePipelineStageMask, otherResource.NativePipelineStageMask)   = (otherResource.NativePipelineStageMask, NativePipelineStageMask);
