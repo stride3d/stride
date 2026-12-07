@@ -177,15 +177,21 @@ partial class PackageSession
                 var upgrader = AssetRegistry.GetPackageUpgrader(packageReference.EvaluatedInclude);
                 if (upgrader is null)
                     continue;
+                var raisedByHandFrom = FindRaisedByHandFrom(project.Package, msProject, upgrader, range.MinVersion);
                 // Already at/above the target, or below the minimum supported (the real upgrade path reports that).
-                if (range.MinVersion >= upgrader.Attribute.UpdatedVersionRange.MinVersion
+                if ((range.MinVersion >= upgrader.Attribute.UpdatedVersionRange.MinVersion && raisedByHandFrom is null)
                     || range.MinVersion < upgrader.Attribute.PackageMinimumVersion)
                     continue;
                 if (upgrades.Any(x => x.Code.Upgrader == upgrader))
                     continue;
 
+                // The code rules bind against the packages the project references: those of the steps between its record and
+                // its references don't run, and the report lists them as not run
                 upgrades.Add((new PendingCodeUpgrade(upgrader, project.FullPath, range.MinVersion),
-                    new PendingPackageUpgrade(upgrader, new PackageDependency(packageReference.EvaluatedInclude, range), null)));
+                    new PendingPackageUpgrade(upgrader, new PackageDependency(packageReference.EvaluatedInclude, raisedByHandFrom is not null ? new PackageVersionRange(raisedByHandFrom) : range), null)
+                    {
+                        RaisedByHandTo = raisedByHandFrom is not null ? range.MinVersion : null,
+                    }));
             }
 
             if (upgrades.Count == 0)
@@ -193,9 +199,42 @@ partial class PackageSession
             // The source migration writes user files, so it needs the same confirmation as the package upgrade.
             if (!PackageLoadParameters.ShouldUpgrade(RequestPackageUpgrade(project.Package, upgrades.Select(x => x.Package).ToList(), loadParameters, log)))
                 return upgradesPerProject[project] = null;
-            result.AddRange(upgrades.Select(x => x.Code with { Report = UpgradeReport.GetOrAdd(x.Code.ProjectFullPath, x.Code.Upgrader, x.Code.FromVersion) }));
+            // Upgraded from its references raised by hand: its code steps run from them, and none runs when they are at the target
+            if (UpgradesFromReferences(project.Package))
+            {
+                upgrades = upgrades.Select(x => x.Package.RaisedByHandTo is { } references ? (x.Code, Package: new PendingPackageUpgrade(x.Code.Upgrader, new PackageDependency(x.Package.Dependency.Name, new PackageVersionRange(references)), null)) : x)
+                    .Where(x => x.Package.Dependency.Version.MinVersion < x.Code.Upgrader.Attribute.UpdatedVersionRange.MinVersion)
+                    .ToList();
+                upgradesPerProject[project] = upgrades;
+            }
+            result.AddRange(upgrades.Select(x => x.Code with { Report = UpgradeReport.GetOrAdd(x.Code.ProjectFullPath, x.Code.Upgrader, x.Package.Dependency.Version.MinVersion) }));
             return upgrades;
         }
+    }
+
+    // The version the record of the upgrader names in the project, when the project's references were raised by hand above it (a
+    // NuGet update) up to at most the upgrader's target: its upgrade starts from there. Null when the references are where the
+    // last upgrade moved them, or the project has no record, or the user chose to upgrade it from its references. Gates compare
+    // the numbers, so only the number counts here too.
+    private PackageVersion? FindRaisedByHandFrom(Package package, Microsoft.Build.Evaluation.Project msProject, PackageUpgrader upgrader, PackageVersion referenceVersion)
+    {
+        if (referenceVersion.Version > upgrader.Attribute.UpdatedVersionRange?.MinVersion?.Version
+            || UpgradesFromReferences(package)
+            || VSProjectHelper.GetUpgradeRecordVersion(msProject, upgrader.Attribute.Name) is not { } record
+            || !PackageVersion.TryParse(record, out var recordVersion))
+            return null;
+        return recordVersion.Version < referenceVersion.Version ? recordVersion : null;
+    }
+
+    // Upgraded from its references raised by hand: the steps between its record and them count as done by hand, and the record
+    // moves up to them when the session saves, unless an upgrade from there moves it further
+    private static void CountStepsDoneByHand(SolutionProject project, PackageUpgrader upgrader, PackageVersion references, PackageLoadParameters loadParameters, ILogger log)
+    {
+        log.Info($"Project [{project.Name}] is upgraded from its package references, raised by hand to [{upgrader.Attribute.Name}] [{references}]: the upgrade steps up to that version count as done by hand.");
+        if (!loadParameters.RecordUpgradedVersions)
+            return;
+        project.UpgradedVersions[upgrader.Attribute.Name] = references.ToString();
+        project.Package.IsDirty = true;
     }
 
     // Why the restore of a project can't serve the source migration of an upgrader, or null when it can: no feed has the
@@ -386,10 +425,16 @@ partial class PackageSession
                     if (pendingPackageUpgrades.Any(pendingPackageUpgrade => pendingPackageUpgrade.PackageUpgrader == packageUpgrader))
                         continue;
 
-                    // Check if upgrade is necessary
+                    // Check if upgrade is necessary: references raised by hand are upgraded from the version the last upgrade recorded
                     var editorVersion = packageUpgrader.Attribute.UpdatedVersionRange.MinVersion;
-                    if (dependencyVersion.MinVersion == editorVersion)
+                    var raisedByHandFrom = msProject is not null ? FindRaisedByHandFrom(package, msProject, packageUpgrader, dependencyVersion.MinVersion) : null;
+                    if (dependencyVersion.MinVersion == editorVersion && raisedByHandFrom is null)
                     {
+                        // A record behind these references, not a hand bump: the user chose to upgrade from the references
+                        if (msProject is not null && VSProjectHelper.GetUpgradeRecordVersion(msProject, packageUpgrader.Attribute.Name) is { } record
+                            && PackageVersion.TryParse(record, out var recordVersion) && recordVersion.Version < dependencyVersion.MinVersion.Version
+                            && PackageLoadParameters.ShouldUpgrade(RequestPackageUpgrade(package, [], loadParameters, log)))
+                            CountStepsDoneByHand(project, packageUpgrader, dependencyVersion.MinVersion, loadParameters, log);
                         continue;
                     }
                     if (dependencyVersion.MinVersion > editorVersion)
@@ -409,6 +454,13 @@ partial class PackageSession
                     {
                         // Throw an exception, because the package update is not allowed and can't be done
                         throw new InvalidOperationException($"Upgrading project [{project.Name}] to use [{dependencyName}] from version [{dependencyVersion}] to [{packageUpgrader.Attribute.UpdatedVersionRange.MinVersion}] is not supported (supported only from version [{packageUpgrader.Attribute.PackageMinimumVersion}]");
+                    }
+
+                    if (raisedByHandFrom is not null)
+                    {
+                        log.Info($"The package references of project [{project.Name}] to [{dependencyName}] were raised by hand to [{dependencyVersion}], but its [{packageUpgrader.Attribute.Name}] upgrade record says [{raisedByHandFrom}]: upgrading it from [{raisedByHandFrom}] to [{editorVersion}] will be required");
+                        pendingPackageUpgrades.Add(new PendingPackageUpgrade(packageUpgrader, new PackageDependency(dependencyName, new PackageVersionRange(raisedByHandFrom)), null) { RaisedByHandTo = dependencyVersion.MinVersion });
+                        continue;
                     }
 
                     log.Info($"Upgrading project [{project.Name}] to use [{dependencyName}] from version [{dependencyVersion}] to [{packageUpgrader.Attribute.UpdatedVersionRange.MinVersion}] will be required");
@@ -437,7 +489,26 @@ partial class PackageSession
                 // Need upgrades, let's ask user confirmation
                 var upgradeAllowed = RequestPackageUpgrade(package, pendingPackageUpgrades, loadParameters, log);
 
-                if (!PackageLoadParameters.ShouldUpgrade(upgradeAllowed))
+                if (PackageLoadParameters.ShouldUpgrade(upgradeAllowed) && UpgradesFromReferences(package))
+                {
+                    // From the references raised by hand: an upgrade from them, or none when they are at this version
+                    foreach (var pending in pendingPackageUpgrades.Where(x => x.RaisedByHandTo is not null).ToList())
+                    {
+                        var references = pending.RaisedByHandTo!;
+                        CountStepsDoneByHand(project, pending.PackageUpgrader, references, loadParameters, log);
+                        pendingPackageUpgrades.Remove(pending);
+                        if (references != pending.PackageUpgrader.Attribute.UpdatedVersionRange.MinVersion)
+                            pendingPackageUpgrades.Add(new PendingPackageUpgrade(pending.PackageUpgrader, new PackageDependency(pending.Dependency.Name, new PackageVersionRange(references)), null));
+                    }
+                }
+                else if (!PackageLoadParameters.ShouldUpgrade(upgradeAllowed)
+                    && pendingPackageUpgrades.All(x => x.RaisedByHandTo is { } references && references == x.PackageUpgrader.Attribute.UpdatedVersionRange.MinVersion))
+                {
+                    // References raised by hand up to this version: the project loads as it is, as before its upgrade was asked
+                    log.Warning($"Project [{project.Name}] is not upgraded: the upgrade steps between its upgrade record and its package references didn't run, and its build warns about them.");
+                    pendingPackageUpgrades.Clear();
+                }
+                else if (!PackageLoadParameters.ShouldUpgrade(upgradeAllowed))
                 {
                     log.Error($"Necessary package migration for [{package.Meta.Name}] has not been allowed");
                     refusedUpgrades.Add(package);

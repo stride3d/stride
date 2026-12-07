@@ -223,7 +223,7 @@
               <ItemsControl.ItemTemplate>
                 <ItemContainerTemplate DataType="{x:Type diag:DialogButtonInfo}">
                   <Button d:DataContext="{d:DesignInstance diag:DialogButtonInfo}"
-                            Margin="5,0" Padding="20,6" MinWidth="80"
+                            Margin="5,0" Padding="20,6" MinWidth="80" TextBlock.TextAlignment="Center"
                             Command="{Binding ButtonCommand, RelativeSource={RelativeSource AncestorType={x:Type wnd:MessageDialogBase}}}"
                             CommandParameter="{Binding Result}"
                             Content="{Binding Content}" IsCancel="{Binding IsCancel}" IsDefault="{Binding IsDefault}" />

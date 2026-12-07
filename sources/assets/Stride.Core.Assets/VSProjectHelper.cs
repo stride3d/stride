@@ -457,6 +457,14 @@ public static class VSProjectHelper
         }
     }
 
+    /// <summary>
+    /// The version the upgrader <paramref name="upgraderName"/> records in the evaluated <paramref name="project"/> (see
+    /// <see cref="PackageUpgrader.UpgradeRecordItem"/>), the last record winning, or <c>null</c> when it has none.
+    /// </summary>
+    public static string? GetUpgradeRecordVersion(MicrosoftProject project, string upgraderName)
+        => project.GetItems(PackageUpgrader.UpgradeRecordItem).LastOrDefault(x => string.Equals(x.EvaluatedInclude, upgraderName, StringComparison.OrdinalIgnoreCase))?.GetMetadataValue("Version") is { Length: > 0 } version
+            ? version : null;
+
     // The full paths of the backup folders the records of the project name, the last record of an upgrader winning
     private static IReadOnlyList<string> GetUpgradeBackups(MicrosoftProject project)
         => project.GetItems(PackageUpgrader.UpgradeRecordItem)

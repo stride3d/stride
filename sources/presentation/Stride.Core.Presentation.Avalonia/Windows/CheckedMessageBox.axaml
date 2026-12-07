@@ -38,7 +38,7 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="{x:Type local:DialogButtonInfo}">
               <Button Margin="4,0" Padding="16,4" MinWidth="80"
-                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center" TextBlock.TextAlignment="Center"
                       Command="{Binding $parent[windows:MessageBox].ButtonCommand}"
                       CommandParameter="{Binding Result}"
                       Content="{Binding Content}"

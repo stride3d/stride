@@ -186,6 +186,26 @@ public class TestUpgradedVersionRecord : IDisposable
         protected override bool UpgradeProjectReferences(UFile projectFullPath, ILogger log) => false;
     }
 
+    private const string Gated = "UpgradeRecord.Gated";
+
+    // A code step at 2.0.0, and a project step at 2.0.0 and at 3.0.0 that each set a property named after its gate
+    [PackageUpgrader([Gated], "1.0.0", "3.0.0")]
+    public class GatedUpgrader : global::Stride.Assets.CodePackageUpgrader
+    {
+        public override void DeclareUpgrades(global::Stride.Assets.UpgradeRegistry registry)
+        {
+            registry.Code("2.0.0", [global::Stride.Assets.CodeUpgrades.Custom("Change the code", (solution, _, _) => Task.FromResult(solution))]);
+            registry.Project("2.0.0", "Two", context => SetProperty(context, "Two"));
+            registry.Project("3.0.0", "Three", context => SetProperty(context, "Three"));
+        }
+
+        private static void SetProperty(global::Stride.Assets.ProjectUpgradeContext context, string name)
+        {
+            context.Project.SetProperty(name, "true");
+            context.IsDirty = true;
+        }
+    }
+
     private static string SideFile(global::Stride.Assets.ProjectUpgradeContext context, string step)
         => Path.Combine(context.ProjectFullPath.GetFullDirectory().ToOSPath(), step + ".txt");
 
@@ -1553,6 +1573,135 @@ public class TestUpgradedVersionRecord : IDisposable
         VSProjectHelper.SetUpgradeRecord(game, "Succeeds", "3.0.0");
         Assert.Equal(new Dictionary<string, string> { ["Succeeds"] = "3.0.0" }, ReadRecords(game));
         Assert.Equal(propsBefore, ReadFiles(props));
+    }
+
+    [Theory]
+    [InlineData("1.0.0", "3.0.0", new[] { "Two", "Three" })]
+    [InlineData("2.0.0", "3.0.0", new[] { "Three" })]
+    // Raised by hand, but not up to the target: the upgrade still starts from the record
+    [InlineData("1.0.0", "2.0.0", new[] { "Two", "Three" })]
+    public void AProjectRaisedByHandIsUpgradedFromItsRecord(string record, string reference, string[] stepsRun)
+    {
+        var game = WriteProject("Game", $"""
+            <PackageReference Include="{Gated}" Version="{reference}" />
+            <StrideUpgradeRecord Include="{Gated}" Version="{record}" />
+            """);
+
+        var result = LoadAndSave(game, out var report);
+
+        Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
+        Assert.Equal(stepsRun, new[] { "Two", "Three" }.Where(x => XDocument.Load(game).Descendants(x).Any()));
+        Assert.Equal(new Dictionary<string, string> { [Gated] = "3.0.0" }, ReadRecords(game));
+        Assert.Equal("3.0.0", ReadPackageVersion(game, Gated));
+        Assert.Equal(record, report.Find(new UFile(game), Gated)!.FromVersion.ToString());
+    }
+
+    [Fact]
+    public void TheCodeStepsOfAProjectRaisedByHandDontRunOnItsNewPackages()
+    {
+        var game = WriteProject("Game", $"""
+            <PackageReference Include="{Gated}" Version="3.0.0" />
+            <StrideUpgradeRecord Include="{Gated}" Version="1.0.0" />
+            """);
+
+        LoadAndSave(game, out var report);
+
+        Assert.Equal(new Dictionary<string, UpgradeStepStatus>
+        {
+            [$"{Gated}-2.0.0-C1"] = UpgradeStepStatus.NotRun,
+            [$"{Gated}-2.0.0-P1"] = UpgradeStepStatus.Done,
+            [$"{Gated}-3.0.0-P1"] = UpgradeStepStatus.Done,
+        }, StepStatuses(report, game, Gated));
+        Assert.Contains($"{Gated}-2.0.0-C1", File.ReadAllText(ReportFile(game)));
+    }
+
+    [Fact]
+    public void AProjectRaisedByHandAndNotUpgradedLoadsAsItIs()
+    {
+        var game = WriteProject("Game", $"""
+            <PackageReference Include="{Gated}" Version="3.0.0" />
+            <StrideUpgradeRecord Include="{Gated}" Version="1.0.0" />
+            """);
+        var before = ReadFiles(game);
+
+        var result = LoadAndSave(game, parameters => parameters.PackageUpgradeRequested = (_, _) => PackageUpgradeRequestedAnswer.DoNotUpgrade);
+
+        Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
+        Assert.Equal(before, ReadFiles(game));
+    }
+
+    [Fact]
+    public void AProjectRaisedByHandBelowTheTargetAndNotUpgradedIsRefusedAsAnyUpgrade()
+    {
+        var game = WriteProject("Game", $"""
+            <PackageReference Include="{Gated}" Version="2.0.0" />
+            <StrideUpgradeRecord Include="{Gated}" Version="1.0.0" />
+            """);
+        var before = ReadFiles(game);
+
+        var result = LoadAndSave(game, parameters => parameters.PackageUpgradeRequested = (_, _) => PackageUpgradeRequestedAnswer.DoNotUpgrade);
+
+        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Error && x.Text.Contains("has not been allowed"));
+        Assert.Equal(before, ReadFiles(game));
+    }
+
+    [Theory]
+    // At the target: only the record moves
+    [InlineData("3.0.0", new string[0])]
+    // Below the target: the steps after the references run
+    [InlineData("2.0.0", new[] { "Three" })]
+    public void AProjectUpgradedFromItsReferencesCountsTheStepsUpToThemAsDone(string reference, string[] stepsRun)
+    {
+        var game = WriteProject("Game", $"""
+            <PackageReference Include="{Gated}" Version="{reference}" />
+            <StrideUpgradeRecord Include="{Gated}" Version="1.0.0" />
+            """);
+
+        var result = LoadAndSave(game, parameters => parameters.PackageUpgradeRequested = (_, _) => PackageUpgradeRequestedAnswer.UpgradeFromReferences);
+
+        Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
+        Assert.Equal(stepsRun, new[] { "Two", "Three" }.Where(x => XDocument.Load(game).Descendants(x).Any()));
+        Assert.Equal(new Dictionary<string, string> { [Gated] = "3.0.0" }, ReadRecords(game));
+        Assert.Equal("3.0.0", ReadPackageVersion(game, Gated));
+    }
+
+    [Fact]
+    public void AnAnswerForEveryPackageLeavesTheAnswersGivenBefore()
+    {
+        var items = $"""
+            <PackageReference Include="{Gated}" Version="3.0.0" />
+            <StrideUpgradeRecord Include="{Gated}" Version="1.0.0" />
+            """;
+        var first = WriteProject("First", items);
+        var second = WriteProject("Second", items);
+        var asked = new List<string>();
+
+        var result = LoadAndSave(WriteSolution(first, second), parameters => parameters.PackageUpgradeRequested = (package, _) =>
+        {
+            asked.Add(package.Meta.Name);
+            return asked.Count == 1 ? PackageUpgradeRequestedAnswer.UpgradeFromReferences : PackageUpgradeRequestedAnswer.UpgradeAll;
+        });
+
+        Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
+        Assert.Equal(2, asked.Count);
+        var (fromReferences, fromRecord) = asked[0] == "First" ? (first, second) : (second, first);
+        Assert.Empty(new[] { "Two", "Three" }.Where(x => XDocument.Load(fromReferences).Descendants(x).Any()));
+        Assert.Equal(new[] { "Two", "Three" }, new[] { "Two", "Three" }.Where(x => XDocument.Load(fromRecord).Descendants(x).Any()));
+    }
+
+    [Fact]
+    public void AProjectAtItsRecordIsNotUpgraded()
+    {
+        var game = WriteProject("Game", $"""
+            <PackageReference Include="{Gated}" Version="3.0.0" />
+            <StrideUpgradeRecord Include="{Gated}" Version="3.0.0-beta" />
+            """);
+        var before = ReadFiles(game);
+
+        LoadAndSave(game, out var report);
+
+        Assert.Empty(report.Projects);
+        Assert.Equal(before, ReadFiles(game));
     }
 
     private string WriteProject(string name, string items, bool sdk = false, string? folder = null)
