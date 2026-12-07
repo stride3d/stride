@@ -507,7 +507,8 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
     private SolutionProject currentProject;
     private AssetDependencyManager dependencies;
     private AssetSourceTracker sourceTracker;
-    private bool? packageUpgradeAllowed;
+    // The answer for every package not asked yet, once one answer was given for all: Upgrade, DoNotUpgrade or UpgradeFromReferences
+    private PackageUpgradeRequestedAnswer? answerForAllPackages;
     private readonly Dictionary<Package, PackageUpgradeRequestedAnswer> packageUpgradeAnswers = [];
     // Whether each package may be upgraded as far as an earlier upgrade kept unfinished goes
     private readonly Dictionary<Package, bool> unfinishedUpgradeAnswers = [];
@@ -1461,20 +1462,21 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
         if (!ContinueUnfinishedUpgrade(package, upgradePending: true, loadParameters, log))
             return PackageUpgradeRequestedAnswer.DoNotUpgrade;
 
-        if (packageUpgradeAllowed is { } allowed)
-            return allowed ? PackageUpgradeRequestedAnswer.Upgrade : PackageUpgradeRequestedAnswer.DoNotUpgrade;
         // An answer given earlier holds also for a later load without the question (the load of the missing references)
-        if (packageUpgradeAnswers.TryGetValue(package, out var answer))
-            return answer;
+        if (GivenAnswer(package) is { } given)
+            return given;
         if (loadParameters.PackageUpgradeRequested is null)
             return PackageUpgradeRequestedAnswer.Upgrade;
 
-        answer = loadParameters.PackageUpgradeRequested(package, pendingPackageUpgrades);
+        var answer = loadParameters.PackageUpgradeRequested(package, pendingPackageUpgrades);
         packageUpgradeAnswers[package] = answer;
-        if (answer == PackageUpgradeRequestedAnswer.UpgradeAll)
-            packageUpgradeAllowed = true;
-        if (answer == PackageUpgradeRequestedAnswer.DoNotUpgradeAny)
-            packageUpgradeAllowed = false;
+        answerForAllPackages = answer switch
+        {
+            PackageUpgradeRequestedAnswer.UpgradeAll => PackageUpgradeRequestedAnswer.Upgrade,
+            PackageUpgradeRequestedAnswer.DoNotUpgradeAny => PackageUpgradeRequestedAnswer.DoNotUpgrade,
+            PackageUpgradeRequestedAnswer.UpgradeAllFromReferences => PackageUpgradeRequestedAnswer.UpgradeFromReferences,
+            _ => null,
+        };
 
         // The callback may have opted out of the backup (e.g. the GameStudio dialog's checkbox).
         if (!loadParameters.BackupBeforeUpgrade)
@@ -1482,6 +1484,18 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
 
         return answer;
     }
+
+    // The answer given for the package, else for every package not asked yet, or null when none was. Once a revert put back the
+    // files the session read, no package is upgraded.
+    private PackageUpgradeRequestedAnswer? GivenAnswer(Package package)
+        => RevertedUnfinishedUpgrade is not null ? PackageUpgradeRequestedAnswer.DoNotUpgrade
+            : packageUpgradeAnswers.TryGetValue(package, out var answer) ? answer
+            : answerForAllPackages;
+
+    // Whether the user chose to upgrade the package from the versions its references were raised to by hand, not from its
+    // upgrade record
+    private bool UpgradesFromReferences(Package package)
+        => GivenAnswer(package) is PackageUpgradeRequestedAnswer.UpgradeFromReferences or PackageUpgradeRequestedAnswer.UpgradeAllFromReferences;
 
     // Whether the package may be upgraded, as far as an earlier upgrade kept unfinished goes: none is recorded, or its steps run
     // again until none is left, or it is marked as finished. The front-end is asked only when an upgrade of the package is
@@ -1514,7 +1528,6 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
         if (answer == UnfinishedUpgradeAnswer.Revert)
         {
             RevertedUnfinishedUpgrade = RevertUpgrades(unfinished.Select(x => x.Backup).OfType<string>(), log);
-            packageUpgradeAllowed = false;
             ClearCachedProject(projectPath.ToOSPath());
             return unfinishedUpgradeAnswers[package] = false;
         }
@@ -2819,6 +2832,12 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
             DependencyVersionBeforeUpgrade = Dependency.Version;
         }
 
+        /// <summary>
+        /// The version the project references, when it was raised by hand above the version its last upgrade recorded, from which
+        /// this upgrade starts (see <see cref="PackageUpgrader.UpgradeRecordItem"/>); <c>null</c> otherwise.
+        /// </summary>
+        public PackageVersion? RaisedByHandTo { get; init; }
+
         public bool Equals(PendingPackageUpgrade? other)
         {
             if (ReferenceEquals(null, other)) return false;
@@ -2843,7 +2862,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
 
         public PendingPackageUpgrade Clone()
         {
-            return new PendingPackageUpgrade(PackageUpgrader, Dependency.Clone(), DependencyPackage);
+            return new PendingPackageUpgrade(PackageUpgrader, Dependency.Clone(), DependencyPackage) { RaisedByHandTo = RaisedByHandTo };
         }
     }
 

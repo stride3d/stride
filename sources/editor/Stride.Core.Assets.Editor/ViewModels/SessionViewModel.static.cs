@@ -479,10 +479,30 @@ partial class SessionViewModel
 
             foreach (var pendingUpgrade in pendingUpgrades)
             {
-                message.AppendLine(string.Format(Tr._p("Message", "- Dependency to **{0}** must be upgraded from version **{1}** to **{2}**"), pendingUpgrade.Dependency.Name, pendingUpgrade.Dependency.Version, pendingUpgrade.PackageUpgrader.Attribute.UpdatedVersionRange!.MinVersion));
+                var target = pendingUpgrade.PackageUpgrader.Attribute.UpdatedVersionRange!.MinVersion;
+                message.AppendLine(pendingUpgrade.RaisedByHandTo is { } raisedTo
+                    ? string.Format(Tr._p("Message", "- The package references to **{0}** were raised by hand to **{1}**, but the {2} upgrade record of the project says **{3}**: the upgrade steps between them didn't run."), pendingUpgrade.Dependency.Name, raisedTo, pendingUpgrade.PackageUpgrader.Attribute.Name, pendingUpgrade.Dependency.Version!.MinVersion)
+                        + (raisedTo == target ? "" : " " + string.Format(Tr._p("Message", "It must also be upgraded to **{0}**."), target))
+                    : string.Format(Tr._p("Message", "- Dependency to **{0}** must be upgraded from version **{1}** to **{2}**"), pendingUpgrade.Dependency.Name, pendingUpgrade.Dependency.Version, pendingUpgrade.PackageUpgrader.Attribute.UpdatedVersionRange!.MinVersion));
             }
 
             message.AppendLine();
+            // References raised by hand: the upgrade starts from the record, or from the references when the user did those steps
+            var raisedByHand = pendingUpgrades.Where(x => x.RaisedByHandTo is not null).ToList();
+            var single = raisedByHand.Count == 1 ? raisedByHand[0] : null;
+            // The version numbers only, which always differ here, so that a long suffix doesn't widen the dialog: the line above
+            // gives the full versions
+            static string Number(PackageVersion version) => version.Version.ToString(version.Version.Revision > 0 ? 4 : 3);
+            var fromRecord = single is not null ? string.Format(Tr._p("Button", "Upgrade from {0}"), Number(single.Dependency.Version!.MinVersion)) : Tr._p("Button", "Upgrade from the record");
+            var fromReferences = single is not null ? string.Format(Tr._p("Button", "Upgrade from {0}"), Number(single.RaisedByHandTo!)) : Tr._p("Button", "Upgrade from the references");
+            if (raisedByHand.Count > 0)
+            {
+                message.AppendLine(string.Format(Tr._p("Message", "**{0}** runs the steps that were skipped. **{1}** counts them as done by hand, and runs only the steps after the references."), fromRecord, fromReferences));
+                // A project whose references are below this version is not loaded when skipped, as for any upgrade
+                if (pendingUpgrades.All(x => x.RaisedByHandTo is { } references && references == x.PackageUpgrader.Attribute.UpdatedVersionRange!.MinVersion))
+                    message.AppendLine(Tr._p("Message", "**Skip** opens the project as it is: its build warns about the skipped steps."));
+                message.AppendLine();
+            }
             if (pendingUpgrades.Any(x => x.Dependency.Version!.MinVersion > x.PackageUpgrader.Attribute.UpdatedVersionRange!.MinVersion))
             {
                 message.AppendLine(Tr._p("Message", "This moves the project to an older version. It may not load correctly, and upgrades can run again when you go back to a newer version."));
@@ -492,11 +512,19 @@ partial class SessionViewModel
 
             // A question closed without a button (0) upgrades nothing, as Skip
             const int upgradeButton = 1;
-            var buttons = new[]
-            {
-                new DialogButtonInfo { Content = Tr._p("Button", "Upgrade"), Result = upgradeButton },
-                new DialogButtonInfo { Content = Tr._p("Button", "Skip"), Result = 2 },
-            };
+            const int fromReferencesButton = 3;
+            DialogButtonInfo[] buttons = raisedByHand.Count > 0
+                ?
+                [
+                    new DialogButtonInfo { Content = fromRecord + "\n" + Tr._p("Button", "(recommended)"), Result = upgradeButton, IsDefault = true },
+                    new DialogButtonInfo { Content = fromReferences, Result = fromReferencesButton },
+                    new DialogButtonInfo { Content = Tr._p("Button", "Skip"), Result = 2 },
+                ]
+                :
+                [
+                    new DialogButtonInfo { Content = Tr._p("Button", "Upgrade"), Result = upgradeButton },
+                    new DialogButtonInfo { Content = Tr._p("Button", "Skip"), Result = 2 },
+                ];
             var applyToAll = new DialogCheckBoxInfo { Content = Tr._p("Message", "Do this for every package in the solution"), IsChecked = false };
             var backup = new DialogCheckBoxInfo { Content = Tr._p("Message", "Back up each modified file to a timestamped folder under the solution"), IsChecked = loadParameters.BackupBeforeUpgrade, IsEnabled = !backupChoiceMade };
             // The callback runs on the loading thread, not on the UI thread: waiting for the dialog is safe
@@ -504,10 +532,13 @@ partial class SessionViewModel
 
             loadParameters.BackupBeforeUpgrade = backup.IsChecked == true;
             backupChoiceMade = true;
-            var upgrade = buttonResult == upgradeButton;
-            if (applyToAll.IsChecked == true)
-                return upgrade ? PackageUpgradeRequestedAnswer.UpgradeAll : PackageUpgradeRequestedAnswer.DoNotUpgradeAny;
-            return upgrade ? PackageUpgradeRequestedAnswer.Upgrade : PackageUpgradeRequestedAnswer.DoNotUpgrade;
+            var all = applyToAll.IsChecked == true;
+            return buttonResult switch
+            {
+                upgradeButton => all ? PackageUpgradeRequestedAnswer.UpgradeAll : PackageUpgradeRequestedAnswer.Upgrade,
+                fromReferencesButton => all ? PackageUpgradeRequestedAnswer.UpgradeAllFromReferences : PackageUpgradeRequestedAnswer.UpgradeFromReferences,
+                _ => all ? PackageUpgradeRequestedAnswer.DoNotUpgradeAny : PackageUpgradeRequestedAnswer.DoNotUpgrade,
+            };
         };
         // The callbacks run on the loading thread, not on the UI thread: waiting for the dialog is safe
         loadParameters.PackageUpgradeFailed = reports =>

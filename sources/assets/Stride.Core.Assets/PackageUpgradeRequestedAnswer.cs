@@ -24,4 +24,13 @@ public enum PackageUpgradeRequestedAnswer
     /// The related package and all following packages should not be upgraded.
     /// </summary>
     DoNotUpgradeAny,
+    /// <summary>
+    /// The related package should be upgraded from the versions its references were raised to by hand (a NuGet update), not from
+    /// its upgrade record: the steps between the two count as done by hand.
+    /// </summary>
+    UpgradeFromReferences,
+    /// <summary>
+    /// The related package and all following packages should be upgraded as with <see cref="UpgradeFromReferences"/>.
+    /// </summary>
+    UpgradeAllFromReferences,
 }

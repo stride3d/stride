@@ -31,7 +31,8 @@ public sealed class PackageLoadParameters
     /// <returns>True if it should trigger an upgrade, false otherwise.</returns>
     public static bool ShouldUpgrade(PackageUpgradeRequestedAnswer answer)
     {
-        return answer == PackageUpgradeRequestedAnswer.Upgrade || answer == PackageUpgradeRequestedAnswer.UpgradeAll;
+        return answer is PackageUpgradeRequestedAnswer.Upgrade or PackageUpgradeRequestedAnswer.UpgradeAll
+            or PackageUpgradeRequestedAnswer.UpgradeFromReferences or PackageUpgradeRequestedAnswer.UpgradeAllFromReferences;
     }
 
     /// <summary>
