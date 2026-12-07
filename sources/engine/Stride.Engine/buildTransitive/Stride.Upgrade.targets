@@ -1,0 +1,114 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!--
+    The upgrade guard: whether the upgrades of a project ran up to the Stride packages it references.
+
+    A package with an upgrader ships one StrideUpgradeStep item per upgrade step (Stride.UpgradeSteps.props), and the
+    upgrade records in the project the version it moved the project to (StrideUpgradeRecord). A step gated above
+    that version didn't run: the references were raised by hand (a NuGet update). The build warns about each, and about
+    each step the record lists as Unfinished; a pack fails on them, so that a package never ships them. A project without
+    a record is taken to be up to date with its references. StrideUpgradeCheck=false turns these checks off.
+
+    The checks of a project's real condition, for a step whose skipping still builds and fails only at run time
+    (_StrideCheckMacOSRuntime), are errors, whatever the record says.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)Stride.UpgradeSteps.props" />
+
+  <!-- Per upgrader: the steps gated above the version of its record -->
+  <Target Name="_StrideFindUpgradeStepsNotRun" Outputs="%(StrideUpgradeStep.Upgrader)" Condition="'$(StrideUpgradeCheck)' != 'false'">
+    <PropertyGroup>
+      <_StrideUpgrader>%(StrideUpgradeStep.Upgrader)</_StrideUpgrader>
+      <_StrideUpgraderPackage>%(StrideUpgradeStep.Package)</_StrideUpgraderPackage>
+      <_StrideUpgradeRecordVersion />
+      <_StrideUpgraderPackageVersion />
+    </PropertyGroup>
+    <ItemGroup>
+      <_StrideUpgradeRecordOfUpgrader Remove="@(_StrideUpgradeRecordOfUpgrader)" />
+      <_StrideUpgradeRecordOfUpgrader Include="@(StrideUpgradeRecord)" Condition="'%(Identity)' == '$(_StrideUpgrader)'" />
+      <_StrideUpgraderReference Remove="@(_StrideUpgraderReference)" />
+      <_StrideUpgraderReference Include="@(ReferencePath)" Condition="'%(ReferencePath.NuGetPackageId)' == '$(_StrideUpgraderPackage)'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_StrideUpgradeRecordVersion Condition="'@(_StrideUpgradeRecordOfUpgrader)' != ''">%(_StrideUpgradeRecordOfUpgrader.Version)</_StrideUpgradeRecordVersion>
+      <_StrideUpgraderPackageVersion Condition="'@(_StrideUpgraderReference)' != ''">%(_StrideUpgraderReference.NuGetPackageVersion)</_StrideUpgraderPackageVersion>
+      <_StrideUpgraderPackageVersionText>$(_StrideUpgrader) $(_StrideUpgraderPackageVersion)</_StrideUpgraderPackageVersionText>
+      <_StrideUpgraderPackageVersionText Condition="'$(_StrideUpgraderPackageVersion)' == ''">a later $(_StrideUpgrader)</_StrideUpgraderPackageVersionText>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_StrideUpgradeRecordVersion)' != ''">
+      <_StrideUpgradeStepNotRun Include="@(StrideUpgradeStep)" Condition="$([MSBuild]::VersionGreaterThan('%(Gate)', '$(_StrideUpgradeRecordVersion)'))">
+        <RecordVersion>$(_StrideUpgradeRecordVersion)</RecordVersion>
+        <PackageVersionText>$(_StrideUpgraderPackageVersionText)</PackageVersionText>
+      </_StrideUpgradeStepNotRun>
+    </ItemGroup>
+  </Target>
+
+  <!-- The steps the records list as Unfinished: those this package knows with their title and link, then the others (an
+       entry with a space is a part of the upgrade that is not a step, e.g. "Put the files back as they were") -->
+  <Target Name="_StrideFindUpgradeStepsUnfinished" Outputs="%(StrideUpgradeRecord.Identity)" Condition="'$(StrideUpgradeCheck)' != 'false'">
+    <PropertyGroup>
+      <_StrideUpgrader>%(StrideUpgradeRecord.Identity)</_StrideUpgrader>
+      <_StrideUpgradeRecordVersion>%(StrideUpgradeRecord.Version)</_StrideUpgradeRecordVersion>
+      <_StrideUpgradeUnfinishedList>%(StrideUpgradeRecord.Unfinished)</_StrideUpgradeUnfinishedList>
+    </PropertyGroup>
+    <ItemGroup>
+      <_StrideUpgradeUnfinishedEntry Remove="@(_StrideUpgradeUnfinishedEntry)" />
+      <_StrideUpgradeUnfinishedEntry Include="$(_StrideUpgradeUnfinishedList)" />
+      <_StrideUpgradeStepNotUnfinished Remove="@(_StrideUpgradeStepNotUnfinished)" />
+      <_StrideUpgradeStepNotUnfinished Include="@(StrideUpgradeStep)" Exclude="@(_StrideUpgradeUnfinishedEntry)" />
+      <_StrideUpgradeUnfinishedStepOfRecord Remove="@(_StrideUpgradeUnfinishedStepOfRecord)" />
+      <_StrideUpgradeUnfinishedStepOfRecord Include="@(StrideUpgradeStep)" Exclude="@(_StrideUpgradeStepNotUnfinished)" />
+      <_StrideUpgradeUnfinishedStep Include="@(_StrideUpgradeUnfinishedStepOfRecord)" RecordVersion="$(_StrideUpgradeRecordVersion)" />
+      <_StrideUpgradeUnfinishedOtherOfRecord Remove="@(_StrideUpgradeUnfinishedOtherOfRecord)" />
+      <_StrideUpgradeUnfinishedOtherOfRecord Include="@(_StrideUpgradeUnfinishedEntry)" Exclude="@(_StrideUpgradeUnfinishedStepOfRecord)" Upgrader="$(_StrideUpgrader)" RecordVersion="$(_StrideUpgradeRecordVersion)" />
+      <_StrideUpgradeUnfinishedSentence Include="@(_StrideUpgradeUnfinishedOtherOfRecord)" Condition="$([System.String]::Copy('%(Identity)').Contains(' '))" />
+      <_StrideUpgradeUnfinishedOther Include="@(_StrideUpgradeUnfinishedOtherOfRecord)" Condition="!$([System.String]::Copy('%(Identity)').Contains(' '))" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_StrideCheckUpgradeRecord" BeforeTargets="CoreCompile" DependsOnTargets="_StrideFindUpgradeStepsNotRun;_StrideFindUpgradeStepsUnfinished"
+          Condition="'$(StrideUpgradeCheck)' != 'false' And '$(DesignTimeBuild)' != 'true'">
+    <Warning Condition="'@(_StrideUpgradeStepNotRun)' != ''" Code="%(_StrideUpgradeStepNotRun.Identity)" HelpLink="%(_StrideUpgradeStepNotRun.HelpLink)"
+             Text="$(MSBuildProjectName) references %(_StrideUpgradeStepNotRun.PackageVersionText), but its %(_StrideUpgradeStepNotRun.Upgrader) upgrade record (StrideUpgradeRecord) says %(_StrideUpgradeStepNotRun.RecordVersion), so this upgrade step didn't run: %(_StrideUpgradeStepNotRun.Title). Run the upgrade (Game Studio, or 'stride upgrade'), or do the step by hand and set the Version of its StrideUpgradeRecord to the version it references." />
+    <Warning Condition="'@(_StrideUpgradeUnfinishedStep)' != ''" Code="%(_StrideUpgradeUnfinishedStep.Identity)" HelpLink="%(_StrideUpgradeUnfinishedStep.HelpLink)"
+             Text="$(MSBuildProjectName) kept its upgrade to %(_StrideUpgradeUnfinishedStep.Upgrader) %(_StrideUpgradeUnfinishedStep.RecordVersion) unfinished, and this step is still to do by hand: %(_StrideUpgradeUnfinishedStep.Title). Once done, mark the upgrade as finished (Game Studio, or 'stride upgrade --mark-finished')." />
+    <Warning Condition="'@(_StrideUpgradeUnfinishedOther)' != ''" Code="%(_StrideUpgradeUnfinishedOther.Identity)"
+             Text="$(MSBuildProjectName) kept its upgrade to %(_StrideUpgradeUnfinishedOther.Upgrader) %(_StrideUpgradeUnfinishedOther.RecordVersion) unfinished, and this step is still to do by hand. Once done, mark the upgrade as finished (Game Studio, or 'stride upgrade --mark-finished')." />
+    <Warning Condition="'@(_StrideUpgradeUnfinishedSentence)' != ''"
+             Text="$(MSBuildProjectName) kept its upgrade to %(_StrideUpgradeUnfinishedSentence.Upgrader) %(_StrideUpgradeUnfinishedSentence.RecordVersion) unfinished, and this is still to do by hand: %(_StrideUpgradeUnfinishedSentence.Identity). Once done, mark the upgrade as finished (Game Studio, or 'stride upgrade --mark-finished')." />
+  </Target>
+
+  <!-- A package never ships steps that didn't run: the same messages as the build, as errors -->
+  <Target Name="_StrideCheckUpgradeRecordForPack" BeforeTargets="GenerateNuspec" DependsOnTargets="_StrideFindUpgradeStepsNotRun;_StrideFindUpgradeStepsUnfinished"
+          Condition="'$(StrideUpgradeCheck)' != 'false'">
+    <Error Condition="'@(_StrideUpgradeStepNotRun)' != ''" Code="%(_StrideUpgradeStepNotRun.Identity)" HelpLink="%(_StrideUpgradeStepNotRun.HelpLink)"
+           Text="$(MSBuildProjectName) references %(_StrideUpgradeStepNotRun.PackageVersionText), but its %(_StrideUpgradeStepNotRun.Upgrader) upgrade record (StrideUpgradeRecord) says %(_StrideUpgradeStepNotRun.RecordVersion), so this upgrade step didn't run: %(_StrideUpgradeStepNotRun.Title). Run the upgrade (Game Studio, or 'stride upgrade'), or do the step by hand and set the Version of its StrideUpgradeRecord to the version it references." />
+    <Error Condition="'@(_StrideUpgradeUnfinishedStep)' != ''" Code="%(_StrideUpgradeUnfinishedStep.Identity)" HelpLink="%(_StrideUpgradeUnfinishedStep.HelpLink)"
+           Text="$(MSBuildProjectName) kept its upgrade to %(_StrideUpgradeUnfinishedStep.Upgrader) %(_StrideUpgradeUnfinishedStep.RecordVersion) unfinished, and this step is still to do by hand: %(_StrideUpgradeUnfinishedStep.Title). Once done, mark the upgrade as finished (Game Studio, or 'stride upgrade --mark-finished')." />
+    <Error Condition="'@(_StrideUpgradeUnfinishedOther)' != ''" Code="%(_StrideUpgradeUnfinishedOther.Identity)"
+           Text="$(MSBuildProjectName) kept its upgrade to %(_StrideUpgradeUnfinishedOther.Upgrader) %(_StrideUpgradeUnfinishedOther.RecordVersion) unfinished, and this step is still to do by hand. Once done, mark the upgrade as finished (Game Studio, or 'stride upgrade --mark-finished')." />
+    <Error Condition="'@(_StrideUpgradeUnfinishedSentence)' != ''"
+           Text="$(MSBuildProjectName) kept its upgrade to %(_StrideUpgradeUnfinishedSentence.Upgrader) %(_StrideUpgradeUnfinishedSentence.RecordVersion) unfinished, and this is still to do by hand: %(_StrideUpgradeUnfinishedSentence.Identity). Once done, mark the upgrade as finished (Game Studio, or 'stride upgrade --mark-finished')." />
+  </Target>
+
+  <!-- The version of each record goes in the assembly, so that the upgrade a DLL had is known without its project:
+       [assembly: AssemblyMetadata("Stride.UpgradedTo", "4.5.8")] -->
+  <Target Name="_StrideStampUpgradeRecord" BeforeTargets="GetAssemblyAttributes" Condition="'@(StrideUpgradeRecord)' != ''">
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'%(StrideUpgradeRecord.Version)' != ''">
+        <_Parameter1>%(StrideUpgradeRecord.Identity).UpgradedTo</_Parameter1>
+        <_Parameter2>%(StrideUpgradeRecord.Version)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+  <!-- Stride-4.5.5-P1: Stride's native libraries are osx-arm64 only. An osx-x64 macOS app builds, then fails on a Mac when it
+       loads them. -->
+  <Target Name="_StrideCheckMacOSRuntime" BeforeTargets="BeforeBuild"
+          Condition="'$(StridePlatform)' == 'macOS' And ('$(RuntimeIdentifier)' == 'osx-x64' Or $([System.String]::Copy(';$(RuntimeIdentifiers);').Contains(';osx-x64;')))">
+    <ItemGroup>
+      <_StrideMacOSRuntimeStep Include="@(StrideUpgradeStep)" Condition="'%(Identity)' == 'Stride-4.5.5-P1'" />
+    </ItemGroup>
+    <Error Code="Stride-4.5.5-P1" HelpLink="@(_StrideMacOSRuntimeStep->'%(HelpLink)')"
+           Text="$(MSBuildProjectName) builds for osx-x64, but Stride's native libraries are osx-arm64 only: it would build, then fail on a Mac when it loads them. Change osx-x64 to osx-arm64 (the upgrade step Stride-4.5.5-P1 does it)." />
+  </Target>
+</Project>
