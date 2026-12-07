@@ -91,7 +91,7 @@ namespace Stride.Graphics
         public ComPtr<ID3D12Device> NativeDevice => ToComPtr(nativeDevice);
 
         /// <summary>
-        ///   The queue that runs the Command Lists, the copies and the presents.
+        ///   The queue that runs the Command Lists and the presents.
         /// </summary>
         internal CommandQueue GraphicsQueue;
 
@@ -114,7 +114,13 @@ namespace Stride.Graphics
         internal D3DFeatureLevel CurrentFeatureLevel;
 
         /// <summary>
-        ///   Records the initial data of the Graphics Resources and submits it in batches.
+        ///   The queue the initial data of the Graphics Resources is uploaded on: a copy queue, or <see cref="GraphicsQueue"/>
+        ///   when <see cref="UseCopyQueue"/> is off.
+        /// </summary>
+        internal CommandQueue CopyQueue;
+
+        /// <summary>
+        ///   Records the initial data of the Graphics Resources and submits it in batches on <see cref="CopyQueue"/>.
         /// </summary>
         internal ResourceUploader Uploader;
 
@@ -224,7 +230,7 @@ namespace Stride.Graphics
         internal int SamplerHandleIncrementSize;
 
         /// <summary>
-        ///   The frames of the device, which end at sync points of <see cref="GraphicsQueue"/>.
+        ///   The frames of the device, which end at sync points of <see cref="GraphicsQueue"/> and <see cref="CopyQueue"/>.
         /// </summary>
         internal readonly FrameTimeline Frames = new();
 
@@ -311,14 +317,16 @@ namespace Stride.Graphics
             lock (Uploader.Lock)
             {
                 Uploader.SubmitLocked();
+                var copyEnd = CopyQueue != GraphicsQueue ? CopyQueue.Fence.LastSignaled : default;
                 lock (GraphicsQueue.Lock)
-                    frame = Frames.EndFrame(Uploader.TakeOverAndSignal());
+                    frame = Frames.EndFrame(Uploader.TakeOverAndSignal(), copyEnd);
             }
 
-            // Throttle CPU ahead of GPU so the deferred-release queue stays bounded.
+            // Throttle CPU ahead of GPU so the deferred-release queue stays bounded. Only the graphics queue: a long upload
+            // doesn't hold the rendering back
             if (frame >= (ulong)MaxFramesInFlight)
             {
-                Frames.Wait(frame + 1 - (ulong)MaxFramesInFlight);
+                Frames.WaitForGraphicsQueue(frame + 1 - (ulong)MaxFramesInFlight);
                 FrameTemporaryResources.ReleaseCompleted(Frames);
             }
         }
@@ -604,7 +612,8 @@ namespace Stride.Graphics
             DepthStencilViewAllocator = new DescriptorAllocator(this, DescriptorHeapType.Dsv);
             RenderTargetViewAllocator = new DescriptorAllocator(this, DescriptorHeapType.Rtv);
 
-            Uploader = new ResourceUploader(this, GraphicsQueue);
+            CopyQueue = UseCopyQueue ? new CommandQueue(this, CommandListType.Copy) : GraphicsQueue;
+            Uploader = new ResourceUploader(this, CopyQueue);
 
             drawCommandSignature = CreateCommandSignature(IndirectArgumentType.Draw, (uint) sizeof(DrawArguments));
             drawIndexedCommandSignature = CreateCommandSignature(IndirectArgumentType.DrawIndexed, (uint) sizeof(DrawIndexedArguments));
@@ -847,6 +856,8 @@ namespace Stride.Graphics
                 return;
 
             Uploader.Submit();
+            if (CopyQueue != GraphicsQueue && !CopyQueue.Signal().Wait(GpuIdleTimeoutMs))
+                Log.Error($"[D3D12] Copy queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown.");
             if (!GraphicsQueue.Signal().Wait(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] GPU queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown. A pending Present whose window was already destroyed can never complete.");
         }
@@ -883,6 +894,8 @@ namespace Stride.Graphics
         private void ReleaseDevice()
         {
             Uploader.Dispose();
+            if (CopyQueue != GraphicsQueue)
+                CopyQueue.Dispose();
             GraphicsQueue.Dispose();
 
             SafeRelease(ref internalCommandList);

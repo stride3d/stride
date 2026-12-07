@@ -67,7 +67,7 @@ namespace Stride.Graphics
         internal VkPipelineCache NativePipelineCache;
 
         /// <summary>
-        ///   The queue that runs the command lists, the copies and the presents.
+        ///   The queue that runs the command lists and the presents.
         /// </summary>
         internal CommandQueue GraphicsQueue;
 
@@ -77,7 +77,13 @@ namespace Stride.Graphics
         internal bool HasExternalObjectsSupport;
 
         /// <summary>
-        ///   Records the initial data of the Graphics Resources and submits it in batches.
+        ///   The queue the initial data of the Graphics Resources is uploaded on: a queue of a transfer-only family, or
+        ///   <see cref="GraphicsQueue"/> when the GPU has none or <see cref="UseCopyQueue"/> is off.
+        /// </summary>
+        internal CommandQueue CopyQueue;
+
+        /// <summary>
+        ///   Records the initial data of the Graphics Resources and submits it in batches on <see cref="CopyQueue"/>.
         /// </summary>
         internal ResourceUploader Uploader;
 
@@ -102,7 +108,7 @@ namespace Stride.Graphics
         private object nativeUploadBufferLock = new();
 
         /// <summary>
-        ///   The frames of the device, which end at sync points of <see cref="GraphicsQueue"/>.
+        ///   The frames of the device, which end at sync points of <see cref="GraphicsQueue"/> and <see cref="CopyQueue"/>.
         /// </summary>
         internal readonly FrameTimeline Frames = new();
 
@@ -307,14 +313,16 @@ namespace Stride.Graphics
             lock (Uploader.Lock)
             {
                 Uploader.SubmitLocked();
+                var copyEnd = CopyQueue != GraphicsQueue ? CopyQueue.Fence.LastSignaled : default;
                 lock (GraphicsQueue.Lock)
-                    frame = Frames.EndFrame(Uploader.TakeOverAndSignal());
+                    frame = Frames.EndFrame(Uploader.TakeOverAndSignal(), copyEnd);
             }
 
-            // Throttle CPU ahead of GPU so the deferred-release queue stays bounded.
+            // Throttle CPU ahead of GPU so the deferred-release queue stays bounded. Only the graphics queue: a long upload
+            // doesn't hold the rendering back
             if (frame >= (ulong)MaxFramesInFlight)
             {
-                Frames.Wait(frame + 1 - (ulong)MaxFramesInFlight);
+                Frames.WaitForGraphicsQueue(frame + 1 - (ulong)MaxFramesInFlight);
                 nativeResourceCollector.Release();
                 graphicsResourceLinkCollector.Release();
                 TrimRetiredBufferAllocations();
@@ -538,13 +546,38 @@ namespace Stride.Graphics
             // TODO VULKAN
             // Create Vulkan device based on profile
             float queuePriorities = 0;
-            var queueCreateInfo = new VkDeviceQueueCreateInfo
+            var queueCreateInfos = stackalloc VkDeviceQueueCreateInfo[2];
+            var queueCreateInfoCount = 0u;
+            queueCreateInfos[queueCreateInfoCount++] = new VkDeviceQueueCreateInfo
             {
                 sType = VkStructureType.DeviceQueueCreateInfo,
                 queueFamilyIndex = 0,
                 queueCount = 1,
                 pQueuePriorities = &queuePriorities,
             };
+
+            // The uploads run on a family with transfer but neither graphics nor compute: the copy engines of the GPU.
+            // Without one, they run on the graphics queue.
+            var copyFamilyIndex = -1;
+            for (int i = 0; i < queueFamilies.Length && UseCopyQueue; i++)
+            {
+                var flags = queueFamilies[i].queueFlags;
+                if ((flags & VkQueueFlags.Transfer) != 0 && (flags & (VkQueueFlags.Graphics | VkQueueFlags.Compute)) == 0 && queueFamilies[i].queueCount > 0)
+                {
+                    copyFamilyIndex = i;
+                    break;
+                }
+            }
+            if (copyFamilyIndex >= 0)
+            {
+                queueCreateInfos[queueCreateInfoCount++] = new VkDeviceQueueCreateInfo
+                {
+                    sType = VkStructureType.DeviceQueueCreateInfo,
+                    queueFamilyIndex = (uint) copyFamilyIndex,
+                    queueCount = 1,
+                    pQueuePriorities = &queuePriorities,
+                };
+            }
 
             NativeInstanceApi.vkGetPhysicalDeviceFeatures(NativePhysicalDevice, out var deviceFeatures);
 
@@ -738,8 +771,8 @@ namespace Stride.Graphics
             {
                 sType = VkStructureType.DeviceCreateInfo,
                 pNext = pNextChainHead,
-                queueCreateInfoCount = 1,
-                pQueueCreateInfos = &queueCreateInfo,
+                queueCreateInfoCount = queueCreateInfoCount,
+                pQueueCreateInfos = queueCreateInfos,
                 enabledExtensionCount = ppEnabledExtensionNames.Length,
                 ppEnabledExtensionNames = ppEnabledExtensionNames,
                 pEnabledFeatures = &enabledFeature,
@@ -763,8 +796,15 @@ namespace Stride.Graphics
             CheckResult(NativeDeviceApi.vkCreatePipelineCache(&pipelineCacheCreateInfo, null, out NativePipelineCache));
 
             GraphicsQueue = new CommandQueue(this, familyIndex: 0, queueIndex: 0);
+            CopyQueue = copyFamilyIndex >= 0 ? new CommandQueue(this, (uint) copyFamilyIndex, queueIndex: 0) : GraphicsQueue;
+            if (copyFamilyIndex >= 0)
+            {
+                // The uploads copy whole subresources, which any granularity allows
+                var granularity = queueFamilies[copyFamilyIndex].minImageTransferGranularity;
+                Log.Info($"Vulkan: uploads on queue family {copyFamilyIndex} (transfer only, minImageTransferGranularity {granularity.width}x{granularity.height}x{granularity.depth})");
+            }
 
-            Uploader = new ResourceUploader(this, GraphicsQueue);
+            Uploader = new ResourceUploader(this, CopyQueue);
             layoutCorrectionCommandBuffers = new CommandBufferPool(this, false);
 
             DescriptorPools = new HeapPool(this, true);
@@ -852,6 +892,15 @@ namespace Stride.Graphics
                         flags = VkBufferCreateFlags.None,
                         usage = VkBufferUsageFlags.TransferSrc,
                     };
+
+                    // The uploads and the command lists read it: shared by their queue families, without ownership transfers
+                    var queueFamilyIndices = stackalloc uint[] { GraphicsQueue.FamilyIndex, CopyQueue.FamilyIndex };
+                    if (CopyQueue.FamilyIndex != GraphicsQueue.FamilyIndex)
+                    {
+                        bufferCreateInfo.sharingMode = VkSharingMode.Concurrent;
+                        bufferCreateInfo.queueFamilyIndexCount = 2;
+                        bufferCreateInfo.pQueueFamilyIndices = queueFamilyIndices;
+                    }
                     CheckResult(NativeDeviceApi.vkCreateBuffer(&bufferCreateInfo, null, out nativeUploadBuffer));
                     AllocateAndMapUploadBufferMemory();
                     nativeUploadBufferOffset = 0;
@@ -1045,6 +1094,8 @@ namespace Stride.Graphics
             DescriptorPools.Dispose();
 
             Uploader.Dispose();
+            if (CopyQueue != GraphicsQueue)
+                CopyQueue.Dispose();
             GraphicsQueue.Dispose();
 
             layoutCorrectionCommandBuffers.Dispose();

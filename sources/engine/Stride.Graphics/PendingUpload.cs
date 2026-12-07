@@ -3,6 +3,7 @@
 
 #if STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
 
+using System;
 using System.Collections.Generic;
 using System.Threading;
 
@@ -54,6 +55,12 @@ internal sealed partial class PendingUpload
 
 public partial class GraphicsDevice
 {
+    /// <summary>
+    ///   Whether the devices created from now on upload the initial data of the resources on a queue of their own when the
+    ///   GPU has one, rather than on the graphics queue. The environment variable <c>STRIDE_GRAPHICS_COPY_QUEUE=0</c> turns it off.
+    /// </summary>
+    internal static bool UseCopyQueue = Environment.GetEnvironmentVariable("STRIDE_GRAPHICS_COPY_QUEUE") != "0";
+
     /// <summary>
     ///   Concurrent pool for lists of the pending uploads a Command List uses.
     /// </summary>

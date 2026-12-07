@@ -252,9 +252,10 @@ namespace Stride.Graphics
                 var subresourceCount = initialData.Length;
                 var nativeDescription = GetTextureDescription(Dimension);
 
-                // Create a temporary default texture to hold the data
+                // Create a temporary default texture to hold the data, in Common as a copy queue needs: the first copy
+                // promotes it to CopyDest
                 var heap = new HeapProperties { Type = HeapType.Default };
-                HResult result = NativeDevice.CreateCommittedResource(in heap, HeapFlags.None, in nativeDescription, ResourceStates.CopyDest,
+                HResult result = NativeDevice.CreateCommittedResource(in heap, HeapFlags.None, in nativeDescription, ResourceStates.Common,
                     pOptimizedClearValue: null, out ComPtr<ID3D12Resource> tempTexture);
                 if (result.IsFailure)
                     result.Throw();
@@ -307,13 +308,23 @@ namespace Stride.Graphics
                         commandList.CopyTextureRegion(in dest, DstX: 0, DstY: 0, DstZ: 0, in src, pSrcBox: in NullRef<Box>());
                     }
 
-                    // Transition temp texture to CopySrc
-                    var barrier = new ResourceBarrier { Type = ResourceBarrierType.Transition };
-                    barrier.Transition.PResource = tempTexture;
-                    barrier.Transition.Subresource = 0xFFFFFFFF;
-                    barrier.Transition.StateBefore = ResourceStates.CopyDest;
-                    barrier.Transition.StateAfter = ResourceStates.CopySource;
-                    commandList.ResourceBarrier(1, in barrier);
+                    if (uploader.IsOnGraphicsQueue)
+                    {
+                        // Transition temp texture to CopySrc
+                        var barrier = new ResourceBarrier { Type = ResourceBarrierType.Transition };
+                        barrier.Transition.PResource = tempTexture;
+                        barrier.Transition.Subresource = 0xFFFFFFFF;
+                        barrier.Transition.StateBefore = ResourceStates.CopyDest;
+                        barrier.Transition.StateAfter = ResourceStates.CopySource;
+                        commandList.ResourceBarrier(1, in barrier);
+                    }
+                    else
+                    {
+                        // A copy queue takes no state transition: the end of the submission takes the temp texture back to
+                        // Common, where the next submission can read it
+                        uploader.SubmitLocked();
+                        commandList = ToComPtr(uploader.Record());
+                    }
 
                     // Copy temp texture -> staging buffer (with proper footprint alignment)
                     for (int i = 0; i < subresourceCount; ++i)
@@ -386,12 +397,18 @@ namespace Stride.Graphics
                     {
                         var commandList = ToComPtr(uploader.Record());
 
-                        // Explicit barriers: an implicit promotion to CopyDest on a direct queue would stay, and block the handover
-                        EnhancedBarriers.TextureBarrier(commandList,
-                            NativeResource,
-                            syncBefore: D3D12BarrierSync.None, syncAfter: D3D12BarrierSync.Copy,
-                            accessBefore: D3D12BarrierAccess.NoAccess, accessAfter: D3D12BarrierAccess.CopyDest,
-                            layoutBefore: Silk.NET.Direct3D12.BarrierLayout.Common, layoutAfter: Silk.NET.Direct3D12.BarrierLayout.CopyDest);
+                        // A copy queue leaves the texture in Common at the end of the submission, and takes no layout
+                        // transition. The graphics queue would keep an implicit CopyDest, which blocks the handover: there
+                        // the upload runs between explicit barriers.
+                        var explicitBarriers = uploader.IsOnGraphicsQueue;
+                        if (explicitBarriers)
+                        {
+                            EnhancedBarriers.TextureBarrier(commandList,
+                                NativeResource,
+                                syncBefore: D3D12BarrierSync.None, syncAfter: D3D12BarrierSync.Copy,
+                                accessBefore: D3D12BarrierAccess.NoAccess, accessAfter: D3D12BarrierAccess.CopyDest,
+                                layoutBefore: Silk.NET.Direct3D12.BarrierLayout.Common, layoutAfter: Silk.NET.Direct3D12.BarrierLayout.CopyDest);
+                        }
 
                         var subresourceCount = initialData.Length;
                         scoped Span<PlacedSubresourceFootprint> placedSubresources = stackalloc PlacedSubresourceFootprint[subresourceCount];
@@ -446,11 +463,14 @@ namespace Stride.Graphics
                             commandList.CopyTextureRegion(in dest, DstX: 0, DstY: 0, DstZ: 0, in src, pSrcBox: in NullRef<Box>());
                         }
 
-                        EnhancedBarriers.TextureBarrier(commandList,
-                            NativeResource,
-                            syncBefore: D3D12BarrierSync.Copy, syncAfter: D3D12BarrierSync.None,
-                            accessBefore: D3D12BarrierAccess.CopyDest, accessAfter: D3D12BarrierAccess.NoAccess,
-                            layoutBefore: Silk.NET.Direct3D12.BarrierLayout.CopyDest, layoutAfter: Silk.NET.Direct3D12.BarrierLayout.Common);
+                        if (explicitBarriers)
+                        {
+                            EnhancedBarriers.TextureBarrier(commandList,
+                                NativeResource,
+                                syncBefore: D3D12BarrierSync.Copy, syncAfter: D3D12BarrierSync.None,
+                                accessBefore: D3D12BarrierAccess.CopyDest, accessAfter: D3D12BarrierAccess.NoAccess,
+                                layoutBefore: Silk.NET.Direct3D12.BarrierLayout.CopyDest, layoutAfter: Silk.NET.Direct3D12.BarrierLayout.Common);
+                        }
 
                         uploader.Add(this, desiredLayout, (long) textureCopySize);
                     }

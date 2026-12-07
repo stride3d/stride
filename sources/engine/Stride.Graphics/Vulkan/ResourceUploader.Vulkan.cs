@@ -178,9 +178,13 @@ internal sealed unsafe class ResourceUploader : IDisposable
                 PipelineBarriers.Record(device.NativeDeviceApi, commandBuffer, bufferBarriers: [release]);
             }
 
+            // An ownership transfer can't name the host stage: the host access was made visible above, the acquire only
+            // makes the buffer usable on the graphics queue
             upload.BufferBarrier = barrier;
             upload.BufferBarrier.srcStageMask = VkPipelineStageFlags2.None;
             upload.BufferBarrier.srcAccessMask = VkAccessFlags2.None;
+            upload.BufferBarrier.dstStageMask &= ~VkPipelineStageFlags2.Host;
+            upload.BufferBarrier.dstAccessMask &= ~(VkAccessFlags2.HostRead | VkAccessFlags2.HostWrite);
             upload.HasBufferBarrier = true;
         }
 
