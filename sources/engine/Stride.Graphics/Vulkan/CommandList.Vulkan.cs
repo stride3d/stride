@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Stride.Core;
 using Stride.Core.Mathematics;
 using Vortice.Vulkan;
@@ -2130,6 +2131,8 @@ namespace Stride.Graphics
             {
                 if (resource is Buffer buffer)
                 {
+                    // Its memory can't be mapped twice, and a discard would also replace it
+                    buffer.ThrowIfMapped();
                     usage = buffer.CpuAccess;
                     if (lengthInBytes == 0)
                         lengthInBytes = buffer.SizeInBytes - offsetInBytes;
@@ -2187,6 +2190,8 @@ namespace Stride.Graphics
 
             void* mappedMemory;
             GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(resource.NativeMemory, (ulong) memoryOffset, (ulong) lengthInBytes, VkMemoryMapFlags.None, &mappedMemory));
+            if (resource is Buffer mappedBuffer)
+                Interlocked.Increment(ref mappedBuffer.SubResourceMapCount);
             return new MappedResource(resource, subResourceIndex, new DataBox((IntPtr) mappedMemory, rowPitch, slicePitch: 0), offsetInBytes, lengthInBytes);
         }
 
@@ -2194,6 +2199,8 @@ namespace Stride.Graphics
         public unsafe partial void UnmapSubResource(MappedResource unmapped)
         {
             GraphicsDevice.NativeDeviceApi.vkUnmapMemory(unmapped.Resource.NativeMemory);
+            if (unmapped.Resource is Buffer unmappedBuffer)
+                Interlocked.Decrement(ref unmappedBuffer.SubResourceMapCount);
         }
 
         /// <inheritdoc/>

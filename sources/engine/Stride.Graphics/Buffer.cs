@@ -526,6 +526,117 @@ namespace Stride.Graphics
 
         #endregion
 
+        // The memory Map returned, until Unmap
+        private unsafe byte* mappedMemory;
+
+        /// <summary>
+        ///   Gets a value indicating whether the Buffer is mapped with <see cref="Map"/>.
+        /// </summary>
+        internal unsafe bool IsMapped => mappedMemory is not null;
+
+        /// <summary>
+        ///   The number of <see cref="CommandList.MapSubResource"/> of the Buffer not unmapped yet.
+        /// </summary>
+        internal int SubResourceMapCount;
+
+        /// <summary>
+        ///   Maps the memory of a <see cref="CpuAccess.Write"/> or <see cref="CpuAccess.Read"/> Buffer for the CPU,
+        ///   until <see cref="Unmap"/> or until the Buffer is disposed.
+        /// </summary>
+        /// <returns>The memory of the whole Buffer.</returns>
+        /// <remarks>
+        ///   <para>
+        ///     The Buffer stays mapped while the GPU uses it, for as long as the caller wants: calling <see cref="Map"/> again
+        ///     returns the same memory, and one <see cref="Unmap"/> ends the mapping. A <see cref="CpuAccess.Write"/> Buffer is
+        ///     written in order and never read: reading it is very slow. A <see cref="CpuAccess.Read"/> Buffer is read
+        ///     back, and can be written too.
+        ///   </para>
+        ///   <para>
+        ///     <see cref="Map"/> never waits for the GPU: the caller does, with the <see cref="GpuSyncPoint"/> of the submissions
+        ///     (returned by <see cref="GraphicsDevice.ExecuteCommandList"/> and <see cref="CommandList.Flush"/>). Before
+        ///     reading what the GPU copied into the Buffer, wait for the submission of the copy. Before writing again what the
+        ///     GPU reads, wait for the last submission that read it.
+        ///   </para>
+        ///   <para>
+        ///     While the Buffer is mapped, <see cref="CommandList.MapSubResource"/> and <see cref="SetData{TData}(CommandList, ReadOnlySpan{TData}, int)"/>
+        ///     can't map it, and <see cref="CommandList.MapSubResource"/> keeps <see cref="Map"/> from mapping it. To get a
+        ///     pointer, use <see langword="fixed"/> on the span; to see it as another type, <see cref="System.Runtime.InteropServices.MemoryMarshal.Cast{TFrom, TTo}(Span{TFrom})"/>.
+        ///   </para>
+        ///   <para>
+        ///     <see cref="Map"/> and <see cref="Unmap"/> record no command, so any thread can call them, while other threads
+        ///     record and submit; but not two threads at once for the same Buffer.
+        ///   </para>
+        /// </remarks>
+        /// <example>
+        ///   Reading back a Buffer the GPU wrote:
+        ///   <code>
+        ///   commandList.Copy(gpuBuffer, readbackBuffer);
+        ///   device.ExecuteCommandList(commandList.Close()).Wait();
+        ///   var values = MemoryMarshal.Cast&lt;byte, int&gt;(readbackBuffer.Map());
+        ///   Use(values);
+        ///   readbackBuffer.Unmap();
+        ///   </code>
+        ///   Writing a Buffer the GPU reads, once per frame:
+        ///   <code>
+        ///   lastRead.Wait();
+        ///   WriteInstances(instanceBuffer.Map());
+        ///   commandList.Reset();
+        ///   commandList.Draw(...);
+        ///   lastRead = device.ExecuteCommandList(commandList.Close());
+        ///   </code>
+        /// </example>
+        /// <exception cref="NotSupportedException">
+        ///   The device can't map Buffers this way: see <see cref="GraphicsDeviceFeatures.HasBufferMapping"/>.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        ///   The Buffer is a <see cref="CpuAccess.None"/> Buffer, or it is mapped with <see cref="CommandList.MapSubResource"/>.
+        /// </exception>
+        public unsafe Span<byte> Map()
+        {
+            if (!GraphicsDevice.Features.HasBufferMapping)
+                throw new NotSupportedException($"{GraphicsDevice.Platform} can't keep a Buffer mapped while the GPU uses it: map it with {nameof(CommandList)}.{nameof(CommandList.MapSubResource)}.");
+            if (CpuAccess == CpuAccess.None)
+                throw new InvalidOperationException($"Only a {nameof(CpuAccess)}.{nameof(CpuAccess.Write)} or {nameof(CpuAccess)}.{nameof(CpuAccess.Read)} Buffer can be mapped.");
+
+            if (mappedMemory is null)
+            {
+                if (SubResourceMapCount > 0)
+                    throw new InvalidOperationException($"The Buffer is mapped with {nameof(CommandList)}.{nameof(CommandList.MapSubResource)}.");
+                mappedMemory = MapImpl();
+            }
+            return new Span<byte>(mappedMemory, SizeInBytes);
+        }
+
+        /// <summary>
+        ///   Ends the mapping of the Buffer that <see cref="Map"/> started: the memory it returned can no longer be used.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The Buffer is not mapped with <see cref="Map"/>.</exception>
+        public unsafe void Unmap()
+        {
+            if (mappedMemory is null)
+                throw new InvalidOperationException($"The Buffer is not mapped with {nameof(Map)}.");
+
+            UnmapImpl();
+            mappedMemory = null;
+        }
+
+        // Throws when the native buffer would change under the memory Map returned
+        internal void ThrowIfMapped()
+        {
+            if (IsMapped)
+                throw new InvalidOperationException($"The Buffer is mapped with {nameof(Map)}: call {nameof(Unmap)} first.");
+        }
+
+        /// <summary>
+        ///   Maps the native memory of the Buffer for the CPU.
+        /// </summary>
+        private unsafe partial byte* MapImpl();
+
+        /// <summary>
+        ///   Unmaps the native memory of the Buffer that <see cref="MapImpl"/> mapped.
+        /// </summary>
+        private partial void UnmapImpl();
+
         /// <summary>
         ///   Creates a new <see cref="Buffer"/>.
         /// </summary>

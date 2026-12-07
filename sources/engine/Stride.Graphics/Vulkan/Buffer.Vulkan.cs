@@ -67,7 +67,7 @@ namespace Stride.Graphics
         }
 
         /// <inheritdoc/>
-        protected internal override void OnDestroyed(bool immediately = false)
+        protected internal override unsafe void OnDestroyed(bool immediately = false)
         {
             lock (retiredAllocations)
             {
@@ -86,7 +86,23 @@ namespace Stride.Graphics
             ReleaseNativeObjects();
             OrphanPendingUpload();
 
+            // Unmapped when the memory is freed
+            mappedMemory = null;
+
             base.OnDestroyed(immediately);
+        }
+
+        private unsafe partial byte* MapImpl()
+        {
+            // Host-coherent memory: no flush or invalidate
+            void* memory;
+            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(NativeMemory, 0, Vortice.Vulkan.Vulkan.VK_WHOLE_SIZE, VkMemoryMapFlags.None, &memory));
+            return (byte*) memory;
+        }
+
+        private partial void UnmapImpl()
+        {
+            GraphicsDevice.NativeDeviceApi.vkUnmapMemory(NativeMemory);
         }
 
         /// <summary>
@@ -218,6 +234,7 @@ namespace Stride.Graphics
         /// <param name="dataPointer">The data to initialize the buffer with, or <see cref="IntPtr.Zero"/> for none.</param>
         public void Recreate(IntPtr dataPointer)
         {
+            ThrowIfMapped();
             Recreate(dataPointer, clearContents: true);
         }
 
@@ -303,17 +320,21 @@ namespace Stride.Graphics
             GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateBuffer(&createInfo, null, out NativeBuffer));
             SetDebugName();
 
-            // Allocate memory
+            // Host-visible memory is always coherent, so that a mapping needs no flush or invalidate; a read-back
+            // Buffer prefers memory the CPU caches
             var memoryProperties = VkMemoryPropertyFlags.DeviceLocal;
-            if (bufferDescription.CpuAccess == CpuAccess.Read || CpuAccess == CpuAccess.Write)
+            var preferredProperties = VkMemoryPropertyFlags.None;
+            if (CpuAccess is CpuAccess.Write or CpuAccess.Read)
             {
                 memoryProperties = VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent;
                 IsHostVisibleHeap = true;
             }
+            if (CpuAccess == CpuAccess.Read)
+                preferredProperties = VkMemoryPropertyFlags.HostCached;
 
             GraphicsDevice.NativeDeviceApi.vkGetBufferMemoryRequirements(NativeBuffer, out var memoryRequirements);
 
-            AllocateMemory(memoryProperties, memoryRequirements);
+            AllocateMemory(memoryProperties, memoryRequirements, preferredProperties);
 
             if (NativeMemory != VkDeviceMemory.Null)
             {
@@ -321,12 +342,16 @@ namespace Stride.Graphics
             }
 
             // Without data or a clear, the contents stay undefined and nothing is submitted
-            if (SizeInBytes > 0 && dataPointer != IntPtr.Zero && CpuAccess == CpuAccess.Write)
+            if (SizeInBytes > 0 && (dataPointer != IntPtr.Zero || clearContents) && IsHostVisibleHeap)
             {
-                // Host-visible memory: the submissions that read it see what the host wrote before them
-                void* mappedMemory;
-                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(NativeMemory, 0, (ulong) SizeInBytes, VkMemoryMapFlags.None, &mappedMemory));
-                MemoryUtilities.CopyWithAlignmentFallback(mappedMemory, (void*) dataPointer, (uint) SizeInBytes);
+                // Host-visible memory is written by the host, so that no submission writes it after Buffer.Map: the
+                // submissions that read it see what the host wrote before them
+                void* hostMemory;
+                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(NativeMemory, 0, (ulong) SizeInBytes, VkMemoryMapFlags.None, &hostMemory));
+                if (dataPointer != IntPtr.Zero)
+                    MemoryUtilities.CopyWithAlignmentFallback(hostMemory, (void*) dataPointer, (uint) SizeInBytes);
+                else
+                    new Span<byte>(hostMemory, SizeInBytes).Clear();
                 GraphicsDevice.NativeDeviceApi.vkUnmapMemory(NativeMemory);
                 WriteSyncPoint = default;
             }
