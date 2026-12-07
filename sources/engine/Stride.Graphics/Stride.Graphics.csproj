@@ -60,6 +60,11 @@
           <RelativePath>runtimes\win-x64\native\%(Filename)%(Extension)</RelativePath>
           <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </StrideNativeLib>
+        <StrideNativeLib Include="$(NuGetPackageRoot)\winpixeventruntime\1.0.240308001\bin\ARM64\WinPixEventRuntime.dll">
+          <Link>runtimes\win-arm64\native\%(Filename)%(Extension)</Link>
+          <RelativePath>runtimes\win-arm64\native\%(Filename)%(Extension)</RelativePath>
+          <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </StrideNativeLib>
         <!-- Loaded by D3D12Runtime from D3D12\ next to Stride.Graphics.dll. Not packed: NuGet consumers get them from the package -->
         <StrideNativeLib Include="$(PkgMicrosoft_Direct3D_D3D12)\build\native\bin\x64\D3D12Core.dll">
           <Link>D3D12\D3D12Core.dll</Link>
