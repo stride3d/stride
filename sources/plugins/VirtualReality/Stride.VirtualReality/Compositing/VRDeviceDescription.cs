@@ -4,9 +4,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using Stride.Core;
 using Stride.Rendering.Images;
-using Stride.VirtualReality;
 
-namespace Stride.Rendering.Compositing
+namespace Stride.VirtualReality
 {
     [DataContract]
     public class VRDeviceDescription

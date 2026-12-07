@@ -8,9 +8,10 @@ using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Graphics;
-using Stride.VirtualReality;
+using Stride.Rendering;
+using Stride.Rendering.Compositing;
 
-namespace Stride.Rendering.Compositing
+namespace Stride.VirtualReality
 {
     /// <summary>
     /// Renders the camera to a VR headset, through the <see cref="VRDeviceSystem"/> of the game.

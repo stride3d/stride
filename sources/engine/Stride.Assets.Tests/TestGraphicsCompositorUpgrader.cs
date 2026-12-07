@@ -179,7 +179,7 @@ namespace Stride.Assets.Tests
             AssertContains("SerializedVersion: {Stride: 3.1.0.4}", upgraded);
         }
 
-        private const string HeadsetProvider = "!Stride.Rendering.Compositing.VRHeadsetProvider,Stride.Engine";
+        private const string HeadsetProvider = "!Stride.VirtualReality.VRHeadsetProvider,Stride.VirtualReality";
 
         [Fact]
         public void DisabledVRSettingsGo()

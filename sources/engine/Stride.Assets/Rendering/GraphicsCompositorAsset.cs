@@ -241,7 +241,7 @@ namespace Stride.Assets.Rendering
         // derived compositor, and lose the APIs that are gone: Oculus becomes OpenXR, Windows Mixed Reality is dropped.
         internal sealed class VirtualRealityProviderUpgrader : AssetUpgraderBase
         {
-            internal const string HeadsetProviderTag = "!Stride.Rendering.Compositing.VRHeadsetProvider,Stride.Engine";
+            internal const string HeadsetProviderTag = "!Stride.VirtualReality.VRHeadsetProvider,Stride.VirtualReality";
 
             protected override void UpgradeAsset(AssetMigrationContext context, PackageVersion currentVersion, PackageVersion targetVersion, dynamic asset, PackageLoadingAssetFile assetFile, OverrideUpgraderHint overrideHint)
             {

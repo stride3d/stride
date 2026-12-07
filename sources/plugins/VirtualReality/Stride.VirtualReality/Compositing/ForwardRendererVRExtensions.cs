@@ -2,8 +2,9 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
+using Stride.Rendering.Compositing;
 
-namespace Stride.Rendering.Compositing;
+namespace Stride.VirtualReality;
 
 /// <summary>
 /// The VR headset settings of a <see cref="ForwardRenderer"/>, <c>renderer.VRSettings</c>.

@@ -3,9 +3,8 @@
 using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
-using Stride.VirtualReality;
 
-namespace Stride.Rendering.Compositing
+namespace Stride.VirtualReality
 {
     [DataContract]
     public class VROverlayRenderer
