@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
+using Markdig;
 using MarkView.Avalonia;
 using Stride.Core.Presentation.Avalonia.Services;
 using Stride.Core.Presentation.Avalonia.Windows;
@@ -107,7 +108,7 @@ public partial class App : Application
     private static void InitializeMarkdownViewer()
     {
         // Global pipeline — applies to every MarkdownViewer in the app
-        MarkdownViewerDefaults.Pipeline = new Markdig.MarkdownPipelineBuilder()
+        MarkdownViewerDefaults.Pipeline = new MarkdownPipelineBuilder()
             .UseSupportedExtensions()
             .UseAbbreviations()
             .UseAlertBlocks()
