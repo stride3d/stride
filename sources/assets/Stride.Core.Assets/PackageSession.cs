@@ -1997,12 +1997,18 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                     if (cancelToken is { IsCancellationRequested: true })
                         return;
 
-                    // A project that isn't restored can't have its source code migrated: its references don't resolve
+                    // A project that isn't restored, or is restored on newer packages than it names, can't have its source code
+                    // migrated: its references don't resolve, or don't have the old symbols the rules look for
                     foreach (var pending in pendingCodeUpgrades.Where(x => codeUpgradeRunner.HasSourceMigrations([x])).ToList())
                     {
-                        if (unrestoredProjects.FirstOrDefault(x => x.FullPath == pending.ProjectFullPath) is { } unrestored)
+                        if (Projects.OfType<SolutionProject>().FirstOrDefault(x => x.FullPath == pending.ProjectFullPath) is not { } project)
+                            continue;
+                        var reason = unrestoredProjects.Contains(project)
+                            ? $"[{project.Name}] isn't restored, so its source code can't be migrated: restore it and upgrade again"
+                            : FindSubstitutedRestore(project, pending.Upgrader, loadParameters);
+                        if (reason is not null)
                         {
-                            stoppedUpgrades[unrestored] = $"[{unrestored.Name}] isn't restored, so its source code can't be migrated: restore it and upgrade again";
+                            stoppedUpgrades[project] = reason;
                             pendingCodeUpgrades.Remove(pending);
                         }
                     }
