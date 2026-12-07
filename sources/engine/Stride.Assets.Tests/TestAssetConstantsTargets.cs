@@ -1,10 +1,14 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
+using Microsoft.Build.Framework;
+using Microsoft.Build.Logging;
 using Stride.Core.Assets.Tests.Helpers;
 using Xunit;
 
@@ -79,6 +83,57 @@ namespace Stride.Assets.Tests
 
             Assert.Equal("HeadTexture.sdtex", outputs.AssetPaths);
             Assert.Empty(outputs.ShaderFiles);
+        }
+
+        [Fact]
+        public void DeletingOrRenamingAShaderCompilesAgain()
+        {
+            // The shader generator writes a keys class per shader: the DLL must change with the list of shaders
+            var game = Path.Combine(directory, "MyGame.Game");
+            var project = Path.Combine(game, "MyGame.Game.csproj");
+            var targetFramework = $"net{Environment.Version.Major}.0";
+            File.WriteAllText(Path.Combine(game, "Effects", "OtherShader.sdsl"), "shader OtherShader { };");
+            File.WriteAllText(project, $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>{targetFramework}</TargetFramework>
+                    <UseSharedCompilation>false</UseSharedCompilation>
+                  </PropertyGroup>
+                  {RepositoryFiles.BuildTasksImport}
+                  <Import Project="{TargetsPath}" />
+                </Project>
+                """);
+            var assembly = Path.Combine(game, "obj", "Debug", targetFramework, "MyGame.Game.dll");
+
+            // Compile, not Build: the later SDK tasks clash with the assemblies the test host has loaded.
+            // BuildOnlySettings turns the change hash on, as Build does.
+            void Compile() => Build(project, ["BuildOnlySettings", "Compile"]);
+
+            Build(project, ["Restore"], new() { ["MSBuildRestoreSessionId"] = Guid.NewGuid().ToString() });
+            Compile();
+            Assert.True(File.Exists(assembly));
+            var compiled = File.GetLastWriteTimeUtc(assembly);
+
+            Compile();
+            Assert.Equal(compiled, File.GetLastWriteTimeUtc(assembly));
+
+            File.Delete(Path.Combine(game, "Effects", "OtherShader.sdsl"));
+            Compile();
+            Assert.True(File.GetLastWriteTimeUtc(assembly) > compiled, "Deleting a shader did not compile again.");
+            compiled = File.GetLastWriteTimeUtc(assembly);
+
+            // A renamed file keeps its date: only the list of shaders changes
+            File.Move(Path.Combine(game, "Effects", "MyShader.sdsl"), Path.Combine(game, "Effects", "RenamedShader.sdsl"));
+            Compile();
+            Assert.True(File.GetLastWriteTimeUtc(assembly) > compiled, "Renaming a shader did not compile again.");
+        }
+
+        private static void Build(string path, string[] targets, Dictionary<string, string> globalProperties = null)
+        {
+            var output = new StringBuilder();
+            var logger = new ConsoleLogger(LoggerVerbosity.Minimal, message => output.Append(message), _ => { }, () => { });
+            var project = new ProjectInstance(path, globalProperties, null, new ProjectCollection());
+            Assert.True(project.Build(targets, [logger]), output.ToString());
         }
 
         private (string AssetPaths, string[] ShaderFiles) CollectOutputs(string projectDirectory, string projectName, string currentPackagePath, string? projectReference)

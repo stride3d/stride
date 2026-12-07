@@ -60,4 +60,13 @@
     </ItemGroup>
   </Target>
 
+  <!-- MSBuild checks AdditionalFiles only by date, and its compile change hash leaves them out: without them
+       in the hash, deleting or renaming a shader skips the compile and keeps the old shader's generated keys.
+       Shaders of all sources (project glob, StrideCollectAssetConstants) are AdditionalFiles by then. -->
+  <Target Name="StrideHashAdditionalFiles" BeforeTargets="_GenerateCompileDependencyCache">
+    <ItemGroup>
+      <CoreCompileCache Include="@(AdditionalFiles)" />
+    </ItemGroup>
+  </Target>
+
 </Project>
