@@ -138,7 +138,8 @@ jobs:
           wait $editor_pid || { echo "::error::The tests of the editor solution failed"; status=1; }
           wait $shell_pid || { echo "::error::The shell tests of ${SHELL_LETTERS[*]} failed"; status=1; }
           for part in editor shell; do echo "::group::Tests: $part"; cat $log/$part.log; echo "::endgroup::"; done
-          if grep -q 'No test matches the given testcase filter' $log/shell.log; then
+          # VSTest also prints this line when the assembly fails before its tests (Catastrophic failure).
+          if grep -q 'No test matches the given testcase filter' $log/shell.log && ! grep -q 'Catastrophic failure' $log/shell.log; then
             echo "::warning::No shell test starts with ${SHELL_LETTERS[*]}: the solution ran them all. Check SHELL_NS and SHELL_LETTERS."
           fi
           exit $status

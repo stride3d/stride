@@ -4,8 +4,9 @@
 # Lists the failed tests of the .trx files in -Path, in red, for the "Failed tests" step that follows the test report in CI.
 # Each test gets its full name, the first line of its message, and where it failed: the first stack frame in Stride code,
 # and the frame in the test itself when that is another one. A test run that stopped (crash, hang) without a failed test
-# shows its error instead. Exit code 1 when there is something to show, so that the step is red and its short log is the
-# one to open. No ::error:: lines: the test report step already makes the annotations.
+# shows its error instead, or says that no test had started. Exit code 1 when there is something to show, so that the
+# step is red and its short log is the one to open. No ::error:: lines: the test report step already makes the
+# annotations.
 param(
     [string]$Path = 'TestResults'
 )
@@ -139,8 +140,15 @@ if ($runErrors.Count -gt 0) {
     foreach ($runError in $runErrors) {
         Write-Host ''
         Write-Host "$boldRed$($runError.File)$reset"
+        $lines = @($runError.Text -split "`r?`n")
+        # xUnit v3 asks the test process for its assembly info before it discovers or runs any test.
+        if ($runError.Text.Contains('Test process did not respond within') -and $runError.Text.Contains('GetAssemblyInfo')) {
+            Write-Host "$red    $($lines[0])$reset"
+            Write-Host "$red    No test had started: the test process did not finish starting.$reset"
+            continue
+        }
         # A crash or hang message names the tests that were running; past a few lines it is the whole log again.
-        foreach ($line in @($runError.Text -split "`r?`n" | Select-Object -First 10)) { Write-Host "$red    $line$reset" }
+        foreach ($line in @($lines | Select-Object -First 10)) { Write-Host "$red    $line$reset" }
     }
 }
 
