@@ -29,6 +29,10 @@
     <StrideGraphicsApiSpecificPackage Include="Silk.NET.Direct3D.Compilers" GraphicsApis="Direct3D11;Direct3D12" />
     <StrideGraphicsApiSpecificPackage Include="WinPixEventRuntime"          GraphicsApis="Direct3D12" />
     <StrideGraphicsApiSpecificPackage Include="Vortice.Vulkan"              GraphicsApis="Vulkan" />
+    <!-- spirv_to_dxil compiles Direct3D12 effects only. Multi-API hosts (the asset compiler, Game Studio) keep their
+         natives whatever their APIs. A project built for another API that compiles Direct3D12 effects (the effect
+         compiler server) references the package itself. -->
+    <StrideGraphicsApiSpecificPackage Include="Stride.Dependencies.SpirvToDxil" GraphicsApis="Direct3D12" />
   </ItemGroup>
 
   <!-- Stride libraries that pull API-specific packages.  A package is treated
@@ -83,8 +87,8 @@
       <_StrideNonStrideRequesterIds>;@(_StrideNonStrideRequester);</_StrideNonStrideRequesterIds>
     </PropertyGroup>
     <ItemGroup>
-      <_StrideGraphicsApiDropFile Include="@(RuntimeCopyLocalItems)"
-        Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' != '' And $(_StrideGraphicsApiDropCandidateIds.Contains(';%(RuntimeCopyLocalItems.NuGetPackageId);')) And !$(_StrideNonStrideRequesterIds.Contains(';%(RuntimeCopyLocalItems.NuGetPackageId);'))" />
+      <_StrideGraphicsApiDropFile Include="@(RuntimeCopyLocalItems);@(RuntimeTargetsCopyLocalItems);@(NativeCopyLocalItems)"
+        Condition="'%(NuGetPackageId)' != '' And $(_StrideGraphicsApiDropCandidateIds.Contains(';%(NuGetPackageId);')) And !$(_StrideNonStrideRequesterIds.Contains(';%(NuGetPackageId);'))" />
     </ItemGroup>
     <!-- The restore graph is read only when it can keep a file -->
     <StrideGetRequestedGraphicsApiPackages Condition="'@(_StrideGraphicsApiDropFile)' != '' And Exists('$(ProjectAssetsFile)')"
@@ -120,6 +124,10 @@
     <ItemGroup>
       <_StrideGraphicsApiCandidate Include="@(RuntimeCopyLocalItems)"
           Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' != '' And ($(_StrideGraphicsApiPackageIds.Contains(';%(RuntimeCopyLocalItems.NuGetPackageId);')) Or Exists('%(RootDir)%(Directory)$(StrideGraphicsApi)'))" />
+      <!-- Natives (runtimes/<rid>/native/, flat with a RuntimeIdentifier) are dropped from a single-API output only: a
+           host keeps them in its root, where the shared assemblies that load them probe -->
+      <_StrideGraphicsApiCandidate Include="@(RuntimeTargetsCopyLocalItems);@(NativeCopyLocalItems)"
+          Condition="'$(StrideMultiGraphicsApiHost)' != 'true' And '%(NuGetPackageId)' != '' And $(_StrideGraphicsApiPackageIds.Contains(';%(NuGetPackageId);'))" />
     </ItemGroup>
     <StrideSelectGraphicsApiFiles Condition="'@(_StrideGraphicsApiCandidate)' != ''"
                                   Items="@(_StrideGraphicsApiCandidate)"
@@ -133,6 +141,8 @@
     </StrideSelectGraphicsApiFiles>
     <ItemGroup>
       <RuntimeCopyLocalItems Remove="@(_StrideGraphicsApiPackageRemoved)" />
+      <RuntimeTargetsCopyLocalItems Remove="@(_StrideGraphicsApiPackageRemoved)" />
+      <NativeCopyLocalItems Remove="@(_StrideGraphicsApiPackageRemoved)" />
       <RuntimeCopyLocalItems Include="@(_StrideGraphicsApiPackageAdded)" />
       <_StrideGraphicsApiCandidate Remove="@(_StrideGraphicsApiCandidate)" />
     </ItemGroup>
