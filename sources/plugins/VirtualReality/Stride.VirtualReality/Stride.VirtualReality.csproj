@@ -12,14 +12,9 @@
   <!-- Windows only, for every graphics API: a package has one runtimes/ folder for all of them. Outputs for another API
        than Direct3D11 leave them out: StrideGraphicsApiSpecificNative in Stride.GraphicsApiSpecificPackages.targets -->
   <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == '' Or '$(TargetPlatformIdentifier)' == 'Windows' ">
-    <StrideNativeLib Include="..\..\..\..\deps\OpenVR\$(StridePlatformDeps)\**\openvr_api.*">
+    <StrideNativeLib Include="..\..\..\..\deps\OpenVR\$(StridePlatformDeps)\**\openvr_api.*;..\..\..\..\deps\OpenXR\$(StridePlatformDeps)\**\openxr_loader.dll">
       <Link>runtimes\%(RecursiveDir)native\%(Filename)%(Extension)</Link>
       <RelativePath>runtimes\%(RecursiveDir)native\%(Filename)%(Extension)</RelativePath>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </StrideNativeLib>
-    <StrideNativeLib Include="..\..\..\..\deps\OpenXR\openxr_loader.dll">
-      <Link>runtimes\win-x64\native\%(RecursiveDir)%(Filename)%(Extension)</Link>
-      <RelativePath>runtimes\win-x64\native\%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </StrideNativeLib>
   </ItemGroup>

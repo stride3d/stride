@@ -2,7 +2,9 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Stride.Core;
+using Stride.Core.Diagnostics;
 using Stride.Games;
 using Stride.Graphics;
 using Stride.Input;
@@ -15,6 +17,7 @@ namespace Stride.VirtualReality
     [GameSystem]
     public class VRDeviceSystem : GameSystemBase
     {
+        private static readonly Logger Logger = GlobalLogger.GetLogger(nameof(VRDeviceSystem));
         private static bool physicalDeviceInUse;
         private VRInputSource inputSource;
 
@@ -59,45 +62,27 @@ namespace Stride.VirtualReality
 
                 foreach (var hmdApi in PreferredApis)
                 {
-                    switch (hmdApi)
+                    try
                     {
-                        case VRApi.Dummy:
-                        {
-                            Device = new DummyDevice(Services);
-                            break;
-                        }
-                        case VRApi.OpenVR:
-                        {
-#if STRIDE_GRAPHICS_API_DIRECT3D11
-                            Device = new OpenVRHmd();
-#endif
-                            break;
-                        }
-                        case VRApi.OpenXR:
-                            {
-#if STRIDE_GRAPHICS_API_DIRECT3D11
-                                Device = OpenXRHmd.New(RequestPassthrough);
-#endif
-                                break;
-                            }
-                        default:
-                            throw new ArgumentOutOfRangeException();
-                    }
+                        Device = CreateDevice(hmdApi);
+                        if (Device == null)
+                            continue;
 
-                    if (Device != null)
-                    {
                         Device.Game = Game;
-
-                        if (Device != null && !Device.CanInitialize)
-                        {
-                            Device.Dispose();
-                            Device = null;
-                        }
-                        else
-                        {
+                        if (Device.CanInitialize)
                             break;
-                        }
                     }
+                    catch (Exception e) when (IsMissingNativeLibrary(e))
+                    {
+                        // The API has no native library for this process (OpenVR has none for Windows on ARM64): nothing native
+                        // was created, and the next API is tried
+                        Logger.Info($"The {hmdApi} VR API is not available: {e.Message}");
+                        Device = null;
+                        continue;
+                    }
+
+                    Device.Dispose();
+                    Device = null;
                 }
 
 postswitch:
@@ -121,6 +106,27 @@ postswitch:
                 }
             }
         }
+
+        private VRDevice CreateDevice(VRApi api) => api switch
+        {
+            VRApi.Dummy => new DummyDevice(Services),
+#if STRIDE_GRAPHICS_API_DIRECT3D11
+            VRApi.OpenVR => new OpenVRHmd(),
+            VRApi.OpenXR => OpenXRHmd.New(RequestPassthrough),
+#else
+            VRApi.OpenVR or VRApi.OpenXR => null,
+#endif
+            _ => throw new ArgumentOutOfRangeException(nameof(api)),
+        };
+
+        // A native library that can't be found or loaded: DllNotFoundException from P/Invoke or a preload (wrapped by the
+        // static constructor that preloads it), FileNotFoundException from the loader of Silk.NET
+        private static bool IsMissingNativeLibrary(Exception exception) => exception switch
+        {
+            DllNotFoundException or FileNotFoundException => true,
+            TypeInitializationException { InnerException: { } inner } => IsMissingNativeLibrary(inner),
+            _ => false,
+        };
 
         public override void Update(GameTime gameTime)
         {

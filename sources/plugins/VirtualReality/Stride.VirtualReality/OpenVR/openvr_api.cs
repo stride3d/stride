@@ -36,9 +36,16 @@ public struct IVRSystem
 	internal _GetProjectionRaw GetProjectionRaw;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _ComputeDistortion(EVREye eEye, float fU, float fV, ref DistortionCoordinates_t pDistortionCoordinates);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _ComputeDistortion ComputeDistortion;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _ComputeDistortionSet(EVREye eEye, EVRDistortionChannel eChannel, [MarshalAs(UnmanagedType.I1)] bool bAsNormalizedDeviceCoordinates, uint nNumCoordinates, ref DistortionCoordinate_t pInput, ref DistortionCoordinate_t pOutput);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _ComputeDistortionSet ComputeDistortionSet;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
 	internal delegate HmdMatrix34_t _GetEyeToHeadTransform(EVREye eEye);
@@ -46,6 +53,7 @@ public struct IVRSystem
 	internal _GetEyeToHeadTransform GetEyeToHeadTransform;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetTimeSinceLastVsync(ref float pfSecondsSinceLastVsync, ref ulong pulFrameCounter);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetTimeSinceLastVsync GetTimeSinceLastVsync;
@@ -66,12 +74,14 @@ public struct IVRSystem
 	internal _GetOutputDevice GetOutputDevice;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsDisplayOnDesktop();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsDisplayOnDesktop IsDisplayOnDesktop;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate bool _SetDisplayVisibility(bool bIsVisibleOnDesktop);
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _SetDisplayVisibility([MarshalAs(UnmanagedType.I1)] bool bIsVisibleOnDesktop);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _SetDisplayVisibility SetDisplayVisibility;
 
@@ -121,11 +131,13 @@ public struct IVRSystem
 	internal _GetTrackedDeviceClass GetTrackedDeviceClass;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsTrackedDeviceConnected(uint unDeviceIndex);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsTrackedDeviceConnected IsTrackedDeviceConnected;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetBoolTrackedDeviceProperty(uint unDeviceIndex, ETrackedDeviceProperty prop, ref ETrackedPropertyError pError);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetBoolTrackedDeviceProperty GetBoolTrackedDeviceProperty;
@@ -166,14 +178,22 @@ public struct IVRSystem
 	internal _GetPropErrorNameFromEnum GetPropErrorNameFromEnum;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _PollNextEvent(ref VREvent_t pEvent, uint uncbVREvent);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _PollNextEvent PollNextEvent;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _PollNextEventWithPose(ETrackingUniverseOrigin eOrigin, ref VREvent_t pEvent, uint uncbVREvent, ref TrackedDevicePose_t pTrackedDevicePose);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _PollNextEventWithPose PollNextEventWithPose;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _PollNextEventWithPoseAndOverlays(ETrackingUniverseOrigin eOrigin, ref VREvent_t pEvent, uint uncbVREvent, ref TrackedDevicePose_t pTrackedDevicePose, ref ulong pulOverlayHandle);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _PollNextEventWithPoseAndOverlays PollNextEventWithPoseAndOverlays;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
 	internal delegate IntPtr _GetEventTypeNameFromEnum(EVREventType eType);
@@ -186,11 +206,25 @@ public struct IVRSystem
 	internal _GetHiddenAreaMesh GetHiddenAreaMesh;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _GetEyeTrackedFoveationCenter(ref HmdVector2_t pNdcLeft, ref HmdVector2_t pNdcRight);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _GetEyeTrackedFoveationCenter GetEyeTrackedFoveationCenter;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _GetEyeTrackedFoveationCenterForProjection(ref HmdMatrix44_t pProjMat, ref HmdVector2_t pNdc);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _GetEyeTrackedFoveationCenterForProjection GetEyeTrackedFoveationCenterForProjection;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetControllerState(uint unControllerDeviceIndex, ref VRControllerState_t pControllerState, uint unControllerStateSize);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetControllerState GetControllerState;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetControllerStateWithPose(ETrackingUniverseOrigin eOrigin, uint unControllerDeviceIndex, ref VRControllerState_t pControllerState, uint unControllerStateSize, ref TrackedDevicePose_t pTrackedDevicePose);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetControllerStateWithPose GetControllerStateWithPose;
@@ -211,21 +245,25 @@ public struct IVRSystem
 	internal _GetControllerAxisTypeNameFromEnum GetControllerAxisTypeNameFromEnum;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsInputAvailable();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsInputAvailable IsInputAvailable;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsSteamVRDrawingControllers();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsSteamVRDrawingControllers IsSteamVRDrawingControllers;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _ShouldApplicationPause();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _ShouldApplicationPause ShouldApplicationPause;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _ShouldApplicationReduceRenderingWork();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _ShouldApplicationReduceRenderingWork ShouldApplicationReduceRenderingWork;
@@ -249,6 +287,11 @@ public struct IVRSystem
 	internal delegate IntPtr _GetRuntimeVersion();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetRuntimeVersion GetRuntimeVersion;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVRInitError _SetSDKVersion(uint nVersionMajor, uint nVersionMinor, uint nVersionBuild);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _SetSDKVersion SetSDKVersion;
 
 }
 
@@ -281,7 +324,7 @@ public struct IVRTrackedCamera
 	internal _GetCameraErrorNameFromEnum GetCameraErrorNameFromEnum;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate EVRTrackedCameraError _HasCamera(uint nDeviceIndex, ref bool pHasCamera);
+	internal delegate EVRTrackedCameraError _HasCamera(uint nDeviceIndex, [MarshalAs(UnmanagedType.I1)] ref bool pHasCamera);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _HasCamera HasCamera;
 
@@ -351,7 +394,7 @@ public struct IVRTrackedCamera
 public struct IVRApplications
 {
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate EVRApplicationError _AddApplicationManifest(IntPtr pchApplicationManifestFullPath, bool bTemporary);
+	internal delegate EVRApplicationError _AddApplicationManifest(IntPtr pchApplicationManifestFullPath, [MarshalAs(UnmanagedType.I1)] bool bTemporary);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _AddApplicationManifest AddApplicationManifest;
 
@@ -361,6 +404,7 @@ public struct IVRApplications
 	internal _RemoveApplicationManifest RemoveApplicationManifest;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsApplicationInstalled(IntPtr pchAppKey);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsApplicationInstalled IsApplicationInstalled;
@@ -401,6 +445,7 @@ public struct IVRApplications
 	internal _LaunchDashboardOverlay LaunchDashboardOverlay;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _CancelApplicationLaunch(IntPtr pchAppKey);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _CancelApplicationLaunch CancelApplicationLaunch;
@@ -426,6 +471,7 @@ public struct IVRApplications
 	internal _GetApplicationPropertyString GetApplicationPropertyString;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetApplicationPropertyBool(IntPtr pchAppKey, EVRApplicationProperty eProperty, ref EVRApplicationError peError);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetApplicationPropertyBool GetApplicationPropertyBool;
@@ -436,11 +482,12 @@ public struct IVRApplications
 	internal _GetApplicationPropertyUint64 GetApplicationPropertyUint64;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate EVRApplicationError _SetApplicationAutoLaunch(IntPtr pchAppKey, bool bAutoLaunch);
+	internal delegate EVRApplicationError _SetApplicationAutoLaunch(IntPtr pchAppKey, [MarshalAs(UnmanagedType.I1)] bool bAutoLaunch);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _SetApplicationAutoLaunch SetApplicationAutoLaunch;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetApplicationAutoLaunch(IntPtr pchAppKey);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetApplicationAutoLaunch GetApplicationAutoLaunch;
@@ -451,11 +498,13 @@ public struct IVRApplications
 	internal _SetDefaultApplicationForMimeType SetDefaultApplicationForMimeType;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetDefaultApplicationForMimeType(IntPtr pchMimeType, System.Text.StringBuilder pchAppKeyBuffer, uint unAppKeyBufferLen);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetDefaultApplicationForMimeType GetDefaultApplicationForMimeType;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetApplicationSupportedMimeTypes(IntPtr pchAppKey, System.Text.StringBuilder pchMimeTypesBuffer, uint unMimeTypesBuffer);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetApplicationSupportedMimeTypes GetApplicationSupportedMimeTypes;
@@ -496,6 +545,11 @@ public struct IVRApplications
 	internal _LaunchInternalProcess LaunchInternalProcess;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVRApplicationError _RegisterSubprocess(uint nPid);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _RegisterSubprocess RegisterSubprocess;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
 	internal delegate uint _GetCurrentSceneProcessId();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetCurrentSceneProcessId GetCurrentSceneProcessId;
@@ -511,11 +565,13 @@ public struct IVRChaperone
 	internal _GetCalibrationState GetCalibrationState;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetPlayAreaSize(ref float pSizeX, ref float pSizeZ);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetPlayAreaSize GetPlayAreaSize;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetPlayAreaRect(ref HmdQuad_t rect);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetPlayAreaRect GetPlayAreaRect;
@@ -536,12 +592,13 @@ public struct IVRChaperone
 	internal _GetBoundsColor GetBoundsColor;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _AreBoundsVisible();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _AreBoundsVisible AreBoundsVisible;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate void _ForceBoundsVisible(bool bForce);
+	internal delegate void _ForceBoundsVisible([MarshalAs(UnmanagedType.I1)] bool bForce);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _ForceBoundsVisible ForceBoundsVisible;
 
@@ -556,6 +613,7 @@ public struct IVRChaperone
 public struct IVRChaperoneSetup
 {
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _CommitWorkingCopy(EChaperoneConfigFile configFile);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _CommitWorkingCopy CommitWorkingCopy;
@@ -566,31 +624,37 @@ public struct IVRChaperoneSetup
 	internal _RevertWorkingCopy RevertWorkingCopy;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetWorkingPlayAreaSize(ref float pSizeX, ref float pSizeZ);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetWorkingPlayAreaSize GetWorkingPlayAreaSize;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetWorkingPlayAreaRect(ref HmdQuad_t rect);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetWorkingPlayAreaRect GetWorkingPlayAreaRect;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetWorkingCollisionBoundsInfo([In, Out] HmdQuad_t[] pQuadsBuffer, ref uint punQuadsCount);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetWorkingCollisionBoundsInfo GetWorkingCollisionBoundsInfo;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetLiveCollisionBoundsInfo([In, Out] HmdQuad_t[] pQuadsBuffer, ref uint punQuadsCount);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetLiveCollisionBoundsInfo GetLiveCollisionBoundsInfo;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetWorkingSeatedZeroPoseToRawTrackingPose(ref HmdMatrix34_t pmatSeatedZeroPoseToRawTrackingPose);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetWorkingSeatedZeroPoseToRawTrackingPose GetWorkingSeatedZeroPoseToRawTrackingPose;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetWorkingStandingZeroPoseToRawTrackingPose(ref HmdMatrix34_t pmatStandingZeroPoseToRawTrackingPose);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetWorkingStandingZeroPoseToRawTrackingPose GetWorkingStandingZeroPoseToRawTrackingPose;
@@ -626,16 +690,19 @@ public struct IVRChaperoneSetup
 	internal _ReloadFromDisk ReloadFromDisk;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetLiveSeatedZeroPoseToRawTrackingPose(ref HmdMatrix34_t pmatSeatedZeroPoseToRawTrackingPose);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetLiveSeatedZeroPoseToRawTrackingPose GetLiveSeatedZeroPoseToRawTrackingPose;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _ExportLiveToBuffer(System.Text.StringBuilder pBuffer, ref uint pnBufferLength);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _ExportLiveToBuffer ExportLiveToBuffer;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _ImportFromBufferToWorking(IntPtr pBuffer, uint nImportFlags);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _ImportFromBufferToWorking ImportFromBufferToWorking;
@@ -686,9 +753,19 @@ public struct IVRCompositor
 	internal _GetLastPoseForTrackedDeviceIndex GetLastPoseForTrackedDeviceIndex;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVRCompositorError _GetSubmitTexture(ref Texture_t pOutTexture, [MarshalAs(UnmanagedType.I1)] ref bool pNeedsFlush, EVRCompositorTextureUsage eUsage, ref Texture_t pTexture, ref VRTextureBounds_t pBounds, EVRSubmitFlags nSubmitFlags);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _GetSubmitTexture GetSubmitTexture;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
 	internal delegate EVRCompositorError _Submit(EVREye eEye, ref Texture_t pTexture, ref VRTextureBounds_t pBounds, EVRSubmitFlags nSubmitFlags);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _Submit Submit;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVRCompositorError _SubmitWithArrayIndex(EVREye eEye, ref Texture_t pTexture, uint unTextureArrayIndex, ref VRTextureBounds_t pBounds, EVRSubmitFlags nSubmitFlags);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _SubmitWithArrayIndex SubmitWithArrayIndex;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
 	internal delegate void _ClearLastSubmittedFrame();
@@ -701,6 +778,7 @@ public struct IVRCompositor
 	internal _PostPresentHandoff PostPresentHandoff;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetFrameTiming(ref Compositor_FrameTiming pTiming, uint unFramesAgo);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetFrameTiming GetFrameTiming;
@@ -721,17 +799,17 @@ public struct IVRCompositor
 	internal _GetCumulativeStats GetCumulativeStats;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate void _FadeToColor(float fSeconds, float fRed, float fGreen, float fBlue, float fAlpha, bool bBackground);
+	internal delegate void _FadeToColor(float fSeconds, float fRed, float fGreen, float fBlue, float fAlpha, [MarshalAs(UnmanagedType.I1)] bool bBackground);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _FadeToColor FadeToColor;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate HmdColor_t _GetCurrentFadeColor(bool bBackground);
+	internal delegate HmdColor_t _GetCurrentFadeColor([MarshalAs(UnmanagedType.I1)] bool bBackground);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetCurrentFadeColor GetCurrentFadeColor;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate void _FadeGrid(float fSeconds, bool bFadeIn);
+	internal delegate void _FadeGrid(float fSeconds, [MarshalAs(UnmanagedType.I1)] bool bFadeGridIn);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _FadeGrid FadeGrid;
 
@@ -766,6 +844,7 @@ public struct IVRCompositor
 	internal _CompositorQuit CompositorQuit;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsFullscreen();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsFullscreen IsFullscreen;
@@ -781,6 +860,7 @@ public struct IVRCompositor
 	internal _GetLastFrameRenderer GetLastFrameRenderer;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _CanRenderScene();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _CanRenderScene CanRenderScene;
@@ -796,6 +876,7 @@ public struct IVRCompositor
 	internal _HideMirrorWindow HideMirrorWindow;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsMirrorWindowVisible();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsMirrorWindowVisible IsMirrorWindowVisible;
@@ -806,12 +887,13 @@ public struct IVRCompositor
 	internal _CompositorDumpImages CompositorDumpImages;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _ShouldAppRenderWithLowResources();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _ShouldAppRenderWithLowResources ShouldAppRenderWithLowResources;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate void _ForceInterleavedReprojectionOn(bool bOverride);
+	internal delegate void _ForceInterleavedReprojectionOn([MarshalAs(UnmanagedType.I1)] bool bOverride);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _ForceInterleavedReprojectionOn ForceInterleavedReprojectionOn;
 
@@ -821,7 +903,7 @@ public struct IVRCompositor
 	internal _ForceReconnectProcess ForceReconnectProcess;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate void _SuspendRendering(bool bSuspend);
+	internal delegate void _SuspendRendering([MarshalAs(UnmanagedType.I1)] bool bSuspend);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _SuspendRendering SuspendRendering;
 
@@ -841,6 +923,7 @@ public struct IVRCompositor
 	internal _GetMirrorTextureGL GetMirrorTextureGL;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _ReleaseSharedGLTexture(uint glTextureId, IntPtr glSharedTextureHandle);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _ReleaseSharedGLTexture ReleaseSharedGLTexture;
@@ -876,16 +959,19 @@ public struct IVRCompositor
 	internal _SubmitExplicitTimingData SubmitExplicitTimingData;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsMotionSmoothingEnabled();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsMotionSmoothingEnabled IsMotionSmoothingEnabled;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsMotionSmoothingSupported();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsMotionSmoothingSupported IsMotionSmoothingSupported;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsCurrentSceneFocusAppLoading();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsCurrentSceneFocusAppLoading IsCurrentSceneFocusAppLoading;
@@ -901,6 +987,7 @@ public struct IVRCompositor
 	internal _ClearStageOverride ClearStageOverride;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetCompositorBenchmarkResults(ref Compositor_BenchmarkResults pBenchmarkResults, uint nSizeOfBenchmarkResults);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetCompositorBenchmarkResults GetCompositorBenchmarkResults;
@@ -929,6 +1016,11 @@ public struct IVROverlay
 	internal delegate EVROverlayError _CreateOverlay(IntPtr pchOverlayKey, IntPtr pchOverlayName, ref ulong pOverlayHandle);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _CreateOverlay CreateOverlay;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVROverlayError _CreateSubviewOverlay(ulong parentOverlayHandle, IntPtr pchSubviewOverlayKey, IntPtr pchSubviewOverlayName, ref ulong pSubviewOverlayHandle);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _CreateSubviewOverlay CreateSubviewOverlay;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
 	internal delegate EVROverlayError _DestroyOverlay(ulong ulOverlayHandle);
@@ -971,12 +1063,12 @@ public struct IVROverlay
 	internal _GetOverlayRenderingPid GetOverlayRenderingPid;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate EVROverlayError _SetOverlayFlag(ulong ulOverlayHandle, VROverlayFlags eOverlayFlag, bool bEnabled);
+	internal delegate EVROverlayError _SetOverlayFlag(ulong ulOverlayHandle, VROverlayFlags eOverlayFlag, [MarshalAs(UnmanagedType.I1)] bool bEnabled);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _SetOverlayFlag SetOverlayFlag;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate EVROverlayError _GetOverlayFlag(ulong ulOverlayHandle, VROverlayFlags eOverlayFlag, ref bool pbEnabled);
+	internal delegate EVROverlayError _GetOverlayFlag(ulong ulOverlayHandle, VROverlayFlags eOverlayFlag, [MarshalAs(UnmanagedType.I1)] ref bool pbEnabled);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetOverlayFlag GetOverlayFlag;
 
@@ -1046,6 +1138,16 @@ public struct IVROverlay
 	internal _GetOverlayCurvature GetOverlayCurvature;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVROverlayError _SetOverlayPreCurvePitch(ulong ulOverlayHandle, float fRadians);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _SetOverlayPreCurvePitch SetOverlayPreCurvePitch;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVROverlayError _GetOverlayPreCurvePitch(ulong ulOverlayHandle, ref float pfRadians);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _GetOverlayPreCurvePitch GetOverlayPreCurvePitch;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
 	internal delegate EVROverlayError _SetOverlayTextureColorSpace(ulong ulOverlayHandle, EColorSpace eTextureColorSpace);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _SetOverlayTextureColorSpace SetOverlayTextureColorSpace;
@@ -1101,16 +1203,6 @@ public struct IVROverlay
 	internal _GetOverlayTransformTrackedDeviceComponent GetOverlayTransformTrackedDeviceComponent;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate EVROverlayError _GetOverlayTransformOverlayRelative(ulong ulOverlayHandle, ref ulong ulOverlayHandleParent, ref HmdMatrix34_t pmatParentOverlayToOverlayTransform);
-	[MarshalAs(UnmanagedType.FunctionPtr)]
-	internal _GetOverlayTransformOverlayRelative GetOverlayTransformOverlayRelative;
-
-	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate EVROverlayError _SetOverlayTransformOverlayRelative(ulong ulOverlayHandle, ulong ulOverlayHandleParent, ref HmdMatrix34_t pmatParentOverlayToOverlayTransform);
-	[MarshalAs(UnmanagedType.FunctionPtr)]
-	internal _SetOverlayTransformOverlayRelative SetOverlayTransformOverlayRelative;
-
-	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
 	internal delegate EVROverlayError _SetOverlayTransformCursor(ulong ulCursorOverlayHandle, ref HmdVector2_t pvHotspot);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _SetOverlayTransformCursor SetOverlayTransformCursor;
@@ -1119,6 +1211,16 @@ public struct IVROverlay
 	internal delegate EVROverlayError _GetOverlayTransformCursor(ulong ulOverlayHandle, ref HmdVector2_t pvHotspot);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetOverlayTransformCursor GetOverlayTransformCursor;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVROverlayError _SetOverlayTransformProjection(ulong ulOverlayHandle, ETrackingUniverseOrigin eTrackingOrigin, ref HmdMatrix34_t pmatTrackingOriginToOverlayTransform, ref VROverlayProjection_t pProjection, EVREye eEye);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _SetOverlayTransformProjection SetOverlayTransformProjection;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVROverlayError _SetSubviewPosition(ulong ulOverlayHandle, float fX, float fY);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _SetSubviewPosition SetSubviewPosition;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
 	internal delegate EVROverlayError _ShowOverlay(ulong ulOverlayHandle);
@@ -1131,6 +1233,7 @@ public struct IVROverlay
 	internal _HideOverlay HideOverlay;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsOverlayVisible(ulong ulOverlayHandle);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsOverlayVisible IsOverlayVisible;
@@ -1141,6 +1244,12 @@ public struct IVROverlay
 	internal _GetTransformForOverlayCoordinates GetTransformForOverlayCoordinates;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVROverlayError _WaitFrameSync(uint nTimeoutMs);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _WaitFrameSync WaitFrameSync;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _PollNextOverlayEvent(ulong ulOverlayHandle, ref VREvent_t pEvent, uint uncbVREvent);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _PollNextOverlayEvent PollNextOverlayEvent;
@@ -1166,11 +1275,13 @@ public struct IVROverlay
 	internal _SetOverlayMouseScale SetOverlayMouseScale;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _ComputeOverlayIntersection(ulong ulOverlayHandle, ref VROverlayIntersectionParams_t pParams, ref VROverlayIntersectionResults_t pResults);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _ComputeOverlayIntersection ComputeOverlayIntersection;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsHoverTargetOverlay(ulong ulOverlayHandle);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsHoverTargetOverlay IsHoverTargetOverlay;
@@ -1241,11 +1352,13 @@ public struct IVROverlay
 	internal _CreateDashboardOverlay CreateDashboardOverlay;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsDashboardVisible();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsDashboardVisible IsDashboardVisible;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsActiveDashboardOverlay(ulong ulOverlayHandle);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsActiveDashboardOverlay IsActiveDashboardOverlay;
@@ -1331,6 +1444,7 @@ public struct IVROverlayView
 	internal _PostOverlayEvent PostOverlayEvent;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsViewingPermitted(ulong ulOverlayHandle);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsViewingPermitted IsViewingPermitted;
@@ -1361,11 +1475,12 @@ public struct IVRHeadsetView
 	internal _GetHeadsetViewMode GetHeadsetViewMode;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate void _SetHeadsetViewCropped(bool bCropped);
+	internal delegate void _SetHeadsetViewCropped([MarshalAs(UnmanagedType.I1)] bool bCropped);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _SetHeadsetViewCropped SetHeadsetViewCropped;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetHeadsetViewCropped();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetHeadsetViewCropped GetHeadsetViewCropped;
@@ -1456,16 +1571,19 @@ public struct IVRRenderModels
 	internal _GetComponentRenderModelName GetComponentRenderModelName;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetComponentStateForDevicePath(IntPtr pchRenderModelName, IntPtr pchComponentName, ulong devicePath, ref RenderModel_ControllerMode_State_t pState, ref RenderModel_ComponentState_t pComponentState);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetComponentStateForDevicePath GetComponentStateForDevicePath;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetComponentState(IntPtr pchRenderModelName, IntPtr pchComponentName, ref VRControllerState_t pControllerState, ref RenderModel_ControllerMode_State_t pState, ref RenderModel_ComponentState_t pComponentState);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetComponentState GetComponentState;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _RenderModelHasComponent(IntPtr pchRenderModelName, IntPtr pchComponentName);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _RenderModelHasComponent RenderModelHasComponent;
@@ -1511,7 +1629,7 @@ public struct IVRSettings
 	internal _GetSettingsErrorNameFromEnum GetSettingsErrorNameFromEnum;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate void _SetBool(IntPtr pchSection, IntPtr pchSettingsKey, bool bValue, ref EVRSettingsError peError);
+	internal delegate void _SetBool(IntPtr pchSection, IntPtr pchSettingsKey, [MarshalAs(UnmanagedType.I1)] bool bValue, ref EVRSettingsError peError);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _SetBool SetBool;
 
@@ -1531,6 +1649,7 @@ public struct IVRSettings
 	internal _SetString SetString;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _GetBool(IntPtr pchSection, IntPtr pchSettingsKey, ref EVRSettingsError peError);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetBool GetBool;
@@ -1636,6 +1755,7 @@ public struct IVRDriverManager
 	internal _GetDriverHandle GetDriverHandle;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsEnabled(uint nDriver);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsEnabled IsEnabled;
@@ -1706,6 +1826,16 @@ public struct IVRInput
 	internal _SetDominantHand SetDominantHand;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVRInputError _GetEyeTrackingDataRelativeToNow(ulong action, ETrackingUniverseOrigin eOrigin, float fPredictedSecondsFromNow, ref VREyeTrackingData_t pEyeTrackingData, uint ulEyeTrackingDataSize);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _GetEyeTrackingDataRelativeToNow GetEyeTrackingDataRelativeToNow;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate EVRInputError _GetEyeTrackingDataForNextFrame(ulong action, ETrackingUniverseOrigin eOrigin, ref VREyeTrackingData_t pEyeTrackingData, uint ulEyeTrackingDataSize);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _GetEyeTrackingDataForNextFrame GetEyeTrackingDataForNextFrame;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
 	internal delegate EVRInputError _GetBoneCount(ulong action, ref uint pBoneCount);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetBoneCount GetBoneCount;
@@ -1771,7 +1901,7 @@ public struct IVRInput
 	internal _GetOriginTrackedDeviceInfo GetOriginTrackedDeviceInfo;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate EVRInputError _GetActionBindingInfo(ulong action, ref InputBindingInfo_t pOriginInfo, uint unBindingInfoSize, uint unBindingInfoCount, ref uint punReturnedBindingInfoCount);
+	internal delegate EVRInputError _GetActionBindingInfo(ulong action, [In, Out] InputBindingInfo_t[] pOriginInfo, uint unBindingInfoSize, uint unBindingInfoCount, ref uint punReturnedBindingInfoCount);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _GetActionBindingInfo GetActionBindingInfo;
 
@@ -1791,12 +1921,13 @@ public struct IVRInput
 	internal _GetComponentStateForBinding GetComponentStateForBinding;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _IsUsingLegacyInput();
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _IsUsingLegacyInput IsUsingLegacyInput;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate EVRInputError _OpenBindingUI(IntPtr pchAppKey, ulong ulActionSetHandle, ulong ulDeviceHandle, bool bShowOnDesktop);
+	internal delegate EVRInputError _OpenBindingUI(IntPtr pchAppKey, ulong ulActionSetHandle, ulong ulDeviceHandle, [MarshalAs(UnmanagedType.I1)] bool bShowOnDesktop);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _OpenBindingUI OpenBindingUI;
 
@@ -1836,6 +1967,7 @@ public struct IVRIOBuffer
 	internal _PropertyContainer PropertyContainer;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
 	internal delegate bool _HasReaders(ulong ulBuffer);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _HasReaders HasReaders;
@@ -1893,6 +2025,70 @@ public struct IVRDebug
 }
 
 [StructLayout(LayoutKind.Sequential)]
+public struct IVRIPCResourceManagerClient
+{
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _NewSharedVulkanImage(uint nImageFormat, uint nWidth, uint nHeight, [MarshalAs(UnmanagedType.I1)] bool bRenderable, [MarshalAs(UnmanagedType.I1)] bool bMappable, [MarshalAs(UnmanagedType.I1)] bool bComputeAccess, uint unMipLevels, uint unArrayLayerCount, uint unAdditionalVkCreateFlags, uint unAdditionalVkUsageFlags, ref ulong pSharedHandle);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _NewSharedVulkanImage NewSharedVulkanImage;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _NewSharedVulkanBuffer(uint nSize, uint nUsageFlags, ref ulong pSharedHandle);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _NewSharedVulkanBuffer NewSharedVulkanBuffer;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _NewSharedVulkanSemaphore([MarshalAs(UnmanagedType.I1)] bool bCounting, ref ulong pSharedHandle);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _NewSharedVulkanSemaphore NewSharedVulkanSemaphore;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _RefResource(ulong hSharedHandle, ref ulong pNewIpcHandle);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _RefResource RefResource;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _UnrefResource(ulong hSharedHandle);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _UnrefResource UnrefResource;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _GetDmabufFormats(ref uint pOutFormatCount, ref uint pOutFormats);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _GetDmabufFormats GetDmabufFormats;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _GetDmabufModifiers(EVRApplicationType eApplicationType, uint unDRMFormat, ref uint pOutModifierCount, ref ulong pOutModifiers);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _GetDmabufModifiers GetDmabufModifiers;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _ImportDmabuf(EVRApplicationType eApplicationType, ref DmabufAttributes_t pDmabufAttributes, ref ulong pSharedHandle);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _ImportDmabuf ImportDmabuf;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	[return: MarshalAs(UnmanagedType.I1)]
+	internal delegate bool _ReceiveSharedFd(ulong ulIpcHandle, ref int pOutFd);
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _ReceiveSharedFd ReceiveSharedFd;
+
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate void _DestructIVRIPCResourceManagerClient();
+	[MarshalAs(UnmanagedType.FunctionPtr)]
+	internal _DestructIVRIPCResourceManagerClient DestructIVRIPCResourceManagerClient;
+
+}
+
+[StructLayout(LayoutKind.Sequential)]
 public struct IVRProperties
 {
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
@@ -1946,7 +2142,7 @@ public struct IVRPaths
 public struct IVRBlockQueue
 {
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate EBlockQueueError _Create(ref ulong pulQueueHandle, IntPtr pchPath, uint unBlockDataSize, uint unBlockHeaderSize, uint unBlockCount);
+	internal delegate EBlockQueueError _Create(ref ulong pulQueueHandle, IntPtr pchPath, uint unBlockDataSize, uint unBlockHeaderSize, uint unBlockCount, uint unFlags);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _Create Create;
 
@@ -1986,7 +2182,7 @@ public struct IVRBlockQueue
 	internal _ReleaseReadOnlyBlock ReleaseReadOnlyBlock;
 
 	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
-	internal delegate EBlockQueueError _QueueHasReader(ulong ulQueueHandle, ref bool pbHasReaders);
+	internal delegate EBlockQueueError _QueueHasReader(ulong ulQueueHandle, [MarshalAs(UnmanagedType.I1)] ref bool pbHasReaders);
 	[MarshalAs(UnmanagedType.FunctionPtr)]
 	internal _QueueHasReader QueueHasReader;
 
@@ -2042,6 +2238,11 @@ public class CVRSystem
 	public bool ComputeDistortion(EVREye eEye,float fU,float fV,ref DistortionCoordinates_t pDistortionCoordinates)
 	{
 		bool result = FnTable.ComputeDistortion(eEye,fU,fV,ref pDistortionCoordinates);
+		return result;
+	}
+	public bool ComputeDistortionSet(EVREye eEye,EVRDistortionChannel eChannel,bool bAsNormalizedDeviceCoordinates,uint nNumCoordinates,ref DistortionCoordinate_t pInput,ref DistortionCoordinate_t pOutput)
+	{
+		bool result = FnTable.ComputeDistortionSet(eEye,eChannel,bAsNormalizedDeviceCoordinates,nNumCoordinates,ref pInput,ref pOutput);
 		return result;
 	}
 	public HmdMatrix34_t GetEyeToHeadTransform(EVREye eEye)
@@ -2200,9 +2401,41 @@ public class CVRSystem
 		bool result = FnTable.PollNextEvent(ref pEvent,uncbVREvent);
 		return result;
 	}
+// This is a terrible hack to workaround the fact that VRControllerState_t and VREvent_t were
+// originally mis-compiled with the wrong packing for Linux and OSX.
+	[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+	internal delegate bool _PollNextEventWithPosePacked(ETrackingUniverseOrigin eOrigin,ref VREvent_t_Packed pEvent,uint uncbVREvent,ref TrackedDevicePose_t pTrackedDevicePose);
+	[StructLayout(LayoutKind.Explicit)]
+	struct PollNextEventWithPoseUnion
+	{
+		[FieldOffset(0)]
+		public IVRSystem._PollNextEventWithPose pPollNextEventWithPose;
+		[FieldOffset(0)]
+		public _PollNextEventWithPosePacked pPollNextEventWithPosePacked;
+	}
 	public bool PollNextEventWithPose(ETrackingUniverseOrigin eOrigin,ref VREvent_t pEvent,uint uncbVREvent,ref TrackedDevicePose_t pTrackedDevicePose)
 	{
+#if !UNITY_METRO
+		if ((System.Environment.OSVersion.Platform == System.PlatformID.MacOSX) ||
+				(System.Environment.OSVersion.Platform == System.PlatformID.Unix))
+		{
+			PollNextEventWithPoseUnion u;
+			VREvent_t_Packed event_packed = new VREvent_t_Packed();
+			u.pPollNextEventWithPosePacked = null;
+			u.pPollNextEventWithPose = FnTable.PollNextEventWithPose;
+			bool packed_result = u.pPollNextEventWithPosePacked(eOrigin,ref event_packed,(uint)Marshal.SizeOf<VREvent_t_Packed>(),ref pTrackedDevicePose);
+
+			event_packed.Unpack(ref pEvent);
+			return packed_result;
+		}
+#endif
 		bool result = FnTable.PollNextEventWithPose(eOrigin,ref pEvent,uncbVREvent,ref pTrackedDevicePose);
+		return result;
+	}
+	public bool PollNextEventWithPoseAndOverlays(ETrackingUniverseOrigin eOrigin,ref VREvent_t pEvent,uint uncbVREvent,ref TrackedDevicePose_t pTrackedDevicePose,ref ulong pulOverlayHandle)
+	{
+		pulOverlayHandle = 0;
+		bool result = FnTable.PollNextEventWithPoseAndOverlays(eOrigin,ref pEvent,uncbVREvent,ref pTrackedDevicePose,ref pulOverlayHandle);
 		return result;
 	}
 	public string GetEventTypeNameFromEnum(EVREventType eType)
@@ -2213,6 +2446,16 @@ public class CVRSystem
 	public HiddenAreaMesh_t GetHiddenAreaMesh(EVREye eEye,EHiddenAreaMeshType type)
 	{
 		HiddenAreaMesh_t result = FnTable.GetHiddenAreaMesh(eEye,type);
+		return result;
+	}
+	public bool GetEyeTrackedFoveationCenter(ref HmdVector2_t pNdcLeft,ref HmdVector2_t pNdcRight)
+	{
+		bool result = FnTable.GetEyeTrackedFoveationCenter(ref pNdcLeft,ref pNdcRight);
+		return result;
+	}
+	public bool GetEyeTrackedFoveationCenterForProjection(ref HmdMatrix44_t pProjMat,ref HmdVector2_t pNdc)
+	{
+		bool result = FnTable.GetEyeTrackedFoveationCenterForProjection(ref pProjMat,ref pNdc);
 		return result;
 	}
 // This is a terrible hack to workaround the fact that VRControllerState_t and VREvent_t were
@@ -2268,7 +2511,7 @@ public class CVRSystem
 			VRControllerState_t_Packed state_packed = new VRControllerState_t_Packed(pControllerState);
 			u.pGetControllerStateWithPosePacked = null;
 			u.pGetControllerStateWithPose = FnTable.GetControllerStateWithPose;
-			bool packed_result = u.pGetControllerStateWithPosePacked(eOrigin,unControllerDeviceIndex,ref state_packed,(uint)Marshal.SizeOf<VRControllerState_t_Packed>(), ref pTrackedDevicePose);
+			bool packed_result = u.pGetControllerStateWithPosePacked(eOrigin,unControllerDeviceIndex,ref state_packed,(uint)Marshal.SizeOf<VRControllerState_t_Packed>(),ref pTrackedDevicePose);
 
 			state_packed.Unpack(ref pControllerState);
 			return packed_result;
@@ -2329,6 +2572,11 @@ public class CVRSystem
 	{
 		IntPtr result = FnTable.GetRuntimeVersion();
 		return Marshal.PtrToStringAnsi(result);
+	}
+	public EVRInitError SetSDKVersion(uint nVersionMajor,uint nVersionMinor,uint nVersionBuild)
+	{
+		EVRInitError result = FnTable.SetSDKVersion(nVersionMajor,nVersionMinor,nVersionBuild);
+		return result;
 	}
 }
 
@@ -2656,6 +2904,11 @@ public class CVRApplications
 		Marshal.FreeHGlobal(pchWorkingDirectoryUtf8);
 		return result;
 	}
+	public EVRApplicationError RegisterSubprocess(uint nPid)
+	{
+		EVRApplicationError result = FnTable.RegisterSubprocess(nPid);
+		return result;
+	}
 	public uint GetCurrentSceneProcessId()
 	{
 		uint result = FnTable.GetCurrentSceneProcessId();
@@ -2858,9 +3111,20 @@ public class CVRCompositor
 		EVRCompositorError result = FnTable.GetLastPoseForTrackedDeviceIndex(unDeviceIndex,ref pOutputPose,ref pOutputGamePose);
 		return result;
 	}
+	public EVRCompositorError GetSubmitTexture(ref Texture_t pOutTexture,ref bool pNeedsFlush,EVRCompositorTextureUsage eUsage,ref Texture_t pTexture,ref VRTextureBounds_t pBounds,EVRSubmitFlags nSubmitFlags)
+	{
+		pNeedsFlush = false;
+		EVRCompositorError result = FnTable.GetSubmitTexture(ref pOutTexture,ref pNeedsFlush,eUsage,ref pTexture,ref pBounds,nSubmitFlags);
+		return result;
+	}
 	public EVRCompositorError Submit(EVREye eEye,ref Texture_t pTexture,ref VRTextureBounds_t pBounds,EVRSubmitFlags nSubmitFlags)
 	{
 		EVRCompositorError result = FnTable.Submit(eEye,ref pTexture,ref pBounds,nSubmitFlags);
+		return result;
+	}
+	public EVRCompositorError SubmitWithArrayIndex(EVREye eEye,ref Texture_t pTexture,uint unTextureArrayIndex,ref VRTextureBounds_t pBounds,EVRSubmitFlags nSubmitFlags)
+	{
+		EVRCompositorError result = FnTable.SubmitWithArrayIndex(eEye,ref pTexture,unTextureArrayIndex,ref pBounds,nSubmitFlags);
 		return result;
 	}
 	public void ClearLastSubmittedFrame()
@@ -2899,9 +3163,9 @@ public class CVRCompositor
 		HmdColor_t result = FnTable.GetCurrentFadeColor(bBackground);
 		return result;
 	}
-	public void FadeGrid(float fSeconds,bool bFadeIn)
+	public void FadeGrid(float fSeconds,bool bFadeGridIn)
 	{
-		FnTable.FadeGrid(fSeconds,bFadeIn);
+		FnTable.FadeGrid(fSeconds,bFadeGridIn);
 	}
 	public float GetCurrentGridAlpha()
 	{
@@ -3101,6 +3365,16 @@ public class CVROverlay
 		Marshal.FreeHGlobal(pchOverlayNameUtf8);
 		return result;
 	}
+	public EVROverlayError CreateSubviewOverlay(ulong parentOverlayHandle,string pchSubviewOverlayKey,string pchSubviewOverlayName,ref ulong pSubviewOverlayHandle)
+	{
+		IntPtr pchSubviewOverlayKeyUtf8 = Utils.ToUtf8(pchSubviewOverlayKey);
+		IntPtr pchSubviewOverlayNameUtf8 = Utils.ToUtf8(pchSubviewOverlayName);
+		pSubviewOverlayHandle = 0;
+		EVROverlayError result = FnTable.CreateSubviewOverlay(parentOverlayHandle,pchSubviewOverlayKeyUtf8,pchSubviewOverlayNameUtf8,ref pSubviewOverlayHandle);
+		Marshal.FreeHGlobal(pchSubviewOverlayKeyUtf8);
+		Marshal.FreeHGlobal(pchSubviewOverlayNameUtf8);
+		return result;
+	}
 	public EVROverlayError DestroyOverlay(ulong ulOverlayHandle)
 	{
 		EVROverlayError result = FnTable.DestroyOverlay(ulOverlayHandle);
@@ -3230,6 +3504,17 @@ public class CVROverlay
 		EVROverlayError result = FnTable.GetOverlayCurvature(ulOverlayHandle,ref pfCurvature);
 		return result;
 	}
+	public EVROverlayError SetOverlayPreCurvePitch(ulong ulOverlayHandle,float fRadians)
+	{
+		EVROverlayError result = FnTable.SetOverlayPreCurvePitch(ulOverlayHandle,fRadians);
+		return result;
+	}
+	public EVROverlayError GetOverlayPreCurvePitch(ulong ulOverlayHandle,ref float pfRadians)
+	{
+		pfRadians = 0;
+		EVROverlayError result = FnTable.GetOverlayPreCurvePitch(ulOverlayHandle,ref pfRadians);
+		return result;
+	}
 	public EVROverlayError SetOverlayTextureColorSpace(ulong ulOverlayHandle,EColorSpace eTextureColorSpace)
 	{
 		EVROverlayError result = FnTable.SetOverlayTextureColorSpace(ulOverlayHandle,eTextureColorSpace);
@@ -3289,17 +3574,6 @@ public class CVROverlay
 		EVROverlayError result = FnTable.GetOverlayTransformTrackedDeviceComponent(ulOverlayHandle,ref punDeviceIndex,pchComponentName,unComponentNameSize);
 		return result;
 	}
-	public EVROverlayError GetOverlayTransformOverlayRelative(ulong ulOverlayHandle,ref ulong ulOverlayHandleParent,ref HmdMatrix34_t pmatParentOverlayToOverlayTransform)
-	{
-		ulOverlayHandleParent = 0;
-		EVROverlayError result = FnTable.GetOverlayTransformOverlayRelative(ulOverlayHandle,ref ulOverlayHandleParent,ref pmatParentOverlayToOverlayTransform);
-		return result;
-	}
-	public EVROverlayError SetOverlayTransformOverlayRelative(ulong ulOverlayHandle,ulong ulOverlayHandleParent,ref HmdMatrix34_t pmatParentOverlayToOverlayTransform)
-	{
-		EVROverlayError result = FnTable.SetOverlayTransformOverlayRelative(ulOverlayHandle,ulOverlayHandleParent,ref pmatParentOverlayToOverlayTransform);
-		return result;
-	}
 	public EVROverlayError SetOverlayTransformCursor(ulong ulCursorOverlayHandle,ref HmdVector2_t pvHotspot)
 	{
 		EVROverlayError result = FnTable.SetOverlayTransformCursor(ulCursorOverlayHandle,ref pvHotspot);
@@ -3308,6 +3582,16 @@ public class CVROverlay
 	public EVROverlayError GetOverlayTransformCursor(ulong ulOverlayHandle,ref HmdVector2_t pvHotspot)
 	{
 		EVROverlayError result = FnTable.GetOverlayTransformCursor(ulOverlayHandle,ref pvHotspot);
+		return result;
+	}
+	public EVROverlayError SetOverlayTransformProjection(ulong ulOverlayHandle,ETrackingUniverseOrigin eTrackingOrigin,ref HmdMatrix34_t pmatTrackingOriginToOverlayTransform,ref VROverlayProjection_t pProjection,EVREye eEye)
+	{
+		EVROverlayError result = FnTable.SetOverlayTransformProjection(ulOverlayHandle,eTrackingOrigin,ref pmatTrackingOriginToOverlayTransform,ref pProjection,eEye);
+		return result;
+	}
+	public EVROverlayError SetSubviewPosition(ulong ulOverlayHandle,float fX,float fY)
+	{
+		EVROverlayError result = FnTable.SetSubviewPosition(ulOverlayHandle,fX,fY);
 		return result;
 	}
 	public EVROverlayError ShowOverlay(ulong ulOverlayHandle)
@@ -3328,6 +3612,11 @@ public class CVROverlay
 	public EVROverlayError GetTransformForOverlayCoordinates(ulong ulOverlayHandle,ETrackingUniverseOrigin eTrackingOrigin,HmdVector2_t coordinatesInOverlay,ref HmdMatrix34_t pmatTransform)
 	{
 		EVROverlayError result = FnTable.GetTransformForOverlayCoordinates(ulOverlayHandle,eTrackingOrigin,coordinatesInOverlay,ref pmatTransform);
+		return result;
+	}
+	public EVROverlayError WaitFrameSync(uint nTimeoutMs)
+	{
+		EVROverlayError result = FnTable.WaitFrameSync(nTimeoutMs);
 		return result;
 	}
 // This is a terrible hack to workaround the fact that VRControllerState_t and VREvent_t were
@@ -4116,6 +4405,16 @@ public class CVRInput
 		EVRInputError result = FnTable.SetDominantHand(eDominantHand);
 		return result;
 	}
+	public EVRInputError GetEyeTrackingDataRelativeToNow(ulong action,ETrackingUniverseOrigin eOrigin,float fPredictedSecondsFromNow,ref VREyeTrackingData_t pEyeTrackingData,uint ulEyeTrackingDataSize)
+	{
+		EVRInputError result = FnTable.GetEyeTrackingDataRelativeToNow(action,eOrigin,fPredictedSecondsFromNow,ref pEyeTrackingData,ulEyeTrackingDataSize);
+		return result;
+	}
+	public EVRInputError GetEyeTrackingDataForNextFrame(ulong action,ETrackingUniverseOrigin eOrigin,ref VREyeTrackingData_t pEyeTrackingData,uint ulEyeTrackingDataSize)
+	{
+		EVRInputError result = FnTable.GetEyeTrackingDataForNextFrame(action,eOrigin,ref pEyeTrackingData,ulEyeTrackingDataSize);
+		return result;
+	}
 	public EVRInputError GetBoneCount(ulong action,ref uint pBoneCount)
 	{
 		pBoneCount = 0;
@@ -4183,10 +4482,10 @@ public class CVRInput
 		EVRInputError result = FnTable.GetOriginTrackedDeviceInfo(origin,ref pOriginInfo,unOriginInfoSize);
 		return result;
 	}
-	public EVRInputError GetActionBindingInfo(ulong action,ref InputBindingInfo_t pOriginInfo,uint unBindingInfoSize,uint unBindingInfoCount,ref uint punReturnedBindingInfoCount)
+	public EVRInputError GetActionBindingInfo(ulong action,InputBindingInfo_t [] pOriginInfo,uint unBindingInfoSize,ref uint punReturnedBindingInfoCount)
 	{
 		punReturnedBindingInfoCount = 0;
-		EVRInputError result = FnTable.GetActionBindingInfo(action,ref pOriginInfo,unBindingInfoSize,unBindingInfoCount,ref punReturnedBindingInfoCount);
+		EVRInputError result = FnTable.GetActionBindingInfo(action,pOriginInfo,unBindingInfoSize,(uint) pOriginInfo.Length,ref punReturnedBindingInfoCount);
 		return result;
 	}
 	public EVRInputError ShowActionOrigins(ulong actionSetHandle,ulong ulActionHandle)
@@ -4344,6 +4643,75 @@ public class CVRDebug
 }
 
 
+public class CVRIPCResourceManagerClient
+{
+	IVRIPCResourceManagerClient FnTable;
+	internal CVRIPCResourceManagerClient(IntPtr pInterface)
+	{
+		FnTable = Marshal.PtrToStructure<IVRIPCResourceManagerClient>(pInterface);
+	}
+	public bool NewSharedVulkanImage(uint nImageFormat,uint nWidth,uint nHeight,bool bRenderable,bool bMappable,bool bComputeAccess,uint unMipLevels,uint unArrayLayerCount,uint unAdditionalVkCreateFlags,uint unAdditionalVkUsageFlags,ref ulong pSharedHandle)
+	{
+		pSharedHandle = 0;
+		bool result = FnTable.NewSharedVulkanImage(nImageFormat,nWidth,nHeight,bRenderable,bMappable,bComputeAccess,unMipLevels,unArrayLayerCount,unAdditionalVkCreateFlags,unAdditionalVkUsageFlags,ref pSharedHandle);
+		return result;
+	}
+	public bool NewSharedVulkanBuffer(uint nSize,uint nUsageFlags,ref ulong pSharedHandle)
+	{
+		pSharedHandle = 0;
+		bool result = FnTable.NewSharedVulkanBuffer(nSize,nUsageFlags,ref pSharedHandle);
+		return result;
+	}
+	public bool NewSharedVulkanSemaphore(bool bCounting,ref ulong pSharedHandle)
+	{
+		pSharedHandle = 0;
+		bool result = FnTable.NewSharedVulkanSemaphore(bCounting,ref pSharedHandle);
+		return result;
+	}
+	public bool RefResource(ulong hSharedHandle,ref ulong pNewIpcHandle)
+	{
+		pNewIpcHandle = 0;
+		bool result = FnTable.RefResource(hSharedHandle,ref pNewIpcHandle);
+		return result;
+	}
+	public bool UnrefResource(ulong hSharedHandle)
+	{
+		bool result = FnTable.UnrefResource(hSharedHandle);
+		return result;
+	}
+	public bool GetDmabufFormats(ref uint pOutFormatCount,ref uint pOutFormats)
+	{
+		pOutFormatCount = 0;
+		pOutFormats = 0;
+		bool result = FnTable.GetDmabufFormats(ref pOutFormatCount,ref pOutFormats);
+		return result;
+	}
+	public bool GetDmabufModifiers(EVRApplicationType eApplicationType,uint unDRMFormat,ref uint pOutModifierCount,ref ulong pOutModifiers)
+	{
+		pOutModifierCount = 0;
+		pOutModifiers = 0;
+		bool result = FnTable.GetDmabufModifiers(eApplicationType,unDRMFormat,ref pOutModifierCount,ref pOutModifiers);
+		return result;
+	}
+	public bool ImportDmabuf(EVRApplicationType eApplicationType,ref DmabufAttributes_t pDmabufAttributes,ref ulong pSharedHandle)
+	{
+		pSharedHandle = 0;
+		bool result = FnTable.ImportDmabuf(eApplicationType,ref pDmabufAttributes,ref pSharedHandle);
+		return result;
+	}
+	public bool ReceiveSharedFd(ulong ulIpcHandle,ref int pOutFd)
+	{
+		pOutFd = 0;
+		bool result = FnTable.ReceiveSharedFd(ulIpcHandle,ref pOutFd);
+		return result;
+	}
+	public void DestructIVRIPCResourceManagerClient()
+	{
+		FnTable.DestructIVRIPCResourceManagerClient();
+	}
+}
+
+
 public class CVRProperties
 {
 	IVRProperties FnTable;
@@ -4415,11 +4783,11 @@ public class CVRBlockQueue
 	{
 		FnTable = Marshal.PtrToStructure<IVRBlockQueue>(pInterface);
 	}
-	public EBlockQueueError Create(ref ulong pulQueueHandle,string pchPath,uint unBlockDataSize,uint unBlockHeaderSize,uint unBlockCount)
+	public EBlockQueueError Create(ref ulong pulQueueHandle,string pchPath,uint unBlockDataSize,uint unBlockHeaderSize,uint unBlockCount,uint unFlags)
 	{
 		pulQueueHandle = 0;
 		IntPtr pchPathUtf8 = Utils.ToUtf8(pchPath);
-		EBlockQueueError result = FnTable.Create(ref pulQueueHandle,pchPathUtf8,unBlockDataSize,unBlockHeaderSize,unBlockCount);
+		EBlockQueueError result = FnTable.Create(ref pulQueueHandle,pchPathUtf8,unBlockDataSize,unBlockHeaderSize,unBlockCount,unFlags);
 		Marshal.FreeHGlobal(pchPathUtf8);
 		return result;
 	}
@@ -4515,6 +4883,8 @@ public enum ETextureType
 	DirectX12 = 4,
 	DXGISharedHandle = 5,
 	Metal = 6,
+	Reserved = 7,
+	SharedTextureHandle = 8,
 }
 public enum EColorSpace
 {
@@ -4619,12 +4989,21 @@ public enum ETrackedDeviceProperty
 	Prop_ManufacturerSerialNumber_String = 1049,
 	Prop_ComputedSerialNumber_String = 1050,
 	Prop_EstimatedDeviceFirstUseTime_Int32 = 1051,
+	Prop_DevicePowerUsage_Float = 1052,
+	Prop_IgnoreMotionForStandby_Bool = 1053,
+	Prop_ActualTrackingSystemName_String = 1054,
+	Prop_AllowCameraToggle_Bool = 1055,
+	Prop_AllowLightSourceFrequency_Bool = 1056,
+	Prop_SteamRemoteClientID_Uint64 = 1057,
+	Prop_Reserved_1058 = 1058,
+	Prop_Reserved_1059 = 1059,
+	Prop_Reserved_1060 = 1060,
 	Prop_ReportsTimeSinceVSync_Bool = 2000,
 	Prop_SecondsFromVsyncToPhotons_Float = 2001,
 	Prop_DisplayFrequency_Float = 2002,
 	Prop_UserIpdMeters_Float = 2003,
 	Prop_CurrentUniverseId_Uint64 = 2004,
-	Prop_PreviousUniverseId_Uint64 = 2005,
+	Prop_PreviousUniverseId_Uint64_deprecated = 0,
 	Prop_DisplayFirmwareVersion_Uint64 = 2006,
 	Prop_IsOnDesktop_Bool = 2007,
 	Prop_DisplayMCType_Int32 = 2008,
@@ -4704,9 +5083,32 @@ public enum ETrackedDeviceProperty
 	Prop_DisplaySupportsAnalogGain_Bool = 2085,
 	Prop_DisplayMinAnalogGain_Float = 2086,
 	Prop_DisplayMaxAnalogGain_Float = 2087,
+	Prop_CameraExposureTime_Float = 2088,
+	Prop_CameraGlobalGain_Float = 2089,
 	Prop_DashboardScale_Float = 2091,
+	Prop_Hmd_SupportsHDR10_Bool = 2093,
+	Prop_Hmd_EnableParallelRenderCameras_Bool = 2094,
+	Prop_DriverProvidedChaperoneJson_String = 2095,
+	Prop_ForceSystemLayerUseAppPoses_Bool = 2096,
+	Prop_DashboardLinkSupport_Int32 = 2097,
+	Prop_DisplayMinUIAnalogGain_Float = 2098,
 	Prop_IpdUIRangeMinMeters_Float = 2100,
 	Prop_IpdUIRangeMaxMeters_Float = 2101,
+	Prop_Hmd_SupportsHDCP14LegacyCompat_Bool = 2102,
+	Prop_Hmd_SupportsMicMonitoring_Bool = 2103,
+	Prop_Hmd_SupportsDisplayPortTrainingMode_Bool = 2104,
+	Prop_Hmd_SupportsRoomViewDirect_Bool = 2105,
+	Prop_Hmd_SupportsAppThrottling_Bool = 2106,
+	Prop_Hmd_SupportsGpuBusMonitoring_Bool = 2107,
+	Prop_DriverDisplaysIPDChanges_Bool = 2108,
+	Prop_Reserved_2110 = 2110,
+	Prop_Reserved_2111 = 2111,
+	Prop_Reserved_2112 = 2112,
+	Prop_Hmd_MaxDistortedTextureWidth_Int32 = 2113,
+	Prop_Hmd_MaxDistortedTextureHeight_Int32 = 2114,
+	Prop_Hmd_AllowSupersampleFiltering_Bool = 2115,
+	Prop_Hmd_AllowsClientToControlTextureIndex = 2116,
+	Prop_Reserved_2117 = 2117,
 	Prop_DriverRequestedMuraCorrectionMode_Int32 = 2200,
 	Prop_DriverRequestedMuraFeather_InnerLeft_Int32 = 2201,
 	Prop_DriverRequestedMuraFeather_InnerRight_Int32 = 2202,
@@ -4720,6 +5122,14 @@ public enum ETrackedDeviceProperty
 	Prop_Audio_DefaultRecordingDeviceId_String = 2301,
 	Prop_Audio_DefaultPlaybackDeviceVolume_Float = 2302,
 	Prop_Audio_SupportsDualSpeakerAndJackOutput_Bool = 2303,
+	Prop_Audio_DriverManagesPlaybackVolumeControl_Bool = 2304,
+	Prop_Audio_DriverPlaybackVolume_Float = 2305,
+	Prop_Audio_DriverPlaybackMute_Bool = 2306,
+	Prop_Audio_DriverManagesRecordingVolumeControl_Bool = 2307,
+	Prop_Audio_DriverRecordingVolume_Float = 2308,
+	Prop_Audio_DriverRecordingMute_Bool = 2309,
+	Prop_Audio_PipewirePlaybackNode_Int32 = 2400,
+	Prop_Audio_PipewireRecordingNode_Int32 = 2401,
 	Prop_AttachedDeviceId_String = 3000,
 	Prop_SupportedButtons_Uint64 = 3001,
 	Prop_Axis0Type_Int32 = 3002,
@@ -4759,10 +5169,19 @@ public enum ETrackedDeviceProperty
 	Prop_HasDriverDirectModeComponent_Bool = 6005,
 	Prop_HasVirtualDisplayComponent_Bool = 6006,
 	Prop_HasSpatialAnchorsSupport_Bool = 6007,
+	Prop_SupportsXrTextureSets_Bool = 6008,
+	Prop_SupportsXrEyeGazeInteraction_Bool = 6009,
+	Prop_DeviceHasNoIMU_Bool = 6010,
+	Prop_UseAdvancedPrediction_Bool = 6011,
 	Prop_ControllerType_String = 7000,
 	Prop_ControllerHandSelectionPriority_Int32 = 7002,
 	Prop_VendorSpecific_Reserved_Start = 10000,
 	Prop_VendorSpecific_Reserved_End = 10999,
+	Prop_Reserved_11000 = 11000,
+	Prop_Reserved_11001 = 11001,
+	Prop_Reserved_11002 = 11002,
+	Prop_Reserved_11003 = 11003,
+	Prop_Reserved_11004 = 11004,
 	Prop_TrackedDeviceProperty_Max = 1000000,
 }
 public enum ETrackedPropertyError
@@ -4799,8 +5218,16 @@ public enum EVRSubmitFlags
 	Submit_Reserved = 4,
 	Submit_TextureWithPose = 8,
 	Submit_TextureWithDepth = 16,
-	Submit_FrameDiscontinuty = 32,
+	Submit_FrameDiscontinuity = 32,
 	Submit_VulkanTextureWithArrayData = 64,
+	Submit_GlArrayTexture = 128,
+	Submit_IsEgl = 256,
+	Submit_TextureWithMotion = 536,
+	Submit_Reserved2 = 32768,
+	Submit_Reserved3 = 65536,
+	Submit_Reserved4 = 131072,
+	Submit_Reserved5 = 262144,
+	Submit_Reserved6 = 524288,
 }
 public enum EVRState
 {
@@ -4831,6 +5258,8 @@ public enum EVREventType
 	VREvent_PropertyChanged = 111,
 	VREvent_WirelessDisconnect = 112,
 	VREvent_WirelessReconnect = 113,
+	VREvent_Reserved_0114 = 114,
+	VREvent_Reserved_0115 = 115,
 	VREvent_ButtonPress = 200,
 	VREvent_ButtonUnpress = 201,
 	VREvent_ButtonTouch = 202,
@@ -4851,20 +5280,19 @@ public enum EVREventType
 	VREvent_InputFocusCaptured = 400,
 	VREvent_InputFocusReleased = 401,
 	VREvent_SceneApplicationChanged = 404,
-	VREvent_SceneFocusChanged = 405,
 	VREvent_InputFocusChanged = 406,
 	VREvent_SceneApplicationUsingWrongGraphicsAdapter = 408,
 	VREvent_ActionBindingReloaded = 409,
 	VREvent_HideRenderModels = 410,
 	VREvent_ShowRenderModels = 411,
 	VREvent_SceneApplicationStateChanged = 412,
+	VREvent_SceneAppPipeDisconnected = 413,
 	VREvent_ConsoleOpened = 420,
 	VREvent_ConsoleClosed = 421,
 	VREvent_OverlayShown = 500,
 	VREvent_OverlayHidden = 501,
 	VREvent_DashboardActivated = 502,
 	VREvent_DashboardDeactivated = 503,
-	VREvent_DashboardRequested = 505,
 	VREvent_ResetDashboard = 506,
 	VREvent_ImageLoaded = 508,
 	VREvent_ShowKeyboard = 509,
@@ -4888,6 +5316,23 @@ public enum EVREventType
 	VREvent_ShowDevTools = 529,
 	VREvent_DesktopViewUpdating = 530,
 	VREvent_DesktopViewReady = 531,
+	VREvent_StartDashboard = 532,
+	VREvent_ElevatePrism = 533,
+	VREvent_OverlayClosed = 534,
+	VREvent_DashboardThumbChanged = 535,
+	VREvent_DesktopMightBeVisible = 536,
+	VREvent_DesktopMightBeHidden = 537,
+	VREvent_MutualSteamCapabilitiesChanged = 538,
+	VREvent_OverlayCreated = 539,
+	VREvent_OverlayDestroyed = 540,
+	VREvent_OverlayNameChanged = 544,
+	VREvent_TrackingRecordingStarted = 541,
+	VREvent_TrackingRecordingStopped = 542,
+	VREvent_SetTrackingRecordingPath = 543,
+	VREvent_Reserved_0560 = 560,
+	VREvent_Reserved_0561 = 561,
+	VREvent_Reserved_0562 = 562,
+	VREvent_Reserved_0563 = 563,
 	VREvent_Notification_Shown = 600,
 	VREvent_Notification_Hidden = 601,
 	VREvent_Notification_BeginInteraction = 602,
@@ -4897,6 +5342,8 @@ public enum EVREventType
 	VREvent_QuitAcknowledged = 703,
 	VREvent_DriverRequestedQuit = 704,
 	VREvent_RestartRequested = 705,
+	VREvent_InvalidateSwapTextureSets = 706,
+	VREvent_RequestDisconnectWirelessHMD = 707,
 	VREvent_ChaperoneDataHasChanged = 800,
 	VREvent_ChaperoneUniverseHasChanged = 801,
 	VREvent_ChaperoneTempDataHasChanged = 802,
@@ -4904,8 +5351,14 @@ public enum EVREventType
 	VREvent_SeatedZeroPoseReset = 804,
 	VREvent_ChaperoneFlushCache = 805,
 	VREvent_ChaperoneRoomSetupStarting = 806,
-	VREvent_ChaperoneRoomSetupFinished = 807,
+	VREvent_ChaperoneRoomSetupCommitted = 807,
 	VREvent_StandingZeroPoseReset = 808,
+	VREvent_Reserved_0809 = 809,
+	VREvent_Reserved_0810 = 810,
+	VREvent_Reserved_0811 = 811,
+	VREvent_Reserved_0812 = 812,
+	VREvent_Reserved_0813 = 813,
+	VREvent_Reserved_0814 = 814,
 	VREvent_AudioSettingsHaveChanged = 820,
 	VREvent_BackgroundSettingHasChanged = 850,
 	VREvent_CameraSettingsHaveChanged = 851,
@@ -4929,6 +5382,8 @@ public enum EVREventType
 	VREvent_GpuSpeedSectionSettingChanged = 869,
 	VREvent_WindowsMRSectionSettingChanged = 870,
 	VREvent_OtherSectionSettingChanged = 871,
+	VREvent_AnyDriverSettingsChanged = 872,
+	VREvent_Reserved_0873 = 873,
 	VREvent_StatusUpdate = 900,
 	VREvent_WebInterface_InstallDriverCompleted = 950,
 	VREvent_MCImageUpdated = 1000,
@@ -4937,6 +5392,8 @@ public enum EVREventType
 	VREvent_KeyboardClosed = 1200,
 	VREvent_KeyboardCharInput = 1201,
 	VREvent_KeyboardDone = 1202,
+	VREvent_KeyboardOpened_Global = 1203,
+	VREvent_KeyboardClosed_Global = 1204,
 	VREvent_ApplicationListUpdated = 1303,
 	VREvent_ApplicationMimeTypeLoad = 1304,
 	VREvent_ProcessConnected = 1306,
@@ -4951,6 +5408,7 @@ public enum EVREventType
 	VREvent_Compositor_OutOfVideoMemory = 1417,
 	VREvent_Compositor_DisplayModeNotSupported = 1418,
 	VREvent_Compositor_StageOverrideReady = 1419,
+	VREvent_Compositor_RequestDisconnectReconnect = 1420,
 	VREvent_TrackedCamera_StartVideoStream = 1500,
 	VREvent_TrackedCamera_StopVideoStream = 1501,
 	VREvent_TrackedCamera_PauseVideoStream = 1502,
@@ -4977,6 +5435,11 @@ public enum EVREventType
 	VREvent_SystemReport_Started = 1900,
 	VREvent_Monitor_ShowHeadsetView = 2000,
 	VREvent_Monitor_HideHeadsetView = 2001,
+	VREvent_Audio_SetSpeakersVolume = 2100,
+	VREvent_Audio_SetSpeakersMute = 2101,
+	VREvent_Audio_SetMicrophoneVolume = 2102,
+	VREvent_Audio_SetMicrophoneMute = 2103,
+	VREvent_RenderModel_CountChanged = 2200,
 	VREvent_VendorSpecific_Reserved_Start = 10000,
 	VREvent_VendorSpecific_Reserved_End = 19999,
 }
@@ -5011,6 +5474,8 @@ public enum EVRButtonId
 	k_EButton_IndexController_A = 2,
 	k_EButton_IndexController_B = 1,
 	k_EButton_IndexController_JoyStick = 35,
+	k_EButton_Reserved0 = 50,
+	k_EButton_Reserved1 = 51,
 	k_EButton_Max = 64,
 }
 public enum EVRMouseButton
@@ -5141,6 +5606,7 @@ public enum EVROverlayError
 	TextureAlreadyLocked = 31,
 	TextureLockCapacityReached = 32,
 	TextureNotLocked = 33,
+	TimedOut = 34,
 }
 public enum EVRApplicationType
 {
@@ -5153,8 +5619,12 @@ public enum EVRApplicationType
 	VRApplication_SteamWatchdog = 6,
 	VRApplication_Bootstrapper = 7,
 	VRApplication_WebHelper = 8,
-	VRApplication_OpenXR = 9,
-	VRApplication_Max = 10,
+	VRApplication_OpenXRInstance = 9,
+	VRApplication_OpenXRScene = 10,
+	VRApplication_OpenXROverlay = 11,
+	VRApplication_Prism = 12,
+	VRApplication_RoomView = 13,
+	VRApplication_Max = 14,
 }
 public enum EVRFirmwareError
 {
@@ -5169,6 +5639,7 @@ public enum EVRNotificationError
 	NotificationQueueFull = 101,
 	InvalidOverlayHandle = 102,
 	SystemWithUserValueAlreadyExists = 103,
+	ServiceUnavailable = 104,
 }
 public enum EVRSkeletalMotionRange
 {
@@ -5234,6 +5705,29 @@ public enum EVRInitError
 	Init_FailedForVrMonitor = 144,
 	Init_PropertyManagerInitFailed = 145,
 	Init_WebServerFailed = 146,
+	Init_IllegalTypeTransition = 147,
+	Init_MismatchedRuntimes = 148,
+	Init_InvalidProcessId = 149,
+	Init_VRServiceStartupFailed = 150,
+	Init_PrismNeedsNewDrivers = 151,
+	Init_PrismStartupTimedOut = 152,
+	Init_CouldNotStartPrism = 153,
+	Init_PrismClientInitFailed = 154,
+	Init_PrismClientStartFailed = 155,
+	Init_PrismExitedUnexpectedly = 156,
+	Init_BadLuid = 157,
+	Init_NoServerForAppContainer = 158,
+	Init_DuplicateBootstrapper = 159,
+	Init_VRDashboardServicePending = 160,
+	Init_VRDashboardServiceTimeout = 161,
+	Init_VRDashboardServiceStopped = 162,
+	Init_VRDashboardAlreadyStarted = 163,
+	Init_VRDashboardCopyFailed = 164,
+	Init_VRDashboardTokenFailure = 165,
+	Init_VRDashboardEnvironmentFailure = 166,
+	Init_VRDashboardPathFailure = 167,
+	Init_InstallationTooOld = 168,
+	Init_ClientVersionAlreadyProvided = 169,
 	Driver_Failed = 200,
 	Driver_Unknown = 201,
 	Driver_HmdUnknown = 202,
@@ -5247,6 +5741,8 @@ public enum EVRInitError
 	Driver_HmdDriverIdOutOfBounds = 211,
 	Driver_HmdDisplayMirrored = 212,
 	Driver_HmdDisplayNotFoundLaptop = 213,
+	Driver_PeerDriverNotInstalled = 214,
+	Driver_WirelessHmdNotConnected = 215,
 	IPC_ServerInitFailed = 300,
 	IPC_ConnectFailed = 301,
 	IPC_SharedStateInitFailed = 302,
@@ -5349,8 +5845,19 @@ public enum EVRInitError
 	Compositor_CreateOverlayInvalidCall = 488,
 	Compositor_CreateOverlayAlreadyInitialized = 489,
 	Compositor_FailedToCreateMailbox = 490,
+	Compositor_WindowInterfaceIsNull = 491,
+	Compositor_SystemLayerCreateInstance = 492,
+	Compositor_SystemLayerCreateSession = 493,
+	Compositor_CreateInverseDistortUVs = 494,
+	Compositor_CreateBackbufferDepth = 495,
+	Compositor_CannotDRMLeaseDisplay = 496,
+	Compositor_CannotConnectToDisplayServer = 497,
+	Compositor_GnomeNoDRMLeasing = 498,
+	Compositor_FailedToInitializeEncoder = 499,
+	Compositor_CreateBlurTexture = 500,
 	VendorSpecific_UnableToConnectToOculusRuntime = 1000,
 	VendorSpecific_WindowsNotInDevMode = 1001,
+	VendorSpecific_OculusLinkNotEnabled = 1002,
 	VendorSpecific_HmdFound_CantOpenDevice = 1101,
 	VendorSpecific_HmdFound_UnableToRequestConfigStart = 1102,
 	VendorSpecific_HmdFound_NoStoredConfig = 1103,
@@ -5365,6 +5872,11 @@ public enum EVRInitError
 	VendorSpecific_HmdFound_UserDataError = 1112,
 	VendorSpecific_HmdFound_ConfigFailedSanityCheck = 1113,
 	VendorSpecific_OculusRuntimeBadInstall = 1114,
+	VendorSpecific_HmdFound_UnexpectedConfiguration_1 = 1115,
+	VendorSpecific_Oasis_UnlockRequired = 1150,
+	VendorSpecific_VRLink_OutdatedDriverMESA = 1200,
+	VendorSpecific_VRLink_OutdatedDriverNVIDIA = 1201,
+	VendorSpecific_VRLink_NoVideoSupport = 1202,
 	Steam_SteamInstallationNotFound = 2000,
 	LastError = 2001,
 }
@@ -5443,6 +5955,16 @@ public enum Imu_OffScaleFlags
 	OffScale_GyroY = 16,
 	OffScale_GyroZ = 32,
 }
+public enum EVRDistortionChannel
+{
+	Red = 0,
+	Green = 1,
+	Blue = 2,
+	InverseRed = 3,
+	InverseGreen = 4,
+	InverseBlue = 5,
+	Count = 6,
+}
 public enum EVRApplicationError
 {
 	None = 0,
@@ -5462,10 +5984,12 @@ public enum EVRApplicationError
 	TransitionAborted = 113,
 	IsTemplate = 114,
 	SteamVRIsExiting = 115,
+	WaitingForChaperone = 116,
 	BufferTooSmall = 200,
 	PropertyNotSet = 201,
 	UnknownProperty = 202,
 	InvalidParameter = 203,
+	NotImplemented = 300,
 }
 public enum EVRApplicationProperty
 {
@@ -5478,6 +6002,7 @@ public enum EVRApplicationProperty
 	Description_String = 50,
 	NewsURL_String = 51,
 	ImagePath_String = 52,
+	ImagePathCapsule_String = 55,
 	Source_String = 53,
 	ActionManifestURL_String = 54,
 	IsDashboardOverlay_Bool = 60,
@@ -5534,6 +6059,12 @@ public enum EVRCompositorError
 	InvalidBounds = 109,
 	AlreadySet = 110,
 }
+public enum EVRCompositorTextureUsage
+{
+	Left = 0,
+	Right = 1,
+	Both = 2,
+}
 public enum EVRCompositorTimingMode
 {
 	Implicit = 0,
@@ -5550,12 +6081,13 @@ public enum VROverlayTransformType
 	VROverlayTransform_Invalid = -1,
 	VROverlayTransform_Absolute = 0,
 	VROverlayTransform_TrackedDeviceRelative = 1,
-	VROverlayTransform_SystemOverlay = 2,
 	VROverlayTransform_TrackedComponent = 3,
 	VROverlayTransform_Cursor = 4,
 	VROverlayTransform_DashboardTab = 5,
 	VROverlayTransform_DashboardThumb = 6,
 	VROverlayTransform_Mountable = 7,
+	VROverlayTransform_Projection = 8,
+	VROverlayTransform_Subview = 9,
 }
 public enum VROverlayFlags
 {
@@ -5576,6 +6108,14 @@ public enum VROverlayFlags
 	HideLaserIntersection = 524288,
 	WantsModalBehavior = 1048576,
 	IsPremultiplied = 2097152,
+	IgnoreTextureAlpha = 4194304,
+	EnableControlBar = 8388608,
+	EnableControlBarKeyboard = 16777216,
+	EnableControlBarClose = 33554432,
+	MinimalControlBar = 67108864,
+	EnableClickStabilization = 134217728,
+	MultiCursor = 268435456,
+	NoBackside = 536870912,
 }
 public enum VRMessageOverlayResponse
 {
@@ -5607,6 +6147,8 @@ public enum EKeyboardFlags
 {
 	KeyboardFlag_Minimal = 1,
 	KeyboardFlag_Modal = 2,
+	KeyboardFlag_ShowArrowKeys = 4,
+	KeyboardFlag_HideDoneKey = 8,
 }
 public enum EDeviceType
 {
@@ -5643,6 +6185,7 @@ public enum EVRRenderModelTextureFormat
 	BC4 = 2,
 	BC7 = 3,
 	BC7_SRGB = 4,
+	RGBA16_FLOAT = 5,
 }
 public enum EVRNotificationType
 {
@@ -5666,6 +6209,7 @@ public enum EVRSettingsError
 	ReadFailed = 3,
 	JsonParseFailed = 4,
 	UnsetSettingHasNoDefault = 5,
+	AccessDenied = 6,
 }
 public enum EVRScreenshotError
 {
@@ -5769,6 +6313,10 @@ public enum EBlockQueueReadType
 	BlockQueueRead_New = 1,
 	BlockQueueRead_Next = 2,
 }
+public enum EBlockQueueCreationFlag
+{
+	BlockQueueFlag_OwnerIsReader = 1,
+}
 
 [StructLayout(LayoutKind.Explicit)] public struct VREvent_Data_t
 {
@@ -5800,6 +6348,8 @@ public enum EBlockQueueReadType
 	[FieldOffset(0)] public VREvent_ShowUI_t showUi;
 	[FieldOffset(0)] public VREvent_ShowDevTools_t showDevTools;
 	[FieldOffset(0)] public VREvent_HDCPError_t hdcpError;
+	[FieldOffset(0)] public VREvent_AudioVolumeControl_t audioVolumeControl;
+	[FieldOffset(0)] public VREvent_AudioMuteControl_t audioMuteControl;
 	[FieldOffset(0)] public VREvent_Keyboard_t keyboard; // This has to be at the end due to a mono bug
 }
 
@@ -5949,6 +6499,22 @@ public enum EBlockQueueReadType
 	public HmdVector2_t vTopLeft;
 	public HmdVector2_t vBottomRight;
 }
+[StructLayout(LayoutKind.Sequential)] public struct VRBoneTransform_t
+{
+	public HmdVector4_t position;
+	public HmdQuaternionf_t orientation;
+}
+[StructLayout(LayoutKind.Sequential)] public struct VREyeTrackingData_t
+{
+	[MarshalAs(UnmanagedType.I1)]
+	public bool bActive;
+	[MarshalAs(UnmanagedType.I1)]
+	public bool bValid;
+	[MarshalAs(UnmanagedType.I1)]
+	public bool bTracked;
+	public HmdVector3_t vGazeOrigin;
+	public HmdVector3_t vGazeTarget;
+}
 [StructLayout(LayoutKind.Sequential)] public struct DistortionCoordinates_t
 {
 	public float rfRed0; //float[2]
@@ -5963,17 +6529,6 @@ public enum EBlockQueueReadType
 	public IntPtr handle; // void *
 	public ETextureType eType;
 	public EColorSpace eColorSpace;
-}
-[StructLayout(LayoutKind.Sequential)] public struct TrackedDevicePose_t
-{
-	public HmdMatrix34_t mDeviceToAbsoluteTracking;
-	public HmdVector3_t vVelocity;
-	public HmdVector3_t vAngularVelocity;
-	public ETrackingResult eTrackingResult;
-	[MarshalAs(UnmanagedType.I1)]
-	public bool bPoseIsValid;
-	[MarshalAs(UnmanagedType.I1)]
-	public bool bDeviceIsConnected;
 }
 [StructLayout(LayoutKind.Sequential)] public struct VRTextureBounds_t
 {
@@ -6010,6 +6565,49 @@ public enum EBlockQueueReadType
 	public HmdMatrix34_t mDeviceToAbsoluteTracking;
 	public VRTextureDepthInfo_t depth;
 }
+[StructLayout(LayoutKind.Sequential)] public struct VRTextureMotionInfo_t
+{
+	public IntPtr handle; // void *
+	public HmdMatrix44_t mDeltaPose;
+}
+[StructLayout(LayoutKind.Sequential)] public struct VRTextureWithMotion_t
+{
+	public VRTextureMotionInfo_t motion;
+}
+[StructLayout(LayoutKind.Sequential)] public struct DmabufPlane_t
+{
+	public uint unOffset;
+	public uint unStride;
+	public int nFd;
+}
+[StructLayout(LayoutKind.Sequential)] public struct DmabufAttributes_t
+{
+	public IntPtr pNext; // void *
+	public uint unWidth;
+	public uint unHeight;
+	public uint unDepth;
+	public uint unMipLevels;
+	public uint unArrayLayers;
+	public uint unSampleCount;
+	public uint unFormat;
+	public ulong ulModifier;
+	public uint unPlaneCount;
+	public DmabufPlane_t plane0; //DmabufPlane_t[4]
+	public DmabufPlane_t plane1;
+	public DmabufPlane_t plane2;
+	public DmabufPlane_t plane3;
+}
+[StructLayout(LayoutKind.Sequential)] public struct TrackedDevicePose_t
+{
+	public HmdMatrix34_t mDeviceToAbsoluteTracking;
+	public HmdVector3_t vVelocity;
+	public HmdVector3_t vAngularVelocity;
+	public ETrackingResult eTrackingResult;
+	[MarshalAs(UnmanagedType.I1)]
+	public bool bPoseIsValid;
+	[MarshalAs(UnmanagedType.I1)]
+	public bool bDeviceIsConnected;
+}
 [StructLayout(LayoutKind.Sequential)] public struct VRVulkanTextureData_t
 {
 	public ulong m_nImage;
@@ -6043,6 +6641,7 @@ public enum EBlockQueueReadType
 	public float x;
 	public float y;
 	public uint button;
+	public uint cursorIndex;
 }
 [StructLayout(LayoutKind.Sequential)] public struct VREvent_Scroll_t
 {
@@ -6050,6 +6649,7 @@ public enum EBlockQueueReadType
 	public float ydelta;
 	public uint unused;
 	public float viewportscale;
+	public uint cursorIndex;
 }
 [StructLayout(LayoutKind.Sequential)] public struct VREvent_TouchPadMove_t
 {
@@ -6079,6 +6679,8 @@ public enum EBlockQueueReadType
 {
 	public ulong overlayHandle;
 	public ulong devicePath;
+	public ulong memoryBlockId;
+	public uint cursorIndex;
 }
 [StructLayout(LayoutKind.Sequential)] public struct VREvent_Status_t
 {
@@ -6104,6 +6706,7 @@ public enum EBlockQueueReadType
 		}
 	}
 	public ulong uUserValue;
+	public ulong overlayHandle;
 }
 [StructLayout(LayoutKind.Sequential)] public struct VREvent_Ipd_t
 {
@@ -6111,7 +6714,7 @@ public enum EBlockQueueReadType
 }
 [StructLayout(LayoutKind.Sequential)] public struct VREvent_Chaperone_t
 {
-	public ulong m_nPreviousUniverse;
+	public ulong m_nPreviousUniverse_deprecated;
 	public ulong m_nCurrentUniverse;
 }
 [StructLayout(LayoutKind.Sequential)] public struct VREvent_Reserved_t
@@ -6211,6 +6814,15 @@ public enum EBlockQueueReadType
 {
 	public EHDCPError eCode;
 }
+[StructLayout(LayoutKind.Sequential)] public struct VREvent_AudioVolumeControl_t
+{
+	public float fVolumeLevel;
+}
+[StructLayout(LayoutKind.Sequential)] public struct VREvent_AudioMuteControl_t
+{
+	[MarshalAs(UnmanagedType.I1)]
+	public bool bMute;
+}
 [StructLayout(LayoutKind.Sequential)] public struct VREvent_t
 {
 	public uint eventType;
@@ -6301,11 +6913,6 @@ public enum EBlockQueueReadType
 		unpacked.rAxis4 = this.rAxis4;
 	}
 }
-[StructLayout(LayoutKind.Sequential)] public struct VRBoneTransform_t
-{
-	public HmdVector4_t position;
-	public HmdQuaternionf_t orientation;
-}
 [StructLayout(LayoutKind.Sequential)] public struct CameraVideoStreamFrameHeader_t
 {
 	public EVRTrackedCameraFrameType eFrameType;
@@ -6344,6 +6951,7 @@ public enum EBlockQueueReadType
 	public TrackedDevicePose_t m_HmdPose;
 	public uint m_nNumVSyncsReadyForUse;
 	public uint m_nNumVSyncsToFirstView;
+	public float m_flTransferLatencyMs;
 }
 [StructLayout(LayoutKind.Sequential)] public struct Compositor_BenchmarkResults
 {
@@ -6364,6 +6972,11 @@ public enum EBlockQueueReadType
 	public HmdVector3d_t vAccel;
 	public HmdVector3d_t vGyro;
 	public uint unOffScaleFlags;
+}
+[StructLayout(LayoutKind.Sequential)] public struct DistortionCoordinate_t
+{
+	public float u;
+	public float v;
 }
 [StructLayout(LayoutKind.Sequential)] public struct AppOverrideKeys_t
 {
@@ -6387,6 +7000,13 @@ public enum EBlockQueueReadType
 	public uint m_nNumFramePresentsTimedOut;
 	public uint m_nNumDroppedFramesTimedOut;
 	public uint m_nNumReprojectedFramesTimedOut;
+	public uint m_nNumFrameSubmits;
+	public double m_flSumCompositorCPUTimeMS;
+	public double m_flSumCompositorGPUTimeMS;
+	public double m_flSumTargetFrameTimes;
+	public double m_flSumApplicationCPUTimeMS;
+	public double m_flSumApplicationGPUTimeMS;
+	public uint m_nNumFramesWithDepth;
 }
 [StructLayout(LayoutKind.Sequential)] public struct Compositor_StageRenderSettings
 {
@@ -6433,6 +7053,13 @@ public enum EBlockQueueReadType
 	public EVROverlayIntersectionMaskPrimitiveType m_nPrimitiveType;
 	public VROverlayIntersectionMaskPrimitive_Data_t m_Primitive;
 }
+[StructLayout(LayoutKind.Sequential)] public struct VROverlayProjection_t
+{
+	public float fLeft;
+	public float fRight;
+	public float fTop;
+	public float fBottom;
+}
 [StructLayout(LayoutKind.Sequential)] public struct VROverlayView_t
 {
 	public ulong overlayHandle;
@@ -6465,6 +7092,7 @@ public enum EBlockQueueReadType
 	public ushort unHeight;
 	public IntPtr rubTextureMapData; // const uint8_t *
 	public EVRRenderModelTextureFormat format;
+	public ushort unMipLevels;
 }
 // This structure is for backwards binary compatibility on Linux and OSX only
 [StructLayout(LayoutKind.Sequential, Pack = 4)] public struct RenderModel_TextureMap_t_Packed
@@ -6473,12 +7101,14 @@ public enum EBlockQueueReadType
 	public ushort unHeight;
 	public IntPtr rubTextureMapData; // const uint8_t *
 	public EVRRenderModelTextureFormat format;
+	public ushort unMipLevels;
 	public RenderModel_TextureMap_t_Packed(RenderModel_TextureMap_t unpacked)
 	{
 		this.unWidth = unpacked.unWidth;
 		this.unHeight = unpacked.unHeight;
 		this.rubTextureMapData = unpacked.rubTextureMapData;
 		this.format = unpacked.format;
+		this.unMipLevels = unpacked.unMipLevels;
 	}
 	public void Unpack(ref RenderModel_TextureMap_t unpacked)
 	{
@@ -6486,6 +7116,7 @@ public enum EBlockQueueReadType
 		unpacked.unHeight = this.unHeight;
 		unpacked.rubTextureMapData = this.rubTextureMapData;
 		unpacked.format = this.format;
+		unpacked.unMipLevels = this.unMipLevels;
 	}
 }
 [StructLayout(LayoutKind.Sequential)] public struct RenderModel_t
@@ -7354,6 +7985,7 @@ public enum EBlockQueueReadType
 	public IntPtr m_pVRSpatialAnchors; // class vr::IVRSpatialAnchors *
 	public IntPtr m_pVRDebug; // class vr::IVRDebug *
 	public IntPtr m_pVRNotifications; // class vr::IVRNotifications *
+	public IntPtr m_pVRIPCResourceManagerClient; // class vr::IVRIPCResourceManagerClient *
 }
 [StructLayout(LayoutKind.Sequential)] public struct PropertyWrite_t
 {
@@ -7378,6 +8010,11 @@ public enum EBlockQueueReadType
 {
 	public IntPtr m_pProperties; // class vr::IVRProperties *
 }
+[StructLayout(LayoutKind.Sequential)] public struct PathWriteOptions_t
+{
+	[MarshalAs(UnmanagedType.I1)]
+	public bool bPostEvents;
+}
 [StructLayout(LayoutKind.Sequential)] public struct PathWrite_t
 {
 	public ulong ulPath;
@@ -7388,6 +8025,10 @@ public enum EBlockQueueReadType
 	public uint unTag;
 	public ETrackedPropertyError eError;
 	public IntPtr pszPath; // const char *
+	[MarshalAs(UnmanagedType.I1)]
+	public bool bPostEvents;
+	[MarshalAs(UnmanagedType.I1)]
+	public bool bValueChanged;
 }
 [StructLayout(LayoutKind.Sequential)] public struct PathRead_t
 {
@@ -7468,6 +8109,7 @@ public class OpenVR
 		return OpenVRInterop.GetInitToken();
 	}
 
+	public const uint MaxDmabufPlaneCount = 4;
 	public const uint k_nDriverNone = 4294967295;
 	public const uint k_unMaxDriverDebugResponseSize = 32768;
 	public const uint k_unTrackedDeviceIndex_Hmd = 0;
@@ -7506,25 +8148,26 @@ public class OpenVR
 	public const ulong k_ulInvalidActionHandle = 0;
 	public const ulong k_ulInvalidActionSetHandle = 0;
 	public const ulong k_ulInvalidInputValueHandle = 0;
+	public const ulong k_ulInvalidInputComponentHandle = 0;
 	public const uint k_unControllerStateAxisCount = 5;
 	public const ulong k_ulOverlayHandleInvalid = 0;
 	public const uint k_unMaxDistortionFunctionParameters = 8;
 	public const uint k_unScreenshotHandleInvalid = 0;
-	public const string IVRSystem_Version = "IVRSystem_022";
+	public const string IVRSystem_Version = "IVRSystem_026";
 	public const string IVRExtendedDisplay_Version = "IVRExtendedDisplay_001";
 	public const string IVRTrackedCamera_Version = "IVRTrackedCamera_006";
 	public const uint k_unMaxApplicationKeyLength = 128;
 	public const string k_pch_MimeType_HomeApp = "vr/home";
 	public const string k_pch_MimeType_GameTheater = "vr/game_theater";
-	public const string IVRApplications_Version = "IVRApplications_007";
+	public const string IVRApplications_Version = "IVRApplications_008";
 	public const string IVRChaperone_Version = "IVRChaperone_004";
 	public const string IVRChaperoneSetup_Version = "IVRChaperoneSetup_006";
-	public const string IVRCompositor_Version = "IVRCompositor_026";
+	public const string IVRCompositor_Version = "IVRCompositor_029";
 	public const uint k_unVROverlayMaxKeyLength = 128;
 	public const uint k_unVROverlayMaxNameLength = 128;
 	public const uint k_unMaxOverlayCount = 128;
 	public const uint k_unMaxOverlayIntersectionMaskPrimitivesCount = 32;
-	public const string IVROverlay_Version = "IVROverlay_024";
+	public const string IVROverlay_Version = "IVROverlay_028";
 	public const string IVROverlayView_Version = "IVROverlayView_003";
 	public const uint k_unHeadsetViewMaxWidth = 3840;
 	public const uint k_unHeadsetViewMaxHeight = 2160;
@@ -7533,7 +8176,10 @@ public class OpenVR
 	public const string k_pch_Controller_Component_GDC2015 = "gdc2015";
 	public const string k_pch_Controller_Component_Base = "base";
 	public const string k_pch_Controller_Component_Tip = "tip";
+	public const string k_pch_Controller_Component_OpenXR_Aim = "openxr_aim";
 	public const string k_pch_Controller_Component_HandGrip = "handgrip";
+	public const string k_pch_Controller_Component_OpenXR_Grip = "openxr_grip";
+	public const string k_pch_Controller_Component_OpenXR_HandModel = "openxr_handmodel";
 	public const string k_pch_Controller_Component_Status = "status";
 	public const string IVRRenderModels_Version = "IVRRenderModels_006";
 	public const uint k_unNotificationTextMaxSize = 256;
@@ -7541,6 +8187,7 @@ public class OpenVR
 	public const uint k_unMaxSettingsKeyLength = 128;
 	public const string IVRSettings_Version = "IVRSettings_003";
 	public const string k_pch_SteamVR_Section = "steamvr";
+	public const string k_pch_SteamVR_Contrast_Float = "contrast";
 	public const string k_pch_SteamVR_RequireHmd_String = "requireHmd";
 	public const string k_pch_SteamVR_ForcedDriverKey_String = "forcedDriver";
 	public const string k_pch_SteamVR_ForcedHmdKey_String = "forcedHmd";
@@ -7558,7 +8205,9 @@ public class OpenVR
 	public const string k_pch_SteamVR_GridColor_String = "gridColor";
 	public const string k_pch_SteamVR_PlayAreaColor_String = "playAreaColor";
 	public const string k_pch_SteamVR_TrackingLossColor_String = "trackingLossColor";
+	public const string k_pch_SteamVR_StartColor_String = "startColor";
 	public const string k_pch_SteamVR_ShowStage_Bool = "showStage";
+	public const string k_pch_SteamVR_DrawTrackingReferences_Bool = "drawTrackingReferences";
 	public const string k_pch_SteamVR_ActivateMultipleDrivers_Bool = "activateMultipleDrivers";
 	public const string k_pch_SteamVR_UsingSpeakers_Bool = "usingSpeakers";
 	public const string k_pch_SteamVR_SpeakersForwardYawOffsetDegrees_Float = "speakersForwardYawOffsetDegrees";
@@ -7569,6 +8218,17 @@ public class OpenVR
 	public const string k_pch_SteamVR_MaxRecommendedResolution_Int32 = "maxRecommendedResolution";
 	public const string k_pch_SteamVR_MotionSmoothing_Bool = "motionSmoothing";
 	public const string k_pch_SteamVR_MotionSmoothingOverride_Int32 = "motionSmoothingOverride";
+	public const string k_pch_SteamVR_FoveatedSharpening_Bool = "sharpening";
+	public const string k_pch_SteamVR_FoveatedSharpeningOverride_Int32 = "sharpeningOverride";
+	public const string k_pch_SteamVR_FramesToThrottle_Int32 = "framesToThrottle";
+	public const string k_pch_SteamVR_AdditionalFramesToPredict_Int32 = "additionalFramesToPredict";
+	public const string k_pch_SteamVR_WorldScale_Float = "worldScale";
+	public const string k_pch_SteamVR_FovScale_Int32 = "fovScale";
+	public const string k_pch_SteamVR_FovScaleInner_Int32 = "fovScaleInner";
+	public const string k_pch_SteamVR_FovScaleUpper_Int32 = "fovScaleUpper";
+	public const string k_pch_SteamVR_FovScaleLower_Int32 = "fovScaleLower";
+	public const string k_pch_SteamVR_FovScaleFormat_Int32 = "fovScaleFormat";
+	public const string k_pch_SteamVR_FovScaleLetterboxed_Bool = "fovScaleLetterboxed";
 	public const string k_pch_SteamVR_DisableAsyncReprojection_Bool = "disableAsync";
 	public const string k_pch_SteamVR_ForceFadeOnBadTracking_Bool = "forceFadeOnBadTracking";
 	public const string k_pch_SteamVR_DefaultMirrorView_Int32 = "mirrorView";
@@ -7592,10 +8252,8 @@ public class OpenVR
 	public const string k_pch_SteamVR_EnableLinuxVulkanAsync_Bool = "enableLinuxVulkanAsync";
 	public const string k_pch_SteamVR_AllowDisplayLockedMode_Bool = "allowDisplayLockedMode";
 	public const string k_pch_SteamVR_HaveStartedTutorialForNativeChaperoneDriver_Bool = "haveStartedTutorialForNativeChaperoneDriver";
-	public const string k_pch_SteamVR_ForceWindows32bitVRMonitor = "forceWindows32BitVRMonitor";
 	public const string k_pch_SteamVR_DebugInputBinding = "debugInputBinding";
 	public const string k_pch_SteamVR_DoNotFadeToGrid = "doNotFadeToGrid";
-	public const string k_pch_SteamVR_RenderCameraMode = "renderCameraMode";
 	public const string k_pch_SteamVR_EnableSharedResourceJournaling = "enableSharedResourceJournaling";
 	public const string k_pch_SteamVR_EnableSafeMode = "enableSafeMode";
 	public const string k_pch_SteamVR_PreferredRefreshRate = "preferredRefreshRate";
@@ -7611,6 +8269,13 @@ public class OpenVR
 	public const string k_pch_SteamVR_OverlayRenderQuality = "overlayRenderQuality_2";
 	public const string k_pch_SteamVR_BlockOculusSDKOnOpenVRLaunchOption_Bool = "blockOculusSDKOnOpenVRLaunchOption";
 	public const string k_pch_SteamVR_BlockOculusSDKOnAllLaunches_Bool = "blockOculusSDKOnAllLaunches";
+	public const string k_pch_SteamVR_HDCPLegacyCompatibility_Bool = "hdcp14legacyCompatibility";
+	public const string k_pch_SteamVR_DisplayPortTrainingMode_Int = "displayPortTrainingMode";
+	public const string k_pch_SteamVR_UsePrism_Bool = "usePrism";
+	public const string k_pch_SteamVR_AllowFallbackMirrorWindowLinux_Bool = "allowFallbackMirrorWindowLinux";
+	public const string k_pch_SteamVR_DisableKeyboardPrivacy_Bool = "disableKeyboardPrivacy";
+	public const string k_pch_OpenXR_Section = "openxr";
+	public const string k_pch_OpenXR_MetaUnityPluginCompatibility_Int32 = "metaUnityPluginCompatibility";
 	public const string k_pch_DirectMode_Section = "direct_mode";
 	public const string k_pch_DirectMode_Enable_Bool = "enable";
 	public const string k_pch_DirectMode_Count_Int32 = "count";
@@ -7646,6 +8311,8 @@ public class OpenVR
 	public const string k_pch_UserInterface_HidePopupsWhenStatusMinimized_Bool = "HidePopupsWhenStatusMinimized";
 	public const string k_pch_UserInterface_Screenshots_Bool = "screenshots";
 	public const string k_pch_UserInterface_ScreenshotType_Int = "screenshotType";
+	public const string k_pch_UserInterface_CheckStatusInterval_Int = "vrmStatusCheckInterval";
+	public const string k_pch_UserInterface_CheckForSteam_Bool = "vrmCheckForSteam";
 	public const string k_pch_Notifications_Section = "notifications";
 	public const string k_pch_Notifications_DoNotDisturb_Bool = "DoNotDisturb";
 	public const string k_pch_Keyboard_Section = "keyboard";
@@ -7662,6 +8329,7 @@ public class OpenVR
 	public const string k_pch_Perf_SaveTimingsOnExit_Bool = "saveTimingsOnExit";
 	public const string k_pch_Perf_TestData_Float = "perfTestData";
 	public const string k_pch_Perf_GPUProfiling_Bool = "GPUProfiling";
+	public const string k_pch_Perf_GpuBusMonitoring_Bool = "gpuBusMonitoring";
 	public const string k_pch_CollisionBounds_Section = "collisionBounds";
 	public const string k_pch_CollisionBounds_Style_Int32 = "CollisionBoundsStyle";
 	public const string k_pch_CollisionBounds_GroundPerimeterOn_Bool = "CollisionBoundsGroundPerimeterOn";
@@ -7703,6 +8371,7 @@ public class OpenVR
 	public const string k_pch_audio_LastHmdPlaybackDeviceId_String = "lastHmdPlaybackDeviceId";
 	public const string k_pch_audio_VIVEHDMIGain = "viveHDMIGain";
 	public const string k_pch_audio_DualSpeakerAndJackOutput_Bool = "dualSpeakerAndJackOutput";
+	public const string k_pch_audio_MuteMicMonitor_Bool = "muteMicMonitor";
 	public const string k_pch_Power_Section = "power";
 	public const string k_pch_Power_PowerOffOnExit_Bool = "powerOffOnExit";
 	public const string k_pch_Power_TurnOffScreensTimeout_Float = "turnOffScreensTimeout";
@@ -7710,16 +8379,24 @@ public class OpenVR
 	public const string k_pch_Power_ReturnToWatchdogTimeout_Float = "returnToWatchdogTimeout";
 	public const string k_pch_Power_AutoLaunchSteamVROnButtonPress = "autoLaunchSteamVROnButtonPress";
 	public const string k_pch_Power_PauseCompositorOnStandby_Bool = "pauseCompositorOnStandby";
+	public const string k_pch_Power_OverrideWindowsPowerScheme_Bool = "overrideWindowsPowerScheme";
 	public const string k_pch_Dashboard_Section = "dashboard";
 	public const string k_pch_Dashboard_EnableDashboard_Bool = "enableDashboard";
 	public const string k_pch_Dashboard_ArcadeMode_Bool = "arcadeMode";
 	public const string k_pch_Dashboard_Position = "position";
-	public const string k_pch_Dashboard_DesktopScale = "desktopScale";
 	public const string k_pch_Dashboard_DashboardScale = "dashboardScale";
+	public const string k_pch_Dashboard_UseStandaloneSystemLayer = "standaloneSystemLayer";
+	public const string k_pch_Dashboard_AllowSteamOverlays_Bool = "allowSteamOverlays";
+	public const string k_pch_Dashboard_AllowVRGamepadUI_Bool = "allowVRGamepadUI";
+	public const string k_pch_Dashboard_SteamMatchesHMDFramerate = "steamMatchesHMDFramerate";
+	public const string k_pch_Dashboard_GrabHandleAcceleration = "grabHandleAcceleration";
+	public const string k_pch_Dashboard_OverlayBacksideColor_String = "overlayBacksideColor";
 	public const string k_pch_modelskin_Section = "modelskins";
 	public const string k_pch_Driver_Enable_Bool = "enable";
 	public const string k_pch_Driver_BlockedBySafemode_Bool = "blocked_by_safe_mode";
 	public const string k_pch_Driver_LoadPriority_Int32 = "loadPriority";
+	public const string k_pch_Driver_Hmd_AllowsClientToControlTextureIndex_Bool = "hmdAllowsClientToControlTextureIndex";
+	public const string k_pch_Driver_ForceSystemLayerUseAppPoses_Bool = "forceSystemLayerUseAppPoses";
 	public const string k_pch_WebInterface_Section = "WebInterface";
 	public const string k_pch_VRWebHelper_Section = "VRWebHelper";
 	public const string k_pch_VRWebHelper_DebuggerEnabled_Bool = "DebuggerEnabled";
@@ -7728,6 +8405,7 @@ public class OpenVR
 	public const string k_pch_App_BindingAutosaveURLSuffix_String = "AutosaveURL";
 	public const string k_pch_App_BindingLegacyAPISuffix_String = "_legacy";
 	public const string k_pch_App_BindingSteamVRInputAPISuffix_String = "_steamvrinput";
+	public const string k_pch_App_BindingOpenXRAPISuffix_String = "_openxr";
 	public const string k_pch_App_BindingCurrentURLSuffix_String = "CurrentURL";
 	public const string k_pch_App_BindingPreviousURLSuffix_String = "PreviousURL";
 	public const string k_pch_App_NeedToUpdateAutosaveSuffix_Bool = "NeedToUpdateAutosave";
@@ -7738,12 +8416,16 @@ public class OpenVR
 	public const string k_pch_LastKnown_Section = "LastKnown";
 	public const string k_pch_LastKnown_HMDManufacturer_String = "HMDManufacturer";
 	public const string k_pch_LastKnown_HMDModel_String = "HMDModel";
+	public const string k_pch_LastKnown_ActualHMDDriver_String = "ActualHMDDriver";
+	public const string k_pch_LastKnown_HMDSerialNumber_String = "HMDSerialNumber";
+	public const string k_pch_LastKnown_HMDRemoteClientID_String = "RemoteClientID";
 	public const string k_pch_DismissedWarnings_Section = "DismissedWarnings";
 	public const string k_pch_Input_Section = "input";
 	public const string k_pch_Input_LeftThumbstickRotation_Float = "leftThumbstickRotation";
 	public const string k_pch_Input_RightThumbstickRotation_Float = "rightThumbstickRotation";
 	public const string k_pch_Input_ThumbstickDeadzone_Float = "thumbstickDeadzone";
 	public const string k_pch_GpuSpeed_Section = "GpuSpeed";
+	public const string k_pch_XRRenderModelCache_Section = "XRRenderModelUuidCache";
 	public const string IVRScreenshots_Version = "IVRScreenshots_001";
 	public const string IVRResources_Version = "IVRResources_001";
 	public const string IVRDriverManager_Version = "IVRDriverManager_001";
@@ -7754,12 +8436,16 @@ public class OpenVR
 	public const int k_nActionSetOverlayGlobalPriorityMin = 16777216;
 	public const int k_nActionSetOverlayGlobalPriorityMax = 33554431;
 	public const int k_nActionSetPriorityReservedMin = 33554432;
-	public const string IVRInput_Version = "IVRInput_010";
+	public const string IVRInput_Version = "IVRInput_011";
 	public const ulong k_ulInvalidIOBufferHandle = 0;
 	public const string IVRIOBuffer_Version = "IVRIOBuffer_002";
 	public const uint k_ulInvalidSpatialAnchorHandle = 0;
 	public const string IVRSpatialAnchors_Version = "IVRSpatialAnchors_001";
 	public const string IVRDebug_Version = "IVRDebug_001";
+	public const string IVRIPCResourceManagerClient_Version = "IVRIPCResourceManagerClient_003";
+	public const uint k_nSteamVRVersionMajor = 2;
+	public const uint k_nSteamVRVersionMinor = 15;
+	public const uint k_nSteamVRVersionBuild = 6;
 	public const ulong k_ulDisplayRedirectContainer = 25769803779;
 	public const string IVRProperties_Version = "IVRProperties_001";
 	public const string k_pchPathUserHandRight = "/user/hand/right";
@@ -7795,14 +8481,18 @@ public class OpenVR
 	public const string k_pchPathUserElbowRight = "/user/elbow/right";
 	public const string k_pchPathUserKneeLeft = "/user/knee/left";
 	public const string k_pchPathUserKneeRight = "/user/knee/right";
+	public const string k_pchPathUserWristLeft = "/user/wrist/left";
+	public const string k_pchPathUserWristRight = "/user/wrist/right";
+	public const string k_pchPathUserAnkleLeft = "/user/ankle/left";
+	public const string k_pchPathUserAnkleRight = "/user/ankle/right";
 	public const string k_pchPathUserWaist = "/user/waist";
 	public const string k_pchPathUserChest = "/user/chest";
 	public const string k_pchPathUserCamera = "/user/camera";
 	public const string k_pchPathUserKeyboard = "/user/keyboard";
 	public const string k_pchPathClientAppKey = "/client_info/app_key";
 	public const ulong k_ulInvalidPathHandle = 0;
-	public const string IVRPaths_Version = "IVRPaths_001";
-	public const string IVRBlockQueue_Version = "IVRBlockQueue_004";
+	public const string IVRPaths_Version = "IVRPaths_002";
+	public const string IVRBlockQueue_Version = "IVRBlockQueue_005";
 
 	static uint VRToken { get; set; }
 
@@ -7822,6 +8512,7 @@ public class OpenVR
 			m_pVROverlay = null;
 			m_pVROverlayView = null;
 			m_pVRRenderModels = null;
+			m_pVRResources = null;
 			m_pVRExtendedDisplay = null;
 			m_pVRSettings = null;
 			m_pVRApplications = null;
@@ -7945,6 +8636,19 @@ public class OpenVR
 					m_pVRRenderModels = new CVRRenderModels(pInterface);
 			}
 			return m_pVRRenderModels;
+		}
+
+		public CVRResources VRResources()
+		{
+			CheckClear();
+			if (m_pVRResources == null)
+			{
+				var eError = EVRInitError.None;
+				var pInterface = OpenVRInterop.GetGenericInterface(FnTable_Prefix+IVRResources_Version, ref eError);
+				if (pInterface != IntPtr.Zero && eError == EVRInitError.None)
+					m_pVRResources = new CVRResources(pInterface);
+			}
+			return m_pVRResources;
 		}
 
 		public CVRExtendedDisplay VRExtendedDisplay()
@@ -8085,6 +8789,7 @@ public class OpenVR
 		private CVROverlay m_pVROverlay;
 		private CVROverlayView m_pVROverlayView;
 		private CVRRenderModels m_pVRRenderModels;
+		private CVRResources m_pVRResources;
 		private CVRExtendedDisplay m_pVRExtendedDisplay;
 		private CVRSettings m_pVRSettings;
 		private CVRApplications m_pVRApplications;
@@ -8116,6 +8821,7 @@ public class OpenVR
 	public static CVROverlay Overlay { get { return OpenVRInternal_ModuleContext.VROverlay(); } }
 	public static CVROverlayView OverlayView { get { return OpenVRInternal_ModuleContext.VROverlayView(); } }
 	public static CVRRenderModels RenderModels { get { return OpenVRInternal_ModuleContext.VRRenderModels(); } }
+	public static CVRResources Resources { get { return OpenVRInternal_ModuleContext.VRResources(); } }
 	public static CVRExtendedDisplay ExtendedDisplay { get { return OpenVRInternal_ModuleContext.VRExtendedDisplay(); } }
 	public static CVRSettings Settings { get { return OpenVRInternal_ModuleContext.VRSettings(); } }
 	public static CVRApplications Applications { get { return OpenVRInternal_ModuleContext.VRApplications(); } }
@@ -8131,6 +8837,8 @@ public class OpenVR
 	/** Finds the active installation of vrclient.dll and initializes it */
 	public static CVRSystem Init(ref EVRInitError peError, EVRApplicationType eApplicationType = EVRApplicationType.VRApplication_Scene, string pchStartupInfo= "")
 	{
+		CVRSystem pSystem = null;
+
 		try
 		{
 			VRToken = InitInternal2(ref peError, eApplicationType, pchStartupInfo);
@@ -8142,18 +8850,24 @@ public class OpenVR
 
 		OpenVRInternal_ModuleContext.Clear();
 
-		if (peError != EVRInitError.None)
-			return null;
-
-		bool bInterfaceValid = IsInterfaceVersionValid(IVRSystem_Version);
-		if (!bInterfaceValid)
+		if (peError == EVRInitError.None && !IsInterfaceVersionValid(IVRSystem_Version))
 		{
-			ShutdownInternal();
 			peError = EVRInitError.Init_InterfaceNotFound;
-			return null;
 		}
 
-		return OpenVR.System;
+		if (peError == EVRInitError.None)
+		{
+			pSystem = OpenVR.System;
+			peError = pSystem.SetSDKVersion(k_nSteamVRVersionMajor, k_nSteamVRVersionMinor, k_nSteamVRVersionBuild);
+		}
+
+		if (peError != EVRInitError.None)
+		{
+			pSystem = null;
+			ShutdownInternal();
+		}
+
+		return pSystem;
 	}
 
 	/** unloads vrclient.dll. Any interface pointers from the interface are
