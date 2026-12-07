@@ -106,15 +106,13 @@ namespace Stride.Graphics
             var queue = GraphicsDevice.GraphicsQueue;
             lock (queue.Lock)
             {
-                // Signal semaphore (that we will wait on during present for GPU=>GPU sync, to make sure all previous command buffers have been executed)
+                // Signal the semaphore the present waits on. Its signal follows every command submitted before on the
+                // queue, so the batch needs no wait.
                 var submitSemaphore = submitSemaphores[currentBufferIndex];
-                var waitInfo = GraphicsDevice.SemaphoreSubmit(GraphicsDevice.FrameFence.Semaphore, GraphicsDevice.FrameFence.LastSignaledValue);
                 var signalInfo = GraphicsDevice.SemaphoreSubmit(submitSemaphore);
                 var submitInfo = new VkSubmitInfo2
                 {
                     sType = VkStructureType.SubmitInfo2,
-                    waitSemaphoreInfoCount = 1,
-                    pWaitSemaphoreInfos = &waitInfo,
                     signalSemaphoreInfoCount = 1,
                     pSignalSemaphoreInfos = &signalInfo,
                 };

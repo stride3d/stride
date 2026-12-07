@@ -101,7 +101,7 @@ namespace Stride.Graphics.Tests
         protected override void UnloadContent()
         {
             // Released by the device with its own resources, once the GPU is done, and before it reports live objects
-            GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.FrameFence.NextFenceValue, swapchainImage);
+            GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.Frames.CurrentFrame, swapchainImage);
             base.UnloadContent();
         }
 #endif

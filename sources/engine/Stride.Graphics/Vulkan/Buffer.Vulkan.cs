@@ -21,7 +21,7 @@ namespace Stride.Graphics
 
         private struct RetiredAllocation
         {
-            public ulong FenceValue;
+            public ulong Frame;
             public VkBuffer Buffer;
             public VkDeviceMemory Memory;
             public VkBufferView View;
@@ -124,16 +124,16 @@ namespace Stride.Graphics
 
             lock (retiredAllocations)
             {
-                // Same fence value as GraphicsDevice.Collect: the GPU is done with the old memory when the current frame completes
+                // Same frame as GraphicsDevice.Collect: the GPU is done with the old memory when the current frame completes
                 var current = new RetiredAllocation
                 {
-                    FenceValue = GraphicsDevice.FrameFence.NextFenceValue,
+                    Frame = GraphicsDevice.Frames.CurrentFrame,
                     Buffer = NativeBuffer,
                     Memory = NativeMemory,
                     View = NativeBufferView,
                 };
 
-                if (retiredAllocations.Count > 0 && GraphicsDevice.FrameFence.IsFenceCompleteInternal(retiredAllocations.Peek().FenceValue))
+                if (retiredAllocations.Count > 0 && GraphicsDevice.Frames.IsCompleted(retiredAllocations.Peek().Frame))
                 {
                     var free = retiredAllocations.Dequeue();
                     NativeBuffer = free.Buffer;
@@ -197,7 +197,7 @@ namespace Stride.Graphics
             while (retiredAllocations.Count > 0)
             {
                 var oldest = retiredAllocations.Peek();
-                if (oldest.FenceValue + MaxFreeAllocationAgeInFrames >= GraphicsDevice.FrameFence.LastCompletedFence)
+                if (oldest.Frame + MaxFreeAllocationAgeInFrames >= GraphicsDevice.Frames.LastCompletedFrame)
                     break;
 
                 retiredAllocations.Dequeue();

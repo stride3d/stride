@@ -97,31 +97,6 @@ public unsafe partial class GraphicsDevice
         }
 
         /// <summary>
-        ///   Waits for the specified fence value to be signaled by a Command Queue,
-        ///   blocking the calling thread if necessary.
-        /// </summary>
-        /// <param name="fenceValue">The fence value to wait for.</param>
-        /// <exception cref="InvalidOperationException">
-        ///   <paramref name="fenceValue"/> has not been signaled yet, so the wait would never end.
-        /// </exception>
-        /// <remarks>
-        ///   <para>
-        ///     This method ensures that the specified fence value has been reached before continuing execution.
-        ///     If the fence value is already complete, the method returns immediately. Otherwise, it blocks the
-        ///     calling thread until the fence value is signaled.
-        ///   </para>
-        ///   <para>
-        ///     Note that this method uses a lock to synchronize access to the underlying native fence,
-        ///     which may cause contention in multi-threaded scenarios if multiple threads are waiting
-        ///     on different fence values.
-        ///   </para>
-        /// </remarks>
-        internal void WaitForFenceCPUInternal(ulong fenceValue)
-        {
-            WaitForFenceCPUInternal(fenceValue, Timeout.Infinite);
-        }
-
-        /// <summary>
         ///   Waits for the specified fence value to be signaled by a Command Queue, blocking
         ///   the calling thread up to <paramref name="millisecondsTimeout"/>.
         /// </summary>
