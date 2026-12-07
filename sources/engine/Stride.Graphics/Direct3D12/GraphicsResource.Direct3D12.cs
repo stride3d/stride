@@ -12,15 +12,16 @@ namespace Stride.Graphics
     public abstract partial class GraphicsResource
     {
         /// <summary>
-        /// Fence value used with <see cref="GraphicsDevice.CopyFence"/> during resource initialization. Need to be waited on for CPU access.
+        ///   The sync point of the last submitted GPU write to the resource (its initial data, or a <see cref="CommandList.Copy(GraphicsResource, GraphicsResource)"/>
+        ///   to a staging resource). CPU access waits for it.
         /// </summary>
-        internal ulong? CopyFenceValue;
+        /// <remarks>
+        ///   The copies and the Command Lists run on the same queue, so the last submitted write completes after the others.
+        ///   It is set under <see cref="GraphicsDevice.QueueLock"/>, in submission order.
+        /// </remarks>
+        internal GpuSyncPoint WriteSyncPoint;
         /// <summary>
-        /// Fence value used with <see cref="GraphicsDevice.CommandListFence"/> when resource is being written by a command list (i.e. <see cref="CommandList.Copy(GraphicsResource, GraphicsResource)"/>). Need to be waited on for CPU access.
-        /// </summary>
-        internal ulong? CommandListFenceValue;
-        /// <summary>
-        /// Command list which updated the resource (i.e. <see cref="CommandList.Copy(GraphicsResource, GraphicsResource)"/>) before it has been submitted. Will become <see cref="CommandListFenceValue"/> when command list is submitted.
+        /// Command list which updated the resource (i.e. <see cref="CommandList.Copy(GraphicsResource, GraphicsResource)"/>) before it has been submitted. Its submission sets <see cref="WriteSyncPoint"/>.
         /// </summary>
         internal CommandList UpdatingCommandList;
 
@@ -54,7 +55,7 @@ namespace Stride.Graphics
 
             base.SwapInternal(other);
 
-            (CommandListFenceValue, otherResource.CommandListFenceValue)         = (otherResource.CommandListFenceValue, CommandListFenceValue);
+            (WriteSyncPoint, otherResource.WriteSyncPoint)                       = (otherResource.WriteSyncPoint, WriteSyncPoint);
             (UpdatingCommandList, otherResource.UpdatingCommandList)             = (otherResource.UpdatingCommandList, UpdatingCommandList);
             (NativeShaderResourceView, otherResource.NativeShaderResourceView)   = (otherResource.NativeShaderResourceView, NativeShaderResourceView);
             (NativeUnorderedAccessView, otherResource.NativeUnorderedAccessView) = (otherResource.NativeUnorderedAccessView, NativeUnorderedAccessView);

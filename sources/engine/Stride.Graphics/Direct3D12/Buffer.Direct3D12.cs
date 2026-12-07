@@ -235,10 +235,7 @@ namespace Stride.Graphics
                     if (result.IsFailure)
                         result.Throw();
 
-                    var copyFenceValue = GraphicsDevice.ExecuteAndWaitCopyQueueGPU();
-
-                    // Make sure any subsequent CPU access (i.e. MapSubresource) will wait for copy command list to be finished
-                    CopyFenceValue = copyFenceValue;
+                    GraphicsDevice.ExecuteAndWaitCopyQueueGPU(this);
                 }
 
                 // Done writing the upload buffer: a replaced one is released only once the GPU is done with it

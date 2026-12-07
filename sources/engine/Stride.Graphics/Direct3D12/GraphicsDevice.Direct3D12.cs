@@ -339,7 +339,7 @@ namespace Stride.Graphics
         {
             ulong frameFenceValue;
             lock (QueueLock)
-                frameFenceValue = FrameFence.Signal(nativeCommandQueue);
+                frameFenceValue = FrameFence.Signal(nativeCommandQueue).Value;
 
             // Throttle CPU ahead of GPU so the deferred-release queue stays bounded.
             if (frameFenceValue >= (ulong)MaxFramesInFlight)
@@ -411,10 +411,11 @@ namespace Stride.Graphics
 
                 nativeCommandQueue->ExecuteCommandLists((uint) pendingCount, commandListToExecute);
 
-                CommandListFence.Signal(NativeCommandQueue);
+                var syncPoint = CommandListFence.Signal(NativeCommandQueue);
+                for (int index = 0; index < count; index++)
+                    SetStagingWriteSyncPoints(commandLists[index], syncPoint);
             }
 
-            // After the signal: a staging resource gets a fence value another thread may wait on
             for (int index = 0; index < count; index++)
                 RecycleCommandListResources(commandLists[index], commandListFenceValue);
 
@@ -901,7 +902,7 @@ namespace Stride.Graphics
                 nativeCommandQueue->ExecuteCommandLists(NumCommandLists: 1, in commandList);
 
                 // The pool reuses a Command Allocator once the Command List fence reaches its value
-                var commandListFenceValue = CommandListFence.Signal(NativeCommandQueue);
+                var commandListFenceValue = CommandListFence.Signal(NativeCommandQueue).Value;
 
                 CommandAllocators.RecycleObject(commandListFenceValue, copyCommandAllocator);
                 copyCommandAllocator = default;
@@ -909,20 +910,19 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Waits for the Command Queue for copy commands to complete execution of the current Command List.
+        ///   Submits the copy Command List that writes a Graphics Resource, and signals the copy fence after it.
         /// </summary>
-        /// <remarks>
-        ///   This method ensures that all commands submitted to the copy queue are fully executed
-        ///   before proceeding. It signals the associated fence and waits for its completion,
-        ///   throwing an exception if the operation fails.
-        /// </remarks>
-        internal ulong ExecuteAndWaitCopyQueueGPU()
+        /// <param name="resource">The Graphics Resource the copy writes. Its CPU access waits for the copy.</param>
+        /// <returns>The sync point of the copy.</returns>
+        internal GpuSyncPoint ExecuteAndWaitCopyQueueGPU(GraphicsResource resource)
         {
             lock (QueueLock)
             {
                 ExecuteCopyCommandList();
 
-                return CopyFence.Signal(NativeCommandQueue);
+                var syncPoint = CopyFence.Signal(NativeCommandQueue);
+                resource.WriteSyncPoint = syncPoint;
+                return syncPoint;
             }
         }
 
@@ -962,7 +962,7 @@ namespace Stride.Graphics
 
             ulong frameFenceValue;
             lock (QueueLock)
-                frameFenceValue = FrameFence.Signal(NativeCommandQueue);
+                frameFenceValue = FrameFence.Signal(NativeCommandQueue).Value;
             if (!FrameFence.WaitForFenceCPUInternal(frameFenceValue, GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] GPU queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown. A pending Present whose window was already destroyed can never complete.");
         }
@@ -1293,13 +1293,11 @@ namespace Stride.Graphics
         /// <param name="commandList">
         ///   The Compiled Command List to execute.
         /// </param>
-        /// <returns>
-        ///   The fence value associated with the execution of the Command List.
-        ///   This value can be used to track its completion.
-        /// </returns>
-        internal ulong ExecuteCommandListInternal(CompiledCommandList commandList)
+        /// <returns>The sync point of the execution of the Command List.</returns>
+        internal GpuSyncPoint ExecuteCommandListInternal(CompiledCommandList commandList)
         {
             ulong commandListFenceValue;
+            GpuSyncPoint syncPoint;
             lock (QueueLock)
             {
                 // No GPU wait on our own fences, as in ExecuteCommandLists
@@ -1314,7 +1312,8 @@ namespace Stride.Graphics
                 var nativeCommandList = commandList.NativeCommandList.AsComPtr<ID3D12GraphicsCommandList7, ID3D12CommandList>();
                 nativeCommandQueue->ExecuteCommandLists(NumCommandLists: 1, ref nativeCommandList);
 
-                CommandListFence.Signal(NativeCommandQueue);
+                syncPoint = CommandListFence.Signal(NativeCommandQueue);
+                SetStagingWriteSyncPoints(commandList, syncPoint);
 
                 if (IsDebugMode)
                 {
@@ -1328,7 +1327,19 @@ namespace Stride.Graphics
 
             RecycleCommandListResources(commandList, commandListFenceValue);
 
-            return commandListFenceValue;
+            return syncPoint;
+        }
+
+        /// <summary>
+        ///   Gives the staging Graphics Resources a Command List writes the sync point of its submission.
+        ///   Called under <see cref="QueueLock"/>, so a resource always keeps the sync point of its last submitted write.
+        /// </summary>
+        private static void SetStagingWriteSyncPoints(CompiledCommandList commandList, GpuSyncPoint syncPoint)
+        {
+            foreach (var stagingResource in commandList.StagingResources)
+            {
+                stagingResource.WriteSyncPoint = syncPoint;
+            }
         }
 
         /// <summary>
@@ -1406,12 +1417,6 @@ namespace Stride.Graphics
         /// </remarks>
         private void RecycleCommandListResources(CompiledCommandList commandList, ulong fenceValue)
         {
-            // Set fence on staging textures
-            foreach (var stagingResource in commandList.StagingResources)
-            {
-                stagingResource.CommandListFenceValue = fenceValue;
-            }
-
             StagingResourceLists.Release(commandList.StagingResources);
             commandList.StagingResources.Clear();
 

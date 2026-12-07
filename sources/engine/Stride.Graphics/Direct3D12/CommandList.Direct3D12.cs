@@ -306,10 +306,10 @@ namespace Stride.Graphics
             var blendFactor = boundBlendFactor;
 
             var commandList = Close();
-            var commandListFenceValue = GraphicsDevice.ExecuteCommandListInternal(commandList);
+            var syncPoint = GraphicsDevice.ExecuteCommandListInternal(commandList);
 
             if (wait)
-                GraphicsDevice.CommandListFence.WaitForFenceCPUInternal(commandListFenceValue);
+                syncPoint.Wait();
 
             Reset();
 
@@ -1680,8 +1680,7 @@ namespace Stride.Graphics
                         CopyTextureToStagingTexture(sourceTexture, sourceParent, destinationTexture);
                     }
 
-                    // Fence for host access
-                    destinationParent.CommandListFenceValue = null;
+                    // Host access waits for the submission
                     destinationParent.UpdatingCommandList = this;
                     OpenCommandList.StagingResources.Add(destinationParent);
                 }
@@ -1696,12 +1695,8 @@ namespace Stride.Graphics
             //
             void CopyStagingTextureToStagingTexture(Texture sourceTexture, Texture destinationTexture)
             {
-                // Wait for any pending GPU copies (e.g. InitializeStagingData) before reading
-                if (sourceTexture.CopyFenceValue.HasValue)
-                {
-                    GraphicsDevice.CopyFence.WaitForFenceCPUInternal(sourceTexture.CopyFenceValue.Value);
-                    sourceTexture.CopyFenceValue = null;
-                }
+                // Wait for the pending GPU writes (e.g. InitializeStagingData) before reading
+                sourceTexture.WriteSyncPoint.Wait();
 
                 var size = destinationTexture.ComputeBufferTotalSize();
 
@@ -1805,8 +1800,7 @@ namespace Stride.Graphics
 
                 if (destinationBuffer.Usage == GraphicsResourceUsage.Staging)
                 {
-                    // Fence for host access
-                    destinationBuffer.CommandListFenceValue = null;
+                    // Host access waits for the submission
                     destinationBuffer.UpdatingCommandList = this;
                     OpenCommandList.StagingResources.Add(destinationBuffer);
                 }
@@ -2067,8 +2061,7 @@ namespace Stride.Graphics
                         PlacedFootprint = footprint
                     };
 
-                    // Fence for host access
-                    destinationParent.CommandListFenceValue = null;
+                    // Host access waits for the submission
                     destinationParent.UpdatingCommandList = this;
                     OpenCommandList.StagingResources.Add(destinationParent);
                 }
@@ -2566,8 +2559,8 @@ namespace Stride.Graphics
                 if (
                     // used in command list which hasn't be submitted yet? (only valid if our own, checked later)
                     resource.UpdatingCommandList is not null
-                    // updated in a previous command list which hasn't be finished yet
-                    || (resource.CommandListFenceValue is not null && !GraphicsDevice.CommandListFence.IsFenceCompleteInternal(resource.CommandListFenceValue.Value)))
+                    // written by a submission which hasn't finished yet
+                    || !resource.WriteSyncPoint.IsCompleted)
                 {
                     if (doNotWait)
                     {
@@ -2576,28 +2569,15 @@ namespace Stride.Graphics
 
                     if (resource.UpdatingCommandList == this)
                         // Need to flush? (check if part of current Command List)
-                        // resource.CommandListFenceValue should be set after
+                        // Its submission sets resource.WriteSyncPoint
                         FlushInternal(wait: false);
                     else if (resource.UpdatingCommandList is not null)
                         throw new InvalidOperationException("CommandList updating the staging resource has not been submitted");
-
-                    if (resource.CommandListFenceValue is null)
-                        throw new InvalidOperationException($"Invalid state for {resource.CommandListFenceValue}");
-
-                    GraphicsDevice.CommandListFence.WaitForFenceCPUInternal(resource.CommandListFenceValue.Value);
-
-                    // We're now up to date, remove command list fence value (if any)
-                    resource.CommandListFenceValue = null;
                 }
             }
 
-            // Also make sure all copy queues are done
-            // (important for all cases, since it uploads initial data and also set resource barrier)
-            if (resource.CopyFenceValue.HasValue)
-            {
-                GraphicsDevice.CopyFence.WaitForFenceCPUInternal(resource.CopyFenceValue.Value);
-                resource.CopyFenceValue = null;
-            }
+            // Every CPU access waits for the GPU writes: the initial data and its layout transition too
+            resource.WriteSyncPoint.Wait();
 
             scoped ref var fullRange = ref NullRef<D3D12Range>();
 
