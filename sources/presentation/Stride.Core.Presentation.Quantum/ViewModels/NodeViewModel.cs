@@ -181,12 +181,6 @@ public class NodeViewModel : DispatcherViewModel, IDynamicMetaObjectProvider
     public int Level => Parent?.Level + 1 ?? 0;
 
     /// <summary>
-    /// Gets the member info (if any).
-    /// </summary>
-    [Obsolete]
-    public MemberInfo? MemberInfo => null;
-
-    /// <summary>
     /// Gets whether this node contains a list.
     /// </summary>
     /// <remarks>Used mostly for sorting purpose.</remarks>
