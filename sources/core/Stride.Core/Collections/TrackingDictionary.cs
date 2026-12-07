@@ -171,7 +171,7 @@ public class TrackingDictionary<TKey, TValue> : IDictionary<TKey, TValue>, IDict
     {
         var collectionChanged = itemRemoved;
         if (collectionChanged != null && innerDictionary.Contains(item))
-            return innerDictionary.Remove(item.Key);
+            return Remove(item.Key);
 
         return ((IDictionary<TKey, TValue>)innerDictionary).Remove(item);
     }
