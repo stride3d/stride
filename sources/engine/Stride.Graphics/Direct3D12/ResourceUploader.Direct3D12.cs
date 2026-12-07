@@ -205,7 +205,7 @@ internal sealed unsafe class ResourceUploader : IDisposable
                     MarkTakenOver(upload);
                 else
                     submitted.Add(upload);
-                upload.IsSubmitted = true;
+                Volatile.Write(ref upload.IsSubmitted, true);
             }
         }
         batch.Clear();

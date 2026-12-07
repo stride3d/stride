@@ -193,13 +193,19 @@ namespace Stride.Streaming
         }
 
         /// <inheritdoc />
-        internal override void FlushSync()
+        internal override bool FlushSync(bool force)
         {
             if (textureToSync == null)
-                return;
+                return true;
+
+            // The first draw that uses the new texture would make the graphics queue wait for its upload: until the upload
+            // completes, the current mips stay
+            if (!force && !textureToSync.IsUploadComplete)
+                return false;
 
             // register the new memory usage
             Manager.RegisterMemoryUsage(textureToSync.SizeInBytes - texture.SizeInBytes);
+            residentMips = textureToSync.MipLevelCount;
 
             // Texture is loaded and created in the async task.
             // But we have to sync on main therad with the engine to prevent leaks.
@@ -212,6 +218,7 @@ namespace Stride.Streaming
 
             textureToSync.Dispose();
             textureToSync = null;
+            return true;
         }
 
         /// <inheritdoc />
@@ -342,8 +349,6 @@ namespace Stride.Streaming
                 // Create texture (use staging object and swap it on sync)
                 textureToSync = Texture.New(texture.GraphicsDevice, newDesc, new TextureViewDescription(), dataBoxes);
                 textureToSync.FullQualitySize = texture.FullQualitySize;
-
-                residentMips = newDesc.MipLevelCount;
             }
             finally
             {
