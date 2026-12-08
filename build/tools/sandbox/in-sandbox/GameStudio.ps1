@@ -65,10 +65,12 @@ function Start-Gs([string]$Solution, [string]$Arguments = '', [switch]$FirstChan
 # Waits until the main window of Game Studio shows -Title and the "Opening session" window is gone. Answers an Upgrade
 # question with Upgrade (for every package); throws at any other dialog, with its tree. A session that opens with errors
 # keeps the "Opening session" window, which says "Operation failed.": throws with the errors of its log, or with
-# -AllowErrors closes that window and returns them.
+# -AllowErrors closes that window and returns them. A session that fails to open has that window and no main window:
+# throws with its errors, also with -AllowErrors.
 function Wait-Session([string]$Title, [int]$TimeoutSec = 600, [switch]$AllowErrors) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $last = ''
+    $failedAt = $null
     while ($watch.Elapsed.TotalSeconds -lt $TimeoutSec) {
         $windows = Get-GsWindows
         $joined = $windows -join "`n"
@@ -78,10 +80,17 @@ function Wait-Session([string]$Title, [int]$TimeoutSec = 600, [switch]$AllowErro
         $main = $windows | Where-Object { $_ -match 'Stride Game Studio' -and $_ -match [regex]::Escape($Title) }
         $opening = $windows | Where-Object { $_ -match 'Opening session' }
         if ($main -and -not $opening) { return "$(Stamp) session $Title open after $([int]$watch.Elapsed.TotalSeconds) s" }
-        if ($main -and $opening) {
+        if ($opening) {
             $hwnd = Get-Hwnd @($opening)[0]
             if ((& $Uia find $hwnd '=Operation failed.' Text) -match '^Text') {
                 $errors = @(& $Uia text $hwnd PART_LogTextBox Document | Where-Object { $_ -match '^\s*(\[[^\]]*\]: )?(Error|Fatal)' })
+                if (-not $main) {
+                    # The main window of a session that opens with errors may come a little after the failure
+                    if ($null -eq $failedAt) { $failedAt = $watch.Elapsed.TotalSeconds }
+                    elseif ($watch.Elapsed.TotalSeconds - $failedAt -ge 10) { throw "session $Title failed to open with $($errors.Count) error(s):`n$($errors -join "`n")" }
+                    Start-Sleep 3
+                    continue
+                }
                 if (-not $AllowErrors) { throw "session $Title opened with $($errors.Count) error(s):`n$($errors -join "`n")" }
                 & $Uia invoke $hwnd '=Close' Button | Out-Null
                 $errors

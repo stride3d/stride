@@ -60,7 +60,7 @@ Each checkout has a work folder, `%LOCALAPPDATA%\Stride\Sandbox\<checkout folder
 | `nuget-packages\` | What the sandbox restored, so a new sandbox restores faster |
 | `tools\` | `uia.exe`, `fchook.dll`, `GameStudio.ps1` |
 
-The repo is mapped read-only at its own path. Game Studio and the asset compiler write next to their exe (`local`, `roaming`, `cache`): `start` puts writable folders of the work folder there.
+The repo is mapped read-only at its own path, and so is your NuGet packages folder, where the repo's builds find their packages. A `NuGet.Config` in the parent folder of the repo names that folder as a fallback package folder, so that Game Studio finds the packages of the repo's DLLs there; the games of `projects\` don't see it. Game Studio and the asset compiler write next to their exe (`local`, `roaming`, `cache`): `start` puts writable folders of the work folder there.
 
 ## One sandbox at a time
 
@@ -80,7 +80,7 @@ A job is a PowerShell script that runs in the desktop session of the sandbox. [i
 |---|---|
 | `New-Game <name>` | Makes a game in `C:\sbx\projects\<name>` from the game templates of the Game Studio under test; returns its solution |
 | `Start-Gs <solution> [-FirstChanceLog]` | Starts Game Studio. `-FirstChanceLog` logs every first-chance exception to `logs\fchook-<pid>.log`: the exceptions Game Studio catches and never logs |
-| `Wait-Session <title> [-AllowErrors]` | Waits for the session to open, answers the Upgrade question, fails at any other dialog or a crash. A session that opens with errors fails with them; with `-AllowErrors`, it closes the "Operation failed." window and returns them |
+| `Wait-Session <title> [-AllowErrors]` | Waits for the session to open, answers the Upgrade question, fails at any other dialog or a crash. A session that opens with errors fails with them; with `-AllowErrors`, it closes the "Operation failed." window and returns them. A session that fails to open always fails with its errors |
 | `Save-Session <title> [<folder>]` | Presses Ctrl+S and waits for the end of the save: the `*` of unsaved changes leaves the title and the "Saving session" window is gone. A Game Studio without that `*` (4.4) has saved when an asset file under `<folder>` is written. Fails when the save fails |
 | `Clear-Dialogs <title>` | Answers the dialogs that came up: "reload the assemblies" gets Don't reload, others OK |
 | `Shot <name>` | Picture of the screen: `shots\<name>.png` |
