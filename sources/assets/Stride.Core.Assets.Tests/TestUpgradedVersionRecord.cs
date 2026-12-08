@@ -389,6 +389,33 @@ public class TestUpgradedVersionRecord : IDisposable
     }
 
     [Fact]
+    public void AProjectLoadedWithoutASolutionHasTheProjectsItReferencesUpgradedFirst()
+    {
+        // From 1.0.0 to 2.0.0, the asset of the package moved to a package it depends on
+        var moved = new AssetObjectTestSub { Id = AssetId.New(), Value = 1 };
+        WriteFeedPackage("UpgradeRecord.CodeRules", "1.0.0", new Dictionary<string, Asset> { ["Moved.sdtestsub"] = moved });
+        WriteFeedPackage("UpgradeRecord.CodeRules", "2.0.0", new Dictionary<string, Asset>(), ("UpgradeRecord.CodeRules.Assets", "2.0.0"));
+        WriteFeedPackage("UpgradeRecord.CodeRules.Assets", "2.0.0", new Dictionary<string, Asset> { ["Moved.sdtestsub"] = moved });
+        WriteLocalFeed();
+        var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.0" />""", sdk: true);
+        var windows = WriteProject("Game.Windows", """<ProjectReference Include="..\Game\Game.csproj" />""", sdk: true);
+
+        var result = new PackageSessionResult();
+        PackageSession.Load(windows, result, new PackageLoadParameters { AutoCompileProjects = true, LoadAssemblyReferences = false });
+        Assert.NotNull(result.Session);
+        using var session = result.Session;
+        session.Save(result);
+
+        Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
+        // The executable is restored again once its game library is upgraded: the session has only the new packages
+        Assert.Equal([new PackageVersion("2.0.0")], session.Packages.Where(x => x.Meta.Name == "UpgradeRecord.CodeRules").Select(x => x.Meta.Version));
+        Assert.Equal("UpgradeRecord.CodeRules.Assets", session.FindAsset(moved.Id)?.Package?.Meta.Name);
+        Assert.Contains(new UFile(game), CodeRunner.MigratedProjects);
+        Assert.Equal(new Dictionary<string, string> { ["UpgradeRecord.CodeRules"] = "2.0.0" }, ReadRecords(game));
+        Assert.Equal(new Dictionary<string, string> { ["UpgradeRecord.CodeRules"] = "2.0.0" }, ReadRecords(windows));
+    }
+
+    [Fact]
     public void AProjectAddedToASavedSessionHasItsCodeMigrated()
     {
         var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.Succeeds" Version="2.0.0" />""");
@@ -1925,14 +1952,7 @@ public class TestUpgradedVersionRecord : IDisposable
     {
         var feed = Directory.CreateDirectory(Path.Combine(directory, "feed")).FullName;
         foreach (var (id, version) in packages)
-        {
-            using var archive = ZipFile.Open(Path.Combine(feed, $"{id}.{version}.nupkg"), ZipArchiveMode.Create);
-            using var nuspec = archive.CreateEntry($"{id}.nuspec").Open();
-            XNamespace ns = "http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd";
-            new XDocument(new XElement(ns + "package", new XElement(ns + "metadata",
-                new XElement(ns + "id", id), new XElement(ns + "version", version), new XElement(ns + "authors", "Stride"), new XElement(ns + "description", id))))
-                .Save(nuspec);
-        }
+            WriteFeedPackage(id, version);
         new XDocument(new XElement("configuration",
             new XElement("config", new XElement("add", new XAttribute("key", "globalPackagesFolder"), new XAttribute("value", Path.Combine(directory, "packages")))),
             new XElement("packageSources", new XElement("clear"), new XElement("add", new XAttribute("key", "feed"), new XAttribute("value", feed)))))
@@ -1941,6 +1961,34 @@ public class TestUpgradedVersionRecord : IDisposable
         // that an earlier test restored is found there although this test's feed lacks it
         new XDocument(new XElement("Project", new XElement("PropertyGroup", new XElement("RestorePackagesPath", Path.Combine(directory, "packages")))))
             .Save(Path.Combine(directory, "Directory.Build.props"));
+    }
+
+    // A package of the local feed of WriteLocalFeed, with these dependencies. With assets, even none, it is a Stride package: its
+    // .sdpkg has them in its asset folder.
+    private void WriteFeedPackage(string id, string version, IReadOnlyDictionary<string, Asset>? assets = null, params (string Id, string Version)[] dependencies)
+    {
+        var feed = Directory.CreateDirectory(Path.Combine(directory, "feed")).FullName;
+        using var archive = ZipFile.Open(Path.Combine(feed, $"{id}.{version}.nupkg"), ZipArchiveMode.Create);
+        using (var nuspec = archive.CreateEntry($"{id}.nuspec").Open())
+        {
+            XNamespace ns = "http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd";
+            new XDocument(new XElement(ns + "package", new XElement(ns + "metadata",
+                new XElement(ns + "id", id), new XElement(ns + "version", version), new XElement(ns + "authors", "Stride"), new XElement(ns + "description", id),
+                dependencies.Length == 0 ? null : new XElement(ns + "dependencies", new XElement(ns + "group", new XAttribute("targetFramework", "net10.0"),
+                    dependencies.Select(x => new XElement(ns + "dependency", new XAttribute("id", x.Id), new XAttribute("version", $"[{x.Version}]"))))))))
+                .Save(nuspec);
+        }
+        if (assets is null)
+            return;
+
+        using (var sdpkg = new StreamWriter(archive.CreateEntry($"stride/{id}.sdpkg").Open()))
+            sdpkg.Write($"!Package\nSerializedVersion: {{Assets: 3.1.0.0}}\nMeta:\n    Name: {id}\n    Version: {version}\nAssetFolders:\n    -   Path: !dir Assets\n");
+        foreach (var (name, asset) in assets)
+        {
+            var file = Path.Combine(directory, "assets", id, version, name);
+            AssetFileSerializer.Save(file, asset, null);
+            archive.CreateEntryFromFile(file, $"stride/Assets/{name}");
+        }
     }
 
     private string WriteSolution(params string[] projects)

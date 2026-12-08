@@ -481,6 +481,41 @@ partial class PackageSession
         }
     }
 
+    // Adds to a session without a solution file the projects that its projects reference, as a solution lists them: they are then
+    // restored and their code migrated with the others, and each one is upgraded before the projects that reference it.
+    // Otherwise they would join through the restore of the projects that reference them, which keep the old packages.
+    private void AddReferencedProjects(ILogger log, PackageLoadParameters loadParameters)
+    {
+        // Note: list grows as referenced projects are added
+        for (var i = 0; i < Projects.Count; i++)
+        {
+            if (Projects[i] is not SolutionProject { FullPath: { } fullPath } project || project.Package.State >= PackageState.DependenciesReady)
+                continue;
+            var projectPath = fullPath.ToOSPath();
+            if (!File.Exists(projectPath))
+                continue;
+            Microsoft.Build.Evaluation.Project msProject;
+            try
+            {
+                msProject = LoadOrGetCachedProject(projectPath, loadParameters);
+            }
+            catch (Exception)
+            {
+                // A project that can't be evaluated is left to its load to report
+                continue;
+            }
+
+            foreach (var projectReference in msProject.GetItems("ProjectReference").ToList())
+            {
+                var referencedPath = new UFile(Path.Combine(Path.GetDirectoryName(projectPath)!, projectReference.EvaluatedInclude));
+                if (!SupportedProgrammingLanguages.IsProjectExtensionSupported(Path.GetExtension(referencedPath.ToOSPath()).ToLowerInvariant())
+                    || !File.Exists(referencedPath) || Projects.OfType<SolutionProject>().Any(x => x.FullPath == referencedPath))
+                    continue;
+                Projects.Add(LoadProject(log, referencedPath.ToOSPath(), loadParameters));
+            }
+        }
+    }
+
     /// <summary>
     /// Loads the packages of <paramref name="project"/>'s flattened dependencies that the session does not have yet.
     /// </summary>

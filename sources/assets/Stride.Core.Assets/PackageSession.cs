@@ -1192,10 +1192,12 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
             // (this is called again after everything is already DependenciesReady).
             dependenciesRestoredUpFront = false;
             unrestoredProjects.Clear();
-            var projectsToLoad = Projects.OfType<SolutionProject>().Where(x => x.Package.State < PackageState.DependenciesReady).ToList();
             // A new session names its solution before its first save writes the file: until then, the restore and the
             // source-code migration go by project
             var solutionOnDisk = HasSolution && File.Exists(SolutionPath.ToOSPath());
+            if (!solutionOnDisk)
+                AddReferencedProjects(log, loadParameters);
+            var projectsToLoad = Projects.OfType<SolutionProject>().Where(x => x.Package.State < PackageState.DependenciesReady).ToList();
             if (projectsToLoad.Count > 0 && loadParameters.AutoCompileProjects && solutionOnDisk)
             {
                 try
