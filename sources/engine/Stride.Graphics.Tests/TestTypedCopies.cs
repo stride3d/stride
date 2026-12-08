@@ -31,7 +31,7 @@ public class TestTypedCopies : GraphicTestGameBase
             var values = Enumerable.Range(0, 64).ToArray();
             using var source = Buffer.New(device, values, BufferFlags.VertexBuffer, CpuAccess.None);
             using var middle = Buffer.New(device, new int[8], BufferFlags.VertexBuffer, CpuAccess.None);
-            using var readback = Buffer.New(device, 64 * sizeof(int), BufferFlags.None, CpuAccess.Read);
+            using var readback = Buffer.Readback.New(device, 64 * sizeof(int));
 
             commandList.CopyBuffer(source, 16 * sizeof(int), middle, 0, 8 * sizeof(int));
             commandList.CopyBuffer(source, 0, readback, 0, 64 * sizeof(int));

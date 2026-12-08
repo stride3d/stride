@@ -24,6 +24,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 using Stride.Core.Serialization;
 using Stride.Core.Serialization.Contents;
@@ -604,6 +605,37 @@ namespace Stride.Graphics
                     throw new InvalidOperationException($"The Buffer is mapped with {nameof(CommandList)}.{nameof(CommandList.MapSubResource)}.");
                 mappedMemory = MapImpl();
             }
+            return new Span<byte>(mappedMemory, SizeInBytes);
+        }
+
+        /// <summary>
+        ///   Waits for the GPU copies recorded into the Buffer so far, whose Command List was submitted (see
+        ///   <see cref="CommandList.SubmitWritesOf"/>), so that the CPU can read it.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">A Command List that copies into the Buffer has not been submitted.</exception>
+        internal void WaitForGpuWrites()
+        {
+#if STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
+            GraphicsDevice.Uploader.SubmitUploadOf(this);
+#endif
+#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
+            if (Volatile.Read(ref UpdatingRecording) != 0)
+                throw new InvalidOperationException("A Command List that copies into the Buffer has not been submitted.");
+            WriteSyncPoint.Wait();
+#endif
+        }
+
+        /// <summary>
+        ///   Maps the memory of the Buffer for the CPU without the checks of <see cref="Map"/>, until <see cref="Unmap"/>:
+        ///   for the read-backs, once the GPU has run the copies into it.
+        /// </summary>
+        /// <remarks>
+        ///   On Direct3D 11 only the render thread calls it: the native map uses the immediate context.
+        /// </remarks>
+        internal unsafe Span<byte> MapMemory()
+        {
+            if (mappedMemory is null)
+                mappedMemory = MapImpl();
             return new Span<byte>(mappedMemory, SizeInBytes);
         }
 

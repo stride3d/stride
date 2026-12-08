@@ -65,7 +65,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
         {
             using var texture = Texture.New2D(game.GraphicsDevice, 4, 4, PixelFormat.R8G8B8A8_UNorm);
             var footprint = texture.GetCopyableFootprint(0);
-            using var buffer = Buffer.New(game.GraphicsDevice, (int) footprint.Size, BufferFlags.None, CpuAccess.Read);
+            using var buffer = Buffer.Readback.New(game.GraphicsDevice, (int) footprint.Size);
 
             Assert.Throws<ArgumentException>(() => game.GraphicsContext.CommandList.CopyBufferToTexture(buffer, 0, texture, 0));
         });
@@ -78,7 +78,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
         {
             var commandList = game.GraphicsContext.CommandList;
             using var texture = Texture.New2D(game.GraphicsDevice, 8, 8, PixelFormat.R8G8B8A8_UNorm);
-            using var buffer = Buffer.New(game.GraphicsDevice, (int) texture.GetCopyableFootprint(0).Size, BufferFlags.None, CpuAccess.Read);
+            using var buffer = Buffer.Readback.New(game.GraphicsDevice, (int) texture.GetCopyableFootprint(0).Size);
             var alignment = game.GraphicsDevice.Features.TextureCopyPlacementAlignment;
 
             Assert.Throws<ArgumentException>(() => commandList.CopyTextureToBuffer(texture, 0, buffer, bufferOffset: 2));
@@ -103,7 +103,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
             var size = (int) (secondFootprint.Offset + secondFootprint.Size);
             var overwrite = Enumerable.Repeat((byte) 0xAB, 16).ToArray();
             using var overwriteSource = Buffer.New(device, overwrite, BufferFlags.VertexBuffer, CpuAccess.None);
-            using var buffer = Buffer.New(device, size, BufferFlags.None, CpuAccess.Read);
+            using var buffer = Buffer.Readback.New(device, size);
 
             // On Direct3D 11 both texture copies wait in staging Textures: the buffer copy after them writes last
             commandList.CopyTextureToBuffer(firstTexture, 0, buffer, footprint.Offset);
@@ -186,7 +186,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
 
         byte[][] CopyOut(Texture from)
         {
-            using var readback = Buffer.New(device, (int) size, BufferFlags.None, CpuAccess.Read);
+            using var readback = Buffer.Readback.New(device, (int) size);
             for (int i = 0; i < footprints.Length; i++)
                 commandList.CopyTextureToBuffer(from, i, readback, footprints[i].Offset);
             var bytes = readback.GetData<byte>(commandList);

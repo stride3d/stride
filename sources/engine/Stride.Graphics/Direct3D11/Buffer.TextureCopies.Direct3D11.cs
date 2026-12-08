@@ -257,6 +257,29 @@ public unsafe partial class Buffer
     }
 
     /// <summary>
+    ///   Waits until the CPU can read the Read Buffer: the GPU has run the copies into it, the pending copies of
+    ///   Textures included.
+    /// </summary>
+    /// <param name="doNotWait"><see langword="true"/> to only ask, with <c>D3D11_MAP_FLAG_DO_NOT_WAIT</c>.</param>
+    /// <returns><see langword="true"/> if the CPU can read the Buffer.</returns>
+    internal bool WaitUntilReadable(bool doNotWait)
+    {
+        if (!ResolvePendingTextureCopies(doNotWait))
+            return false;
+
+        var context = GraphicsDevice.NativeDeviceContext.Handle;
+        MappedSubresource memory = default;
+        HResult result = context->Map((ID3D11Resource*) nativeBuffer, Subresource: 0, Silk.NET.Direct3D11.Map.Read, (uint) (doNotWait ? MapFlag.DONotWait : 0), ref memory);
+        if (doNotWait && result == DxgiConstants.ErrorWasStillDrawing)
+            return false;
+        if (result.IsFailure)
+            result.Throw();
+
+        context->Unmap((ID3D11Resource*) nativeBuffer, Subresource: 0);
+        return true;
+    }
+
+    /// <summary>
     ///   Releases the staging resources of the copies between Textures and the Buffer, and forgets the pending copies.
     /// </summary>
     private void DisposeTextureCopies()

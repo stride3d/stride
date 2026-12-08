@@ -18,6 +18,11 @@ public unsafe partial struct CompiledCommandList
     internal CommandList Builder;
 
     /// <summary>
+    ///   Identifies the recording among all the recordings of the process; never 0.
+    /// </summary>
+    internal long RecordingId;
+
+    /// <summary>
     ///   The internal native Direct3D 12 Command List for graphics commands.
     /// </summary>
     internal ComPtr<ID3D12GraphicsCommandList7> NativeCommandList;

@@ -30,6 +30,9 @@ namespace Stride.Graphics
 {
     public unsafe partial class CommandList
     {
+        // The last RecordingId given, for all the Command Lists of the process
+        private static long lastRecordingId;
+
         // Descriptor heap for Shader Resource Views (SRV), Constant Buffers (CBV), and Unordered Access Views (UAV)
         private DescriptorHeapWrapper srvHeap;
         private int srvHeapOffset = GraphicsDevice.SrvHeapSize;
@@ -190,6 +193,7 @@ namespace Stride.Graphics
             ClearBoundBuffers();
 
             currentCommandList.Builder = this;
+            currentCommandList.RecordingId = Interlocked.Increment(ref lastRecordingId);
             currentCommandList.SrvHeaps = GraphicsDevice.DescriptorHeapLists.Acquire();
             currentCommandList.SamplerHeaps = GraphicsDevice.DescriptorHeapLists.Acquire();
             currentCommandList.StagingResources = GraphicsDevice.StagingResourceLists.Acquire();
@@ -272,12 +276,6 @@ namespace Stride.Graphics
                     GraphicsDevice.FlushDebugMessages();
 
                 result.Throw();
-            }
-
-            // Staging resources not updated anymore
-            foreach (var stagingResource in currentCommandList.StagingResources)
-            {
-                stagingResource.UpdatingCommandList = null;
             }
 
             // Recycle heaps
@@ -1722,7 +1720,7 @@ namespace Stride.Graphics
                     }
 
                     // Host access waits for the submission
-                    destinationParent.UpdatingCommandList = this;
+                    destinationParent.UpdatingRecording = OpenCommandList.RecordingId;
                     OpenCommandList.StagingResources.Add(destinationParent);
                 }
                 else // Copy Texture -> Texture
@@ -2092,7 +2090,7 @@ namespace Stride.Graphics
                     };
 
                     // Host access waits for the submission
-                    destinationParent.UpdatingCommandList = this;
+                    destinationParent.UpdatingRecording = OpenCommandList.RecordingId;
                     OpenCommandList.StagingResources.Add(destinationParent);
                 }
                 else // Regular Texture
@@ -2149,7 +2147,7 @@ namespace Stride.Graphics
             if (destination.CpuAccess == CpuAccess.Read)
             {
                 // Host access waits for the submission
-                destination.UpdatingCommandList = this;
+                destination.UpdatingRecording = OpenCommandList.RecordingId;
                 OpenCommandList.StagingResources.Add(destination);
             }
         }
@@ -2238,7 +2236,7 @@ namespace Stride.Graphics
             if (buffer.CpuAccess == CpuAccess.Read)
             {
                 // Host access waits for the submission
-                buffer.UpdatingCommandList = this;
+                buffer.UpdatingRecording = OpenCommandList.RecordingId;
                 OpenCommandList.StagingResources.Add(buffer);
             }
         }
@@ -2737,8 +2735,8 @@ namespace Stride.Graphics
 
                 // Need to wait?
                 if (
-                    // used in command list which hasn't be submitted yet? (only valid if our own, checked later)
-                    resource.UpdatingCommandList is not null
+                    // copied into by a recording not executed yet? (only valid if our own open one, checked later)
+                    resource.UpdatingRecording != 0
                     // written by a submission which hasn't finished yet
                     || !resource.WriteSyncPoint.IsCompleted)
                 {
@@ -2747,11 +2745,11 @@ namespace Stride.Graphics
                         return new MappedResource(resource, subResourceIndex, dataBox: default);
                     }
 
-                    if (resource.UpdatingCommandList == this)
+                    if (resource.UpdatingRecording == currentCommandList.RecordingId)
                         // Need to flush? (check if part of current Command List)
                         // Its submission sets resource.WriteSyncPoint
                         FlushInternal(wait: false);
-                    else if (resource.UpdatingCommandList is not null)
+                    else if (resource.UpdatingRecording != 0)
                         throw new InvalidOperationException("CommandList updating the staging resource has not been submitted");
                 }
             }

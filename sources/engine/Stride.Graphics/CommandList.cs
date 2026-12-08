@@ -755,6 +755,21 @@ namespace Stride.Graphics
         public unsafe partial void UnmapSubResource(MappedResource mappedResource);
 
         /// <summary>
+        ///   Submits the Command List when it records a GPU write of the resource, so that the CPU can wait for that write.
+        /// </summary>
+        internal void SubmitWritesOf(GraphicsResource resource)
+        {
+#if STRIDE_GRAPHICS_API_DIRECT3D11
+            // The immediate context records every copy: a copy not signaled yet is in it
+            if (resource.UpdatingRecording != 0)
+                Flush();
+#elif STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
+            if (resource.UpdatingRecording == currentCommandList.RecordingId)
+                FlushInternal(wait: false);
+#endif
+        }
+
+        /// <summary>
         ///   Copies a subresource of a Texture, or a box of texels of one, into a Buffer at an offset.
         /// </summary>
         /// <param name="texture">The Texture to copy from. Not a staging Texture, a multi-sampled one, or a depth-stencil one with a stencil.</param>
