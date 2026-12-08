@@ -7,18 +7,6 @@ namespace Stride.Graphics
 {
     public partial class Texture
     {
-        /// <summary>
-        /// Size of texture in pixel.
-        /// </summary>
-        private int TexturePixelSize
-        {
-            get
-            {
-                NullHelper.ToImplement();
-                return 16;
-            }
-        }
-
         private const int TextureSubresourceAlignment = 4;
         private const int TextureRowPitchAlignment = 1;
 

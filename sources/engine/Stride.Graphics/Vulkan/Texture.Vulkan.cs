@@ -9,9 +9,6 @@ namespace Stride.Graphics
 {
     public partial class Texture
     {
-        // Note: block size for compressed formats
-        internal int TexturePixelSize => Format.SizeInBytes;
-
         internal const int TextureSubresourceAlignment = 4;
         internal const int TextureRowPitchAlignment = 1;
 
