@@ -20,8 +20,11 @@ internal static class RunningGameStudio
     /// <summary>
     /// Brings to the front the Game Studio that has <paramref name="solutionPath"/> open or is opening it.
     /// </summary>
-    /// <returns><c>true</c> when such a Game Studio runs, even when it has no window yet to show.</returns>
-    public static bool TryActivate(string solutionPath)
+    /// <returns>
+    /// That Game Studio, for a message (its window title, or its process ID while it has no window: still starting, or
+    /// still closing), or <c>null</c> when none runs.
+    /// </returns>
+    public static string? TryActivate(string solutionPath)
     {
         // The Game Studio that has the solution open can be older than the solution's references (opened before a hand bump,
         // or the one that created it): one that doesn't announce its session is looked for too.
@@ -31,13 +34,15 @@ internal static class RunningGameStudio
         try
         {
             if (matches.Count == 0)
-                return false;
+                return null;
 
             // When Game Studio restarted itself, the first process has no window: take the one that has.
-            var window = matches.Select(process => process.MainWindowHandle).FirstOrDefault(handle => handle != 0);
-            if (window != 0)
-                BringToFront(window);
-            return true;
+            if (matches.FirstOrDefault(process => process.MainWindowHandle != 0) is { } shown)
+            {
+                BringToFront(shown.MainWindowHandle);
+                return $"{shown.MainWindowTitle} (process {shown.Id})";
+            }
+            return $"Game Studio (process {matches[0].Id}, no window: still starting, or still closing)";
         }
         finally
         {
