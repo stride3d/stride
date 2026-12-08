@@ -68,13 +68,15 @@ internal static class EntryPointWrapperGenerator
                 return result.Id;
             }
 
-            // Declare the global builtin
+            // Declare the global builtin, whose type may differ from the parameter's (SV_DomainLocation is always a float3)
             var variableId = context.Bound++;
-            if (!BuiltinProcessor.ProcessBuiltinsDecoration(context, executionModel, variableId, StreamVariableType.Input, semantic, ref type))
+            var builtinType = type;
+            if (!BuiltinProcessor.ProcessBuiltinsDecoration(context, executionModel, variableId, StreamVariableType.Input, semantic, ref builtinType))
                 throw new InvalidOperationException();
-            var variable = context.Add(new OpVariable(context.GetOrRegister(new PointerType(type, Specification.StorageClass.Input)), variableId, Specification.StorageClass.Input, null)).ResultId;
+            var variable = context.Add(new OpVariable(context.GetOrRegister(new PointerType(builtinType, Specification.StorageClass.Input)), variableId, Specification.StorageClass.Input, null)).ResultId;
             entryPointExtraVariables.Add(variable);
-            var value = buffer.Add(new OpLoad(context.GetOrRegister(type), context.Bound++, variable, null, [])).ResultId;
+            var value = buffer.Add(new OpLoad(context.GetOrRegister(builtinType), context.Bound++, variable, null, [])).ResultId;
+            value = BuiltinProcessor.ConvertInterfaceVariable(buffer, context, builtinType, type, value);
             builtinVariables.Add(semantic, (type, value));
             return value;
         }

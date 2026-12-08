@@ -511,6 +511,29 @@ public class StrideShaderTests
         Assert.Equal(3u, outputVertices.Parameters[0]);
     }
 
+    // Vulkan's TessCoord is a float3 (VUID-TessCoord-TessCoord-04389), the float2 parameter reads its xy
+    [Theory]
+    [InlineData(Stride.Graphics.GraphicsPlatform.Direct3D11)]
+    [InlineData(Stride.Graphics.GraphicsPlatform.Direct3D12)]
+    [InlineData(Stride.Graphics.GraphicsPlatform.Vulkan)]
+    public void QuadDomainShaderReadsFloat2DomainLocation(Stride.Graphics.GraphicsPlatform platform)
+    {
+        if (platform != Stride.Graphics.GraphicsPlatform.Vulkan && !OperatingSystem.IsWindows())
+            Assert.Skip("Direct3D shaders are compiled on Windows only");
+
+        using var provider = new FileSystemProvider($"/quaddomain-{Guid.NewGuid():N}", AppContext.BaseDirectory);
+        using var compiler = new Stride.Shaders.Compiler.EffectCompiler(provider) { ValidateSpirv = true };
+        compiler.SourceDirectories.Add("assets/SDSL/CompilerTests");
+
+        var mixin = new ShaderMixinSource { Name = "DSQuadDomainLocation" };
+        mixin.Mixins.Add(new ShaderClassSource("DSQuadDomainLocation"));
+        var effectParameters = Stride.Shaders.Compiler.EffectCompilerParameters.Default with { Platform = platform };
+        var result = compiler.Compile(mixin, effectParameters, new Stride.Shaders.Compiler.CompilerParameters(), ObjectId.New()).WaitForResult();
+
+        Assert.False(result.CompilationLog.HasErrors, string.Join(Environment.NewLine, result.CompilationLog.Messages.Select(m => m.Text)));
+        Assert.Contains(result.Bytecode.Stages, stage => stage.Stage == ShaderStage.Domain);
+    }
+
     // Vulkan rejects a geometry shader without an invocation count (VUID-VkPipelineShaderStageCreateInfo-stage-00715)
     [Fact]
     public void GeometryShaderDeclaresOneInvocation()
