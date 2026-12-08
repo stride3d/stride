@@ -2079,6 +2079,89 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Gets where consecutive subresources of the Texture lie in a Buffer they are copied to or from with
+        ///   <see cref="CommandList.CopyTextureToBuffer"/> and <see cref="CommandList.CopyBufferToTexture"/>.
+        /// </summary>
+        /// <param name="firstSubresource">
+        ///   The index of the first subresource of the whole Texture (the parent of a View): <c>arraySlice * MipLevelCount + mipLevel</c>.
+        /// </param>
+        /// <param name="footprints">Receives one footprint per subresource, from <paramref name="firstSubresource"/> on.</param>
+        /// <param name="baseOffset">
+        ///   Where the subresources start in the Buffer. The first footprint starts at the next offset the graphics API accepts
+        ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
+        /// </param>
+        /// <returns>The bytes from <paramref name="baseOffset"/> to the end of the last subresource.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">The subresources are not all in the Texture.</exception>
+        public long GetCopyableFootprints(int firstSubresource, Span<TextureFootprint> footprints, long baseOffset = 0)
+            => GraphicsDevice.GetCopyableFootprints(in RootTexture.textureDescription, firstSubresource, footprints, baseOffset);
+
+        /// <summary>
+        ///   Gets where one subresource of the Texture lies in a Buffer it is copied to or from.
+        /// </summary>
+        /// <param name="subresource">
+        ///   The index of the subresource of the whole Texture (the parent of a View): <c>arraySlice * MipLevelCount + mipLevel</c>.
+        /// </param>
+        /// <param name="offset">
+        ///   Where the subresource starts in the Buffer, aligned up to what the graphics API accepts
+        ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
+        /// </param>
+        /// <returns>The footprint of the subresource.</returns>
+        public TextureFootprint GetCopyableFootprint(int subresource, long offset = 0)
+            => GraphicsDevice.GetCopyableFootprint(in RootTexture.textureDescription, subresource, offset);
+
+        /// <summary>
+        ///   Gets where a box of texels of one subresource of the Texture lies in a Buffer it is copied to or from.
+        /// </summary>
+        /// <param name="subresource">
+        ///   The index of the subresource of the whole Texture (the parent of a View): <c>arraySlice * MipLevelCount + mipLevel</c>.
+        /// </param>
+        /// <param name="region">
+        ///   The box of texels in the subresource. For a block-compressed format, it starts on a block, and ends on a block or
+        ///   at the edge of the subresource.
+        /// </param>
+        /// <param name="offset">
+        ///   Where the box starts in the Buffer, aligned up to what the graphics API accepts
+        ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
+        /// </param>
+        /// <returns>The footprint of the box, with its size in texels.</returns>
+        public TextureFootprint GetCopyableFootprint(int subresource, ResourceRegion region, long offset = 0)
+            => GraphicsDevice.GetCopyableFootprint(in RootTexture.textureDescription, subresource, region, offset);
+
+        /// <summary>
+        ///   Computes the footprints of consecutive subresources of a Texture with the description, as the graphics API places them.
+        /// </summary>
+        internal static partial void GetCopyableFootprintsImpl(GraphicsDevice device, in TextureDescription description, int firstSubresource,
+                                                               Span<TextureFootprint> footprints, long baseOffset);
+
+        /// <summary>
+        ///   Computes the footprints of subresources with tight rows (padded to <paramref name="rowPitchAlignment"/>), each
+        ///   subresource at a multiple of 4 bytes and of the size of a texel or block.
+        /// </summary>
+        private static void ComputeCopyableFootprints(in TextureDescription description, int firstSubresource, Span<TextureFootprint> footprints,
+                                                      long baseOffset, int rowPitchAlignment)
+        {
+            var format = description.Format;
+            var texelSize = format.IsCompressed ? format.BlockSize : Math.Max(1, format.SizeInBytes);
+            // The least common multiple of 4 and the texel size
+            var placementAlignment = texelSize % 4 == 0 ? texelSize : texelSize % 2 == 0 ? texelSize * 2 : texelSize * 4;
+
+            var offset = baseOffset;
+            for (int i = 0; i < footprints.Length; i++)
+            {
+                var mipLevel = (firstSubresource + i) % description.MipLevelCount;
+                var width = CalculateMipSize(description.Width, mipLevel);
+                var height = CalculateMipSize(description.Height, mipLevel);
+                var depth = CalculateMipSize(description.Depth, mipLevel);
+                Image.ComputePitch(format, width, height, out var rowSize, out _, out _, out var rowCount);
+
+                offset = (offset + placementAlignment - 1) / placementAlignment * placementAlignment;
+                var rowPitch = (rowSize + rowPitchAlignment - 1) / rowPitchAlignment * rowPitchAlignment;
+                footprints[i] = new TextureFootprint(offset, rowPitch, rowCount, rowSize, width, height, depth, format);
+                offset += footprints[i].Size;
+            }
+        }
+
+        /// <summary>
         ///   Computes the total size of the Texture, taking into account all mip-levels and array slices.
         /// </summary>
         /// <returns>The total size of the Texture.</returns>
