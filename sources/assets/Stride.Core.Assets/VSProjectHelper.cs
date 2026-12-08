@@ -55,7 +55,11 @@ public static class VSProjectHelper
 
     public static PlatformType? GetPlatformTypeFromProject(MicrosoftProject project)
     {
-        return GetEnumFromProperty<PlatformType>(project, StridePlatform);
+        var platform = GetEnumFromProperty<PlatformType>(project, StridePlatform);
+        // The Stride.Core.targets of 4.1 to 4.3, which a project not upgraded yet still imports, give Windows for an osx runtime
+        if (platform == PlatformType.Windows && project.GetPropertyValue("RuntimeIdentifier").StartsWith("osx", StringComparison.Ordinal))
+            return PlatformType.macOS;
+        return platform;
     }
 
     public static ProjectType GetProjectTypeFromProject(MicrosoftProject project)
