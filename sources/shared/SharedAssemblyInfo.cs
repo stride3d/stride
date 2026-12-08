@@ -36,14 +36,14 @@ internal class StrideVersion
     /// Release line. The single source for major.minor; pins <see cref="AssemblyVersion"/>. Bump when starting a new
     /// major/minor cycle.
     /// </summary>
-    public const string MajorMinor = "4.5";
+    public const string MajorMinor = "4.6";
 
     /// <summary>
     /// The patch within <see cref="MajorMinor"/>, so the version is MajorMinor.Patch. Bumped after every release
     /// (release.yml) and by each PR that adds a code or project upgrader: their gates compare only this number,
     /// so a new gate needs a new number. YAML asset upgraders use their own per-asset versions and don't need a bump.
     /// </summary>
-    public const string Patch = "9";
+    public const string Patch = "0";
 
     /// <summary>
     /// The prerelease suffix, -beta with no number or empty for a stable release: the number already moves at every

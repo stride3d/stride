@@ -10,6 +10,7 @@ using Stride.BepuPhysics.Definitions;
 using Stride.BepuPhysics.Systems;
 using Stride.Core.Mathematics;
 using Stride.Engine;
+using System.Numerics;
 
 #warning This need rework/Rename and could be part of the API
 
@@ -48,7 +49,7 @@ namespace BepuSample.Game.Components.Utils
 
             var seg = end - start;
             var dir = end - start;
-            dir.Normalize();
+            dir = Vector3.NormalizeSafe(dir);
 
             var len = seg.Length() / RopePartSize;
             var bodies = new List<BodyComponent>();
@@ -57,7 +58,7 @@ namespace BepuSample.Game.Components.Utils
             {
                 var entity = RopePart.Instantiate().First();
                 entity.Transform.Position = start + dir * RopePartSize * i;
-                entity.Transform.Rotation = Quaternion.LookRotation(dir, Vector3.UnitY);
+                entity.Transform.Rotation = Quaternion.CreateLookRotation(dir, Vector3.UnitY);
                 var body = entity.Get<BodyComponent>();
                 body.SimulationSelector = SimulationSelector;
 

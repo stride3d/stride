@@ -28,6 +28,7 @@ using Stride.Assets.Editor.AssetEditors.GameEditor.Game;
 using Stride.Assets.Editor.AssetEditors.GameEditor.Services;
 using Stride.Assets.Editor.AssetEditors.Gizmos;
 using Stride.Assets.Editor.SceneEditor;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.EditorGame;
 
@@ -149,7 +150,7 @@ public sealed class EditorGameEntitySelectionService : EditorGameMouseServiceBas
     /// <param name="rectangle">The rectangle, in normalized view coordinates.</param>
     /// <param name="mode">How the rectangle changes the selection.</param>
     /// <param name="viewProjection">The view and projection matrices of the camera of the view.</param>
-    public void SelectInRectangle(RectangleF rectangle, RectangleSelectionMode mode, Matrix viewProjection)
+    public void SelectInRectangle(RectangleF rectangle, RectangleSelectionMode mode, Matrix4x4 viewProjection)
     {
         var ids = new List<AbsoluteId>();
         foreach (var entity in ContentEntities())
@@ -172,11 +173,11 @@ public sealed class EditorGameEntitySelectionService : EditorGameMouseServiceBas
     /// Indicates whether a rectangle of the view holds an entity: the world bounding box of its models and of the models of
     /// its descendants, or its position when none of them has a model (a light, a camera, an empty entity).
     /// </summary>
-    internal static bool IsInRectangle(Entity entity, RectangleF rectangle, Matrix viewProjection)
+    internal static bool IsInRectangle(Entity entity, RectangleF rectangle, Matrix4x4 viewProjection)
     {
         if (SceneEditingGeometry.GetModelBounds(entity) is { } bounds)
             return RectangleSelection.Contains(rectangle, bounds, viewProjection);
-        return RectangleSelection.Contains(rectangle, entity.Transform.WorldMatrix.TranslationVector, viewProjection);
+        return RectangleSelection.Contains(rectangle, entity.Transform.WorldMatrix.Translation, viewProjection);
     }
 
     /// <summary>

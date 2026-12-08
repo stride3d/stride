@@ -13,6 +13,7 @@ using Stride.Core.Mathematics;
 using Stride.Core.Presentation.Commands;
 using Stride.Core.Translation;
 using Stride.Engine;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.ViewModels;
 
@@ -111,6 +112,6 @@ public abstract partial class EntityHierarchyEditorViewModel
 
         var transform = entity.AssetSideEntity.Transform;
         transform.UpdateWorldMatrix();
-        return Vector3.TransformCoordinate(point, Matrix.Invert(transform.WorldMatrix));
+        return Vector3.TransformCoordinate(point, Matrix4x4.Invert(transform.WorldMatrix, out var inverse) ? inverse : default);
     }
 }
