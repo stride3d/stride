@@ -51,6 +51,8 @@
     <!-- What runs from the packages of a version, which uninstall refuses to delete. -->
     <Compile Include="..\..\shared\PackageProcesses.cs" Link="Shared\PackageProcesses.cs" />
     <Compile Include="..\..\shared\Stride.NuGetResolver\HostInstanceMutex.cs" Link="Shared\HostInstanceMutex.cs" />
+    <!-- The upgrade records of the projects, read without loading them, shared with the Visual Studio extension. -->
+    <Compile Include="..\..\shared\UpgradeRecord.cs" Link="Shared\UpgradeRecord.cs" />
   </ItemGroup>
   <!-- The .NET installs and the launcher tool, shared with the launcher and its bootstrapper: 'stride launcher'. -->
   <Import Project="..\..\shared\Stride.DotNetEnvironment\Stride.DotNetEnvironment.projitems" Label="Shared" />

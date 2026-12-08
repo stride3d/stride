@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System.Diagnostics;
 using System.Text.Json;
-using System.Xml.Linq;
 using Stride.Assets.Templates;
 using Stride.Core;
 using Stride.Core.Packages;
@@ -419,21 +418,11 @@ public sealed class StrideVersionManager
     public static PackageVersion? FindOldestUpgradeRecord(string location)
     {
         PackageVersion? oldest = null;
-        foreach (var projectFile in GetProjectFiles(location))
+        foreach (var record in GetProjectFiles(location).SelectMany(UpgradeRecord.Read))
         {
-            try
-            {
-                foreach (var record in XDocument.Load(projectFile).Descendants().Where(x => x.Name.LocalName == "StrideUpgradeRecord"
-                    && string.Equals((string?)x.Attribute("Include"), "Stride", StringComparison.OrdinalIgnoreCase)))
-                {
-                    if (PackageVersion.TryParse((string?)record.Attribute("Version") ?? "", out var version) && (oldest is null || version.Version < oldest.Version))
-                        oldest = version;
-                }
-            }
-            catch (Exception e) when (e is IOException or System.Xml.XmlException)
-            {
-                // A project that can't be read has no record that counts here
-            }
+            if (string.Equals(record.Upgrader, UpgradeRecord.StrideUpgrader, StringComparison.OrdinalIgnoreCase)
+                && PackageVersion.TryParse(record.Version, out var version) && (oldest is null || version.Version < oldest.Version))
+                oldest = version;
         }
         return oldest;
     }
