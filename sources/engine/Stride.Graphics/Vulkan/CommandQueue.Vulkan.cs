@@ -56,22 +56,30 @@ internal sealed unsafe class CommandQueue : IDisposable
     /// </summary>
     /// <param name="commandBuffers">The command buffers, run in this order. With none, the batch only signals.</param>
     /// <param name="count">The number of command buffers.</param>
-    /// <param name="wait">
-    ///   A sync point of another queue that the batch waits for on the GPU before it runs, or <see langword="default"/>.
+    /// <param name="waits">
+    ///   Sync points of other queues that the batch waits for on the GPU before it runs. A sync point of this queue is
+    ///   skipped: the queue runs its batches in order.
     /// </param>
     /// <returns>The sync point of the batch.</returns>
-    public GpuSyncPoint Submit(VkCommandBufferSubmitInfo* commandBuffers, uint count, GpuSyncPoint wait = default)
+    public GpuSyncPoint Submit(VkCommandBufferSubmitInfo* commandBuffers, uint count, ReadOnlySpan<GpuSyncPoint> waits = default)
     {
+        var waitInfos = stackalloc VkSemaphoreSubmitInfo[waits.Length];
+        uint waitCount = 0;
+        foreach (var wait in waits)
+        {
+            if (wait.Fence is { } waitFence && waitFence != Fence)
+                waitInfos[waitCount++] = GraphicsDevice.SemaphoreSubmit(waitFence.Semaphore, wait.Value);
+        }
+
         lock (Lock)
         {
             var fenceValue = Fence.NextFenceValue;
             var signalInfo = GraphicsDevice.SemaphoreSubmit(Fence.Semaphore, fenceValue);
-            var waitInfo = wait.Fence is { } waitFence && waitFence != Fence ? GraphicsDevice.SemaphoreSubmit(waitFence.Semaphore, wait.Value) : default;
             var submitInfo = new VkSubmitInfo2
             {
                 sType = VkStructureType.SubmitInfo2,
-                waitSemaphoreInfoCount = waitInfo.semaphore != VkSemaphore.Null ? 1u : 0u,
-                pWaitSemaphoreInfos = &waitInfo,
+                waitSemaphoreInfoCount = waitCount,
+                pWaitSemaphoreInfos = waitInfos,
                 commandBufferInfoCount = count,
                 pCommandBufferInfos = commandBuffers,
                 signalSemaphoreInfoCount = 1,

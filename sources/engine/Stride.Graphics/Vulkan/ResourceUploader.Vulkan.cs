@@ -31,25 +31,16 @@ internal sealed partial class PendingUpload
 }
 
 /// <summary>
-///   Records the initial data of the Graphics Resources in batches, many resources per submission, and hands the
-///   resources over to the graphics queue.
+///   The batch of uploads that <see cref="ResourceUploader"/> records for one queue.
 /// </summary>
 /// <remarks>
-///   <para>
-///     A batch is submitted before each submission of the graphics queue, at the end of a frame, when a CPU access needs
-///     its data, or once it copies <see cref="SubmitSize"/> bytes.
-///   </para>
-///   <para>
-///     On the graphics queue, a batch ends with the barriers that make its writes visible to the later commands, and the
-///     resources need nothing more. On a queue of another family, the batch releases each resource to the graphics queue
-///     family, and the first submission of the graphics queue that uses the resource acquires it (see <see cref="TakeOver"/>).
-///   </para>
+///   On the graphics queue, a batch ends with the barriers that make its writes visible to the later commands, and the
+///   resources need nothing more. On a queue of another family, the batch releases each resource to the graphics queue
+///   family, and the first submission of the graphics queue that uses the resource acquires it.
 /// </remarks>
-internal sealed unsafe class ResourceUploader : IDisposable
+internal sealed unsafe class UploadLane : IDisposable
 {
-    // Submitted at once, so that the queue starts on a long load before the next submission of the graphics queue
-    private const long SubmitSize = 32 << 20;
-
+    private readonly ResourceUploader uploader;
     private readonly GraphicsDevice device;
     private readonly CommandBufferPool commandBuffers;
 
@@ -62,19 +53,8 @@ internal sealed unsafe class ResourceUploader : IDisposable
     private readonly List<UploadBuffer> batchBuffers = [];
     private UploadBuffer uploadBuffer;
 
-    // The submitted uploads that the graphics queue has not taken over, under the lock of the graphics queue
-    private readonly List<PendingUpload> submitted = [];
-    private readonly List<VkImageMemoryBarrier2> handoverImageBarriers = [];
-    private readonly List<VkBufferMemoryBarrier2> handoverBufferBarriers = [];
-    private readonly CommandBufferPool handoverCommandBuffers;
-
     /// <summary>
-    ///   Serializes the recording of the batch and its submission. Never taken under the lock of a queue.
-    /// </summary>
-    public readonly object Lock = new();
-
-    /// <summary>
-    ///   Gets the queue the batches are submitted on: a transfer queue, or the graphics queue when the device has none.
+    ///   Gets the queue the batches are submitted on.
     /// </summary>
     public CommandQueue Queue { get; }
 
@@ -83,17 +63,17 @@ internal sealed unsafe class ResourceUploader : IDisposable
     /// </summary>
     public bool IsOnGraphicsQueue => Queue == device.GraphicsQueue;
 
-    public ResourceUploader(GraphicsDevice device, CommandQueue queue)
+    public UploadLane(ResourceUploader uploader, GraphicsDevice device, CommandQueue queue)
     {
+        this.uploader = uploader;
         this.device = device;
         Queue = queue;
         commandBuffers = new CommandBufferPool(device, threadsafe: false, queue.FamilyIndex);
-        handoverCommandBuffers = new CommandBufferPool(device, threadsafe: false, device.GraphicsQueue.FamilyIndex);
     }
 
     /// <summary>
-    ///   Gets the command buffer of the batch, to record an upload in. Call under <see cref="Lock"/>, then <see cref="AddImage"/>
-    ///   or <see cref="AddBuffer"/>.
+    ///   Gets the command buffer of the batch, to record an upload in. Call under <see cref="ResourceUploader.Lock"/>, then
+    ///   <see cref="AddImage"/> or <see cref="AddBuffer"/>.
     /// </summary>
     public VkCommandBuffer Record()
     {
@@ -107,7 +87,7 @@ internal sealed unsafe class ResourceUploader : IDisposable
     }
 
     /// <summary>
-    ///   Allocates memory in an upload buffer of the batch, for an upload recorded in it. Call under <see cref="Lock"/>.
+    ///   Allocates memory in an upload buffer of the batch, for an upload recorded in it. Call under <see cref="ResourceUploader.Lock"/>.
     /// </summary>
     /// <param name="size">The size of the memory, in bytes.</param>
     /// <param name="alignment">The alignment of the offset, or <c>0</c> for none.</param>
@@ -123,7 +103,7 @@ internal sealed unsafe class ResourceUploader : IDisposable
 
     /// <summary>
     ///   Adds the upload of an image recorded in the batch, which left the image in <see cref="VkImageLayout.TransferDstOptimal"/>.
-    ///   Call under <see cref="Lock"/>.
+    ///   Call under <see cref="ResourceUploader.Lock"/>.
     /// </summary>
     /// <param name="texture">The Texture the upload writes, whose image moves to its layout <see cref="Texture.NativeLayout"/>.</param>
     /// <param name="size">The bytes the upload copies.</param>
@@ -161,7 +141,7 @@ internal sealed unsafe class ResourceUploader : IDisposable
     }
 
     /// <summary>
-    ///   Adds the upload of a buffer recorded in the batch. Call under <see cref="Lock"/>.
+    ///   Adds the upload of a buffer recorded in the batch. Call under <see cref="ResourceUploader.Lock"/>.
     /// </summary>
     /// <param name="resource">The Buffer, or the staging Texture, the upload writes.</param>
     /// <param name="buffer">The native buffer of <paramref name="resource"/>.</param>
@@ -216,9 +196,116 @@ internal sealed unsafe class ResourceUploader : IDisposable
         batch.Add(upload);
 
         batchSize += size;
-        if (batchSize >= SubmitSize)
+        if (batchSize >= ResourceUploader.SubmitSize)
             SubmitLocked();
     }
+
+    /// <summary>
+    ///   Submits the batch, if it has uploads. Call under <see cref="ResourceUploader.Lock"/>.
+    /// </summary>
+    public void SubmitLocked()
+    {
+        if (commandBuffer == VkCommandBuffer.Null)
+            return;
+
+        device.CheckResult(device.NativeDeviceApi.vkEndCommandBuffer(commandBuffer));
+
+        var commandBufferInfo = GraphicsDevice.CommandBufferSubmit(commandBuffer);
+        lock (Queue.Lock)
+        {
+            var syncPoint = Queue.Submit(&commandBufferInfo, 1);
+            commandBuffers.RecycleObject(syncPoint.Value, commandBuffer);
+            device.UploadBuffers.Retire(batchBuffers, syncPoint);
+            uploadBuffer = null;
+
+            foreach (var upload in batch)
+            {
+                upload.SyncPoint = syncPoint;
+                if (upload.Owner.PendingUpload == upload)
+                    upload.Owner.WriteSyncPoint = syncPoint;
+            }
+        }
+        commandBuffer = VkCommandBuffer.Null;
+        batchSize = 0;
+
+        uploader.AddSubmitted(batch);
+        batch.Clear();
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        commandBuffers.Dispose();
+    }
+}
+
+/// <summary>
+///   Records the initial data of the Graphics Resources in batches, many resources per submission, and hands the
+///   resources over to the graphics queue.
+/// </summary>
+/// <remarks>
+///   <para>
+///     An upload below <see cref="SmallUploadSize"/> goes into a batch on the graphics queue, which runs it before the
+///     command buffers that use it, with no wait between queues. A larger one goes into a batch on the transfer queue, so
+///     that it doesn't hold the rendering back. Without a transfer queue, both are on the graphics queue.
+///   </para>
+///   <para>
+///     A batch is submitted before each submission of the graphics queue, at the end of a frame, when a CPU access needs
+///     its data, or once it copies <see cref="SubmitSize"/> bytes.
+///   </para>
+/// </remarks>
+internal sealed unsafe class ResourceUploader : IDisposable
+{
+    /// <summary>
+    ///   The size below which an upload runs on the graphics queue.
+    /// </summary>
+    internal const long SmallUploadSize = 64 << 10;
+
+    /// <summary>
+    ///   The bytes a batch copies before it is submitted at once, so that the queue starts on a long load before the next
+    ///   submission of the graphics queue.
+    /// </summary>
+    internal const long SubmitSize = 32 << 20;
+
+    private readonly GraphicsDevice device;
+
+    // The submitted uploads that the graphics queue has not taken over, under the lock of the graphics queue
+    private readonly List<PendingUpload> submitted = [];
+    private readonly List<VkImageMemoryBarrier2> handoverImageBarriers = [];
+    private readonly List<VkBufferMemoryBarrier2> handoverBufferBarriers = [];
+    private readonly CommandBufferPool handoverCommandBuffers;
+
+    // The latest sync point of each other queue that the next submission of the graphics queue waits for
+    private readonly List<GpuSyncPoint> waits = [];
+
+    /// <summary>
+    ///   Serializes the recording of the batches and their submission. Never taken under the lock of a queue.
+    /// </summary>
+    public readonly object Lock = new();
+
+    /// <summary>
+    ///   Gets the lane of the uploads below <see cref="SmallUploadSize"/>, on the graphics queue.
+    /// </summary>
+    public UploadLane GraphicsLane { get; }
+
+    /// <summary>
+    ///   Gets the lane of the larger uploads: on the transfer queue, or <see cref="GraphicsLane"/> when the device has none.
+    /// </summary>
+    public UploadLane CopyLane { get; }
+
+    public ResourceUploader(GraphicsDevice device, CommandQueue copyQueue)
+    {
+        this.device = device;
+        GraphicsLane = new UploadLane(this, device, device.GraphicsQueue);
+        CopyLane = copyQueue != device.GraphicsQueue ? new UploadLane(this, device, copyQueue) : GraphicsLane;
+        handoverCommandBuffers = new CommandBufferPool(device, threadsafe: false, device.GraphicsQueue.FamilyIndex);
+    }
+
+    /// <summary>
+    ///   Gets the lane an upload of the given size is recorded in.
+    /// </summary>
+    /// <param name="size">The bytes the upload copies.</param>
+    public UploadLane LaneFor(long size) => size < SmallUploadSize ? GraphicsLane : CopyLane;
 
     /// <summary>
     ///   Moves the image of a Texture without data from <see cref="VkImageLayout.Undefined"/> into its layout
@@ -246,7 +333,7 @@ internal sealed unsafe class ResourceUploader : IDisposable
     }
 
     /// <summary>
-    ///   Submits the batch, if it has uploads.
+    ///   Submits the batches, if they have uploads.
     /// </summary>
     public void Submit()
     {
@@ -255,7 +342,7 @@ internal sealed unsafe class ResourceUploader : IDisposable
     }
 
     /// <summary>
-    ///   Submits the batch, if it has the upload of a Graphics Resource: a CPU access to the resource waits for its
+    ///   Submits the batches, if they have the upload of a Graphics Resource: a CPU access to the resource waits for its
     ///   <see cref="GraphicsResource.WriteSyncPoint"/>, which the submission sets.
     /// </summary>
     public void SubmitUploadOf(GraphicsResource resource)
@@ -265,38 +352,25 @@ internal sealed unsafe class ResourceUploader : IDisposable
     }
 
     /// <summary>
-    ///   Submits the batch, if it has uploads. Call under <see cref="Lock"/>.
+    ///   Submits the batches, if they have uploads. Call under <see cref="Lock"/>.
     /// </summary>
     public void SubmitLocked()
     {
-        if (commandBuffer == VkCommandBuffer.Null)
-            return;
+        CopyLane.SubmitLocked();
+        GraphicsLane.SubmitLocked();
+    }
 
-        device.CheckResult(device.NativeDeviceApi.vkEndCommandBuffer(commandBuffer));
-
-        var commandBufferInfo = GraphicsDevice.CommandBufferSubmit(commandBuffer);
-        lock (Queue.Lock)
-        {
-            var syncPoint = Queue.Submit(&commandBufferInfo, 1);
-            commandBuffers.RecycleObject(syncPoint.Value, commandBuffer);
-            device.UploadBuffers.Retire(batchBuffers, syncPoint);
-            uploadBuffer = null;
-
-            foreach (var upload in batch)
-            {
-                upload.SyncPoint = syncPoint;
-                if (upload.Owner.PendingUpload == upload)
-                    upload.Owner.WriteSyncPoint = syncPoint;
-            }
-        }
-        commandBuffer = VkCommandBuffer.Null;
-        batchSize = 0;
-
+    /// <summary>
+    ///   Adds the uploads a lane submitted to the ones the graphics queue takes over, then marks them submitted (see
+    ///   <see cref="PendingUpload.IsSubmitted"/>): a thread that sees one submitted without a lock finds it here. An upload
+    ///   on the graphics queue has the barriers it needs in its batch: it needs nothing more.
+    /// </summary>
+    internal void AddSubmitted(List<PendingUpload> uploads)
+    {
         lock (device.GraphicsQueue.Lock)
         {
-            foreach (var upload in batch)
+            foreach (var upload in uploads)
             {
-                // On the graphics queue, the batch ends with the barriers the resources need
                 if (upload.HasImageBarrier || upload.HasBufferBarrier)
                     submitted.Add(upload);
                 else
@@ -304,7 +378,6 @@ internal sealed unsafe class ResourceUploader : IDisposable
                 Volatile.Write(ref upload.IsSubmitted, true);
             }
         }
-        batch.Clear();
     }
 
     /// <summary>
@@ -313,11 +386,14 @@ internal sealed unsafe class ResourceUploader : IDisposable
     /// </summary>
     /// <param name="uses">The pending uploads of the resources the command buffers use (see <see cref="GraphicsResource.TrackUpload"/>).</param>
     /// <param name="fenceValue">The value of the semaphore of the graphics queue that its next signal will use.</param>
-    /// <param name="wait">The sync point of the latest upload the submission must wait for, or <see langword="default"/>.</param>
+    /// <param name="uploadWaits">
+    ///   The latest sync point of each other queue that the submission must wait for, valid until the next call.
+    /// </param>
     /// <returns>A command buffer to submit first, or <see langword="null"/> if none is needed.</returns>
-    public VkCommandBuffer? TakeOver(ReadOnlySpan<List<PendingUpload>> uses, ulong fenceValue, out GpuSyncPoint wait)
+    public VkCommandBuffer? TakeOver(ReadOnlySpan<List<PendingUpload>> uses, ulong fenceValue, out ReadOnlySpan<GpuSyncPoint> uploadWaits)
     {
-        wait = default;
+        waits.Clear();
+        uploadWaits = default;
         if (submitted.Count == 0)
             return null;
 
@@ -326,15 +402,16 @@ internal sealed unsafe class ResourceUploader : IDisposable
             foreach (var upload in commandBufferUses)
             {
                 Debug.Assert(upload.IsSubmitted, "A command buffer uses a resource whose upload was not submitted before it.");
-                TakeOver(upload, ref wait);
+                TakeOver(upload);
             }
         }
         foreach (var upload in submitted)
         {
             if (Volatile.Read(ref upload.IsOrphaned) || upload.SyncPoint.IsCompleted)
-                TakeOver(upload, ref wait);
+                TakeOver(upload);
         }
         submitted.RemoveAll(upload => upload.IsTakenOver);
+        uploadWaits = CollectionsMarshal.AsSpan(waits);
 
         if (handoverImageBarriers.Count == 0 && handoverBufferBarriers.Count == 0)
             return null;
@@ -363,23 +440,29 @@ internal sealed unsafe class ResourceUploader : IDisposable
         var queue = device.GraphicsQueue;
         lock (queue.Lock)
         {
-            var handover = TakeOver(default, queue.Fence.NextFenceValue, out var wait);
+            var handover = TakeOver(default, queue.Fence.NextFenceValue, out var uploadWaits);
             if (handover is not { } commandBuffer)
-                return queue.Submit(null, 0, wait);
+                return queue.Submit(null, 0, uploadWaits);
 
             var commandBufferInfo = GraphicsDevice.CommandBufferSubmit(commandBuffer);
-            return queue.Submit(&commandBufferInfo, 1, wait);
+            return queue.Submit(&commandBufferInfo, 1, uploadWaits);
         }
     }
 
-    private void TakeOver(PendingUpload upload, ref GpuSyncPoint wait)
+    private void TakeOver(PendingUpload upload)
     {
         if (upload.IsTakenOver || !upload.IsSubmitted)
             return;
 
-        // The uploads of a queue complete in order: the submission waits for the latest one it takes over
-        if (upload.SyncPoint.Value > wait.Value)
-            wait = upload.SyncPoint;
+        // The uploads of a queue complete in order: the submission waits for the latest one of each other queue
+        if (upload.SyncPoint.Fence is { } fence && fence != device.GraphicsQueue.Fence)
+        {
+            var index = waits.FindIndex(wait => wait.Fence == fence);
+            if (index < 0)
+                waits.Add(upload.SyncPoint);
+            else if (upload.SyncPoint.Value > waits[index].Value)
+                waits[index] = upload.SyncPoint;
+        }
 
         if (upload.HasImageBarrier)
             handoverImageBarriers.Add(upload.ImageBarrier);
@@ -398,7 +481,9 @@ internal sealed unsafe class ResourceUploader : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        commandBuffers.Dispose();
+        if (CopyLane != GraphicsLane)
+            CopyLane.Dispose();
+        GraphicsLane.Dispose();
         handoverCommandBuffers.Dispose();
     }
 }

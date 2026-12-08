@@ -394,7 +394,7 @@ namespace Stride.Graphics
                 submittedUploadUses.Clear();
                 for (int i = 0; i < count; i++)
                     submittedUploadUses.Add(commandLists[i].UploadUses);
-                if (Uploader.TakeOver(CollectionsMarshal.AsSpan(submittedUploadUses), commandListFenceValue, out var uploadWait) is { } handover)
+                if (Uploader.TakeOver(CollectionsMarshal.AsSpan(submittedUploadUses), commandListFenceValue, out var uploadWaits) is { } handover)
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(handover);
 
                 for (int i = 0; i < count; i++)
@@ -404,7 +404,7 @@ namespace Stride.Graphics
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandLists[i].NativeCommandBuffer);
                 }
 
-                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWait);
+                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWaits);
                 for (int i = 0; i < count; i++)
                     SetWriteSyncPoints(commandLists[i], syncPoint);
 
@@ -1054,13 +1054,13 @@ namespace Stride.Graphics
                 // Submit commands, after the handover of the uploads and the barriers that bring what it assumed into place
                 var commandBufferInfos = stackalloc VkCommandBufferSubmitInfo[3];
                 var commandBufferCount = 0;
-                if (Uploader.TakeOver(new ReadOnlySpan<List<PendingUpload>>(in commandList.UploadUses), commandListFenceValue, out var uploadWait) is { } handover)
+                if (Uploader.TakeOver(new ReadOnlySpan<List<PendingUpload>>(in commandList.UploadUses), commandListFenceValue, out var uploadWaits) is { } handover)
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(handover);
                 if (CorrectAssumedLayouts(commandList.RecordedTransitions, commandListFenceValue) is { } correction)
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(correction);
                 commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandList.NativeCommandBuffer);
 
-                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWait);
+                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWaits);
                 SetWriteSyncPoints(commandList, syncPoint);
 
                 if (IsDebugMode)
