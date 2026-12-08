@@ -21,7 +21,7 @@ public abstract class PackageUpgrader
     /// The session writes the record of an upgrader when it saves a project whose upgrade by that upgrader completed,
     /// after everything else of the upgrade.
     /// </remarks>
-    public const string UpgradeRecordItem = "StridePackageUpgradeRecord";
+    public const string UpgradeRecordItem = "StrideUpgradeRecord";
 
     /// <summary>
     /// The metadata of an <see cref="UpgradeRecordItem"/> that lists, separated by <c>;</c>, the IDs of the steps an upgrade
