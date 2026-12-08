@@ -71,10 +71,7 @@ public static partial class CodeUpgrades
                     if (names.Count == 0)
                         continue;
 
-                    var endOfLine = root.DescendantTrivia().FirstOrDefault(x => x.IsKind(SyntaxKind.EndOfLineTrivia));
-                    if (!endOfLine.IsKind(SyntaxKind.EndOfLineTrivia))
-                        endOfLine = SyntaxFactory.EndOfLine(Environment.NewLine);
-
+                    var endOfLine = EndOfLineOf(root);
                     var newRoot = root.ReplaceNodes(names.Keys, (original, rewritten) => AddAttributeList(rewritten, names[original], endOfLine));
                     solution = solution.WithDocumentSyntaxRoot(documentId, newRoot);
                 }

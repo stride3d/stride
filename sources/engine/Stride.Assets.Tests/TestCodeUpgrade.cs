@@ -1846,6 +1846,36 @@ public class TestCodeUpgrade
         AssertCompiles(result);
     }
 
+    // A file made on Linux or macOS, or checked out with eol=lf, keeps its line endings on Windows, and the other way: in the using
+    // the step adds, and in the member the formatter places in a class written on one line
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task InterfaceMemberAddKeepsTheLineEndingsOfTheFile(string newLine)
+    {
+        var source = string.Join(newLine,
+            "namespace Input",
+            "{",
+            "    public sealed class DeviceCaptureState { }",
+            "    public interface IInputDevice { string Name { get; } }",
+            "}",
+            "namespace TestNs",
+            "{",
+            "    class Mouse : Input.IInputDevice",
+            "    {",
+            "        public string Name => \"Mouse\";",
+            "    }",
+            "    class Split : Input.IInputDevice { public string Name => \"Split\"; }",
+            "}",
+            "");
+
+        var result = await ApplyAsync(source, InterfaceMemberAdd("Input.IInputDevice", "public DeviceCaptureState CaptureState { get; } = new DeviceCaptureState();", "Input"));
+
+        Assert.StartsWith("using Input;", result);
+        Assert.Equal(2, result.Split("public DeviceCaptureState CaptureState").Length - 1);
+        Assert.Equal(result.Replace("\r\n", "\n").Replace("\n", newLine), result);
+    }
+
     [Fact]
     public async Task PropertyOverrideRenameMovesOverridesToTheNewProperty()
     {
