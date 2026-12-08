@@ -56,7 +56,13 @@ namespace Stride.VirtualReality
             openXrExtensions.AddRange(extensions);
 
             uint propCount = 0;
-            xr.EnumerateInstanceExtensionProperties((byte*)null, 0, &propCount, null);
+            var enumerateResult = xr.EnumerateInstanceExtensionProperties((byte*)null, 0, &propCount, null);
+            if (!enumerateResult.Success())
+            {
+                // The loader fails this call when no OpenXR runtime is installed or active
+                logger.Info($"No OpenXR runtime is available ({enumerateResult})");
+                return default;
+            }
 
             Span<ExtensionProperties> props = new ExtensionProperties[propCount];
             foreach (ref var prop in props)
@@ -64,7 +70,12 @@ namespace Stride.VirtualReality
                 prop.Type = StructureType.ExtensionProperties;
                 prop.Next = null;
             }
-            xr.EnumerateInstanceExtensionProperties((byte*)null, propCount, &propCount, props);
+            enumerateResult = xr.EnumerateInstanceExtensionProperties((byte*)null, propCount, &propCount, props);
+            if (!enumerateResult.Success())
+            {
+                logger.Error($"Failed to list the OpenXR extensions ({enumerateResult})");
+                return default;
+            }
 
             logger.Debug("Supported extensions (" + propCount + "):");
             var availableExtensions = new List<string>();
