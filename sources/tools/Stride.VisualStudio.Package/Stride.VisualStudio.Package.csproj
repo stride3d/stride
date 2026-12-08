@@ -1,9 +1,8 @@
 ﻿<Project>
   <Import Project="$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'Directory.Build.props'))/sdk/Stride.Build.Sdk/Sdk/Sdk.props" />
   <PropertyGroup>
-    <!-- net8.0: VisualStudio.Extensibility out-of-process extensions run on the .NET 8 host runtime only
-         (net10 isn't supported yet, per microsoft/VSExtensibility#544) -->
-    <TargetFramework>net8.0-windows8.0</TargetFramework>
+    <!-- The TFM of the VisualStudio.Extensibility 18.x packages: the out-of-process host of VS 2026 runs .NET 10. -->
+    <TargetFramework>net10.0-windows8.0</TargetFramework>
     <RootNamespace>Stride.VisualStudio</RootNamespace>
     <!-- Versioned independently of the engine (like the Stride CLI): this VersionPrefix is the source of truth,
          bumped by hand per VS-package release. It starts at 4.4.0 (one minor above the old 4.3.x package).
@@ -17,6 +16,8 @@
     <LangVersion>latest</LangVersion>
     <!-- The output window API is still marked experimental in the Extensibility SDK; opt into using it. -->
     <NoWarn>$(NoWarn);VSEXTPREVIEW_OUTPUTWINDOW</NoWarn>
+    <!-- RS0030 bans SemaphoreSlim because waiting on it on the VS UI thread can hang; out of process, there is no UI thread. -->
+    <NoWarn>$(NoWarn);RS0030</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!-- Extension icon referenced by ExtensionConfiguration.Metadata.Icon (Content is IncludeInVSIX by default). -->
@@ -38,9 +39,9 @@
     <Compile Include="..\..\shared\Stride.NuGetResolver\ProjectVersionReader.cs" Link="Shared\ProjectVersionReader.cs" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Build-order only (this net8 package never references the net10 CLI assembly): pulls Stride.Cli into the
-         same MSBuild invocation so its shared Stride.Core (net10) is built once and deduped against the rest of
-         the solution, instead of the BundleStrideCli publish racing a concurrent build over Stride.Core's obj. -->
+    <!-- Build-order only (the extension spawns the CLI, it doesn't reference its assembly): pulls Stride.Cli into
+         the same MSBuild invocation so its shared Stride.Core is built once and deduped against the rest of the
+         solution, instead of the BundleStrideCli publish racing a concurrent build over Stride.Core's obj. -->
     <ProjectReference Include="..\..\launcher\Stride.Cli\Stride.Cli.csproj"
                       ReferenceOutputAssembly="false"
                       SkipGetTargetFrameworkProperties="true"
