@@ -1,10 +1,16 @@
 name: Release VS Package
 
+run-name: VS Package ${{ inputs.version-suffix || 'release' }}${{ inputs.deploy && ' · deploy' || '' }}${{ inputs.skip-ci-check && ' · skip CI check' || '' }}
+
 on:
   workflow_dispatch:
     inputs:
       deploy:
         description: Deploy to NuGet.org
+        default: false
+        type: boolean
+      skip-ci-check:
+        description: Deploy even if CI didn't pass on this commit (an urgent release while a known flake is red)
         default: false
         type: boolean
       upload-binlog:
@@ -24,6 +30,9 @@ jobs:
   Validate:
     name: Validate
     runs-on: ubuntu-latest
+    permissions:
+      actions: read   # reads the CI run of the commit
+      contents: read
     steps:
       # GITHUB_TOKEN can't read team membership: the Stride Bot app can (Organization Members: Read).
       - name: Get the Stride Bot token
@@ -49,6 +58,30 @@ jobs:
             echo "::error::Deploy blocked: '$USER' is not a member of $ORG/$TEAM, or the Stride Bot token cannot read it (missing Organization Members: Read). Requires stride-release-managers membership."
             exit 1
           fi
+
+      # The full history: the CI check looks for the newest commit CI ran on
+      - uses: actions/checkout@v7
+        if: ${{ inputs.deploy && !inputs.skip-ci-check }}
+        with:
+          fetch-depth: 0
+
+      # Deploy only a commit whose CI passed (main.yml builds the VS package): the push run of the commit, or of the newest
+      # commit before it when the commits after it change only files CI ignores. A run still going is waited for.
+      - name: Check CI passed on this commit
+        if: ${{ inputs.deploy && !inputs.skip-ci-check }}
+        timeout-minutes: 240
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: ./.github/scripts/check-release-ci.ps1 -Repository "${{ github.repository }}" -Commit "${{ github.sha }}"
+
+      - name: Note the skipped CI check
+        if: ${{ inputs.deploy && inputs.skip-ci-check }}
+        shell: bash
+        run: |
+          echo "::warning::Deployed with skip-ci-check: CI on ${{ github.sha }} was not checked."
+          echo "> [!WARNING]" >> "$GITHUB_STEP_SUMMARY"
+          echo "> Deployed with \`skip-ci-check\`: CI on ${{ github.sha }} was not checked." >> "$GITHUB_STEP_SUMMARY"
 
   Package:
     name: Package VS Extension
@@ -93,6 +126,57 @@ jobs:
             exit 1
           }
           echo "version=$version" >> $env:GITHUB_OUTPUT
+          echo "::notice title=Packaged VS package::$version"
+
+      # VersionPrefix is bumped by hand per release: one not bumped has its vspackage/<version> tag on an earlier commit
+      - name: Guard against re-publishing an existing version
+        if: ${{ inputs.deploy }}
+        shell: bash
+        run: |
+          TAG="vspackage/${{ steps.version.outputs.version }}"
+          if git rev-parse "$TAG" >/dev/null 2>&1 && [ -z "$(git tag --points-at HEAD --list "$TAG")" ]; then
+            echo "::error::VS package ${{ steps.version.outputs.version }} is already released (tag $TAG on another commit). Bump VersionPrefix in Stride.VisualStudio.Package.csproj."
+            exit 1
+          fi
+
+      - name: Check the version doesn't go backward
+        if: ${{ inputs.deploy }}
+        shell: pwsh
+        run: ./.github/scripts/check-version-order.ps1 -Version "${{ steps.version.outputs.version }}" -TagPrefix vspackage/ -BumpHint "Bump VersionPrefix in Stride.VisualStudio.Package.csproj."
+
+      - name: Summary
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $yesNo = { param($value) if ($value -eq 'true') { 'yes' } else { 'no' } }
+          $nupkg = Get-ChildItem -Path bin/vsix -Filter "*.nupkg" | Select-Object -First 1
+          $summary = @(
+            "## Stride VS Package ${{ steps.version.outputs.version }}"
+            ""
+            "- Deploy: $(& $yesNo '${{ inputs.deploy }}') · Pre-release: $(& $yesNo '${{ inputs.version-suffix != '' }}')"
+            "- $($nupkg.Name): SHA256 $((Get-FileHash $nupkg.FullName).Hash)"
+          )
+          # The Visual Studio versions each .vsix installs on, from its manifest
+          $package = [System.IO.Compression.ZipFile]::OpenRead($nupkg.FullName)
+          try {
+            foreach ($entry in $package.Entries | Where-Object { $_.FullName -like 'tools/*.vsix' }) {
+              $vsix = [System.IO.Compression.ZipArchive]::new($entry.Open())
+              try {
+                $reader = [System.IO.StreamReader]::new($vsix.GetEntry('extension.vsixmanifest').Open())
+                $manifest = [xml]$reader.ReadToEnd()
+                $reader.Dispose()
+                $identity = $manifest.PackageManifest.Metadata.Identity
+                $targets = @($manifest.PackageManifest.Installation.InstallationTarget | ForEach-Object { $_.Version } | Select-Object -Unique) -join ', '
+                $summary += "- $($entry.Name): $($identity.Id) $($identity.Version), Visual Studio $targets"
+              } finally {
+                $vsix.Dispose()
+              }
+            }
+          } finally {
+            $package.Dispose()
+          }
+          $summary | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          $summary
 
       - name: Upload VSIX artifacts
         uses: actions/upload-artifact@v7
@@ -220,6 +304,17 @@ jobs:
               --latest=false \
               bin/vsix/*.nupkg
           fi
+
+      - name: Publish summary
+        if: success()
+        run: |
+          V="${{ needs.Package.outputs.version }}"
+          {
+            echo "## Published Stride.VisualStudio.Package $V"
+            echo ""
+            echo "- [nuget.org](https://www.nuget.org/packages/Stride.VisualStudio.Package/$V)"
+            echo "- [GitHub Release](${{ github.server_url }}/${{ github.repository }}/releases/tag/vspackage/$V)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   #
   # AI release notes, off the Deploy critical path (see release-notes-apply.yml). Runs after
