@@ -335,8 +335,9 @@ internal sealed unsafe class UploadLane : IDisposable
 ///     An upload below <see cref="SmallUploadSize"/> goes into a batch on the graphics queue, which runs it before the
 ///     Command Lists that use it, with no wait between queues. A larger one goes on the copy queue, so that it doesn't
 ///     hold the rendering back: in a batch submitted before the next submission of the graphics queue, or, in the
-///     background, in pieces submitted within the upload budget. Without a copy queue, all of them are on
-///     the graphics queue.
+///     background, in pieces submitted within the upload budget. The batches of the frame run on a second
+///     copy queue, so that they don't wait behind the background pieces. Without a copy queue, all of them are on the
+///     graphics queue.
 ///   </para>
 ///   <para>
 ///     A batch is submitted before each submission of the graphics queue, at the end of a frame, when a CPU access needs
@@ -387,12 +388,13 @@ internal sealed unsafe class ResourceUploader : IDisposable
     public UploadLane GraphicsLane { get; }
 
     /// <summary>
-    ///   Gets the lane of the larger uploads needed now: on the copy queue, or <see cref="GraphicsLane"/> without one.
+    ///   Gets the lane of the larger uploads needed now: on a second copy queue when the device has one, so that they don't wait
+    ///   behind the background uploads, else on the copy queue, or <see cref="GraphicsLane"/> without one.
     /// </summary>
     public UploadLane CopyLane { get; }
 
     /// <summary>
-    ///   Gets the lane of the larger uploads in the background, on the queue of <see cref="CopyLane"/>.
+    ///   Gets the lane of the larger uploads in the background, on the copy queue, or the graphics queue without one.
     /// </summary>
     public UploadLane BackgroundLane { get; }
 
@@ -401,11 +403,16 @@ internal sealed unsafe class ResourceUploader : IDisposable
     /// </summary>
     public long LastFrameBackgroundSize { get; private set; }
 
-    public ResourceUploader(GraphicsDevice device, CommandQueue copyQueue)
+    /// <param name="device">The device.</param>
+    /// <param name="copyQueue">The queue of the background uploads: a copy queue, or the graphics queue without one.</param>
+    /// <param name="urgentCopyQueue">
+    ///   The queue of the larger uploads needed now: a second copy queue, else <paramref name="copyQueue"/>.
+    /// </param>
+    public ResourceUploader(GraphicsDevice device, CommandQueue copyQueue, CommandQueue urgentCopyQueue)
     {
         this.device = device;
         GraphicsLane = new UploadLane(this, device, device.GraphicsQueue, isBackground: false);
-        CopyLane = copyQueue != device.GraphicsQueue ? new UploadLane(this, device, copyQueue, isBackground: false) : GraphicsLane;
+        CopyLane = urgentCopyQueue != device.GraphicsQueue ? new UploadLane(this, device, urgentCopyQueue, isBackground: false) : GraphicsLane;
         BackgroundLane = new UploadLane(this, device, copyQueue, isBackground: true);
     }
 
