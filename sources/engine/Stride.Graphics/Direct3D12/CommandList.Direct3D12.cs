@@ -928,7 +928,7 @@ namespace Stride.Graphics
         ///   making shader resources available for rendering operations.
         /// </summary>
         /// <param name="index">
-        ///   The starting slot where the Descriptor Sets will be bound.
+        ///   The index of the first set that <paramref name="descriptorSets"/> binds. Only <c>0</c> is supported for now.
         /// </param>
         /// <param name="descriptorSets">
         ///   An array of Descriptor Sets containing resource bindings (such as Textures, Samplers, and Constant Buffers)
@@ -936,6 +936,9 @@ namespace Stride.Graphics
         /// </param>
         public void SetDescriptorSets(int index, DescriptorSet[] descriptorSets)
         {
+            if (index != 0)
+                throw new NotImplementedException("Only the Descriptor Set index 0 is supported for now.");
+
             boundDescriptorSets = descriptorSets;
 
             // A recreated resource changes the Descriptors of the Descriptor Sets written from it: copy them again

@@ -75,17 +75,6 @@ namespace Stride.Graphics
             currentBufferPoolIndex = -1;
         }
 
-        /// <summary>
-        ///   Makes constant buffer writes visible to the GPU.
-        /// </summary>
-        /// <remarks>
-        ///   Pools stay mapped until <see cref="Reset"/>, so resource group data can still be updated during
-        ///   the draw phase. The memory is host coherent, so there is nothing to do here.
-        /// </remarks>
-        public void Flush()
-        {
-        }
-
         public ResourceGroup AllocateResourceGroup()
         {
             ResourceGroup resourceGroup;

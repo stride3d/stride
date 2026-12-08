@@ -363,7 +363,6 @@ public sealed class EditorGameMultiViewService : EditorGameServiceBase, IEditorG
                     sceneSystem.SceneInstance.Draw(drawContext.RenderContext);
                 }
             }
-            drawContext.ResourceGroupAllocator.Flush();
             drawContext.QueryManager.Flush();
             using (drawContext.RenderContext.PushTagAndRestore(SceneInstance.Current, sceneSystem.SceneInstance))
             {

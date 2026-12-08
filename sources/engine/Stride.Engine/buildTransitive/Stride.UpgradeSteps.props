@@ -36,5 +36,6 @@
     <StrideUpgradeStep Include="Stride-4.6.3-C1" Upgrader="Stride" Package="Stride.Engine" Gate="4.6.3" Title="Replace `GraphicsResourceUsage` with `CpuAccess`: `Default` and `Immutable` become `None`, `Dynamic` becomes `None` for a Texture and `Write` otherwise, and `Staging` becomes `Read` except for a Texture, where it stays for the compile error" HelpLink="https://doc.stride3d.net/en/upgrade/4.6.html#stride-4.6.3-c1" />
     <StrideUpgradeStep Include="Stride-4.6.3-C2" Upgrader="Stride" Package="Stride.Engine" Gate="4.6.3" Title="Remove the calls of `TextureDescription.ToCloneableDescription`" HelpLink="https://doc.stride3d.net/en/upgrade/4.6.html#stride-4.6.3-c2" />
     <StrideUpgradeStep Include="Stride-4.6.3-C3" Upgrader="Stride" Package="Stride.Engine" Gate="4.6.3" Title="Remove the `allocator` argument of the `ResourceGroupAllocator` constructor" HelpLink="https://doc.stride3d.net/en/upgrade/4.6.html#stride-4.6.3-c3" />
+    <StrideUpgradeStep Include="Stride-4.6.3-C4" Upgrader="Stride" Package="Stride.Engine" Gate="4.6.3" Title="Remove the calls of `ResourceGroupAllocator.Flush`" HelpLink="https://doc.stride3d.net/en/upgrade/4.6.html#stride-4.6.3-c4" />
   </ItemGroup>
 </Project>

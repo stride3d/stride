@@ -191,7 +191,6 @@ namespace Stride.Rendering
             for (int i = 0; i < contextList.Count; i++)
             {
                 var context = contextList[i];
-                context.ResourceGroupAllocator.Flush();
                 context.QueryManager.Flush();
             }
         }
