@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Text;
 using Microsoft.VisualStudio.Extensibility;
 using Microsoft.VisualStudio.Extensibility.Commands;
 using Microsoft.VisualStudio.Extensibility.Documents;
@@ -169,10 +170,14 @@ internal sealed class UpdateStrideVersionCommand : Command
             _ => throw new ArgumentOutOfRangeException(nameof(action)),
         };
 
+        // Every action but a revert may upgrade, and so fail: the user is asked then whether to keep the files, as Game Studio asks
+        // it, when the Asset Compiler of the version can ask. An older one puts them back.
+        var arguments = action == UpgradeAction.Revert ? run.Arguments : [.. run.Arguments, UpgradeFailureQuestion.Option];
+
         var workingDirectory = Path.GetDirectoryName(solutionPath)!;
         await ForwardAsync(run.Title);
         var started = DateTime.UtcNow;
-        var upgrade = await StrideCli.RunAsync(workingDirectory, run.Arguments, cancellationToken, ForwardAsync);
+        var upgrade = await StrideCli.RunAsync(workingDirectory, arguments, cancellationToken, ForwardAsync, AnswerAsync);
 
         if (SolutionUpgradeState.FindReportWrittenSince(workingDirectory, started) is { } report)
         {
@@ -193,6 +198,36 @@ internal sealed class UpdateStrideVersionCommand : Command
         }
 
         return upgrade.Succeeded;
+
+        async Task<string?> AnswerAsync(string line)
+        {
+            if (UpgradeFailureQuestion.TryRead(line) is not { } projects)
+                return null;
+            // Closed without a choice, it reverts, as Game Studio does
+            var choices = new ChoiceResultCollection<bool> { { "Revert", false }, { "Keep", true } };
+            var keep = await this.Extensibility.Shell().ShowPromptAsync(UpgradeFailedMessage(projects), new PromptOptions<bool>(choices, 0, false), cancellationToken);
+            await ForwardAsync(keep ? "Keeping the files as the upgrade left them." : "Putting back the files the upgrade changed.");
+            return keep ? UpgradeFailureQuestion.Keep : UpgradeFailureQuestion.Revert;
+        }
+    }
+
+    // The question Game Studio asks when a step of an upgrade failed, with the steps each project left
+    private static string UpgradeFailedMessage(IReadOnlyList<UpgradeFailureQuestion.Project> projects)
+    {
+        var message = new StringBuilder().AppendLine("The upgrade failed:");
+        foreach (var project in projects)
+        {
+            message.AppendLine().AppendLine(project.Name);
+            foreach (var step in project.StepsLeft)
+            {
+                var status = step.Status switch { "NotRun" => "not run", var other => other.ToLowerInvariant() };
+                message.Append($"- {status} {(step.Id is null ? "" : step.Id + " ")}{step.Title}");
+                message.AppendLine(step.Id is null && step.Error is not null ? $": {step.Error.ReplaceLineEndings(" ")}" : "");
+            }
+        }
+        message.AppendLine().Append("Revert puts back as it was every file the upgrade changed, in every project: fix the errors of the log, then update again. ")
+            .Append($"Keep leaves the files as the upgrade left them: retry the steps left, or do them by hand, as {SolutionUpgradeState.ReportFileName} lists them, then mark the upgrade as finished.");
+        return message.ToString();
     }
 
     // Not awaited: the dialog that asks for it is modal, and must not wait for the editor to open a document.

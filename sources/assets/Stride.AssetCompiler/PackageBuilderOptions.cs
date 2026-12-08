@@ -25,6 +25,8 @@ namespace Stride.AssetCompiler
         public string UpgradeReportPath { get; set; }
         // Upgrade verb only: after a failed step, keep the files as the upgrade left them instead of putting them back.
         public bool KeepPartialUpgrade { get; set; }
+        // Upgrade verb only: after a failed step, ask on the output whether to keep the files, and read the answer on the input.
+        public bool AskOnUpgradeFailure { get; set; }
         // Upgrade verb only: mark the upgrades kept unfinished as finished before the load, and upgrade.
         public bool MarkUpgradeFinished { get; set; }
         // Upgrade verb only: run again the project steps the upgrades kept unfinished left, and upgrade once none is left.
