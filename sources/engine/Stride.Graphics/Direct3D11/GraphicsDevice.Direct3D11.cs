@@ -414,8 +414,13 @@ namespace Stride.Graphics
                     nativeInfoQueue = infoQueue;
 
                     infoQueue.SetMessageCountLimit(1000);
-                    infoQueue.SetBreakOnSeverity(MessageSeverity.Corruption, true);
-                    infoQueue.SetBreakOnSeverity(MessageSeverity.Error, true);
+
+                    // Break only under a native debugger, which resumes the debug layer after the break. Without one
+                    // (a managed-only debugger included), the break is an exception that leaves the debug layer's lock
+                    // held, and its next call on any thread waits forever. The errors reach the log either way.
+                    bool breakOnErrors = Win32.IsDebuggerPresent();
+                    infoQueue.SetBreakOnSeverity(MessageSeverity.Corruption, breakOnErrors);
+                    infoQueue.SetBreakOnSeverity(MessageSeverity.Error, breakOnErrors);
                     infoQueue.SetBreakOnSeverity(MessageSeverity.Warning, false);
 
                     // Suppress known harmless warnings:
