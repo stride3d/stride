@@ -569,8 +569,18 @@ public static partial class CodeUpgrades
     {
         if (unit.Usings.Any(x => x.Name?.ToString() == @namespace))
             return unit;
-        var directive = SyntaxFactory.UsingDirective(SyntaxFactory.ParseName(@namespace)).NormalizeWhitespace().WithTrailingTrivia(SyntaxFactory.EndOfLine(Environment.NewLine));
+        var directive = SyntaxFactory.UsingDirective(SyntaxFactory.ParseName(@namespace)).NormalizeWhitespace().WithTrailingTrivia(EndOfLineOf(unit));
         return unit.AddUsings(directive);
+    }
+
+    /// <summary>
+    /// The line ending of the lines a step adds to a file: the first one of the file, so that a file made on Linux or macOS keeps
+    /// its own on Windows, and the other way; the one of the machine for a file of one line.
+    /// </summary>
+    private static SyntaxTrivia EndOfLineOf(SyntaxNode root)
+    {
+        var endOfLine = root.DescendantTrivia().FirstOrDefault(x => x.IsKind(SyntaxKind.EndOfLineTrivia));
+        return endOfLine.IsKind(SyntaxKind.EndOfLineTrivia) ? endOfLine : SyntaxFactory.EndOfLine(Environment.NewLine);
     }
 
     /// <summary>
@@ -637,7 +647,9 @@ public static partial class CodeUpgrades
                     if (needsUsing)
                         newRoot = AddUsing(newRoot, memberNamespace);
 
-                    var formatted = await Formatter.FormatAsync(document.WithSyntaxRoot(newRoot), Formatter.Annotation, cancellationToken: cancellationToken);
+                    // The formatter breaks the lines of a member it places with the line ending of the file, not its default, the machine's
+                    var options = solution.Options.WithChangedOption(FormattingOptions.NewLine, LanguageNames.CSharp, EndOfLineOf(unit).ToFullString());
+                    var formatted = await Formatter.FormatAsync(document.WithSyntaxRoot(newRoot), Formatter.Annotation, options, cancellationToken);
                     solution = formatted.Project.Solution;
                 }
             }
