@@ -45,6 +45,11 @@ internal sealed partial class RedirectedProcess : IDisposable
         // dotnet test sets this for its VSTest task when the terminal logger is off, and the programs a test starts inherit it.
         // MSBuild then gives its nodes the output of the process that builds, and a node kept for reuse holds it open while it idles.
         startInfo.Environment.Remove("MSBUILDENSURESTDOUTFORTASKPROCESSES");
+        // The test process holds the paths of the SDK that runs it (from `dotnet test`, and from the MSBuild it loads). A child
+        // dotnet picks its own SDK from global.json, which can be another one, and would load parts of both.
+        startInfo.Environment.Remove("MSBUILD_EXE_PATH");
+        startInfo.Environment.Remove("MSBuildExtensionsPath");
+        startInfo.Environment.Remove("MSBuildSDKsPath");
 
         return new RedirectedProcess(startInfo, onOutput, onError);
     }
