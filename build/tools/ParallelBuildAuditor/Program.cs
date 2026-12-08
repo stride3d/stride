@@ -38,8 +38,10 @@ var contextToProject = new Dictionary<int, string>();
 var evaluationToOutputPath = new Dictionary<int, string>();
 var observed = 0;
 
-// Skip unknown records from newer binlog formats instead of failing.
+// Skip unknown records from newer binlog formats instead of failing: forward compatible reading reports them here.
 var src = new BinaryLogReplayEventSource { AllowForwardCompatibility = true };
+var skippedRecords = 0;
+src.RecoverableReadError += _ => skippedRecords++;
 src.AnyEventRaised += (_, e) =>
 {
     if (e is ProjectEvaluationFinishedEventArgs pef && pef.BuildEventContext != null && pef.Properties != null)
@@ -210,6 +212,8 @@ src.AnyEventRaised += (_, e) =>
 };
 
 src.Replay(binlogPath);
+if (skippedRecords > 0)
+    Console.WriteLine($"skipped {skippedRecords} records of a newer binlog format");
 
 var hookRaces = (
     from hook in hooks
