@@ -29,6 +29,8 @@ if (Test-Path "$Sbx\worktree-ids.txt") {
 
 New-Item -ItemType Directory -Force "$env:APPDATA\NuGet" | Out-Null
 Copy-Item "$Sbx\NuGet.Config.sandbox" "$env:APPDATA\NuGet\NuGet.Config" -Force
+# The host's packages as a fallback folder, for the paths of the repo only (see sandbox.ps1)
+if (Test-Path "$Sbx\NuGet.Config.repo") { Copy-Item "$Sbx\NuGet.Config.repo" (Join-Path (Split-Path $Repo) 'NuGet.Config') -Force }
 
 # For what starts outside the jobs too: Game Studio starts MSBuild, the asset compiler and the game
 if (-not $Sandbox.noSystemDotnet) {
