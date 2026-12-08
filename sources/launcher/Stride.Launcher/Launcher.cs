@@ -165,12 +165,15 @@ internal static class Launcher
     /// </summary>
     internal static bool IsQuietUninstall(bool quiet, bool userInteractive) => quiet || !userInteractive;
 
-    // Keeps the installed Stride versions: the processes running from them don't matter, and nothing is shown, not
-    // even a window. Only the launcher's own leftovers are deleted.
+    // Shows nothing, not even a window, and keeps the installed Stride versions: the processes running from them don't matter.
+    // The launcher's own running processes are ended, as nobody is there to close them, and the tool's uninstall that follows
+    // can't remove files they use.
     private static LauncherErrorCode UninstallQuiet()
     {
+        var path = ToolMode.Current?.PackageDirectory ?? Program.GetExecutableDirectory();
+        UninstallHelper.EndProcessesInPaths([path], TimeSpan.FromSeconds(5), ToolUpdater.Log.Write);
         if (ToolMode.Current == null)
-            DeleteLeftoverFiles(Program.GetExecutableDirectory());
+            DeleteLeftoverFiles(path);
         return LauncherErrorCode.Success;
     }
 

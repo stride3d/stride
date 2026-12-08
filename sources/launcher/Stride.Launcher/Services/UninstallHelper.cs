@@ -109,6 +109,55 @@ internal class UninstallHelper : IDisposable
     }
 
     /// <summary>
+    /// Ends the processes started from the given directories or one of their subdirectories without asking, for an uninstall that
+    /// has nobody to ask: each one is asked to close its window, then killed if it still runs after <paramref name="closeTimeout"/>.
+    /// </summary>
+    /// <returns>The number of processes still running at the end.</returns>
+    public static int EndProcessesInPaths(IReadOnlyCollection<string> paths, TimeSpan closeTimeout, Action<string> log)
+    {
+        var processes = PackageProcesses.Find(paths);
+        try
+        {
+            foreach (var process in processes)
+            {
+                log($"Ending {process.ProcessName} ({process.Id}): it runs from the launcher being uninstalled.");
+                Step(() => process.CloseMainWindow());
+            }
+            var deadline = DateTime.UtcNow + closeTimeout;
+            foreach (var process in processes)
+            {
+                if (!Step(() => process.WaitForExit(Remaining(deadline))))
+                    Step(() => { process.Kill(); return true; });
+            }
+            deadline = DateTime.UtcNow + closeTimeout;
+            var running = processes.Count(process => !Step(() => process.WaitForExit(Remaining(deadline))));
+            if (running > 0)
+                log($"{running} process(es) still run from the launcher being uninstalled: its files may stay.");
+            return running;
+        }
+        finally
+        {
+            foreach (var process in processes)
+                process.Dispose();
+        }
+
+        static TimeSpan Remaining(DateTime deadline) => deadline - DateTime.UtcNow is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
+
+        // A process that exited meanwhile makes a step throw: it counts as ended.
+        static bool Step(Func<bool> step)
+        {
+            try
+            {
+                return step();
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+            {
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
     /// Whether the user is asked to close a process found in the paths, rather than the process being killed: on Windows, when it
     /// has a window. Elsewhere .NET gives no window handle, so any process may have one.
     /// </summary>

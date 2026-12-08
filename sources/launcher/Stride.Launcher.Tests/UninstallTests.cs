@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Diagnostics;
 using Stride.Core.Assets;
 using Stride.Launcher.Services;
 using Xunit;
@@ -109,6 +110,36 @@ public sealed class UninstallTests
     public void IsAskedToClose(bool onWindows, long mainWindowHandle, bool expected)
     {
         Assert.Equal(expected, UninstallHelper.IsAskedToClose(onWindows, new IntPtr(mainWindowHandle)));
+    }
+
+    [Fact]
+    public void EndProcessesInPaths_EndsWhatRunsFromThePath()
+    {
+        // A copy of a system program, so that its folder holds nothing else that runs
+        var folder = Path.Combine(Path.GetTempPath(), $"stride-uninstall-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        var (source, arguments) = OperatingSystem.IsWindows()
+            ? (Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 60 127.0.0.1")
+            : ("/bin/sleep", "60");
+        var executable = Path.Combine(folder, Path.GetFileName(source));
+        File.Copy(source, executable);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(executable, File.GetUnixFileMode(source));
+        using var process = Process.Start(new ProcessStartInfo(executable, arguments) { CreateNoWindow = true, RedirectStandardOutput = true })!;
+        try
+        {
+            var log = new List<string>();
+            Assert.Equal(0, UninstallHelper.EndProcessesInPaths([folder], TimeSpan.FromSeconds(1), log.Add));
+            Assert.True(process.HasExited);
+            Assert.Contains(log, line => line.Contains(process.Id.ToString(), StringComparison.Ordinal));
+        }
+        finally
+        {
+            if (!process.HasExited)
+                process.Kill();
+            process.WaitForExit();
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     [Fact]
