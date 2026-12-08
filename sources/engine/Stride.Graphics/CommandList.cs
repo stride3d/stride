@@ -13,6 +13,14 @@ namespace Stride.Graphics
     /// <summary>
     ///   Represents a list of graphics commands for playback, which can include resource binding, primitive-based rendering, etc.
     /// </summary>
+    /// <remarks>
+    ///   Its operations on memory map to GPU commands on memory the caller controls: the typed copies
+    ///   (<see cref="CopyBuffer"/>, <see cref="CopyTexture"/>, <see cref="CopyTextureToBuffer"/>, <see cref="CopyBufferToTexture"/>),
+    ///   <see cref="AllocateTransient"/>, and the read-back objects <c>TextureReadback</c> and <c>BufferReadback</c>.
+    ///   None of them copies on the CPU behind the caller's back, so there is no public UpdateSubresource here: on Direct3D 12
+    ///   and Vulkan it would always be a CPU copy into upload memory and a GPU copy. <c>SetData</c> and <c>GetData</c> on
+    ///   Buffers and Textures are the conveniences that copy for you.
+    /// </remarks>
     public partial class CommandList : GraphicsResourceBase
     {
         /// <summary>
@@ -745,6 +753,213 @@ namespace Stride.Graphics
         ///   A <see cref="MappedResource"/> structure identifying the sub-resource to unmap.
         /// </param>
         public unsafe partial void UnmapSubResource(MappedResource mappedResource);
+
+        /// <summary>
+        ///   Copies a subresource of a Texture, or a box of texels of one, into a Buffer at an offset.
+        /// </summary>
+        /// <param name="texture">The Texture to copy from. Not a staging Texture, a multi-sampled one, or a depth-stencil one with a stencil.</param>
+        /// <param name="subresource">
+        ///   The index of the subresource of the whole Texture (the parent of a View): <c>arraySlice * MipLevelCount + mipLevel</c>.
+        /// </param>
+        /// <param name="buffer">The Buffer to copy into.</param>
+        /// <param name="bufferOffset">
+        ///   Where the texels start in <paramref name="buffer"/>: an offset the graphics API accepts for the format, such as
+        ///   the <see cref="TextureFootprint.Offset"/> of <see cref="Texture.GetCopyableFootprint(int, long)"/> or a multiple of
+        ///   <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>.
+        /// </param>
+        /// <param name="region">The box of texels of the subresource to copy, or <see langword="null"/> for the whole subresource.</param>
+        /// <returns>
+        ///   Where the texels go in <paramref name="buffer"/>: the footprint <see cref="Texture.GetCopyableFootprint(int, long)"/>
+        ///   or <see cref="Texture.GetCopyableFootprint(int, ResourceRegion, long)"/> gives at <paramref name="bufferOffset"/>.
+        /// </returns>
+        /// <remarks>
+        ///   The CPU can read a <see cref="CpuAccess.Read"/> Buffer once the submission of the Command List completed.
+        ///   Direct3D 11 can't copy a Texture into a Buffer: there the Buffer must be <see cref="CpuAccess.Read"/>, and its
+        ///   next CPU access or copy waits for this copy.
+        /// </remarks>
+        /// <exception cref="ArgumentException">
+        ///   <paramref name="texture"/> is a staging Texture, or <paramref name="bufferOffset"/> is not one the graphics API
+        ///   accepts for the format, or the texels don't fit in <paramref name="buffer"/>.
+        /// </exception>
+        /// <exception cref="NotSupportedException">
+        ///   <paramref name="texture"/> is a multi-sampled Texture or a depth-stencil one with a stencil, or the device can't copy into
+        ///   <paramref name="buffer"/> (Direct3D 11 with a Buffer that is not <see cref="CpuAccess.Read"/>).
+        /// </exception>
+        public TextureFootprint CopyTextureToBuffer(Texture texture, int subresource, Buffer buffer, long bufferOffset, ResourceRegion? region = null)
+        {
+            var footprint = CheckTextureBufferCopy(texture, subresource, buffer, bufferOffset, region);
+            RecordDebugCounter(DebugCounterKind.Copy);
+            CopyTextureToBufferImpl(texture.RootTexture, subresource, buffer, footprint, region);
+            return footprint;
+        }
+
+        /// <summary>
+        ///   Copies the texels of a subresource of a Texture, or of a box of texels of one, from a Buffer at an offset.
+        /// </summary>
+        /// <param name="buffer">
+        ///   The Buffer to copy from. Not a <see cref="CpuAccess.Read"/> one: the GPU only ever copies into those.
+        /// </param>
+        /// <param name="bufferOffset">
+        ///   Where the texels start in <paramref name="buffer"/>, laid out as the footprint
+        ///   <see cref="Texture.GetCopyableFootprint(int, long)"/> or <see cref="Texture.GetCopyableFootprint(int, ResourceRegion, long)"/>
+        ///   gives at that offset: an offset the graphics API accepts for the format.
+        /// </param>
+        /// <param name="texture">The Texture to copy into. Not a staging Texture, a multi-sampled one, or a depth-stencil one with a stencil.</param>
+        /// <param name="subresource">
+        ///   The index of the subresource of the whole Texture (the parent of a View): <c>arraySlice * MipLevelCount + mipLevel</c>.
+        /// </param>
+        /// <param name="region">The box of texels of the subresource to write, or <see langword="null"/> for the whole subresource.</param>
+        /// <returns>Where the texels were read in <paramref name="buffer"/>.</returns>
+        /// <remarks>
+        ///   <para>
+        ///     The direct path for Texture updates every frame, of whole subresources or of boxes such as the glyphs of an atlas:
+        ///     allocate <see cref="AllocateTransient"/> memory with an alignment of <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>,
+        ///     write the texels at the footprint <see cref="Texture.GetCopyableFootprint(int, ResourceRegion, long)"/> gives at
+        ///     the offset of the allocation, then copy. No other copy happens on Direct3D 12 and Vulkan.
+        ///   </para>
+        ///   <para>
+        ///     Direct3D 11 can't copy a Buffer into a Texture: there the bytes of the Buffer go through a staging Buffer, and the
+        ///     CPU waits for the GPU writes of <paramref name="buffer"/>.
+        ///   </para>
+        /// </remarks>
+        /// <exception cref="ArgumentException">
+        ///   <paramref name="buffer"/> is <see cref="CpuAccess.Read"/>, <paramref name="texture"/> is a staging Texture,
+        ///   or <paramref name="bufferOffset"/> is not one the graphics API accepts for the format, or the texels don't fit in
+        ///   <paramref name="buffer"/>.
+        /// </exception>
+        /// <exception cref="NotSupportedException"><paramref name="texture"/> is a multi-sampled Texture or a depth-stencil one with a stencil.</exception>
+        public TextureFootprint CopyBufferToTexture(Buffer buffer, long bufferOffset, Texture texture, int subresource, ResourceRegion? region = null)
+        {
+            var footprint = CheckTextureBufferCopy(texture, subresource, buffer, bufferOffset, region);
+            if (buffer.CpuAccess == CpuAccess.Read)
+                throw new ArgumentException("A Read Buffer is only a copy destination: Direct3D 12 can't read a read-back heap on the GPU.", nameof(buffer));
+
+            RecordDebugCounter(DebugCounterKind.Copy);
+            CopyBufferToTextureImpl(buffer, footprint, texture.RootTexture, subresource, region);
+            return footprint;
+        }
+
+        // Checks a copy between a Texture and a Buffer, and gives the footprint of the texels in the Buffer
+        private static TextureFootprint CheckTextureBufferCopy(Texture texture, int subresource, Buffer buffer, long bufferOffset, ResourceRegion? region)
+        {
+            ArgumentNullException.ThrowIfNull(texture);
+            ArgumentNullException.ThrowIfNull(buffer);
+
+            var root = texture.RootTexture;
+            if (root.CpuAccess == CpuAccess.Read)
+                throw new ArgumentException("A staging Texture can't be copied to or from a Buffer: it is one already.", nameof(texture));
+            if (root.IsMultiSampled)
+                throw new NotSupportedException("A multi-sampled Texture can't be copied to or from a Buffer: resolve it into a Texture that is not multi-sampled first (CommandList.CopyMultisample).");
+            if (root.IsDepthStencil && root.Format is PixelFormat.D24_UNorm_S8_UInt or PixelFormat.D32_Float_S8X24_UInt or PixelFormat.R24G8_Typeless or PixelFormat.R32G8X24_Typeless)
+                throw new NotSupportedException("Copies between Buffers and depth-stencil Textures with a stencil are not supported yet: a depth-only format (D16_UNorm, D32_Float) is.");
+
+            var footprint = region is ResourceRegion box ? root.GetCopyableFootprint(subresource, box, bufferOffset) : root.GetCopyableFootprint(subresource, bufferOffset);
+            if (footprint.Offset != bufferOffset)
+                throw new ArgumentException($"The texels of a {root.Format} Texture start at an offset the graphics API accepts, such as {footprint.Offset} (see GraphicsDeviceFeatures.TextureCopyPlacementAlignment).", nameof(bufferOffset));
+            if (footprint.Offset + footprint.Size > buffer.SizeInBytes)
+                throw new ArgumentException($"The texels end at byte {footprint.Offset + footprint.Size}, past the end of the Buffer ({buffer.SizeInBytes} bytes).", nameof(buffer));
+            return footprint;
+        }
+
+        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region);
+
+        /// <summary>
+        ///   Gets a box of texels on whole blocks of a block-compressed format, as Direct3D counts the boxes of a mip-level
+        ///   whose size is not on blocks.
+        /// </summary>
+        internal static ResourceRegion ToBlocks(ResourceRegion region, PixelFormat format)
+        {
+            if (!format.IsCompressed)
+                return region;
+
+            region.Right = (region.Right + format.BlockWidth - 1) / format.BlockWidth * format.BlockWidth;
+            region.Bottom = (region.Bottom + format.BlockHeight - 1) / format.BlockHeight * format.BlockHeight;
+            return region;
+        }
+
+        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region);
+
+        /// <summary>
+        ///   Copies a range of bytes from a Buffer to another one, or within one Buffer.
+        /// </summary>
+        /// <param name="source">The Buffer to copy from. Not a <see cref="CpuAccess.Read"/> one: the GPU only ever copies into those.</param>
+        /// <param name="sourceOffset">The offset of the first byte to copy in <paramref name="source"/>.</param>
+        /// <param name="destination">The Buffer to copy into.</param>
+        /// <param name="destinationOffset">The offset in <paramref name="destination"/> the first byte goes to.</param>
+        /// <param name="size">The number of bytes to copy.</param>
+        /// <remarks>
+        ///   The CPU can read a <see cref="CpuAccess.Read"/> <paramref name="destination"/> once the submission of the
+        ///   Command List completed. Within one Buffer, the two ranges must not overlap.
+        /// </remarks>
+        /// <exception cref="ArgumentException">
+        ///   <paramref name="source"/> is <see cref="CpuAccess.Read"/>, or a range is outside its Buffer.
+        /// </exception>
+        public void CopyBuffer(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size)
+        {
+            ArgumentNullException.ThrowIfNull(source);
+            ArgumentNullException.ThrowIfNull(destination);
+            if (source.CpuAccess == CpuAccess.Read)
+                throw new ArgumentException("A Read Buffer is only a copy destination: Direct3D 12 can't read a read-back heap on the GPU.", nameof(source));
+            if (sourceOffset < 0 || size < 0 || sourceOffset + size > source.SizeInBytes)
+                throw new ArgumentException($"Bytes {sourceOffset} to {sourceOffset + size} are not all in the source Buffer ({source.SizeInBytes} bytes).", nameof(sourceOffset));
+            if (destinationOffset < 0 || destinationOffset + size > destination.SizeInBytes)
+                throw new ArgumentException($"Bytes {destinationOffset} to {destinationOffset + size} are not all in the destination Buffer ({destination.SizeInBytes} bytes).", nameof(destinationOffset));
+            if (size == 0)
+                return;
+
+            RecordDebugCounter(DebugCounterKind.Copy);
+            CopyBufferImpl(source, sourceOffset, destination, destinationOffset, size);
+        }
+
+        /// <summary>
+        ///   Copies texels from a subresource of a Texture to a subresource of another one, or of the same one.
+        /// </summary>
+        /// <param name="source">The Texture to copy from.</param>
+        /// <param name="sourceSubresource">
+        ///   The index of the subresource of the whole <paramref name="source"/> (the parent of a View):
+        ///   <c>arraySlice * MipLevelCount + mipLevel</c>.
+        /// </param>
+        /// <param name="sourceRegion">
+        ///   The box of texels to copy, or <see langword="null"/> for the whole subresource. A block-compressed format copies
+        ///   whole blocks.
+        /// </param>
+        /// <param name="destination">The Texture to copy into.</param>
+        /// <param name="destinationSubresource">The index of the subresource of the whole <paramref name="destination"/>.</param>
+        /// <param name="dstX">The X coordinate, in texels, the box goes to in the destination subresource.</param>
+        /// <param name="dstY">The Y coordinate, in texels, the box goes to.</param>
+        /// <param name="dstZ">The Z coordinate, in texels, the box goes to.</param>
+        /// <remarks>
+        ///   The two Textures have the same format, or formats of the same group (such as <see cref="PixelFormat.R8G8B8A8_UNorm"/>
+        ///   and <see cref="PixelFormat.R8G8B8A8_UNorm_SRgb"/>), and the same multi-sample count.
+        /// </remarks>
+        /// <exception cref="ArgumentException">A Texture is a staging Texture (see <see cref="Copy"/>).</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A subresource is not one of its Texture.</exception>
+        public void CopyTexture(Texture source, int sourceSubresource, ResourceRegion? sourceRegion, Texture destination, int destinationSubresource, int dstX = 0, int dstY = 0, int dstZ = 0)
+        {
+            ArgumentNullException.ThrowIfNull(source);
+            ArgumentNullException.ThrowIfNull(destination);
+            var sourceRoot = source.RootTexture;
+            var destinationRoot = destination.RootTexture;
+            if (sourceRoot.CpuAccess == CpuAccess.Read || destinationRoot.CpuAccess == CpuAccess.Read)
+                throw new ArgumentException("A staging Texture is copied with Copy or CopyRegion.");
+            if ((uint) sourceSubresource >= (uint) (sourceRoot.MipLevelCount * sourceRoot.ArraySize))
+                throw new ArgumentOutOfRangeException(nameof(sourceSubresource));
+            if ((uint) destinationSubresource >= (uint) (destinationRoot.MipLevelCount * destinationRoot.ArraySize))
+                throw new ArgumentOutOfRangeException(nameof(destinationSubresource));
+
+            RecordDebugCounter(DebugCounterKind.Copy);
+            CopyTextureImpl(sourceRoot, sourceSubresource, sourceRegion, destinationRoot, destinationSubresource, dstX, dstY, dstZ);
+        }
+
+        private partial void CopyBufferImpl(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size);
+
+        private partial void CopyTextureImpl(Texture source, int sourceSubresource, ResourceRegion? sourceRegion, Texture destination, int destinationSubresource, int x, int y, int z);
+
+        /// <summary>
+        ///   Copies every subresource of a Texture into another one of the same size, mip-levels, array size and format group,
+        ///   as one copy of the whole resource. Both are whole Textures, not Views.
+        /// </summary>
+        private partial void CopyWholeTextureImpl(Texture source, Texture destination);
 
         /// <summary>
         ///   Inserts a barrier that transitions a Graphics Resource to the layout matching a <see cref="GraphicsResourceState"/>.
