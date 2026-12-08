@@ -1,27 +1,46 @@
 name: Test Next SDK
 
-# Checks Stride against the .NET SDKs newer than the one global.json pins, before users get them: the packaging tests
-# on a machine with only that SDK installed, as for a user whose SDK a Visual Studio update replaced with a newer one.
-# The majors come from Microsoft's release index at each run: a new major is tested from its first preview on.
+run-name: >-
+  ${{ inputs.sdk && format('Test Next SDK {0}{1}', inputs.sdk, inputs.parent && format(' (run {0})', inputs.parent) || '') || '' }}
+
+# Checks Stride against the .NET SDKs newer than the one global.json pins, before users get them. The weekly run reads
+# the majors from Microsoft's release index, so a new major is tested from its first preview on, and starts one run of
+# this workflow for each of them. A run for one major does:
+# - CI (main.yml) with that SDK installed beside the pinned one: the engine, the editor, the tests and the end-user and
+#   Game Studio screenshot suites build and run on it;
+# - the packaging tests on a machine with only that SDK installed, as for a user whose SDK a Visual Studio update
+#   replaced.
 
 on:
   # Weekly, off the top of the hour
   schedule:
     - cron: '41 5 * * 1'
   workflow_dispatch:
+    inputs:
+      sdk:
+        description: 'A major newer than the pinned SDK, such as "11" or "12-preview". Empty: every newer major, each in a run of its own.'
+        type: string
+        default: ''
+      parent:
+        description: The run that started this one (set by the weekly run)
+        type: string
+        default: ''
 
 permissions:
+  actions: read # the unpublished-packages action downloads the packages of dep runs
+  checks: write
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: test-next-sdk-${{ github.ref }}
+  group: test-next-sdk-${{ github.ref }}-${{ inputs.sdk }}
   cancel-in-progress: true
 
 # Fork-friendly: the schedule runs the jobs only when STRIDE_ENABLE_SCHEDULED_CI is set on the repository.
 # workflow_dispatch always runs.
 jobs:
   SDKs:
-    if: github.event_name != 'schedule' || vars.STRIDE_ENABLE_SCHEDULED_CI == 'true'
+    if: (github.event_name != 'schedule' || vars.STRIDE_ENABLE_SCHEDULED_CI == 'true') && !inputs.sdk
     runs-on: ubuntu-24.04
     outputs:
       sdks: ${{ steps.majors.outputs.sdks }}
@@ -37,9 +56,58 @@ jobs:
         shell: pwsh
         run: ./.github/scripts/next-sdk/majors.ps1
 
-  Packaging-SDK-Only:
+  # A run of its own for each major: CI uploads its artifacts under the same names whatever the SDK. This run waits for
+  # each of them and fails with them, because a run started with the workflow's token notifies nobody.
+  Runs:
+    name: SDK ${{ matrix.sdk }}
     needs: SDKs
     if: needs.SDKs.outputs.sdks != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.SDKs.outputs.sdks) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SDK: ${{ matrix.sdk }}
+    steps:
+      - name: Start the run of SDK ${{ matrix.sdk }}
+        run: gh workflow run test-next-sdk.yml --ref "$GITHUB_REF_NAME" -f sdk="$SDK" -f parent="$GITHUB_RUN_ID"
+
+      - name: Wait for it
+        run: |
+          title="Test Next SDK $SDK (run $GITHUB_RUN_ID)"
+          for attempt in $(seq 1 30); do
+            id=$(gh run list --workflow test-next-sdk.yml --event workflow_dispatch --limit 50 --json databaseId,displayTitle \
+              --jq "map(select(.displayTitle == \"$title\")) | first | .databaseId // empty")
+            [ -n "$id" ] && break
+            sleep 10
+          done
+          if [ -z "$id" ]; then
+            echo "::error::The run of SDK $SDK didn't start"
+            exit 1
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+          echo "SDK $SDK: $url"
+          status=0
+          gh run watch "$id" --exit-status --interval 120 > /dev/null || status=$?
+          echo "SDK $SDK: [$(gh run view "$id" --json conclusion --jq .conclusion)]($url)" >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+  CI:
+    name: CI (SDK ${{ inputs.sdk }})
+    if: inputs.sdk
+    uses: ./.github/workflows/main.yml
+    secrets: inherit
+    with:
+      sdk: ${{ inputs.sdk }}
+
+  Packaging-SDK-Only:
+    if: inputs.sdk
     uses: ./.github/workflows/test-enduser.yml
     with:
-      sdk-only: ${{ needs.SDKs.outputs.sdks }}
+      sdk-only: ${{ format('["{0}"]', inputs.sdk) }}

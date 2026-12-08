@@ -1,0 +1,46 @@
+name: Use a newer .NET SDK
+description: >-
+  Installs the .NET SDK of a major newer than the one global.json pins, beside the runner's SDKs, and selects it in the
+  root global.json, so that the job builds and runs on it (test-next-sdk.yml). Does nothing when sdk is empty. Use it
+  after the checkout, before the first dotnet command.
+
+inputs:
+  sdk:
+    description: 'A major newer than the pinned SDK: "11", or "12-preview" for the newest preview or release candidate of 12. Empty: the pinned SDK.'
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Install the .NET ${{ inputs.sdk }} SDK and select it in global.json
+      if: inputs.sdk != ''
+      shell: pwsh
+      env:
+        SDK: ${{ inputs.sdk }}
+      run: |
+        $major = $env:SDK -replace '-preview$'
+        $preview = $env:SDK -ne $major
+        # The stride-workload action also installs for it: the MSBuild that a test loads in its .NET 10 process stays on it
+        "STRIDE_PINNED_SDK=$(dotnet --version)" >> $env:GITHUB_ENV
+        # Beside the runner's SDKs, as on a user's machine: a .NET 10 process that loads MSBuild finds the pinned major
+        $root = Split-Path ((dotnet --list-sdks | Select-Object -First 1) -replace '^.*\[(.+)\]$', '$1')
+        if ($IsWindows) {
+          Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile "$env:RUNNER_TEMP/dotnet-install.ps1" -MaximumRetryCount 3
+          $options = @{ Channel = "$major.0"; InstallDir = $root; NoPath = $true }
+          if ($preview) { $options.Quality = 'preview' }
+          & "$env:RUNNER_TEMP/dotnet-install.ps1" @options
+        } else {
+          Invoke-WebRequest https://dot.net/v1/dotnet-install.sh -OutFile "$env:RUNNER_TEMP/dotnet-install.sh" -MaximumRetryCount 3
+          $quality = if ($preview) { '--quality', 'preview' } else { @() }
+          sudo bash "$env:RUNNER_TEMP/dotnet-install.sh" --channel "$major.0" @quality --install-dir $root --no-path
+          if ($LASTEXITCODE) { throw "dotnet-install exited with $LASTEXITCODE" }
+        }
+        $version = dotnet --list-sdks | ForEach-Object { ($_ -split ' ')[0] } | Where-Object { $_ -like "$major.*" } |
+          Sort-Object { [System.Management.Automation.SemanticVersion]$_ } | Select-Object -Last 1
+        if (-not $version) { throw "No .NET $major SDK in $root after the install" }
+        # ConvertFrom-Json skips the comments of global.json
+        $json = Get-Content global.json -Raw | ConvertFrom-Json
+        $json.sdk = [ordered]@{ version = $version; rollForward = 'latestFeature'; allowPrerelease = $preview }
+        $json | ConvertTo-Json -Depth 10 | Set-Content global.json
+        dotnet --version
+        "Built and run on the .NET SDK $version, beside the pinned one." >> $env:GITHUB_STEP_SUMMARY

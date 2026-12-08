@@ -12,12 +12,16 @@ on:
           - Release
   workflow_call:
     inputs:
+      # A newer .NET SDK to build and run on (test-next-sdk.yml), see the use-sdk action
+      sdk:
+        default: ''
+        type: string
       build-type:
         default: Debug
         type: string
 
 concurrency:
-  group: build-linux-runtime-${{ github.event.pull_request.number || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+  group: build-linux-runtime-${{ github.event.pull_request.number || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}${{ inputs.sdk && format('-sdk-{0}', inputs.sdk) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -37,6 +41,9 @@ jobs:
           ref: ${{ github.ref }}
           exclude: samples
       - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/use-sdk
+        with:
+          sdk: ${{ inputs.sdk }}
       - uses: ./.github/actions/unpublished-packages
       - name: Build
         run: |

@@ -39,6 +39,14 @@ on:
         description: Run macOS jobs
         type: boolean
         default: true
+  # A pass on a newer .NET SDK (test-next-sdk.yml), without the iOS, Android and macOS jobs, which need the SDK's own
+  # workloads, without the shader corpus, whose results are cached per commit, and without coverage, which only CI's own
+  # runs report
+  workflow_call:
+    inputs:
+      sdk:
+        type: string
+        default: ''
 
 permissions:
   actions: read # the unpublished-packages action downloads the packages of dep runs
@@ -47,7 +55,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}${{ inputs.sdk && format('-sdk-{0}', inputs.sdk) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -76,18 +84,22 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.full == 'true')
     uses: ./.github/workflows/build-assembly-processor.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Release
 
   Build-Tasks:
     needs: changes
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.build-tasks == 'true'
     uses: ./.github/workflows/build-build-tasks.yml
+    with:
+      sdk: ${{ inputs.sdk }}
 
   VS-Package:
     needs: changes
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.full == 'true'
     uses: ./.github/workflows/build-vspackage.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Debug   # Release has a bug and cannot build
 
   ### Runtimes ###
@@ -95,14 +107,14 @@ jobs:
   # covers the shared engine surface per-PR, and master pushes run this per-commit anyway.
   iOS-Runtime:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.ios == 'true' && (github.event_name != 'workflow_dispatch' || inputs.ios)
+    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.ios == 'true' && (github.event_name != 'workflow_dispatch' || inputs.ios) && !inputs.sdk
     uses: ./.github/workflows/build-ios.yml
     with:
       build-type: Release
 
   Android-Runtime:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true' && (github.event_name != 'workflow_dispatch' || inputs.android)
+    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true' && (github.event_name != 'workflow_dispatch' || inputs.android) && !inputs.sdk
     uses: ./.github/workflows/build-android.yml
     with:
       build-type: Release
@@ -112,6 +124,7 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/build-linux-runtime.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Release
 
   Windows-Runtime-D3D11:
@@ -119,6 +132,7 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/build-windows-runtime.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Release
       graphics-api: Direct3D11
 
@@ -127,6 +141,7 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/build-windows-runtime.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Release
       graphics-api: Direct3D12
 
@@ -135,6 +150,7 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/build-windows-runtime.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Release
       graphics-api: Vulkan
 
@@ -145,6 +161,7 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/build-windows-runtime.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Release
       graphics-api: "Null"
 
@@ -154,6 +171,7 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.full == 'true'
     uses: ./.github/workflows/build-windows-full.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Debug
 
   ### Tests ###
@@ -167,8 +185,9 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/test-windows-game-api-neutral.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Debug
-      coverage: true
+      coverage: ${{ !inputs.sdk }}
 
   # Tests-Simple smoke-tests non-graphics paths.
   Windows-Tests-Simple:
@@ -176,8 +195,9 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.simple == 'true')
     uses: ./.github/workflows/test-windows-simple.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Debug
-      coverage: true
+      coverage: ${{ !inputs.sdk }}
 
   # A job per graphics API
   Windows-Tests-Game:
@@ -185,27 +205,29 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/test-windows-game.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Debug
-      coverage: true
+      coverage: ${{ !inputs.sdk }}
 
   Linux-Tests-Simple:
     needs: changes
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.simple == 'true')
     uses: ./.github/workflows/test-linux-simple.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Debug
 
   # Compiles the shader corpus with the base commit and with this one; needs no runtime build
   Shader-Corpus-D3D11:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.shader-corpus == 'true')
+    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.shader-corpus == 'true') && !inputs.sdk
     uses: ./.github/workflows/test-shader-corpus.yml
     with:
       platform: Direct3D11
 
   Shader-Corpus-Vulkan:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.shader-corpus == 'true')
+    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.shader-corpus == 'true') && !inputs.sdk
     uses: ./.github/workflows/test-shader-corpus.yml
     with:
       platform: Vulkan
@@ -344,6 +366,7 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/test-linux-game.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Debug
 
   # macOS runners bill ~10× Linux on GitHub-hosted; gate on Linux-Runtime so a broken build
@@ -358,6 +381,7 @@ jobs:
       && needs['Linux-Runtime'].result != 'failure'
       && needs['Linux-Runtime'].result != 'cancelled'
       && (github.event_name != 'workflow_dispatch' || inputs.macos)
+      && !inputs.sdk
     uses: ./.github/workflows/test-macos-game.yml
     with:
       build-type: Debug
@@ -371,6 +395,7 @@ jobs:
       (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))
       && needs.changes.outputs.ios-tests == 'true'
       && (github.event_name != 'workflow_dispatch' || inputs.ios)
+      && !inputs.sdk
     uses: ./.github/workflows/test-ios-game.yml
     with:
       build-type: Debug
@@ -384,6 +409,7 @@ jobs:
       (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))
       && needs.changes.outputs.android == 'true'
       && (github.event_name != 'workflow_dispatch' || inputs.android)
+      && !inputs.sdk
     uses: ./.github/workflows/test-android-game.yml
     with:
       build-type: Debug
@@ -393,23 +419,25 @@ jobs:
   # add to the coverage of master pushes only.
   EndUser-Tests:
     needs: changes
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.sdk
     uses: ./.github/workflows/test-enduser.yml
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Debug
-      coverage: true
+      coverage: ${{ !inputs.sdk }}
 
   GameStudio-Screenshots:
     needs: changes
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.sdk
     uses: ./.github/workflows/test-gamestudio-screenshots.yml
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Debug
-      coverage: true
+      coverage: ${{ !inputs.sdk }}
 
   # Cross-platform (Avalonia) editor: builds its solution filter and runs its tests on Linux and Windows
   # (one matrix job), with the coverage of the Windows run. Builds on its own, so it only waits for the
@@ -419,8 +447,9 @@ jobs:
     if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.editor == 'true'
     uses: ./.github/workflows/test-editor-avalonia.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Debug
-      coverage: true
+      coverage: ${{ !inputs.sdk }}
 
   # WPF editor (Game Studio) tests on Windows. Builds on its own, but waits for Windows Full as its gate: when the full
   # build fails, it doesn't start.
@@ -434,8 +463,9 @@ jobs:
       && needs['Windows-Full'].result != 'cancelled'
     uses: ./.github/workflows/test-editor-wpf.yml
     with:
+      sdk: ${{ inputs.sdk }}
       build-type: Debug
-      coverage: true
+      coverage: ${{ !inputs.sdk }}
 
   # Aggregate result for branch protection: mark only "Gate" as required.
   # Skipped jobs (path filters, draft PRs) are fine; failure/cancellation is not.

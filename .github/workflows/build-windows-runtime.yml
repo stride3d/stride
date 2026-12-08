@@ -21,6 +21,10 @@ on:
           - Null
   workflow_call:
     inputs:
+      # A newer .NET SDK to build and run on (test-next-sdk.yml), see the use-sdk action
+      sdk:
+        default: ''
+        type: string
       build-type:
         default: Debug
         type: string
@@ -29,7 +33,7 @@ on:
         type: string
 
 concurrency:
-  group: build-windows-runtime-${{ github.event.pull_request.number || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}-${{ github.event.inputs.graphics-api || inputs.graphics-api || 'Direct3D11' }}
+  group: build-windows-runtime-${{ github.event.pull_request.number || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}-${{ github.event.inputs.graphics-api || inputs.graphics-api || 'Direct3D11' }}${{ inputs.sdk && format('-sdk-{0}', inputs.sdk) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -49,6 +53,9 @@ jobs:
           ref: ${{ github.ref }}
           exclude: samples
       - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/use-sdk
+        with:
+          sdk: ${{ inputs.sdk }}
       - uses: ./.github/actions/unpublished-packages
       - name: Build
         run: |

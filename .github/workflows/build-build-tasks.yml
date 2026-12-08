@@ -6,9 +6,14 @@ name: Build Stride.Build.Tasks
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      # A newer .NET SDK to build and run on (test-next-sdk.yml), see the use-sdk action
+      sdk:
+        default: ''
+        type: string
 
 concurrency:
-  group: build-build-tasks-${{ github.event.pull_request.number || github.sha }}
+  group: build-build-tasks-${{ github.event.pull_request.number || github.sha }}${{ inputs.sdk && format('-sdk-{0}', inputs.sdk) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -25,6 +30,9 @@ jobs:
           ref: ${{ github.ref }}
           exclude: samples
       - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/use-sdk
+        with:
+          sdk: ${{ inputs.sdk }}
       - uses: ./.github/actions/unpublished-packages
       - name: Build
         run: |
