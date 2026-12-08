@@ -33,6 +33,9 @@ static class Program
                 case "/install":
                 case "/repair":
                 {
+                    // The old package's own uninstall removes its extension only while that package is still in the NuGet
+                    // folder: remove the legacy extensions here too, so they don't stay next to the new one.
+                    UninstallLegacyExtensions(ideInfo.VsixInstallerPath);
                     // Two separate extensions: the out-of-process package and the classic shader-grammar companion.
                     // Install each in its own call so one already being present doesn't block the other.
                     InstallVsix(ideInfo.VsixInstallerPath, vsixFile);
@@ -42,11 +45,10 @@ static class Program
 
                 case "/uninstall":
                 {
-                    // Uninstall both current extensions, plus the legacy net472 one (id "...".2022") so upgrading
-                    // from it doesn't leave it behind. All are allowed to fail (not installed for this VS version).
+                    // Allowed to fail: not installed for this VS version.
                     RunVsixInstaller(ideInfo.VsixInstallerPath, "/uninstall:Stride.VisualStudio.Package /quiet");
                     RunVsixInstaller(ideInfo.VsixInstallerPath, "/uninstall:Stride.VisualStudio.Package.Shaders /quiet");
-                    RunVsixInstaller(ideInfo.VsixInstallerPath, "/uninstall:Stride.VisualStudio.Package.2022 /quiet");
+                    UninstallLegacyExtensions(ideInfo.VsixInstallerPath);
                     break;
                 }
             }
@@ -58,6 +60,17 @@ static class Program
             Console.WriteLine($"Error: {e}");
             return 1;
         }
+    }
+
+    /// <summary>
+    /// Uninstalls the in-process net472 extensions of Stride 4.1-4.3, which have the same commands as the current one.
+    /// Each is allowed to fail: not installed.
+    /// </summary>
+    private static void UninstallLegacyExtensions(string vsixInstallerPath)
+    {
+        // .2022 for VS 2022 (Stride 4.1-4.2), .2026 for VS 2026 (Stride 4.3)
+        RunVsixInstaller(vsixInstallerPath, "/uninstall:Stride.VisualStudio.Package.2022 /quiet");
+        RunVsixInstaller(vsixInstallerPath, "/uninstall:Stride.VisualStudio.Package.2026 /quiet");
     }
 
     /// <summary>
