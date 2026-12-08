@@ -17,14 +17,27 @@ internal static class RunningGameStudio
         "SELECT ProcessId, CommandLine FROM Win32_Process " +
         "WHERE Name LIKE 'Stride.GameStudio%' OR (Name = 'dotnet.exe' AND CommandLine LIKE '%Stride.GameStudio%')";
 
+    /// <summary>A Game Studio found with a solution open.</summary>
+    /// <param name="Description">For a message: its window title, or its process ID while it has no window (still starting, or still closing).</param>
+    /// <param name="Window">Its main window, or 0 while it has none.</param>
+    internal readonly record struct Found(string Description, nint Window);
+
     /// <summary>
     /// Brings to the front the Game Studio that has <paramref name="solutionPath"/> open or is opening it.
     /// </summary>
-    /// <returns>
-    /// That Game Studio, for a message (its window title, or its process ID while it has no window: still starting, or
-    /// still closing), or <c>null</c> when none runs.
-    /// </returns>
+    /// <returns>That Game Studio, for a message, or <c>null</c> when none runs.</returns>
     public static string? TryActivate(string solutionPath)
+    {
+        if (Find(solutionPath) is not { } found)
+            return null;
+        BringToFront(found.Window);
+        return found.Description;
+    }
+
+    /// <summary>
+    /// Finds the Game Studio that has <paramref name="solutionPath"/> open or is opening it, or <c>null</c> when none runs.
+    /// </summary>
+    public static Found? Find(string solutionPath)
     {
         // The Game Studio that has the solution open can be older than the solution's references (opened before a hand bump,
         // or the one that created it): one that doesn't announce its session is looked for too.
@@ -38,11 +51,8 @@ internal static class RunningGameStudio
 
             // When Game Studio restarted itself, the first process has no window: take the one that has.
             if (matches.FirstOrDefault(process => process.MainWindowHandle != 0) is { } shown)
-            {
-                BringToFront(shown.MainWindowHandle);
-                return $"{shown.MainWindowTitle} (process {shown.Id})";
-            }
-            return $"Game Studio (process {matches[0].Id}, no window: still starting, or still closing)";
+                return new Found($"{shown.MainWindowTitle} (process {shown.Id})", shown.MainWindowHandle);
+            return new Found($"Game Studio (process {matches[0].Id}, no window: still starting, or still closing)", 0);
         }
         finally
         {
@@ -107,8 +117,11 @@ internal static class RunningGameStudio
         return matches;
     }
 
-    private static void BringToFront(nint window)
+    /// <summary>Brings <paramref name="window"/> to the front, restored when minimized; none when it is 0.</summary>
+    public static void BringToFront(nint window)
     {
+        if (window == 0)
+            return;
         if (IsIconic(window))
             ShowWindow(window, SW_RESTORE);
 
