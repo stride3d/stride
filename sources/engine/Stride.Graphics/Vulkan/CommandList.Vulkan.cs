@@ -136,6 +136,7 @@ namespace Stride.Graphics
             renderingDirty = true;
 
             currentCommandList.Builder = this;
+            currentCommandList.RecordingId = CommandListId;
             currentCommandList.NativeCommandBuffer = CommandBufferPool.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
             currentCommandList.DescriptorPools = GraphicsDevice.DescriptorPoolLists.Acquire();
             currentCommandList.StagingResources = GraphicsDevice.StagingResourceLists.Acquire();
@@ -177,12 +178,6 @@ namespace Stride.Graphics
 
             // Close
             GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkEndCommandBuffer(NativeCommandBuffer));
-
-            // Staging resources not updated anymore
-            foreach (var stagingResource in currentCommandList.StagingResources)
-            {
-                stagingResource.UpdatingCommandList = null;
-            }
 
             activePipeline = null;
             ClearBoundBuffers();
@@ -1695,7 +1690,7 @@ namespace Stride.Graphics
                         }
 
                         // Host access waits for the submission
-                        destinationParent.UpdatingCommandList = this;
+                        destinationParent.UpdatingRecording = OpenCommandList.RecordingId;
                         OpenCommandList.StagingResources.Add(destinationParent);
                     }
                     else
@@ -1825,7 +1820,7 @@ namespace Stride.Graphics
                     }
 
                     // Host access waits for the submission
-                    destinationParent.UpdatingCommandList = this;
+                    destinationParent.UpdatingRecording = OpenCommandList.RecordingId;
                     OpenCommandList.StagingResources.Add(destinationParent);
                 }
                 else
@@ -1884,7 +1879,7 @@ namespace Stride.Graphics
             if (destination.CpuAccess == CpuAccess.Read)
             {
                 // Host access waits for the submission
-                destination.UpdatingCommandList = this;
+                destination.UpdatingRecording = OpenCommandList.RecordingId;
                 OpenCommandList.StagingResources.Add(destination);
             }
 
@@ -1976,7 +1971,7 @@ namespace Stride.Graphics
             if (buffer.CpuAccess == CpuAccess.Read)
             {
                 // Host access waits for the submission
-                buffer.UpdatingCommandList = this;
+                buffer.UpdatingRecording = OpenCommandList.RecordingId;
                 OpenCommandList.StagingResources.Add(buffer);
             }
 
@@ -2280,8 +2275,8 @@ namespace Stride.Graphics
             {
                 // Need to wait?
                 if (
-                    // used in command list which hasn't be submitted yet? (only valid if our own, checked later)
-                    resource.UpdatingCommandList is not null
+                    // copied into by a recording not executed yet? (only valid if our own open one, checked later)
+                    resource.UpdatingRecording != 0
                     // written by a submission which hasn't finished yet
                     || !resource.WriteSyncPoint.IsCompleted)
                 {
@@ -2291,11 +2286,11 @@ namespace Stride.Graphics
                         return new MappedResource(resource, subResourceIndex, dataBox: default);
                     }
 
-                    if (resource.UpdatingCommandList == this)
+                    if (resource.UpdatingRecording == currentCommandList.RecordingId)
                         // Need to flush? (check if part of current command list)
                         // Its submission sets resource.WriteSyncPoint
                         FlushInternal(false);
-                    else if (resource.UpdatingCommandList is not null)
+                    else if (resource.UpdatingRecording != 0)
                         // Another command list updated this resource, but it's not been submitted (otherwise it would be stored in resource.WriteSyncPoint)
                         throw new InvalidOperationException("CommandList updating the staging resource has not been submitted");
                 }

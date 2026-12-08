@@ -178,13 +178,14 @@ namespace Stride.Graphics
         /// </summary>
         /// <remarks>
         ///   This signals the fence of the sync point and flushes the immediate context, so that a frame with no swap-chain
-        ///   <c>Present</c> (headless) reaches the GPU too.
+        ///   <c>Present</c> (headless) reaches the GPU too. Then it maps the read-back copies the GPU has run.
         /// </remarks>
         public partial GpuSyncPoint Flush()
         {
             AddDrawsToFrameCounters();
             var syncPoint = GraphicsDevice.SignalGraphics();
             nativeDeviceContext->Flush();
+            GraphicsDevice.MapCompletedReadbacks();
             return syncPoint;
         }
 
@@ -1446,6 +1447,9 @@ namespace Stride.Graphics
             var sourceBox = new D3D11Box { Left = (uint) sourceOffset, Right = (uint) (sourceOffset + size), Top = 0, Bottom = 1, Front = 0, Back = 1 };
             nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, DstSubresource: 0, (uint) destinationOffset, DstY: 0, DstZ: 0,
                                                        source.NativeResource, SrcSubresource: 0, in sourceBox);
+
+            if (destination.CpuAccess == CpuAccess.Read)
+                GraphicsDevice.TrackGpuWrite(destination);
         }
 
         private partial void CopyWholeTextureImpl(Texture source, Texture destination)
@@ -1498,6 +1502,7 @@ namespace Stride.Graphics
                                                            texture.NativeResource, (uint) subresource, pSrcBox: null);
             }
             buffer.AddPendingTextureCopy(staging, footprint);
+            GraphicsDevice.TrackGpuWrite(buffer);
         }
 
         private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)

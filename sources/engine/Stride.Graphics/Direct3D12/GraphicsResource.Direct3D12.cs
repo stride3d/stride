@@ -24,9 +24,10 @@ namespace Stride.Graphics
         /// </remarks>
         internal GpuSyncPoint WriteSyncPoint;
         /// <summary>
-        /// Command list which updated the resource (i.e. <see cref="CommandList.Copy(GraphicsResource, GraphicsResource)"/>) before it has been submitted. Its submission sets <see cref="WriteSyncPoint"/>.
+        ///   The recording (<see cref="CompiledCommandList.RecordingId"/>) that copies into the resource and has not been
+        ///   executed yet, or 0. Its execution sets <see cref="WriteSyncPoint"/> and clears it.
         /// </summary>
-        internal CommandList UpdatingCommandList;
+        internal long UpdatingRecording;
 
         /// <summary>
         ///   Counts how many times the resource was recreated, so a Descriptor written from it can tell it is out of date.
@@ -60,7 +61,7 @@ namespace Stride.Graphics
 
             (WriteSyncPoint, otherResource.WriteSyncPoint)                       = (otherResource.WriteSyncPoint, WriteSyncPoint);
             SwapPendingUpload(otherResource);
-            (UpdatingCommandList, otherResource.UpdatingCommandList)             = (otherResource.UpdatingCommandList, UpdatingCommandList);
+            (UpdatingRecording, otherResource.UpdatingRecording)               = (otherResource.UpdatingRecording, UpdatingRecording);
             (NativeShaderResourceView, otherResource.NativeShaderResourceView)   = (otherResource.NativeShaderResourceView, NativeShaderResourceView);
             (NativeUnorderedAccessView, otherResource.NativeUnorderedAccessView) = (otherResource.NativeUnorderedAccessView, NativeUnorderedAccessView);
             (IsHostVisibleHeap, otherResource.IsHostVisibleHeap)                 = (otherResource.IsHostVisibleHeap, IsHostVisibleHeap);

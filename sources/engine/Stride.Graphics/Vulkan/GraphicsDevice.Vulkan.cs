@@ -1101,6 +1101,10 @@ namespace Stride.Graphics
             foreach (var stagingResource in commandList.StagingResources)
             {
                 stagingResource.WriteSyncPoint = syncPoint;
+
+                // Unless a later recording copies into it too. Last, for the read-backs that check it on other threads
+                if (stagingResource.UpdatingRecording == commandList.RecordingId)
+                    Volatile.Write(ref stagingResource.UpdatingRecording, 0);
             }
 
             foreach (var queryPool in commandList.QueryPools)
