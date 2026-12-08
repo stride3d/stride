@@ -332,7 +332,8 @@ runs:
           follows the entry by hand.
 
         Leave out a subheading with no entry. Under them, write only the entries, with no
-        introduction and no link to the upgrade guide: the workflow adds them.
+        introduction and no link to the upgrade guide: the workflow adds them. Each entry still
+        ends with the parenthesized list of the URLs it is based on, as every other bullet does.
         EOF
           )
           UPGRADE_STEPS="${UPGRADE_STEPS//@GUIDE_SOURCE@/"$GUIDE_SOURCE"}"

@@ -97,7 +97,10 @@ foreach ($line in [IO.File]::ReadAllText($Bullets, $utf8).Replace("`r", '').Trim
     if ($h4 -eq 'review' -and $line -match '^- ') {
         $reviewCount++
         $prs = @(Get-PullRequests $line)
+        $label = if ($line -match '^- \*\*(.+?):?\*\*') { $Matches[1] } else { '' }
+        # A section that cites one of the bullet's pull requests, else one titled as the bullet's label.
         $section = $sections | Where-Object { $_.PullRequests | Where-Object { $prs -contains $_ } } | Select-Object -First 1
+        if (-not $section -and $label) { $section = $sections | Where-Object Title -EQ $label | Select-Object -First 1 }
         if ($section) {
             $section.Cited = $true
             if ($GuideUrl) {
@@ -109,7 +112,7 @@ foreach ($line in [IO.File]::ReadAllText($Bullets, $utf8).Replace("`r", '').Trim
         }
         else {
             $missing.Add($line)
-            $name = if ($line -match '^- \*\*(.+?):?\*\*') { $Matches[1] } else { ($line.Substring(2) -split '[:.]')[0] }
+            $name = if ($label) { $label } else { ($line.Substring(2) -split '[:.]')[0] }
             $missingNames.Add("$name ($(($prs | ForEach-Object { "#$_" }) -join ', '))")
         }
     }
