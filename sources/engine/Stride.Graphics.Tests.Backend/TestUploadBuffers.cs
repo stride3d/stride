@@ -129,7 +129,7 @@ public class TestUploadBuffers : BackendTestGameBase
                 UploadBuffer current = null;
                 pool.Allocate(ref current, filled, 256, alignment: 0, out _);
                 acquired.Add(current);
-                pool.Retire(filled, syncPoint: default);
+                pool.Retire(filled, default(GpuSyncPoint));
             }
 
             Assert.DoesNotContain(pending, acquired);
@@ -151,12 +151,12 @@ public class TestUploadBuffers : BackendTestGameBase
             Assert.Equal(0, offset);
             Assert.Equal(2 * UploadBufferPool.BufferSize, current.Size);
             var first = current;
-            pool.Retire(filled, syncPoint: default);
+            pool.Retire(filled, default(GpuSyncPoint));
 
             current = null;
             pool.Allocate(ref current, filled, 2 * UploadBufferPool.BufferSize - 16, alignment: 0, out _);
             Assert.Same(first, current);
-            pool.Retire(filled, syncPoint: default);
+            pool.Retire(filled, default(GpuSyncPoint));
         });
     }
 
@@ -176,7 +176,7 @@ public class TestUploadBuffers : BackendTestGameBase
             Assert.Equal(UploadBufferPool.MaxClassSize + 1, current.Size);
             Assert.Equal(bufferCount + 1, pool.BufferCount);
 
-            pool.Retire(filled, syncPoint: default);
+            pool.Retire(filled, default(GpuSyncPoint));
             pool.Reclaim();
             Assert.Equal(bufferCount, pool.BufferCount);
         });
@@ -203,7 +203,7 @@ public class TestUploadBuffers : BackendTestGameBase
                     UploadBuffer current = null;
                     pool.Allocate(ref current, filled, UploadSize, alignment: 0, out _);
                 }
-                pool.Retire(filled, syncPoint: default);
+                pool.Retire(filled, default(GpuSyncPoint));
             }
 
             Load();
@@ -236,7 +236,7 @@ public class TestUploadBuffers : BackendTestGameBase
                 UploadBuffer current = null;
                 pool.Allocate(ref current, filled, UploadBufferPool.BufferSize, alignment: 0, out _);
             }
-            pool.Retire(filled, syncPoint: default);
+            pool.Retire(filled, default(GpuSyncPoint));
             var bufferCount = pool.BufferCount;
 
             // 1024 x 1024 RGBA8 is exactly one upload buffer: a buffer of its own would add one to the pool
@@ -263,7 +263,7 @@ public class TestUploadBuffers : BackendTestGameBase
             UploadBuffer current = null;
             for (var i = 0; i < LoadBufferCount; i++)
                 pool.Allocate(ref current, filled, UploadBufferPool.BufferSize, alignment: 0, out _);
-            pool.Retire(filled, syncPoint: default);
+            pool.Retire(filled, default(GpuSyncPoint));
             var afterLoad = pool.BufferCount;
             Assert.True(afterLoad >= LoadBufferCount);
 
@@ -271,7 +271,7 @@ public class TestUploadBuffers : BackendTestGameBase
             UploadBuffer next = null;
             pool.Allocate(ref next, filled, 256, alignment: 0, out _);
             Assert.Equal(afterLoad, pool.BufferCount);
-            pool.Retire(filled, syncPoint: default);
+            pool.Retire(filled, default(GpuSyncPoint));
 
             // Each frame end destroys at most a few, until the pool keeps only its free buffers
             var count = pool.BufferCount;

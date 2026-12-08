@@ -4,12 +4,14 @@
 #if STRIDE_GRAPHICS_API_DIRECT3D11
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 using Silk.NET.Core.Native;
 using Silk.NET.DXGI;
 using Silk.NET.Direct3D11;
 
+using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Core.UnsafeExtensions;
 using Stride.Shaders;
@@ -35,6 +37,9 @@ namespace Stride.Graphics
 
         private ID3D11DeviceContext* nativeDeviceContext;
         private ID3DUserDefinedAnnotation* nativeDeviceProfiler;
+
+        // The Buffers with transient allocations not copied to them yet
+        private readonly List<TransientBuffer> pendingTransientBuffers = [];
 
         private readonly ComPtr<ID3D11RenderTargetView>[] currentRenderTargetViews = new ComPtr<ID3D11RenderTargetView>[SimultaneousRenderTargetCount];
         private int currentRenderTargetViewsActiveCount = 0;
@@ -145,6 +150,8 @@ namespace Stride.Graphics
         /// <inheritdoc/>
         protected internal override void OnDestroyed(bool immediately = false)
         {
+            RetireTransientBuffers();
+
             // Forget the native device context, as it will be released by the Graphics Device
             UnsetNativeDeviceChild();
 
@@ -575,6 +582,46 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Copies the transient allocations the CPU wrote to their Buffers, before a command may read them.
+        /// </summary>
+        /// <remarks>
+        ///   A Buffer is mapped only during the copy: the GPU can't read a mapped Buffer.
+        /// </remarks>
+        private void UploadTransientBuffers()
+        {
+            if (pendingTransientBuffers.Count == 0)
+                return;
+
+            foreach (var buffer in pendingTransientBuffers)
+            {
+                var start = buffer.UploadedSize;
+                var end = buffer.AllocatedSize;
+                if (end == start)
+                    continue;
+
+                Upload(buffer.Buffer);
+                if (buffer.Buffer.TransientIndexBuffer is { } indexBuffer)
+                    Upload(indexBuffer);
+                buffer.UploadedSize = end;
+
+                void Upload(Buffer target)
+                {
+                    // The first copy of a frame discards: the GPU may still read what earlier frames wrote. Then no
+                    // overwrite, so that the commands already recorded in the frame keep reading their data
+                    var mapType = start == 0 ? Map.WriteDiscard : Map.WriteNoOverwrite;
+                    MappedSubresource mapped = default;
+                    HResult result = nativeDeviceContext->Map(target.NativeResource, Subresource: 0, mapType, MapFlags: 0, ref mapped);
+                    if (result.IsFailure)
+                        result.Throw();
+
+                    MemoryUtilities.CopyWithAlignmentFallback((byte*) mapped.PData + start, buffer.Memory + start, (uint) (end - start));
+                    nativeDeviceContext->Unmap(target.NativeResource, Subresource: 0);
+                }
+            }
+            pendingTransientBuffers.Clear();
+        }
+
+        /// <summary>
         ///   Prepares the Command List for a subsequent draw command.
         /// </summary>
         /// <remarks>
@@ -583,6 +630,7 @@ namespace Stride.Graphics
         private void PrepareDraw(bool isDispatch = false)
         {
             RecordDebugCounter(isDispatch ? DebugCounterKind.Dispatch : DebugCounterKind.Draw);
+            UploadTransientBuffers();
             SetViewportImpl();
         }
 
@@ -662,6 +710,7 @@ namespace Stride.Graphics
         /// </param>
         public void SetVertexBuffer(int index, Buffer buffer, int offset, int stride)
         {
+            UploadTransientBuffers();
             var nativeVertexBuffer = buffer?.NativeBuffer ?? default;
 
             nativeDeviceContext->IASetVertexBuffers((uint) index, NumBuffers: 1, ref nativeVertexBuffer, (uint*) &stride, (uint*) &offset);
@@ -679,8 +728,10 @@ namespace Stride.Graphics
         /// </param>
         public void SetIndexBuffer(Buffer buffer, int offset, bool is32bits)
         {
+            UploadTransientBuffers();
             var indexFormat = is32bits ? Format.FormatR32Uint : Format.FormatR16Uint;
 
+            buffer = buffer?.TransientIndexBuffer ?? buffer;
             var nativeIndexBuffer = buffer?.NativeBuffer ?? default;
 
             NativeDeviceContext.IASetIndexBuffer(nativeIndexBuffer, indexFormat, (uint) offset);
@@ -1229,6 +1280,7 @@ namespace Stride.Graphics
             ArgumentNullException.ThrowIfNull(source);
             ArgumentNullException.ThrowIfNull(destination);
             RecordDebugCounter(DebugCounterKind.Copy);
+            UploadTransientBuffers();
 
             nativeDeviceContext->CopyResource(destination.NativeResource, source.NativeResource);
         }
@@ -1361,6 +1413,7 @@ namespace Stride.Graphics
             ArgumentNullException.ThrowIfNull(source);
             ArgumentNullException.ThrowIfNull(destination);
             RecordDebugCounter(DebugCounterKind.Copy);
+            UploadTransientBuffers();
 
             if (sourceRegion is ResourceRegion srcResourceRegion)
             {
@@ -1559,13 +1612,15 @@ namespace Stride.Graphics
         ///     Usage Instructions:
         ///     <list type="bullet">
         ///       <item>
-        ///         Ensure the <paramref name="resource"/> was created with the correct <see cref="CpuAccess"/>.
-        ///         For example, you should specify <see cref="CpuAccess.Write"/> if you plan to update its contents frequently.
+        ///         Ensure the <paramref name="resource"/> was created with the <see cref="CpuAccess"/> the <see cref="MapMode"/>
+        ///         needs: <see cref="CpuAccess.Read"/> for <see cref="MapMode.Read"/>, <see cref="MapMode.Write"/> and
+        ///         <see cref="MapMode.ReadWrite"/>.
         ///       </item>
         ///       <item>This method can be called multiple times, and nested calls are supported.</item>
         ///       <item>
-        ///         Use appropriate <see cref="MapMode"/> values when calling <see cref="MapSubResource"/>.
-        ///         For example, <see cref="MapMode.WriteDiscard"/> indicates that the old data in the Buffer can be discarded.
+        ///         To write a Buffer the GPU reads, use <see cref="AllocateTransient"/> for data written every frame, a
+        ///         <see cref="CpuAccess.None"/> Buffer with <see cref="Buffer.SetData{TData}(CommandList, ReadOnlySpan{TData}, int)"/>
+        ///         for data written once or now and then, or <see cref="Buffer.Map"/> for memory you synchronize yourself.
         ///       </item>
         ///     </list>
         ///   </para>
@@ -1595,8 +1650,7 @@ namespace Stride.Graphics
         ///       </item>
         ///       <item>Textures can have multiple mipmap levels. You must specify which level you want to map with <paramref name="subResourceIndex"/>.</item>
         ///       <item>
-        ///         Use appropriate <see cref="MapMode"/> values when calling <see cref="MapSubResource"/>.
-        ///         For example, <see cref="MapMode.WriteDiscard"/> is usually used to update dynamic Textures.
+        ///         To update a Texture the GPU reads, use <see cref="Texture.SetData{TData}(CommandList, ReadOnlySpan{TData}, int, int, ResourceRegion?)"/>.
         ///       </item>
         ///     </list>
         ///   </para>

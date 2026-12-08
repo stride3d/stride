@@ -62,6 +62,15 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Allocates memory that the CPU writes and the GPU reads during the current frame.
+        /// </summary>
+        public TransientAllocation AllocateTransient(int sizeInBytes, int alignment = 16)
+        {
+            NullHelper.ToImplement();
+            return default;
+        }
+
+        /// <summary>
         ///   Platform-specific implementation that clears and restores the state of the Graphics Device.
         /// </summary>
         private partial void ClearStateImpl()

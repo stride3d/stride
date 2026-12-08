@@ -322,6 +322,7 @@ namespace Stride.Graphics
                 TrimRetiredBufferAllocations();
             }
             UploadBuffers.Reclaim();
+            TransientBuffers.Reclaim();
         }
 
         internal void AddBufferWithRetiredAllocations(Buffer buffer)

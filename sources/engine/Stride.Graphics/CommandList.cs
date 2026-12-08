@@ -668,13 +668,15 @@ namespace Stride.Graphics
         ///     Usage Instructions:
         ///     <list type="bullet">
         ///       <item>
-        ///         Ensure the <paramref name="resource"/> was created with the correct <see cref="CpuAccess"/>.
-        ///         For example, you should specify <see cref="CpuAccess.Write"/> if you plan to update its contents frequently.
+        ///         Ensure the <paramref name="resource"/> was created with the <see cref="CpuAccess"/> the <see cref="MapMode"/>
+        ///         needs: <see cref="CpuAccess.Read"/> for <see cref="MapMode.Read"/>, <see cref="MapMode.Write"/> and
+        ///         <see cref="MapMode.ReadWrite"/>.
         ///       </item>
         ///       <item>This method can be called multiple times, and nested calls are supported.</item>
         ///       <item>
-        ///         Use appropriate <see cref="MapMode"/> values when calling <see cref="MapSubResource"/>.
-        ///         For example, <see cref="MapMode.WriteDiscard"/> indicates that the old data in the Buffer can be discarded.
+        ///         To write a Buffer the GPU reads, use <see cref="AllocateTransient"/> for data written every frame, a
+        ///         <see cref="CpuAccess.None"/> Buffer with <see cref="Buffer.SetData{TData}(CommandList, ReadOnlySpan{TData}, int)"/>
+        ///         for data written once or now and then, or <see cref="Buffer.Map"/> for memory you synchronize yourself.
         ///       </item>
         ///     </list>
         ///   </para>
@@ -704,8 +706,7 @@ namespace Stride.Graphics
         ///       </item>
         ///       <item>Textures can have multiple mipmap levels. You must specify which level you want to map with <paramref name="subResourceIndex"/>.</item>
         ///       <item>
-        ///         Use appropriate <see cref="MapMode"/> values when calling <see cref="MapSubResource"/>.
-        ///         For example, <see cref="MapMode.WriteDiscard"/> is usually used to update dynamic Textures.
+        ///         To update a Texture the GPU reads, use <see cref="Texture.SetData{TData}(CommandList, ReadOnlySpan{TData}, int, int, ResourceRegion?)"/>.
         ///       </item>
         ///     </list>
         ///   </para>

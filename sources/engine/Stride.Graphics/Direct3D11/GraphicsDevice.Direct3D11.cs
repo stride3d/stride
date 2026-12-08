@@ -229,6 +229,9 @@ namespace Stride.Graphics
             nativeDeviceContext->End(currentDisjointQuery);
             disjointQueries.Enqueue(currentDisjointQuery);
 
+            TransientBuffers.EndFrame();
+            TransientBuffers.Reclaim();
+
             if (IsDebugMode)
             {
                 // Process any messages in the InfoQueue

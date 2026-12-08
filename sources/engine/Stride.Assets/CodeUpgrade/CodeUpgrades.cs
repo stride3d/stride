@@ -252,6 +252,37 @@ public static partial class CodeUpgrades
     }
 
     /// <summary>
+    /// Migrates a removed parameter at call sites: <c>BufferPool.New(allocator, device, size)</c> → <c>BufferPool.New(device, size)</c>.
+    /// Matches the method(s) named <paramref name="methodName"/> on <paramref name="declaringType"/> (its full metadata
+    /// name) that have a parameter named <paramref name="parameterName"/>, and removes the argument passed to it, named or
+    /// positional, at every invocation, object creation (including <c>new(...)</c>) and <c>this</c>/<c>base</c>
+    /// initializer. The argument expression goes with its side effects: use it only for a parameter the method ignored.
+    /// Use <c>".ctor"</c> as <paramref name="methodName"/> for constructors.
+    /// </summary>
+    public static SymbolRewrite ArgumentRemove(string declaringType, string methodName, string parameterName)
+    {
+        ArgumentNullException.ThrowIfNull(declaringType);
+        ArgumentNullException.ThrowIfNull(methodName);
+        ArgumentNullException.ThrowIfNull(parameterName);
+        return new SymbolRewrite(
+            compilation => ResolveMembers(compilation, declaringType, methodName)
+                .Where(member => member is IMethodSymbol method && method.Parameters.Any(p => p.Name == parameterName)),
+            (editor, referenceNode, symbol) =>
+            {
+                if (GetArgumentList(referenceNode) is not { } argumentList || symbol is not IMethodSymbol method)
+                    return;
+
+                var index = method.Parameters.IndexOf(method.Parameters.First(p => p.Name == parameterName));
+                var arguments = argumentList.Arguments;
+                var argument = arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == parameterName);
+                if (argument is null && index < arguments.Count && arguments.Take(index + 1).All(a => a.NameColon is null))
+                    argument = arguments[index];
+                if (argument is not null)
+                    editor.RemoveNode(argument, SyntaxRemoveOptions.KeepNoTrivia);
+            }) { Description = methodName == ".ctor" ? $"Remove the argument `{parameterName}` of the `{TypeName(declaringType)}` constructor" : $"Remove the argument `{parameterName}` of `{TypeName(declaringType)}.{methodName}`" };
+    }
+
+    /// <summary>
     /// Migrates a static member that moved to another (non-nested) type, optionally renamed:
     /// <c>Utilities.FreeMemory(p)</c> → <c>MemoryUtilities.Free(p)</c>. Alias and <c>using static</c>
     /// references become fully qualified, since the new type can't be assumed in scope. So do crefs:
@@ -810,8 +841,49 @@ public static partial class CodeUpgrades
     /// </summary>
     private static IEnumerable<NameColonSyntax> GetArgumentNameColons(SyntaxNode referenceNode)
     {
-        // Climb the name wrappers (qualification, member access) so target ends up the direct child of
-        // the argument-bearing construct.
+        if (GetArgumentList(referenceNode) is { } argumentList)
+        {
+            foreach (var argument in argumentList.Arguments)
+            {
+                if (argument.NameColon is not null)
+                    yield return argument.NameColon;
+            }
+        }
+        else if (ClimbNameWrappers(referenceNode) is var target && target.Parent is AttributeSyntax attribute && attribute.Name == target && attribute.ArgumentList is not null)
+        {
+            foreach (var argument in attribute.ArgumentList.Arguments)
+            {
+                if (argument.NameColon is not null)
+                    yield return argument.NameColon;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds the argument list the referenced member is called or constructed with: an invocation, an object creation, a
+    /// <c>this</c>/<c>base</c> initializer or a primary constructor base. Other reference forms (attributes, method groups,
+    /// <c>nameof</c>, cref) give <see langword="null"/>.
+    /// </summary>
+    private static ArgumentListSyntax GetArgumentList(SyntaxNode referenceNode)
+    {
+        var target = ClimbNameWrappers(referenceNode);
+        return target switch
+        {
+            // Implicit object creation (`new(...)`) and this(...)/base(...) initializers: the reference
+            // location is the construct itself.
+            BaseObjectCreationExpressionSyntax creation => creation.ArgumentList,
+            ConstructorInitializerSyntax initializer => initializer.ArgumentList,
+            _ when target.Parent is InvocationExpressionSyntax invocation && invocation.Expression == target => invocation.ArgumentList,
+            _ when target.Parent is ObjectCreationExpressionSyntax objectCreation && objectCreation.Type == target => objectCreation.ArgumentList,
+            _ when target.Parent is PrimaryConstructorBaseTypeSyntax primaryBase && primaryBase.Type == target => primaryBase.ArgumentList,
+            _ => null,
+        };
+    }
+
+    // Climbs the name wrappers (qualification, member access), so that the result is the direct child of the
+    // argument-bearing construct
+    private static SyntaxNode ClimbNameWrappers(SyntaxNode referenceNode)
+    {
         var target = referenceNode;
         while (true)
         {
@@ -826,34 +898,7 @@ public static partial class CodeUpgrades
             else
                 break;
         }
-
-        var argumentList = target switch
-        {
-            // Implicit object creation (`new(...)`) and this(...)/base(...) initializers: the reference
-            // location is the construct itself.
-            BaseObjectCreationExpressionSyntax creation => creation.ArgumentList,
-            ConstructorInitializerSyntax initializer => initializer.ArgumentList,
-            _ when target.Parent is InvocationExpressionSyntax invocation && invocation.Expression == target => invocation.ArgumentList,
-            _ when target.Parent is ObjectCreationExpressionSyntax objectCreation && objectCreation.Type == target => objectCreation.ArgumentList,
-            _ when target.Parent is PrimaryConstructorBaseTypeSyntax primaryBase && primaryBase.Type == target => primaryBase.ArgumentList,
-            _ => null,
-        };
-        if (argumentList is not null)
-        {
-            foreach (var argument in argumentList.Arguments)
-            {
-                if (argument.NameColon is not null)
-                    yield return argument.NameColon;
-            }
-        }
-        else if (target.Parent is AttributeSyntax attribute && attribute.Name == target && attribute.ArgumentList is not null)
-        {
-            foreach (var argument in attribute.ArgumentList.Arguments)
-            {
-                if (argument.NameColon is not null)
-                    yield return argument.NameColon;
-            }
-        }
+        return target;
     }
 
     /// <summary>

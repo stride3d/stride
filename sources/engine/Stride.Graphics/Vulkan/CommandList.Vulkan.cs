@@ -2209,6 +2209,7 @@ namespace Stride.Graphics
             GraphicsDevice.WaitIdle();
 
             RetireUnsubmittedUploadBuffers();
+            RetireTransientBuffers();
 
             if (descriptorPool != VkDescriptorPool.Null)
             {

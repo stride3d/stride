@@ -15,7 +15,6 @@ namespace Stride.Graphics
     public class ResourceGroupAllocator : ComponentBase
     {
         private readonly GraphicsDevice graphicsDevice;
-        private readonly GraphicsResourceAllocator allocator;
         private readonly List<DescriptorPool> descriptorPools = new List<DescriptorPool>();
         private readonly List<BufferPool> bufferPools = new List<BufferPool>();
 
@@ -30,9 +29,8 @@ namespace Stride.Graphics
 
         private CommandList commandList;
 
-        public ResourceGroupAllocator(GraphicsResourceAllocator allocator, CommandList commandList)
+        public ResourceGroupAllocator(CommandList commandList)
         {
-            this.allocator = allocator;
             this.commandList = commandList;
             this.graphicsDevice = commandList.GraphicsDevice;
 
@@ -136,7 +134,7 @@ namespace Stride.Graphics
             currentBufferPoolIndex++;
             if (currentBufferPoolIndex >= bufferPools.Count)
             {
-                bufferPools.Add(currentBufferPool = BufferPool.New(allocator, graphicsDevice, 1024 * 1024));
+                bufferPools.Add(currentBufferPool = BufferPool.New(graphicsDevice, 1024 * 1024));
             }
             else
             {
