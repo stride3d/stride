@@ -12,7 +12,8 @@ namespace Stride.VisualStudio.Commands;
 /// <summary>
 /// Regenerates the C# produced from .sdsl/.sdfx shaders for the right-clicked solution, project, or shader file,
 /// delegating to the bundled <c>stride</c> CLI. This is the modern replacement for the old in-process Custom Tool:
-/// Stride 4.0-4.3 generated the code via Stride.VisualStudio.Commands, whereas 4.4+ generates it at build.
+/// Stride 4.0-4.3 generated the code via Stride.VisualStudio.Commands, whereas 4.4+ generates it at build, so the
+/// command is greyed out for 4.4+ solutions.
 /// </summary>
 [VisualStudioContribution]
 internal sealed class RegenerateShadersCommand : Command
@@ -34,6 +35,8 @@ internal sealed class RegenerateShadersCommand : Command
             CommandPlacement.VsctParent(VsMainMenu, id: ProjectExploreGroup, priority: 0x0220),
             CommandPlacement.VsctParent(VsMainMenu, id: ItemExploreGroup, priority: 0x0220),
         ],
+        // Stride 4.4+ projects (the "Stride" capability, from Stride.Core.props) generate the shader C# at build.
+        EnabledWhen = !ActivationConstraint.SolutionHasProjectCapability("Stride"),
     };
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
@@ -55,11 +58,22 @@ internal sealed class RegenerateShadersCommand : Command
 
         // Resolve the version from the solution (reliable even when a shader deep in the tree is selected) and pass
         // it explicitly, so the CLI doesn't have to infer it from the target's folder. The CLI itself reports the
-        // pre-4.0 / 4.4+ cases; we just stream its output.
+        // pre-4.0 case; we just stream its output.
         var version = await StrideVersionResolver.ResolveVersionAsync(solutionPath, cancellationToken);
         if (version is null)
         {
             await shell.ShowPromptAsync("This solution doesn't reference Stride.", PromptOptions.OK, cancellationToken);
+            return;
+        }
+
+        // Greyed out for these once VS has evaluated the projects; until then, the command is enabled.
+        if (version.Version >= new Version(4, 4))
+        {
+            await shell.ShowPromptAsync(
+                $"This solution uses Stride {version.ToNormalizedString()}, which generates the C# of the shaders when the project builds. " +
+                "Regenerating shaders is only for projects on Stride 4.3 or older.",
+                PromptOptions.OK,
+                cancellationToken);
             return;
         }
 
