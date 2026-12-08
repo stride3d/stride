@@ -1977,88 +1977,24 @@ namespace Stride.Graphics
 
         // TODO GRAPHICS REFACTOR what should we do with this?
 
-        /// <summary>
-        /// Maps a subresource.
-        /// </summary>
-        /// <param name="resource">The resource.</param>
-        /// <param name="subResourceIndex">Index of the sub resource.</param>
-        /// <param name="mapMode">The map mode.</param>
-        /// <param name="doNotWait">if set to <c>true</c> this method will return immediately if the resource is still being used by the GPU for writing. Default is false</param>
-        /// <param name="offsetInBytes">The offset in bytes from the beginning of the sub-resource.</param>
-        /// <param name="lengthInBytes">The length in bytes to map. Defaults to 0, which means the rest of the sub-resource after <paramref name="offsetInBytes"/>.</param>
-        /// <returns>Pointer to the sub resource to map.</returns>
-        public unsafe partial MappedResource MapSubResource(GraphicsResource resource, int subResourceIndex, MapMode mapMode, bool doNotWait = false, int offsetInBytes = 0, int lengthInBytes = 0)
+        internal unsafe partial byte* MapInNewMemory(Buffer buffer)
         {
-            if (resource == null) throw new ArgumentNullException("resource");
-
-            if (resource is not Buffer buffer)
-                throw new ArgumentException("Only Buffers can be mapped.", nameof(resource));
-
-            // Its memory can't be mapped twice, and a discard would also replace it
+            // Its memory can't be mapped twice
             buffer.ThrowIfMapped();
-            var usage = buffer.CpuAccess;
-            if (lengthInBytes == 0)
-                lengthInBytes = buffer.SizeInBytes - offsetInBytes;
 
-            if (mapMode == MapMode.Read || mapMode == MapMode.ReadWrite || mapMode == MapMode.Write)
-            {
-                // Is non-staging ever possible for Read/Write?
-                if (usage != CpuAccess.Read)
-                    throw new InvalidOperationException();
-            }
-
-            // Discarding gives a buffer new memory: commands that are recorded or in flight keep reading the old one
-            var isDiscard = mapMode == MapMode.WriteDiscard && usage != CpuAccess.Read;
-            if (isDiscard)
-            {
-                buffer.Rename();
-                currentCbBufferLayouts.Remove(buffer);
-                RebindBuffer(buffer);
-            }
-
-            // An upload not submitted yet has no sync point to wait for
-            GraphicsDevice.Uploader.SubmitUploadOf(resource);
-
-            if (mapMode != MapMode.WriteNoOverwrite && mapMode != MapMode.Write && !isDiscard)
-            {
-                // Need to wait?
-                if (
-                    // copied into by a recording not executed yet? (only valid if our own open one, checked later)
-                    resource.UpdatingRecording != 0
-                    // written by a submission which hasn't finished yet
-                    || !resource.WriteSyncPoint.IsCompleted)
-                {
-                    // User told us not to wait, return right away
-                    if (doNotWait)
-                    {
-                        return new MappedResource(resource, subResourceIndex, dataBox: default);
-                    }
-
-                    if (resource.UpdatingRecording == currentCommandList.RecordingId)
-                        // Need to flush? (check if part of current command list)
-                        // Its submission sets resource.WriteSyncPoint
-                        FlushInternal(false);
-                    else if (resource.UpdatingRecording != 0)
-                        // Another command list updated this resource, but it's not been submitted (otherwise it would be stored in resource.WriteSyncPoint)
-                        throw new InvalidOperationException("CommandList updating the staging resource has not been submitted");
-                }
-            }
-
-            // Every CPU access waits for the GPU writes: the initial data and its layout transition too
-            resource.WriteSyncPoint.Wait();
+            // Commands that are recorded or in flight keep reading the old memory
+            buffer.Rename();
+            currentCbBufferLayouts.Remove(buffer);
+            RebindBuffer(buffer);
 
             void* mappedMemory;
-            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(resource.NativeMemory, (ulong) offsetInBytes, (ulong) lengthInBytes, VkMemoryMapFlags.None, &mappedMemory));
-            Interlocked.Increment(ref buffer.SubResourceMapCount);
-            return new MappedResource(resource, subResourceIndex, new DataBox((IntPtr) mappedMemory, rowPitch: 0, slicePitch: 0), offsetInBytes, lengthInBytes);
+            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(buffer.NativeMemory, offset: 0, (ulong) buffer.SizeInBytes, VkMemoryMapFlags.None, &mappedMemory));
+            return (byte*) mappedMemory;
         }
 
-        // TODO GRAPHICS REFACTOR what should we do with this?
-        public unsafe partial void UnmapSubResource(MappedResource unmapped)
+        internal partial void UnmapNewMemory(Buffer buffer)
         {
-            GraphicsDevice.NativeDeviceApi.vkUnmapMemory(unmapped.Resource.NativeMemory);
-            if (unmapped.Resource is Buffer unmappedBuffer)
-                Interlocked.Decrement(ref unmappedBuffer.SubResourceMapCount);
+            GraphicsDevice.NativeDeviceApi.vkUnmapMemory(buffer.NativeMemory);
         }
 
         /// <inheritdoc/>
