@@ -250,8 +250,8 @@ namespace Stride.Graphics
         /// <remarks>
         ///   This method only works when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         ///   <para>
-        ///     This method creates internally a staging resource (if this <see cref="Buffer"/> is not already a staging resource),
-        ///     copies to it and map it to memory. Use a method that allows to specify an explicit staging resource for optimal performance.
+        ///     It copies the Buffer into a temporary staging Buffer, submits the Command List and waits for the GPU: for tools
+        ///     and tests. In frame code, read back with a <see cref="BufferReadback"/>, which doesn't wait.
         ///   </para>
         /// </remarks>
         public unsafe TData[] GetData<TData>(CommandList commandList) where TData : unmanaged
@@ -273,8 +273,8 @@ namespace Stride.Graphics
         /// <remarks>
         ///   This method only works when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         ///   <para>
-        ///     This method creates internally a staging resource (if this <see cref="Buffer"/> is not already a staging resource),
-        ///     copies to it and map it to memory. Use a method that allows to specify an explicit staging resource for optimal performance.
+        ///     It copies the Buffer into a temporary staging Buffer, submits the Command List and waits for the GPU: for tools
+        ///     and tests. In frame code, read back with a <see cref="BufferReadback"/>, which doesn't wait.
         ///   </para>
         /// </remarks>
         public void GetData<TData>(CommandList commandList, TData[] toData) where TData : unmanaged
@@ -305,8 +305,8 @@ namespace Stride.Graphics
         /// <remarks>
         ///   This method only works when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         ///   <para>
-        ///     This method creates internally a staging resource (if this <see cref="Buffer"/> is not already a staging resource),
-        ///     copies to it and map it to memory. Use a method that allows to specify an explicit staging resource for optimal performance.
+        ///     It copies the Buffer into a temporary staging Buffer, submits the Command List and waits for the GPU: for tools
+        ///     and tests. In frame code, read back with a <see cref="BufferReadback"/>, which doesn't wait.
         ///   </para>
         /// </remarks>
         public void GetData<TData>(CommandList commandList, ref TData toData) where TData : unmanaged
@@ -1177,8 +1177,8 @@ namespace Stride.Graphics
         /// <remarks>
         ///   This method only works when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         ///   <para>
-        ///     This method creates internally a staging resource (if this <see cref="Buffer"/> is not already a staging resource),
-        ///     copies to it and map it to memory. Use a method that allows to specify an explicit staging resource for optimal performance.
+        ///     It copies the Buffer into a temporary staging Buffer, submits the Command List and waits for the GPU: for tools
+        ///     and tests. In frame code, read back with a <see cref="BufferReadback"/>, which doesn't wait.
         ///   </para>
         /// </remarks>
         public T[] GetData(CommandList commandList)

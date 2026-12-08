@@ -25,6 +25,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 using Stride.Core;
 using Stride.Core.Annotations;
@@ -1070,8 +1071,8 @@ namespace Stride.Graphics
         /// <remarks>
         ///   This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         ///   <para>
-        ///     This method creates internally a <em>staging Resource</em>, copies the data into it, and maps it to CPU memory.
-        ///     You can use one of the methods that specify an explicit staging Resource for better performance.
+        ///     It copies the subresource into a temporary read-back Buffer, submits the Command List and waits for the GPU:
+        ///     for tools and tests. In frame code, read back with a <see cref="TextureReadback"/>, which doesn't wait.
         ///   </para>
         /// </remarks>
         public TData[] GetData<TData>(CommandList commandList, int arrayIndex = 0, int mipLevel = 0) where TData : unmanaged
@@ -1109,8 +1110,8 @@ namespace Stride.Graphics
         /// <remarks>
         ///   This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         ///   <para>
-        ///     This method creates internally a <em>staging Resource</em>, copies the data into it, and maps it to CPU memory.
-        ///     You can use one of the methods that specify an explicit staging Resource for better performance.
+        ///     It copies the subresource into a temporary read-back Buffer, submits the Command List and waits for the GPU:
+        ///     for tools and tests. In frame code, read back with a <see cref="TextureReadback"/>, which doesn't wait.
         ///   </para>
         /// </remarks>
         public bool GetData<TData>(CommandList commandList, TData[] toData, int arrayIndex = 0, int mipLevel = 0, bool doNotWait = false) where TData : unmanaged
@@ -1120,12 +1121,64 @@ namespace Stride.Graphics
                 // Get the data directly if this is a staging Resource
                 return GetData(commandList, stagingTexture: this, toData, arrayIndex, mipLevel, doNotWait);
             }
+
+            // Throws NotSupportedException for a depth-stencil or multi-sampled Texture, as CopyTextureToBuffer does
+            return GetDataThroughBuffer(commandList, toData.AsSpan(), arrayIndex, mipLevel, doNotWait);
+        }
+
+        /// <summary>
+        ///   Copies a subresource of the Texture from GPU memory to CPU memory, row after row without padding.
+        /// </summary>
+        /// <typeparam name="T">The type of the pixel data.</typeparam>
+        /// <param name="commandList">The <see cref="CommandList"/> that copies the subresource.</param>
+        /// <param name="toData">Receives the texels, up to its length.</param>
+        /// <param name="arrayIndex">The array slice to read; 0 for a three-dimensional Texture.</param>
+        /// <param name="mipLevel">The mip-level to read; 0, the default, is the most detailed one.</param>
+        /// <remarks>
+        ///   It copies the subresource into a temporary read-back Buffer, submits the Command List and waits for the GPU: for
+        ///   tools and tests. In frame code, read back with a <see cref="TextureReadback"/>, which doesn't wait.
+        /// </remarks>
+        /// <exception cref="ArgumentException"><paramref name="toData"/> is larger than the subresource.</exception>
+        /// <exception cref="NotSupportedException">The Texture is multi-sampled, or a depth-stencil Texture with a stencil.</exception>
+        public void GetData<T>(CommandList commandList, Span<T> toData, int arrayIndex = 0, int mipLevel = 0) where T : unmanaged
+        {
+            if (CpuAccess == CpuAccess.Read)
+                GetData(commandList, stagingTexture: this, toData, arrayIndex, mipLevel);
             else
+                GetDataThroughBuffer(commandList, toData, arrayIndex, mipLevel, doNotWait: false);
+        }
+
+        /// <summary>
+        ///   Copies a subresource into a temporary read-back Buffer, then into CPU memory, row after row without padding.
+        /// </summary>
+        private unsafe bool GetDataThroughBuffer<T>(CommandList commandList, Span<T> toData, int arrayIndex, int mipLevel, bool doNotWait) where T : unmanaged
+        {
+            ref readonly var mipmap = ref GetMipMapDescription(mipLevel);
+            var destination = MemoryMarshal.AsBytes(toData);
+            if (destination.Length > mipmap.MipmapSize)
+                throw new ArgumentException($"The length of the destination buffer ({destination.Length} bytes) is not compatible with " +
+                    $"the expected largestSize ({mipmap.MipmapSize} bytes) : Width * Height * Depth * sizeof(Format) largestSize in bytes");
+
+            var root = RootTexture;
+            var subresource = GetSubResourceIndex(arrayIndex, mipLevel);
+            var footprint = root.GetCopyableFootprint(subresource);
+
+            using var readback = Buffer.Readback.New(GraphicsDevice, checked((int) (footprint.Offset + footprint.Size)));
+            commandList.CopyTextureToBuffer(root, subresource, readback, footprint.Offset);
+
+            var mapped = commandList.MapSubResource(readback, subResourceIndex: 0, MapMode.Read, doNotWait);
+            if (mapped.DataBox.IsEmpty)
+                return false;
+
+            try
             {
-                // Inefficient way to use the Copy method using a dynamic staging Texture
-                using var throughStaging = ToStaging();
-                return GetData(commandList, throughStaging, toData, arrayIndex, mipLevel, doNotWait);
+                ReadbackSlot.CopyRows((byte*) mapped.DataBox.DataPointer, footprint, destination, IsFlipped());
             }
+            finally
+            {
+                commandList.UnmapSubResource(mapped);
+            }
+            return true;
         }
 
         /// <summary>
@@ -1689,6 +1742,10 @@ namespace Stride.Graphics
         /// <param name="stream">The stream to write the Texture contents to.</param>
         /// <param name="fileType">The type of the image file to create.</param>
         /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
+        /// <remarks>
+        ///   It copies the Texture into a temporary read-back Buffer, submits the Command List and waits for the GPU: for tools
+        ///   and tests. In frame code, read back with a <see cref="TextureReadback"/>, which doesn't wait.
+        /// </remarks>
         public void Save(CommandList commandList, Stream stream, ImageFileType fileType)
         {
             ArgumentNullException.ThrowIfNull(stream);
@@ -1702,14 +1759,68 @@ namespace Stride.Graphics
         /// </summary>
         /// <param name="commandList">The <see cref="CommandList"/> where to register the command.</param>
         /// <returns>The Image on CPU memory.</returns>
+        /// <remarks>
+        ///   It copies the Texture into a temporary read-back Buffer, submits the Command List and waits for the GPU: for tools
+        ///   and tests. In frame code, read back with a <see cref="TextureReadback"/>, which doesn't wait.
+        /// </remarks>
         public Image GetDataAsImage(CommandList commandList)
         {
             // Directly if this is a staging Resource
             if (CpuAccess == CpuAccess.Read)
                 return GetDataAsImage(commandList, stagingTexture: this);
 
-            using var stagingTexture = ToStaging();
-            return GetDataAsImage(commandList, stagingTexture);
+            // Throws NotSupportedException for a depth-stencil or multi-sampled Texture, as CopyTextureToBuffer does
+            return GetDataAsImageThroughBuffer(commandList);
+        }
+
+        /// <summary>
+        ///   Copies every subresource of the whole Texture (the parent of a View) into one read-back Buffer, then into a
+        ///   new <see cref="Image"/>.
+        /// </summary>
+        private unsafe Image GetDataAsImageThroughBuffer(CommandList commandList)
+        {
+            var texture = RootTexture;
+            var image = Image.New(texture.Description);
+            try
+            {
+                var footprints = new TextureFootprint[texture.MipLevelCount * texture.ArraySize];
+                var size = texture.GetCopyableFootprints(0, footprints);
+
+                using var readback = Buffer.Readback.New(GraphicsDevice, checked((int) size));
+                for (int i = 0; i < footprints.Length; i++)
+                    commandList.CopyTextureToBuffer(texture, i, readback, footprints[i].Offset);
+
+                var mapped = commandList.MapSubResource(readback, subResourceIndex: 0, MapMode.Read);
+                try
+                {
+                    var isFlipped = texture.IsFlipped();
+                    for (int arrayIndex = 0; arrayIndex < texture.ArraySize; arrayIndex++)
+                    {
+                        for (int mipLevel = 0; mipLevel < texture.MipLevelCount; mipLevel++)
+                        {
+                            // An Image has a pixel buffer per depth slice of a 3D Texture
+                            var footprint = footprints[texture.GetSubResourceIndex(arrayIndex, mipLevel)];
+                            for (int slice = 0; slice < footprint.Depth; slice++)
+                            {
+                                var pixelBuffer = image.PixelBuffer[arrayIndex, slice, mipLevel];
+                                var sliceFootprint = footprint with { Offset = footprint.Offset + slice * footprint.SlicePitch, Depth = 1 };
+                                ReadbackSlot.CopyRows((byte*) mapped.DataBox.DataPointer, sliceFootprint, new Span<byte>((byte*) pixelBuffer.DataPointer, pixelBuffer.BufferStride), isFlipped);
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    commandList.UnmapSubResource(mapped);
+                }
+            }
+            catch
+            {
+                // If there was an exception, free the allocated image to avoid any memory leak
+                image.Dispose();
+                throw;
+            }
+            return image;
         }
 
         /// <summary>

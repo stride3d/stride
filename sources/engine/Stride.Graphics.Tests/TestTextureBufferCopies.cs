@@ -131,6 +131,82 @@ public class TestTextureBufferCopies : GraphicTestGameBase
         });
     }
 
+    [Fact]
+    public void GetDataReadsASubresourceThroughABuffer()
+    {
+        PerformTest(game =>
+        {
+            var data = RandomBytes(13 * 7 * 4, seed: 5);
+            using var texture = Texture.New2D(game.GraphicsDevice, 13, 7, mipCount: 1, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource, arraySize: 2);
+            texture.SetData(game.GraphicsContext.CommandList, data, arrayIndex: 1);
+
+            Assert.Equal(data, texture.GetData<byte>(game.GraphicsContext.CommandList, arrayIndex: 1));
+
+            var texels = new byte[data.Length];
+            texture.GetData(game.GraphicsContext.CommandList, texels.AsSpan(), arrayIndex: 1);
+            Assert.Equal(data, texels);
+        });
+    }
+
+    [Fact]
+    public void GetDataAsImageReadsTheDepthSlicesOfA3DTexture()
+    {
+        PerformTest(game =>
+        {
+            var data = RandomBytes(6 * 5 * 3 * 4, seed: 7);
+            using var texture = Texture.New3D(game.GraphicsDevice, 6, 5, 3, PixelFormat.R8G8B8A8_UNorm, data);
+
+            using var image = texture.GetDataAsImage(game.GraphicsContext.CommandList);
+
+            for (int slice = 0; slice < 3; slice++)
+                Assert.Equal(data.AsSpan(slice * 6 * 5 * 4, 6 * 5 * 4).ToArray(), image.PixelBuffer[0, slice, 0].GetPixels<byte>());
+        });
+    }
+
+    [Fact]
+    public void GetDataAsImageOfAViewReadsItsWholeTexture()
+    {
+        PerformTest(game =>
+        {
+            var commandList = game.GraphicsContext.CommandList;
+            var first = RandomBytes(4 * 4 * 4, seed: 8);
+            var second = RandomBytes(4 * 4 * 4, seed: 9);
+            using var texture = Texture.New2D(game.GraphicsDevice, 4, 4, mipCount: 1, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource, arraySize: 2);
+            texture.SetData(commandList, first, arrayIndex: 0);
+            texture.SetData(commandList, second, arrayIndex: 1);
+            using var view = texture.ToTextureView(ViewType.Single, arraySlice: 1, mipLevel: 0);
+
+            using var image = view.GetDataAsImage(commandList);
+
+            Assert.Equal(2, image.Description.ArraySize);
+            Assert.Equal(first, image.PixelBuffer[0, 0].GetPixels<byte>());
+            Assert.Equal(second, image.PixelBuffer[1, 0].GetPixels<byte>());
+        });
+    }
+
+    [Fact]
+    public void DepthStencilAndMultisampledTexturesSayWhyTheyCantBeReadBack()
+    {
+        PerformTest(game =>
+        {
+            var device = game.GraphicsDevice;
+            var commandList = game.GraphicsContext.CommandList;
+
+            using var depth = Texture.New2D(device, 4, 4, PixelFormat.D24_UNorm_S8_UInt, TextureFlags.DepthStencil);
+            Assert.Contains("not supported yet", Assert.Throws<NotSupportedException>(() => depth.GetData<uint>(commandList)).Message);
+            Assert.Contains("not supported yet", Assert.Throws<NotSupportedException>(() => depth.GetDataAsImage(commandList)).Message);
+
+            var description = TextureDescription.New2D(4, 4, mipCount: 1, PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget, multisampleCount: MultisampleCount.X4);
+            using var multisampled = Texture.New(device, description);
+            Assert.Contains("CopyMultisample", Assert.Throws<NotSupportedException>(() => multisampled.GetData<byte>(commandList)).Message);
+            Assert.Contains("CopyMultisample", Assert.Throws<NotSupportedException>(() => multisampled.GetDataAsImage(commandList)).Message);
+
+            using var readback = new TextureReadback(device);
+            Assert.Throws<NotSupportedException>(() => readback.Copy(commandList, multisampled));
+            Assert.Throws<NotSupportedException>(() => readback.Copy(commandList, depth));
+        });
+    }
+
     /// <summary>
     ///   Copies random texels into every subresource of a new Texture from a Buffer, then out of it into a Read
     ///   Buffer, and checks them; checks the copy out on a Texture created with the same texels too.
