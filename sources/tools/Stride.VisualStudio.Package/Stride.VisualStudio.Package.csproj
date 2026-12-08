@@ -34,9 +34,12 @@
     <!-- StrideVersionResolver reads the Stride version from the solution/project. -->
     <PackageReference Include="Microsoft.VisualStudio.SolutionPersistence" />
     <PackageReference Include="NuGet.ProjectModel" />
+    <!-- RunningGameStudio reads the command lines of the Game Studio processes older than 4.4.4. -->
+    <PackageReference Include="System.Management" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\shared\Stride.NuGetResolver\ProjectVersionReader.cs" Link="Shared\ProjectVersionReader.cs" />
+    <Compile Include="..\..\shared\GameStudioSession.cs" Link="Shared\GameStudioSession.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Build-order only (the extension spawns the CLI, it doesn't reference its assembly): pulls Stride.Cli into

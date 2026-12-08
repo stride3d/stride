@@ -12,7 +12,8 @@ using NuGet.Versioning;
 namespace Stride.VisualStudio.Commands;
 
 /// <summary>
-/// Opens the current solution in the version-matched Stride Game Studio.
+/// Opens the current solution in the version-matched Stride Game Studio, or brings to the front the Game Studio that
+/// already has it open or is opening it.
 /// </summary>
 [VisualStudioContribution]
 internal sealed class OpenInGameStudioCommand : Command
@@ -51,6 +52,9 @@ internal sealed class OpenInGameStudioCommand : Command
             await ShowAsync("This solution doesn't reference Stride, so Game Studio can't be opened for it.", cancellationToken);
             return;
         }
+
+        if (RunningGameStudio.TryActivate(solutionPath, version))
+            return;
 
         var gameStudio = LocateGameStudio(solutionPath, version);
         if (gameStudio is null)
