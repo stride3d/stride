@@ -25,10 +25,10 @@ on:
         description: Collect code coverage on the Windows Direct3D11 samples leg (artifact coverage-samples)
         type: boolean
         default: false
-      sdk-11-only:
-        description: Add a Linux packaging leg whose tests run with only the .NET 11 SDK installed (skips the samples)
-        type: boolean
-        default: false
+      sdk-only:
+        description: 'Run only Linux packaging legs whose tests have one .NET major installed, as a JSON list: ["11"], ["11","12-preview"]'
+        type: string
+        default: ''
   workflow_call:
     inputs:
       build-type:
@@ -41,10 +41,11 @@ on:
       coverage:
         default: false
         type: boolean
-      # Add a Linux packaging leg whose tests run with only the .NET 11 SDK installed, and skip the samples
-      sdk-11-only:
-        default: false
-        type: boolean
+      # Run only Linux packaging legs whose tests have one .NET major installed, as a JSON list ("12-preview" for a
+      # major in preview), and skip the samples (test-next-sdk.yml)
+      sdk-only:
+        default: ''
+        type: string
     secrets:
       ANTHROPIC_API_KEY:
         required: false
@@ -61,7 +62,7 @@ jobs:
   # Hard LPIPS drift (no vision tiebreak) still fails here regardless of the key.
   Run:
     name: Samples (${{ matrix.platform }}, ${{ matrix.leg || matrix.graphics-api }})
-    if: ${{ !inputs.sdk-11-only }}
+    if: ${{ !inputs.sdk-only }}
     # Single job per (OS, graphics API): the harness + orchestrator + comparator are sample-agnostic,
     # so a matrix-per-sample would build the engine N× for the same artifacts. Sequential capture
     # via xunit's DisableParallelization keeps total compute low at comparable wall-clock to a
@@ -368,22 +369,17 @@ jobs:
   # screenshot job) gives packaging feedback at ~build time and needs no Anthropic key, so it also
   # covers forks. The duplicate engine build is the intended cost of that decoupling.
   #
-  # The sdk11only leg builds with the pinned SDK, then runs the tests with only the .NET 11 SDK and the .NET 10
-  # runtime installed: the consumers are net10.0 projects, as for a user whose SDK 10 an update replaced with SDK 11.
+  # An sdk-only leg builds with the pinned SDK, then runs the tests with only a newer .NET SDK and the pinned
+  # runtime installed: the consumers target the pinned .NET, as for a user whose SDK an update replaced with a newer one.
   Packaging:
-    name: Packaging + consumer (${{ matrix.platform }}${{ matrix.leg && format(', {0}', matrix.leg) || '' }})
+    name: Packaging + consumer (${{ matrix.platform }}${{ matrix.sdk && format(', SDK {0} only', matrix.sdk) || '' }})
     strategy:
       fail-fast: false
-      matrix:
-        include: >-
-          ${{ fromJSON(inputs.sdk-11-only && '[
-            {"os":"windows-2025-vs2026","platform":"Windows"},
-            {"os":"ubuntu-24.04","platform":"Linux"},
-            {"os":"ubuntu-24.04","platform":"Linux","leg":"sdk11only"}
-          ]' || '[
-            {"os":"windows-2025-vs2026","platform":"Windows"},
-            {"os":"ubuntu-24.04","platform":"Linux"}
-          ]') }}
+      matrix: >-
+        ${{ fromJSON(inputs.sdk-only && format('{{"os":["ubuntu-24.04"],"platform":["Linux"],"sdk":{0}}}', inputs.sdk-only) || '{"include":[
+          {"os":"windows-2025-vs2026","platform":"Windows"},
+          {"os":"ubuntu-24.04","platform":"Linux"}
+        ]}') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -392,8 +388,8 @@ jobs:
       # Stride.NuGetResolver re-verifies packages per synthetic project (unlike dotnet restore),
       # tripping on legacy BCL packages whose timestamping CAs have expired.
       DOTNET_NUGET_SIGNATURE_VERIFICATION: "false"
-      # Artifact name: the platform, and the leg when there is one
-      LEG_NAME: ${{ matrix.platform }}${{ matrix.leg && format('-{0}', matrix.leg) || '' }}
+      # Artifact name: the platform, and the SDK of an sdk-only leg
+      LEG_NAME: ${{ matrix.platform }}${{ matrix.sdk && format('-sdk-only-{0}', matrix.sdk) || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -448,7 +444,7 @@ jobs:
       # per OS — D3D11 on Windows, Vulkan on Linux). Linux gains up to 3 tests at once, Windows up to 2.
       - name: Run packaging + consumer tests
         id: test
-        if: ${{ !matrix.leg }}
+        if: ${{ !matrix.sdk }}
         env:
           STRIDE_PACKAGING_TESTS_PARALLEL: 3
         run: |
@@ -459,53 +455,65 @@ jobs:
             --results-directory TestResults \
             -p:Configuration=${{ inputs.build-type || 'Debug' }}
 
-      # sdk11only: the build packs the engine with the pinned SDK, then the tests run with SDK 11 alone
+      # sdk-only: the build packs the engine with the pinned SDK, then the tests run with the newer SDK alone
       - name: Build packaging + consumer tests
-        if: matrix.leg == 'sdk11only'
+        if: matrix.sdk
         run: |
           dotnet build tests/enduser/Stride.Packaging.Tests/Stride.Packaging.Tests.csproj \
             -nr:false -v:m -p:WarningLevel=0 \
             -p:StridePlatforms=${{ matrix.platform }} \
             -p:Configuration=${{ inputs.build-type || 'Debug' }}
 
-      # A .NET root of its own, outside PATH: the runner's SDKs stay where they are, and the test step puts this one first
-      - name: Install the .NET 11 SDK and the .NET 10 runtime alone
-        if: matrix.leg == 'sdk11only'
+      # A .NET root of its own, outside PATH: the runner's SDKs stay where they are, and the test step puts this one first.
+      # "12-preview" installs the newest preview or release candidate of 12.
+      - name: Install the .NET ${{ matrix.sdk }} SDK and the pinned runtime alone
+        if: matrix.sdk
+        env:
+          SDK: ${{ matrix.sdk }}
         run: |
+          pinned=$(dotnet --version)
+          major=${SDK%-preview}
+          quality=()
+          if [ "$major" != "$SDK" ]; then quality=(--quality preview); fi
+          root="$RUNNER_TEMP/dotnet-sdk-only"
           curl -sSL --retry 3 https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
           start=$SECONDS
-          bash "$RUNNER_TEMP/dotnet-install.sh" --channel 11.0 --install-dir "$RUNNER_TEMP/dotnet11" --no-path
-          bash "$RUNNER_TEMP/dotnet-install.sh" --runtime dotnet --channel 10.0 --install-dir "$RUNNER_TEMP/dotnet11" --no-path
+          bash "$RUNNER_TEMP/dotnet-install.sh" --channel "$major.0" "${quality[@]}" --install-dir "$root" --no-path
+          bash "$RUNNER_TEMP/dotnet-install.sh" --runtime dotnet --channel "${pinned%%.*}.0" --install-dir "$root" --no-path
           echo "Installed in $((SECONDS - start)) s"
+          # Outside the checkout: its global.json pins an SDK this root doesn't have
+          version=$(cd "$RUNNER_TEMP" && "$root/dotnet" --version)
+          echo "SDK $version only (pinned SDK $pinned)" >> "$GITHUB_STEP_SUMMARY"
+          { echo "SDK_ONLY_ROOT=$root"; echo "SDK_ONLY_MAJOR=$major"; echo "SDK_ONLY_VERSION=$version"; } >> "$GITHUB_ENV"
 
       # Each test case copies the sdk block of the root global.json, and the test host resolves its MSBuild from it
-      - name: Select SDK 11 in global.json
-        if: matrix.leg == 'sdk11only'
+      - name: Select the installed SDK in global.json
+        if: matrix.sdk
         shell: pwsh
         run: |
           # ConvertFrom-Json skips the comments of global.json
           $json = Get-Content global.json -Raw | ConvertFrom-Json
-          $json.sdk = [ordered]@{ version = '11.0.100'; rollForward = 'latestFeature'; allowPrerelease = $false }
+          $json.sdk = [ordered]@{ version = $env:SDK_ONLY_VERSION; rollForward = 'latestFeature'; allowPrerelease = $env:SDK_ONLY_VERSION.Contains('-') }
           $json | ConvertTo-Json -Depth 10 | Set-Content global.json
           Get-Content global.json
 
-      # The test DLL, not the project: SDK 11 never evaluates the engine projects. The test host is a net10.0 process,
-      # which can't load SDK 11's MSBuild: DOTNET_ROLL_FORWARD moves it to .NET 11, and Dotnet.Exec removes it again for
-      # the builds of the cases, whose asset compilers choose their .NET themselves.
-      - name: Run packaging + consumer tests (SDK 11 only)
-        id: test11
-        if: matrix.leg == 'sdk11only'
+      # The test DLL, not the project: the newer SDK never evaluates the engine projects. The test host targets the
+      # pinned .NET, which can't load the newer SDK's MSBuild: DOTNET_ROLL_FORWARD moves it to the newer .NET, and
+      # Dotnet.Exec removes it again for the builds of the cases, whose asset compilers choose their .NET themselves.
+      - name: Run packaging + consumer tests (SDK ${{ matrix.sdk }} only)
+        id: test-sdk-only
+        if: matrix.sdk
         env:
           STRIDE_PACKAGING_TESTS_PARALLEL: 3
         run: |
-          export DOTNET_ROOT="$RUNNER_TEMP/dotnet11"
+          export DOTNET_ROOT="$SDK_ONLY_ROOT"
           export PATH="$DOTNET_ROOT:$PATH"
           which dotnet
           sdks=$(dotnet --list-sdks)
           echo "$sdks"
           dotnet --list-runtimes
-          if [ -z "$sdks" ] || echo "$sdks" | grep -qv '^11\.'; then
-            echo "::error::Expected only .NET 11 SDKs in $DOTNET_ROOT"
+          if [ -z "$sdks" ] || echo "$sdks" | grep -qv "^$SDK_ONLY_MAJOR[.]"; then
+            echo "::error::Expected only .NET $SDK_ONLY_MAJOR SDKs in $DOTNET_ROOT"
             exit 1
           fi
           mapfile -t dlls < <(find bin/Tests/Stride.Packaging.Tests -name Stride.Packaging.Tests.dll -path "*/${{ inputs.build-type || 'Debug' }}/*")
@@ -521,14 +529,14 @@ jobs:
         if: always()
         uses: phoenix-actions/test-reporting@v16
         with:
-          name: "Packaging + consumer (${{ matrix.platform }}${{ matrix.leg && format(', {0}', matrix.leg) || '' }})"
+          name: "Packaging + consumer (${{ matrix.platform }}${{ matrix.sdk && format(', SDK {0} only', matrix.sdk) || '' }})"
           path: TestResults/*.trx
           reporter: dotnet-trx
           output-to: step-summary
           list-tests: 'failed'
 
       - name: Failed tests
-        if: failure() && (steps.test.outcome == 'failure' || steps.test11.outcome == 'failure')
+        if: failure() && (steps.test.outcome == 'failure' || steps.test-sdk-only.outcome == 'failure')
         shell: pwsh
         run: ./.github/scripts/show-failed-tests.ps1
 
