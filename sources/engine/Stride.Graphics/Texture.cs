@@ -1660,15 +1660,27 @@ namespace Stride.Graphics
         ///   </para>
         /// </exception>
         public static Texture New(GraphicsDevice graphicsDevice, TextureDescription description, TextureViewDescription viewDescription, params DataBox[] boxes)
+            => New(graphicsDevice, description, viewDescription, boxes, UploadUrgency.Frame);
+
+        /// <summary>
+        ///   Creates a new Texture with initial data that the GPU needs only as soon as <paramref name="urgency"/> says.
+        /// </summary>
+        internal static Texture New(GraphicsDevice graphicsDevice, TextureDescription description, TextureViewDescription viewDescription, DataBox[] boxes, UploadUrgency urgency)
         {
             ArgumentNullException.ThrowIfNull(graphicsDevice);
 
             var texture = graphicsDevice.IsDebugMode
                 ? new Texture(graphicsDevice, GetViewDebugName(in description, in viewDescription))
                 : new Texture(graphicsDevice);
+            texture.UploadUrgency = urgency;
 
             return texture.InitializeFrom(in description, in viewDescription, boxes);
         }
+
+        /// <summary>
+        ///   How soon the GPU needs the initial data the Texture is created with.
+        /// </summary>
+        internal UploadUrgency UploadUrgency;
 
         /// <summary>
         ///   Saves the Texture to a stream with the specified image format.
