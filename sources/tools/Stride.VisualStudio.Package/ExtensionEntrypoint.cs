@@ -1,7 +1,9 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.Extensibility;
+using Stride.VisualStudio.Commands;
 
 namespace Stride.VisualStudio;
 
@@ -34,6 +36,19 @@ internal sealed class ExtensionEntrypoint : Extension
         },
         LoadedWhen = StrideSolution,
     };
+
+    protected override void InitializeServices(IServiceCollection serviceCollection)
+    {
+        base.InitializeServices(serviceCollection);
+        serviceCollection.AddSingleton<UpgradeStatusReporter>();
+    }
+
+    // The extension loads with the first Stride solution: the upgrade steps its projects left show in the Error List from then on
+    protected override async Task OnInitializedAsync(VisualStudioExtensibility extensibility, CancellationToken cancellationToken)
+    {
+        await base.OnInitializedAsync(extensibility, cancellationToken);
+        await ServiceProvider.GetRequiredService<UpgradeStatusReporter>().StartAsync(cancellationToken);
+    }
 
     /// <summary>
     /// A Stride solution: one with the "Stride" project capability (Stride 4.4+, from Stride.Core.props) or the
