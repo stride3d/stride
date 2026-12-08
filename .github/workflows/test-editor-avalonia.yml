@@ -29,6 +29,10 @@ on:
         default: false
   workflow_call:
     inputs:
+      # A newer .NET SDK to build and run on (test-next-sdk.yml), see the use-sdk action
+      sdk:
+        default: ''
+        type: string
       build-type:
         default: Debug
         type: string
@@ -45,7 +49,7 @@ on:
 
 concurrency:
   # A manual run never cancels or queues behind another one
-  group: test-editor-avalonia-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+  group: test-editor-avalonia-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}${{ inputs.sdk && format('-sdk-{0}', inputs.sdk) || '' }}
   cancel-in-progress: true
 
 env:
@@ -81,6 +85,9 @@ jobs:
           ref: ${{ github.ref }}
       - uses: ./.github/actions/lfs-pull
       - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/use-sdk
+        with:
+          sdk: ${{ inputs.sdk }}
       - uses: ./.github/actions/unpublished-packages
       # With coverage, ContinuousIntegrationBuild=false keeps the real source paths in the pdbs (CI=true maps them
       # to /_/), so that the coverage report finds the sources; this job ships no package.

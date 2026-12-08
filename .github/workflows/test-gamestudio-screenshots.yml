@@ -29,6 +29,10 @@ on:
         default: false
   workflow_call:
     inputs:
+      # A newer .NET SDK to build and run on (test-next-sdk.yml), see the use-sdk action
+      sdk:
+        default: ''
+        type: string
       build-type:
         default: Debug
         type: string
@@ -44,7 +48,7 @@ on:
         required: false
 
 concurrency:
-  group: test-gamestudio-screenshots-${{ github.event.pull_request.number || github.sha }}
+  group: test-gamestudio-screenshots-${{ github.event.pull_request.number || github.sha }}${{ inputs.sdk && format('-sdk-{0}', inputs.sdk) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -92,6 +96,9 @@ jobs:
         with:
           ref: ${{ github.ref }}
       - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/use-sdk
+        with:
+          sdk: ${{ inputs.sdk }}
       - uses: ./.github/actions/unpublished-packages
 
       - name: Configure crash dumps

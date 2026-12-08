@@ -36,3 +36,19 @@ runs:
       if: runner.os == 'Linux'
       shell: bash
       run: dotnet workload install ${{ inputs.workloads }}
+
+    # A job on a newer SDK (the use-sdk action) also needs the workloads of the pinned SDK, which the MSBuild that a test
+    # loads in its own process uses: from a folder whose global.json selects it
+    - name: Install workloads for the pinned SDK
+      if: env.STRIDE_PINNED_SDK != '' && runner.os != 'macOS'
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/pinned-sdk"
+        mkdir -p "$dir" && cd "$dir"
+        echo "{ \"sdk\": { \"version\": \"$STRIDE_PINNED_SDK\", \"rollForward\": \"disable\" } }" > global.json
+        dotnet --version
+        if [ "$RUNNER_OS" = Windows ]; then
+          dotnet workload install ${{ inputs.workloads }} --skip-manifest-update
+        else
+          dotnet workload install ${{ inputs.workloads }}
+        fi

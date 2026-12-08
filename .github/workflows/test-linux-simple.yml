@@ -20,6 +20,10 @@ on:
         default: 1
   workflow_call:
     inputs:
+      # A newer .NET SDK to build and run on (test-next-sdk.yml), see the use-sdk action
+      sdk:
+        default: ''
+        type: string
       build-type:
         default: Debug
         type: string
@@ -31,7 +35,7 @@ on:
         type: number
 
 concurrency:
-  group: test-linux-simple-${{ github.event.pull_request.number || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+  group: test-linux-simple-${{ github.event.pull_request.number || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}${{ inputs.sdk && format('-sdk-{0}', inputs.sdk) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -47,6 +51,9 @@ jobs:
           submodules: true
           ref: ${{ github.ref }}
       - uses: ./.github/actions/lfs-pull
+      - uses: ./.github/actions/use-sdk
+        with:
+          sdk: ${{ inputs.sdk }}
       - uses: ./.github/actions/unpublished-packages
       - name: Build
         run: |

@@ -31,6 +31,10 @@ on:
         default: ''
   workflow_call:
     inputs:
+      # A newer .NET SDK to build and run on (test-next-sdk.yml), see the use-sdk action
+      sdk:
+        default: ''
+        type: string
       build-type:
         default: Debug
         type: string
@@ -51,7 +55,7 @@ on:
         required: false
 
 concurrency:
-  group: test-enduser-${{ github.event.pull_request.number || github.sha }}
+  group: test-enduser-${{ github.event.pull_request.number || github.sha }}${{ inputs.sdk && format('-sdk-{0}', inputs.sdk) || '' }}${{ inputs.sdk-only && format('-sdk-only-{0}', inputs.sdk-only) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -132,6 +136,9 @@ jobs:
           ref: ${{ (github.event.inputs.commit-sha != '' && github.event.inputs.commit-sha) || github.ref }}
       - uses: ./.github/actions/lfs-pull
       - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/use-sdk
+        with:
+          sdk: ${{ inputs.sdk }}
       - uses: ./.github/actions/unpublished-packages
 
       - uses: ./.github/actions/effect-cache
@@ -397,6 +404,9 @@ jobs:
           ref: ${{ (github.event.inputs.commit-sha != '' && github.event.inputs.commit-sha) || github.ref }}
       - uses: ./.github/actions/lfs-pull
       - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/use-sdk
+        with:
+          sdk: ${{ inputs.sdk }}
       - uses: ./.github/actions/unpublished-packages
 
       - name: Install build dependencies (Linux)
