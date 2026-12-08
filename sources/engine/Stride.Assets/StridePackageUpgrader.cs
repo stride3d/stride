@@ -91,7 +91,7 @@ namespace Stride.Assets
                 }
 
                 if (isDirty)
-                    project.Save();
+                    VSProjectHelper.Save(project);
 
                 project.ProjectCollection.UnloadAllProjects();
                 project.ProjectCollection.Dispose();
@@ -134,7 +134,7 @@ namespace Stride.Assets
                         reference.SetMetadataValue("Version", fromVersion).Xml.ExpressedAsAttribute = true;
                     }
                     backup?.Snapshot(projectPath);
-                    project.Save();
+                    VSProjectHelper.Save(project);
                     return true;
                 }
                 finally

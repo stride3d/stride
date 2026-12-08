@@ -361,7 +361,7 @@ public static class VSProjectHelper
                 else
                     RemoveMetadata(element, PackageUpgrader.BackupMetadata);
             }
-            project.Xml.Save();
+            Save(project.Xml);
         }
         finally
         {
@@ -425,7 +425,7 @@ public static class VSProjectHelper
                 return folders;
             foreach (var record in records)
                 record.RemoveMetadata(PackageUpgrader.BackupMetadata);
-            project.Xml.Save();
+            Save(project.Xml);
             return folders;
         }
         finally
@@ -519,7 +519,7 @@ public static class VSProjectHelper
                 else
                     SetMetadata(FindUpdateItem(project.Xml, record.EvaluatedInclude) ?? AddUpdateItem(project.Xml, PackageUpgrader.UpgradeRecordItem, record.EvaluatedInclude), PackageUpgrader.UnfinishedMetadata, "");
             }
-            project.Xml.Save();
+            Save(project.Xml);
             return finished;
         }
         finally
@@ -605,11 +605,78 @@ public static class VSProjectHelper
             }
         }
 
-        // With its formatting: the callers that change the project save it, and the file is the user's
+        // With its formatting: the callers that change the project save it (Save), and the file is the user's
         var collection = new Microsoft.Build.Evaluation.ProjectCollection(globalProperties);
         var project = new MicrosoftProject(ProjectRootElement.Open(fullProjectLocation, collection, preserveFormatting: true), null, null, collection);
         PickCrossTargetingValues(project);
         return project;
+    }
+
+    /// <summary>
+    /// Saves the changes of a project file opened with its formatting, as <see cref="LoadProject"/> opens it, with the line endings
+    /// of the file.
+    /// </summary>
+    public static void Save(MicrosoftProject project) => Save(project.Xml);
+
+    /// <inheritdoc cref="Save(MicrosoftProject)"/>
+    public static void Save(ProjectRootElement project)
+    {
+        // MSBuild ends the lines of an element it adds as the only child of a new one, such as the item of a new group, with the
+        // line ending of the machine (Environment.NewLine), having no line of the file to copy: a file with the other one, an LF
+        // file on Windows or a CRLF file on Linux and macOS, gets its own back
+        var path = project.FullPath;
+        var lineEnding = File.Exists(path) ? LineEndingOf(File.ReadAllBytes(path)) : null;
+        project.Save();
+        if (lineEnding is null)
+            return;
+
+        var saved = File.ReadAllBytes(path);
+        var matched = WithLineEnding(saved, lineEnding.Value);
+        if (!matched.AsSpan().SequenceEqual(saved))
+            File.WriteAllBytes(path, matched);
+    }
+
+    // Whether every line of a text in UTF-8 or ASCII ends with \r\n (true) or with \n (false); null when they are mixed, or when
+    // there is no line or the text is in UTF-16, whose bytes this doesn't read
+    internal static bool? LineEndingOf(byte[] text)
+    {
+        if (text is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..])
+            return null;
+        var (carriageReturns, lineFeedsOnly) = (0, 0);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '\n')
+                continue;
+            if (i > 0 && text[i - 1] == '\r')
+                carriageReturns++;
+            else
+                lineFeedsOnly++;
+        }
+        return (carriageReturns, lineFeedsOnly) switch
+        {
+            ( > 0, 0) => true,
+            (0, > 0) => false,
+            _ => null,
+        };
+    }
+
+    // The text with every line ending with \r\n (carriageReturns) or with \n
+    internal static byte[] WithLineEnding(byte[] text, bool carriageReturns)
+    {
+        var result = new List<byte>(text.Length + text.Length / 32);
+        foreach (var value in text)
+        {
+            if (value == '\n')
+            {
+                var afterCarriageReturn = result.Count > 0 && result[^1] == '\r';
+                if (carriageReturns && !afterCarriageReturn)
+                    result.Add((byte)'\r');
+                else if (!carriageReturns && afterCarriageReturn)
+                    result.RemoveAt(result.Count - 1);
+            }
+            result.Add(value);
+        }
+        return [.. result];
     }
 
     /// <summary>
@@ -726,7 +793,7 @@ public static class VSProjectHelper
             }
 
             if (dirty)
-                root.Save();
+                Save(root);
         }
         finally
         {

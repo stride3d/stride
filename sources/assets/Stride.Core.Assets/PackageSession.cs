@@ -193,7 +193,7 @@ public abstract class PackageContainer
             {
                 if (project.IsDirty)
                     Session?.UpgradeBackup?.Snapshot(project.FullPath);
-                project.Save();
+                VSProjectHelper.Save(project);
                 project.ProjectCollection.UnloadAllProjects();
                 project.ProjectCollection.Dispose();
             }
@@ -458,7 +458,7 @@ public class SolutionProject : PackageContainer
         }
 
         if (isProjectDirty)
-            msbuildProject.Save();
+            VSProjectHelper.Save(msbuildProject);
 
         msbuildProject.ProjectCollection.UnloadAllProjects();
         msbuildProject.ProjectCollection.Dispose();
@@ -1566,7 +1566,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
             {
                 if (project.IsDirty)
                     UpgradeBackup?.Snapshot(project.FullPath);
-                project.Save();
+                VSProjectHelper.Save(project);
                 project.ProjectCollection.UnloadAllProjects();
                 project.ProjectCollection.Dispose();
             }
