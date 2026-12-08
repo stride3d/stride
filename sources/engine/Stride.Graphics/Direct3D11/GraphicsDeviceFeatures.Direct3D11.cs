@@ -60,6 +60,7 @@ namespace Stride.Graphics
             HasResourceRenaming = true;
             // A mapped Buffer can't be used by the GPU
             HasBufferMapping = false;
+            ConstantBufferOffsetAlignment = device.ConstantBufferDataPlacementAlignment;
 
             HasComputeShaders = CheckComputeShadersSupport();
             HasDoublePrecision = CheckDoubleOpsInShadersSupport();

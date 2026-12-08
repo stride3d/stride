@@ -345,6 +345,11 @@ namespace Stride.Assets
 
                 // 4.6.3: with Immutable gone, a cloneable description is the description itself.
                 Rewrite(FluentCallRemove("Stride.Graphics.TextureDescription", "ToCloneableDescription")),
+
+                // 4.6.3: the BufferPool of a ResourceGroupAllocator takes its memory from CommandList.AllocateTransient: no
+                // allocator. BufferPool itself is internal now, so its own uses don't compile any more: no rewrite for them.
+                Rewrite("Remove the `allocator` argument of the `ResourceGroupAllocator` constructor",
+                    ArgumentRemove("Stride.Graphics.ResourceGroupAllocator", ".ctor", "allocator")),
             ]);
 
             // Structural csproj migrations, gated by the version each change landed at. Run against the

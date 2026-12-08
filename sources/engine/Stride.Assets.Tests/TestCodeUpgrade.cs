@@ -465,6 +465,75 @@ public class TestCodeUpgrade
         Assert.Contains("t.Fill(other: \"x\")", result);
     }
 
+    [Fact]
+    public async Task ArgumentRemoveDropsThePositionalOrNamedArgumentOfAMethod()
+    {
+        // The 4.6.3 shape: BufferPool.New lost its allocator, which it ignored.
+        var source = """
+            namespace TestNs
+            {
+                class Allocator { }
+                class Device { }
+                class Pool
+                {
+                    public static Pool New(Allocator allocator, Device device, int size) => new();
+                    public static Pool New(Device device) => new();
+                }
+                class Other
+                {
+                    public static Other New(Allocator allocator, Device device, int size) => new();
+                }
+                class Usage
+                {
+                    Pool A(Allocator a, Device d) => Pool.New(a, d, 1024);
+                    Pool B(Allocator a, Device d) => Pool.New(device: d, size: 1024, allocator: a);
+                    Pool C(Device d) => Pool.New(d);
+                    Other D(Allocator a, Device d) => Other.New(a, d, 1024);
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, Rewrite(ArgumentRemove("TestNs.Pool", "New", "allocator")));
+
+        Assert.Contains("Pool.New(d, 1024)", result);
+        Assert.Contains("Pool.New(device: d, size: 1024)", result);
+        // The overload without the parameter and the unrelated same-shaped method are untouched.
+        Assert.Contains("Pool.New(d);", result);
+        Assert.Contains("Other.New(a, d, 1024)", result);
+    }
+
+    [Fact]
+    public async Task ArgumentRemoveDropsTheArgumentOfAConstructor()
+    {
+        // The 4.6.3 shape: the ResourceGroupAllocator constructor lost its allocator.
+        var source = """
+            namespace TestNs
+            {
+                class Allocator { }
+                class CommandList { }
+                class Target
+                {
+                    public Target(Allocator allocator, CommandList commandList) { }
+                }
+                class Derived : Target
+                {
+                    public Derived(Allocator a, CommandList c) : base(a, c) { }
+                }
+                class Usage
+                {
+                    Target A(Allocator a, CommandList c) => new Target(a, c);
+                    Target B(Allocator a, CommandList c) => new(a, c);
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, Rewrite(ArgumentRemove("TestNs.Target", ".ctor", "allocator")));
+
+        Assert.Contains("new Target(c)", result);
+        Assert.Contains("new(c)", result);
+        Assert.Contains(": base(c)", result);
+    }
+
     [Theory]
     [InlineData(DocumentationMode.Parse)]
     [InlineData(DocumentationMode.None)]

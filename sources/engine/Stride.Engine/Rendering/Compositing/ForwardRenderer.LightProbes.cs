@@ -288,12 +288,11 @@ namespace Stride.Rendering.Compositing
                     }
                 }
 
-                // Fill vertex/index buffers
-                var vertexBuffer = PushScopedResource(Context.Allocator.GetTemporaryBuffer(new BufferDescription((tetraResult.Count * 4 + 3) * LightProbeVertex.Size, BufferFlags.VertexBuffer, CpuAccess.Write)));
-                var indexBuffer = PushScopedResource(Context.Allocator.GetTemporaryBuffer(new BufferDescription(tetraResult.Count * 12 * sizeof(uint), BufferFlags.IndexBuffer, CpuAccess.Write)));
+                // Fill vertex/index data
+                var vertexData = drawContext.CommandList.AllocateTransient((tetraResult.Count * 4 + 3) * LightProbeVertex.Size);
+                var indexData = drawContext.CommandList.AllocateTransient(tetraResult.Count * 12 * sizeof(uint));
 
-                var mappedVertexBuffer = drawContext.CommandList.MapSubResource(vertexBuffer, 0, MapMode.WriteDiscard);
-                var vertices = (LightProbeVertex*)mappedVertexBuffer.DataBox.DataPointer;
+                var vertices = (LightProbeVertex*)vertexData.Pointer;
                 // Upload sorted tetrahedron indices
                 for (int i = 0; i < tetraResult.Count; ++i)
                 {
@@ -309,10 +308,8 @@ namespace Stride.Rendering.Compositing
                     vertices[tetraResult.Count * 4 + 1] = new LightProbeVertex(new Vector3(3, 1, 0), (uint)tetraInsideIndex);
                     vertices[tetraResult.Count * 4 + 2] = new LightProbeVertex(new Vector3(-1, -3, 0), (uint)tetraInsideIndex);
                 }
-                drawContext.CommandList.UnmapSubResource(mappedVertexBuffer);
 
-                var mappedIndexBuffer = drawContext.CommandList.MapSubResource(indexBuffer, 0, MapMode.WriteDiscard);
-                var indices = (int*)mappedIndexBuffer.DataBox.DataPointer;
+                var indices = (int*)indexData.Pointer;
                 for (int i = 0; i < tetraResult.Count; ++i)
                 {
                     indices[i * 12 + 0] = i * 4 + 0;
@@ -331,10 +328,9 @@ namespace Stride.Rendering.Compositing
                     indices[i * 12 + 10] = i * 4 + 0;
                     indices[i * 12 + 11] = i * 4 + 1;
                 }
-                drawContext.CommandList.UnmapSubResource(mappedIndexBuffer);
 
-                drawContext.CommandList.SetVertexBuffer(0, vertexBuffer, 0, LightProbeVertex.Size);
-                drawContext.CommandList.SetIndexBuffer(indexBuffer, 0, true);
+                drawContext.CommandList.SetVertexBuffer(0, vertexData.Buffer, vertexData.Offset, LightProbeVertex.Size);
+                drawContext.CommandList.SetIndexBuffer(indexData.Buffer, indexData.Offset, true);
 
                 // Draw until current tetrahedra
                 drawContext.CommandList.DrawIndexed(tetraResult.Count * 12);

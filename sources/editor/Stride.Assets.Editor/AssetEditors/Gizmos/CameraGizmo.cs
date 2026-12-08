@@ -158,7 +158,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                     3, 7
                 };
 
-                vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[8], CpuAccess.Write);
+                vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[8]);
                 RebuildVertexBuffer(commandList, parameters);
 
                 MeshDraw = new MeshDraw
@@ -170,13 +170,11 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                 };
             }
 
-            public unsafe void RebuildVertexBuffer(CommandList commandList, CameraParameters parameters)
+            // Written when the camera changes, and read every frame
+            public void RebuildVertexBuffer(CommandList commandList, CameraParameters parameters)
             {
-                var mappedVertices = commandList.MapSubResource(vertexBuffer, 0, MapMode.WriteDiscard);
-                var vertexPointer = mappedVertices.DataBox.DataPointer;
-
-                var vertex = (VertexPositionNormalTexture*)vertexPointer;
-                var offsets = new[] { new Vector2(-1, 1), new Vector2(1, 1), new Vector2(1, -1), new Vector2(-1, -1) };
+                Span<VertexPositionNormalTexture> vertices = stackalloc VertexPositionNormalTexture[8];
+                ReadOnlySpan<Vector2> offsets = [new Vector2(-1, 1), new Vector2(1, 1), new Vector2(1, -1), new Vector2(-1, -1)];
                 for (int i = 0; i < 8; i++)
                 {
                     var index = i % 4;
@@ -186,14 +184,12 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                         ? zDist * MathF.Tan(MathUtil.DegreesToRadians(parameters.VerticalFov) / 2)
                         : parameters.OrthographicSize / 2f;
 
-                    vertex->Position = new Vector3(new Vector2(parameters.AspectRatio*y, y) * offsets[index], -zDist);
+                    vertices[i].Position = new Vector3(new Vector2(parameters.AspectRatio*y, y) * offsets[index], -zDist);
 
-                    vertex->Normal = new Vector3(0, 0, -1);
-
-                    ++vertex;
+                    vertices[i].Normal = new Vector3(0, 0, -1);
                 }
 
-                commandList.UnmapSubResource(mappedVertices);
+                vertexBuffer.SetData<VertexPositionNormalTexture>(commandList, vertices);
             }
         }
     }

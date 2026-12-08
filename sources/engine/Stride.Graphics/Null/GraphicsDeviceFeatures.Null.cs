@@ -26,6 +26,7 @@ namespace Stride.Graphics
             HasMultiThreadingConcurrentResources = true;
             HasResourceRenaming = true;
             HasBufferMapping = false;
+            ConstantBufferOffsetAlignment = deviceRoot.ConstantBufferDataPlacementAlignment;
             HasSRgb = true;
             RequestedProfile = GraphicsProfile.Level_11_2;
             CurrentProfile = GraphicsProfile.Level_11_2;

@@ -21,6 +21,12 @@ namespace Stride.Graphics
         // Internal Direct3D 11 Buffer description
         private BufferDesc nativeDescription;
 
+        /// <summary>
+        ///   For a transient vertex Buffer on feature levels 9.x, the index Buffer with the same data that
+        ///   <see cref="CommandList.SetIndexBuffer"/> binds instead: those feature levels can't bind one Buffer as both.
+        /// </summary>
+        internal Buffer TransientIndexBuffer;
+
 
         /// <summary>
         ///   Gets the internal Direct3D 11 Buffer.

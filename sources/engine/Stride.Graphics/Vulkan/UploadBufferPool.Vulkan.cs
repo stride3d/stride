@@ -22,7 +22,7 @@ internal sealed partial class UploadBuffer
 
 internal sealed unsafe partial class UploadBufferPool
 {
-    private UploadBuffer CreateBuffer(int size)
+    protected override UploadBuffer CreateBuffer(int size)
     {
         var api = device.NativeDeviceApi;
         var bufferCreateInfo = new VkBufferCreateInfo
@@ -72,7 +72,7 @@ internal sealed unsafe partial class UploadBufferPool
         return new UploadBuffer { Buffer = buffer, Memory = memory, MappedAddress = (nint) mappedAddress, Size = size };
     }
 
-    private void DestroyBuffer(UploadBuffer buffer)
+    protected override void DestroyBuffer(UploadBuffer buffer)
     {
         // Freeing the memory unmaps it
         device.NativeDeviceApi.vkDestroyBuffer(buffer.Buffer, null);

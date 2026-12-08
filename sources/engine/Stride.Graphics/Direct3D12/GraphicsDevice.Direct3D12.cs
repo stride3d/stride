@@ -322,6 +322,7 @@ namespace Stride.Graphics
                 FrameTemporaryResources.ReleaseCompleted(Frames);
             }
             UploadBuffers.Reclaim();
+            TransientBuffers.Reclaim();
         }
 
         /// <summary>

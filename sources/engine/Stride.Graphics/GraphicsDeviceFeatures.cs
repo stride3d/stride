@@ -164,8 +164,9 @@ public partial struct GraphicsDeviceFeatures
     public readonly bool HasMultiSampleDepthAsSRV;
 
     /// <summary>
-    ///   A value indicating if the graphics API supports resource renaming
-    ///   (with either <see cref="MapMode.WriteDiscard"/> or <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> with full size).
+    ///   A value indicating if the driver gives a <see cref="CpuAccess.Write"/> resource new memory each time it is written
+    ///   whole, so that the write doesn't wait for the GPU: Direct3D 11 only. On Direct3D 12 and Vulkan, data written every
+    ///   frame goes to <see cref="CommandList.AllocateTransient"/>.
     /// </summary>
     public readonly bool HasResourceRenaming;
 
@@ -178,6 +179,16 @@ public partial struct GraphicsDeviceFeatures
     ///   nor on the Null device. There, a Buffer is mapped with <see cref="CommandList.MapSubResource"/> on the render thread.
     /// </remarks>
     public readonly bool HasBufferMapping;
+
+    /// <summary>
+    ///   The alignment, in bytes, of the offset at which a Buffer is bound as a constant buffer, such as the
+    ///   <see cref="CommandList.AllocateTransient"/> memory of constants: 256 on Direct3D 12, the limit of the device on Vulkan.
+    /// </summary>
+    /// <remarks>
+    ///   Direct3D 11 binds no <see cref="CommandList.AllocateTransient"/> memory as a constant buffer: there it is 16, the
+    ///   alignment of the constants within a constant buffer.
+    /// </remarks>
+    public readonly int ConstantBufferOffsetAlignment;
 
     /// <summary>
     ///   A value indicating if the <see cref="GraphicsDevice"/> supports index buffers of 32-bit indices.

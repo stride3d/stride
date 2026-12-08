@@ -21,7 +21,7 @@ internal sealed unsafe partial class UploadBuffer
 
 internal sealed unsafe partial class UploadBufferPool
 {
-    private UploadBuffer CreateBuffer(int size)
+    protected override UploadBuffer CreateBuffer(int size)
     {
         var heapProperties = new HeapProperties { Type = HeapType.Upload };
         var resourceDesc = new ResourceDesc
@@ -55,7 +55,7 @@ internal sealed unsafe partial class UploadBufferPool
         return new UploadBuffer { Resource = resource, MappedAddress = (nint) mappedAddress, Size = size };
     }
 
-    private static void DestroyBuffer(UploadBuffer buffer)
+    protected override void DestroyBuffer(UploadBuffer buffer)
     {
         buffer.Resource.Unmap(Subresource: 0, pWrittenRange: (Silk.NET.Direct3D12.Range*) null);
         buffer.Resource.Release();
