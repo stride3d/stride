@@ -1,0 +1,25 @@
+spirv_to_nir: an OpCompositeConstruct of an empty struct (no constituents) read the next instruction as its
+constituent, because the assume(elems >= 1) of the vector case covers it too and MSVC's __assume makes the loop run
+once. Stride emits such a construct for a stage struct with no members, such as a domain shader that passes nothing on.
+Drop this patch once the Mesa release built here has the fix.
+
+diff --git a/src/compiler/spirv/spirv_to_nir.c b/src/compiler/spirv/spirv_to_nir.c
+index fbb8d690980..cad199fbcb1 100644
+--- a/src/compiler/spirv/spirv_to_nir.c
++++ b/src/compiler/spirv/spirv_to_nir.c
+@@ -4708,7 +4708,6 @@ vtn_handle_composite(struct vtn_builder *b, SpvOp opcode,
+    case SpvOpCompositeConstruct:
+    case SpvOpCompositeConstructReplicateEXT: {
+       unsigned elems = count - 3;
+-      assume(elems >= 1);
+       if (type->base_type == vtn_base_type_cooperative_matrix) {
+          vtn_assert(elems == 1);
+          nir_deref_instr *mat = vtn_create_cmat_temporary(b, type->type, "cmat_construct");
+@@ -4722,6 +4721,7 @@ vtn_handle_composite(struct vtn_builder *b, SpvOp opcode,
+             ssa->def = nir_swizzle(&b->nb, src, swiz,
+                                    glsl_get_vector_elements(type->type));
+          } else {
++            assume(elems >= 1);
+             nir_def *srcs[NIR_MAX_VEC_COMPONENTS];
+             for (unsigned i = 0; i < elems; i++) {
+                srcs[i] = vtn_get_nir_ssa(b, w[3 + i]);
