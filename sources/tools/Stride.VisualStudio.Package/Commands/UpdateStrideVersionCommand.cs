@@ -174,12 +174,10 @@ internal sealed class UpdateStrideVersionCommand : Command
         var started = DateTime.UtcNow;
         var upgrade = await StrideCli.RunAsync(workingDirectory, run.Arguments, cancellationToken, ForwardAsync);
 
-        // The upgrade writes it (Stride 4.5+) when it left items to do by hand, or put the files back after a failure
-        var report = Path.Combine(workingDirectory, SolutionUpgradeState.ReportFileName);
-        if (File.Exists(report) && File.GetLastWriteTimeUtc(report) >= started)
+        if (SolutionUpgradeState.FindReportWrittenSince(workingDirectory, started) is { } report)
         {
             await ForwardAsync($"The upgrade wrote {report}.");
-            data.SetReport(SolutionUpgradeState.ReportFileName);
+            data.SetReport(Path.GetRelativePath(workingDirectory, report));
             OpenReport(report, channel);
         }
 

@@ -21,6 +21,22 @@ internal sealed record SolutionUpgradeState(
     // UpgradeReportWriter.FileName of Stride.Core.Assets: next to the solution the upgrade ran on.
     public const string ReportFileName = "upgrade-report.md";
 
+    // UpgradeBackup.FolderNamePrefix of Stride.Core.Assets: the backup folders, next to the solution.
+    private const string BackupFolderPrefix = ".stride-backup-";
+
+    /// <summary>
+    /// The report an upgrade of the solution in <paramref name="solutionDirectory"/> wrote since <paramref name="since"/> (Stride
+    /// 4.5+), or <c>null</c>: next to the solution when it left items to do by hand, in its backup folder when it put the files
+    /// back after a failure.
+    /// </summary>
+    public static string? FindReportWrittenSince(string solutionDirectory, DateTime since)
+        => Directory.EnumerateDirectories(solutionDirectory, BackupFolderPrefix + "*")
+            .Select(folder => Path.Combine(folder, ReportFileName))
+            .Prepend(Path.Combine(solutionDirectory, ReportFileName))
+            .Where(report => File.Exists(report) && File.GetLastWriteTimeUtc(report) >= since)
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+
     /// <summary>Whether something is left for the user to act on.</summary>
     public bool IsPending => RecordedVersion is not null || UnfinishedSteps.Count > 0 || CanRevert || Report is not null;
 
