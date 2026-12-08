@@ -110,10 +110,10 @@ internal sealed class RegenerateShadersCommand : Command
     // file or a virtual node) so the caller falls back to the whole solution.
     private static async Task<string?> GetSelectedFileAsync(IClientContext context, CancellationToken cancellationToken)
     {
-        Uri selection;
+        Uri? selection;
         try
         {
-            selection = await context.GetSelectedPathAsync(cancellationToken);
+            selection = await context.GetActiveDocumentUriAsync(cancellationToken);
         }
         catch
         {

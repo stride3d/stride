@@ -89,9 +89,10 @@
   <ItemGroup>
     <PackageVersion Include="Microsoft.VisualStudio.SDK" Version="17.14.40265" />
     <PackageVersion Include="Microsoft.VSSDK.BuildTools" Version="18.6.38345" />
-    <!-- VisualStudio.Extensibility (out-of-process, .NET 8 host runtime) for the modernized extension. -->
-    <PackageVersion Include="Microsoft.VisualStudio.Extensibility.Sdk" Version="17.14.40608" />
-    <PackageVersion Include="Microsoft.VisualStudio.Extensibility.Build" Version="17.14.40608" />
+    <!-- VisualStudio.Extensibility (out-of-process, .NET 10 host runtime) for the modernized extension. The SDK
+         version is the oldest VS the .vsix installs on: 18.11 keeps the VS 2026 LTSC channel. -->
+    <PackageVersion Include="Microsoft.VisualStudio.Extensibility.Sdk" Version="18.11.1034" />
+    <PackageVersion Include="Microsoft.VisualStudio.Extensibility.Build" Version="18.11.1034" />
   </ItemGroup>
   <!-- Test dependencies -->
   <ItemGroup>
