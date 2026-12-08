@@ -26,6 +26,7 @@
     <Compile Include="ForwardRendererPrepassDepthTest.cs" />
     <Compile Include="ForwardRendererDepthFormatTest.cs" />
     <Compile Include="ForwardRendererMultisampleTest.cs" />
+    <Compile Include="ForwardRendererSharedViewsMultisampleTest.cs" />
     <Compile Include="ForwardRendererTransparentTargetsTest.cs" />
     <Compile Include="ForwardRendererStereoLightingTest.cs" />
     <Compile Include="ParameterCollectionAttachedReferenceTest.cs" />
