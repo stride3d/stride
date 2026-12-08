@@ -96,6 +96,18 @@ public sealed class UpgradeCommandTests : IDisposable
         Assert.Equal(takesValue, option.TakesValue);
     }
 
+    [Theory]
+    // References raised by hand above the target, with a record below them: the way back to the target
+    [InlineData("4.4.3", "its Stride upgrade record says 4.4.3: no upgrade ran past 4.4.3. To use 4.5.9, run 'stride upgrade --version 4.5.9'. To stay on 4.5.8, put its Stride package references back to 4.5.8 or lower, then run 'stride upgrade' again.")]
+    [InlineData("4.5.9", "Project is already on Stride 4.5.9; nothing to upgrade (requested 4.5.8).")]
+    [InlineData(null, "Project is already on Stride 4.5.9; nothing to upgrade (requested 4.5.8).")]
+    public void AProjectAboveTheTargetIsLeftAsItIs(string? record, string expected)
+    {
+        var message = UpgradeCommand.AlreadyOn(new Stride.Core.PackageVersion("4.5.9"), new Stride.Core.PackageVersion("4.5.8"), record is not null ? new Stride.Core.PackageVersion(record) : null);
+
+        Assert.EndsWith(expected, message);
+    }
+
     [Fact]
     public void TheOldestUpgradeRecordOfTheProjectsIsRead()
     {

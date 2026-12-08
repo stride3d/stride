@@ -128,12 +128,13 @@ internal static class UpgradeCommand
                 try { current = manager.ResolveVersion(null, Path.GetDirectoryName(Path.GetFullPath(input))!); } catch { /* current unknown; proceed */ }
                 // References raised by hand above the version the last upgrade recorded (a NuGet update), or an upgrade asked from
                 // a version (--from), are upgraded although the packages are on the target
+                var record = current is not null ? StrideVersionManager.FindOldestUpgradeRecord(Path.GetDirectoryName(Path.GetFullPath(input))!) : null;
                 var raisedByHand = passedOn.Contains("--from") || passedOn.Any(x => x.StartsWith("--from=", StringComparison.Ordinal))
-                    || (current is not null && StrideVersionManager.FindOldestUpgradeRecord(Path.GetDirectoryName(Path.GetFullPath(input))!) is { } record && record.Version < current.Version);
+                    || (record is not null && record.Version < current!.Version);
                 onTarget = current is not null && target.CompareTo(current) == 0 && !raisedByHand;
                 if (current is not null && (target.CompareTo(current) < 0 || onTarget && passedOn.Count == 0))
                 {
-                    Console.WriteLine(AlreadyOn(current, target));
+                    Console.WriteLine(AlreadyOn(current, target, record));
                     return 0;
                 }
             }
@@ -285,8 +286,12 @@ internal static class UpgradeCommand
             Console.WriteLine($"  {string.Join(", ", option.Names),-16}{option.Description}");
     }
 
-    private static string AlreadyOn(PackageVersion current, PackageVersion target)
-        => $"Project is already on Stride {current}; nothing to upgrade (requested {target}).";
+    // With references raised by hand above the target and an upgrade record below them, going back below them is safe
+    internal static string AlreadyOn(PackageVersion current, PackageVersion target, PackageVersion? record = null)
+        => record is not null && record.Version < current.Version && target.CompareTo(current) < 0
+            ? $"The project's Stride package references were raised by hand to {current}, above the requested {target}, and its Stride upgrade record says {record}: no upgrade ran past {record}. "
+              + $"To use {current}, run 'stride upgrade --version {current}'. To stay on {target}, put its Stride package references back to {target} or lower, then run 'stride upgrade' again."
+            : $"Project is already on Stride {current}; nothing to upgrade (requested {target}).";
 
     private static string RevertUnsupported(PackageVersion version)
         => $"The project is on Stride {version}, whose Asset Compiler can't revert an upgrade: --revert reverts an upgrade to a newer version, made with a backup. When the upgrade has a backup folder, copy its files back by hand.";

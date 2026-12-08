@@ -280,7 +280,16 @@ partial class PackageSession
                         // with the same gates, or between builds where one is a local or nightly build
                         if (!IsVersionSwitch(dependencyVersion.MinVersion, editorVersion))
                         {
-                            log.Error($"Project [{project.Name}] uses [{dependencyName}] version [{dependencyVersion.MinVersion}], newer than this editor's [{editorVersion}]: open it with version [{dependencyVersion.MinVersion}] or newer");
+                            // References raised by hand above this editor: the record says how far the upgrades went, so going
+                            // back below them is safe
+                            if (msProject is not null && VSProjectHelper.GetUpgradeRecordVersion(msProject, packageUpgrader.Attribute.Name) is { } recorded
+                                && PackageVersion.TryParse(recorded, out var recordedVersion) && recordedVersion.Version < dependencyVersion.MinVersion.Version)
+                            {
+                                var putBack = recordedVersion.Version < editorVersion.Version ? $"the upgrade from [{recordedVersion}] is then offered" : "it then opens as it is";
+                                log.Error($"The package references of project [{project.Name}] to [{dependencyName}] were raised by hand to [{dependencyVersion.MinVersion}], newer than this editor's [{editorVersion}], and its [{packageUpgrader.Attribute.Name}] upgrade record says [{recordedVersion}]: no upgrade ran past [{recordedVersion}]. To use [{dependencyVersion.MinVersion}], open it with Stride [{dependencyVersion.MinVersion}] or newer (the Stride launcher installs it). To stay on [{editorVersion}], put its package references back to [{editorVersion}] or lower and open it again: {putBack}.");
+                            }
+                            else
+                                log.Error($"Project [{project.Name}] uses [{dependencyName}] version [{dependencyVersion.MinVersion}], newer than this editor's [{editorVersion}]: open it with version [{dependencyVersion.MinVersion}] or newer");
                             return;
                         }
                         log.Warning($"Project [{project.Name}] moves [{dependencyName}] to an older version, from [{dependencyVersion.MinVersion}] to [{editorVersion}]: it may not load correctly, and upgrades can run again when it goes back to a newer version");
