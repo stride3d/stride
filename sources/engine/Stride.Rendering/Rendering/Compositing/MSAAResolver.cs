@@ -77,6 +77,22 @@ namespace Stride.Rendering.Compositing
             Sinc = 9,
         }
 
+        /// <summary>
+        /// How the samples of a multisampled depth buffer are combined.
+        /// </summary>
+        public enum DepthResolveFunction
+        {
+            /// <summary>
+            /// Keeps the smallest sample: the nearest one when depth is standard (near is 0).
+            /// </summary>
+            Min = 0,
+
+            /// <summary>
+            /// Keeps the largest sample: the nearest one when depth is reversed (near is 1).
+            /// </summary>
+            Max = 1,
+        }
+
         [DataMemberIgnore]
         [DefaultValue(true)]
         public override bool Enabled { get; set; } = true;   // We don't want the checkbox for enabling/disabling the resolver to be visible, because the resolver is always used when MSAA is on.
@@ -95,6 +111,13 @@ namespace Stride.Rendering.Compositing
         [DefaultValue(1.0f)]
         [DataMemberRange(0.5, 3.0, 0.01, 0.1, 3)]
         public float FilterRadius { get; set; } = 1.0f;
+
+        /// <summary>
+        /// The function that resolves a multisampled depth buffer: Min keeps the nearest sample with standard depth, Max the nearest one with reversed depth (near is 1).
+        /// </summary>
+        [DataMember(30)]
+        [DefaultValue(DepthResolveFunction.Min)]
+        public DepthResolveFunction DepthResolve { get; set; } = DepthResolveFunction.Min;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MSAAResolver"/> class.
@@ -172,6 +195,7 @@ namespace Stride.Rendering.Compositing
                 // Resolve using custom pixel shader (output depth only)
                 msaaDepthResolver.DepthStencilState = new DepthStencilStateDescription(true, true) { DepthBufferFunction = CompareFunction.Always };
                 msaaDepthResolver.Parameters.Set(MSAAResolverParams.MSAASamples, samplesCount);
+                msaaDepthResolver.Parameters.Set(MSAAResolverParams.MSAADepthResolveMax, DepthResolve == DepthResolveFunction.Max ? 1 : 0);
                 msaaDepthResolver.Parameters.Set(MSAADepthResolverShaderKeys.SvPosUnpack, svPosUnpack);
                 msaaDepthResolver.Parameters.Set(MSAADepthResolverShaderKeys.TextureSizeLess1, textureSizeLess1);
                 msaaDepthResolver.Parameters.Set(MSAADepthResolverShaderKeys.InputTexture, input);

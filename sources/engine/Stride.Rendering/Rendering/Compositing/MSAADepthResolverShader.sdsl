@@ -47,12 +47,16 @@ namespace Stride.Rendering.Compositing
 
 #ifdef INPUT_MSAA_SAMPLES
             
-            // Get the closest depth value
+            // Keep the nearest sample with standard depth (min), or the nearest with reversed depth (max)
             [unroll]
             for (int sampleIndex = 1; sampleIndex < INPUT_MSAA_SAMPLES; sampleIndex++)
             {
                 float sampleDepth = InputTexture.Load(pixelPos, sampleIndex).r;
+#if INPUT_MSAA_DEPTH_RESOLVE_MAX == 1
+                resolvedDepth = max(resolvedDepth, sampleDepth);
+#else
                 resolvedDepth = min(resolvedDepth, sampleDepth);
+#endif
             }
 
 #endif
