@@ -213,7 +213,7 @@ namespace Stride.Rendering.Compositing
 
             if (GBufferRenderStage != null && LightProbes)
             {
-                GBufferRenderStage.Output = new RenderOutputDescription(PixelFormat.None, context.RenderOutput.DepthStencilFormat);
+                GBufferRenderStage.Output = new RenderOutputDescription(PixelFormat.None, context.RenderOutput.DepthStencilFormat, context.RenderOutput.MultisampleCount);
             }
         }
 
