@@ -1070,8 +1070,11 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
             // as a fallback (no solution, or a project whose references an upgrade rewrote). Skip when no
             // project needs loading (this is called again after everything is already DependenciesReady).
             solutionDependenciesRestored = false;
+            var solutionOnDisk = HasSolution && File.Exists(SolutionPath.ToOSPath());
+            if (!solutionOnDisk)
+                AddReferencedProjects(log, loadParameters);
             var anyProjectNeedsLoading = Projects.OfType<SolutionProject>().Any(x => x.Package.State < PackageState.DependenciesReady);
-            if (anyProjectNeedsLoading && loadParameters.AutoCompileProjects && HasSolution && File.Exists(SolutionPath.ToOSPath()))
+            if (anyProjectNeedsLoading && loadParameters.AutoCompileProjects && solutionOnDisk)
             {
                 try
                 {
@@ -1087,7 +1090,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
 
             // Source-code migration pre-pass: rewrite user .cs against the old closure before refs are bumped.
             // Runs for a restored solution or a standalone project (no .sln); the runner skips if it can't resolve.
-            if ((solutionDependenciesRestored || !HasSolution) && CodeUpgradeRunner.Instance is { } codeUpgradeRunner)
+            if ((solutionDependenciesRestored || !solutionOnDisk) && CodeUpgradeRunner.Instance is { } codeUpgradeRunner)
             {
                 try
                 {
@@ -1096,7 +1099,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                     if (cancelToken is { IsCancellationRequested: true })
                         return;
                     if (pendingCodeUpgrades.Count > 0)
-                        codeUpgradeRunner.Run(HasSolution ? SolutionPath : null, pendingCodeUpgrades, UpgradeBackup, log);
+                        codeUpgradeRunner.Run(solutionOnDisk ? SolutionPath : null, pendingCodeUpgrades, UpgradeBackup, log);
                 }
                 catch (NotImplementedException)
                 {
