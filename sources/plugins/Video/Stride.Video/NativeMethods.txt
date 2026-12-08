@@ -18,4 +18,5 @@ MF_VERSION
 
 IStream
 STATFLAG
+STGTY
 MFCreateMFByteStreamOnStream
