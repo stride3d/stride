@@ -1727,6 +1727,28 @@ public class TestUpgradedVersionRecord : IDisposable
     }
 
     [Theory]
+    // Raised by hand above this editor (3.0.0): the error says how to go back to it
+    [InlineData("1.0.0", "To stay on [3.0.0], put its package references back to [3.0.0] or lower and open it again: the upgrade from [1.0.0] is then offered.")]
+    [InlineData("3.0.0", "To stay on [3.0.0], put its package references back to [3.0.0] or lower and open it again: it then opens as it is.")]
+    // A project of a newer version, or without a record: nothing says going back is safe
+    [InlineData("4.0.0", "newer than this editor's [3.0.0]: open it with version [4.0.0] or newer")]
+    [InlineData(null, "newer than this editor's [3.0.0]: open it with version [4.0.0] or newer")]
+    public void AProjectNewerThanThisEditorIsRefused(string? record, string expected)
+    {
+        var game = WriteProject("Game", $"""
+            <PackageReference Include="{Gated}" Version="4.0.0" />
+            {(record is not null ? $"""<StrideUpgradeRecord Include="{Gated}" Version="{record}" />""" : "")}
+            """);
+        var before = ReadFiles(game);
+
+        var result = LoadAndSave(game);
+
+        var error = Assert.Single(result.Messages, x => x.Type == LogMessageType.Error);
+        Assert.EndsWith(expected, error.Text);
+        Assert.Equal(before, ReadFiles(game));
+    }
+
+    [Theory]
     [InlineData(true)]
     // A project without a record, with the version it was on given
     [InlineData(false)]
