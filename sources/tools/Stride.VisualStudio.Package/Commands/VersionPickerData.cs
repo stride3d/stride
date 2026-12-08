@@ -3,6 +3,7 @@
 
 using System.Runtime.Serialization;
 using Microsoft.VisualStudio.Extensibility.UI;
+using NuGet.Versioning;
 
 namespace Stride.VisualStudio.Commands;
 
@@ -90,21 +91,27 @@ internal enum UpgradeAction
 /// <summary>
 /// Data context for <see cref="VersionPickerControl"/>. Runs the whole flow in one dialog: what the last upgrade left
 /// (references raised by hand, unfinished steps, a backup, a report) with the actions that apply, a loading state while
-/// versions are fetched, a major.minor line + version picker with a pre-release toggle, and the log of the action that runs.
+/// versions are fetched, a major.minor line + version picker with toggles for pre-releases, nightly builds and local builds,
+/// and the log of the action that runs.
 /// </summary>
 [DataContract]
 internal sealed class VersionPickerData : NotifyPropertyChangedObject
 {
-    private IReadOnlyList<VersionLine> stableLines = [];
-    private IReadOnlyList<VersionLine> allLines = [];
+    private IReadOnlyList<NuGetVersion>? offered;
+    private IReadOnlyList<VersionLine> lines = [];
+    private string references = string.Empty;
     private SolutionUpgradeState? state;
     private string prompt = string.Empty;
     private string selectedLine = string.Empty;
     private string selectedVersion = string.Empty;
     private bool includePrerelease;
+    private bool includeNightly;
+    private bool includeLocalBuilds;
     private bool isLoading = true;
     private bool hasVersions;
     private bool hasPrerelease;
+    private bool hasNightly;
+    private bool hasLocalBuilds;
     private bool isUpdating;
     private bool isBusy = true;
     private bool startFromReferences;
@@ -330,6 +337,22 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         private set => SetProperty(ref hasPrerelease, value);
     }
 
+    /// <summary>Whether any nightly builds exist to toggle (drives the checkbox being shown).</summary>
+    [DataMember]
+    public bool HasNightly
+    {
+        get => hasNightly;
+        private set => SetProperty(ref hasNightly, value);
+    }
+
+    /// <summary>Whether any local builds of a Stride checkout exist to toggle (drives the checkbox being shown).</summary>
+    [DataMember]
+    public bool HasLocalBuilds
+    {
+        get => hasLocalBuilds;
+        private set => SetProperty(ref hasLocalBuilds, value);
+    }
+
     /// <summary>Set when the fetch failed or offers no version to upgrade to; shown in place of the versions.</summary>
     [DataMember]
     public string StatusMessage
@@ -353,6 +376,28 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         set
         {
             if (SetProperty(ref includePrerelease, value))
+                RefreshLines();
+        }
+    }
+
+    [DataMember]
+    public bool IncludeNightly
+    {
+        get => includeNightly;
+        set
+        {
+            if (SetProperty(ref includeNightly, value))
+                RefreshLines();
+        }
+    }
+
+    [DataMember]
+    public bool IncludeLocalBuilds
+    {
+        get => includeLocalBuilds;
+        set
+        {
+            if (SetProperty(ref includeLocalBuilds, value))
                 RefreshLines();
         }
     }
@@ -429,26 +474,31 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
     }
 
     /// <summary>
-    /// Fills the picker with the versions to upgrade to and selects <paramref name="preferred"/> when it is one of them,
-    /// else the newest; with none, shows <paramref name="emptyMessage"/>.
+    /// Fills the picker with the versions to upgrade to from <paramref name="currentReferences"/>, and selects
+    /// <paramref name="preferred"/> when it is one of them, else the newest.
     /// </summary>
-    public void SetVersions(IReadOnlyList<VersionLine> stable, IReadOnlyList<VersionLine> all, string? preferred, string emptyMessage)
+    public void SetVersions(IReadOnlyList<NuGetVersion> versions, NuGetVersion? preferred, NuGetVersion currentReferences)
     {
-        stableLines = stable;
-        allLines = all;
-        HasPrerelease = all.Sum(line => line.Versions.Count) > stable.Sum(line => line.Versions.Count);
-        // The preferred version (the references' own, after a hand bump) may be a pre-release: show them for it. Otherwise
-        // start on pre-releases only when there's no stable version, so the picker isn't empty.
-        var preferredLine = preferred is null ? null : all.FirstOrDefault(line => line.Versions.Contains(preferred));
-        IncludePrerelease = preferredLine is not null ? !stable.Any(line => line.Versions.Contains(preferred!)) : stable.Count == 0 && all.Count > 0;
+        offered = versions;
+        references = currentReferences.ToNormalizedString();
+        HasPrerelease = versions.Any(version => UpgradeTargets.KindOf(version) == VersionKind.Prerelease);
+        HasNightly = versions.Any(version => UpgradeTargets.KindOf(version) == VersionKind.Nightly);
+        HasLocalBuilds = versions.Any(version => UpgradeTargets.KindOf(version) == VersionKind.LocalBuild);
+
+        // The preferred version (the references' own, after a hand bump) is shown whatever its kind. Otherwise pre-releases are
+        // shown when there's no release, as the launcher offers a line with only betas; nightly and local builds only on request.
+        var preferredKind = preferred is not null && versions.Contains(preferred) ? UpgradeTargets.KindOf(preferred) : (VersionKind?)null;
+        var hasRelease = versions.Any(version => UpgradeTargets.KindOf(version) == VersionKind.Release);
+        SetProperty(ref includePrerelease, preferredKind == VersionKind.Prerelease || (preferredKind is null && !hasRelease && hasPrerelease), nameof(IncludePrerelease));
+        SetProperty(ref includeNightly, preferredKind == VersionKind.Nightly, nameof(IncludeNightly));
+        SetProperty(ref includeLocalBuilds, preferredKind == VersionKind.LocalBuild, nameof(IncludeLocalBuilds));
         RefreshLines();
-        if (preferredLine is not null)
+        if (preferredKind is not null)
         {
-            SelectedLine = preferredLine.Line;
-            SelectedVersion = preferred!;
+            var version = preferred!.ToNormalizedString();
+            SelectedLine = lines.First(line => line.Versions.Contains(version)).Line;
+            SelectedVersion = version;
         }
-        HasVersions = all.Count > 0;
-        StatusMessage = all.Count == 0 ? emptyMessage : string.Empty;
         IsLoading = false;
         RefreshUpdate();
     }
@@ -514,25 +564,63 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         OpenReportCommand.CanExecute = idle && state?.Report is not null;
     }
 
-    private IReadOnlyList<VersionLine> CurrentLines => includePrerelease ? allLines : stableLines;
+    private bool IsShown(NuGetVersion version) => UpgradeTargets.KindOf(version) switch
+    {
+        VersionKind.Prerelease => includePrerelease,
+        VersionKind.Nightly => includeNightly,
+        VersionKind.LocalBuild => includeLocalBuilds,
+        _ => true,
+    };
 
-    // Rebuilds the line list for the current pre-release mode, keeping the selected line when it stays present
-    // and otherwise falling back to the newest; setting the line cascades to its versions.
+    // Rebuilds the line list for the kinds of versions shown, keeping the selected line when it stays present and otherwise
+    // falling back to the newest; setting the line cascades to its versions. With none, says why.
     private void RefreshLines()
     {
+        if (offered is null)
+            return;
+
+        lines = BuildLines(offered.Where(IsShown));
         var previous = selectedLine;
         Lines.Clear();
-        foreach (var line in CurrentLines)
+        foreach (var line in lines)
             Lines.Add(line.Line);
 
-        SelectedLine = CurrentLines.Any(line => line.Line == previous) ? previous : CurrentLines.FirstOrDefault()?.Line ?? string.Empty;
+        SelectedLine = lines.Any(line => line.Line == previous) ? previous : lines.FirstOrDefault()?.Line ?? string.Empty;
+        HasVersions = lines.Count > 0;
+        StatusMessage = lines.Count > 0 ? string.Empty
+            : offered.Count == 0 ? $"No newer Stride version (4.4+) is available from your package sources (current is {references})."
+            : $"Only {HiddenKinds()} are newer than {references}: tick a box below to see them.";
+        RefreshUpdate();
     }
+
+    // The kinds of versions offered but not shown, for the message of an empty picker.
+    private string HiddenKinds()
+    {
+        var hidden = new List<string>();
+        if (hasPrerelease && !includePrerelease)
+            hidden.Add("pre-release versions");
+        if (hasNightly && !includeNightly)
+            hidden.Add("nightly builds");
+        if (hasLocalBuilds && !includeLocalBuilds)
+            hidden.Add("local builds");
+        return string.Join(" and ", hidden);
+    }
+
+    // Groups the versions into major.minor lines (newest line first, newest version first within each).
+    private static IReadOnlyList<VersionLine> BuildLines(IEnumerable<NuGetVersion> versions)
+        => versions
+            .GroupBy(version => (version.Version.Major, version.Version.Minor))
+            .OrderByDescending(line => line.Key)
+            .Select(line => new VersionLine(
+                $"{line.Key.Major}.{line.Key.Minor}",
+                line.OrderByDescending(version => version).Select(version => version.ToNormalizedString()).ToList()))
+            .ToList();
 
     // Rebuilds the version list for the selected line, keeping the selected version when it stays present and
     // otherwise falling back to the newest in the line.
     private void RefreshVersions()
     {
-        var line = CurrentLines.FirstOrDefault(candidate => candidate.Line == selectedLine);
+        var line = lines.FirstOrDefault(candidate => candidate.Line == selectedLine);
         var previous = selectedVersion;
         Versions.Clear();
         foreach (var version in line?.Versions ?? [])

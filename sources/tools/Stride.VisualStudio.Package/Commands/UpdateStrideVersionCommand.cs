@@ -222,36 +222,22 @@ internal sealed class UpdateStrideVersionCommand : Command
                 yield return version;
     }
 
-    // Groups the candidates into major.minor lines (newest line first, newest version first within each).
-    private static IReadOnlyList<VersionLine> BuildLines(IEnumerable<NuGetVersion> candidates)
-        => candidates
-            .GroupBy(version => (version.Version.Major, version.Version.Minor))
-            .OrderByDescending(line => line.Key)
-            .Select(line => new VersionLine(
-                $"{line.Key.Major}.{line.Key.Minor}",
-                line.OrderByDescending(version => version).Select(version => version.ToNormalizedString()).ToList()))
-            .ToList();
-
     // The versions to offer from the solution's references; after a hand bump, its references' own version comes first.
     private static void ShowVersions(VersionPickerData data, IReadOnlyList<NuGetVersion> available, SolutionUpgradeState state)
     {
         var raisedByHand = state.RecordedVersion is not null;
         var offered = UpgradeTargets.Offered(available, state.References, raisedByHand);
-        var references = state.References.ToNormalizedString();
-        data.SetVersions(
-            BuildLines(offered.Where(version => !version.IsPrerelease)),
-            BuildLines(offered),
-            raisedByHand ? references : null,
-            $"No newer Stride version (4.4+) is available from your package sources (current is {references}).");
+        data.SetVersions(offered, raisedByHand ? state.References : null, state.References);
     }
 
     private static string FirstNonEmpty(string first, string second)
         => string.IsNullOrWhiteSpace(first) ? second.Trim() : first.Trim();
 
-    // The versions the package sources offer, or null when the fetch fails (the dialog then says why).
+    // The versions the package sources offer, of every kind the dialog can show, or null when the fetch fails (the dialog then
+    // says why). The nightlies are listed even when the user's NuGet.config lacks their feed: the upgrade to one adds it.
     private static async Task<IReadOnlyList<NuGetVersion>?> FetchVersionsAsync(VersionPickerData data, string workingDirectory, CancellationToken cancellationToken)
     {
-        var available = await StrideCli.RunAsync(workingDirectory, ["sdk", "available", "--prerelease"], cancellationToken);
+        var available = await StrideCli.RunAsync(workingDirectory, ["sdk", "available", "--prerelease", "--nightly", "--local-builds"], cancellationToken);
         if (available.RuntimeMissing)
         {
             data.Fail("This needs the .NET 10 runtime, which wasn't found. Install it from https://dotnet.microsoft.com/download and try again.");

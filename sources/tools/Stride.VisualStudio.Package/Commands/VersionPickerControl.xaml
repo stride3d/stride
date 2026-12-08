@@ -87,8 +87,17 @@
 
     <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,8,0,0" />
 
-    <CheckBox Grid.Row="5" Grid.ColumnSpan="3" Content="Include pre-release versions" Margin="0,8,0,0"
-              IsChecked="{Binding IncludePrerelease, Mode=TwoWay}" IsEnabled="{Binding HasPrerelease}" />
+    <!-- The kinds of versions that aren't releases: nightly and local builds are shown only when there are some -->
+    <WrapPanel Grid.Row="5" Grid.ColumnSpan="3" Margin="0,8,0,0">
+      <CheckBox Content="Include pre-release versions" Margin="0,0,16,0"
+                IsChecked="{Binding IncludePrerelease, Mode=TwoWay}" IsEnabled="{Binding HasPrerelease}" />
+      <CheckBox Content="Include nightly builds" Margin="0,0,16,0"
+                IsChecked="{Binding IncludeNightly, Mode=TwoWay}"
+                Visibility="{Binding HasNightly, Converter={StaticResource BoolToVisibility}}" />
+      <CheckBox Content="Include local builds (-devN)"
+                IsChecked="{Binding IncludeLocalBuilds, Mode=TwoWay}"
+                Visibility="{Binding HasLocalBuilds, Converter={StaticResource BoolToVisibility}}" />
+    </WrapPanel>
 
     <!-- Hidden, not collapsed, while nothing runs: it keeps its room -->
     <ProgressBar Grid.Row="6" Grid.ColumnSpan="3" Height="4" Margin="0,8,0,0" IsIndeterminate="True">

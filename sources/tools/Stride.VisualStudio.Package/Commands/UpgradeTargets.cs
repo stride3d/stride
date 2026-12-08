@@ -5,11 +5,36 @@ using NuGet.Versioning;
 
 namespace Stride.VisualStudio.Commands;
 
+/// <summary>The kinds of Stride versions, which the Update Stride dialog shows on request.</summary>
+internal enum VersionKind
+{
+    Release,
+    Prerelease,
+    Nightly,
+    LocalBuild,
+}
+
 /// <summary>
 /// The versions the Update Stride dialog offers to upgrade a solution to.
 /// </summary>
 internal static class UpgradeTargets
 {
+    /// <summary>
+    /// The kind of <paramref name="version"/>, as <c>PackageVersion</c> of Stride.Core.Design tells them apart. Custom builds,
+    /// which the CLI lists only with their tag, count as pre-releases.
+    /// </summary>
+    public static VersionKind KindOf(NuGetVersion version)
+    {
+        var label = version.Release;
+        if (label.Length == 0)
+            return VersionKind.Release;
+        if (label.StartsWith("nightly.", StringComparison.OrdinalIgnoreCase) || label.Contains(".nightly.", StringComparison.OrdinalIgnoreCase))
+            return VersionKind.Nightly;
+        if (label.StartsWith("dev", StringComparison.OrdinalIgnoreCase) || label.Contains("-dev", StringComparison.OrdinalIgnoreCase))
+            return VersionKind.LocalBuild;
+        return VersionKind.Prerelease;
+    }
+
     // In-place upgrade is only supported from Stride 4.4.0 onwards (older asset compilers lack the verb).
     private static readonly Version Floor = new(4, 4);
 
