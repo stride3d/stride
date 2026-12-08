@@ -18,9 +18,14 @@ namespace Stride.UI.Tests.Regression;
 /// </summary>
 public class FullScreenMultisampleTest : UITestGameBase
 {
+    private MultisampleCount transparentSampleCount;
+
     public FullScreenMultisampleTest()
     {
         GraphicsDeviceManager.DeviceCreationFlags = DeviceCreationFlags.Debug;
+        // Below a Level_11_0 shader profile, Direct3D cannot read a multisampled depth buffer and the renderer falls back to 1 sample.
+        GraphicsDeviceManager.PreferredGraphicsProfile = [GraphicsProfile.Level_11_0];
+        GraphicsDeviceManager.ShaderProfile = GraphicsProfile.Level_11_0;
     }
 
     protected override async Task LoadContent()
@@ -39,12 +44,19 @@ public class FullScreenMultisampleTest : UITestGameBase
     {
         base.RegisterTests();
 
-        FrameGameSystem.Draw(5, () => { });
+        FrameGameSystem.Draw(5, () =>
+        {
+            var forwardRenderer = (ForwardRenderer)SceneSystem.GraphicsCompositor.SingleView;
+            transparentSampleCount = forwardRenderer.TransparentRenderStage.Output.MultisampleCount;
+        });
     }
 
     [Fact]
     public void FullScreenUIDrawsOnMultisampledRenderer()
     {
-        RunGameTest(new FullScreenMultisampleTest());
+        var game = new FullScreenMultisampleTest();
+        RunGameTest(game);
+
+        Assert.Equal(MultisampleCount.X4, game.transparentSampleCount);
     }
 }
