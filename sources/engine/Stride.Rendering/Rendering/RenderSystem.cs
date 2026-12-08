@@ -306,7 +306,6 @@ namespace Stride.Rendering
             }
 
             // Flush the resources uploaded during Prepare
-            context.ResourceGroupAllocator.Flush();
             context.RenderContext.Flush();
         }
 
