@@ -88,6 +88,11 @@ internal sealed unsafe class UploadLane : IDisposable
     /// </summary>
     public bool HasPending => current is not null || closed.Count > 0;
 
+    /// <summary>
+    ///   Gets the number of Command Allocators the lane created.
+    /// </summary>
+    internal int AllocatorCount => allocators.CreatedCount;
+
     public UploadLane(ResourceUploader uploader, GraphicsDevice device, CommandQueue queue, bool isBackground)
     {
         this.uploader = uploader;
