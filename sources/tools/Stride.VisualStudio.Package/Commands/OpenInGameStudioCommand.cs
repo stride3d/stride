@@ -53,7 +53,7 @@ internal sealed class OpenInGameStudioCommand : Command
             return;
         }
 
-        if (RunningGameStudio.TryActivate(solutionPath, version))
+        if (RunningGameStudio.TryActivate(solutionPath))
             return;
 
         var gameStudio = LocateGameStudio(solutionPath, version);

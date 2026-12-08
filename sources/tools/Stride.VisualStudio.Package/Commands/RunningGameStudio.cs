@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.Management;
 using System.Runtime.InteropServices;
-using NuGet.Versioning;
 
 namespace Stride.VisualStudio.Commands;
 
@@ -13,9 +12,6 @@ namespace Stride.VisualStudio.Commands;
 /// </summary>
 internal static class RunningGameStudio
 {
-    // The first Game Studio that announces its session (see GameStudioSession).
-    private static readonly Version AnnouncedSessionsVersion = new(4, 4, 4);
-
     // Stride.GameStudio.exe, or dotnet.exe running Stride.GameStudio.dll when Game Studio restarted itself on another .NET.
     private const string Query =
         "SELECT ProcessId, CommandLine FROM Win32_Process " +
@@ -24,12 +20,14 @@ internal static class RunningGameStudio
     /// <summary>
     /// Brings to the front the Game Studio that has <paramref name="solutionPath"/> open or is opening it.
     /// </summary>
-    /// <param name="solutionPath">The path of the solution.</param>
-    /// <param name="version">The Stride version of the solution, which is that of its Game Studio.</param>
     /// <returns><c>true</c> when such a Game Studio runs, even when it has no window yet to show.</returns>
-    public static bool TryActivate(string solutionPath, NuGetVersion version)
+    public static bool TryActivate(string solutionPath)
     {
-        var matches = version.Version >= AnnouncedSessionsVersion ? FindAnnouncedProcess(solutionPath) : FindProcesses(solutionPath);
+        // The Game Studio that has the solution open can be older than the solution's references (opened before a hand bump,
+        // or the one that created it): one that doesn't announce its session is looked for too.
+        var matches = FindAnnouncedProcess(solutionPath);
+        if (matches.Count == 0)
+            matches = FindProcesses(solutionPath);
         try
         {
             if (matches.Count == 0)
@@ -64,7 +62,7 @@ internal static class RunningGameStudio
         }
     }
 
-    // Game Studio before 4.4.4 doesn't announce its session: it is found by its command line, or by its window title.
+    // A Game Studio that doesn't announce its session, before 4.4.4: found by its command line, or by its window title.
     private static List<Process> FindProcesses(string solutionPath)
     {
         var solution = Path.GetFullPath(solutionPath);
