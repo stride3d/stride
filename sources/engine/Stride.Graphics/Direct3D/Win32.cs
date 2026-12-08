@@ -23,6 +23,9 @@ internal static class Win32
     [DllImport("kernel32", ExactSpelling = true)]
     public static extern BOOL CloseHandle(IntPtr hObject);
 
+    [DllImport("kernel32", ExactSpelling = true)]
+    public static extern BOOL IsDebuggerPresent();
+
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct DISPLAY_DEVICEW
