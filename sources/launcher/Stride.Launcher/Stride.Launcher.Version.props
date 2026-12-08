@@ -6,7 +6,7 @@
        only when the bootstrapper or its setup changes: the tool installs a setup that is newer than the installed one. -->
 <Project>
   <PropertyGroup>
-    <StrideLauncherBootstrapperVersion>7.0.2</StrideLauncherBootstrapperVersion>
+    <StrideLauncherBootstrapperVersion>7.0.3</StrideLauncherBootstrapperVersion>
     <StrideLauncherVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)Stride.Launcher.nuspec')), `<version>(.*)</version>`).Groups[1].Value)</StrideLauncherVersion>
     <StrideLauncherVersion Condition="'$(VersionSuffix)' != ''">$(StrideLauncherVersion)-$(VersionSuffix)</StrideLauncherVersion>
     <StrideLauncherToolVersion>7.0.0</StrideLauncherToolVersion>

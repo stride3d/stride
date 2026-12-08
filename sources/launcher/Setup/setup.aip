@@ -4,7 +4,7 @@
     <ROW Property="AI_APP_FILE" Value="[#Stride.exe]"/>
     <ROW Property="AI_BITMAP_DISPLAY_MODE" Value="0"/>
     <ROW Property="AI_PREDEF_LCONDS_PROPS" Value="AI_DETECTED_ADMIN_USER"/>
-    <ROW Property="AI_PRODUCTNAME_ARP" Value="Stride"/>
+    <ROW Property="AI_PRODUCTNAME_ARP" Value="Stride Launcher"/>
     <ROW Property="AI_SHORTCUTSREG" Value="0|0|0|0|"/>
     <ROW Property="AI_UNINSTALLER" Value="msiexec.exe"/>
     <ROW Property="ALLUSERS" Value="1" MultiBuildValue="DefaultBuild:2"/>
@@ -86,7 +86,7 @@
     <ROW Path="&lt;AI_DICTS&gt;ui_en.ail"/>
   </COMPONENT>
   <COMPONENT cid="caphyon.advinst.msicomp.DigCertStoreComponent">
-    <ROW TimeStampUrl="http://timestamp.digicert.com" SignerDescription="[|ProductName]" DescriptionUrl="https://stride3d.net/" SignOptions="0" SignTool="5" UseSha256="1"/>
+    <ROW TimeStampUrl="http://timestamp.digicert.com" SignerDescription="Stride Launcher" DescriptionUrl="https://stride3d.net/" SignOptions="0" SignTool="5" UseSha256="1"/>
   </COMPONENT>
   <COMPONENT cid="caphyon.advinst.msicomp.FragmentComponent">
     <ROW Fragment="CommonUI.aip" Path="&lt;AI_FRAGS&gt;CommonUI.aip"/>
@@ -243,7 +243,7 @@
     <ROW Action="AI_SHOW_LOG" Type="65" Source="aicustact.dll" Target="LaunchLogFile" WithoutSeq="true"/>
     <ROW Action="AI_STORE_LOCATION" Type="51" Source="ARPINSTALLLOCATION" Target="[APPDIR]"/>
     <ROW Action="SET_APPDIR" Type="307" Source="APPDIR" Target="[ProgramFilesFolder][Manufacturer]\[ProductName]" MultiBuildTarget="DefaultBuild:[ProgramFiles64Folder][ProductName]"/>
-    <ROW Action="SET_SHORTCUTDIR" Type="307" Source="SHORTCUTDIR" Target="[ProgramMenuFolder][ProductName]"/>
+    <ROW Action="SET_SHORTCUTDIR" Type="307" Source="SHORTCUTDIR" Target="[ProgramMenuFolder]"/>
     <ROW Action="SET_TARGETDIR_TO_APPDIR" Type="51" Source="TARGETDIR" Target="[APPDIR]"/>
     <ROW Action="STRIDE_KEEP_PER_MACHINE" Type="51" Source="ALLUSERS" Target="1"/>
     <ROW Action="Stride.exe" Type="82" Source="Stride.exe" Target="/uninstall"/>
@@ -366,8 +366,8 @@
     <ROW FileKey="APPDIR_Folder" Component_="APPDIR" DirProperty="APPDIR" InstallMode="1"/>
   </COMPONENT>
   <COMPONENT cid="caphyon.advinst.msicomp.MsiShortsComponent">
-    <ROW Shortcut="Stride" Directory_="SHORTCUTDIR" Name="Stride|[|ProductName]" Component_="Stride.exe" Target="[#Stride.exe]" Description="Stride Game Studio" Hotkey="0" IconIndex="0" ShowCmd="1" WkDir="APPDIR"/>
-    <ROW Shortcut="Stride_1" Directory_="DesktopFolder" Name="Stride|[|ProductName]" Component_="Stride.exe" Target="[#Stride.exe]" Description="Stride Game Studio" Hotkey="0" IconIndex="0" ShowCmd="1" WkDir="APPDIR"/>
+    <ROW Shortcut="Stride" Directory_="SHORTCUTDIR" Name="STRIDE~1|Stride Launcher" Component_="Stride.exe" Target="[#Stride.exe]" Description="Installs Stride versions and opens your projects in Game Studio" Hotkey="0" IconIndex="0" ShowCmd="1" WkDir="APPDIR"/>
+    <ROW Shortcut="Stride_1" Directory_="DesktopFolder" Name="STRIDE~1|Stride Launcher" Component_="Stride.exe" Target="[#Stride.exe]" Description="Installs Stride versions and opens your projects in Game Studio" Hotkey="0" IconIndex="0" ShowCmd="1" WkDir="APPDIR"/>
   </COMPONENT>
   <COMPONENT cid="caphyon.advinst.msicomp.MsiTextStyleComponent">
     <ROW TextStyle="BrandingStyle" FaceName="Segoe UI" Size="8" Color="2171376" MultiBuildColor="DefaultBuild:2565927" StyleBits="0" MsiKey="BrandingStyle"/>
