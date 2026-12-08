@@ -30,7 +30,6 @@ public class TestTextureBufferCopies : GraphicTestGameBase
     {
         PerformTest(game =>
         {
-            Skip.If(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Direct3D 11 can't copy between Textures and Buffers yet.");
             var device = game.GraphicsDevice;
             Skip.IfNot(device.Features[format].FormatSupport.HasFlag(FormatSupport.Texture2D), $"{format} textures are not supported.");
 
@@ -40,25 +39,19 @@ public class TestTextureBufferCopies : GraphicTestGameBase
         });
     }
 
-    [SkippableFact]
+    [Fact]
     public void DepthSlicesOfA3DTextureRoundTrip()
     {
-        PerformTest(game =>
-        {
-            Skip.If(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Direct3D 11 can't copy between Textures and Buffers yet.");
-            RoundTrip(game, TextureDescription.New3D(17, 9, 5, mipCount: 2, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource));
-        });
+        PerformTest(game => RoundTrip(game, TextureDescription.New3D(17, 9, 5, mipCount: 2, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource)));
     }
 
-    [SkippableTheory]
+    [Theory]
     [InlineData(PixelFormat.D16_UNorm)]
     [InlineData(PixelFormat.D32_Float)]
     public void DepthOnlyFormatsRoundTrip(PixelFormat format)
     {
         PerformTest(game =>
         {
-            Skip.If(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Direct3D 11 can't copy between Textures and Buffers yet.");
-
             // Depth values in [0, 1]: Vulkan leaves a copy of others into a float depth undefined
             RoundTrip(game, TextureDescription.New2D(37, 21, mipCount: 2, format, TextureFlags.DepthStencil | TextureFlags.ShaderResource),
                       format == PixelFormat.D32_Float ? RandomDepths : RandomBytes);
@@ -93,12 +86,11 @@ public class TestTextureBufferCopies : GraphicTestGameBase
         });
     }
 
-    [SkippableFact]
+    [Fact]
     public void CopiesIntoOneBufferLandInTheOrderTheyWereRecorded()
     {
         PerformTest(game =>
         {
-            Skip.If(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Direct3D 11 can't copy between Textures and Buffers yet.");
             var device = game.GraphicsDevice;
             var commandList = game.GraphicsContext.CommandList;
             var first = RandomBytes(8 * 8 * 4, seed: 1);
@@ -122,6 +114,20 @@ public class TestTextureBufferCopies : GraphicTestGameBase
             Assert.Equal(overwrite, bytes.AsSpan((int) footprint.Offset, 16).ToArray());
             Assert.Equal(first.AsSpan(16).ToArray(), ReadTight(bytes, footprint).AsSpan(16).ToArray());
             Assert.Equal(second, ReadTight(bytes, secondFootprint));
+        });
+    }
+
+    [SkippableFact]
+    public void Direct3D11CopiesATextureOnlyIntoAReadWriteBuffer()
+    {
+        PerformTest(game =>
+        {
+            Skip.If(GraphicsDevice.Platform != GraphicsPlatform.Direct3D11, "The other APIs copy into any Buffer.");
+
+            using var texture = Texture.New2D(game.GraphicsDevice, 4, 4, PixelFormat.R8G8B8A8_UNorm);
+            using var buffer = Buffer.New(game.GraphicsDevice, 256, BufferFlags.VertexBuffer, CpuAccess.None);
+
+            Assert.Throws<NotSupportedException>(() => game.GraphicsContext.CommandList.CopyTextureToBuffer(texture, 0, buffer, 0));
         });
     }
 
@@ -159,8 +165,23 @@ public class TestTextureBufferCopies : GraphicTestGameBase
         for (int i = 0; i < footprints.Length; i++)
             WriteTight(packed, footprints[i], texels[i]);
         using var source = Buffer.New(device, packed, BufferFlags.VertexBuffer, CpuAccess.None);
-        for (int i = 0; i < footprints.Length; i++)
-            Assert.Equal(footprints[i], commandList.CopyBufferToTexture(source, footprints[i].Offset, texture, i));
+        if (GraphicsDevice.Platform == GraphicsPlatform.Direct3D11)
+        {
+            // Direct3D 11 copies only transient memory, still on the CPU, into a Texture
+            Assert.Throws<NotSupportedException>(() => commandList.CopyBufferToTexture(source, 0, texture, 0));
+            var allocation = commandList.AllocateTransient(checked((int) size), alignment: device.Features.TextureCopyPlacementAlignment);
+            packed.CopyTo(allocation.AsSpan<byte>());
+            for (int i = 0; i < footprints.Length; i++)
+            {
+                var placed = footprints[i] with { Offset = allocation.Offset + footprints[i].Offset };
+                Assert.Equal(placed, commandList.CopyBufferToTexture(allocation.Buffer, placed.Offset, texture, i));
+            }
+        }
+        else
+        {
+            for (int i = 0; i < footprints.Length; i++)
+                Assert.Equal(footprints[i], commandList.CopyBufferToTexture(source, footprints[i].Offset, texture, i));
+        }
         Assert.Equal(texels, CopyOut(texture));
 
         byte[][] CopyOut(Texture from)

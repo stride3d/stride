@@ -1440,6 +1440,8 @@ namespace Stride.Graphics
         private partial void CopyBufferImpl(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size)
         {
             UploadTransientBuffers();
+            ResolveTextureCopies(source);
+            ResolveTextureCopies(destination);
 
             var sourceBox = new D3D11Box { Left = (uint) sourceOffset, Right = (uint) (sourceOffset + size), Top = 0, Bottom = 1, Front = 0, Back = 1 };
             nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, DstSubresource: 0, (uint) destinationOffset, DstY: 0, DstZ: 0,
@@ -1472,10 +1474,103 @@ namespace Stride.Graphics
         }
 
         private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region)
-            => throw new NotSupportedException("Direct3D 11 can't copy a Texture into a Buffer.");
+        {
+            if (buffer.CpuAccess != CpuAccess.Read)
+                throw new NotSupportedException("Direct3D 11 can only copy a Texture into a Read Buffer.");
+
+            if (region.HasValue && texture.IsDepthStencil)
+                throw new NotSupportedException("Direct3D 11 copies a depth-stencil Texture into a Buffer a whole subresource at a time.");
+
+            UploadTransientBuffers();
+
+            // Into a staging Texture the Buffer owns: its next CPU access or copy writes the rows into it
+            var staging = buffer.GetTextureCopyStaging(texture, footprint);
+            if (region is ResourceRegion box)
+            {
+                // ResourceRegion has the layout of D3D11_BOX
+                var sourceBox = ToBlocks(box, texture.Format).BitCast<ResourceRegion, D3D11Box>();
+                nativeDeviceContext->CopySubresourceRegion(staging, DstSubresource: 0, DstX: 0, DstY: 0, DstZ: 0,
+                                                           texture.NativeResource, (uint) subresource, in sourceBox);
+            }
+            else
+            {
+                nativeDeviceContext->CopySubresourceRegion(staging, DstSubresource: 0, DstX: 0, DstY: 0, DstZ: 0,
+                                                           texture.NativeResource, (uint) subresource, pSrcBox: null);
+            }
+            buffer.AddPendingTextureCopy(staging, footprint);
+        }
 
         private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)
-            => throw new NotSupportedException("Direct3D 11 can't copy a Buffer into a Texture.");
+        {
+            if (region.HasValue && texture.IsDepthStencil)
+                throw new NotSupportedException("Direct3D 11 copies a Buffer into a depth-stencil Texture a whole subresource at a time.");
+
+            // ResourceRegion has the layout of D3D11_BOX
+            var destinationBox = ToBlocks(region ?? default, texture.Format).BitCast<ResourceRegion, D3D11Box>();
+            var pDestinationBox = region.HasValue ? &destinationBox : null;
+
+            // Transient memory is still on the CPU: it goes into the Texture without waiting for the GPU
+            foreach (var transient in transientBuffers)
+            {
+                if (transient.Buffer == buffer)
+                {
+                    WriteTexels(texture, subresource, pDestinationBox, transient.Memory + footprint.Offset, footprint);
+                    return;
+                }
+            }
+
+            // The bytes of another Buffer would reach the CPU only once the GPU has run all the work before
+            throw new NotSupportedException($"Direct3D 11 can't copy a Buffer into a Texture without waiting for the GPU: copy from {nameof(AllocateTransient)} memory, " +
+                                            $"or write the Texture with {nameof(Texture.SetData)}.");
+        }
+
+        /// <summary>
+        ///   Writes texels laid out as <paramref name="footprint"/> says, from CPU memory, into a subresource of a Texture.
+        /// </summary>
+        private void WriteTexels(Texture texture, int subresource, D3D11Box* box, byte* texels, TextureFootprint footprint)
+        {
+            if (!texture.IsDepthStencil)
+            {
+                nativeDeviceContext->UpdateSubresource(texture.NativeResource, (uint) subresource, box, texels, (uint) footprint.RowPitch, (uint) footprint.SlicePitch);
+                return;
+            }
+
+            // UpdateSubresource can't write a depth-stencil Texture: the texels go through a staging Texture, a whole subresource
+            var staging = Buffer.CreateStagingTexture(GraphicsDevice, texture.Dimension == TextureDimension.TextureCube ? TextureDimension.Texture2D : texture.Dimension,
+                                                      footprint.Format, footprint.Width, footprint.Height, footprint.Depth, CpuAccessFlag.Write);
+            try
+            {
+                MappedSubresource mapped = default;
+                HResult result = nativeDeviceContext->Map(staging, Subresource: 0, Map.Write, MapFlags: 0, ref mapped);
+                if (result.IsFailure)
+                    result.Throw();
+
+                for (int slice = 0; slice < footprint.Depth; slice++)
+                {
+                    for (int row = 0; row < footprint.RowCount; row++)
+                    {
+                        MemoryUtilities.CopyWithAlignmentFallback((byte*) mapped.PData + (long) slice * mapped.DepthPitch + (long) row * mapped.RowPitch,
+                                                                  texels + (long) slice * footprint.SlicePitch + (long) row * footprint.RowPitch, (uint) footprint.RowSize);
+                    }
+                }
+                nativeDeviceContext->Unmap(staging, Subresource: 0);
+
+                nativeDeviceContext->CopySubresourceRegion(texture.NativeResource, (uint) subresource, DstX: 0, DstY: 0, DstZ: 0, staging, SrcSubresource: 0, pSrcBox: null);
+            }
+            finally
+            {
+                staging->Release();
+            }
+        }
+
+        /// <summary>
+        ///   Writes the pending copies of Textures into a Buffer (see <see cref="CopyTextureToBuffer"/>) before a copy or a CPU access uses it.
+        /// </summary>
+        private static void ResolveTextureCopies(GraphicsResource resource)
+        {
+            if (resource is Buffer buffer)
+                buffer.ResolvePendingTextureCopies(doNotWait: false);
+        }
 
         /// <summary>
         ///   Copies data from a Buffer holding variable length data to another Buffer.
@@ -1499,6 +1594,7 @@ namespace Stride.Graphics
             ArgumentNullException.ThrowIfNull(sourceBuffer);
             ArgumentNullException.ThrowIfNull(destinationBuffer);
             RecordDebugCounter(DebugCounterKind.Copy);
+            ResolveTextureCopies(destinationBuffer);
 
             nativeDeviceContext->CopyStructureCount(destinationBuffer.NativeBuffer, (uint) destinationOffsetInBytes, sourceBuffer.NativeUnorderedAccessView);
         }
@@ -1727,6 +1823,10 @@ namespace Stride.Graphics
         public unsafe partial MappedResource MapSubResource(GraphicsResource resource, int subResourceIndex, MapMode mapMode, bool doNotWait = false, int offsetInBytes = 0, int lengthInBytes = 0)
         {
             ArgumentNullException.ThrowIfNull(resource);
+
+            // A copy of a Texture into the Buffer is in a staging Texture until now
+            if (resource is Buffer copiedInto && !copiedInto.ResolvePendingTextureCopies(doNotWait))
+                return default;
 
             // Direct3D 11 maps the whole sub-resource: the length is the part the caller uses, reported as on the other APIs
             if (lengthInBytes == 0)

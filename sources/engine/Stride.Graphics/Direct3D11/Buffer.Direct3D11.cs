@@ -158,6 +158,7 @@ namespace Stride.Graphics
             // no need to Release() both
             SafeRelease(ref nativeBuffer);
             UnsetNativeDeviceChild();
+            DisposeTextureCopies();
 
             GraphicsDevice.RegisterBufferMemoryUsage(-SizeInBytes);
 
