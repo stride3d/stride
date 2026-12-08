@@ -52,6 +52,7 @@ namespace Stride.Rendering.Lights
                 public ParameterCollectionLayout ParameterCollectionLayout;
                 public readonly ParameterCollection Parameters = new ParameterCollection();
                 public int LastFrameProcessed = -1;
+                public RenderView LastViewProcessed;
             }
 
             // Inline fast path for the common single-variant case
@@ -376,7 +377,8 @@ namespace Stride.Rendering.Lights
 
                 // Build/refresh one variant per distinct PerView Lighting layout hash, then bind each
                 // layout's resource group to its matching variant. Light groups' ApplyViewParameters
-                // is idempotent per (view, parameter collection), so it runs once per variant per frame.
+                // is idempotent per (view, parameter collection), so it runs once per variant and view
+                // per frame: the views that share a LightingView (VR eyes) share its variants.
                 foreach (var viewLayout in viewFeature.Layouts)
                 {
                     if (viewLayout.State != RenderEffectState.Normal)
@@ -394,13 +396,14 @@ namespace Stride.Rendering.Lights
                         variant.Parameters.UpdateLayout(variant.ParameterCollectionLayout);
                     }
 
-                    if (variant.LastFrameProcessed != frameCounter)
+                    if (variant.LastFrameProcessed != frameCounter || variant.LastViewProcessed != view)
                     {
                         foreach (var directLightGroup in shaderPermutation.DirectLightGroups)
                             directLightGroup.ApplyViewParameters(context, viewIndex, variant.Parameters);
                         foreach (var environmentLight in shaderPermutation.EnvironmentLights)
                             environmentLight.ApplyViewParameters(context, viewIndex, variant.Parameters);
                         variant.LastFrameProcessed = frameCounter;
+                        variant.LastViewProcessed = view;
                     }
 
                     var resourceGroup = viewLayout.Entries[view.Index].Resources;
