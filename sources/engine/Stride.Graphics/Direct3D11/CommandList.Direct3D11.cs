@@ -1283,9 +1283,16 @@ namespace Stride.Graphics
             ArgumentNullException.ThrowIfNull(source);
             ArgumentNullException.ThrowIfNull(destination);
             RecordDebugCounter(DebugCounterKind.Copy);
-            UploadTransientBuffers();
 
-            nativeDeviceContext->CopyResource(destination.NativeResource, source.NativeResource);
+            if (source is Buffer sourceBuffer && destination is Buffer destinationBuffer)
+            {
+                CopyBufferImpl(sourceBuffer, sourceOffset: 0, destinationBuffer, destinationOffset: 0, sourceBuffer.SizeInBytes);
+            }
+            else if (source is Texture sourceTexture && destination is Texture destinationTexture)
+            {
+                CopyWholeTextureImpl(sourceTexture.RootTexture, destinationTexture.RootTexture);
+            }
+            else throw new InvalidOperationException($"Cannot copy data between GraphicsResources of types [{source.GetType()}] and [{destination.GetType()}].");
         }
 
         /// <summary>
@@ -1416,23 +1423,59 @@ namespace Stride.Graphics
             ArgumentNullException.ThrowIfNull(source);
             ArgumentNullException.ThrowIfNull(destination);
             RecordDebugCounter(DebugCounterKind.Copy);
+
+            if (source is Buffer sourceBuffer && destination is Buffer destinationBuffer)
+            {
+                var sourceOffset = sourceRegion?.Left ?? 0;
+                var size = sourceRegion is { } region ? region.Right - region.Left : sourceBuffer.SizeInBytes;
+                CopyBufferImpl(sourceBuffer, sourceOffset, destinationBuffer, dstX, size);
+            }
+            else if (source is Texture sourceTexture && destination is Texture destinationTexture)
+            {
+                CopyTextureImpl(sourceTexture.RootTexture, sourceSubResourceIndex, sourceRegion, destinationTexture.RootTexture, destinationSubResourceIndex, dstX, dstY, dstZ);
+            }
+            else throw new InvalidOperationException("Cannot copy data between Buffers and Textures.");
+        }
+
+        private partial void CopyBufferImpl(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size)
+        {
             UploadTransientBuffers();
 
-            if (sourceRegion is ResourceRegion srcResourceRegion)
-            {
-                // NOTE: We assume the same layout and size as D3D11_BOX
-                Debug.Assert(sizeof(D3D11Box) == sizeof(ResourceRegion));
-                var sourceBox = srcResourceRegion.BitCast<ResourceRegion, D3D11Box>();
+            var sourceBox = new D3D11Box { Left = (uint) sourceOffset, Right = (uint) (sourceOffset + size), Top = 0, Bottom = 1, Front = 0, Back = 1 };
+            nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, DstSubresource: 0, (uint) destinationOffset, DstY: 0, DstZ: 0,
+                                                       source.NativeResource, SrcSubresource: 0, in sourceBox);
+        }
 
-                nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, (uint) destinationSubResourceIndex, (uint) dstX, (uint) dstY, (uint) dstZ,
-                                                           source.NativeResource, (uint) sourceSubResourceIndex, in sourceBox);
+        private partial void CopyWholeTextureImpl(Texture source, Texture destination)
+        {
+            UploadTransientBuffers();
+            nativeDeviceContext->CopyResource(destination.NativeResource, source.NativeResource);
+        }
+
+        private partial void CopyTextureImpl(Texture source, int sourceSubresource, ResourceRegion? sourceRegion, Texture destination, int destinationSubresource, int x, int y, int z)
+        {
+            UploadTransientBuffers();
+
+            if (sourceRegion is ResourceRegion region)
+            {
+                // ResourceRegion has the layout of D3D11_BOX
+                Debug.Assert(sizeof(D3D11Box) == sizeof(ResourceRegion));
+                var sourceBox = region.BitCast<ResourceRegion, D3D11Box>();
+                nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, (uint) destinationSubresource, (uint) x, (uint) y, (uint) z,
+                                                           source.NativeResource, (uint) sourceSubresource, in sourceBox);
             }
             else
             {
-                nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, (uint) destinationSubResourceIndex, (uint) dstX, (uint) dstY, (uint) dstZ,
-                                                           source.NativeResource, (uint) sourceSubResourceIndex, pSrcBox: null);
+                nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, (uint) destinationSubresource, (uint) x, (uint) y, (uint) z,
+                                                           source.NativeResource, (uint) sourceSubresource, pSrcBox: null);
             }
         }
+
+        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region)
+            => throw new NotSupportedException("Direct3D 11 can't copy a Texture into a Buffer.");
+
+        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)
+            => throw new NotSupportedException("Direct3D 11 can't copy a Buffer into a Texture.");
 
         /// <summary>
         ///   Copies data from a Buffer holding variable length data to another Buffer.

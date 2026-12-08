@@ -23,13 +23,18 @@
 
 using System.Runtime.InteropServices;
 
+using Stride.Core.Mathematics;
+
 namespace Stride.Graphics;
 
 /// <summary>
-///   Defines a 3D box with integer coordinates, represented as the coordinates of its minimum (left, top, front)
+///   Defines a box of texels in a Texture, represented as the coordinates of its minimum (left, top, front)
 ///   and maximum (right, bottom, back) corners.
 /// </summary>
 /// <remarks>
+///   The older methods that also take it for a Buffer read <see cref="Left"/> and <see cref="Right"/> as bytes;
+///   <see cref="CommandList.CopyBuffer"/> takes byte offsets and a size instead.
+///   <para/>
 ///   The values for <see cref="Right"/>, <see cref="Bottom"/>, and <see cref="Back"/> are each one pixel
 ///   past the end of the pixels that are included in the box region.
 ///   <para/>
@@ -97,4 +102,27 @@ public partial struct ResourceRegion(int left, int top, int front, int right, in
     ///   Gets the depth of the box (i.e. <c><see cref="Back"/> - <see cref="Front"/></c>).
     /// </summary>
     public readonly int Depth => Back - Front;
+
+    /// <summary>
+    ///   Gets the minimum corner of the box: <see cref="Left"/>, <see cref="Top"/> and <see cref="Front"/>.
+    /// </summary>
+    public readonly Int3 Origin => new(Left, Top, Front);
+
+    /// <summary>
+    ///   Gets the size of the box: <see cref="Width"/>, <see cref="Height"/> and <see cref="Depth"/>.
+    /// </summary>
+    public readonly Int3 Size => new(Width, Height, Depth);
+
+    /// <summary>
+    ///   Creates a box from its minimum corner and its size.
+    /// </summary>
+    /// <param name="x">The X coordinate of the minimum corner (<see cref="Left"/>).</param>
+    /// <param name="y">The Y coordinate of the minimum corner (<see cref="Top"/>).</param>
+    /// <param name="z">The Z coordinate of the minimum corner (<see cref="Front"/>).</param>
+    /// <param name="width">The width of the box.</param>
+    /// <param name="height">The height of the box.</param>
+    /// <param name="depth">The depth of the box; 1 for a 2D box.</param>
+    /// <returns>The box from (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>) of that size.</returns>
+    public static ResourceRegion FromOriginSize(int x, int y, int z, int width, int height, int depth)
+        => new(x, y, z, x + width, y + height, z + depth);
 }

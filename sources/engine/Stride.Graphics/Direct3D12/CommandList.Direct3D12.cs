@@ -680,13 +680,13 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Moves a Graphics Resource to the layout of a copy, and keeps in <paramref name="transitions"/> the layouts
-        ///   of the subresources of a Texture it moves, so <see cref="RestoreAfterTransfer"/> can put them back.
-        ///   A staging Texture and a Buffer have no layout to put back.
+        ///   Moves a Graphics Resource, or one subresource of it, to the layout of a copy, and keeps in
+        ///   <paramref name="transitions"/> the layouts of the subresources of a Texture it moves, so
+        ///   <see cref="RestoreAfterTransfer"/> can put them back. A staging Texture and a Buffer have no layout to put back.
         /// </summary>
-        private void BeginTransfer(GraphicsResource resource, BarrierLayout transferLayout, List<SubresourceTransition> transitions)
+        private void BeginTransfer(GraphicsResource resource, BarrierLayout transferLayout, List<SubresourceTransition> transitions, uint subresource = uint.MaxValue)
         {
-            ResourceBarrierTransition(resource, transferLayout);
+            ResourceBarrierTransition(resource, transferLayout, subresource);
 
             transitions.Clear();
             if (resource is Texture { CpuAccess: not CpuAccess.Read })
@@ -1818,35 +1818,13 @@ namespace Stride.Graphics
             // Copies the data from a Texture to another Texture.
             //
             void CopyTextureToTexture(Texture sourceTexture, Texture destinationTexture)
-            {
-                BeginTransfer(sourceTexture, BarrierLayout.CopySource, sourceTransferTransitions);
-                BeginTransfer(destinationTexture, BarrierLayout.CopyDest, destinationTransferTransitions);
-                FlushResourceBarriers();
-
-                NativeCommandList.CopyResource(destinationTexture.NativeResource, sourceTexture.NativeResource);
-
-                RestoreAfterTransfer(destinationTexture, destinationTransferTransitions);
-                RestoreAfterTransfer(sourceTexture, sourceTransferTransitions);
-            }
+                => CopyWholeTextureImpl(sourceTexture.RootTexture, destinationTexture.RootTexture);
 
             //
             // Copies the data from a Buffer to another Buffer.
             //
             void CopyBetweenBuffers(Buffer sourceBuffer, Buffer destinationBuffer)
-            {
-                ResourceBarrierTransition(sourceBuffer, BarrierLayout.CopySource);
-                ResourceBarrierTransition(destinationBuffer, BarrierLayout.CopyDest);
-                FlushResourceBarriers();
-
-                NativeCommandList.CopyResource(destinationBuffer.NativeResource, sourceBuffer.NativeResource);
-
-                if (destinationBuffer.CpuAccess == CpuAccess.Read)
-                {
-                    // Host access waits for the submission
-                    destinationBuffer.UpdatingCommandList = this;
-                    OpenCommandList.StagingResources.Add(destinationBuffer);
-                }
-            }
+                => CopyBufferImpl(sourceBuffer, sourceOffset: 0, destinationBuffer, destinationOffset: 0, sourceBuffer.SizeInBytes);
         }
 
         /// <summary>
@@ -2070,14 +2048,20 @@ namespace Stride.Graphics
                     throw new NotImplementedException("Copy region of staging resources is not supported yet"); // TODO: Implement copy region for staging resources
                 }
 
-                BeginTransfer(source, BarrierLayout.CopySource, sourceTransferTransitions);
-                BeginTransfer(destination, BarrierLayout.CopyDest, destinationTransferTransitions);
-                FlushResourceBarriers();
-
                 if (sourceTexture.CpuAccess == CpuAccess.Read)
                 {
                     throw new NotImplementedException("Copy region from staging texture is not supported yet");
                 }
+
+                if (destinationTexture.CpuAccess != CpuAccess.Read)
+                {
+                    CopyTextureImpl(sourceTexture.RootTexture, sourceSubResourceIndex, sourceRegion, destinationTexture.RootTexture, destinationSubResourceIndex, dstX, dstY, dstZ);
+                    return;
+                }
+
+                BeginTransfer(source, BarrierLayout.CopySource, sourceTransferTransitions);
+                BeginTransfer(destination, BarrierLayout.CopyDest, destinationTransferTransitions);
+                FlushResourceBarriers();
 
                 var srcRegion = new TextureCopyLocation
                 {
@@ -2145,17 +2129,164 @@ namespace Stride.Graphics
             //
             void CopyBetweenBuffers(Buffer sourceBuffer, Buffer destinationBuffer)
             {
-                ResourceBarrierTransition(source, BarrierLayout.CopySource);
-                ResourceBarrierTransition(destination, BarrierLayout.CopyDest);
-                FlushResourceBarriers();
-
-                NativeCommandList.CopyBufferRegion(destinationBuffer.NativeResource, (ulong)dstX,
-                                                                      sourceBuffer.NativeResource,
-                                                                      SrcOffset: (ulong)(sourceRegion?.Left ?? 0),
-                                                                      NumBytes: sourceRegion.HasValue
-                                                                        ? (ulong)(sourceRegion.Value.Right - sourceRegion.Value.Left)
-                                                                        : (ulong) sourceBuffer.SizeInBytes);
+                var sourceOffset = sourceRegion?.Left ?? 0;
+                var size = sourceRegion is { } region ? region.Right - region.Left : sourceBuffer.SizeInBytes;
+                CopyBufferImpl(sourceBuffer, sourceOffset, destinationBuffer, dstX, size);
             }
+        }
+
+        private partial void CopyBufferImpl(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size)
+        {
+            TrackUpload(source);
+            TrackUpload(destination);
+
+            ResourceBarrierTransition(source, BarrierLayout.CopySource);
+            ResourceBarrierTransition(destination, BarrierLayout.CopyDest);
+            FlushResourceBarriers();
+
+            NativeCommandList.CopyBufferRegion(destination.NativeResource, (ulong) destinationOffset, source.NativeResource, (ulong) sourceOffset, (ulong) size);
+
+            if (destination.CpuAccess == CpuAccess.Read)
+            {
+                // Host access waits for the submission
+                destination.UpdatingCommandList = this;
+                OpenCommandList.StagingResources.Add(destination);
+            }
+        }
+
+        private partial void CopyWholeTextureImpl(Texture source, Texture destination)
+        {
+            TrackUpload(source);
+            TrackUpload(destination);
+
+            BeginTransfer(source, BarrierLayout.CopySource, sourceTransferTransitions);
+            BeginTransfer(destination, BarrierLayout.CopyDest, destinationTransferTransitions);
+            FlushResourceBarriers();
+
+            NativeCommandList.CopyResource(destination.NativeResource, source.NativeResource);
+
+            RestoreAfterTransfer(destination, destinationTransferTransitions);
+            RestoreAfterTransfer(source, sourceTransferTransitions);
+        }
+
+        private partial void CopyTextureImpl(Texture source, int sourceSubresource, ResourceRegion? sourceRegion, Texture destination, int destinationSubresource, int x, int y, int z)
+        {
+            TrackUpload(source);
+            TrackUpload(destination);
+
+            BeginTransfer(source, BarrierLayout.CopySource, sourceTransferTransitions, (uint) sourceSubresource);
+            BeginTransfer(destination, BarrierLayout.CopyDest, destinationTransferTransitions, (uint) destinationSubresource);
+            FlushResourceBarriers();
+
+            // A depth-stencil format with a stencil has a plane each for depth and stencil
+            var planeCount = source.IsDepthStencil && source.Format is PixelFormat.D24_UNorm_S8_UInt or PixelFormat.D32_Float_S8X24_UInt or PixelFormat.R24G8_Typeless or PixelFormat.R32G8X24_Typeless ? 2 : 1;
+            for (int plane = 0; plane < planeCount; plane++)
+            {
+                var sourceLocation = new TextureCopyLocation
+                {
+                    PResource = source.NativeResource,
+                    Type = TextureCopyType.SubresourceIndex,
+                    SubresourceIndex = (uint) (sourceSubresource + plane * source.MipLevelCount * source.ArraySize)
+                };
+                var destinationLocation = new TextureCopyLocation
+                {
+                    PResource = destination.NativeResource,
+                    Type = TextureCopyType.SubresourceIndex,
+                    SubresourceIndex = (uint) (destinationSubresource + plane * destination.MipLevelCount * destination.ArraySize)
+                };
+
+                if (sourceRegion is ResourceRegion region)
+                {
+                    // ResourceRegion has the layout of D3D12_BOX
+                    var box = region.BitCast<ResourceRegion, D3D12Box>();
+                    NativeCommandList.CopyTextureRegion(in destinationLocation, (uint) x, (uint) y, (uint) z, in sourceLocation, in box);
+                }
+                else
+                {
+                    NativeCommandList.CopyTextureRegion(in destinationLocation, (uint) x, (uint) y, (uint) z, in sourceLocation, pSrcBox: null);
+                }
+            }
+
+            RestoreAfterTransfer(destination, destinationTransferTransitions);
+            RestoreAfterTransfer(source, sourceTransferTransitions);
+        }
+
+        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region)
+        {
+            TrackUpload(texture);
+            TrackUpload(buffer);
+
+            BeginTransfer(texture, BarrierLayout.CopySource, sourceTransferTransitions, (uint) subresource);
+            ResourceBarrierTransition(buffer, BarrierLayout.CopyDest);
+            FlushResourceBarriers();
+
+            var destination = PlacedFootprintLocation(buffer, footprint);
+            var source = new TextureCopyLocation { PResource = texture.NativeResource, Type = TextureCopyType.SubresourceIndex, SubresourceIndex = (uint) subresource };
+            if (region is ResourceRegion box)
+            {
+                // ResourceRegion has the layout of D3D12_BOX
+                var sourceBox = ToBlocks(box, texture.Format).BitCast<ResourceRegion, D3D12Box>();
+                NativeCommandList.CopyTextureRegion(in destination, DstX: 0, DstY: 0, DstZ: 0, in source, in sourceBox);
+            }
+            else
+            {
+                NativeCommandList.CopyTextureRegion(in destination, DstX: 0, DstY: 0, DstZ: 0, in source, pSrcBox: null);
+            }
+
+            RestoreAfterTransfer(texture, sourceTransferTransitions);
+
+            if (buffer.CpuAccess == CpuAccess.Read)
+            {
+                // Host access waits for the submission
+                buffer.UpdatingCommandList = this;
+                OpenCommandList.StagingResources.Add(buffer);
+            }
+        }
+
+        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)
+        {
+            TrackUpload(buffer);
+            TrackUpload(texture);
+
+            ResourceBarrierTransition(buffer, BarrierLayout.CopySource);
+            BeginTransfer(texture, BarrierLayout.CopyDest, destinationTransferTransitions, (uint) subresource);
+            FlushResourceBarriers();
+
+            var source = PlacedFootprintLocation(buffer, footprint);
+            var destination = new TextureCopyLocation { PResource = texture.NativeResource, Type = TextureCopyType.SubresourceIndex, SubresourceIndex = (uint) subresource };
+            var corner = region ?? default;
+            NativeCommandList.CopyTextureRegion(in destination, (uint) corner.Left, (uint) corner.Top, (uint) corner.Front, in source, pSrcBox: null);
+
+            RestoreAfterTransfer(texture, destinationTransferTransitions);
+        }
+
+        /// <summary>
+        ///   Gets the copy location of a footprint in a Buffer. Its size is in whole blocks, as Direct3D 12 wants for a
+        ///   block-compressed format.
+        /// </summary>
+        private static TextureCopyLocation PlacedFootprintLocation(Buffer buffer, TextureFootprint footprint)
+        {
+            var format = footprint.Format;
+            var blockWidth = format.IsCompressed ? format.BlockWidth : 1;
+            var blockHeight = format.IsCompressed ? format.BlockHeight : 1;
+
+            return new TextureCopyLocation
+            {
+                PResource = buffer.NativeResource,
+                Type = TextureCopyType.PlacedFootprint,
+                PlacedFootprint = new PlacedSubresourceFootprint
+                {
+                    Offset = (ulong) footprint.Offset,
+                    Footprint = new SubresourceFootprint
+                    {
+                        Format = (Format) format,
+                        Width = (uint) ((footprint.Width + blockWidth - 1) / blockWidth * blockWidth),
+                        Height = (uint) ((footprint.Height + blockHeight - 1) / blockHeight * blockHeight),
+                        Depth = (uint) footprint.Depth,
+                        RowPitch = (uint) footprint.RowPitch
+                    }
+                }
+            };
         }
 
         /// <summary>
