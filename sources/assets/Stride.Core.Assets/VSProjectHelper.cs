@@ -182,6 +182,16 @@ public static class VSProjectHelper
 
     /// <param name="tolerateDowngrade">Suppress NU1605 (package downgrade) for this restore — used by the in-place
     /// upgrade flow, where the graph is transiently mixed. Off for normal loads so real downgrades fail.</param>
+    /// <summary>
+    /// The global properties that let a project on a .NET or a workload out of support, as an upgrade finds them, restore and
+    /// load under the current .NET SDK: the mobile workloads make their out-of-support warning an error.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> OutOfSupportFrameworkProperties { get; } = new Dictionary<string, string>
+    {
+        ["CheckEolTargetFramework"] = "false",
+        ["CheckEolWorkloads"] = "false",
+    };
+
     public static async Task RestoreNugetPackages(ILogger logger, string projectPath, bool tolerateDowngrade = false)
     {
         await Task.Run(() =>
@@ -198,7 +208,7 @@ public static class VSProjectHelper
 
                 // Run a MSBuild /t:Restore on the project or solution.
                 // RestoreUseStaticGraphEvaluation evaluates the project graph once, which cuts cold restore time noticeably.
-                var globalProperties = new Dictionary<string, string>
+                var globalProperties = new Dictionary<string, string>(OutOfSupportFrameworkProperties)
                 {
                     ["RestoreUseStaticGraphEvaluation"] = "true",
                 };

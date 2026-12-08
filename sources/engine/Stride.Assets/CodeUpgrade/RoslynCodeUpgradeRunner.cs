@@ -89,7 +89,7 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
     {
         var cancellationToken = CancellationToken.None;
 
-        using var workspace = MSBuildWorkspace.Create();
+        using var workspace = MSBuildWorkspace.Create(new Dictionary<string, string>(VSProjectHelper.OutOfSupportFrameworkProperties));
         if (solutionPath is not null)
         {
             // Solution-coordinated upgrade: open the whole solution (one consistent old closure).
