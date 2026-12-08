@@ -1,6 +1,6 @@
 name: "Dep: Build & Deploy spirv_to_dxil (Mesa)"
 
-# Builds Mesa's spirv_to_dxil with deps/spirv-to-dxil/mesa-pipeline.patch and packs it as Stride.Dependencies.SpirvToDxil,
+# Builds Mesa's spirv_to_dxil with the patches of deps/spirv-to-dxil and packs it as Stride.Dependencies.SpirvToDxil,
 # for win-x64, and for win-arm64 natively on a GitHub-hosted Windows on ARM runner as in dep-lavapipe.yml.
 #
 # Debug files: as in dep-freetype.yml, the build compiles with debug info (/Z7 and /DEBUG next to meson's release
@@ -95,11 +95,15 @@ jobs:
           git -C mesa-src fetch --depth 1 origin ${{ needs.resolve.outputs.commit }}
           git -C mesa-src checkout FETCH_HEAD
 
-      - name: Apply Stride pipeline patch
+      # mesa-pipeline.patch adds Stride's pipeline API; the other patches are fixes waiting to be merged in Mesa
+      - name: Apply Stride patches
         shell: pwsh
         working-directory: mesa-src
         run: |
-          git apply --3way --verbose "${{ github.workspace }}/stride-src/deps/spirv-to-dxil/mesa-pipeline.patch"
+          foreach ($patch in Get-ChildItem "${{ github.workspace }}/stride-src/deps/spirv-to-dxil/*.patch" | Sort-Object Name) {
+            git apply --3way --verbose $patch.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - name: Install build dependencies
         shell: pwsh
@@ -195,7 +199,7 @@ jobs:
         shell: pwsh
         run: |
           $lines = @(
-            "Mesa ${{ needs.resolve.outputs.official }} (ref ${{ env.MESA_REF }}), with deps/spirv-to-dxil/mesa-pipeline.patch"
+            "Mesa ${{ needs.resolve.outputs.official }} (ref ${{ env.MESA_REF }}), with the patches of deps/spirv-to-dxil"
             "Version: ${{ needs.resolve.outputs.version }}"
             "Repository: ${{ env.MESA_REPOSITORY }}"
             "Commit: ${{ needs.resolve.outputs.commit }}"
