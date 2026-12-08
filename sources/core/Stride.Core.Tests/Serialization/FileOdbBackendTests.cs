@@ -144,6 +144,27 @@ public sealed class FileOdbBackendTests : IDisposable
         Assert.Empty(Directory.GetFiles(Path.Combine(directory, "db", "tmp")));
     }
 
+    [Fact]
+    public void ForcedWriteReplacesAnOpenObject()
+    {
+        // A reader that has the object open keeps reading the old file, and the forced write still stores the new one
+        var id = ObjectId.FromBytes(BitConverter.GetBytes(-1));
+        var old = Payload(0, 0, 0);
+        Write(id, old, forceWrite: false, useCreateStream: false);
+
+        using (var reader = backend.OpenStream(id))
+        {
+            Write(id, Payload(0, 0, 1), forceWrite: true, useCreateStream: false);
+
+            using var memory = new MemoryStream();
+            reader.CopyTo(memory);
+            Assert.Equal(old, memory.ToArray());
+        }
+
+        Assert.Equal(Payload(0, 0, 1), Read(id));
+        Assert.Empty(Directory.GetFiles(Path.Combine(directory, "db", "tmp")));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

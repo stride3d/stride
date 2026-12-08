@@ -101,7 +101,10 @@ public interface IVirtualFileProvider : IDisposable
     /// <param name="sourceUrl">The source URL of the file.</param>
     /// <param name="destinationUrl">The destination URL of the file.</param>
     /// <param name="overwrite"><c>true</c> to replace an existing destination file; <c>false</c> to throw an <see cref="IOException"/> instead.</param>
-    /// <remarks><see cref="FileSystemProvider"/> replaces the destination in one step: a reader finds the old file or the new one.</remarks>
+    /// <remarks>
+    /// <see cref="FileSystemProvider"/> replaces the destination in one step: a reader finds the old file or the new one.
+    /// It also replaces a destination that is open, if its readers share <see cref="VirtualFileShare.Delete"/>.
+    /// </remarks>
     void FileMove(string sourceUrl, string destinationUrl, bool overwrite);
 
     /// <summary>

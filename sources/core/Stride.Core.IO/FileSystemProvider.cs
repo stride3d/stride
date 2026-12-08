@@ -112,7 +112,12 @@ public partial class FileSystemProvider : VirtualFileProviderBase
     public override void FileMove(string sourceUrl, string destinationUrl, bool overwrite)
     {
         // A rename over the destination: atomic on the same volume
-        File.Move(ConvertUrlToFullPath(sourceUrl), ConvertUrlToFullPath(destinationUrl), overwrite);
+        var sourcePath = ConvertUrlToFullPath(sourceUrl);
+        var destinationPath = ConvertUrlToFullPath(destinationUrl);
+        if (overwrite && OperatingSystem.IsWindows() && TryReplaceFileWindows(sourcePath, destinationPath))
+            return;
+
+        File.Move(sourcePath, destinationPath, overwrite);
     }
 
     /// <inheritdoc/>

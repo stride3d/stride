@@ -75,14 +75,15 @@ public class FileOdbBackend : IOdbBackend
             virtualFileProvider.CreateDirectory(ExtractPath(url));
         }
 
-        return virtualFileProvider.OpenStream(url, mode, access, share);
+        // Sharing Delete lets a forced write replace the file while it is open: this stream keeps the old one
+        return virtualFileProvider.OpenStream(url, mode, access, share | VirtualFileShare.Delete);
     }
 
     /// <inheritdoc/>
     public virtual int GetSize(ObjectId objectId)
     {
         var url = BuildUrl(vfsRootUrl, objectId);
-        using var file = virtualFileProvider.OpenStream(url, VirtualFileMode.Open, VirtualFileAccess.Read);
+        using var file = virtualFileProvider.OpenStream(url, VirtualFileMode.Open, VirtualFileAccess.Read, VirtualFileShare.Read | VirtualFileShare.Delete);
         return checked((int)file.Length);
     }
 
@@ -189,7 +190,7 @@ public class FileOdbBackend : IOdbBackend
             catch (Exception e) when (e.GetType() == typeof(IOException) || (forceWrite && e is UnauthorizedAccessException))
             {
                 // Ignore only IOException "The destination file already exists." (another writer stored it first): subclasses are real errors.
-                // A forced write gets "access denied" on Windows while anyone has the destination open: retry, then keep their content.
+                // A forced write gets "access denied" on Windows while anyone has the destination open without sharing Delete: retry, then keep their content.
                 if (forceWrite && attempt < ForcedMoveAttempts)
                 {
                     Thread.Sleep(attempt - 1);
