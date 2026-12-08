@@ -74,6 +74,7 @@
     <Compile Include="Regression\DynamicFontTest.cs" />
     <Compile Include="Regression\EditTextTest.cs" />
     <Compile Include="Regression\FullScreenMultisampleTest.cs" />
+    <Compile Include="Regression\FullScreenDepthFormatTest.cs" />
     <Compile Include="Regression\ImageButtonTest.cs" />
     <Compile Include="Regression\ImageRegionTest.cs" />
     <Compile Include="Regression\ImageRotatedTest.cs" />
