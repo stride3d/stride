@@ -75,7 +75,6 @@ public static class PackageSessionPublicHelper
                 };
             }
 
-            SetupMSBuildCurrentHostForOutOfProc(msBuildPath);
             CheckMSBuildToolset();
 
             // Reset MSBUILD_EXE_PATH once MSBuild is resolved, to not spook child process (had issues with ThisProcess(MSBuild)->CompilerApp(net472): CompilerApp couldn't load MSBuild project properly)
@@ -149,6 +148,14 @@ public static class PackageSessionPublicHelper
         {
             Environment.SetEnvironmentVariable(kvp.Key, kvp.Value);
         }
+
+        // MSBuild starts .NET task hosts (TaskHostFactory) with the dotnet of DOTNET_HOST_PATH: set it as the dotnet CLI and MSBuildLocator do.
+        const string DOTNET_HOST_PATH = nameof(DOTNET_HOST_PATH);
+        var dotnet = Path.GetFullPath(Path.Combine(dotNetSdkPath, "..", "..", OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"));
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(DOTNET_HOST_PATH)) && File.Exists(dotnet))
+        {
+            Environment.SetEnvironmentVariable(DOTNET_HOST_PATH, dotnet);
+        }
     }
 
     private static bool IsMSBuildAssembly(System.Reflection.Assembly assembly)
@@ -159,15 +166,6 @@ public static class PackageSessionPublicHelper
     private static bool IsMSBuildAssembly(System.Reflection.AssemblyName assemblyName)
     {
         return s_msBuildAssemblies.Contains(assemblyName.Name, StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static void SetupMSBuildCurrentHostForOutOfProc(string dotNetSdkPath)
-    {
-        // Workaround for https://github.com/dotnet/msbuild/pull/7013 (dotnet.exe not properly detected by MSBuild so it fallbacks to launching our own executable instead)
-        var currentHostField = typeof(Microsoft.Build.Evaluation.Project).Assembly
-            .GetType("Microsoft.Build.BackEnd.NodeProviderOutOfProcBase")?
-            .GetField("CurrentHost", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-        currentHostField?.SetValue(null, Path.Combine(new DirectoryInfo(dotNetSdkPath).Parent.Parent.FullName, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"));
     }
 
     private static void CheckMSBuildToolset()
