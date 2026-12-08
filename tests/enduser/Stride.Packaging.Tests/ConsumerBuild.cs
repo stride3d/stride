@@ -77,13 +77,8 @@ internal static class Dotnet
         var caseDir = TestEnvironment.CaseDirectory(workingDir);
         TestEnvironment.WriteGlobalJson(caseDir);
         var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = workingDir };
-        // The test process holds the paths of the SDK that runs it (from `dotnet test`, and from FindAndSetMSBuildVersion):
-        // a child build would load parts of that SDK into the one it runs on.
-        // DOTNET_ROLL_FORWARD can move the test host to a newer .NET, to load a newer SDK's MSBuild (CI's SDK 11 only leg):
+        // DOTNET_ROLL_FORWARD can move the test host to a newer .NET, to load a newer SDK's MSBuild (CI's SDK-only legs):
         // the asset compilers of the cases choose their .NET themselves, as on a user's machine.
-        psi.Environment.Remove("MSBUILD_EXE_PATH");
-        psi.Environment.Remove("MSBuildExtensionsPath");
-        psi.Environment.Remove("MSBuildSDKsPath");
         psi.Environment.Remove("DOTNET_ROLL_FORWARD");
         psi.Environment["STRIDE_FILE_VERSION_CACHE"] = Path.Combine(caseDir, "FileVersionTracker.cache");
         foreach (var arg in args)
