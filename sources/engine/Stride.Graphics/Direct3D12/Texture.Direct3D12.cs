@@ -404,7 +404,7 @@ namespace Stride.Graphics
                                                        ref textureCopySize);
 
                     var uploader = GraphicsDevice.Uploader;
-                    var lane = uploader.LaneFor((long) textureCopySize);
+                    var lane = uploader.LaneFor((long) textureCopySize, UploadUrgency);
                     lock (uploader.Lock)
                     {
                         var commandList = ToComPtr(lane.Record());
@@ -457,9 +457,12 @@ namespace Stride.Graphics
                             var dest = new TextureCopyLocation { Type = TextureCopyType.SubresourceIndex, PResource = NativeResource, SubresourceIndex = (uint) i };
                             var src = new TextureCopyLocation { Type = TextureCopyType.PlacedFootprint, PResource = uploadResource, PlacedFootprint = placedSubresource };
 
+                            // In the background, the copies of large Textures go in several pieces
+                            commandList = ToComPtr(lane.Record((long) destRowPitch * rowCount * sliceCount));
                             commandList.CopyTextureRegion(in dest, DstX: 0, DstY: 0, DstZ: 0, in src, pSrcBox: in NullRef<Box>());
                         }
 
+                        commandList = ToComPtr(lane.Record());
                         if (explicitBarriers)
                         {
                             EnhancedBarriers.TextureBarrier(commandList,

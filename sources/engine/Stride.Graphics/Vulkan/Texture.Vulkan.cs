@@ -421,7 +421,7 @@ namespace Stride.Graphics
             }
 
             var uploader = GraphicsDevice.Uploader;
-            var lane = uploader.LaneFor(totalSize);
+            var lane = uploader.LaneFor(totalSize, UploadUrgency);
             lock (uploader.Lock)
             {
                 var commandBuffer = lane.Record();
@@ -465,6 +465,8 @@ namespace Stride.Graphics
 
                     MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) (dataBoxes[i].DataPointer), (uint) subresourceSize);
 
+                    // In the background, the copies of large Textures go in several pieces
+                    commandBuffer = lane.Record(subresourceSize);
                     if (CpuAccess == CpuAccess.Read)
                     {
                         var copy = new VkBufferCopy

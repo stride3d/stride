@@ -67,5 +67,24 @@ namespace Stride.Streaming
         [DataMemberRange(minimum: 0, decimalPlaces: 0)]
         [DefaultValue(512)]
         public int TargetedMemoryBudget { get; set; } = 512;
+
+        /// <summary>
+        /// Gets or sets the data that the streamed textures have in flight to the GPU at most, in megabytes: submitted
+        /// and not copied yet.
+        /// </summary>
+        /// <remarks>
+        /// The upload of a texture goes in pieces, which the end of each frame submits up to the budget, and at least one
+        /// when none is in flight. A lower budget leaves more of the copy engine to the uploads the rendering needs at once;
+        /// a higher one loads the textures sooner. Direct3D 12 and Vulkan only: Direct3D 11 and OpenGL upload a texture
+        /// whole when they create it.
+        /// </remarks>
+        /// <userdoc>
+        /// The texture data that streaming has on its way to the GPU at most. Lower values keep frames smoother while textures load; higher values load them faster. Direct3D 12 and Vulkan only.
+        /// </userdoc>
+        [DataMember]
+        [Display("Upload budget (in MB)")]
+        [DataMemberRange(minimum: 1, decimalPlaces: 0)]
+        [DefaultValue(64)]
+        public int UploadBudget { get; set; } = 64;
     }
 }

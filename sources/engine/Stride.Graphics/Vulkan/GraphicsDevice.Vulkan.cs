@@ -304,7 +304,7 @@ namespace Stride.Graphics
             ulong frame;
             lock (Uploader.Lock)
             {
-                Uploader.SubmitLocked();
+                Uploader.SubmitFrameLocked();
                 var copyEnd = CopyQueue != GraphicsQueue ? CopyQueue.Fence.LastSignaled : default;
                 lock (GraphicsQueue.Lock)
                     frame = Frames.EndFrame(Uploader.TakeOverAndSignal(), copyEnd);
@@ -382,6 +382,8 @@ namespace Stride.Graphics
 
             // The command lists can use the resources whose upload is in the batch
             Uploader.Submit();
+            for (int i = 0; i < count; i++)
+                Uploader.SubmitUsed(commandLists[i].UploadUses);
 
             ulong commandListFenceValue;
             GpuSyncPoint syncPoint;
@@ -861,7 +863,7 @@ namespace Stride.Graphics
         /// </summary>
         partial void WaitForGPUIdle()
         {
-            Uploader.Submit();
+            Uploader.SubmitAll();
             WaitIdle();
         }
 
@@ -1043,6 +1045,7 @@ namespace Stride.Graphics
         {
             // The command list can use the resources whose upload is in the batch
             Uploader.Submit();
+            Uploader.SubmitUsed(commandList.UploadUses);
 
             ulong commandListFenceValue;
             GpuSyncPoint syncPoint;

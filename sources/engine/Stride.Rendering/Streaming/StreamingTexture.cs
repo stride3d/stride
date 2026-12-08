@@ -346,8 +346,9 @@ namespace Stride.Streaming
                 if (cancellationToken.IsCancellationRequested)
                     return;
 
-                // Create texture (use staging object and swap it on sync)
-                textureToSync = Texture.New(texture.GraphicsDevice, newDesc, new TextureViewDescription(), dataBoxes);
+                // Create texture (use staging object and swap it on sync): uploaded within the upload budget, as
+                // the current mips stay until then
+                textureToSync = Texture.New(texture.GraphicsDevice, newDesc, new TextureViewDescription(), dataBoxes, UploadUrgency.Background);
                 textureToSync.FullQualitySize = texture.FullQualitySize;
             }
             finally

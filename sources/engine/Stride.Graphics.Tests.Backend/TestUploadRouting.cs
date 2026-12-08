@@ -26,10 +26,8 @@ public class TestUploadRouting : BackendTestGameBase
             var commandList = game.GraphicsContext.CommandList;
             Skip.If(device.CopyQueue == device.GraphicsQueue, "Without a copy queue, every upload runs on the graphics queue.");
 
-            // The copy queue waits for a fence only the test signals: the large upload can't complete before that
-            using var blocker = new GraphicsDevice.FenceHelper(device);
-            BlockCopyQueue(device, blocker);
-            try
+            // The large upload can't complete before the test releases the copy queue
+            using (var blocker = new QueueBlocker(device, device.CopyQueue))
             {
                 var large = Enumerable.Range(0, 4 << 20).ToArray();
                 using var largeBuffer = Buffer.Structured.New(device, large, unorderedAccess: true);
@@ -53,38 +51,10 @@ public class TestUploadRouting : BackendTestGameBase
                 Assert.NotNull(largeBuffer.PendingUpload);
                 Assert.Equal(small, readback.GetData<int>(commandList));
 
-                Unblock(device, blocker);
+                blocker.Release();
                 Assert.Equal(large, largeBuffer.GetData<int>(commandList));
             }
-            finally
-            {
-                // The copy queue must be done with the fence before it is destroyed
-                Unblock(device, blocker);
-                device.CopyQueue.Fence.LastSignaled.Wait();
-            }
         });
-    }
-
-    private static unsafe void BlockCopyQueue(GraphicsDevice device, GraphicsDevice.FenceHelper blocker)
-    {
-#if STRIDE_GRAPHICS_API_DIRECT3D12
-        lock (device.CopyQueue.Lock)
-            device.CopyQueue.NativeQueue.Handle->Wait(blocker.NativeFence, 1);
-#else
-        device.CopyQueue.Submit(commandBuffers: null, count: 0, [new GpuSyncPoint(blocker, 1)]);
-#endif
-    }
-
-    private static unsafe void Unblock(GraphicsDevice device, GraphicsDevice.FenceHelper blocker)
-    {
-#if STRIDE_GRAPHICS_API_DIRECT3D12
-        blocker.NativeFence->Signal(1);
-#else
-        if (blocker.GetCompletedValue() >= 1)
-            return;
-        var signal = new Vortice.Vulkan.VkSemaphoreSignalInfo { sType = Vortice.Vulkan.VkStructureType.SemaphoreSignalInfo, semaphore = blocker.Semaphore, value = 1 };
-        device.CheckResult(device.NativeDeviceApi.vkSignalSemaphore(&signal));
-#endif
     }
 
     [Fact]

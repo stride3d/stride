@@ -306,7 +306,7 @@ namespace Stride.Graphics
             ulong frame;
             lock (Uploader.Lock)
             {
-                Uploader.SubmitLocked();
+                Uploader.SubmitFrameLocked();
                 var copyEnd = CopyQueue != GraphicsQueue ? CopyQueue.Fence.LastSignaled : default;
                 lock (GraphicsQueue.Lock)
                     frame = Frames.EndFrame(Uploader.TakeOverAndSignal(), copyEnd);
@@ -353,6 +353,8 @@ namespace Stride.Graphics
 
             // The Command Lists can use the resources whose upload is in the batch
             Uploader.Submit();
+            for (int index = 0; index < count; index++)
+                Uploader.SubmitUsed(commandLists[index].UploadUses);
 
             ulong commandListFenceValue;
             GpuSyncPoint syncPoint;
@@ -716,7 +718,7 @@ namespace Stride.Graphics
             if (nativeDevice is null || nativeDevice->GetDeviceRemovedReason() < 0)
                 return;
 
-            Uploader.Submit();
+            Uploader.SubmitAll();
             if (CopyQueue != GraphicsQueue && !CopyQueue.Signal().Wait(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] Copy queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown.");
             if (!GraphicsQueue.Signal().Wait(GpuIdleTimeoutMs))
@@ -1051,6 +1053,7 @@ namespace Stride.Graphics
         {
             // The Command List can use the resources whose upload is in the batch
             Uploader.Submit();
+            Uploader.SubmitUsed(commandList.UploadUses);
 
             ulong commandListFenceValue;
             GpuSyncPoint syncPoint;
