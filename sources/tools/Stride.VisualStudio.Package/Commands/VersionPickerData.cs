@@ -51,16 +51,54 @@ internal sealed class VersionLine
     public IReadOnlyList<string> Versions { get; }
 }
 
+/// <summary>One thing the last upgrade left: a title, and what it means.</summary>
+[DataContract]
+internal sealed class PendingItem
+{
+    public PendingItem(string title, string text)
+    {
+        Title = title;
+        Text = text;
+    }
+
+    [DataMember]
+    public string Title { get; }
+
+    [DataMember]
+    public string Text { get; }
+}
+
+/// <summary>An action of the Update Stride dialog, which <see cref="VersionPickerData"/> asks the command to run.</summary>
+internal enum UpgradeAction
+{
+    /// <summary>Upgrades to the version picked, from the version <see cref="VersionPickerData.StartFromReferences"/> chooses.</summary>
+    Update,
+
+    /// <summary>Runs again the steps the last upgrade left unfinished.</summary>
+    Retry,
+
+    /// <summary>Marks the last upgrade as finished, once its steps left are done by hand.</summary>
+    MarkFinished,
+
+    /// <summary>Puts back every file the last upgrade changed, from its backup.</summary>
+    Revert,
+
+    /// <summary>Opens the upgrade report in the editor.</summary>
+    OpenReport,
+}
+
 /// <summary>
-/// Data context for <see cref="VersionPickerControl"/>. Runs the whole flow in one dialog: a loading state
-/// while versions are fetched, a major.minor line + version picker with a pre-release toggle, and then an
-/// in-place upgrade that streams its log into the dialog.
+/// Data context for <see cref="VersionPickerControl"/>. Runs the whole flow in one dialog: what the last upgrade left
+/// (references raised by hand, unfinished steps, a backup, a report) with the actions that apply, a loading state while
+/// versions are fetched, a major.minor line + version picker with a pre-release toggle, and the log of the action that runs.
 /// </summary>
 [DataContract]
 internal sealed class VersionPickerData : NotifyPropertyChangedObject
 {
     private IReadOnlyList<VersionLine> stableLines = [];
     private IReadOnlyList<VersionLine> allLines = [];
+    private SolutionUpgradeState? state;
+    private string prompt = string.Empty;
     private string selectedLine = string.Empty;
     private string selectedVersion = string.Empty;
     private bool includePrerelease;
@@ -68,19 +106,41 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
     private bool hasVersions;
     private bool hasPrerelease;
     private bool isUpdating;
-    private bool showLog;
+    private bool isBusy = true;
+    private bool startFromReferences;
     private string statusMessage = string.Empty;
     private string resultMessage = string.Empty;
-    private Func<string, Func<string, Task>, CancellationToken, Task<bool>>? updateAction;
+    private string startFromRecordLabel = string.Empty;
+    private string startFromReferencesLabel = string.Empty;
+    private string updateLabel = "Update";
+    private string updateNote = string.Empty;
+    private bool hasPending;
+    private bool showStartFrom;
+    private bool showRetry;
+    private bool showMarkFinished;
+    private bool showRevert;
+    private bool showOpenReport;
+    private string? report;
+    private Func<UpgradeAction, string, Func<string, Task>, CancellationToken, Task<bool?>>? runAction;
 
-    public VersionPickerData(string prompt)
+    public VersionPickerData()
     {
-        Prompt = prompt;
-        UpdateCommand = new AsyncCommand((_, cancellationToken) => RunUpdateAsync(cancellationToken)) { CanExecute = false };
+        UpdateCommand = Command(UpgradeAction.Update);
+        RetryCommand = Command(UpgradeAction.Retry);
+        MarkFinishedCommand = Command(UpgradeAction.MarkFinished);
+        RevertCommand = Command(UpgradeAction.Revert);
+        OpenReportCommand = Command(UpgradeAction.OpenReport);
+
+        AsyncCommand Command(UpgradeAction action) => new((_, cancellationToken) => RunAsync(action, cancellationToken)) { CanExecute = false };
     }
 
+    /// <summary>The line above the version picker, which names the version the references are on.</summary>
     [DataMember]
-    public string Prompt { get; }
+    public string Prompt
+    {
+        get => prompt;
+        private set => SetProperty(ref prompt, value);
+    }
 
     [DataMember]
     public ObservableList<string> Lines { get; } = new();
@@ -88,20 +148,170 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
     [DataMember]
     public ObservableList<string> Versions { get; } = new();
 
-    /// <summary>The upgrade log, one entry per line, streamed while the upgrade runs.</summary>
+    /// <summary>The log of the action that runs, one entry per line, streamed while it runs.</summary>
     [DataMember]
     public ObservableList<LogLine> LogLines { get; } = new();
 
-    /// <summary>Runs the upgrade for the selected version; enabled only once a version is picked.</summary>
+    /// <summary>What the last upgrade left, one item each.</summary>
+    [DataMember]
+    public ObservableList<PendingItem> PendingItems { get; } = new();
+
+    /// <summary>Upgrades to the selected version; enabled once a version is picked and no upgrade is left unfinished.</summary>
     [DataMember]
     public AsyncCommand UpdateCommand { get; }
 
-    /// <summary>True while versions are being fetched (drives the loading progress bar).</summary>
+    /// <summary>Runs again the steps the last upgrade left unfinished.</summary>
+    [DataMember]
+    public AsyncCommand RetryCommand { get; }
+
+    /// <summary>Marks the last upgrade as finished.</summary>
+    [DataMember]
+    public AsyncCommand MarkFinishedCommand { get; }
+
+    /// <summary>Puts back the files the last upgrade changed.</summary>
+    [DataMember]
+    public AsyncCommand RevertCommand { get; }
+
+    /// <summary>Opens the upgrade report in the editor.</summary>
+    [DataMember]
+    public AsyncCommand OpenReportCommand { get; }
+
+    /// <summary>Whether the last upgrade left something (drives the section being shown).</summary>
+    [DataMember]
+    public bool HasPending
+    {
+        get => hasPending;
+        private set => SetProperty(ref hasPending, value);
+    }
+
+    /// <summary>
+    /// Whether the upgrade starts from the version of the references raised by hand, counting the steps up to it as done by
+    /// hand, rather than from the version of the upgrade record.
+    /// </summary>
+    [DataMember]
+    public bool StartFromReferences
+    {
+        get => startFromReferences;
+        set
+        {
+            if (SetProperty(ref startFromReferences, value))
+            {
+                RaiseNotifyPropertyChangedEvent(nameof(StartFromRecord));
+                RefreshUpdate();
+            }
+        }
+    }
+
+    /// <summary>The opposite of <see cref="StartFromReferences"/>, for its radio button.</summary>
+    [DataMember]
+    public bool StartFromRecord
+    {
+        get => !startFromReferences;
+        set => StartFromReferences = !value;
+    }
+
+    /// <summary>The label of <see cref="StartFromRecord"/>, which names the version of the upgrade record.</summary>
+    [DataMember]
+    public string StartFromRecordLabel
+    {
+        get => startFromRecordLabel;
+        private set => SetProperty(ref startFromRecordLabel, value);
+    }
+
+    /// <summary>The label of <see cref="StartFromReferences"/>, which names the version of the references.</summary>
+    [DataMember]
+    public string StartFromReferencesLabel
+    {
+        get => startFromReferencesLabel;
+        private set => SetProperty(ref startFromReferencesLabel, value);
+    }
+
+    /// <summary>Whether the references were raised by hand (drives the choice of where to start being shown).</summary>
+    [DataMember]
+    public bool ShowStartFrom
+    {
+        get => showStartFrom;
+        private set => SetProperty(ref showStartFrom, value);
+    }
+
+    /// <summary>The label of the update button: "Set the record" when the update runs no step.</summary>
+    [DataMember]
+    public string UpdateLabel
+    {
+        get => updateLabel;
+        private set => SetProperty(ref updateLabel, value);
+    }
+
+    /// <summary>What the update does when it isn't plain, or empty.</summary>
+    [DataMember]
+    public string UpdateNote
+    {
+        get => updateNote;
+        private set => SetProperty(ref updateNote, value);
+    }
+
+    /// <summary>Whether some unfinished steps run again (drives <see cref="RetryCommand"/> being shown).</summary>
+    [DataMember]
+    public bool ShowRetry
+    {
+        get => showRetry;
+        private set => SetProperty(ref showRetry, value);
+    }
+
+    /// <summary>Whether the last upgrade is unfinished (drives <see cref="MarkFinishedCommand"/> being shown).</summary>
+    [DataMember]
+    public bool ShowMarkFinished
+    {
+        get => showMarkFinished;
+        private set => SetProperty(ref showMarkFinished, value);
+    }
+
+    /// <summary>Whether a backup is there to revert from (drives <see cref="RevertCommand"/> being shown).</summary>
+    [DataMember]
+    public bool ShowRevert
+    {
+        get => showRevert;
+        private set => SetProperty(ref showRevert, value);
+    }
+
+    /// <summary>Whether there is an upgrade report (drives <see cref="OpenReportCommand"/> being shown).</summary>
+    [DataMember]
+    public bool ShowOpenReport
+    {
+        get => showOpenReport;
+        private set => SetProperty(ref showOpenReport, value);
+    }
+
+    /// <summary>True while versions are being fetched.</summary>
     [DataMember]
     public bool IsLoading
     {
         get => isLoading;
-        private set => SetProperty(ref isLoading, value);
+        private set
+        {
+            if (SetProperty(ref isLoading, value))
+                IsBusy = isLoading || isUpdating;
+        }
+    }
+
+    /// <summary>True while an action runs.</summary>
+    [DataMember]
+    public bool IsUpdating
+    {
+        get => isUpdating;
+        private set
+        {
+            if (SetProperty(ref isUpdating, value))
+                IsBusy = isLoading || isUpdating;
+        }
+    }
+
+    /// <summary>True while versions are fetched or an action runs (drives the progress bar).</summary>
+    [DataMember]
+    public bool IsBusy
+    {
+        get => isBusy;
+        private set => SetProperty(ref isBusy, value);
     }
 
     /// <summary>True once versions are available to pick (drives the combo boxes being enabled).</summary>
@@ -120,23 +330,7 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         private set => SetProperty(ref hasPrerelease, value);
     }
 
-    /// <summary>True while the upgrade runs (drives the upgrade progress bar).</summary>
-    [DataMember]
-    public bool IsUpdating
-    {
-        get => isUpdating;
-        private set => SetProperty(ref isUpdating, value);
-    }
-
-    /// <summary>True once an upgrade has started, so the log area is shown.</summary>
-    [DataMember]
-    public bool ShowLog
-    {
-        get => showLog;
-        private set => SetProperty(ref showLog, value);
-    }
-
-    /// <summary>Set when the fetch produced nothing or failed; shown in place of the versions.</summary>
+    /// <summary>Set when the fetch failed or offers no version to upgrade to; shown in place of the versions.</summary>
     [DataMember]
     public string StatusMessage
     {
@@ -144,7 +338,7 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         private set => SetProperty(ref statusMessage, value);
     }
 
-    /// <summary>Set when the upgrade finishes, with the success or failure summary.</summary>
+    /// <summary>Set when an action finishes, with the success or failure summary.</summary>
     [DataMember]
     public string ResultMessage
     {
@@ -181,49 +375,106 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         set
         {
             if (SetProperty(ref selectedVersion, value))
-                RefreshCanUpdate();
+                RefreshUpdate();
         }
     }
 
-    /// <summary>Supplies the delegate that performs the upgrade (given the version and a log-line sink).</summary>
-    public void SetUpdateAction(Func<string, Func<string, Task>, CancellationToken, Task<bool>> action) => updateAction = action;
+    /// <summary>
+    /// Supplies the delegate that runs an action, given the selected version and a log-line sink: <c>true</c> or
+    /// <c>false</c> once it ran, <c>null</c> when nothing ran (cancelled, or an action without a log).
+    /// </summary>
+    public void SetActionRunner(Func<UpgradeAction, string, Func<string, Task>, CancellationToken, Task<bool?>> runner) => runAction = runner;
 
-    /// <summary>Fills the picker with the fetched versions and leaves the loading state.</summary>
-    public void Populate(IReadOnlyList<VersionLine> stable, IReadOnlyList<VersionLine> all)
+    /// <summary>Names the report the action wrote in the result message.</summary>
+    public void SetReport(string fileName) => report = fileName;
+
+    /// <summary>Shows what the last upgrade of the solution left, and the actions that apply.</summary>
+    public void SetState(SolutionUpgradeState upgradeState)
+    {
+        state = upgradeState;
+        var references = upgradeState.References.ToNormalizedString();
+        var recorded = upgradeState.RecordedVersion?.ToNormalizedString();
+        Prompt = $"Update Stride packages from {references} to:";
+
+        PendingItems.Clear();
+        if (recorded is not null)
+            PendingItems.Add(new PendingItem(
+                "The Stride references were raised by hand",
+                $"They are on {references}, but the upgrade record says {recorded}: the upgrade steps between them didn't run.{Environment.NewLine}"
+                + $"Pick {references} below to run them, or a newer version to run them and go further.{Environment.NewLine}"
+                + $"To go below {references}, put the Stride package references back by hand first."));
+        if (upgradeState.UnfinishedSteps.Count > 0)
+            PendingItems.Add(new PendingItem(
+                "The last upgrade is unfinished",
+                (upgradeState.CanRetry
+                    ? $"{upgradeState.UnfinishedSteps.Count} step(s) left: retry them, or do them by hand and mark the upgrade as finished."
+                    : $"{upgradeState.UnfinishedSteps.Count} step(s) left that don't run again: do them by hand, then mark the upgrade as finished.")
+                + $"{Environment.NewLine}Nothing upgrades further before that."));
+        if (upgradeState.CanRevert)
+            PendingItems.Add(new PendingItem("A backup of the last upgrade is kept", "Revert puts back the files it changed as they were before it."));
+        if (upgradeState.Report is not null)
+            PendingItems.Add(new PendingItem("Items to check by hand", $"The last upgrade listed them in {SolutionUpgradeState.ReportFileName}."));
+        HasPending = upgradeState.IsPending;
+        ShowRetry = upgradeState.CanRetry;
+        ShowMarkFinished = upgradeState.UnfinishedSteps.Count > 0;
+        ShowRevert = upgradeState.CanRevert;
+        ShowOpenReport = upgradeState.Report is not null;
+
+        ShowStartFrom = recorded is not null;
+        StartFromRecordLabel = recorded is not null ? $"{recorded}, the version of the upgrade record (recommended): runs the steps that were skipped" : string.Empty;
+        StartFromReferencesLabel = recorded is not null ? $"{references}, the version of the package references: counts the steps up to it as done by hand" : string.Empty;
+        if (recorded is null)
+            StartFromReferences = false;
+        RefreshUpdate();
+    }
+
+    /// <summary>
+    /// Fills the picker with the versions to upgrade to and selects <paramref name="preferred"/> when it is one of them,
+    /// else the newest; with none, shows <paramref name="emptyMessage"/>.
+    /// </summary>
+    public void SetVersions(IReadOnlyList<VersionLine> stable, IReadOnlyList<VersionLine> all, string? preferred, string emptyMessage)
     {
         stableLines = stable;
         allLines = all;
         HasPrerelease = all.Sum(line => line.Versions.Count) > stable.Sum(line => line.Versions.Count);
-        // Start on pre-releases when there's no stable version to offer, so the picker isn't empty. Set the
-        // property (not the field) so the checkbox reflects it; then rebuild the lines for the false case too.
-        IncludePrerelease = stable.Count == 0 && all.Count > 0;
+        // The preferred version (the references' own, after a hand bump) may be a pre-release: show them for it. Otherwise
+        // start on pre-releases only when there's no stable version, so the picker isn't empty.
+        var preferredLine = preferred is null ? null : all.FirstOrDefault(line => line.Versions.Contains(preferred));
+        IncludePrerelease = preferredLine is not null ? !stable.Any(line => line.Versions.Contains(preferred!)) : stable.Count == 0 && all.Count > 0;
         RefreshLines();
-        HasVersions = true;
+        if (preferredLine is not null)
+        {
+            SelectedLine = preferredLine.Line;
+            SelectedVersion = preferred!;
+        }
+        HasVersions = all.Count > 0;
+        StatusMessage = all.Count == 0 ? emptyMessage : string.Empty;
         IsLoading = false;
-        RefreshCanUpdate();
+        RefreshUpdate();
     }
 
-    /// <summary>Leaves the loading state with a message instead of a version list (empty result or error).</summary>
+    /// <summary>Leaves the loading state with a message instead of a version list (an error).</summary>
     public void Fail(string message)
     {
         StatusMessage = message;
         IsLoading = false;
+        RefreshUpdate();
     }
 
-    private async Task RunUpdateAsync(CancellationToken cancellationToken)
+    private async Task RunAsync(UpgradeAction action, CancellationToken cancellationToken)
     {
-        if (updateAction is null || isUpdating || string.IsNullOrWhiteSpace(selectedVersion))
+        if (runAction is null || isUpdating)
             return;
 
         IsUpdating = true;
-        ShowLog = true;
-        RefreshCanUpdate();
-        LogLines.Add(LogLine.Classify($"Updating to Stride {selectedVersion}…"));
+        RefreshUpdate();
+        report = null;
+        ResultMessage = string.Empty;
 
-        bool succeeded;
+        bool? succeeded;
         try
         {
-            succeeded = await updateAction(selectedVersion, line => { LogLines.Add(LogLine.Classify(line)); return Task.CompletedTask; }, cancellationToken);
+            succeeded = await runAction(action, selectedVersion, line => { LogLines.Add(LogLine.Classify(line)); return Task.CompletedTask; }, cancellationToken);
         }
         catch (Exception exception)
         {
@@ -232,15 +483,36 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         }
 
         IsUpdating = false;
-        ResultMessage = succeeded
-            ? "Update complete. Accept Visual Studio's prompt to reload the changed projects, then reopen in Game Studio to migrate assets and build."
-            : "Update failed — see the log above.";
-        RefreshCanUpdate();
+        if (succeeded is { } done)
+        {
+            ResultMessage = (done, report) switch
+            {
+                (true, null) => "Done.",
+                (true, _) => $"Done, with items left to do by hand: see {report}.",
+                (false, null) => "Failed — see the log above.",
+                (false, _) => $"Failed — see the log above, and {report}.",
+            };
+        }
+        RefreshUpdate();
     }
 
-    // The upgrade button is enabled once a version is picked, and only while no upgrade is running or finished.
-    private void RefreshCanUpdate()
-        => UpdateCommand.CanExecute = hasVersions && !isUpdating && resultMessage.Length == 0 && !string.IsNullOrWhiteSpace(selectedVersion);
+    // What the update button does, and which actions are enabled: each when it applies and nothing runs. A solution whose last
+    // upgrade is unfinished upgrades no further until it is finished.
+    private void RefreshUpdate()
+    {
+        var references = state?.References.ToNormalizedString();
+        var recordOnly = state?.RecordedVersion is not null && startFromReferences && selectedVersion == references;
+        UpdateLabel = recordOnly ? "Set the record" : "Update";
+        UpdateNote = recordOnly ? $"No upgrade step runs: this only sets the upgrade record to {references}." : string.Empty;
+
+        var idle = !isUpdating && !isLoading;
+        var unfinished = state?.UnfinishedSteps.Count > 0;
+        UpdateCommand.CanExecute = idle && hasVersions && !unfinished && !string.IsNullOrWhiteSpace(selectedVersion);
+        RetryCommand.CanExecute = idle && state?.CanRetry == true;
+        MarkFinishedCommand.CanExecute = idle && unfinished;
+        RevertCommand.CanExecute = idle && state?.CanRevert == true;
+        OpenReportCommand.CanExecute = idle && state?.Report is not null;
+    }
 
     private IReadOnlyList<VersionLine> CurrentLines => includePrerelease ? allLines : stableLines;
 
