@@ -1,6 +1,6 @@
 # Game Studio in Windows Sandbox
 
-This kit runs Game Studio in [Windows Sandbox](https://learn.microsoft.com/windows/security/application-security/application-isolation/windows-sandbox/), a clean Windows that is thrown away after use. You (or your coding agent) start Game Studio there, click and type in it, take pictures, read its log, and run the game. Use it to check an editor change on a machine without your settings, caches or installs.
+This kit runs Game Studio in [Windows Sandbox](https://learn.microsoft.com/windows/security/application-security/application-isolation/windows-sandbox/), a clean Windows that is thrown away after use. You (or your coding agent) start Game Studio there, click and type in it, take pictures, read its log, and run the game. Use it to check an editor change on a machine without your settings, caches or installs. It also tests the launcher and its setup (see [Launcher jobs](#launcher-jobs)).
 
 It is a tool for interactive checks, run by hand. The editor tests that compare fixed screenshots are in [tests/editor](../../../tests/editor) and run on CI.
 
@@ -58,7 +58,7 @@ Each checkout has a work folder, `%LOCALAPPDATA%\Stride\Sandbox\<checkout folder
 | `logs\` | Logs that jobs copy there |
 | `projects\` | Games made or copied by jobs. Game Studio edits them here. |
 | `nuget-packages\` | What the sandbox restored, so a new sandbox restores faster |
-| `tools\` | `uia.exe`, `fchook.dll`, `GameStudio.ps1` |
+| `tools\` | `uia.exe`, `fchook.dll`, `GameStudio.ps1`, `Launcher.ps1` |
 
 The repo is mapped read-only at its own path. Game Studio and the asset compiler write next to their exe (`local`, `roaming`, `cache`): `start` puts writable folders of the work folder there.
 
@@ -101,6 +101,23 @@ A job is a PowerShell script that runs in the desktop session of the sandbox. [i
 
 [examples/open-change-save-run.ps1](examples/open-change-save-run.ps1) is a whole check: it makes a game, changes the color of its light in Game Studio, saves, builds and runs the game.
 
+### Launcher jobs
+
+A job that tests the launcher, its setup or its bootstrapper loads [in-sandbox/Launcher.ps1](in-sandbox/Launcher.ps1) with `. C:\sbx\tools\Launcher.ps1`. Start the sandbox with `-Fresh -NoSystemDotnet`, as on a Windows without .NET; `-MemoryGB 4` is enough. What to test is in [docs/launcher/packaging.md](../../../docs/launcher/packaging.md#testing-the-setup).
+
+| Helper | What it does |
+|---|---|
+| `Invoke-Msi <name> <msi or {ProductCode}> [<arguments>]` | Installs or uninstalls with `msiexec` and waits. Prints the exit code and the lines of its log (`logs\<name>.msi.log`) about the upgrade, the install context and the errors |
+| `Get-LauncherState [<label>]` | Prints the Apps entries, the MSI products, the `Software\Stride` keys, the installed files, the shortcuts and taskbar pins, the tool and the running launchers |
+| `Get-LauncherShortcut`, `Get-LauncherProductCode` | The Start menu shortcut; the ProductCode of the installed setup |
+| `Set-NuGetSources [<folders>]` | The user's NuGet sources, which the launcher reads: the folders, then nuget.org |
+| `Hide-Dotnet` | Takes .NET off the job's `PATH` and `DOTNET_ROOT`, so that what the job starts next finds only the .NET it installs. `$Uia` still works |
+| `Wait-Launcher { condition } <seconds> <name>` | Waits for the condition, and answers as a user does: agrees to the privacy policy, Yes to a question, OK to a message. Fails at a box with Repair. Prints each new process, box and console window (the launcher must never show one) |
+| `Test-LauncherWindow [<version>]` | True when the main window of the tool is open |
+| `Stop-Launcher`, `Copy-LauncherLogs <name>` | Closes the launcher; copies the logs of the bootstrapper and the launcher to `logs\` |
+
+[examples/launcher-upgrade.ps1](examples/launcher-upgrade.ps1) installs an older setup, upgrades it, starts the launcher from the Start menu, and uninstalls it quietly while it runs.
+
 ## Things that bite
 
 - Build Game Studio on the host after every change to the repo, before you start it in the sandbox. When it starts, Game Studio builds the template package of the repo and what it references; that build must find everything up to date, since the repo is read-only in the sandbox.
@@ -117,3 +134,5 @@ A job is a PowerShell script that runs in the desktop session of the sandbox. [i
 - Thumbnails come within about a minute. When all of them stay placeholders, the thumbnail generator failed: that is a real bug.
 - A game left running locks its files for the next build: `Run-Game` always closes it.
 - Only Direct3D 11 was tried in the sandbox.
+- With `-NoSystemDotnet`, only the jobs find .NET. A program that Windows Installer starts, such as a custom action of a setup, doesn't get the job's `PATH`. To give it .NET where an installed one would be, run `cmd /c mklink /J "$env:ProgramFiles\dotnet" C:\sbx-dotnet` in the job.
+- winget doesn't work in the sandbox, and `Repair-WinGetPackageManager` stops at the GitHub API limit (60 requests an hour without a token). On the host, download the files of the latest winget release into the work folder with `gh release download -R microsoft/winget-cli -p '*.msixbundle' -p 'DesktopAppInstaller_Dependencies.zip'`, and unzip the dependencies. In the job, install them with `Add-AppxPackage -Path <msixbundle> -DependencyPath (Get-ChildItem <dependencies>\x64\*.appx).FullName`. Then remove the `msstore` source, which fails there (`winget source remove msstore`), and pass `--source winget` to each command.

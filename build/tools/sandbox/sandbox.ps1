@@ -338,7 +338,7 @@ function Invoke-Start {
                     $lock.lastUsed = Now
                     Write-Json $LockPath $lock
                     Write-Host "sandbox: reusing $($lock.sandboxId), started $($lock.started) (start -Fresh for a new one)"
-                    Copy-Item (Join-Path $KitDir 'in-sandbox\GameStudio.ps1') (Join-Path $WorkDir 'tools') -Force
+                    Copy-Item (Join-Path $KitDir 'in-sandbox\GameStudio.ps1'), (Join-Path $KitDir 'in-sandbox\Launcher.ps1') (Join-Path $WorkDir 'tools') -Force
                     if (-not $previous.ready) { $reuseSetup = $true; break }
                     return
                 } else {
@@ -380,7 +380,7 @@ function Invoke-Start {
             $out = & dotnet build (Join-Path $KitDir $tool) -o (Join-Path $WorkDir 'tools') 2>&1
             if ($LASTEXITCODE -ne 0) { $out | Select-Object -Last 20 | ForEach-Object { Write-Host $_ }; throw "building $tool failed" }
         }
-        Copy-Item (Join-Path $KitDir 'in-sandbox\GameStudio.ps1') (Join-Path $WorkDir 'tools') -Force
+        Copy-Item (Join-Path $KitDir 'in-sandbox\GameStudio.ps1'), (Join-Path $KitDir 'in-sandbox\Launcher.ps1') (Join-Path $WorkDir 'tools') -Force
         Copy-Item (Join-Path $Repo 'global.json') (Join-Path $WorkDir 'global.json') -Force
         # The -devN number of a checkout comes from this file
         $ledger = Join-Path $env:LOCALAPPDATA 'stride\worktree-ids.txt'

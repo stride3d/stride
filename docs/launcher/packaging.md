@@ -135,3 +135,33 @@ Releases go through [release-launcher.yml](../../.github/workflows/release-launc
 If the deploy fails, e.g. on the NuGet push, use "Re-run failed jobs": the deploy runs again with the same build, an existing setups release gets the same MSIs again, and NuGet skips the packages it already has. "Re-run all jobs" stops at the version check, as the `launcher/<tool version>` tag exists.
 
 On Linux and macOS there is no installer: users install the tool with `dotnet tool install -g Stride.Launcher`, or `stride launcher`, which does it, and the launcher writes its menu entry at its first start (see [cross-platform.md](cross-platform.md#menu-entries)).
+
+## Testing the setup
+
+Test a change of the bootstrapper or `Setup/` in Windows Sandbox, with the helpers of its [launcher jobs](../../build/tools/sandbox/README.md#launcher-jobs).
+
+1. Build the setups unsigned into a folder of their own, then pack a tool that carries them, with a version above the one on nuget.org:
+
+   ```
+   dotnet msbuild build\package.proj -t:PackageInstaller -p:StrideSign=false -p:StrideLauncherSetupDir=<setups>
+   dotnet msbuild build\package.proj -t:PackageLauncherTool -p:StrideSign=false -p:StrideLauncherSetupDir=<setups> -p:StrideLauncherToolVersion=7.0.9 -p:StrideLauncherToolPackageDir=<feed>
+   ```
+
+   The tool runs the setup it carries only when it is newer than the installed one: `StrideLauncherBootstrapperVersion` must be above the released setup.
+2. Put the setups, the feed and the previous released setup (GitHub release `launcher-setup/<version>`) in the work folder of the sandbox.
+3. Run each case in a fresh sandbox. Install with `msiexec /i <msi> /qn /l*v <log>`, as the tool and winget do, with `ALLUSERS=2 MSIINSTALLPERUSER=1` for per-user or `ALLUSERS=1` for per-machine. Jobs run as an administrator, so there is no UAC prompt.
+
+| Case | Steps |
+|---|---|
+| Upgrade | The released setup, then the new one over it, per-user and per-machine |
+| Fresh install | The new setup alone, then a start from the Start menu: the bootstrapper installs .NET and the tool from nuget.org |
+| Self-update | The released setup and its tool, then a NuGet config with `<feed>` and a start: the tool updates to 7.0.9, which runs the new setup |
+| Pins | Pin the launcher to Start and the taskbar, then upgrade. Windows refuses to pin from a script: pin from the Start search pane, with clicks |
+| Quiet uninstall | Start the launcher, then `msiexec /x <ProductCode> /qn`, or `/qr` as winget does |
+
+After each case, check:
+
+- Apps has one entry, with the new name and version, per-user (`HKCU`) or per-machine (`HKLM`). No entry of the older version is left.
+- The shortcuts have the expected names and places, and point to the installed `Stride.Launcher.exe`.
+- The Start pin stays. The taskbar pin goes with the older shortcut (see [Upgrades](#upgrades)).
+- After the quiet uninstall: no launcher runs, the tool is removed, and the Stride versions are kept.
