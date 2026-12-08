@@ -56,6 +56,8 @@ jobs:
 
       - name: Build Stride.slnx for every graphics API (capturing binlog)
         # The default build has Direct3D11 only, so it never dispatches the per-API builds: this one does.
+        # It also packs, as the package build does, so the audit covers what only packs run: the build of
+        # Stride.Core.Tasks for pack-assets (_StrideBuildPackAssetsTool) and the StrideAutoPackDeploy hook.
         continue-on-error: true
         run: |
           dotnet build Stride.slnx `
@@ -64,8 +66,7 @@ jobs:
             -nr:false `
             -v:m -p:WarningLevel=0 `
             -p:StrideGraphicsApis=All `
-            -p:StrideSkipUnitTests=true `
-            -p:StrideSkipAutoPack=true | Tee-Object build-all.log
+            -p:StrideSkipUnitTests=true | Tee-Object build-all.log
 
       - name: Run ParallelBuildAuditor (every graphics API)
         run: dotnet run --project build\tools\ParallelBuildAuditor\ParallelBuildAuditor.csproj -c Release --no-build -- parallel-audit-all.binlog
