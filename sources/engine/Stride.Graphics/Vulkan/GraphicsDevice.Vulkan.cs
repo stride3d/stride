@@ -480,6 +480,10 @@ namespace Stride.Graphics
                 throw new GraphicsDeviceException($"Vulkan call {call} returned {vkResult}", GraphicsDeviceStatus.Lost);
             }
 
+            // As Direct3D's E_OUTOFMEMORY: the call did nothing, and the device goes on
+            if (vkResult is VkResult.ErrorOutOfDeviceMemory or VkResult.ErrorOutOfHostMemory)
+                throw new OutOfMemoryException($"Vulkan call {call} returned {vkResult}");
+
             throw new InvalidOperationException($"Vulkan call {call} returned {vkResult}");
         }
 
@@ -979,8 +983,23 @@ namespace Stride.Graphics
                 typeBits >>= 1;
             }
 
-            NativeDeviceApi.vkAllocateMemory(NativeDevice, &allocateInfo, null, out nativeUploadBufferMemory);
-            NativeDeviceApi.vkBindBufferMemory(NativeDevice, nativeUploadBuffer, nativeUploadBufferMemory, 0);
+            var result = NativeDeviceApi.vkAllocateMemory(NativeDevice, &allocateInfo, null, out nativeUploadBufferMemory);
+            if (result == VkResult.Success)
+            {
+                result = NativeDeviceApi.vkBindBufferMemory(NativeDevice, nativeUploadBuffer, nativeUploadBufferMemory, 0);
+                if (result != VkResult.Success)
+                    NativeDeviceApi.vkFreeMemory(NativeDevice, nativeUploadBufferMemory, null);
+            }
+
+            if (result != VkResult.Success)
+            {
+                // The next upload creates a new buffer
+                NativeDeviceApi.vkDestroyBuffer(NativeDevice, nativeUploadBuffer, null);
+                nativeUploadBuffer = VkBuffer.Null;
+                nativeUploadBufferMemory = VkDeviceMemory.Null;
+                nativeUploadBufferLease = null;
+                CheckResult(result);
+            }
         }
 
         /// <summary>
