@@ -64,9 +64,12 @@ internal sealed class UpdateStrideVersionCommand : Command
             return;
         }
 
-        if (RunningGameStudio.TryActivate(solutionPath) is { } gameStudio)
+        // Brought to the front only when asked: it would cover this message
+        if (RunningGameStudio.Find(solutionPath) is { } gameStudio)
         {
-            await shell.ShowPromptAsync(GameStudioOpenMessage(gameStudio), PromptOptions.OK, cancellationToken);
+            var choices = new ChoiceResultCollection<bool> { { "Show Game Studio", true }, { "Close", false } };
+            if (await shell.ShowPromptAsync(GameStudioOpenMessage(gameStudio.Description), new PromptOptions<bool>(choices, 0, false), cancellationToken))
+                RunningGameStudio.BringToFront(gameStudio.Window);
             return;
         }
 
@@ -143,9 +146,9 @@ internal sealed class UpdateStrideVersionCommand : Command
             return null;
 
         // Checked again: a Game Studio may have opened the solution while the dialog was open.
-        if (RunningGameStudio.TryActivate(solutionPath) is { } gameStudio)
+        if (RunningGameStudio.Find(solutionPath) is { } gameStudio)
         {
-            await appendLine(GameStudioOpenMessage(gameStudio));
+            await appendLine(GameStudioOpenMessage(gameStudio.Description));
             return false;
         }
 
