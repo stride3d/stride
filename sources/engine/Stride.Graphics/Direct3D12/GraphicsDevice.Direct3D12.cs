@@ -348,6 +348,9 @@ namespace Stride.Graphics
                 FrameFence.WaitForFenceCPUInternal(FrameFence.NextFenceValue - (ulong)MaxFramesInFlight);
                 FrameTemporaryResources.ReleaseCompleted(FrameFence);
             }
+
+            // The temporary resources of the copies the GPU finished, such as those of staging textures with initial data
+            CopyTemporaryResources.ReleaseCompleted(CopyFence);
         }
 
         /// <summary>
