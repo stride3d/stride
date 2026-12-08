@@ -37,6 +37,8 @@ public sealed class UpgradeRecordTests : IDisposable
         Assert.Equal(@"upgrade-backup\20261208", records[0].Backup);
         Assert.Equal(("MyPlugin", "1.0.0", null), (records[1].Upgrader, records[1].Version, records[1].Backup));
         Assert.Empty(records[1].Unfinished);
+        // Where the Error List of the Visual Studio extension points
+        Assert.Equal([3, 4], records.Select(record => record.Line));
     }
 
     [Fact]

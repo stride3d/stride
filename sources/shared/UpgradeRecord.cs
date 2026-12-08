@@ -20,7 +20,8 @@ namespace Stride;
 /// <param name="Version">The version the upgrader moved the project to.</param>
 /// <param name="Unfinished">The IDs of the steps the upgrade left to finish by hand.</param>
 /// <param name="Backup">The backup folder of the upgrade, relative to the project, when it left items to do by hand.</param>
-internal sealed record UpgradeRecord(string Upgrader, string Version, IReadOnlyList<string> Unfinished, string? Backup)
+/// <param name="Line">The line of the item in the project file, from 1, or 0 when unknown.</param>
+internal sealed record UpgradeRecord(string Upgrader, string Version, IReadOnlyList<string> Unfinished, string? Backup, int Line = 0)
 {
     /// <summary>The upgrader of the Stride packages.</summary>
     public const string StrideUpgrader = "Stride";
@@ -33,13 +34,14 @@ internal sealed record UpgradeRecord(string Upgrader, string Version, IReadOnlyL
     {
         try
         {
-            return XDocument.Load(projectFile).Descendants()
+            return XDocument.Load(projectFile, LoadOptions.SetLineInfo).Descendants()
                 .Where(x => x.Name.LocalName == "StrideUpgradeRecord" && (string?)x.Attribute("Include") is { Length: > 0 })
                 .Select(x => new UpgradeRecord(
                     (string)x.Attribute("Include")!,
                     (string?)x.Attribute("Version") ?? string.Empty,
                     ((string?)x.Attribute("Unfinished") ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-                    (string?)x.Attribute("Backup") is { Length: > 0 } backup ? backup : null))
+                    (string?)x.Attribute("Backup") is { Length: > 0 } backup ? backup : null,
+                    ((IXmlLineInfo)x).HasLineInfo() ? ((IXmlLineInfo)x).LineNumber : 0))
                 .ToList();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException)
