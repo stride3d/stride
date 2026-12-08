@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\shared\Stride.NuGetResolver\NuGetResolverCache.cs" Link="Shared\NuGetResolverCache.cs" />
+    <Compile Include="..\..\shared\GameStudioSession.cs" Link="Shared\GameStudioSession.cs" />
     <Compile Include="..\Stride.Cli\Core\NewTemplateRules.cs" Link="Cli\NewTemplateRules.cs" />
     <Compile Include="..\Stride.Cli\Core\VersionRules.cs" Link="Cli\VersionRules.cs" />
     <Compile Include="..\Stride.Cli\Core\VersionFilter.cs" Link="Cli\VersionFilter.cs" />

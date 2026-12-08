@@ -270,6 +270,10 @@ public static partial class Program
                 if (hostDecision.Kind == DotNetHostSelector.DecisionKind.Missing)
                     initialSessionPath = null;
             }
+            // Announced from the start, in the process that stays (not one that re-executed above): opening the solution
+            // again, from Visual Studio for one, brings this Game Studio to the front while it is still starting.
+            if (!UPath.IsNullOrEmpty(initialSessionPath))
+                GameStudioSession.Announce(initialSessionPath.ToOSPath());
             // Past the host decision: these read the graphics API, i.e. load the staged graphics assembly.
             EditorPath.EditorTitle = StrideGameStudio.EditorNameWithGraphicsApi;
             EditorPath.EditorEnvironment = StrideGameStudio.EditorEnvironment;
