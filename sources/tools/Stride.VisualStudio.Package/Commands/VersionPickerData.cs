@@ -402,14 +402,18 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         }
     }
 
+    // Set by the combo boxes. While their items are replaced, they clear their selection and send that back, which may come after
+    // the extension selected one of the new items: a value not in the list is answered with the extension's own selection.
     [DataMember]
     public string SelectedLine
     {
         get => selectedLine;
         set
         {
-            if (SetProperty(ref selectedLine, value))
-                RefreshVersions();
+            if (value is null || !Lines.Contains(value))
+                RaiseNotifyPropertyChangedEvent(nameof(SelectedLine));
+            else
+                SelectLine(value);
         }
     }
 
@@ -419,9 +423,23 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         get => selectedVersion;
         set
         {
-            if (SetProperty(ref selectedVersion, value))
-                RefreshUpdate();
+            if (value is null || !Versions.Contains(value))
+                RaiseNotifyPropertyChangedEvent(nameof(SelectedVersion));
+            else
+                SelectVersion(value);
         }
+    }
+
+    private void SelectLine(string line)
+    {
+        if (SetProperty(ref selectedLine, line, nameof(SelectedLine)))
+            RefreshVersions();
+    }
+
+    private void SelectVersion(string version)
+    {
+        if (SetProperty(ref selectedVersion, version, nameof(SelectedVersion)))
+            RefreshUpdate();
     }
 
     /// <summary>
@@ -496,8 +514,8 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         if (preferredKind is not null)
         {
             var version = preferred!.ToNormalizedString();
-            SelectedLine = lines.First(line => line.Versions.Contains(version)).Line;
-            SelectedVersion = version;
+            SelectLine(lines.First(line => line.Versions.Contains(version)).Line);
+            SelectVersion(version);
         }
         IsLoading = false;
         RefreshUpdate();
@@ -573,7 +591,8 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
     };
 
     // Rebuilds the line list for the kinds of versions shown, keeping the selected line when it stays present and otherwise
-    // falling back to the newest; setting the line cascades to its versions. With none, says why.
+    // falling back to the newest, then the versions of that line, which change with the kinds shown too. With none, says why.
+    // Each list is replaced in one change: the combo box shows it at once.
     private void RefreshLines()
     {
         if (offered is null)
@@ -582,10 +601,10 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         lines = BuildLines(offered.Where(IsShown));
         var previous = selectedLine;
         Lines.Clear();
-        foreach (var line in lines)
-            Lines.Add(line.Line);
+        Lines.AddRange(lines.Select(line => line.Line).ToList());
 
-        SelectedLine = lines.Any(line => line.Line == previous) ? previous : lines.FirstOrDefault()?.Line ?? string.Empty;
+        SetProperty(ref selectedLine, lines.Any(line => line.Line == previous) ? previous : lines.FirstOrDefault()?.Line ?? string.Empty, nameof(SelectedLine));
+        RefreshVersions();
         HasVersions = lines.Count > 0;
         StatusMessage = lines.Count > 0 ? string.Empty
             : offered.Count == 0 ? $"No newer Stride version (4.4+) is available from your package sources (current is {references})."
@@ -623,9 +642,8 @@ internal sealed class VersionPickerData : NotifyPropertyChangedObject
         var line = lines.FirstOrDefault(candidate => candidate.Line == selectedLine);
         var previous = selectedVersion;
         Versions.Clear();
-        foreach (var version in line?.Versions ?? [])
-            Versions.Add(version);
+        Versions.AddRange(line?.Versions.ToList() ?? []);
 
-        SelectedVersion = line is not null && line.Versions.Contains(previous) ? previous : line?.Versions.FirstOrDefault() ?? string.Empty;
+        SelectVersion(line is not null && line.Versions.Contains(previous) ? previous : line?.Versions.FirstOrDefault() ?? string.Empty);
     }
 }
