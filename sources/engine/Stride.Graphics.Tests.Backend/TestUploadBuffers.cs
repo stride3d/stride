@@ -9,6 +9,8 @@ using System.Linq;
 
 using Xunit;
 
+using Stride.Core.Mathematics;
+
 namespace Stride.Graphics.Tests;
 
 /// <summary>
@@ -216,6 +218,34 @@ public class TestUploadBuffers : BackendTestGameBase
             for (var frame = 0; frame < UploadCount; frame++)
                 pool.Reclaim();
             Assert.InRange(pool.BufferCount, before, before + (int) (UploadBufferPool.MaxFreeBytes / (2 * UploadBufferPool.BufferSize)));
+        });
+    }
+
+    [Fact]
+    public void ATextureOfTheBufferSizeUploadsFromAPooledBuffer()
+    {
+        PerformTest(game =>
+        {
+            var device = game.GraphicsDevice;
+            var pool = device.UploadBuffers;
+
+            // Completed free buffers, which the next allocations take
+            var filled = new List<UploadBuffer>();
+            for (var i = 0; i < 2; i++)
+            {
+                UploadBuffer current = null;
+                pool.Allocate(ref current, filled, UploadBufferPool.BufferSize, alignment: 0, out _);
+            }
+            pool.Retire(filled, syncPoint: default);
+            var bufferCount = pool.BufferCount;
+
+            // 1024 x 1024 RGBA8 is exactly one upload buffer: a buffer of its own would add one to the pool
+            const int Size = 1024;
+            var pixels = Enumerable.Range(0, Size * Size).Select(i => new Color((byte) i, (byte) (i >> 8), (byte) (i >> 16), 255)).ToArray();
+            using var texture = Texture.New2D(device, Size, Size, PixelFormat.R8G8B8A8_UNorm, pixels);
+            Assert.Equal(bufferCount, pool.BufferCount);
+
+            Assert.Equal(pixels, texture.GetData<Color>(game.GraphicsContext.CommandList));
         });
     }
 
