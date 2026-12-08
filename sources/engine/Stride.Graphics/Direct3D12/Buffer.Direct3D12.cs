@@ -244,11 +244,7 @@ namespace Stride.Graphics
 
                 lock (GraphicsDevice.NativeCopyCommandListLock)
                 {
-                    scoped ref var nullPipelineState = ref NullRef<ID3D12PipelineState>();
-                    result = commandList.Reset(GraphicsDevice.NativeCopyCommandAllocator, pInitialState: ref nullPipelineState);
-
-                    if (result.IsFailure)
-                        result.Throw();
+                    GraphicsDevice.ResetCopyCommandList();
 
                     // Buffers implicitly promote to CopyDest and decay back to Common at
                     // ExecuteCommandLists — no explicit barriers needed.

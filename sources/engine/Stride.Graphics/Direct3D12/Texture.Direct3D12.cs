@@ -262,10 +262,7 @@ namespace Stride.Graphics
                 var commandList = GraphicsDevice.NativeCopyCommandList;
                 lock (GraphicsDevice.NativeCopyCommandListLock)
                 {
-                    scoped ref var nullPipelineState = ref NullRef<ID3D12PipelineState>();
-                    result = commandList.Reset(GraphicsDevice.NativeCopyCommandAllocator, pInitialState: ref nullPipelineState);
-                    if (result.IsFailure)
-                        result.Throw();
+                    GraphicsDevice.ResetCopyCommandList();
 
                     // Upload data to the temporary texture (same logic as InitializeTexture)
                     scoped Span<PlacedSubresourceFootprint> placedSubresources = stackalloc PlacedSubresourceFootprint[subresourceCount];
@@ -392,11 +389,7 @@ namespace Stride.Graphics
                     var commandList = GraphicsDevice.NativeCopyCommandList;
                     lock (GraphicsDevice.NativeCopyCommandListLock)
                     {
-                        scoped ref var nullPipelineState = ref NullRef<ID3D12PipelineState>();
-                        result = commandList.Reset(GraphicsDevice.NativeCopyCommandAllocator, pInitialState: ref nullPipelineState);
-
-                        if (result.IsFailure)
-                            result.Throw();
+                        GraphicsDevice.ResetCopyCommandList();
 
                         GraphicsDevice.UploadBufferLease uploadLease = null;
                         if (hasInitData)

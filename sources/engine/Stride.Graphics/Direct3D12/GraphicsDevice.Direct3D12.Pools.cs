@@ -48,6 +48,11 @@ public unsafe partial class GraphicsDevice
         /// </summary>
         protected GraphicsDevice GraphicsDevice { get; }
 
+        /// <summary>
+        ///   Gets the number of objects the pool created.
+        /// </summary>
+        public int CreatedCount { get; private set; }
+
 
         /// <summary>
         ///   Initializes a new instance of the <see cref="ResourcePool{T}"/> class.
@@ -117,6 +122,7 @@ public unsafe partial class GraphicsDevice
                 }
 
                 // No pooled object ready to be used, let's create a new one
+                CreatedCount++;
                 return CreateObject();
             }
         }
