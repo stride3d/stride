@@ -35,6 +35,7 @@ internal sealed class RegenerateShadersCommand : Command
             CommandPlacement.VsctParent(VsMainMenu, id: ProjectExploreGroup, priority: 0x0220),
             CommandPlacement.VsctParent(VsMainMenu, id: ItemExploreGroup, priority: 0x0220),
         ],
+        VisibleWhen = ExtensionEntrypoint.StrideSolution,
         // Stride 4.4+ projects (the "Stride" capability, from Stride.Core.props) generate the shader C# at build.
         EnabledWhen = !ActivationConstraint.SolutionHasProjectCapability("Stride"),
     };

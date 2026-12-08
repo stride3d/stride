@@ -32,10 +32,14 @@ internal sealed class ExtensionEntrypoint : Extension
         {
             Icon = "Resources/GameStudio.png",
         },
-        // Only load for Stride solutions: the "Stride" project capability (Stride 4.4+, from Stride.Core.props)
-        // or the StrideAssemblyProcessor build property (fallback for already-released 4.1-4.3).
-        LoadedWhen =
-            ActivationConstraint.SolutionHasProjectCapability("Stride") |
-            ActivationConstraint.SolutionHasProjectBuildProperty("StrideAssemblyProcessor", ".+"),
+        LoadedWhen = StrideSolution,
     };
+
+    /// <summary>
+    /// A Stride solution: one with the "Stride" project capability (Stride 4.4+, from Stride.Core.props) or the
+    /// StrideAssemblyProcessor build property (already-released 4.1-4.3). The extension loads, and its commands show, only there.
+    /// </summary>
+    internal static ActivationConstraint StrideSolution =>
+        ActivationConstraint.SolutionHasProjectCapability("Stride") |
+        ActivationConstraint.SolutionHasProjectBuildProperty("StrideAssemblyProcessor", ".+");
 }

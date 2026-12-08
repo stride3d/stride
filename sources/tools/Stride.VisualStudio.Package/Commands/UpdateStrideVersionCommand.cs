@@ -37,6 +37,7 @@ internal sealed class UpdateStrideVersionCommand : Command
             CommandPlacement.KnownPlacements.ExtensionsMenu,
             CommandPlacement.VsctParent(VsMainMenu, id: SolutionExploreGroup, priority: 0x0210),
         ],
+        VisibleWhen = ExtensionEntrypoint.StrideSolution,
     };
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
