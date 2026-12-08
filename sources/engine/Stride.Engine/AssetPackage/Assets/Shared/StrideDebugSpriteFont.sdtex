@@ -1,5 +1,5 @@
 !Texture
-Id: FF02239B-3697-4EBB-9F37-FE880659E64B
+Id: ff02239b-3697-4ebb-9f37-fe880659e64b
 SerializedVersion: {Stride: 2.0.0}
 Tags: []
 Source: !file ../../Resources/StrideDebugSpriteFont.png
