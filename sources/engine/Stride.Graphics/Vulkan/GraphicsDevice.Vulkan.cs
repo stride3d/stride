@@ -333,6 +333,7 @@ namespace Stride.Graphics
             if (FrameFence.NextFenceValue > (ulong)MaxFramesInFlight)
             {
                 FrameFence.WaitForFenceCPUInternal(FrameFence.NextFenceValue - (ulong)MaxFramesInFlight);
+                nativeResourceCollector.Release();
                 graphicsResourceLinkCollector.Release();
                 TrimRetiredBufferAllocations();
             }
@@ -1149,6 +1150,11 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   The number of native objects of destroyed resources that wait for the GPU to be done with them.
+        /// </summary>
+        internal int PendingNativeResourceCount => nativeResourceCollector.Count;
+
+        /// <summary>
         ///   Tags a Graphics Resource as no having alive references, meaning it should be safe to dispose it
         ///   or discard its contents during the next <see cref="CommandList.MapSubResource"/> or <c>SetData</c> operation.
         /// </summary>
@@ -1609,6 +1615,17 @@ namespace Stride.Graphics
             lock (items)
             {
                 items.Enqueue(new KeyValuePair<ulong, T>(frameFenceValue, item));
+            }
+        }
+
+        public int Count
+        {
+            get
+            {
+                lock (items)
+                {
+                    return items.Count;
+                }
             }
         }
 
