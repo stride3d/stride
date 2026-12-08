@@ -26,8 +26,8 @@ public class TestUploadRouting : BackendTestGameBase
             var commandList = game.GraphicsContext.CommandList;
             Skip.If(device.CopyQueue == device.GraphicsQueue, "Without a copy queue, every upload runs on the graphics queue.");
 
-            // The large upload can't complete before the test releases the copy queue
-            using (var blocker = new QueueBlocker(device, device.CopyQueue))
+            // The large upload can't complete before the test releases its copy queue
+            using (var blocker = new QueueBlocker(device, device.UrgentCopyQueue))
             {
                 var large = Enumerable.Range(0, 4 << 20).ToArray();
                 using var largeBuffer = Buffer.Structured.New(device, large, unorderedAccess: true);
@@ -35,7 +35,7 @@ public class TestUploadRouting : BackendTestGameBase
                 using var smallBuffer = Buffer.Structured.New(device, small, unorderedAccess: true);
 
                 device.Uploader.Submit();
-                Assert.Same(device.CopyQueue.Fence, largeBuffer.WriteSyncPoint.Fence);
+                Assert.Same(device.UrgentCopyQueue.Fence, largeBuffer.WriteSyncPoint.Fence);
                 Assert.Same(device.GraphicsQueue.Fence, smallBuffer.WriteSyncPoint.Fence);
 
                 // The graphics queue runs the small upload before its next submission, whatever the copy queue does
@@ -66,7 +66,7 @@ public class TestUploadRouting : BackendTestGameBase
 
             Assert.Same(uploader.GraphicsLane, uploader.LaneFor(ResourceUploader.SmallUploadSize - 1));
             Assert.Same(uploader.CopyLane, uploader.LaneFor(ResourceUploader.SmallUploadSize));
-            Assert.Equal(game.GraphicsDevice.CopyQueue, uploader.CopyLane.Queue);
+            Assert.Equal(game.GraphicsDevice.UrgentCopyQueue, uploader.CopyLane.Queue);
         });
     }
 }
