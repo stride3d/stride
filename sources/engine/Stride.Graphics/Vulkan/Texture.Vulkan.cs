@@ -267,7 +267,7 @@ namespace Stride.Graphics
 
             if (NativeMemory != VkDeviceMemory.Null)
             {
-                GraphicsDevice.NativeDeviceApi.vkBindBufferMemory(GraphicsDevice.NativeDevice, NativeBuffer, NativeMemory, 0);
+                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkBindBufferMemory(GraphicsDevice.NativeDevice, NativeBuffer, NativeMemory, 0));
             }
         }
 
@@ -333,7 +333,7 @@ namespace Stride.Graphics
 
             if (NativeMemory != VkDeviceMemory.Null)
             {
-                GraphicsDevice.NativeDeviceApi.vkBindImageMemory(GraphicsDevice.NativeDevice, NativeImage, NativeMemory, 0);
+                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkBindImageMemory(GraphicsDevice.NativeDevice, NativeImage, NativeMemory, 0));
             }
         }
 
