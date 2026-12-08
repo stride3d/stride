@@ -34,6 +34,8 @@ namespace Stride.Rendering.Compositing
         private IShadowMapRenderer shadowMapRenderer;
         private Texture depthStencilROCached;
         private MultisampleCount actualMultisampleCount = MultisampleCount.None;
+        private MultisampleCount requestedMultisampleCount = MultisampleCount.None;
+        private PixelFormat clampedDepthFormat = PixelFormat.None;
         private PixelFormat depthStencilFormat = DepthBufferFormat;
         private VRDeviceSystem vrSystem;
 
@@ -100,9 +102,15 @@ namespace Stride.Rendering.Compositing
         public SubsurfaceScatteringBlur SubsurfaceScatteringBlurEffect { get; set; }
 
         /// <summary>
-        /// The level of multi-sampling
+        /// The level of multi-sampling. A change applies from the next frame.
         /// </summary>
         public MultisampleCount MSAALevel { get; set; } = MultisampleCount.None;
+
+        /// <summary>
+        /// Gets the number of samples used to draw, after <see cref="MSAALevel"/> is clamped to what the device supports.
+        /// </summary>
+        [DataMemberIgnore]
+        public MultisampleCount ActualMultisampleCount => actualMultisampleCount;
 
         /// <summary>
         /// MSAA Resolver is used to resolve multi-sampled render targets into normal render targets
@@ -132,27 +140,6 @@ namespace Stride.Rendering.Compositing
             base.InitializeCore();
 
             shadowMapRenderer = Context.RenderSystem.RenderFeatures.OfType<MeshRenderFeature>().FirstOrDefault()?.RenderFeatures.OfType<ForwardLightingRenderFeature>().FirstOrDefault()?.ShadowMapRenderer;
-
-            if (MSAALevel != MultisampleCount.None)
-            {
-                actualMultisampleCount = (MultisampleCount)Math.Min((int)MSAALevel, (int)GraphicsDevice.Features[PixelFormat.R16G16B16A16_Float].MultisampleCountMax);
-                actualMultisampleCount = (MultisampleCount)Math.Min((int)actualMultisampleCount, (int)GraphicsDevice.Features[DepthBufferFormat].MultisampleCountMax);
-
-                // Note: we cannot support MSAA on DX10 now
-                if (GraphicsDevice.Features.HasMultiSampleDepthAsSRV == false)
-                {
-                    // Direct3D has MSAA support starting from version 11 because it requires multisample depth buffers as shader resource views.
-                    // Therefore we force-disable MSAA on any platform that doesn't support MSAA.
-
-                    actualMultisampleCount = MultisampleCount.None;
-                }
-
-                if (actualMultisampleCount != MSAALevel)
-                {
-                    logger.Warning("Multisample count of " + (int)MSAALevel + " samples not supported. Falling back to highest supported sample count of " + (int)actualMultisampleCount + " samples.");
-                }
-            }
-
             var camera = Context.GetCurrentCamera();
 
             vrSystem = Services.GetService<VRDeviceSystem>();
@@ -211,6 +198,47 @@ namespace Stride.Rendering.Compositing
                         camera.ProjectionMatrix = vrSystem.PreviousCameraProjection;
                     }
                 }
+            }
+        }
+
+        // Clamps MSAALevel to what the device supports for the depth format in use. Called once per frame from CollectCore, so collect and draw agree.
+        private void UpdateMultisampleCount()
+        {
+            if (MSAALevel == requestedMultisampleCount && depthStencilFormat == clampedDepthFormat)
+                return;
+
+            requestedMultisampleCount = MSAALevel;
+            clampedDepthFormat = depthStencilFormat;
+
+            if (MSAALevel == MultisampleCount.None)
+            {
+                actualMultisampleCount = MultisampleCount.None;
+                return;
+            }
+
+            var colorMax = GraphicsDevice.Features[PixelFormat.R16G16B16A16_Float].MultisampleCountMax;
+            var depthMax = GraphicsDevice.Features[depthStencilFormat].MultisampleCountMax;
+
+            actualMultisampleCount = (MultisampleCount)Math.Min((int)MSAALevel, (int)colorMax);
+            actualMultisampleCount = (MultisampleCount)Math.Min((int)actualMultisampleCount, (int)depthMax);
+
+            // Direct3D has MSAA support starting from version 11 because it requires multisample depth
+            // buffers as shader resource views.
+            var hasMultisampleDepthAsSRV = GraphicsDevice.Features.HasMultiSampleDepthAsSRV;
+            if (!hasMultisampleDepthAsSRV)
+                actualMultisampleCount = MultisampleCount.None;
+
+            if (actualMultisampleCount != MSAALevel)
+            {
+                var because =
+                    !hasMultisampleDepthAsSRV
+                        ? "this device cannot read a multisampled depth buffer as a shader resource"
+                    : depthMax < MSAALevel
+                        ? $"this device supports at most {(int) depthMax} samples for {depthStencilFormat}"
+                        : $"this device supports at most {(int) colorMax} samples for {PixelFormat.R16G16B16A16_Float}";
+
+                logger.Warning($"Multisample count of {(int) MSAALevel} samples not available, because " +
+                               $"{because}. Falling back to {(int) actualMultisampleCount} samples.");
             }
         }
 
@@ -304,6 +332,8 @@ namespace Stride.Rendering.Compositing
                 depthStencilFormat = context.RenderOutput.DepthStencilFormat;
                 if (depthStencilFormat == PixelFormat.None)
                     depthStencilFormat = DepthBufferFormat;
+
+                UpdateMultisampleCount();
 
                 context.RenderOutput = new RenderOutputDescription(PostEffects != null ? PixelFormat.R16G16B16A16_Float : context.RenderOutput.RenderTargetFormat0, depthStencilFormat, actualMultisampleCount);
 
