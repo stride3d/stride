@@ -726,8 +726,8 @@ namespace Stride.Rendering.Compositing
                         }
                     }
 
-                    //draw mirror to backbuffer (if size is matching and full viewport)
-                    if (VRSettings.CopyMirror)
+                    // Draw the mirror to the output. Without post effects, a frame of the output's size was drawn into the output itself
+                    if (VRSettings.CopyMirror && vrFullSurface != drawContext.CommandList.RenderTarget)
                     {
                         CopyOrScaleTexture(drawContext, vrFullSurface, drawContext.CommandList.RenderTarget);
                     }
