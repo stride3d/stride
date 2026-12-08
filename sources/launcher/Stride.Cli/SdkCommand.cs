@@ -31,16 +31,18 @@ internal static class SdkCommand
         });
 
         // available: print the Stride versions offered by the package sources (one per line, newest first).
+        var localBuilds = new Option<bool>("--local-builds") { Description = "Include the local builds of every Stride checkout of this machine (X.Y.Z-devN), which are otherwise listed only with the tag of their checkout (--tag dev8)." };
         var availableCommand = new Command("available", "List Stride versions available from the package sources.");
         availableCommand.Options.Add(prerelease);
         availableCommand.Options.Add(nightly);
+        availableCommand.Options.Add(localBuilds);
         availableCommand.Options.Add(tag);
         availableCommand.SetAction(async (parseResult, cancellationToken) =>
         {
             // Listing only: the NuGet.config is left as is
             if (parseResult.GetValue(nightly))
                 manager.AddNightlyFeed(save: false);
-            var versions = await manager.GetAvailable(parseResult.GetValue(prerelease), parseResult.GetValue(nightly), parseResult.GetValue(tag), cancellationToken);
+            var versions = await manager.GetAvailable(parseResult.GetValue(prerelease), parseResult.GetValue(nightly), parseResult.GetValue(localBuilds), parseResult.GetValue(tag), cancellationToken);
             if (versions.Count == 0)
             {
                 Console.Error.WriteLine("No Stride version is available from the package sources.");

@@ -69,14 +69,17 @@ public sealed class StrideVersionManager
 
     /// <summary>
     ///   Lists the Stride versions available from the package sources, newest first. Prereleases and nightly builds
-    ///   are excluded unless <paramref name="includePrerelease"/> and <paramref name="includeNightly"/> are set, and
-    ///   custom builds unless <paramref name="tag"/> names theirs, which then lists only them.
+    ///   are excluded unless <paramref name="includePrerelease"/> and <paramref name="includeNightly"/> are set, local
+    ///   builds unless <paramref name="includeLocalBuilds"/> is, and custom builds unless <paramref name="tag"/> names
+    ///   theirs, which then lists only them.
     /// </summary>
-    public async Task<IReadOnlyList<PackageVersion>> GetAvailable(bool includePrerelease, bool includeNightly, string? tag, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<PackageVersion>> GetAvailable(bool includePrerelease, bool includeNightly, bool includeLocalBuilds, string? tag, CancellationToken cancellationToken)
     {
+        // A version on several sources is listed once
         return (await store.FindSourcePackagesById(MainPackageId, cancellationToken))
             .Select(package => package.Version)
-            .Where(version => VersionRules.IsEligible(version, includePrerelease, includeNightly, tag))
+            .Where(version => VersionRules.IsListed(version, includePrerelease, includeNightly, includeLocalBuilds, tag))
+            .Distinct()
             .OrderByDescending(version => version)
             .ToList();
     }
