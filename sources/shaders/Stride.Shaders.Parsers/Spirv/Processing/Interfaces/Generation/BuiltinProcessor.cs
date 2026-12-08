@@ -98,8 +98,8 @@ internal static class BuiltinProcessor
             (ExecutionModel.TessellationControl, StreamVariableType.Output, "SV_TESSFACTOR") => new ArrayType(ScalarType.Float, 4),
             // DX might use float or float[2] but Vulkan expects float[2] in all cases
             (ExecutionModel.TessellationControl, StreamVariableType.Output, "SV_INSIDETESSFACTOR") => new ArrayType(ScalarType.Float, 2),
-            // DX might use float2 or float3 but Vulkan expects float3 in all cases
-            (ExecutionModel.TessellationControl, StreamVariableType.Output, "SV_DOMAINLOCATION") => new VectorType(ScalarType.Float, 3),
+            // DX uses float2 for quad and isoline domains, float3 for tri, but Vulkan expects float3 in all cases
+            (ExecutionModel.TessellationEvaluation, StreamVariableType.Input, "SV_DOMAINLOCATION") => new VectorType(ScalarType.Float, 3),
             // DX uses a uint but Vulkan expects an array, one element per 32 samples
             (ExecutionModel.Fragment, _, "SV_COVERAGE") => new ArrayType(symbolType, 1),
             _ => symbolType,

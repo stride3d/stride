@@ -1,0 +1,50 @@
+// A quad domain shader takes its domain location as a float2, as HLSL declares it.
+namespace Stride.Shaders.Tests;
+
+shader DSQuadDomainLocation
+{
+    stream float4 Position : POSITION;
+    stream float4 ShadingPosition : SV_Position;
+    stream float4 ColorTarget : SV_Target0;
+
+    patchstream float Edges[4] : SV_TessFactor;
+    patchstream float Inside[2] : SV_InsideTessFactor;
+
+    void VSMain()
+    {
+        streams.ShadingPosition = streams.Position;
+    }
+
+    void HSConstantMain(InputPatch<Input, 4> input, const OutputPatch<Input2, 4> output, out Constants constants)
+    {
+        constants.Edges[0] = 4;
+        constants.Edges[1] = 4;
+        constants.Edges[2] = 4;
+        constants.Edges[3] = 4;
+        constants.Inside[0] = 4;
+        constants.Inside[1] = 4;
+    }
+
+    [domain("quad")]
+    [partitioning("integer")]
+    [outputtopology("triangle_cw")]
+    [outputcontrolpoints(4)]
+    [patchconstantfunc("HSConstantMain")]
+    void HSMain(InputPatch<Input, 4> input, out Output output, uint uCPID : SV_OutputControlPointID)
+    {
+        streams = input[uCPID];
+        output = streams;
+    }
+
+    [domain("quad")]
+    void DSMain(const OutputPatch<Input, 4> input, out Output output, in Constants constants, float2 uv : SV_DomainLocation)
+    {
+        streams.ShadingPosition = lerp(lerp(input[0].ShadingPosition, input[1].ShadingPosition, uv.x), lerp(input[3].ShadingPosition, input[2].ShadingPosition, uv.x), uv.y);
+        output = streams;
+    }
+
+    void PSMain()
+    {
+        streams.ColorTarget = float4(1, 1, 1, 1);
+    }
+}
