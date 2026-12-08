@@ -64,6 +64,54 @@ public class TestAssemblyContainer
     }
 
     [Fact]
+    public void DependencyOfDepsJsonResolvesFromFallbackPackageFolder()
+    {
+        // A build output whose .deps.json names a package that is only in a fallback folder of its NuGet.Config
+        using var directory = new TemporaryDirectory();
+        var bin = Path.Combine(directory.Path, "bin");
+        Directory.CreateDirectory(bin);
+        var (packagePath, dependencyName) = EmitPackageWithDependency(bin);
+        var packageId = dependencyName.ToLowerInvariant();
+        var fallbackFile = Path.Combine(directory.Path, "fallback", packageId, "1.0.0", "lib", "net10.0", dependencyName + ".dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(fallbackFile)!);
+        File.Move(Path.Combine(bin, dependencyName + ".dll"), fallbackFile);
+        File.WriteAllText(Path.Combine(directory.Path, "NuGet.Config"), $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <configuration>
+              <fallbackPackageFolders>
+                <add key="test" value="{Path.Combine(directory.Path, "fallback")}" />
+              </fallbackPackageFolders>
+            </configuration>
+            """);
+        File.WriteAllText(Path.ChangeExtension(packagePath, ".deps.json"), $$"""
+            {
+              "runtimeTarget": { "name": ".NETCoreApp,Version=v10.0" },
+              "targets": {
+                ".NETCoreApp,Version=v10.0": {
+                  "Package/1.0.0": { "dependencies": { "{{dependencyName}}": "1.0.0" }, "runtime": { "{{Path.GetFileName(packagePath)}}": {} } },
+                  "{{dependencyName}}/1.0.0": { "runtime": { "lib/net10.0/{{dependencyName}}.dll": {} } }
+                }
+              },
+              "libraries": {
+                "Package/1.0.0": { "type": "project", "serviceable": false, "sha512": "" },
+                "{{dependencyName}}/1.0.0": { "type": "package", "serviceable": true, "sha512": "", "path": "{{packageId}}/1.0.0" }
+              }
+            }
+            """);
+
+        var container = new AssemblyContainer();
+        var package = container.LoadAssemblyFromPath(packagePath);
+        Assert.NotNull(package);
+        var dependency = package.GetType("PackageType")?.BaseType?.Assembly;
+        Assert.NotNull(dependency);
+
+        Assert.Equal(fallbackFile, Assert.Single(container.LoadedAssemblies, x => x.Assembly == dependency).Path);
+
+        container.UnloadAssembly(package);
+        container.UnloadAssembly(dependency);
+    }
+
+    [Fact]
     public void ReloadLoadsANewCopyThatNamesResolveTo()
     {
         using var directory = new TemporaryDirectory();
