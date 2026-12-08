@@ -296,21 +296,18 @@ namespace Stride.Assets
             string[] textureTypes = ["Stride.Graphics.Texture", "Stride.Graphics.TextureDescription"];
             registry.Code("4.6.3.0",
             [
-                // 4.6.3: GraphicsResourceUsage became CpuAccess, which says how the CPU reaches the memory of a resource.
+                // 4.6.3: GraphicsResourceUsage became CpuAccess, which says how the CPU reaches the memory of a Buffer.
                 // Immutable merged into None with Default, so a test of Immutable alone stays, for the compile error; so do
-                // uses as numbers, as the values moved. A Dynamic Texture becomes None, which SetData writes, where the value
-                // certainly goes to a Texture, as only Direct3D 11 makes a dynamic Texture; elsewhere Write.
-                Rewrite("Replace `GraphicsResourceUsage` with `CpuAccess`: `Default` and `Immutable` become `None`, `Dynamic` becomes `None` for a Texture and `Write` otherwise, and `Staging` becomes `Read` except for a Texture, where it stays for the compile error",
+                // uses as numbers, as the values moved. A Texture has no CpuAccess: it is in GPU memory, which Default,
+                // Immutable and Dynamic gave it (SetData writes it), so their arguments and assignments go where the value
+                // certainly goes to a Texture; Staging, and a value through a variable, stay for the compile error.
+                Rewrite("Replace `GraphicsResourceUsage` with `CpuAccess`: `Default` and `Immutable` become `None`, `Dynamic` becomes `Write` and `Staging` becomes `Read`; the usage of a Texture goes where it is `Default`, `Immutable` or `Dynamic`",
                     TypeRename("Stride.Graphics.GraphicsResourceUsage", "CpuAccess"),
                     EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Default", "None"),
-                    EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Dynamic", "None", onlyFor: textureTypes),
-                    EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Dynamic", "Write", exceptFor: textureTypes),
-                    // No CpuAccess gives a staging Texture: the CPU reads a Texture through a Buffer
-                    EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Staging", "Read", exceptFor: textureTypes),
+                    EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Dynamic", "Write"),
+                    EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Staging", "Read"),
                     MemberRename("Stride.Graphics.BufferDescription", "Usage", "CpuAccess", leaveNumericUses: true),
-                    MemberRename("Stride.Graphics.TextureDescription", "Usage", "CpuAccess", leaveNumericUses: true),
                     MemberRename("Stride.Graphics.Buffer", "Usage", "CpuAccess", leaveNumericUses: true),
-                    MemberRename("Stride.Graphics.Texture", "Usage", "CpuAccess", leaveNumericUses: true),
                     MemberRename("Stride.Graphics.Data.BufferData", "Usage", "CpuAccess", leaveNumericUses: true),
                     ParameterRename("Stride.Graphics.BufferDescription", ".ctor", "usage", "cpuAccess"),
                     ParameterRename("Stride.Graphics.Buffer", "New", "usage", "cpuAccess"),
@@ -320,20 +317,11 @@ namespace Stride.Assets
                     ParameterRename("Stride.Graphics.Buffer+Raw", "New", "usage", "cpuAccess"),
                     ParameterRename("Stride.Graphics.Buffer+Typed", "New", "usage", "cpuAccess"),
                     ParameterRename("Stride.Graphics.Buffer+Vertex", "New", "usage", "cpuAccess"),
-                    ParameterRename("Stride.Graphics.Texture", "New", "usage", "cpuAccess"),
-                    ParameterRename("Stride.Graphics.Texture", "New1D", "usage", "cpuAccess"),
-                    ParameterRename("Stride.Graphics.Texture", "New2D", "usage", "cpuAccess"),
-                    ParameterRename("Stride.Graphics.Texture", "New3D", "usage", "cpuAccess"),
-                    ParameterRename("Stride.Graphics.Texture", "NewCube", "usage", "cpuAccess"),
-                    ParameterRename("Stride.Graphics.Texture", "Load", "usage", "cpuAccess"),
-                    ParameterRename("Stride.Graphics.TextureDescription", "New1D", "usage", "cpuAccess"),
-                    ParameterRename("Stride.Graphics.TextureDescription", "New2D", "usage", "cpuAccess"),
-                    ParameterRename("Stride.Graphics.TextureDescription", "New3D", "usage", "cpuAccess"),
-                    ParameterRename("Stride.Graphics.TextureDescription", "NewCube", "usage", "cpuAccess"),
-                    ParameterRename("Stride.Graphics.TextureDescription", "FromDescription", "usage", "cpuAccess"),
                     ParameterRename("Stride.Rendering.RendererCoreBase", "NewScopedTypedBuffer", "usage", "cpuAccess"),
-                    // Last: it removes switch labels and arms that hold edits of the rewrites above
-                    EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Immutable", "None", mergedWith: "Default")),
+                    // After the renames: it removes switch labels and arms that hold their edits
+                    EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Immutable", "None", mergedWith: "Default"),
+                    // Last: it removes arguments and assignments that hold edits of the rewrites above
+                    EnumValueRemove("Stride.Graphics.GraphicsResourceUsage", ["Default", "Immutable", "Dynamic"], textureTypes)),
 
                 // 4.6.3: with Immutable gone, a cloneable description is the description itself.
                 Rewrite(FluentCallRemove("Stride.Graphics.TextureDescription", "ToCloneableDescription")),

@@ -1290,12 +1290,13 @@ public class TestCodeUpgrade
     }
 
     [Fact]
-    public async Task EnumMemberRenameGivesAnotherNameWhereTheValueGoesToAType()
+    public async Task EnumValueRemoveDropsTheValuesThatGoToAType()
     {
+        // The 4.6.3 shape: a Texture has no CpuAccess any more, and its usage was Default, Immutable or Dynamic
         var source = EnumMergeSource + """
             namespace TestNs
             {
-                public class Texture { public static Texture New(OldUsage usage) => null; public OldUsage Usage { get; set; } }
+                public class Texture { public static Texture New(int size, OldUsage usage = OldUsage.Default) => null; public OldUsage Usage { get; set; } }
                 public class Buffer { public static Buffer New(OldUsage usage) => null; }
             }
 
@@ -1305,33 +1306,32 @@ public class TestCodeUpgrade
 
                 class User
                 {
-                    Texture A() => Texture.New(OldUsage.Dynamic);
-                    Texture B(bool b) => Texture.New(b ? OldUsage.Dynamic : OldUsage.Staging);
-                    void C(Texture t) => t.Usage = OldUsage.Dynamic;
-                    Texture D() => new Texture { Usage = OldUsage.Dynamic };
-                    Buffer E() => Buffer.New(OldUsage.Dynamic);
-                    Texture F() { var usage = OldUsage.Dynamic; return Texture.New(usage); }
-                    Buffer G() => Buffer.New(OldUsage.Staging);
+                    Texture A() => Texture.New(4, OldUsage.Dynamic);
+                    Texture B() => Texture.New(4, usage: OldUsage.Default);
+                    Texture C(bool b) => Texture.New(4, b ? OldUsage.Default : OldUsage.Staging);
+                    void D(Texture t) { t.Usage = OldUsage.Immutable; }
+                    Texture E() => new Texture { Usage = OldUsage.Default };
+                    Texture F() => Texture.New(4, OldUsage.Staging);
+                    Buffer G() => Buffer.New(OldUsage.Dynamic);
                 }
             }
             """;
         var upgrade = Rewrite(
             TypeRename("TestNs.OldUsage", "CpuAccess"),
-            EnumMemberRename("TestNs.OldUsage", "Dynamic", "None", onlyFor: ["TestNs.Texture"]),
-            EnumMemberRename("TestNs.OldUsage", "Dynamic", "Write", exceptFor: ["TestNs.Texture"]),
-            EnumMemberRename("TestNs.OldUsage", "Staging", "Read", exceptFor: ["TestNs.Texture"]));
+            EnumMemberRename("TestNs.OldUsage", "Dynamic", "Write"),
+            EnumMemberRename("TestNs.OldUsage", "Staging", "Read"),
+            EnumValueRemove("TestNs.OldUsage", ["Default", "Immutable", "Dynamic"], ["TestNs.Texture"]));
 
         var result = await ApplyAsync(source, upgrade);
 
-        Assert.Contains("Texture A() => Texture.New(CpuAccess.None);", result);
+        Assert.Contains("Texture A() => Texture.New(4);", result);
+        Assert.Contains("Texture B() => Texture.New(4);", result);
+        Assert.DoesNotContain("t.Usage", result);
+        Assert.DoesNotContain("Usage = CpuAccess", result);
         // Left for the compile error
-        Assert.Contains("Texture.New(b ? CpuAccess.None : CpuAccess.Staging)", result);
-        Assert.Contains("Buffer G() => Buffer.New(CpuAccess.Read);", result);
-        Assert.Contains("t.Usage = CpuAccess.None;", result);
-        Assert.Contains("new Texture { Usage = CpuAccess.None }", result);
-        Assert.Contains("Buffer E() => Buffer.New(CpuAccess.Write);", result);
-        // Through a variable it is not certain: the other name
-        Assert.Contains("var usage = CpuAccess.Write;", result);
+        Assert.Contains("Texture.New(4, b ? CpuAccess.Default : CpuAccess.Read)", result);
+        Assert.Contains("Texture F() => Texture.New(4, CpuAccess.Read);", result);
+        Assert.Contains("Buffer G() => Buffer.New(CpuAccess.Write);", result);
     }
 
     [Fact]
@@ -2518,6 +2518,7 @@ public class TestCodeUpgrade
     {
         Assert.Equal(["Old"], Rewrite(MemberRename("TestNs.Target", "Old", "New")).Names);
         Assert.Equal(["Dynamic"], Rewrite(EnumMemberRename("TestNs.Usage", "Dynamic", "Write", mergedWith: "None")).Names);
+        Assert.Equal(["Staging", "Dynamic"], Rewrite(EnumValueRemove("TestNs.Usage", ["Staging", "Dynamic"], ["TestNs.Texture"])).Names);
         Assert.Equal(["IsSRgb"], Rewrite(MethodToProperty("TestNs.Target", "IsSRgb")).Names);
         Assert.Equal(["Free"], Rewrite(StaticMemberMove("TestNs.Utilities", "Free", "TestNs.MemoryUtilities")).Names);
         // A constructor isn't named where it is called, the parameter of a named argument is

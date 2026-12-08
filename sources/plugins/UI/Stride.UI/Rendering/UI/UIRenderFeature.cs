@@ -122,7 +122,7 @@ namespace Stride.Rendering.UI
                 {
                     var renderTarget = renderingContext.RenderTarget;
                     var depthFormat = GetDepthStencilFormat(graphicsDeviceService.GraphicsDevice, renderTarget.MultisampleCount);
-                    var description = TextureDescription.New2D(renderTarget.Width, renderTarget.Height, 1, depthFormat, TextureFlags.DepthStencil, 1, CpuAccess.None, renderTarget.MultisampleCount);
+                    var description = TextureDescription.New2D(renderTarget.Width, renderTarget.Height, 1, depthFormat, TextureFlags.DepthStencil, 1, renderTarget.MultisampleCount);
                     scopedDepthBuffer = context.RenderContext.Allocator.GetTemporaryTexture(description);
                     break;
                 }

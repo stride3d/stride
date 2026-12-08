@@ -43,14 +43,4 @@ public struct TextureViewDescription
     ///   If the Texture has a single mipmap, this should be zero (i.e. the first index).
     /// </remarks>
     public int MipLevel;
-
-
-    /// <summary>
-    ///   Returns a copy of this description modified to describe a Texture View that will be used for staging.
-    /// </summary>
-    /// <returns>A staging-compatible copy of the View description.</returns>
-    public readonly TextureViewDescription ToStagingDescription()
-    {
-        return this with { Flags = TextureFlags.None };
-    }
 }

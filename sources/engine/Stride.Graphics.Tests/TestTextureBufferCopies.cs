@@ -58,6 +58,23 @@ public class TestTextureBufferCopies : GraphicTestGameBase
         });
     }
 
+    [Theory]
+    [InlineData(PixelFormat.D16_UNorm)]
+    [InlineData(PixelFormat.D32_Float)]
+    public void DepthOnlyFormatsSetAndGetData(PixelFormat format)
+    {
+        PerformTest(game =>
+        {
+            var commandList = game.GraphicsContext.CommandList;
+            using var texture = Texture.New2D(game.GraphicsDevice, 37, 21, format, TextureFlags.DepthStencil | TextureFlags.ShaderResource);
+            var size = (int) texture.GetCopyableFootprint(0).TightSize;
+            var texels = format == PixelFormat.D32_Float ? RandomDepths(size, seed: 9) : RandomBytes(size, seed: 9);
+
+            texture.SetData(commandList, texels);
+            Assert.Equal(texels, texture.GetData<byte>(commandList));
+        });
+    }
+
     [Fact]
     public void AReadWriteBufferIsNotACopySource()
     {

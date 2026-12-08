@@ -36,7 +36,7 @@ Written by `TestUpgradeSteps.StrideStepsMatchTheirList`: run it with `STRIDE_UPD
 | `Stride-4.5.12-P1` | Write `SamplerState` in place of the types `sampler` and `Sampler` in `.sdsl` files |
 | `Stride-4.6.1-C1` | Use the `System.Numerics` types for `Vector2`, `Vector3`, `Vector4`, `Quaternion`, `Matrix` (`Matrix4x4`) and `Plane`, and `System.Half` for `Half` (may change behaviour silently) |
 | `Stride-4.6.2-C1` | Call the functions of the colors, the bounding types, the rectangles, `Ray` and `CollisionHelper` without `ref`, and use the result they return |
-| `Stride-4.6.3-C1` | Replace `GraphicsResourceUsage` with `CpuAccess`: `Default` and `Immutable` become `None`, `Dynamic` becomes `None` for a Texture and `Write` otherwise, and `Staging` becomes `Read` except for a Texture, where it stays for the compile error |
+| `Stride-4.6.3-C1` | Replace `GraphicsResourceUsage` with `CpuAccess`: `Default` and `Immutable` become `None`, `Dynamic` becomes `Write` and `Staging` becomes `Read`; the usage of a Texture goes where it is `Default`, `Immutable` or `Dynamic` |
 | `Stride-4.6.3-C2` | Remove the calls of `TextureDescription.ToCloneableDescription` |
 | `Stride-4.6.3-C3` | Remove the `allocator` argument of the `ResourceGroupAllocator` constructor |
 | `Stride-4.6.3-C4` | Remove the calls of `ResourceGroupAllocator.Flush` |

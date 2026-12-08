@@ -772,7 +772,7 @@ namespace Stride.Graphics
         /// <summary>
         ///   Copies a subresource of a Texture, or a box of texels of one, into a Buffer at an offset.
         /// </summary>
-        /// <param name="texture">The Texture to copy from. Not a staging Texture, a multi-sampled one, or a depth-stencil one with a stencil.</param>
+        /// <param name="texture">The Texture to copy from. Not a multi-sampled one, or a depth-stencil one with a stencil.</param>
         /// <param name="subresource">
         ///   The index of the subresource of the whole Texture (the parent of a View): <c>arraySlice * MipLevelCount + mipLevel</c>.
         /// </param>
@@ -793,8 +793,8 @@ namespace Stride.Graphics
         ///   next CPU access or copy waits for this copy.
         /// </remarks>
         /// <exception cref="ArgumentException">
-        ///   <paramref name="texture"/> is a staging Texture, or <paramref name="bufferOffset"/> is not one the graphics API
-        ///   accepts for the format, or the texels don't fit in <paramref name="buffer"/>.
+        ///   <paramref name="bufferOffset"/> is not one the graphics API accepts for the format, or the texels don't fit in
+        ///   <paramref name="buffer"/>.
         /// </exception>
         /// <exception cref="NotSupportedException">
         ///   <paramref name="texture"/> is a multi-sampled Texture or a depth-stencil one with a stencil, or the device can't copy into
@@ -820,7 +820,7 @@ namespace Stride.Graphics
         ///   <see cref="Texture.GetCopyableFootprint(int, long)"/> or <see cref="Texture.GetCopyableFootprint(int, ResourceRegion, long)"/>
         ///   gives at that offset: an offset the graphics API accepts for the format.
         /// </param>
-        /// <param name="texture">The Texture to copy into. Not a staging Texture, a multi-sampled one, or a depth-stencil one with a stencil.</param>
+        /// <param name="texture">The Texture to copy into. Not a multi-sampled one, or a depth-stencil one with a stencil.</param>
         /// <param name="subresource">
         ///   The index of the subresource of the whole Texture (the parent of a View): <c>arraySlice * MipLevelCount + mipLevel</c>.
         /// </param>
@@ -841,9 +841,8 @@ namespace Stride.Graphics
         ///   </para>
         /// </remarks>
         /// <exception cref="ArgumentException">
-        ///   <paramref name="buffer"/> is <see cref="CpuAccess.Read"/>, <paramref name="texture"/> is a staging Texture,
-        ///   or <paramref name="bufferOffset"/> is not one the graphics API accepts for the format, or the texels don't fit in
-        ///   <paramref name="buffer"/>.
+        ///   <paramref name="buffer"/> is <see cref="CpuAccess.Read"/>, or <paramref name="bufferOffset"/> is not one the graphics
+        ///   API accepts for the format, or the texels don't fit in <paramref name="buffer"/>.
         /// </exception>
         /// <exception cref="NotSupportedException">
         ///   <paramref name="texture"/> is a multi-sampled Texture or a depth-stencil one with a stencil, or Direct3D 11 with a
@@ -868,8 +867,6 @@ namespace Stride.Graphics
             ArgumentNullException.ThrowIfNull(buffer);
 
             var root = texture.RootTexture;
-            if (root.CpuAccess == CpuAccess.Read)
-                throw new ArgumentException("A staging Texture can't be copied to or from a Buffer: it is one already.", nameof(texture));
             if (root.IsMultiSampled)
                 throw new NotSupportedException("A multi-sampled Texture can't be copied to or from a Buffer: resolve it into a Texture that is not multi-sampled first (CommandList.CopyMultisample).");
             if (root.IsDepthStencil && root.Format is PixelFormat.D24_UNorm_S8_UInt or PixelFormat.D32_Float_S8X24_UInt or PixelFormat.R24G8_Typeless or PixelFormat.R32G8X24_Typeless)
@@ -954,7 +951,6 @@ namespace Stride.Graphics
         ///   The two Textures have the same format, or formats of the same group (such as <see cref="PixelFormat.R8G8B8A8_UNorm"/>
         ///   and <see cref="PixelFormat.R8G8B8A8_UNorm_SRgb"/>), and the same multi-sample count.
         /// </remarks>
-        /// <exception cref="ArgumentException">A Texture is a staging Texture (see <see cref="Copy"/>).</exception>
         /// <exception cref="ArgumentOutOfRangeException">A subresource is not one of its Texture.</exception>
         public void CopyTexture(Texture source, int sourceSubresource, ResourceRegion? sourceRegion, Texture destination, int destinationSubresource, int dstX = 0, int dstY = 0, int dstZ = 0)
         {
@@ -962,8 +958,6 @@ namespace Stride.Graphics
             ArgumentNullException.ThrowIfNull(destination);
             var sourceRoot = source.RootTexture;
             var destinationRoot = destination.RootTexture;
-            if (sourceRoot.CpuAccess == CpuAccess.Read || destinationRoot.CpuAccess == CpuAccess.Read)
-                throw new ArgumentException("A staging Texture is copied with Copy or CopyRegion.");
             if ((uint) sourceSubresource >= (uint) (sourceRoot.MipLevelCount * sourceRoot.ArraySize))
                 throw new ArgumentOutOfRangeException(nameof(sourceSubresource));
             if ((uint) destinationSubresource >= (uint) (destinationRoot.MipLevelCount * destinationRoot.ArraySize))
@@ -971,6 +965,80 @@ namespace Stride.Graphics
 
             RecordDebugCounter(DebugCounterKind.Copy);
             CopyTextureImpl(sourceRoot, sourceSubresource, sourceRegion, destinationRoot, destinationSubresource, dstX, dstY, dstZ);
+        }
+
+        /// <summary>
+        ///   Copies all of a Graphics Resource into another one: every subresource of a Texture (of the whole Texture, for a
+        ///   View), or the bytes of a Buffer.
+        /// </summary>
+        /// <param name="source">The Graphics Resource to copy from.</param>
+        /// <param name="destination">The Graphics Resource to copy into, of the same type, size and format group.</param>
+        /// <remarks>
+        ///   A Texture goes in one copy of the whole resource; a Buffer as with <see cref="CopyBuffer"/>.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">
+        ///   One is a Texture and the other a Buffer, or the two Textures differ in size, mip-levels or array size.
+        /// </exception>
+        public void Copy(GraphicsResource source, GraphicsResource destination)
+        {
+            ArgumentNullException.ThrowIfNull(source);
+            ArgumentNullException.ThrowIfNull(destination);
+            RecordDebugCounter(DebugCounterKind.Copy);
+
+            if (source is Texture sourceTexture && destination is Texture destinationTexture)
+            {
+                var sourceRoot = sourceTexture.RootTexture;
+                var destinationRoot = destinationTexture.RootTexture;
+                if (sourceRoot.Width != destinationRoot.Width || sourceRoot.Height != destinationRoot.Height || sourceRoot.Depth != destinationRoot.Depth ||
+                    sourceRoot.ArraySize != destinationRoot.ArraySize || sourceRoot.MipLevelCount != destinationRoot.MipLevelCount)
+                    throw new InvalidOperationException("The two Textures differ in size, mip-levels or array size.");
+
+                CopyWholeTextureImpl(sourceRoot, destinationRoot);
+            }
+            else if (source is Buffer sourceBuffer && destination is Buffer destinationBuffer)
+            {
+                CopyBufferImpl(sourceBuffer, sourceOffset: 0, destinationBuffer, destinationOffset: 0, sourceBuffer.SizeInBytes);
+            }
+            else throw new InvalidOperationException($"Cannot copy data between GraphicsResources of types [{source.GetType()}] and [{destination.GetType()}].");
+        }
+
+        /// <summary>
+        ///   Copies a region of a subresource into a subresource of another Graphics Resource of the same type, or of the same one.
+        /// </summary>
+        /// <param name="source">The Graphics Resource to copy from.</param>
+        /// <param name="sourceSubResourceIndex">The subresource of <paramref name="source"/> to copy from; 0 for a Buffer.</param>
+        /// <param name="sourceRegion">
+        ///   The region to copy, or <see langword="null"/> for the whole subresource: a box of texels for a Texture; for a
+        ///   Buffer, its <see cref="ResourceRegion.Left"/> and <see cref="ResourceRegion.Right"/> are bytes.
+        /// </param>
+        /// <param name="destination">The Graphics Resource to copy into.</param>
+        /// <param name="destinationSubResourceIndex">The subresource of <paramref name="destination"/> to copy into; 0 for a Buffer.</param>
+        /// <param name="dstX">Where the region goes in the destination: the X coordinate in texels, or the offset in bytes for a Buffer.</param>
+        /// <param name="dstY">The Y coordinate the region goes to, in texels.</param>
+        /// <param name="dstZ">The Z coordinate the region goes to, in texels.</param>
+        /// <remarks>
+        ///   It copies with <see cref="CopyTexture"/> or <see cref="CopyBuffer"/>, which take texel boxes and byte ranges
+        ///   without the mixed coordinates of a Buffer region.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">One is a Texture and the other a Buffer.</exception>
+        public void CopyRegion(GraphicsResource source, int sourceSubResourceIndex, ResourceRegion? sourceRegion,
+                               GraphicsResource destination, int destinationSubResourceIndex, int dstX = 0, int dstY = 0, int dstZ = 0)
+        {
+            ArgumentNullException.ThrowIfNull(source);
+            ArgumentNullException.ThrowIfNull(destination);
+            RecordDebugCounter(DebugCounterKind.Copy);
+
+            if (source is Texture sourceTexture && destination is Texture destinationTexture)
+            {
+                CopyTextureImpl(sourceTexture.RootTexture, sourceSubResourceIndex, sourceRegion, destinationTexture.RootTexture, destinationSubResourceIndex, dstX, dstY, dstZ);
+            }
+            else if (source is Buffer sourceBuffer && destination is Buffer destinationBuffer)
+            {
+                var sourceOffset = sourceRegion?.Left ?? 0;
+                var size = sourceRegion is { } region ? region.Right - region.Left : sourceBuffer.SizeInBytes;
+                CopyBufferImpl(sourceBuffer, sourceOffset, destinationBuffer, dstX, size);
+            }
+            else throw new InvalidOperationException("Cannot copy data between Buffers and Textures.");
         }
 
         private partial void CopyBufferImpl(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size);

@@ -468,6 +468,47 @@ public static partial class CodeUpgrades
     }
 
     /// <summary>
+    /// Migrates a parameter or a member that types lost, where its value said what they now always do:
+    /// <c>Texture.New2D(device, 64, 64, format, flags, GraphicsResourceUsage.Default)</c> → <c>Texture.New2D(device, 64, 64, format, flags)</c>.
+    /// Removes the argument, the object initializer assignment or the assignment statement that gives one of the members of an enum,
+    /// as written, to a method, constructor, property or field of one of the types. A value through a conditional or a variable stays,
+    /// for the compile error. Put this rewrite after the other rewrites of its batch, as the nodes it removes may hold their edits.
+    /// </summary>
+    /// <param name="enumType">The full metadata name of the enum.</param>
+    /// <param name="memberNames">The members whose value goes.</param>
+    /// <param name="forTypes">The full names of the types whose parameter or member went.</param>
+    public static SymbolRewrite EnumValueRemove(string enumType, string[] memberNames, string[] forTypes)
+    {
+        ArgumentNullException.ThrowIfNull(enumType);
+        ArgumentNullException.ThrowIfNull(memberNames);
+        ArgumentNullException.ThrowIfNull(forTypes);
+        return new SymbolRewrite(
+            compilation => memberNames.SelectMany(m => ResolveMembers(compilation, enumType, m)).Where(x => x is IFieldSymbol { ContainingType.TypeKind: TypeKind.Enum }),
+            (editor, referenceNode, symbol) =>
+            {
+                if (referenceNode is not SimpleNameSyntax name || name.Parent is NameMemberCrefSyntax)
+                    return;
+
+                var expression = SkipParentheses(ReferenceExpression(name));
+                if (!GoesTo(editor.SemanticModel, expression, forTypes))
+                    return;
+                switch (expression.Parent)
+                {
+                    case ArgumentSyntax argument:
+                        editor.RemoveNode(argument, SyntaxRemoveOptions.KeepNoTrivia);
+                        break;
+                    case AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } assignment:
+                        editor.RemoveNode(assignment, SyntaxRemoveOptions.KeepNoTrivia);
+                        break;
+                    case AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax statement }:
+                        editor.RemoveNode(statement, SyntaxRemoveOptions.KeepNoTrivia);
+                        break;
+                }
+            }) { Description = $"Remove the arguments and assignments that give {string.Join(", ", memberNames.Select(m => $"`{TypeName(enumType)}.{m}`"))} to {string.Join(" or ", forTypes.Select(t => $"`{TypeName(t)}`"))}",
+                 Names = memberNames };
+    }
+
+    /// <summary>
     /// Migrates a member of an enum renamed: <c>GraphicsResourceUsage.Dynamic</c> → <c>GraphicsResourceUsage.Write</c>. Only
     /// the name of the member changes, so that it composes with a <see cref="TypeRename"/> of the enum in the same batch
     /// (<c>CpuAccess.Write</c>), through <c>using static</c> too. A use of the member as a number (cast to a number or to
@@ -486,15 +527,7 @@ public static partial class CodeUpgrades
     /// arm goes. A cref of it stays too, as it says something of that member alone. Put this rewrite after the other rewrites of its
     /// batch, as the labels and arms it removes may hold their edits.
     /// </param>
-    /// <param name="onlyFor">
-    /// The full names of types: the member is renamed only where its value goes to one of them, as an argument for a method or
-    /// constructor of the type or the right of an assignment to a property or field of it, through a conditional or a switch
-    /// expression. With <paramref name="exceptFor"/> in another rewrite of the same member, a member gets a new name of its own
-    /// where it certainly goes to those types.
-    /// </param>
-    /// <param name="exceptFor">The full names of types: the member is renamed except where its value goes to one of them.</param>
-    public static SymbolRewrite EnumMemberRename(string enumType, string memberName, string newMemberName, string mergedWith = null,
-                                                 string[] onlyFor = null, string[] exceptFor = null)
+    public static SymbolRewrite EnumMemberRename(string enumType, string memberName, string newMemberName, string mergedWith = null)
     {
         ArgumentNullException.ThrowIfNull(enumType);
         ArgumentNullException.ThrowIfNull(memberName);
@@ -509,17 +542,13 @@ public static partial class CodeUpgrades
                 // A cref of a merged member says something of that member alone: it stays. A cref has no value that goes anywhere.
                 if (name.Parent is NameMemberCrefSyntax)
                 {
-                    if (mergedWith is null && onlyFor is null)
+                    if (mergedWith is null)
                         editor.ReplaceNode(name, Renamed(name, newMemberName));
                     return;
                 }
 
                 var expression = SkipParentheses(ReferenceExpression(name));
                 if (IsUsedAsNumber(editor.SemanticModel, expression))
-                    return;
-                if (onlyFor is not null && !GoesTo(editor.SemanticModel, expression, onlyFor))
-                    return;
-                if (exceptFor is not null && GoesTo(editor.SemanticModel, expression, exceptFor))
                     return;
                 if (mergedWith is null)
                 {
@@ -535,9 +564,7 @@ public static partial class CodeUpgrades
                     editor.ReplaceNode(name, Renamed(name, newMemberName));
                 else
                     MergeTest(editor, expression, type);
-            }) { Description = (mergedWith is null ? $"Rename `{TypeName(enumType)}.{memberName}` to `{newMemberName}`" : $"Rename `{TypeName(enumType)}.{memberName}` to `{newMemberName}`, as `{mergedWith}` is")
-                               + (onlyFor is not null ? $" where it goes to {string.Join(" or ", onlyFor.Select(t => $"`{TypeName(t)}`"))}" : "")
-                               + (exceptFor is not null ? $" except where it goes to {string.Join(" or ", exceptFor.Select(t => $"`{TypeName(t)}`"))}" : ""),
+            }) { Description = mergedWith is null ? $"Rename `{TypeName(enumType)}.{memberName}` to `{newMemberName}`" : $"Rename `{TypeName(enumType)}.{memberName}` to `{newMemberName}`, as `{mergedWith}` is",
                  Names = MemberNames(memberName) };
 
         // Where the member is a value the code gives on: a variable, field or parameter default value, the right of an assignment, a
@@ -554,36 +581,6 @@ public static partial class CodeUpgrades
                     && SymbolEqualityComparer.Default.Equals(parameter.OriginalDefinition.Type, type),
                 _ => false,
             };
-        }
-
-        // Where the value goes to one of the types: an argument for a method or constructor of it, or the right of an assignment to a
-        // property or field of it
-        static bool GoesTo(SemanticModel semanticModel, ExpressionSyntax expression, string[] typeNames)
-        {
-            var node = OutermostValue(expression);
-            var target = node.Parent switch
-            {
-                ArgumentSyntax argument => (semanticModel.GetOperation(argument) as IArgumentOperation)?.Parameter?.ContainingSymbol,
-                AssignmentExpressionSyntax assignment when assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && assignment.Right == node
-                    => semanticModel.GetSymbolInfo(assignment.Left).Symbol,
-                _ => null,
-            };
-            return target?.ContainingType is { } type && typeNames.Contains(type.ToDisplayString());
-        }
-
-        // The expression a conditional or a switch expression gives the value through
-        static SyntaxNode OutermostValue(ExpressionSyntax expression)
-        {
-            SyntaxNode node = expression;
-            while (true)
-            {
-                if (node.Parent is ConditionalExpressionSyntax conditional && conditional.Condition != node)
-                    node = SkipParentheses(conditional);
-                else if (node.Parent is SwitchExpressionArmSyntax arm && arm.Expression == node)
-                    node = SkipParentheses((SwitchExpressionSyntax)arm.Parent);
-                else
-                    return node;
-            }
         }
 
         // A test of the member that a test of mergedWith next to it already does: the label, arm or alternative goes
@@ -655,6 +652,36 @@ public static partial class CodeUpgrades
             bool IsMergedWith(ExpressionSyntax value)
                 => semanticModel.GetSymbolInfo(value).Symbol is IFieldSymbol field && field.Name == mergedWith
                     && SymbolEqualityComparer.Default.Equals(field.ContainingType, type);
+        }
+    }
+
+    // Where the value goes to one of the types: an argument for a method or constructor of it, or the right of an assignment to a
+    // property or field of it
+    private static bool GoesTo(SemanticModel semanticModel, ExpressionSyntax expression, string[] typeNames)
+    {
+        var node = OutermostValue(expression);
+        var target = node.Parent switch
+        {
+            ArgumentSyntax argument => (semanticModel.GetOperation(argument) as IArgumentOperation)?.Parameter?.ContainingSymbol,
+            AssignmentExpressionSyntax assignment when assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && assignment.Right == node
+                => semanticModel.GetSymbolInfo(assignment.Left).Symbol,
+            _ => null,
+        };
+        return target?.ContainingType is { } type && typeNames.Contains(type.ToDisplayString());
+    }
+
+    // The expression a conditional or a switch expression gives the value through
+    private static SyntaxNode OutermostValue(ExpressionSyntax expression)
+    {
+        SyntaxNode node = expression;
+        while (true)
+        {
+            if (node.Parent is ConditionalExpressionSyntax conditional && conditional.Condition != node)
+                node = SkipParentheses(conditional);
+            else if (node.Parent is SwitchExpressionArmSyntax arm && arm.Expression == node)
+                node = SkipParentheses((SwitchExpressionSyntax)arm.Parent);
+            else
+                return node;
         }
     }
 

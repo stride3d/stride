@@ -9,10 +9,10 @@ using Xunit;
 namespace Stride.Graphics.Tests;
 
 /// <summary>
-/// A texture read back through a staging texture, or through the <c>GetData</c> overload that allocates the array, gives
-/// the bytes it was created with, also for block-compressed formats, whose rows are rows of blocks.
+/// A texture read back with <c>GetData</c>, into a span or into the array it allocates, gives the bytes it was created
+/// with, also for block-compressed formats, whose rows are rows of blocks.
 /// </summary>
-public class TestStagingTextureReadback : GraphicTestGameBase
+public class TestBlockCompressedReadback : GraphicTestGameBase
 {
     [SkippableTheory]
     [InlineData(PixelFormat.R8G8B8A8_UNorm, 16, 16, 2)]
@@ -24,7 +24,7 @@ public class TestStagingTextureReadback : GraphicTestGameBase
     [InlineData(PixelFormat.BC1_UNorm, 20, 12, 5)]
     [InlineData(PixelFormat.BC3_UNorm, 20, 12, 5)]
     [InlineData(PixelFormat.BC7_UNorm, 20, 12, 5)]
-    public void ReadBackThroughStagingTexture(PixelFormat format, int width, int height, int mipCount)
+    public void ReadBack(PixelFormat format, int width, int height, int mipCount)
     {
         PerformTest(game =>
         {
@@ -40,7 +40,7 @@ public class TestStagingTextureReadback : GraphicTestGameBase
             var dataBoxes = new DataBox[subresources.Length];
             for (int i = 0; i < subresources.Length; i++)
             {
-                var (rowPitch, slicePitch, _) = ComputePitch(format, width, height, mipLevel: i % mipCount);
+                var (rowPitch, slicePitch) = ComputePitch(format, width, height, mipLevel: i % mipCount);
                 subresources[i] = new byte[slicePitch];
                 random.NextBytes(subresources[i]);
                 handles[i] = GCHandle.Alloc(subresources[i], GCHandleType.Pinned);
@@ -59,26 +59,21 @@ public class TestStagingTextureReadback : GraphicTestGameBase
             }
 
             using (texture)
-            using (var staging = texture.ToStaging())
             {
                 for (int arraySlice = 0; arraySlice < ArraySize; arraySlice++)
                 for (int mipLevel = 0; mipLevel < mipCount; mipLevel++)
                 {
                     var expected = subresources[arraySlice * mipCount + mipLevel];
 
-                    // GetData copies the whole texture to the staging texture, then reads one subresource of it
                     var data = new byte[expected.Length];
-                    texture.GetData(commandList, staging, data.AsSpan(), arraySlice, mipLevel);
+                    texture.GetData(commandList, data.AsSpan(), arraySlice, mipLevel);
                     Assert.True(expected.AsSpan().SequenceEqual(data), $"GetData of array slice {arraySlice}, mip {mipLevel} differs.");
-
-                    Assert.True(expected.AsSpan().SequenceEqual(ReadMapped(commandList, staging, format, width, height, arraySlice, mipLevel)),
-                                $"The mapped staging texture of array slice {arraySlice}, mip {mipLevel} differs.");
 
                     // The overload that allocates the array sizes it from the rows of blocks of the mip-level
                     Assert.True(expected.AsSpan().SequenceEqual(texture.GetData<byte>(commandList, arraySlice, mipLevel)),
                                 $"GetData<byte> of array slice {arraySlice}, mip {mipLevel} differs.");
 
-                    var (rowPitch, _, _) = ComputePitch(format, width, height, mipLevel);
+                    var (rowPitch, _) = ComputePitch(format, width, height, mipLevel);
                     Assert.Equal(rowPitch / sizeof(uint), texture.CalculateWidth<uint>(mipLevel));
                     Assert.Equal(expected.Length / sizeof(uint), texture.CalculatePixelDataCount<uint>(mipLevel));
                 }
@@ -86,33 +81,11 @@ public class TestStagingTextureReadback : GraphicTestGameBase
         });
     }
 
-    private static unsafe byte[] ReadMapped(CommandList commandList, Texture staging, PixelFormat format, int width, int height, int arraySlice, int mipLevel)
-    {
-        var (rowPitch, slicePitch, rowCount) = ComputePitch(format, width, height, mipLevel);
-        var data = new byte[slicePitch];
-
-        var mapped = commandList.MapSubResource(staging, staging.GetSubResourceIndex(arraySlice, mipLevel), MapMode.Read);
-        try
-        {
-            var box = mapped.DataBox;
-            Assert.True(box.RowPitch >= rowPitch, $"Row pitch {box.RowPitch} is less than a row of {rowPitch} bytes.");
-
-            for (int row = 0; row < rowCount; row++)
-                new ReadOnlySpan<byte>((byte*) box.DataPointer + row * box.RowPitch, rowPitch).CopyTo(data.AsSpan(row * rowPitch));
-        }
-        finally
-        {
-            commandList.UnmapSubResource(mapped);
-        }
-
-        return data;
-    }
-
-    private static (int RowPitch, int SlicePitch, int RowCount) ComputePitch(PixelFormat format, int width, int height, int mipLevel)
+    private static (int RowPitch, int SlicePitch) ComputePitch(PixelFormat format, int width, int height, int mipLevel)
     {
         var mipWidth = Math.Max(1, width >> mipLevel);
         var mipHeight = Math.Max(1, height >> mipLevel);
         format.ComputePitch(mipWidth, mipHeight, out var rowPitch, out var slicePitch);
-        return (rowPitch, slicePitch, slicePitch / rowPitch);
+        return (rowPitch, slicePitch);
     }
 }

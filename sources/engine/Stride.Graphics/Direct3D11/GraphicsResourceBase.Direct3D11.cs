@@ -176,21 +176,6 @@ public abstract unsafe partial class GraphicsResourceBase
     }
 
     /// <summary>
-    ///   Gets how the CPU reaches the memory of a resource from its Direct3D 11 usage.
-    /// </summary>
-    internal static CpuAccess GetCpuAccessFromUsage(Usage usage)
-    {
-        return usage switch
-        {
-            Usage.Default or Usage.Immutable => CpuAccess.None,
-            Usage.Dynamic => CpuAccess.Write,
-            Usage.Staging => CpuAccess.Read,
-
-            _ => throw new ArgumentOutOfRangeException(nameof(usage))
-        };
-    }
-
-    /// <summary>
     ///   Gets the CPU access flags from how the CPU reaches the memory of a resource.
     /// </summary>
     /// <param name="cpuAccess">How the CPU reaches the memory of the resource.</param>

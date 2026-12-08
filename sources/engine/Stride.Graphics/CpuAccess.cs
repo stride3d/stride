@@ -6,18 +6,19 @@ using Stride.Core;
 namespace Stride.Graphics;
 
 /// <summary>
-///   Identifies how the CPU reaches the memory of a <see cref="Buffer"/> or a <see cref="Texture"/>, which decides the kind
-///   of memory the resource gets.
+///   Identifies how the CPU reaches the memory of a <see cref="Buffer"/>, which decides the kind of memory the Buffer gets.
 /// </summary>
 /// <remarks>
-///   Each value is one kind of memory. The graphics API picks the memory of that kind that fits the device best.
+///   Each value is one kind of memory. The graphics API picks the memory of that kind that fits the device best. A
+///   <see cref="Texture"/> has none: it is in the memory of the GPU, the CPU writes it with <c>Texture.SetData</c> and
+///   reads it back with <see cref="TextureReadback"/>.
 /// </remarks>
 [DataContract]
 public enum CpuAccess
 {
     /// <summary>
     ///   The CPU doesn't reach the memory: the resource is in the memory of the GPU, the fastest for the GPU. Its content comes
-    ///   from its initial data, from the GPU, or from a copy, such as <see cref="CommandList.UpdateSubResource"/>.
+    ///   from its initial data, from the GPU, or from a copy, such as <c>Buffer.SetData</c>.
     /// </summary>
     None = 0,
 
@@ -26,15 +27,11 @@ public enum CpuAccess
     ///   such as upload memory, or memory of the GPU that the CPU can reach when the device has it. A read from the CPU is very
     ///   slow there.
     /// </summary>
-    /// <remarks>
-    ///   A <see cref="Texture"/> takes it only for <see cref="CommandList.MapSubResource"/>, a path kept for compatibility:
-    ///   update a texture with <see cref="CommandList.UpdateSubResource"/> instead.
-    /// </remarks>
     Write = 1,
 
     /// <summary>
-    ///   The CPU reads the memory, and may write it: memory cached by the CPU, to read back what the GPU copied there. The GPU only
-    ///   copies to and from such a resource.
+    ///   The CPU reads the memory, and may write it: memory cached by the CPU, to read back what the GPU copied there (see
+    ///   <see cref="BufferReadback"/>). The GPU only copies into such a Buffer.
     /// </summary>
     Read = 2,
 }
