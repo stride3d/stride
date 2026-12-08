@@ -414,14 +414,17 @@ namespace Stride.Graphics
                 // SlicePitch in a DataBox is the size of one depth slice; for 3D textures the
                 // full subresource size is SlicePitch * Depth. Account for that or the upload
                 // buffer is undersized and slices 1..Depth-1 read stale ring-buffer bytes.
-                int totalSize = dataBoxes.Length * (offsetAlignment - 1);
+                // Allocated at the alignment, the subresources need padding only between them, so that a Texture of exactly
+                // UploadBufferPool.BufferSize fits a pooled upload buffer.
+                int totalSize = 0;
                 for (int i = 0; i < dataBoxes.Length; i++)
                 {
                     var mipSlice = i % MipLevelCount;
+                    totalSize += (offsetAlignment - totalSize % offsetAlignment) % offsetAlignment;
                     totalSize += dataBoxes[i].SlicePitch * GetMipMapDescription(mipSlice).Depth;
                 }
 
-                var uploadMemory = uploader.AllocateUploadMemory(totalSize, alignment: 0, out var uploadBuffer, out var uploadOffset);
+                var uploadMemory = uploader.AllocateUploadMemory(totalSize, offsetAlignment, out var uploadBuffer, out var uploadOffset);
                 var uploadResource = uploadBuffer.Buffer;
 
                 // Upload buffer barrier
