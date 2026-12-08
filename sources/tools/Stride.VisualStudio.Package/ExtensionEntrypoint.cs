@@ -11,13 +11,23 @@ namespace Stride.VisualStudio;
 [VisualStudioContribution]
 internal sealed class ExtensionEntrypoint : Extension
 {
+#if DEBUG
+    // The released extension installs for all users, so every instance of VS loads it, the experimental one too, and a
+    // copy with the same Id that F5 deploys there doesn't run. Its own Id makes it load next to the released one.
+    private const string Id = "Stride.VisualStudio.Package.Dev";
+    private const string DisplayName = "Stride (Dev)";
+#else
+    private const string Id = "Stride.VisualStudio.Package";
+    private const string DisplayName = "Stride";
+#endif
+
     public override ExtensionConfiguration ExtensionConfiguration => new()
     {
         Metadata = new(
-            id: "Stride.VisualStudio.Package",
+            id: Id,
             version: this.ExtensionAssemblyVersion,
             publisherName: "Stride",
-            displayName: "Stride",
+            displayName: DisplayName,
             description: "Visual Studio integration for the Stride game engine.")
         {
             Icon = "Resources/GameStudio.png",
