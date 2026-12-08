@@ -240,13 +240,14 @@ namespace Stride.Graphics
             {
                 // Buffers implicitly promote to CopyDest and decay back to Common at the end of the submission: no barriers
                 var uploader = GraphicsDevice.Uploader;
+                var lane = uploader.LaneFor(SizeInBytes);
                 lock (uploader.Lock)
                 {
-                    var uploadMemory = uploader.AllocateUploadMemory(SizeInBytes, alignment: 0, out var uploadBuffer, out var uploadOffset);
+                    var uploadMemory = lane.AllocateUploadMemory(SizeInBytes, alignment: 0, out var uploadBuffer, out var uploadOffset);
                     MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
 
-                    uploader.Record()->CopyBufferRegion(NativeResource, DstOffset: 0, uploadBuffer.Resource, (ulong) uploadOffset, (ulong) SizeInBytes);
-                    uploader.Add(this, layout: null, SizeInBytes);
+                    lane.Record()->CopyBufferRegion(NativeResource, DstOffset: 0, uploadBuffer.Resource, (ulong) uploadOffset, (ulong) SizeInBytes);
+                    lane.Add(this, layout: null, SizeInBytes);
                 }
             }
 

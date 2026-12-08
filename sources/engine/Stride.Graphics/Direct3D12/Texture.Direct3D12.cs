@@ -260,21 +260,22 @@ namespace Stride.Graphics
                 if (result.IsFailure)
                     result.Throw();
 
+                // Upload data to the temporary texture (same logic as InitializeTexture)
+                scoped Span<PlacedSubresourceFootprint> placedSubresources = stackalloc PlacedSubresourceFootprint[subresourceCount];
+                scoped Span<uint> rowCounts = stackalloc uint[subresourceCount];
+                scoped Span<ulong> rowSizeInBytes = stackalloc ulong[subresourceCount];
+                ulong textureCopySize = 0;
+
+                NativeDevice.GetCopyableFootprints(in nativeDescription, FirstSubresource: 0, (uint)subresourceCount, BaseOffset: 0,
+                    ref placedSubresources.GetReference(), ref rowCounts.GetReference(), ref rowSizeInBytes.GetReference(), ref textureCopySize);
+
                 var uploader = GraphicsDevice.Uploader;
+                var lane = uploader.LaneFor((long) textureCopySize);
                 lock (uploader.Lock)
                 {
-                    var commandList = ToComPtr(uploader.Record());
+                    var commandList = ToComPtr(lane.Record());
 
-                    // Upload data to the temporary texture (same logic as InitializeTexture)
-                    scoped Span<PlacedSubresourceFootprint> placedSubresources = stackalloc PlacedSubresourceFootprint[subresourceCount];
-                    scoped Span<uint> rowCounts = stackalloc uint[subresourceCount];
-                    scoped Span<ulong> rowSizeInBytes = stackalloc ulong[subresourceCount];
-                    ulong textureCopySize = 0;
-
-                    NativeDevice.GetCopyableFootprints(in nativeDescription, FirstSubresource: 0, (uint)subresourceCount, BaseOffset: 0,
-                        ref placedSubresources.GetReference(), ref rowCounts.GetReference(), ref rowSizeInBytes.GetReference(), ref textureCopySize);
-
-                    nint uploadMemory = uploader.AllocateUploadMemory((int)textureCopySize, D3D12.TextureDataPlacementAlignment,
+                    nint uploadMemory = lane.AllocateUploadMemory((int)textureCopySize, D3D12.TextureDataPlacementAlignment,
                         out var uploadBuffer, out int uploadOffset);
                     var uploadResource = uploadBuffer.Resource;
 
@@ -309,7 +310,7 @@ namespace Stride.Graphics
                         commandList.CopyTextureRegion(in dest, DstX: 0, DstY: 0, DstZ: 0, in src, pSrcBox: in NullRef<Box>());
                     }
 
-                    if (uploader.IsOnGraphicsQueue)
+                    if (lane.IsOnGraphicsQueue)
                     {
                         // Transition temp texture to CopySrc
                         var barrier = new ResourceBarrier { Type = ResourceBarrierType.Transition };
@@ -323,8 +324,8 @@ namespace Stride.Graphics
                     {
                         // A copy queue takes no state transition: the end of the submission takes the temp texture back to
                         // Common, where the next submission can read it
-                        uploader.SubmitLocked();
-                        commandList = ToComPtr(uploader.Record());
+                        lane.SubmitLocked();
+                        commandList = ToComPtr(lane.Record());
                     }
 
                     // Copy temp texture -> staging buffer (with proper footprint alignment)
@@ -344,7 +345,7 @@ namespace Stride.Graphics
                         commandList.CopyTextureRegion(in stagingDest, DstX: 0, DstY: 0, DstZ: 0, in texSrc, pSrcBox: in NullRef<Box>());
                     }
 
-                    uploader.Add(this, layout: null, (long) textureCopySize);
+                    lane.Add(this, layout: null, (long) textureCopySize);
                 }
 
                 // The copies read the temporary texture: it is released once the frame, which ends after them, is completed
@@ -389,15 +390,29 @@ namespace Stride.Graphics
                 // layout, after its initial data
                 if (hasInitData)
                 {
+                    var subresourceCount = initialData.Length;
+                    scoped Span<PlacedSubresourceFootprint> placedSubresources = stackalloc PlacedSubresourceFootprint[subresourceCount];
+                    scoped Span<uint> rowCounts = stackalloc uint[subresourceCount];
+                    scoped Span<ulong> rowSizeInBytes = stackalloc ulong[subresourceCount];
+
+                    ulong textureCopySize = 0;
+
+                    NativeDevice.GetCopyableFootprints(in nativeDescription, FirstSubresource: 0, (uint) subresourceCount, BaseOffset: 0,
+                                                       ref placedSubresources.GetReference(),
+                                                       ref rowCounts.GetReference(),
+                                                       ref rowSizeInBytes.GetReference(),
+                                                       ref textureCopySize);
+
                     var uploader = GraphicsDevice.Uploader;
+                    var lane = uploader.LaneFor((long) textureCopySize);
                     lock (uploader.Lock)
                     {
-                        var commandList = ToComPtr(uploader.Record());
+                        var commandList = ToComPtr(lane.Record());
 
                         // A copy queue leaves the texture in Common at the end of the submission, and takes no layout
                         // transition. The graphics queue would keep an implicit CopyDest, which blocks the handover: there
                         // the upload runs between explicit barriers.
-                        var explicitBarriers = uploader.IsOnGraphicsQueue;
+                        var explicitBarriers = lane.IsOnGraphicsQueue;
                         if (explicitBarriers)
                         {
                             EnhancedBarriers.TextureBarrier(commandList,
@@ -407,21 +422,8 @@ namespace Stride.Graphics
                                 layoutBefore: Silk.NET.Direct3D12.BarrierLayout.Common, layoutAfter: Silk.NET.Direct3D12.BarrierLayout.CopyDest);
                         }
 
-                        var subresourceCount = initialData.Length;
-                        scoped Span<PlacedSubresourceFootprint> placedSubresources = stackalloc PlacedSubresourceFootprint[subresourceCount];
-                        scoped Span<uint> rowCounts = stackalloc uint[subresourceCount];
-                        scoped Span<ulong> rowSizeInBytes = stackalloc ulong[subresourceCount];
-
-                        ulong textureCopySize = 0;
-
-                        NativeDevice.GetCopyableFootprints(in nativeDescription, FirstSubresource: 0, (uint) subresourceCount, BaseOffset: 0,
-                                                           ref placedSubresources.GetReference(),
-                                                           ref rowCounts.GetReference(),
-                                                           ref rowSizeInBytes.GetReference(),
-                                                           ref textureCopySize);
-
-                        nint uploadMemory = uploader.AllocateUploadMemory((int) textureCopySize, D3D12.TextureDataPlacementAlignment,
-                                                                          out var uploadBuffer, out int uploadOffset);
+                        nint uploadMemory = lane.AllocateUploadMemory((int) textureCopySize, D3D12.TextureDataPlacementAlignment,
+                                                                      out var uploadBuffer, out int uploadOffset);
                         var uploadResource = uploadBuffer.Resource;
                         for (int i = 0; i < subresourceCount; ++i)
                         {
@@ -467,7 +469,7 @@ namespace Stride.Graphics
                                 layoutBefore: Silk.NET.Direct3D12.BarrierLayout.CopyDest, layoutAfter: Silk.NET.Direct3D12.BarrierLayout.Common);
                         }
 
-                        uploader.Add(this, desiredLayout, (long) textureCopySize);
+                        lane.Add(this, desiredLayout, (long) textureCopySize);
                     }
                 }
                 else if (desiredLayout != BarrierLayout.Common)

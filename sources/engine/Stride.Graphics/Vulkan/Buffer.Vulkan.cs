@@ -358,14 +358,15 @@ namespace Stride.Graphics
             else if (SizeInBytes > 0 && (dataPointer != IntPtr.Zero || clearContents))
             {
                 var uploader = GraphicsDevice.Uploader;
+                var lane = uploader.LaneFor(SizeInBytes);
                 lock (uploader.Lock)
                 {
-                    var commandBuffer = uploader.Record();
+                    var commandBuffer = lane.Record();
 
                     if (dataPointer != IntPtr.Zero)
                     {
                         var sizeInBytes = bufferDescription.SizeInBytes;
-                        var uploadMemory = uploader.AllocateUploadMemory(sizeInBytes, alignment: 0, out var uploadBuffer, out var uploadOffset);
+                        var uploadMemory = lane.AllocateUploadMemory(sizeInBytes, alignment: 0, out var uploadBuffer, out var uploadOffset);
                         var uploadResource = uploadBuffer.Buffer;
 
                         MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) sizeInBytes);
@@ -388,7 +389,7 @@ namespace Stride.Graphics
                         GraphicsDevice.NativeDeviceApi.vkCmdFillBuffer(commandBuffer, NativeBuffer, 0, NativeSizeInBytes, 0);
                     }
 
-                    uploader.AddBuffer(this, NativeBuffer, NativeAccessMask, SizeInBytes);
+                    lane.AddBuffer(this, NativeBuffer, NativeAccessMask, SizeInBytes);
                 }
             }
             else
