@@ -434,8 +434,8 @@ jobs:
         env:
           STRIDE_NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
 
-      # Points the stride3d.net download button to the x64 setup: committed to stride-website master, live once someone runs
-      # its deploy (stride-website-release-azure.yml, a manual dispatch on master)
+      # Points the stride3d.net download links to the x64 and arm64 setups: committed to stride-website master, live once
+      # someone runs its deploy (stride-website-release-azure.yml, a manual dispatch on master)
       - name: Update the website download
         if: ${{ inputs.version-suffix == '' }}
         env:
@@ -445,21 +445,24 @@ jobs:
           gh auth setup-git
           git clone --depth 1 https://github.com/stride3d/stride-website.git website
           cd website
-          URL="https://github.com/stride3d/stride/releases/download/launcher-setup/$SETUP_VERSION/StrideSetup-win-x64.msi"
+          URL="https://github.com/stride3d/stride/releases/download/launcher-setup/$SETUP_VERSION"
           # Setting a key the site doesn't have (renamed) would add one that nothing reads
-          if ! jq -e '.links | has("stride-download-url")' _data/site.json > /dev/null; then
-            echo "::error::No links.stride-download-url in _data/site.json of stride-website"
-            exit 1
-          fi
-          jq --arg url "$URL" '.links."stride-download-url" = $url' _data/site.json > site.json.tmp
+          for KEY in stride-download-url stride-download-url-arm64; do
+            if ! jq -e --arg key "$KEY" '.links | has($key)' _data/site.json > /dev/null; then
+              echo "::error::No links.$KEY in _data/site.json of stride-website"
+              exit 1
+            fi
+          done
+          jq --arg x64 "$URL/StrideSetup-win-x64.msi" --arg arm64 "$URL/StrideSetup-win-arm64.msi" \
+            '.links."stride-download-url" = $x64 | .links."stride-download-url-arm64" = $arm64' _data/site.json > site.json.tmp
           mv site.json.tmp _data/site.json
           if git diff --quiet; then
-            echo "The download button already points to $URL"
+            echo "The download links already point to the setup $SETUP_VERSION"
             exit 0
           fi
           git config user.name "$BOT"
           git config user.email "$(gh api "users/$BOT" --jq .id)+$BOT@users.noreply.github.com"
-          git commit -am "feat: The download button points to the Stride Launcher setup $SETUP_VERSION (GitHub release)" \
+          git commit -am "feat: The download links point to the Stride Launcher setup $SETUP_VERSION (GitHub release)" \
             -m "https://github.com/stride3d/stride/releases/tag/launcher-setup/$SETUP_VERSION" \
             -m "Updated by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           git push
