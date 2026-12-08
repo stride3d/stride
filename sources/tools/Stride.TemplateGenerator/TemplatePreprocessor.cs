@@ -561,12 +561,12 @@ Cache/
     }
 
     // PackageUpgrader.UpgradeRecordItem and StridePackageUpgrader.UpgraderName: this tool doesn't reference Stride.Assets
-    private const string UpgradeRecordItem = "StridePackageUpgradeRecord";
+    private const string UpgradeRecordItem = "StrideUpgradeRecord";
     private const string StrideUpgraderName = "Stride";
 
     /// <summary>
     /// Records in every staged <c>.csproj</c> the Stride version its content is written for, in its
-    /// <c>StridePackageUpgradeRecord</c> item of the Stride upgrader: the version of its engine references before the
+    /// <c>StrideUpgradeRecord</c> item of the Stride upgrader: the version of its engine references before the
     /// engine-version stamp (<c>$EngineVersion$</c> is the engine being packed), or, in a project that gets Stride through a
     /// project reference, the version of the template's other projects. A sample stamped to a newer engine thus keeps the
     /// version it went through the upgrade to, as an upgrade records the version it moved a project to.

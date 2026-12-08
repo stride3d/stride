@@ -137,8 +137,8 @@ public sealed class GameCodeWatcherTests : IDisposable
                 <Compile Include="..\Shared\B.cs" Link="Shared\B.cs" />
               </ItemGroup>
               <ItemGroup>
-                <StridePackageUpgradeRecord Include="Stride" Version="4.5.5" />
-                <StridePackageUpgradeRecord Update="Stride" Version="4.5.6" />
+                <StrideUpgradeRecord Include="Stride" Version="4.5.5" />
+                <StrideUpgradeRecord Update="Stride" Version="4.5.6" />
               </ItemGroup>
             </Project>
             """,

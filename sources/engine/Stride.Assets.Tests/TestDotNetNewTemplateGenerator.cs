@@ -80,7 +80,7 @@ namespace Stride.Assets.Tests
                 <Project>
                   <ItemGroup>
                     <PackageReference Include="Stride.Engine" Version="{contentVersion}" />
-                    <StridePackageUpgradeRecord Include="Stride" Version="{contentVersion}" />
+                    <StrideUpgradeRecord Include="Stride" Version="{contentVersion}" />
                   </ItemGroup>
                 </Project>
                 """);

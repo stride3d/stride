@@ -92,7 +92,7 @@ namespace Stride.AssetCompiler
                 { "list-options", "List the prototypes of these options, one per line: a trailing = takes a value.", v => listUpgradeOptions = v != null, true },
                 { "no-backup", "Skip backing up the files the upgrade overwrites (backup is on by default).", v => options.NoBackup = v != null },
                 { "resave-all", "Save every asset in the current format, also the ones the upgrade did not change.", v => options.ResaveAll = v != null },
-                { "no-record", "Don't record in the projects the version a completed upgrade moved them to (StridePackageUpgradeRecord), for projects that keep none, such as the samples of the Stride repository.", v => options.NoUpgradeRecord = v != null },
+                { "no-record", "Don't record in the projects the version a completed upgrade moved them to (StrideUpgradeRecord), for projects that keep none, such as the samples of the Stride repository.", v => options.NoUpgradeRecord = v != null },
                 { "report=", "Write what the upgrade did to each project, in Markdown, to this file. It doesn't change the upgrade-report.md next to the solution.", v => options.UpgradeReportPath = v },
                 { "keep-partial", "After a failed step, keep the files as the upgrade left them, and record the steps to finish by hand. By default, every file it changed is put back, in every project. Without a backup, the files are always kept.", v => options.KeepPartialUpgrade = v != null },
                 { "mark-finished", "Mark the upgrades kept unfinished as finished once their steps are done by hand, and upgrade.", v => options.MarkUpgradeFinished = v != null },

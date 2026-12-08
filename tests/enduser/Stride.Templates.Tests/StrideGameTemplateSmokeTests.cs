@@ -212,7 +212,7 @@ public class StrideGameTemplateSmokeTests
             .FirstOrDefault();
         foreach (var (path, project) in projects)
         {
-            var record = (string?)project.Descendants("StridePackageUpgradeRecord").SingleOrDefault(x => (string?)x.Attribute("Include") == "Stride")?.Attribute("Version");
+            var record = (string?)project.Descendants("StrideUpgradeRecord").SingleOrDefault(x => (string?)x.Attribute("Include") == "Stride")?.Attribute("Version");
             Assert.True(!string.IsNullOrEmpty(record) && !record.Contains('$'), $"{Path.GetFileName(path)} records no Stride version:\n{project}");
             // A sample moved to the build that packs it keeps the version its content is written for
             if (engineVersion is not null)

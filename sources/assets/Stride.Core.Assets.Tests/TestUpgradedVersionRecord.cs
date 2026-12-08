@@ -283,7 +283,7 @@ public class TestUpgradedVersionRecord : IDisposable
     {
         var game = WriteProject("Game", """
             <PackageReference Include="UpgradeRecord.Succeeds" Version="1.0.0" />
-            <StridePackageUpgradeRecord Include="Succeeds" Version="1.0.0" />
+            <StrideUpgradeRecord Include="Succeeds" Version="1.0.0" />
             """);
 
         LoadAndSave(game);
@@ -299,7 +299,7 @@ public class TestUpgradedVersionRecord : IDisposable
 
         LoadAndSave(game);
 
-        var record = "  </ItemGroup>\n  <ItemGroup>\n    <StridePackageUpgradeRecord Include=\"Succeeds\" Version=\"2.0.0\" />\n  </ItemGroup>\n\n</Project>".ReplaceLineEndings();
+        var record = "  </ItemGroup>\n  <ItemGroup>\n    <StrideUpgradeRecord Include=\"Succeeds\" Version=\"2.0.0\" />\n  </ItemGroup>\n\n</Project>".ReplaceLineEndings();
         Assert.Equal(FormattedProject("2.0.0").Replace("  </ItemGroup>\n\n</Project>".ReplaceLineEndings(), record), File.ReadAllText(game));
     }
 
@@ -781,7 +781,7 @@ public class TestUpgradedVersionRecord : IDisposable
     {
         var game = WriteProject("Game", """
             <PackageReference Include="UpgradeRecord.Succeeds" Version="1.0.0" />
-            <StridePackageUpgradeRecord Include="Succeeds" Version="1.0.0" Unfinished="Succeeds-1.0.0-P2" />
+            <StrideUpgradeRecord Include="Succeeds" Version="1.0.0" Unfinished="Succeeds-1.0.0-P2" />
             """);
         var windows = WriteProject("Game.Windows", """<ProjectReference Include="..\Game\Game.csproj" />""");
         var windowsBefore = ReadFiles(windows);
@@ -989,7 +989,7 @@ public class TestUpgradedVersionRecord : IDisposable
     {
         var game = WriteProject("Game", """
             <PackageReference Include="UpgradeRecord.Succeeds" Version="1.0.0" />
-            <StridePackageUpgradeRecord Include="Succeeds" Version="1.0.0" Unfinished="Succeeds-1.0.0-P2" />
+            <StrideUpgradeRecord Include="Succeeds" Version="1.0.0" Unfinished="Succeeds-1.0.0-P2" />
             """);
         var before = ReadFiles(game);
 
@@ -1004,7 +1004,7 @@ public class TestUpgradedVersionRecord : IDisposable
     {
         var game = WriteProject("Game", $"""
             <PackageReference Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" />
-            <StridePackageUpgradeRecord Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" Unfinished="{SecondStepBlocked}-2.0.0-P2" />
+            <StrideUpgradeRecord Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" Unfinished="{SecondStepBlocked}-2.0.0-P2" />
             """);
         var before = ReadFiles(game);
         var asked = false;
@@ -1026,7 +1026,7 @@ public class TestUpgradedVersionRecord : IDisposable
     {
         var game = WriteProject("Game", $"""
             <PackageReference Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" />
-            <StridePackageUpgradeRecord Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" Unfinished="{SecondStepBlocked}-2.0.0-P2;{SecondStepBlocked}-2.0.0-P3" />
+            <StrideUpgradeRecord Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" Unfinished="{SecondStepBlocked}-2.0.0-P2;{SecondStepBlocked}-2.0.0-P3" />
             """);
 
         LoadAndSave(game, out var report, parameters => parameters.RetryUnfinishedUpgrades = true);
@@ -1048,7 +1048,7 @@ public class TestUpgradedVersionRecord : IDisposable
     {
         var game = WriteProject("Game", """
             <PackageReference Include="UpgradeRecord.Retried" Version="1.0.0" />
-            <StridePackageUpgradeRecord Include="Retried" Version="1.0.0" Unfinished="Retried-1.0.0-P2" />
+            <StrideUpgradeRecord Include="Retried" Version="1.0.0" Unfinished="Retried-1.0.0-P2" />
             """);
 
         LoadAndSave(game, out var report, parameters => parameters.UnfinishedUpgradeFound = (_, _, _) => UnfinishedUpgradeAnswer.Retry);
@@ -1067,7 +1067,7 @@ public class TestUpgradedVersionRecord : IDisposable
     {
         var game = WriteProject("Game", $"""
             <PackageReference Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" />
-            <StridePackageUpgradeRecord Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" Unfinished="{SecondStepBlocked}-2.0.0-P2;Put the files back as they were" />
+            <StrideUpgradeRecord Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" Unfinished="{SecondStepBlocked}-2.0.0-P2;Put the files back as they were" />
             """);
         var result = new PackageSessionResult();
         PackageSession.Load(game, result, new PackageLoadParameters { AutoCompileProjects = false, LoadAssemblyReferences = false });
@@ -1193,7 +1193,7 @@ public class TestUpgradedVersionRecord : IDisposable
     {
         var game = WriteProject("Game", $"""
             <PackageReference Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" />
-            <StridePackageUpgradeRecord Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" Unfinished="{SecondStepBlocked}-2.0.0-C1;{SecondStepBlocked}-2.0.0-P2;{SecondStepBlocked}-2.0.0-P3" />
+            <StrideUpgradeRecord Include="UpgradeRecord.SecondStepBlocked" Version="2.0.0" Unfinished="{SecondStepBlocked}-2.0.0-C1;{SecondStepBlocked}-2.0.0-P2;{SecondStepBlocked}-2.0.0-P3" />
             """);
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(game)!, "Blocked.txt"), "");
 
@@ -1209,7 +1209,7 @@ public class TestUpgradedVersionRecord : IDisposable
     {
         var game = WriteProject("Game", $"""
             <PackageReference Include="{SecondStepBlocked}" Version="1.0.0" />
-            <StridePackageUpgradeRecord Include="{SecondStepBlocked}" Version="1.0.0" Unfinished="{SecondStepBlocked}-2.0.0-C1;{SecondStepBlocked}-2.0.0-P2;Put the files back as they were" />
+            <StrideUpgradeRecord Include="{SecondStepBlocked}" Version="1.0.0" Unfinished="{SecondStepBlocked}-2.0.0-C1;{SecondStepBlocked}-2.0.0-P2;Put the files back as they were" />
             """);
         IReadOnlyList<UpgradeStepInfo>? asked = null;
 
@@ -1268,7 +1268,7 @@ public class TestUpgradedVersionRecord : IDisposable
         // Kept without a backup: nothing to put the files back from
         var game = WriteProject("Game", $"""
             <PackageReference Include="{SecondStepBlocked}" Version="1.0.0" />
-            <StridePackageUpgradeRecord Include="{SecondStepBlocked}" Version="1.0.0" Unfinished="{SecondStepBlocked}-2.0.0-P2" />
+            <StrideUpgradeRecord Include="{SecondStepBlocked}" Version="1.0.0" Unfinished="{SecondStepBlocked}-2.0.0-P2" />
             """);
 
         var result = new PackageSessionResult();
@@ -1427,7 +1427,7 @@ public class TestUpgradedVersionRecord : IDisposable
     {
         var game = WriteProject("Game", """
             <PackageReference Include="UpgradeRecord.Succeeds" Version="1.0.0" />
-            <StridePackageUpgradeRecord Include="Succeeds" Version="1.0.0" Unfinished="Succeeds-1.0.0-P2;Succeeds-0.9.0-P1" />
+            <StrideUpgradeRecord Include="Succeeds" Version="1.0.0" Unfinished="Succeeds-1.0.0-P2;Succeeds-0.9.0-P1" />
             """);
         File.WriteAllText(ReportFile(game), "# Upgrade report: Game.csproj\n\nIntro.\n\n## 2026-11-21 14:32 · Succeeds 0.9.0 → 1.0.0 · kept, 2 items left\n");
         IReadOnlyList<UpgradeStepInfo>? asked = null;
@@ -1538,7 +1538,7 @@ public class TestUpgradedVersionRecord : IDisposable
         File.WriteAllText(props, """
             <Project>
               <ItemGroup>
-                <StridePackageUpgradeRecord Include="Succeeds" Version="1.0.0" />
+                <StrideUpgradeRecord Include="Succeeds" Version="1.0.0" />
               </ItemGroup>
             </Project>
             """);
