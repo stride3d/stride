@@ -294,7 +294,8 @@ internal sealed unsafe class MediaEngineVideoBackend : VideoBackend
 
         public HRESULT Stat(STATSTG* pstatstg, uint grfStatFlag)
         {
-            pstatstg->cbSize = (ulong)stream.Length;
+            // Every field is written: some callers don't clear the struct, and they free pwcsName when it is not null.
+            *pstatstg = new STATSTG { type = (uint)STGTY.STGTY_STREAM, cbSize = (ulong)stream.Length };
             return default;
         }
 
@@ -308,8 +309,9 @@ internal sealed unsafe class MediaEngineVideoBackend : VideoBackend
 
         public HRESULT Read(void* pv, uint cb, [Optional] uint* pcbRead)
         {
-            var buffer = new Span<byte>(pv, (int)cb);
-            *pcbRead = (uint)stream.Read(buffer);
+            var bytesRead = (uint)stream.Read(new Span<byte>(pv, (int)cb));
+            if (pcbRead != null)
+                *pcbRead = bytesRead;
             return default;
         }
 
