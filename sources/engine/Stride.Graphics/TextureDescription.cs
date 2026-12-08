@@ -128,14 +128,6 @@ public partial struct TextureDescription : IEquatable<TextureDescription>
     public MultisampleCount MultisampleCount;
 
     /// <summary>
-    ///   How the CPU reaches the memory of the Texture.
-    /// </summary>
-    /// <remarks>
-    ///    The most common value is <see cref="CpuAccess.None"/>.
-    /// </remarks>
-    public CpuAccess CpuAccess;
-
-    /// <summary>
     ///   A combination of flags describing how the Texture is to be bound to the stages of the graphics pipeline.
     /// </summary>
     public TextureFlags Flags;
@@ -179,36 +171,16 @@ public partial struct TextureDescription : IEquatable<TextureDescription>
     /// <value><see langword="true"/> if the Texture is multi-sampled; otherwise, <see langword="false"/>.</value>
     public readonly bool IsMultiSampled => MultisampleCount > MultisampleCount.None;
 
-    /// <summary>
-    ///   Returns a copy of this Texture Description modified to describe a <strong>staging Texture</strong>.
-    /// </summary>
-    /// <returns>A staging Texture Description.</returns>
-    public readonly TextureDescription ToStagingDescription()
-    {
-        return this with
-        {
-            Flags = TextureFlags.None,
-            CpuAccess = CpuAccess.Read
-        };
-    }
-
 
     /// <summary>
-    ///   Creates a new description from another description but overrides <see cref="Flags"/> and <see cref="CpuAccess"/>.
+    ///   Creates a new description from another description but overrides <see cref="Flags"/>.
     /// </summary>
     /// <param name="description">The Texture Description to copy.</param>
     /// <param name="textureFlags">The new Texture flags.</param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture.</param>
     /// <returns>A modified copy of the specified <paramref name="description"/>.</returns>
-    public static TextureDescription FromDescription(TextureDescription description, TextureFlags textureFlags, CpuAccess cpuAccess)
+    public static TextureDescription FromDescription(TextureDescription description, TextureFlags textureFlags)
     {
-        return description with
-        {
-            Flags = textureFlags,
-            CpuAccess = textureFlags.HasFlag(TextureFlags.UnorderedAccess)
-                ? CpuAccess.None
-                : cpuAccess
-        };
+        return description with { Flags = textureFlags };
     }
 
     /// <summary>
@@ -262,7 +234,6 @@ public partial struct TextureDescription : IEquatable<TextureDescription>
             && MipLevelCount == other.MipLevelCount
             && Format == other.Format
             && MultisampleCount == other.MultisampleCount
-            && CpuAccess == other.CpuAccess
             && Flags == other.Flags;
     }
 
@@ -287,7 +258,6 @@ public partial struct TextureDescription : IEquatable<TextureDescription>
         hash.Add(MipLevelCount);
         hash.Add(Format);
         hash.Add(MultisampleCount);
-        hash.Add(CpuAccess);
         hash.Add(Flags);
         return hash.ToHashCode();
     }

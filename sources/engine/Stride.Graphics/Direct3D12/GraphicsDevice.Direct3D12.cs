@@ -1256,15 +1256,8 @@ namespace Stride.Graphics
         /// </param>
         internal partial void TagResourceAsNotAlive(GraphicsResourceLink resourceLink)
         {
-            // Query Pools come from the allocator too; only dynamic Textures and Buffers need handling
+            // Query Pools and Textures come from the allocator too; only dynamic Buffers need handling
             Debug.Assert(resourceLink?.Resource is not null, "Resource link cannot be null, and must have a Graphics Resource.");
-
-            if (resourceLink.Resource is Texture { CpuAccess: CpuAccess.Write })
-            {
-                // Increase the reference count until GPU is done with the resource
-                resourceLink.ReferenceCount++;
-                FrameTemporaryResources.Enqueue(Frames.CurrentFrame, resourceLink);
-            }
 
             if (resourceLink.Resource is Buffer { CpuAccess: CpuAccess.Write })
             {

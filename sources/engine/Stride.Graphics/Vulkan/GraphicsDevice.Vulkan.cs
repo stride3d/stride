@@ -1195,15 +1195,6 @@ namespace Stride.Graphics
         {
             switch (resourceLink.Resource)
             {
-                case Texture texture:
-                    if (texture.CpuAccess == CpuAccess.Write)
-                    {
-                        // Increase the reference count until GPU is done with the resource
-                        resourceLink.ReferenceCount++;
-                        graphicsResourceLinkCollector.Add(Frames.CurrentFrame, resourceLink);
-                    }
-                    break;
-
                 case Buffer buffer:
                     if (buffer.CpuAccess == CpuAccess.Write)
                     {

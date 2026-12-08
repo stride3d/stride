@@ -895,51 +895,6 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Records the barriers before a copy between two Textures (not Views): a staging one is a buffer, another one
-        ///   moves to the transfer layout.
-        /// </summary>
-        private void BeginTransfers(Texture source, Texture destination)
-        {
-            if (source.CpuAccess == CpuAccess.Read)
-            {
-                BeginBufferTransfer(source.NativeBuffer, source.NativePipelineStageMask, source.NativeAccessMask, VkAccessFlags.TransferRead);
-            }
-            else
-            {
-                TransitionTexture(source, range: null, uint.MaxValue, BarrierLayout.CopySource, sourceTransferTransitions);
-            }
-
-            if (destination.CpuAccess == CpuAccess.Read)
-            {
-                BeginBufferTransfer(destination.NativeBuffer, destination.NativePipelineStageMask, destination.NativeAccessMask, VkAccessFlags.TransferWrite);
-            }
-            else
-            {
-                TransitionTexture(destination, range: null, uint.MaxValue, BarrierLayout.CopyDest, destinationTransferTransitions);
-            }
-
-            // The copy comes next
-            BeginCommandOutsideRenderPass();
-        }
-
-        /// <summary>
-        ///   Records the barriers after a copy started with <see cref="BeginTransfers"/>: back to the accesses and
-        ///   layouts before it.
-        /// </summary>
-        private void EndTransfers(Texture source, Texture destination)
-        {
-            if (source.CpuAccess == CpuAccess.Read)
-                EndBufferTransfer(source.NativeBuffer, source.NativePipelineStageMask, source.NativeAccessMask, VkAccessFlags.TransferRead);
-            else
-                RestoreAfterTransfer(source, sourceTransferTransitions, BarrierLayout.CopySource);
-
-            if (destination.CpuAccess == CpuAccess.Read)
-                EndBufferTransfer(destination.NativeBuffer, destination.NativePipelineStageMask, destination.NativeAccessMask, VkAccessFlags.TransferWrite);
-            else
-                RestoreAfterTransfer(destination, destinationTransferTransitions, BarrierLayout.CopyDest);
-        }
-
-        /// <summary>
         ///   Copies a Texture to a Vulkan image that Stride doesn't track, such as an OpenXR swapchain image.
         /// </summary>
         /// <param name="source">The Texture to copy: its first mip level and array slice.</param>
@@ -1623,101 +1578,6 @@ namespace Stride.Graphics
             ResourceBarrierTransition(texture, BarrierLayout.UnorderedAccess);
         }
 
-        public unsafe void Copy(GraphicsResource source, GraphicsResource destination)
-        {
-            TrackUpload(source);
-            TrackUpload(destination);
-            RecordDebugCounter(DebugCounterKind.Copy);
-            // TODO VULKAN: One copy per mip level
-
-            if (source is Texture sourceTexture && destination is Texture destinationTexture)
-            {
-                if (sourceTexture.Width != destinationTexture.Width ||
-                    sourceTexture.Height != destinationTexture.Height ||
-                    sourceTexture.Depth != destinationTexture.Depth ||
-                    sourceTexture.ArraySize != destinationTexture.ArraySize ||
-                    sourceTexture.MipLevelCount != destinationTexture.MipLevelCount)
-                    throw new InvalidOperationException($"{nameof(source)} and {nameof(destination)} textures don't match");
-
-                if (sourceTexture.CpuAccess != CpuAccess.Read && destinationTexture.CpuAccess != CpuAccess.Read)
-                {
-                    CopyWholeTextureImpl(sourceTexture.RootTexture, destinationTexture.RootTexture);
-                    return;
-                }
-
-                CleanupRenderPass();
-
-                var sourceParent = sourceTexture.RootTexture;
-                var destinationParent = destinationTexture.RootTexture;
-                BeginTransfers(sourceParent, destinationParent);
-
-                // TODO: compute all regions at once in a single call
-                for (var subresource = 0; subresource < sourceTexture.MipLevelCount * sourceTexture.ArraySize; ++subresource)
-                {
-                    var arraySlice = subresource / sourceTexture.MipLevelCount;
-                    var mipLevel = subresource % sourceTexture.MipLevelCount;
-
-                    var sourceOffset = sourceTexture.ComputeBufferOffset(subresource, depthSlice: 0);
-                    var destinationOffset = destinationTexture.ComputeBufferOffset(subresource, depthSlice: 0);
-                    var size = sourceTexture.ComputeSubResourceSize(subresource);
-
-                    var width = Texture.CalculateMipSize(sourceTexture.Width, mipLevel);
-                    var height = Texture.CalculateMipSize(sourceTexture.Height, mipLevel);
-                    var depth = Texture.CalculateMipSize(sourceTexture.Depth, mipLevel);
-
-                    // Copy
-                    if (destinationTexture.CpuAccess == CpuAccess.Read)
-                    {
-                        if (sourceTexture.CpuAccess == CpuAccess.Read)
-                        {
-                            var copy = new VkBufferCopy
-                            {
-                                srcOffset = (ulong) sourceOffset,
-                                dstOffset = (ulong) destinationOffset,
-                                size = (ulong) size,
-                            };
-                            GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeBuffer, regionCount: 1, &copy);
-                        }
-                        else
-                        {
-                            var copy = new VkBufferImageCopy
-                            {
-                                imageSubresource = new VkImageSubresourceLayers(sourceParent.NativeImageAspect, (uint) mipLevel, (uint) arraySlice, layerCount: 1),
-                                imageExtent = new VkExtent3D(width, height, depth),
-                                bufferOffset = (ulong) destinationOffset
-                            };
-                            GraphicsDevice.NativeDeviceApi.vkCmdCopyImageToBuffer(NativeCommandBuffer, sourceParent.NativeImage, VkImageLayout.TransferSrcOptimal, destinationParent.NativeBuffer, regionCount: 1, &copy);
-                        }
-
-                        // Host access waits for the submission
-                        destinationParent.UpdatingRecording = OpenCommandList.RecordingId;
-                        OpenCommandList.StagingResources.Add(destinationParent);
-                    }
-                    else
-                    {
-                        // From a staging Texture into a GPU one
-                        var copy = new VkBufferImageCopy
-                        {
-                            imageSubresource = new VkImageSubresourceLayers(destinationParent.NativeImageAspect, (uint) mipLevel, (uint) arraySlice, layerCount: 1),
-                            imageExtent = new VkExtent3D(width, height, depth),
-                            bufferOffset = (ulong) sourceOffset
-                        };
-                        GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
-                    }
-                }
-
-                EndTransfers(sourceParent, destinationParent);
-            }
-            else if (source is Buffer sourceBuffer && destination is Buffer destinationBuffer)
-            {
-                CopyBufferImpl(sourceBuffer, sourceOffset: 0, destinationBuffer, destinationOffset: 0, sourceBuffer.SizeInBytes);
-            }
-            else
-            {
-                throw new InvalidOperationException();
-            }
-        }
-
         /// <remarks>
         ///   Vulkan resolves between images of the same format: <paramref name="format"/> is ignored.
         /// </remarks>
@@ -1764,100 +1624,6 @@ namespace Stride.Graphics
                                                 mipLevel: (uint) (subresourceIndex % texture.MipLevelCount),
                                                 baseArrayLayer: (uint) (subresourceIndex / texture.MipLevelCount),
                                                 layerCount: 1);
-        }
-
-        public unsafe void CopyRegion(GraphicsResource source, int sourceSubresource, ResourceRegion? sourceRegion, GraphicsResource destination, int destinationSubResource, int dstX = 0, int dstY = 0, int dstZ = 0)
-        {
-            TrackUpload(source);
-            TrackUpload(destination);
-            RecordDebugCounter(DebugCounterKind.Copy);
-            // TODO VULKAN: One copy per mip level
-
-            if (source is Texture sourceTexture && destination is Texture destinationTexture)
-            {
-                if (sourceTexture.CpuAccess != CpuAccess.Read && destinationTexture.CpuAccess != CpuAccess.Read)
-                {
-                    CopyTextureImpl(sourceTexture.RootTexture, sourceSubresource, sourceRegion, destinationTexture.RootTexture, destinationSubResource, dstX, dstY, dstZ);
-                    return;
-                }
-
-                CleanupRenderPass();
-
-                var mipmapDescription = sourceTexture.GetMipMapDescription(sourceSubresource % sourceTexture.MipLevelCount);
-
-                var region = sourceRegion ?? new ResourceRegion(left: 0, top: 0, front: 0, mipmapDescription.Width, mipmapDescription.Height, mipmapDescription.Depth);
-
-                var sourceParent = sourceTexture.RootTexture;
-                var destinationParent = destinationTexture.RootTexture;
-                BeginTransfers(sourceParent, destinationParent);
-
-                // Copy
-                if (destinationTexture.CpuAccess == CpuAccess.Read)
-                {
-                    if (sourceTexture.CpuAccess == CpuAccess.Read)
-                    {
-                        throw new NotImplementedException();
-                        //var copy = new VkBufferCopy
-                        //{
-                        //    sourceOffset = 0,
-                        //    destinationOffset = 0,
-                        //    size = (uint) (sourceParent.ViewWidth * sourceParent.ViewHeight * sourceParent.ViewDepth * sourceParent.ViewFormat.SizeInBytes())
-                        //};
-                        //vkCmdCopyBuffer(NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeBuffer, 1, &copy);
-                    }
-                    else
-                    {
-                        var copy = new VkBufferImageCopy
-                        {
-                            bufferOffset = (ulong)destinationTexture.ComputeBufferOffset(destinationSubResource, 0),
-                            bufferImageHeight = (uint)destinationTexture.Height,
-                            bufferRowLength = (uint)destinationTexture.Width,
-                            imageSubresource = GetSubresourceLayers(sourceTexture, sourceParent.NativeImageAspect, sourceSubresource),
-                            imageOffset = new VkOffset3D(region.Left, region.Top, region.Front),
-                            imageExtent = new VkExtent3D((uint)(region.Right - region.Left), (uint)(region.Bottom - region.Top), (uint)(region.Back - region.Front))
-                        };
-                        GraphicsDevice.NativeDeviceApi.vkCmdCopyImageToBuffer(NativeCommandBuffer, sourceParent.NativeImage, VkImageLayout.TransferSrcOptimal, destinationParent.NativeBuffer, 1, &copy);
-                    }
-
-                    // Host access waits for the submission
-                    destinationParent.UpdatingRecording = OpenCommandList.RecordingId;
-                    OpenCommandList.StagingResources.Add(destinationParent);
-                }
-                else
-                {
-                    var destinationSubresource = GetSubresourceLayers(destinationTexture, destinationParent.NativeImageAspect, destinationSubResource);
-
-                    // From a staging Texture into a GPU one
-                    {
-                        if (region.Left != 0 || region.Top != 0 || region.Front != 0
-                            && region.Right != mipmapDescription.Width || region.Bottom != mipmapDescription.Height || region.Back != mipmapDescription.Depth)
-                            throw new NotImplementedException("Copy from Staging doesn't support source region other than full texture");
-
-                        var copy = new VkBufferImageCopy
-                        {
-                            imageSubresource = destinationSubresource,
-                            bufferOffset = (ulong) sourceTexture.ComputeBufferOffset(sourceSubresource, 0),
-                            bufferImageHeight = (uint) sourceTexture.Height,
-                            bufferRowLength = (uint) sourceTexture.Width,
-                            imageOffset = new VkOffset3D(dstX, dstY, dstZ),
-                            imageExtent = new VkExtent3D(region.Right - region.Left, region.Bottom - region.Top, region.Back - region.Front)
-                        };
-                        GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(NativeCommandBuffer, sourceParent.NativeBuffer, destinationParent.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
-                    }
-                }
-
-                EndTransfers(sourceParent, destinationParent);
-            }
-            else if (source is Buffer sourceBuffer && destination is Buffer destinationBuffer)
-            {
-                var sourceOffset = sourceRegion?.Left ?? 0;
-                var size = sourceRegion is { } region2 ? region2.Right - region2.Left : sourceBuffer.SizeInBytes;
-                CopyBufferImpl(sourceBuffer, sourceOffset, destinationBuffer, dstX, size);
-            }
-            else
-            {
-                throw new InvalidOperationException("Cannot copy data between Buffers and Textures.");
-            }
         }
 
         private partial void CopyBufferImpl(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size)
@@ -2225,30 +1991,14 @@ namespace Stride.Graphics
         {
             if (resource == null) throw new ArgumentNullException("resource");
 
-            var rowPitch = 0;
-            var usage = CpuAccess.None;
-            var memoryOffset = offsetInBytes;
+            if (resource is not Buffer buffer)
+                throw new ArgumentException("Only Buffers can be mapped.", nameof(resource));
 
-            if (resource is Texture texture)
-            {
-                usage = texture.CpuAccess;
-                if (lengthInBytes == 0)
-                    lengthInBytes = texture.ComputeSubResourceSize(subResourceIndex) - offsetInBytes;
-                rowPitch = texture.ComputeRowPitch(subResourceIndex % texture.MipLevelCount);
-
-                memoryOffset += texture.ComputeBufferOffset(subResourceIndex, depthSlice: 0);
-            }
-            else
-            {
-                if (resource is Buffer buffer)
-                {
-                    // Its memory can't be mapped twice, and a discard would also replace it
-                    buffer.ThrowIfMapped();
-                    usage = buffer.CpuAccess;
-                    if (lengthInBytes == 0)
-                        lengthInBytes = buffer.SizeInBytes - offsetInBytes;
-                }
-            }
+            // Its memory can't be mapped twice, and a discard would also replace it
+            buffer.ThrowIfMapped();
+            var usage = buffer.CpuAccess;
+            if (lengthInBytes == 0)
+                lengthInBytes = buffer.SizeInBytes - offsetInBytes;
 
             if (mapMode == MapMode.Read || mapMode == MapMode.ReadWrite || mapMode == MapMode.Write)
             {
@@ -2257,15 +2007,13 @@ namespace Stride.Graphics
                     throw new InvalidOperationException();
             }
 
-            // Discarding gives a buffer new memory: commands that are recorded or in flight keep reading the old one.
-            // Dynamic Textures are not renamed: their image is device-local and not mappable.
-            var isDiscard = mapMode == MapMode.WriteDiscard && usage != CpuAccess.Read && resource is Buffer;
+            // Discarding gives a buffer new memory: commands that are recorded or in flight keep reading the old one
+            var isDiscard = mapMode == MapMode.WriteDiscard && usage != CpuAccess.Read;
             if (isDiscard)
             {
-                var discardedBuffer = (Buffer) resource;
-                discardedBuffer.Rename();
-                currentCbBufferLayouts.Remove(discardedBuffer);
-                RebindBuffer(discardedBuffer);
+                buffer.Rename();
+                currentCbBufferLayouts.Remove(buffer);
+                RebindBuffer(buffer);
             }
 
             // An upload not submitted yet has no sync point to wait for
@@ -2300,10 +2048,9 @@ namespace Stride.Graphics
             resource.WriteSyncPoint.Wait();
 
             void* mappedMemory;
-            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(resource.NativeMemory, (ulong) memoryOffset, (ulong) lengthInBytes, VkMemoryMapFlags.None, &mappedMemory));
-            if (resource is Buffer mappedBuffer)
-                Interlocked.Increment(ref mappedBuffer.SubResourceMapCount);
-            return new MappedResource(resource, subResourceIndex, new DataBox((IntPtr) mappedMemory, rowPitch, slicePitch: 0), offsetInBytes, lengthInBytes);
+            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(resource.NativeMemory, (ulong) offsetInBytes, (ulong) lengthInBytes, VkMemoryMapFlags.None, &mappedMemory));
+            Interlocked.Increment(ref buffer.SubResourceMapCount);
+            return new MappedResource(resource, subResourceIndex, new DataBox((IntPtr) mappedMemory, rowPitch: 0, slicePitch: 0), offsetInBytes, lengthInBytes);
         }
 
         // TODO GRAPHICS REFACTOR what should we do with this?

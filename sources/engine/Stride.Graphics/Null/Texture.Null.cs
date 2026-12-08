@@ -9,7 +9,6 @@ namespace Stride.Graphics
 {
     public partial class Texture
     {
-        private const int TextureSubresourceAlignment = 4;
         private const int TextureRowPitchAlignment = 1;
 
         internal bool HasStencil;

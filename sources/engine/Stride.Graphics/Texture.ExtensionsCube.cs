@@ -41,11 +41,10 @@ public partial class Texture
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new cube-map Texture.</returns>
-    public static Texture NewCube(GraphicsDevice device, int size, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
+    public static Texture NewCube(GraphicsDevice device, int size, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource)
     {
-        return NewCube(device, size, MipMapCount.One, format, textureFlags, cpuAccess);
+        return NewCube(device, size, MipMapCount.One, format, textureFlags);
     }
 
     /// <summary>
@@ -74,11 +73,10 @@ public partial class Texture
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new cube-map Texture.</returns>
-    public static Texture NewCube(GraphicsDevice device, int size, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
+    public static Texture NewCube(GraphicsDevice device, int size, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource)
     {
-        var description = TextureDescription.NewCube(size, mipCount, format, textureFlags, cpuAccess);
+        var description = TextureDescription.NewCube(size, mipCount, format, textureFlags);
 
         return new Texture(device).InitializeFrom(description);
     }
@@ -116,12 +114,11 @@ public partial class Texture
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new cube-map Texture.</returns>
     /// <exception cref="ArgumentException">
     ///   The Texture data is invalid. The first dimension of <paramref name="textureData"/> array must be equal to 6.
     /// </exception>
-    public static unsafe Texture NewCube<T>(GraphicsDevice device, int size, PixelFormat format, T[][] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
+    public static unsafe Texture NewCube<T>(GraphicsDevice device, int size, PixelFormat format, T[][] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource) where T : unmanaged
     {
         if (textureData.Length != 6)
             throw new ArgumentException("Invalid texture datas. First dimension must be equal to 6", nameof(textureData));
@@ -134,7 +131,7 @@ public partial class Texture
                 dataBoxes[i] = GetDataBox(format, size, size, 1, textureData[0], (nint)texture);
         }
 
-        var description = TextureDescription.NewCube(size, format, textureFlags, cpuAccess);
+        var description = TextureDescription.NewCube(size, format, textureFlags);
 
         return new Texture(device).InitializeFrom(description, dataBoxes);
     }
@@ -157,18 +154,17 @@ public partial class Texture
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new cube-map Texture.</returns>
     /// <exception cref="ArgumentException">
     ///   The Texture data is invalid. There must be exactly six elements in the array.
     /// </exception>
     /// <remarks>The first dimension of mipMapTextures describes the number of array (TextureCube Array), the second is the texture data for a particular cube face.</remarks>
-    public static Texture NewCube(GraphicsDevice device, int size, PixelFormat format, DataBox[] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
+    public static Texture NewCube(GraphicsDevice device, int size, PixelFormat format, DataBox[] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource)
     {
         if (textureData.Length != 6)
             throw new ArgumentException("Invalid texture datas. First dimension must be equal to 6", nameof(textureData));
 
-        var description = TextureDescription.NewCube(size, format, textureFlags, cpuAccess);
+        var description = TextureDescription.NewCube(size, format, textureFlags);
 
         return new Texture(device).InitializeFrom(description, textureData);
     }

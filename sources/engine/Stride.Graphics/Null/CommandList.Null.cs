@@ -378,16 +378,7 @@ namespace Stride.Graphics
             NullHelper.ToImplement();
         }
 
-        public void Copy(GraphicsResource source, GraphicsResource destination)
-        {
-        }
-
         public void CopyMultisample(Texture sourceMultisampleTexture, int sourceSubResource, Texture destTexture, int destSubResource, PixelFormat format = PixelFormat.None)
-        {
-            NullHelper.ToImplement();
-        }
-
-        public void CopyRegion(GraphicsResource source, int sourceSubresource, ResourceRegion? sourecRegion, GraphicsResource destination, int destinationSubResource, int dstX = 0, int dstY = 0, int dstZ = 0)
         {
             NullHelper.ToImplement();
         }

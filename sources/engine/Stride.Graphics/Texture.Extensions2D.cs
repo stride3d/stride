@@ -41,15 +41,14 @@ public partial class Texture
     ///   The number of array slices for the Texture.
     ///   The default value is 1, indicating the Texture is not a Texture Array.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <param name="options">
     ///   A combination of flags indicating options about the creation of the Texture, like creating it as a shared resource.
     ///   The default value is <see cref="TextureOptions.None"/>.
     /// </param>
     /// <returns>A new two-dimensional Texture.</returns>
-    public static Texture New2D(GraphicsDevice device, int width, int height, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, CpuAccess cpuAccess = CpuAccess.None, TextureOptions options = TextureOptions.None)
+    public static Texture New2D(GraphicsDevice device, int width, int height, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, TextureOptions options = TextureOptions.None)
     {
-        return New2D(device, width, height, MipMapCount.One, format, textureFlags, arraySize, cpuAccess, options);
+        return New2D(device, width, height, MipMapCount.One, format, textureFlags, arraySize, options);
     }
 
     /// <summary>
@@ -80,15 +79,14 @@ public partial class Texture
     ///   The number of array slices for the Texture.
     ///   The default value is 1, indicating the Texture is not a Texture Array.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <param name="options">
     ///   A combination of flags indicating options about the creation of the Texture, like creating it as a shared resource.
     ///   The default value is <see cref="TextureOptions.None"/>.
     /// </param>
     /// <returns>A new two-dimensional Texture.</returns>
-    public static Texture New2D(GraphicsDevice device, int width, int height, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, CpuAccess cpuAccess = CpuAccess.None, TextureOptions options = TextureOptions.None)
+    public static Texture New2D(GraphicsDevice device, int width, int height, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, TextureOptions options = TextureOptions.None)
     {
-        var description = TextureDescription.New2D(width, height, mipCount, format, textureFlags, arraySize, cpuAccess, MultisampleCount.None, options);
+        var description = TextureDescription.New2D(width, height, mipCount, format, textureFlags, arraySize, MultisampleCount.None, options);
 
         return new Texture(device).InitializeFrom(description);
     }
@@ -119,20 +117,19 @@ public partial class Texture
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <param name="options">
     ///   A combination of flags indicating options about the creation of the Texture, like creating it as a shared resource.
     ///   The default value is <see cref="TextureOptions.None"/>.
     /// </param>
     /// <returns>A new two-dimensional Texture.</returns>
-    public static unsafe Texture New2D<T>(GraphicsDevice device, int width, int height, PixelFormat format, T[] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None, TextureOptions options = TextureOptions.None) where T : unmanaged
+    public static unsafe Texture New2D<T>(GraphicsDevice device, int width, int height, PixelFormat format, T[] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource, TextureOptions options = TextureOptions.None) where T : unmanaged
     {
         fixed (T* texture = textureData)
         {
             var dataBox = GetDataBox(format, width, height, depth: 1, textureData, (nint) texture);
-            var description = TextureDescription.New1D(width, format, textureFlags, cpuAccess);
+            var description = TextureDescription.New1D(width, format, textureFlags);
 
-            return New2D(device, width, height, MipMapCount.One, format, [dataBox], textureFlags, arraySize: 1, cpuAccess, MultisampleCount.None, options);
+            return New2D(device, width, height, MipMapCount.One, format, [dataBox], textureFlags, arraySize: 1, MultisampleCount.None, options);
         }
     }
 
@@ -167,7 +164,6 @@ public partial class Texture
     ///   The number of array slices for the Texture.
     ///   The default value is 1, indicating the Texture is not a Texture Array.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <param name="multisampleCount">
     ///   The number of samples per texel the Texture will have.
     ///   The default value is <see cref="MultisampleCount.None"/>, indicating a non-multisampled Texture.
@@ -186,11 +182,10 @@ public partial class Texture
         DataBox[] textureData,
         TextureFlags textureFlags = TextureFlags.ShaderResource,
         int arraySize = 1,
-        CpuAccess cpuAccess = CpuAccess.None,
         MultisampleCount multisampleCount = MultisampleCount.None,
         TextureOptions options = TextureOptions.None)
     {
-        var description = TextureDescription.New2D(width, height, mipCount, format, textureFlags, arraySize, cpuAccess, multisampleCount, options);
+        var description = TextureDescription.New2D(width, height, mipCount, format, textureFlags, arraySize, multisampleCount, options);
 
         return new Texture(device).InitializeFrom(description, textureData);
     }

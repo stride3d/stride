@@ -636,7 +636,7 @@ namespace Stride.Graphics
             // Seed CL-local tracker from shared on first touch; Clone to avoid aliasing its
             // perSubresource array.
             ref var tracker = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(cbLayouts, resource, out bool exists);
-            bool recordTransitions = resource is Texture && !resource.IsHostVisibleHeap;
+            bool recordTransitions = resource is Texture;
             if (!exists)
             {
                 tracker = resource.CloneLayoutTracker();
@@ -680,14 +680,14 @@ namespace Stride.Graphics
         /// <summary>
         ///   Moves a Graphics Resource, or one subresource of it, to the layout of a copy, and keeps in
         ///   <paramref name="transitions"/> the layouts of the subresources of a Texture it moves, so
-        ///   <see cref="RestoreAfterTransfer"/> can put them back. A staging Texture and a Buffer have no layout to put back.
+        ///   <see cref="RestoreAfterTransfer"/> can put them back. A Buffer has no layout to put back.
         /// </summary>
         private void BeginTransfer(GraphicsResource resource, BarrierLayout transferLayout, List<SubresourceTransition> transitions, uint subresource = uint.MaxValue)
         {
             ResourceBarrierTransition(resource, transferLayout, subresource);
 
             transitions.Clear();
-            if (resource is Texture { CpuAccess: not CpuAccess.Read })
+            if (resource is Texture)
                 transitions.AddRange(barrierTransitions);
         }
 
@@ -1665,167 +1665,6 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Copies the data from a Graphics Resource to another.
-        ///   Views are ignored and the full underlying data is copied.
-        /// </summary>
-        /// <param name="source">The source Graphics Resource.</param>
-        /// <param name="destination">The destination Graphics Resource.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <see langword="null"/>.</exception>
-        /// <exception cref="InvalidOperationException">
-        ///   The source and destination Graphics Resources are of incompatible types.
-        /// </exception>
-        public void Copy(GraphicsResource source, GraphicsResource destination)
-        {
-            TrackUpload(source);
-            TrackUpload(destination);
-            ArgumentNullException.ThrowIfNull(source);
-            ArgumentNullException.ThrowIfNull(destination);
-
-            RecordDebugCounter(DebugCounterKind.Copy);
-
-            // Copy Texture -> Texture
-            if (source is Texture sourceTexture &&
-                destination is Texture destinationTexture)
-            {
-                CopyBetweenTextures(sourceTexture, destinationTexture);
-            }
-            // Copy Buffer -> Buffer
-            else if (source is Buffer sourceBuffer &&
-                     destination is Buffer destinationBuffer)
-            {
-                CopyBetweenBuffers(sourceBuffer, destinationBuffer);
-            }
-            else throw new InvalidOperationException($"Cannot copy data between GraphicsResources of types [{source.GetType()}] and [{destination.GetType()}].");
-
-            //
-            // Copies the data from a Texture to another Texture.
-            //
-            void CopyBetweenTextures(Texture sourceTexture, Texture destinationTexture)
-            {
-                // Get the parent Textures in case these are Texture Views
-                var sourceParent = sourceTexture.RootTexture;
-                var destinationParent = destinationTexture.RootTexture;
-
-                if (destinationTexture.CpuAccess == CpuAccess.Read)
-                {
-                    // Copy staging Texture -> staging Texture
-                    if (sourceTexture.CpuAccess == CpuAccess.Read)
-                    {
-                        CopyStagingTextureToStagingTexture(sourceTexture, destinationTexture);
-                    }
-                    else // Copy Texture -> staging Texture
-                    {
-                        CopyTextureToStagingTexture(sourceTexture, sourceParent, destinationTexture);
-                    }
-
-                    // Host access waits for the submission
-                    destinationParent.UpdatingRecording = OpenCommandList.RecordingId;
-                    OpenCommandList.StagingResources.Add(destinationParent);
-                }
-                else // Copy Texture -> Texture
-                {
-                    CopyTextureToTexture(sourceTexture, destinationTexture);
-                }
-            }
-
-            //
-            // Copies the data from a staging Texture to another staging Texture.
-            //
-            void CopyStagingTextureToStagingTexture(Texture sourceTexture, Texture destinationTexture)
-            {
-                // Wait for the pending GPU writes (e.g. InitializeStagingData) before reading
-                GraphicsDevice.Uploader.SubmitUploadOf(sourceTexture);
-                sourceTexture.WriteSyncPoint.Wait();
-
-                var size = destinationTexture.ComputeBufferTotalSize();
-
-                scoped ref var fullRange = ref NullRef<D3D12Range>();
-
-                void* destinationMapped = null;
-                HResult result = destinationTexture.NativeResource.Map(Subresource: 0, in fullRange, ref destinationMapped);
-
-                if (result.IsFailure)
-                    result.Throw();
-
-                void* sourceMapped = null;
-                var sourceRange = new D3D12Range { Begin = 0, End = (nuint) size };
-                result = sourceTexture.NativeResource.Map(Subresource: 0, in sourceRange, ref sourceMapped);
-
-                if (result.IsFailure)
-                    result.Throw();
-
-                MemoryUtilities.CopyWithAlignmentFallback(destinationMapped, sourceMapped, (uint) size);
-
-                sourceTexture.NativeResource.Unmap(Subresource: 0, ref fullRange);
-                destinationTexture.NativeResource.Unmap(Subresource: 0, ref fullRange);
-            }
-
-            //
-            // Copies the data from a Texture to a staging Texture.
-            //
-            void CopyTextureToStagingTexture(Texture sourceTexture, Texture sourceParent, Texture destinationTexture)
-            {
-                BeginTransfer(sourceTexture, BarrierLayout.CopySource, sourceTransferTransitions);
-                ResourceBarrierTransition(destinationTexture, BarrierLayout.CopyDest);
-                FlushResourceBarriers();
-
-                int copyOffset = 0;
-                for (int arraySlice = 0; arraySlice < sourceParent.ArraySize; ++arraySlice)
-                {
-                    for (int mipLevel = 0; mipLevel < sourceParent.MipLevelCount; ++mipLevel)
-                    {
-                        // A footprint of a block-compressed format covers whole blocks
-                        var (footprintWidth, footprintHeight) = Image.GetMipDimensions(destinationTexture.Format, destinationTexture.Width, destinationTexture.Height, mipLevel);
-
-                        var destRegion = new TextureCopyLocation
-                        {
-                            PResource = destinationTexture.NativeResource,
-                            Type = TextureCopyType.PlacedFootprint,
-                            PlacedFootprint = new()
-                            {
-                                Offset = (ulong) copyOffset,
-                                Footprint =
-                                        {
-                                            Width = (uint) footprintWidth,
-                                            Height = (uint) footprintHeight,
-                                            Depth = (uint) Texture.CalculateMipSize(destinationTexture.Depth, mipLevel),
-                                            Format = (Format) destinationTexture.Format,
-                                            RowPitch = (uint) destinationTexture.ComputeRowPitch(mipLevel)
-                                        }
-                            }
-                        };
-                        var srcRegion = new TextureCopyLocation
-                        {
-                            PResource = sourceTexture.NativeResource,
-                            Type = TextureCopyType.SubresourceIndex,
-                            SubresourceIndex = (uint) (arraySlice * sourceParent.MipLevelCount + mipLevel)
-                        };
-
-                        NativeCommandList.CopyTextureRegion(in destRegion, DstX: 0, DstY: 0, DstZ: 0,
-                                                                               in srcRegion, pSrcBox: null);
-
-                        copyOffset += destinationTexture.ComputeSubResourceSize(mipLevel);
-                    }
-                }
-
-                RestoreAfterTransfer(sourceTexture, sourceTransferTransitions);
-            }
-
-            //
-            // Copies the data from a Texture to another Texture.
-            //
-            void CopyTextureToTexture(Texture sourceTexture, Texture destinationTexture)
-                => CopyWholeTextureImpl(sourceTexture.RootTexture, destinationTexture.RootTexture);
-
-            //
-            // Copies the data from a Buffer to another Buffer.
-            //
-            void CopyBetweenBuffers(Buffer sourceBuffer, Buffer destinationBuffer)
-                => CopyBufferImpl(sourceBuffer, sourceOffset: 0, destinationBuffer, destinationOffset: 0, sourceBuffer.SizeInBytes);
-        }
-
-        /// <summary>
         ///   Copies a Texture to a Direct3D 12 resource that Stride doesn't track, such as an OpenXR swapchain image.
         /// </summary>
         /// <param name="source">The Texture to copy.</param>
@@ -1961,178 +1800,6 @@ namespace Stride.Graphics
             RestoreAfterTransfer(sourceMultiSampledTexture, sourceTransferTransitions);
         }
 
-        /// <summary>
-        ///   Copies a region from a source Graphics Resource to a destination Graphics Resource.
-        /// </summary>
-        /// <param name="source">The source Graphics Resource to copy from.</param>
-        /// <param name="sourceSubResourceIndex">The index of the sub-resource of <paramref name="source"/> to copy from.</param>
-        /// <param name="sourceRegion">
-        ///   <para>
-        ///     An optional <see cref="ResourceRegion"/> that defines the source sub-resource to copy from.
-        ///     Specify <see langword="null"/> the entire source sub-resource is copied.
-        ///   </para>
-        ///   <para>
-        ///     An empty region makes this method to not perform a copy operation.
-        ///     It is considered empty if the top value is greater than or equal to the bottom value,
-        ///     or the left value is greater than or equal to the right value, or the front value is greater than or equal to the back value.
-        ///   </para>
-        /// </param>
-        /// <param name="destination">The destination Graphics Resource to copy to.</param>
-        /// <param name="destinationSubResourceIndex">The index of the sub-resource of <paramref name="destination"/> to copy to.</param>
-        /// <param name="dstX">The X-coordinate of the upper left corner of the destination region.</param>
-        /// <param name="dstY">The Y-coordinate of the upper left corner of the destination region. For a 1D sub-resource, this must be zero.</param>
-        /// <param name="dstZ">The Z-coordinate of the upper left corner of the destination region. For a 1D or 2D sub-resource, this must be zero.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <see langword="null"/>.</exception>
-        /// <exception cref="NotImplementedException">Copying regions of staging resources is not currently supported.</exception>
-        /// <exception cref="InvalidOperationException">
-        ///   The Graphics Resources are incompatible. Cannot copy data between Buffers and Textures.
-        /// </exception>
-        /// <remarks>
-        ///   <para>
-        ///     The <paramref name="sourceRegion"/> must be within the size of the source resource.
-        ///     The destination offsets, (<paramref name="dstX"/>, <paramref name="dstY"/>, and <paramref name="dstZ"/>),
-        ///     allow the source region to be offset when writing into the destination resource;
-        ///     however, the dimensions of the source region and the offsets must be within the size of the resource.
-        ///   </para>
-        ///   <para>
-        ///     If the resources are Buffers, all coordinates are in bytes; if the resources are Textures, all coordinates are in texels.
-        ///   </para>
-        ///   <para>
-        ///     <see cref="CopyRegion"/> performs the copy on the GPU (similar to a <c>memcpy</c> by the CPU). As a consequence,
-        ///     the source and destination resources:
-        ///     <list type="bullet">
-        ///       <item>Must be different sub-resources (although they can be from the same Graphics Resource).</item>
-        ///       <item>Must be the same type.</item>
-        ///       <item>
-        ///         Must have compatible formats (identical or from the same type group). For example, a <see cref="PixelFormat.R32G32B32_Float"/> Texture
-        ///         can be copied to a <see cref="PixelFormat.R32G32B32_UInt"/> Texture since both of these formats are in the
-        ///         <see cref="PixelFormat.R32G32B32_Typeless"/> group.
-        ///       </item>
-        ///       <item>May not be currently mapped with <see cref="MapSubResource(GraphicsResource, int, MapMode, bool, int, int)"/>.</item>
-        ///     </list>
-        ///   </para>
-        ///   <para>
-        ///     <see cref="CopyRegion"/> only supports copy; it doesn't support any stretch, color key, or blend.
-        ///   </para>
-        /// </remarks>
-        public void CopyRegion(GraphicsResource source, int sourceSubResourceIndex, ResourceRegion? sourceRegion,
-                               GraphicsResource destination, int destinationSubResourceIndex, int dstX = 0, int dstY = 0, int dstZ = 0)
-        {
-            TrackUpload(source);
-            TrackUpload(destination);
-            RecordDebugCounter(DebugCounterKind.Copy);
-
-            if (source is Texture sourceTexture &&
-                destination is Texture destinationTexture)
-            {
-                CopyBetweenTextures(sourceTexture, destinationTexture);
-            }
-            else if (source is Buffer sourceBuffer &&
-                     destination is Buffer destinationBuffer)
-            {
-                CopyBetweenBuffers(sourceBuffer, destinationBuffer);
-            }
-            else throw new InvalidOperationException("Cannot copy data between Buffers and Textures.");
-
-            //
-            // Copies a region from a Texture to another Texture.
-            //
-            void CopyBetweenTextures(Texture sourceTexture, Texture destinationTexture)
-            {
-                if (sourceTexture.CpuAccess == CpuAccess.Read &&
-                    destinationTexture.CpuAccess == CpuAccess.Read)
-                {
-                    throw new NotImplementedException("Copy region of staging resources is not supported yet"); // TODO: Implement copy region for staging resources
-                }
-
-                if (sourceTexture.CpuAccess == CpuAccess.Read)
-                {
-                    throw new NotImplementedException("Copy region from staging texture is not supported yet");
-                }
-
-                if (destinationTexture.CpuAccess != CpuAccess.Read)
-                {
-                    CopyTextureImpl(sourceTexture.RootTexture, sourceSubResourceIndex, sourceRegion, destinationTexture.RootTexture, destinationSubResourceIndex, dstX, dstY, dstZ);
-                    return;
-                }
-
-                BeginTransfer(source, BarrierLayout.CopySource, sourceTransferTransitions);
-                BeginTransfer(destination, BarrierLayout.CopyDest, destinationTransferTransitions);
-                FlushResourceBarriers();
-
-                var srcRegion = new TextureCopyLocation
-                {
-                    PResource = source.NativeResource,
-                    Type = TextureCopyType.SubresourceIndex,
-                    SubresourceIndex = (uint) sourceSubResourceIndex
-                };
-
-                SkipInit(out TextureCopyLocation destRegion);
-
-                if (destinationTexture.CpuAccess == CpuAccess.Read)
-                {
-                    var destinationParent = destinationTexture.RootTexture;
-
-                    SkipInit(out PlacedSubresourceFootprint footprint);
-                    uint numRows = 0;
-                    ulong rowSizeInBytes = 0;
-                    ulong totalBytes = 0;
-                    NativeDevice.GetCopyableFootprints(ref destinationTexture.NativeTextureDescription,
-                                                       (uint) destinationSubResourceIndex, NumSubresources: 1, BaseOffset: 0,
-                                                       ref footprint, ref numRows, ref rowSizeInBytes, ref totalBytes);
-
-                    destRegion = new TextureCopyLocation
-                    {
-                        PResource = destinationTexture.NativeResource,
-                        Type = TextureCopyType.PlacedFootprint,
-                        PlacedFootprint = footprint
-                    };
-
-                    // Host access waits for the submission
-                    destinationParent.UpdatingRecording = OpenCommandList.RecordingId;
-                    OpenCommandList.StagingResources.Add(destinationParent);
-                }
-                else // Regular Texture
-                {
-                    destRegion = new TextureCopyLocation
-                    {
-                        PResource = destination.NativeResource,
-                        Type = TextureCopyType.SubresourceIndex,
-                        SubresourceIndex = (uint) destinationSubResourceIndex
-                    };
-                }
-
-                if (sourceRegion is ResourceRegion srcResourceRegion)
-                {
-                    // NOTE: We assume the same layout and size as D3D12_BOX
-                    Debug.Assert(sizeof(D3D12Box) == sizeof(ResourceRegion));
-                    var sourceBox = srcResourceRegion.BitCast<ResourceRegion, D3D12Box>();
-
-                    NativeCommandList.CopyTextureRegion(in destRegion, (uint) dstX, (uint) dstY, (uint) dstZ,
-                                                                           in srcRegion, in sourceBox);
-                }
-                else
-                {
-                    NativeCommandList.CopyTextureRegion(in destRegion, (uint) dstX, (uint) dstY, (uint) dstZ,
-                                                                           in srcRegion, pSrcBox: null);
-                }
-
-                RestoreAfterTransfer(destination, destinationTransferTransitions);
-                RestoreAfterTransfer(source, sourceTransferTransitions);
-            }
-
-            //
-            // Copies a region from a Buffer to another Buffer.
-            //
-            void CopyBetweenBuffers(Buffer sourceBuffer, Buffer destinationBuffer)
-            {
-                var sourceOffset = sourceRegion?.Left ?? 0;
-                var size = sourceRegion is { } region ? region.Right - region.Left : sourceBuffer.SizeInBytes;
-                CopyBufferImpl(sourceBuffer, sourceOffset, destinationBuffer, dstX, size);
-            }
-        }
-
         private partial void CopyBufferImpl(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size)
         {
             TrackUpload(source);
@@ -2218,7 +1885,7 @@ namespace Stride.Graphics
             ResourceBarrierTransition(buffer, BarrierLayout.CopyDest);
             FlushResourceBarriers();
 
-            var destination = PlacedFootprintLocation(buffer, footprint);
+            var destination = PlacedFootprintLocation(buffer.NativeResource, footprint);
             var source = new TextureCopyLocation { PResource = texture.NativeResource, Type = TextureCopyType.SubresourceIndex, SubresourceIndex = (uint) subresource };
             if (region is ResourceRegion box)
             {
@@ -2244,25 +1911,33 @@ namespace Stride.Graphics
         private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)
         {
             TrackUpload(buffer);
-            TrackUpload(texture);
-
             ResourceBarrierTransition(buffer, BarrierLayout.CopySource);
+            CopyFootprintToTexture(buffer.NativeResource, footprint, texture, subresource, region);
+        }
+
+        /// <summary>
+        ///   Copies the texels at a footprint of a native buffer, ready to be a copy source, into a subresource of a Texture,
+        ///   or into a box of one.
+        /// </summary>
+        private void CopyFootprintToTexture(ID3D12Resource* source, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)
+        {
+            TrackUpload(texture);
             BeginTransfer(texture, BarrierLayout.CopyDest, destinationTransferTransitions, (uint) subresource);
             FlushResourceBarriers();
 
-            var source = PlacedFootprintLocation(buffer, footprint);
+            var sourceLocation = PlacedFootprintLocation(source, footprint);
             var destination = new TextureCopyLocation { PResource = texture.NativeResource, Type = TextureCopyType.SubresourceIndex, SubresourceIndex = (uint) subresource };
             var corner = region ?? default;
-            NativeCommandList.CopyTextureRegion(in destination, (uint) corner.Left, (uint) corner.Top, (uint) corner.Front, in source, pSrcBox: null);
+            NativeCommandList.CopyTextureRegion(in destination, (uint) corner.Left, (uint) corner.Top, (uint) corner.Front, in sourceLocation, pSrcBox: null);
 
             RestoreAfterTransfer(texture, destinationTransferTransitions);
         }
 
         /// <summary>
-        ///   Gets the copy location of a footprint in a Buffer. Its size is in whole blocks, as Direct3D 12 wants for a
+        ///   Gets the copy location of a footprint in a native buffer. Its size is in whole blocks, as Direct3D 12 wants for a
         ///   block-compressed format.
         /// </summary>
-        private static TextureCopyLocation PlacedFootprintLocation(Buffer buffer, TextureFootprint footprint)
+        private static TextureCopyLocation PlacedFootprintLocation(ID3D12Resource* buffer, TextureFootprint footprint)
         {
             var format = footprint.Format;
             var blockWidth = format.IsCompressed ? format.BlockWidth : 1;
@@ -2270,7 +1945,7 @@ namespace Stride.Graphics
 
             return new TextureCopyLocation
             {
-                PResource = buffer.NativeResource,
+                PResource = buffer,
                 Type = TextureCopyType.PlacedFootprint,
                 PlacedFootprint = new PlacedSubresourceFootprint
                 {
@@ -2457,90 +2132,24 @@ namespace Stride.Graphics
             else throw new InvalidOperationException("Unknown type of Graphics Resource");
 
             //
-            // Updates a Texture with data from CPU memory.
+            // Updates a Texture with data from CPU memory, through upload memory at the footprint of the region.
             //
             void UpdateTexture(Texture texture)
             {
-                var width = region.Right - region.Left;
-                var height = region.Bottom - region.Top;
-                var depth = region.Back - region.Front;
+                var footprint = texture.GetCopyableFootprint(subResourceIndex, region);
+                var uploadMemory = AllocateUploadMemory(checked((int) footprint.Size), D3D12.TextureDataPlacementAlignment, out var uploadBuffer, out var uploadOffset);
 
-                SkipInit(out ResourceDesc resourceDescription);
-                switch (texture.Dimension)
+                for (int slice = 0; slice < footprint.Depth; slice++)
                 {
-                    case TextureDimension.Texture1D:
-                        resourceDescription = texture.ConvertToNativeDescription1D();
-                        resourceDescription.Width = (ulong) width;
-                        resourceDescription.DepthOrArraySize = 1;
-                        resourceDescription.MipLevels = 1;
-                        break;
-
-                    case TextureDimension.Texture2D:
-                    case TextureDimension.TextureCube:
-                        resourceDescription = texture.ConvertToNativeDescription2D();
-                        resourceDescription.Width = (ulong) width;
-                        resourceDescription.Height = (uint) height;
-                        resourceDescription.DepthOrArraySize = 1;
-                        resourceDescription.MipLevels = 1;
-                        break;
-
-                    case TextureDimension.Texture3D:
-                        resourceDescription = texture.ConvertToNativeDescription3D();
-                        resourceDescription.Width = (ulong) width;
-                        resourceDescription.Height = (uint) height;
-                        resourceDescription.DepthOrArraySize = (ushort) depth;
-                        resourceDescription.MipLevels = 1;
-                        break;
-
-                    default:
-                        throw new ArgumentOutOfRangeException(nameof(texture), "The Graphics Resource is a Texture, but its dimension is not one of the supported types.");
-                }
-
-                // The region is laid out in the upload buffer as the only subresource of a texture of its size
-                SkipInit(out PlacedSubresourceFootprint footprint);
-                uint rowCount = 0;
-                ulong rowSizeInBytes = 0;
-                ulong uploadSize = 0;
-                NativeDevice.GetCopyableFootprints(in resourceDescription, FirstSubresource: 0, NumSubresources: 1, BaseOffset: 0,
-                                                   ref footprint, ref rowCount, ref rowSizeInBytes, ref uploadSize);
-
-                var uploadMemory = AllocateUploadMemory((int)uploadSize, D3D12.TextureDataPlacementAlignment, out var uploadBuffer, out var uploadOffset);
-
-                var uploadRowPitch = (int)footprint.Footprint.RowPitch;
-                for (int slice = 0; slice < footprint.Footprint.Depth; slice++)
-                {
-                    nint destination = uploadMemory + slice * (int)rowCount * uploadRowPitch;
-                    nint source = sourceData.DataPointer + slice * sourceData.SlicePitch;
-
-                    for (int row = 0; row < rowCount; row++)
+                    for (int row = 0; row < footprint.RowCount; row++)
                     {
-                        MemoryUtilities.CopyWithAlignmentFallback((void*)destination, (void*)source, (uint)rowSizeInBytes);
-                        destination += uploadRowPitch;
-                        source += sourceData.RowPitch;
+                        MemoryUtilities.CopyWithAlignmentFallback((void*) (uploadMemory + slice * footprint.SlicePitch + row * footprint.RowPitch),
+                                                                  (void*) (sourceData.DataPointer + slice * sourceData.SlicePitch + row * sourceData.RowPitch),
+                                                                  (uint) footprint.RowSize);
                     }
                 }
 
-                footprint.Offset = (ulong)uploadOffset;
-
-                BeginTransfer(resource, BarrierLayout.CopyDest, destinationTransferTransitions);
-                FlushResourceBarriers();
-
-                var destRegion = new TextureCopyLocation
-                {
-                    PResource = resource.NativeResource,
-                    Type = TextureCopyType.SubresourceIndex,
-                    SubresourceIndex = (uint) subResourceIndex
-                };
-                var srcRegion = new TextureCopyLocation
-                {
-                    PResource = uploadBuffer.Resource,
-                    Type = TextureCopyType.PlacedFootprint,
-                    PlacedFootprint = footprint
-                };
-                NativeCommandList.CopyTextureRegion(in destRegion, (uint) region.Left, (uint) region.Top, (uint) region.Front,
-                                                                       in srcRegion, pSrcBox: null);
-
-                RestoreAfterTransfer(resource, destinationTransferTransitions);
+                CopyFootprintToTexture(uploadBuffer.Resource, footprint with { Offset = uploadOffset }, texture, subResourceIndex, region);
             }
 
             //
@@ -2668,29 +2277,9 @@ namespace Stride.Graphics
         {
             ArgumentNullException.ThrowIfNull(resource);
 
-            var rowPitch = 0;
-            var depthStride = 0;
-            var memoryOffset = offsetInBytes;
             CpuAccess usage;
 
-            if (resource is Texture texture)
-            {
-                usage = texture.CpuAccess;
-
-                if (lengthInBytes == 0)
-                    lengthInBytes = texture.ComputeSubResourceSize(subResourceIndex) - offsetInBytes;
-
-                rowPitch = texture.ComputeRowPitch(subResourceIndex % texture.MipLevelCount);
-                depthStride = texture.ComputeSlicePitch(subResourceIndex % texture.MipLevelCount);
-
-                if (usage == CpuAccess.Read)
-                {
-                    // Internally it's a Buffer, so adapt resource index and offset
-                    memoryOffset += texture.ComputeBufferOffset(subResourceIndex, depthSlice: 0);
-                    subResourceIndex = 0;
-                }
-            }
-            else if (resource is Buffer buffer)
+            if (resource is Buffer buffer)
             {
                 // A discard would also replace the native buffer under Buffer.Map's memory
                 buffer.ThrowIfMapped();
@@ -2699,7 +2288,7 @@ namespace Stride.Graphics
                 if (lengthInBytes == 0)
                     lengthInBytes = buffer.SizeInBytes - offsetInBytes;
             }
-            else throw new ArgumentException("Only Buffers and Textures can be mapped", nameof(resource));
+            else throw new ArgumentException("Only Buffers can be mapped.", nameof(resource));
 
             if (mapMode is MapMode.Read or MapMode.ReadWrite or MapMode.Write)
             {
@@ -2711,19 +2300,14 @@ namespace Stride.Graphics
             // NOTE: This path is quite slow (it creates a new resource).
             //       Once we switch to D3D12 / Vulkan only, we should probably get rid of this use case
             //       by pooling and reusing buffers internally, or explicitly managed at the caller side
-            if (mapMode == MapMode.WriteDiscard)
+            if (mapMode == MapMode.WriteDiscard && resource is Buffer discardedBuffer)
             {
                 // Mark old resource for deletion once Command List are executed
                 resource.OnDestroyed();
 
                 // Create new resource
-                if (resource is Buffer discardedBuffer)
-                {
-                    discardedBuffer.Recreate(IntPtr.Zero);
-                    RebindBuffer(discardedBuffer);
-                }
-                else
-                    ((Texture)resource).Recreate();
+                discardedBuffer.Recreate(IntPtr.Zero);
+                RebindBuffer(discardedBuffer);
 
                 resource.MarkRecreated();
                 RebindDescriptorSets(resource);
@@ -2768,7 +2352,7 @@ namespace Stride.Graphics
             if (resource is Buffer mappedBuffer)
                 Interlocked.Increment(ref mappedBuffer.SubResourceMapCount);
 
-            var mappedData = new DataBox((IntPtr)((byte*) mappedMemory + memoryOffset), rowPitch, depthStride);
+            var mappedData = new DataBox((IntPtr)((byte*) mappedMemory + offsetInBytes), rowPitch: 0, slicePitch: 0);
             return new MappedResource(resource, subResourceIndex, mappedData, offsetInBytes, lengthInBytes);
         }
 

@@ -1272,31 +1272,6 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Copies the data from a Graphics Resource to another.
-        ///   Views are ignored and the full underlying data is copied.
-        /// </summary>
-        /// <param name="source">The source Graphics Resource.</param>
-        /// <param name="destination">The destination Graphics Resource.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <see langword="null"/>.</exception>
-        public void Copy(GraphicsResource source, GraphicsResource destination)
-        {
-            ArgumentNullException.ThrowIfNull(source);
-            ArgumentNullException.ThrowIfNull(destination);
-            RecordDebugCounter(DebugCounterKind.Copy);
-
-            if (source is Buffer sourceBuffer && destination is Buffer destinationBuffer)
-            {
-                CopyBufferImpl(sourceBuffer, sourceOffset: 0, destinationBuffer, destinationOffset: 0, sourceBuffer.SizeInBytes);
-            }
-            else if (source is Texture sourceTexture && destination is Texture destinationTexture)
-            {
-                CopyWholeTextureImpl(sourceTexture.RootTexture, destinationTexture.RootTexture);
-            }
-            else throw new InvalidOperationException($"Cannot copy data between GraphicsResources of types [{source.GetType()}] and [{destination.GetType()}].");
-        }
-
-        /// <summary>
         ///   Copies the data from a multi-sampled Texture (which is resolved) to another Texture.
         /// </summary>
         /// <param name="sourceMultiSampledTexture">The source multi-sampled Texture.</param>
@@ -1365,77 +1340,6 @@ namespace Stride.Graphics
             nativeDeviceContext->ResolveSubresource(destinationTexture.NativeResource, (uint) destinationSubResourceIndex,
                                                     sourceMultiSampledTexture.NativeResource, (uint) sourceSubResourceIndex,
                                                     (Format)(format == PixelFormat.None ? destinationTexture.Format : format));
-        }
-
-        /// <summary>
-        ///   Copies a region from a source Graphics Resource to a destination Graphics Resource.
-        /// </summary>
-        /// <param name="source">The source Graphics Resource to copy from.</param>
-        /// <param name="sourceSubResourceIndex">The index of the sub-resource of <paramref name="source"/> to copy from.</param>
-        /// <param name="sourceRegion">
-        ///   <para>
-        ///     An optional <see cref="ResourceRegion"/> that defines the source sub-resource to copy from.
-        ///     Specify <see langword="null"/> the entire source sub-resource is copied.
-        ///   </para>
-        ///   <para>
-        ///     An empty region makes this method to not perform a copy operation.
-        ///     It is considered empty if the top value is greater than or equal to the bottom value,
-        ///     or the left value is greater than or equal to the right value, or the front value is greater than or equal to the back value.
-        ///   </para>
-        /// </param>
-        /// <param name="destination">The destination Graphics Resource to copy to.</param>
-        /// <param name="destinationSubResourceIndex">The index of the sub-resource of <paramref name="destination"/> to copy to.</param>
-        /// <param name="dstX">The X-coordinate of the upper left corner of the destination region.</param>
-        /// <param name="dstY">The Y-coordinate of the upper left corner of the destination region. For a 1D sub-resource, this must be zero.</param>
-        /// <param name="dstZ">The Z-coordinate of the upper left corner of the destination region. For a 1D or 2D sub-resource, this must be zero.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <see langword="null"/>.</exception>
-        /// <remarks>
-        ///   <para>
-        ///     The <paramref name="sourceRegion"/> must be within the size of the source resource.
-        ///     The destination offsets, (<paramref name="dstX"/>, <paramref name="dstY"/>, and <paramref name="dstZ"/>),
-        ///     allow the source region to be offset when writing into the destination resource;
-        ///     however, the dimensions of the source region and the offsets must be within the size of the resource.
-        ///   </para>
-        ///   <para>
-        ///     If the resources are Buffers, all coordinates are in bytes; if the resources are Textures, all coordinates are in texels.
-        ///   </para>
-        ///   <para>
-        ///     <see cref="CopyRegion"/> performs the copy on the GPU (similar to a <c>memcpy</c> by the CPU). As a consequence,
-        ///     the source and destination resources:
-        ///     <list type="bullet">
-        ///       <item>Must be different sub-resources (although they can be from the same Graphics Resource).</item>
-        ///       <item>Must be the same type.</item>
-        ///       <item>
-        ///         Must have compatible formats (identical or from the same type group). For example, a <see cref="PixelFormat.R32G32B32_Float"/> Texture
-        ///         can be copied to a <see cref="PixelFormat.R32G32B32_UInt"/> Texture since both of these formats are in the
-        ///         <see cref="PixelFormat.R32G32B32_Typeless"/> group.
-        ///       </item>
-        ///       <item>May not be currently mapped with <see cref="MapSubResource(GraphicsResource, int, MapMode, bool, int, int)"/>.</item>
-        ///     </list>
-        ///   </para>
-        ///   <para>
-        ///     <see cref="CopyRegion"/> only supports copy; it doesn't support any stretch, color key, or blend.
-        ///   </para>
-        /// </remarks>
-        public void CopyRegion(GraphicsResource source, int sourceSubResourceIndex, ResourceRegion? sourceRegion,
-                               GraphicsResource destination, int destinationSubResourceIndex, int dstX = 0, int dstY = 0, int dstZ = 0)
-        {
-            ArgumentNullException.ThrowIfNull(source);
-            ArgumentNullException.ThrowIfNull(destination);
-            RecordDebugCounter(DebugCounterKind.Copy);
-
-            if (source is Buffer sourceBuffer && destination is Buffer destinationBuffer)
-            {
-                var sourceOffset = sourceRegion?.Left ?? 0;
-                var size = sourceRegion is { } region ? region.Right - region.Left : sourceBuffer.SizeInBytes;
-                CopyBufferImpl(sourceBuffer, sourceOffset, destinationBuffer, dstX, size);
-            }
-            else if (source is Texture sourceTexture && destination is Texture destinationTexture)
-            {
-                CopyTextureImpl(sourceTexture.RootTexture, sourceSubResourceIndex, sourceRegion, destinationTexture.RootTexture, destinationSubResourceIndex, dstX, dstY, dstZ);
-            }
-            else throw new InvalidOperationException("Cannot copy data between Buffers and Textures.");
         }
 
         private partial void CopyBufferImpl(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size)
@@ -1660,6 +1564,12 @@ namespace Stride.Graphics
         {
             ArgumentNullException.ThrowIfNull(resource);
 
+            if (resource is Texture { IsDepthStencil: true } depthStencil)
+            {
+                UpdateDepthStencil(depthStencil, subResourceIndex, sourceData, region: null);
+                return;
+            }
+
             nativeDeviceContext->UpdateSubresource(resource.NativeResource, (uint) subResourceIndex, pDstBox: null,
                                                    pSrcData: (void*) sourceData.DataPointer, (uint) sourceData.RowPitch, (uint) sourceData.SlicePitch);
         }
@@ -1726,10 +1636,29 @@ namespace Stride.Graphics
         {
             ArgumentNullException.ThrowIfNull(resource);
 
+            if (resource is Texture { IsDepthStencil: true } depthStencil)
+            {
+                UpdateDepthStencil(depthStencil, subResourceIndex, sourceData, region);
+                return;
+            }
+
             ref Box destBox = ref region.As<ResourceRegion, Box>();
 
             nativeDeviceContext->UpdateSubresource(resource.NativeResource, (uint) subResourceIndex, in destBox,
                                                    pSrcData: (void*) sourceData.DataPointer, (uint) sourceData.RowPitch, (uint) sourceData.SlicePitch);
+        }
+
+        /// <summary>
+        ///   Writes a whole subresource of a depth-stencil Texture, which UpdateSubresource can't write, through a staging Texture.
+        /// </summary>
+        private void UpdateDepthStencil(Texture texture, int subresource, DataBox sourceData, ResourceRegion? region)
+        {
+            var footprint = texture.GetCopyableFootprint(subresource);
+            if (region is { } box && (box.Origin != Int3.Zero || box.Size != new Int3(footprint.Width, footprint.Height, footprint.Depth)))
+                throw new NotSupportedException("Direct3D 11 writes a depth-stencil Texture a whole subresource at a time.");
+
+            // A depth-stencil Texture has one depth slice
+            WriteTexels(texture, subresource, box: null, (byte*) sourceData.DataPointer, footprint with { Offset = 0, RowPitch = sourceData.RowPitch });
         }
 
         // TODO GRAPHICS REFACTOR what should we do with this?
@@ -1828,21 +1757,16 @@ namespace Stride.Graphics
         public unsafe partial MappedResource MapSubResource(GraphicsResource resource, int subResourceIndex, MapMode mapMode, bool doNotWait = false, int offsetInBytes = 0, int lengthInBytes = 0)
         {
             ArgumentNullException.ThrowIfNull(resource);
+            if (resource is not Buffer buffer)
+                throw new ArgumentException("Only Buffers can be mapped.", nameof(resource));
 
             // A copy of a Texture into the Buffer is in a staging Texture until now
-            if (resource is Buffer copiedInto && !copiedInto.ResolvePendingTextureCopies(doNotWait))
+            if (!buffer.ResolvePendingTextureCopies(doNotWait))
                 return default;
 
-            // Direct3D 11 maps the whole sub-resource: the length is the part the caller uses, reported as on the other APIs
+            // Direct3D 11 maps the whole Buffer: the length is the part the caller uses, reported as on the other APIs
             if (lengthInBytes == 0)
-            {
-                lengthInBytes = resource switch
-                {
-                    Texture texture => texture.ComputeSubResourceSize(subResourceIndex) - offsetInBytes,
-                    Buffer buffer => buffer.SizeInBytes - offsetInBytes,
-                    _ => 0,
-                };
-            }
+                lengthInBytes = buffer.SizeInBytes - offsetInBytes;
 
             // This resource has just been recycled by the GraphicsResourceAllocator, we force a rename to avoid GPU => GPU sync point
             if (resource.DiscardNextMap && mapMode == MapMode.WriteNoOverwrite)

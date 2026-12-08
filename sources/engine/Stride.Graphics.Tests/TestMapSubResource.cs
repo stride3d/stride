@@ -53,42 +53,4 @@ public class TestMapSubResource : GraphicTestGameBase
             commandList.UnmapSubResource(mapped);
         });
     }
-
-    [Fact]
-    public void AMappedTextureSliceStartsAtTheOffset()
-    {
-        PerformTest(game =>
-        {
-            var device = game.GraphicsDevice;
-            var commandList = game.GraphicsContext.CommandList;
-
-            // Two 4x4 slices: the second one is the last sub-resource
-            var slice0 = Values[..16];
-            var slice1 = Values[16..32];
-            var handle0 = GCHandle.Alloc(slice0, GCHandleType.Pinned);
-            var handle1 = GCHandle.Alloc(slice1, GCHandleType.Pinned);
-            try
-            {
-                var rowPitch = 4 * sizeof(int);
-                using var texture = Texture.New2D(device, 4, 4, 1, PixelFormat.R8G8B8A8_UNorm,
-                    [new DataBox(handle0.AddrOfPinnedObject(), rowPitch, 4 * rowPitch), new DataBox(handle1.AddrOfPinnedObject(), rowPitch, 4 * rowPitch)],
-                    arraySize: 2);
-                using var staging = texture.ToStaging();
-                commandList.Copy(texture, staging);
-
-                // An offset within the first row of the second slice, and no length: the rest of that slice
-                var offset = 2 * sizeof(int);
-                var mapped = commandList.MapSubResource(staging, 1, MapMode.Read, offsetInBytes: offset);
-                Assert.Equal(offset, mapped.OffsetInBytes);
-                Assert.Equal(staging.ComputeSubResourceSize(1) - offset, mapped.SizeInBytes);
-                Assert.Equal(slice1[2], Marshal.ReadInt32(mapped.DataBox.DataPointer));
-                commandList.UnmapSubResource(mapped);
-            }
-            finally
-            {
-                handle0.Free();
-                handle1.Free();
-            }
-        });
-    }
 }

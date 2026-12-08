@@ -19,11 +19,10 @@ public partial struct TextureDescription
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new description for a cube-map Texture.</returns>
-    public static TextureDescription NewCube(int size, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
+    public static TextureDescription NewCube(int size, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource)
     {
-        return NewCube(size, MipMapCount.One, format, textureFlags, cpuAccess);
+        return NewCube(size, MipMapCount.One, format, textureFlags);
     }
 
     /// <summary>
@@ -51,16 +50,15 @@ public partial struct TextureDescription
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new description for a cube-map Texture.</returns>
-    public static TextureDescription NewCube(int size, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
+    public static TextureDescription NewCube(int size, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource)
     {
-        return NewCube(size, format, textureFlags, mipCount, cpuAccess);
+        return NewCube(size, format, textureFlags, mipCount);
     }
 
-    private static TextureDescription NewCube(int size, PixelFormat format, TextureFlags textureFlags, int mipCount, CpuAccess cpuAccess)
+    private static TextureDescription NewCube(int size, PixelFormat format, TextureFlags textureFlags, int mipCount)
     {
-        var desc = New2D(size, size, format, textureFlags, mipCount, arraySize: 6, cpuAccess, MultisampleCount.None);
+        var desc = New2D(size, size, format, textureFlags, mipCount, arraySize: 6, MultisampleCount.None);
         desc.Dimension = TextureDimension.TextureCube;
         return desc;
     }

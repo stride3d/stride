@@ -100,12 +100,12 @@ namespace Stride.Graphics.Tests
             PerformTest(
                 game =>
                 {
-                    // Check Texture creation with an array of data, with usage default to later allow SetData
+                    // Check Texture creation with an array of data, to later allow SetData
                     var data = new byte[256];
                     data[0] = 255;
                     data[31] = 1;
 
-                    var texture = Texture.New1D(game.GraphicsDevice, width: 256, PixelFormat.R8_UNorm, data, cpuAccess: CpuAccess.None);
+                    var texture = Texture.New1D(game.GraphicsDevice, width: 256, PixelFormat.R8_UNorm, data);
 
                     // Perform a Texture read-back and test
                     CheckTexture(game.GraphicsContext, texture, data);
@@ -124,7 +124,7 @@ namespace Stride.Graphics.Tests
                     var device = game.GraphicsDevice;
                     var commandList = game.GraphicsContext.CommandList;
 
-                    // Check Texture creation with an array of data, with usage default to later allow SetData
+                    // Check Texture creation with an array of data, to later allow SetData
                     var data = new byte[256];
                     data[0] = 255;
                     data[31] = 1;
@@ -171,12 +171,12 @@ namespace Stride.Graphics.Tests
                 {
                     var device = game.GraphicsDevice;
 
-                    // Check Texture creation with an array of data, with usage default to later allow SetData
+                    // Check Texture creation with an array of data, to later allow SetData
                     var data = new byte[256 * 256];
                     data[0] = 255;
                     data[31] = 1;
 
-                    var texture = Texture.New2D(device, width: 256, height: 256, PixelFormat.R8_UNorm, data, cpuAccess: CpuAccess.None);
+                    var texture = Texture.New2D(device, width: 256, height: 256, PixelFormat.R8_UNorm, data);
 
                     // Perform a Texture read-back and test
                     CheckTexture(game.GraphicsContext, texture, data);
@@ -196,7 +196,7 @@ namespace Stride.Graphics.Tests
                     var device = game.GraphicsDevice;
                     var commandList = game.GraphicsContext.CommandList;
 
-                    // Check Texture creation with an array of data, with usage default to later allow SetData
+                    // Check Texture creation with an array of data, to later allow SetData
                     var data = new byte[256 * 256];
                     data[0] = 255;
                     data[31] = 1;
@@ -247,7 +247,7 @@ namespace Stride.Graphics.Tests
                     var device = game.GraphicsDevice;
                     var commandList = game.GraphicsContext.CommandList;
 
-                    // Check Texture creation with an array of data, with usage default to later allow SetData
+                    // Check Texture creation with an array of data, to later allow SetData
                     var data = new byte[256 * 256];
                     data[0] = 255;
                     data[31] = 1;
@@ -287,7 +287,7 @@ namespace Stride.Graphics.Tests
                 {
                     var device = game.GraphicsDevice;
 
-                    // Check Texture creation with an array of data, with usage default to later allow SetData.
+                    // Check Texture creation with an array of data, to later allow SetData.
                     // Encode (slice, row, col) into each byte so that any misalignment of slice or row
                     // start in the upload/readback path produces a recognisable mismatch: byte ==
                     // (sliceIndex * 17 ^ rowIndex * 3 ^ colIndex). The 17/3 multipliers keep slice and
@@ -299,7 +299,7 @@ namespace Stride.Graphics.Tests
                     for (int c = 0; c < width; c++)
                         data[s * width * height + r * width + c] = (byte)((s * 17) ^ (r * 3) ^ c);
 
-                    var texture = Texture.New3D(device, width: 32, height: 32, depth: 32, PixelFormat.R8_UNorm, data, cpuAccess: CpuAccess.None);
+                    var texture = Texture.New3D(device, width: 32, height: 32, depth: 32, PixelFormat.R8_UNorm, data);
 
                     // Perform a Texture read-back and test
                     CheckTexture(game.GraphicsContext, texture, data);
@@ -348,7 +348,7 @@ namespace Stride.Graphics.Tests
                     var device = game.GraphicsDevice;
                     var commandList = game.GraphicsContext.CommandList;
 
-                    // Check Texture creation with an array of data, with usage default to later allow SetData
+                    // Check Texture creation with an array of data, to later allow SetData
                     var texture = Texture.New3D(device, width: 32, height: 32, depth: 32, MipMapCount.Auto, PixelFormat.R8_UNorm, TextureFlags.ShaderResource | TextureFlags.RenderTarget);
 
                     // Get a Render Target on the mip-level 1 of the Texture 3D
@@ -390,7 +390,7 @@ namespace Stride.Graphics.Tests
                     var supported = GraphicsDevice.Platform != GraphicsPlatform.Direct3D11;
                     Assert.Equal(supported, device.Features.HasDepthAsReadOnlyRT);
 
-                    // Check Texture creation with an array of data, with usage default to later allow SetData
+                    // Check Texture creation with an array of data, to later allow SetData
                     var texture = Texture.New2D(device, width: 256, height: 256, PixelFormat.D32_Float, TextureFlags.DepthStencil);
 
                     // Clear the Depth-Stencil Buffer with a depth value of 0.5f
@@ -429,7 +429,7 @@ namespace Stride.Graphics.Tests
                     // Check that read-only is not supported for depth stencil buffer
                     Assert.True(Texture.IsDepthStencilReadOnlySupported(device));
 
-                    // Check Texture creation with an array of data, with usage default to later allow SetData
+                    // Check Texture creation with an array of data, to later allow SetData
                     var texture = Texture.New2D(device, width: 256, height: 256, PixelFormat.D32_Float, TextureFlags.ShaderResource | TextureFlags.DepthStencilReadOnly);
 
                     // Clear the Depth-Stencil Buffer with a value of 0.5f, but the depth buffer is readonly
@@ -535,11 +535,9 @@ namespace Stride.Graphics.Tests
         }
 
         [SkippableTheory]
-        [InlineData(GraphicsProfile.Level_9_1, CpuAccess.Read)]
-        [InlineData(GraphicsProfile.Level_9_1, CpuAccess.None)]
-        [InlineData(GraphicsProfile.Level_10_0, CpuAccess.Read)]
-        [InlineData(GraphicsProfile.Level_10_0, CpuAccess.None)]
-        public void TestGetData(GraphicsProfile profile, CpuAccess usage)
+        [InlineData(GraphicsProfile.Level_9_1)]
+        [InlineData(GraphicsProfile.Level_10_0)]
+        public void TestGetData(GraphicsProfile profile)
         {
             var testArray = profile >= GraphicsProfile.Level_10_0;
 
@@ -550,28 +548,24 @@ namespace Stride.Graphics.Tests
                     const int height = width;
                     var arraySize = testArray ? 2 : 1;
 
-                    TextureFlags[] flags = usage is CpuAccess.None
-                        ? [ TextureFlags.ShaderResource, TextureFlags.RenderTarget, TextureFlags.RenderTarget | TextureFlags.ShaderResource ]
-                        : [ TextureFlags.None ];
+                    TextureFlags[] flags = [ TextureFlags.ShaderResource, TextureFlags.RenderTarget, TextureFlags.RenderTarget | TextureFlags.ShaderResource ];
 
                     var pixelFormat = PixelFormat.R8G8B8A8_UNorm;
                     var data = CreateDebugTextureData(width, height, 3, arraySize, pixelFormat, DefaultColorComputer);
 
                     foreach (var flag in flags)
                     {
-                        using var texture = CreateDebugTexture(game.GraphicsDevice, data, width, height, 3, arraySize, pixelFormat, flag, usage);
-                        CheckDebugTextureData(game.GraphicsContext, texture, width, height, 3, arraySize, pixelFormat, flag, usage, DefaultColorComputer);
+                        using var texture = CreateDebugTexture(game.GraphicsDevice, data, width, height, 3, arraySize, pixelFormat, flag);
+                        CheckDebugTextureData(game.GraphicsContext, texture, width, height, 3, arraySize, pixelFormat, flag, DefaultColorComputer);
                     }
                 },
                 profile);
         }
 
         [SkippableTheory]
-        [InlineData(GraphicsProfile.Level_9_1, CpuAccess.Read)]
-        [InlineData(GraphicsProfile.Level_10_0, CpuAccess.Read)]
-        [InlineData(GraphicsProfile.Level_9_1, CpuAccess.None)]
-        [InlineData(GraphicsProfile.Level_10_0, CpuAccess.None)]
-        public void TestCopy(GraphicsProfile profile, CpuAccess usageSource)
+        [InlineData(GraphicsProfile.Level_9_1)]
+        [InlineData(GraphicsProfile.Level_10_0)]
+        public void TestCopy(GraphicsProfile profile)
         {
             var testArray = profile >= GraphicsProfile.Level_10_0;
 
@@ -584,30 +578,24 @@ namespace Stride.Graphics.Tests
 
                     PixelFormat[] pixelFormats = [ PixelFormat.R8G8B8A8_UNorm, PixelFormat.R8G8B8A8_UNorm_SRgb, PixelFormat.R8_UNorm ];
 
-                    bool[] destinationIsStaged = [ true, false ];
-                    foreach (var destinationStaged in destinationIsStaged)
+                    foreach (var pixelFormat in pixelFormats)
                     {
-                        foreach (var pixelFormat in pixelFormats)
+                        ColorComputer colorComputer = pixelFormat.SizeInBytes == 1
+                            ? ColorComputerR8
+                            : DefaultColorComputer;
+
+                        var data = CreateDebugTextureData(width, height, 3, arraySize, pixelFormat, colorComputer);
+
+                        TextureFlags[] sourceFlags = [ TextureFlags.ShaderResource, TextureFlags.RenderTarget, TextureFlags.RenderTarget | TextureFlags.ShaderResource ];
+
+                        foreach (var flag in sourceFlags)
                         {
-                            ColorComputer colorComputer = pixelFormat.SizeInBytes == 1
-                                ? ColorComputerR8
-                                : DefaultColorComputer;
+                            using var texture = CreateDebugTexture(game.GraphicsDevice, data, width, height, 3, arraySize, pixelFormat, flag);
+                            using var copyTexture = texture.Clone();
 
-                            var data = CreateDebugTextureData(width, height, 3, arraySize, pixelFormat, colorComputer);
+                            game.GraphicsContext.CommandList.Copy(texture, copyTexture);
 
-                            TextureFlags[] sourceFlags = usageSource == CpuAccess.None
-                                ? [ TextureFlags.ShaderResource, TextureFlags.RenderTarget, TextureFlags.RenderTarget | TextureFlags.ShaderResource ]
-                                : [ TextureFlags.None ];
-
-                            foreach (var flag in sourceFlags)
-                            {
-                                using var texture = CreateDebugTexture(game.GraphicsDevice, data, width, height, 3, arraySize, pixelFormat, flag, usageSource);
-                                using var copyTexture = destinationStaged ? texture.ToStaging() : texture.Clone();
-
-                                game.GraphicsContext.CommandList.Copy(texture, copyTexture);
-
-                                CheckDebugTextureData(game.GraphicsContext, copyTexture, width, height, 3, arraySize, pixelFormat, flag, usageSource, colorComputer);
-                            }
+                            CheckDebugTextureData(game.GraphicsContext, copyTexture, width, height, 3, arraySize, pixelFormat, flag, colorComputer);
                         }
                     }
                 },
@@ -677,14 +665,10 @@ namespace Stride.Graphics.Tests
         ///   The <see cref="TextureFlags"/> that specify additional options for the Texture,
         ///   such as whether it can be treated as a Render Target or a Shader Resource View.
         /// </param>
-        /// <param name="usage">
-        ///   The <see cref="CpuAccess"/> that specifies how the Texture will be used
-        ///   (e.g., static, dynamic, or staging).
-        /// </param>
         /// <returns>
         ///   The created <see cref="Texture"/>.
         /// </returns>
-        private unsafe Texture CreateDebugTexture(GraphicsDevice device, byte[] data, int width, int height, int mipmaps, int arraySize, PixelFormat format, TextureFlags flags, CpuAccess usage)
+        private unsafe Texture CreateDebugTexture(GraphicsDevice device, byte[] data, int width, int height, int mipmaps, int arraySize, PixelFormat format, TextureFlags flags)
         {
             var sizeInBytes = format.SizeInBytes;
 
@@ -706,7 +690,7 @@ namespace Stride.Graphics.Tests
                     offset += sliceStride;
                 }
 
-                return Texture.New2D(device, width, height, mipmaps, format, dataBoxes, flags, arraySize, usage);
+                return Texture.New2D(device, width, height, mipmaps, format, dataBoxes, flags, arraySize);
             }
         }
 
@@ -725,17 +709,13 @@ namespace Stride.Graphics.Tests
         ///   The <see cref="TextureFlags"/> that specify additional options for the Texture,
         ///   such as whether it can be treated as a Render Target or a Shader Resource View.
         /// </param>
-        /// <param name="usage">
-        ///   The <see cref="CpuAccess"/> that specifies how the Texture will be used
-        ///   (e.g., static, dynamic, or staging).
-        /// </param>
         /// <param name="dataComputer">
         ///   A delegate that computes the expected value for a given pixel given the column, row, mip-level,
         ///   array slice, and byte index of the pixel.
         /// </param>
         private void CheckDebugTextureData(GraphicsContext graphicsContext, Texture debugTexture,
             int width, int height, int mipmaps, int arraySize,
-            PixelFormat format, TextureFlags flags, CpuAccess usage, ColorComputer dataComputer)
+            PixelFormat format, TextureFlags flags, ColorComputer dataComputer)
         {
             var pixelSize = format.SizeInBytes;
 
@@ -756,7 +736,7 @@ namespace Stride.Graphics.Tests
                         var expectedValue = dataComputer(col, row, mipLevel, arraySlice, i);
 
                         Assert.True(expectedValue.Equals(value),
-                            $"The Texture data at [{col}, {row}] for mip-level '{mipLevel}' and slice '{arraySlice}' with flags '{flags}', usage '{usage}' and format '{format}' is not valid. " +
+                            $"The Texture data at [{col}, {row}] for mip-level '{mipLevel}' and slice '{arraySlice}' with flags '{flags}' and format '{format}' is not valid. " +
                             $"Expected '{expectedValue}' but was '{value}' at index '{i}'");
                     }
                 }

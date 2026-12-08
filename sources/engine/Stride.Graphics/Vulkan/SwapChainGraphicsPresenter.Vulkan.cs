@@ -765,8 +765,7 @@ namespace Stride.Graphics
                 Flags = TextureFlags.RenderTarget,
                 Format = Description.BackBufferFormat,
                 MipLevelCount = 1,
-                MultisampleCount = MultisampleCount.None,
-                CpuAccess = CpuAccess.None
+                MultisampleCount = MultisampleCount.None
             };
             backBuffer.InitializeWithoutResources(backBufferDescription);
 
