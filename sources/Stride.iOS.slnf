@@ -14,7 +14,7 @@
       "sources\\engine\\Stride.Input\\Stride.Input.csproj",
       "sources\\engine\\Stride.Native\\Stride.Native.csproj",
       "sources\\engine\\Stride.Rendering\\Stride.Rendering.csproj",
-      "sources\\engine\\Stride.VirtualReality\\Stride.VirtualReality.csproj",
+      "sources\\plugins\\VirtualReality\\Stride.VirtualReality\\Stride.VirtualReality.csproj",
       "sources\\plugins\\Audio\\Stride.Audio\\Stride.Audio.csproj",
       "sources\\plugins\\BulletPhysics\\Stride.Navigation\\Stride.Navigation.csproj",
       "sources\\plugins\\BulletPhysics\\Stride.Physics\\Stride.Physics.csproj",

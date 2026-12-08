@@ -26,7 +26,6 @@ using Stride.Rendering.Fonts;
 using Stride.Rendering.Sprites;
 using Stride.Shaders.Compiler;
 using Stride.Streaming;
-using Stride.VirtualReality;
 
 namespace Stride.Engine
 {
@@ -113,11 +112,6 @@ namespace Stride.Engine
         /// Gets the game profiler system.
         /// </summary>
         public GameProfilingSystem ProfilingSystem { get; }
-
-        /// <summary>
-        /// Gets the VR Device System.
-        /// </summary>
-        public VRDeviceSystem VRDeviceSystem { get; }
 
         /// <summary>
         /// Gets the font system.
@@ -219,9 +213,6 @@ namespace Stride.Engine
 
             ProfilingSystem = new GameProfilingSystem(Services);
             Services.AddService(ProfilingSystem);
-
-            VRDeviceSystem = new VRDeviceSystem(Services);
-            Services.AddService(VRDeviceSystem);
 
             // The systems the loaded packages declare (audio, ...): created now so their services exist, added in Initialize
             CreateDeclaredGameSystems();
@@ -402,9 +393,6 @@ namespace Stride.Engine
                 Streaming.SetStreamingSettings(Settings.GetOrCreateConfiguration<StreamingSettings>());
             GameSystems.Add(Streaming);
             GameSystems.Add(SceneSystem);
-
-            // Add the VR System
-            GameSystems.Add(VRDeviceSystem);
 
             // Add the systems the loaded packages declare (audio, ...), after the engine's own
             foreach (var system in declaredSystems)

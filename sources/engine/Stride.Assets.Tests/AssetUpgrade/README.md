@@ -25,6 +25,7 @@ it also checks that the default font of the OS (Liberation Sans on Linux, Arial 
 | `4.3-PrototypingBlocks-Ramp1x1x1.sdphy` | `releases/4.3.0.2507` | `samples/Templates/Packs/PrototypingBlocks/Assets/CollisionMeshes/Ramp1x1x1.sdphy` |
 | `4.4-MaterialPackage-MaterialModel.sdm3d` | `releases/4.4.1` | `samples/Templates/Packs/MaterialPackage/Assets/MaterialModel.sdm3d` |
 | `4.4-UIParticles-GraphicsCompositor.sdgfxcomp` | `releases/4.4.1` | `samples/UI/UIParticles/Assets/Shared/GraphicsCompositor.sdgfxcomp` |
+| `4.4-VRSandbox-GraphicsCompositor.sdgfxcomp` | `releases/4.4.1` | `samples/Templates/VRSandbox/VRSandbox/Assets/GraphicsCompositor.sdgfxcomp` |
 
 The 4.0 files of `sources/` are older than 4.0: the tests of the engine kept them as an older version saved them. They
 are the only files of a release in an old enough format for some upgraders. Each upgrader of today and what runs it:
@@ -38,6 +39,7 @@ are the only files of a release in an old enough format for some upgraders. Each
 | Graphics compositor | `2.1.0.2 → 3.1.0.1`, types move to `Stride.Rendering` | `4.0-ParticlesTests-GraphicsCompositor.sdgfxcomp` |
 | Graphics compositor | `3.1.0.1 → 3.1.0.2`, a derived compositor owns its particle feature | both compositors |
 | Graphics compositor | `3.1.0.2 → 3.1.0.3`, a derived compositor owns its UI feature | `4.4-UIParticles-GraphicsCompositor.sdgfxcomp` |
+| Graphics compositor | `3.1.0.3 → 3.1.0.4`, VR settings become a VR headset provider, or go when VR is off and not configured | `4.4-VRSandbox-GraphicsCompositor.sdgfxcomp`, and the other compositors for the settings that go |
 | Model | `2.0.0.0 → 2.1.0.0`, morph targets off | `4.4-MaterialPackage-MaterialModel.sdm3d` |
 | Sprite font | `2.0.0.0 → 2.1.0.0`, ClearType becomes grayscale | `4.3-SpriteFonts-ClearTypeFont.sdfnt` |
 | Bepu hull | `2.0.0.0 → 3.0.0.0`, V-HACD v4 | `4.3-BepuSample-HexHull.sdhull` |

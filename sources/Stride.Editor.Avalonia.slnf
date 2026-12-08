@@ -49,7 +49,7 @@
       "sources\\engine\\Stride.Input\\Stride.Input.csproj",
       "sources\\engine\\Stride.Native\\Stride.Native.csproj",
       "sources\\engine\\Stride.Rendering\\Stride.Rendering.csproj",
-      "sources\\engine\\Stride.VirtualReality\\Stride.VirtualReality.csproj",
+      "sources\\plugins\\VirtualReality\\Stride.VirtualReality\\Stride.VirtualReality.csproj",
       "sources\\plugins\\Audio\\Stride.Audio.Assets\\Stride.Audio.Assets.csproj",
       "sources\\plugins\\Audio\\Stride.Audio.Editor.Avalonia\\Stride.Audio.Editor.Avalonia.csproj",
       "sources\\plugins\\Audio\\Stride.Audio.Editor\\Stride.Audio.Editor.csproj",

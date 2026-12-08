@@ -1,0 +1,169 @@
+// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
+// Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Stride.Core;
+using Stride.Core.Diagnostics;
+using Stride.Games;
+using Stride.Graphics;
+using Stride.Input;
+
+namespace Stride.VirtualReality
+{
+    /// <summary>
+    /// Finds, starts and updates the VR device that a <c>ForwardRenderer</c> with VR enabled renders to.
+    /// </summary>
+    [GameSystem]
+    public class VRDeviceSystem : GameSystemBase
+    {
+        private static readonly Logger Logger = GlobalLogger.GetLogger(nameof(VRDeviceSystem));
+        private static bool physicalDeviceInUse;
+        private VRInputSource inputSource;
+
+        public VRDeviceSystem(IServiceRegistry registry) : base(registry)
+        {
+            EnabledChanged += OnEnabledChanged;
+
+            DrawOrder = -100;
+            UpdateOrder = -100;
+        }
+
+        public VRApi[] PreferredApis;
+
+        public Dictionary<VRApi, float> PreferredScalings;
+
+        public VRDevice Device { get; private set; }
+
+        public bool RequireMirror;
+
+        public int MirrorWidth;
+
+        public int MirrorHeight;
+
+        public bool RequestPassthrough;
+
+        public float ResolutionScale;
+
+        private void OnEnabledChanged(object sender, EventArgs eventArgs)
+        {
+            if (Enabled && Device == null)
+            {
+                if (PreferredApis == null)
+                {
+                    return;
+                }
+
+                if (physicalDeviceInUse)
+                {
+                    Device = null;
+                    goto postswitch;
+                }
+
+                foreach (var hmdApi in PreferredApis)
+                {
+                    try
+                    {
+                        Device = CreateDevice(hmdApi);
+                        if (Device == null)
+                            continue;
+
+                        Device.Game = Game;
+                        if (Device.CanInitialize)
+                            break;
+                    }
+                    catch (Exception e) when (IsMissingNativeLibrary(e))
+                    {
+                        // The API has no native library for this process (OpenVR has none for Windows on ARM64): nothing native
+                        // was created, and the next API is tried
+                        Logger.Info($"The {hmdApi} VR API is not available: {e.Message}");
+                        Device = null;
+                        continue;
+                    }
+
+                    Device.Dispose();
+                    Device = null;
+                }
+
+postswitch:
+
+                var deviceManager = (GraphicsDeviceManager)Services.GetService<IGraphicsDeviceManager>();
+                if (Device != null)
+                {
+                    Device.RenderFrameScaling = PreferredScalings[Device.VRApi];
+                    Device.Enable(GraphicsDevice, deviceManager, RequireMirror, MirrorWidth, MirrorHeight);
+                    physicalDeviceInUse = true;
+                }
+                else
+                {
+                    //fallback to dummy device
+                    Device = new DummyDevice(Services)
+                    {
+                        Game = Game,
+                        RenderFrameScaling = 1.0f,
+                    };
+                    Device.Enable(GraphicsDevice, deviceManager, RequireMirror, MirrorWidth, MirrorHeight);
+                }
+            }
+        }
+
+        private VRDevice CreateDevice(VRApi api) => api switch
+        {
+            VRApi.Dummy => new DummyDevice(Services),
+#if STRIDE_GRAPHICS_API_DIRECT3D11
+            VRApi.OpenVR => new OpenVRHmd(),
+            VRApi.OpenXR => OpenXRHmd.New(RequestPassthrough),
+#else
+            VRApi.OpenVR or VRApi.OpenXR => null,
+#endif
+            _ => throw new ArgumentOutOfRangeException(nameof(api)),
+        };
+
+        // A native library that can't be found or loaded: DllNotFoundException from P/Invoke or a preload (wrapped by the
+        // static constructor that preloads it), FileNotFoundException from the loader of Silk.NET
+        private static bool IsMissingNativeLibrary(Exception exception) => exception switch
+        {
+            DllNotFoundException or FileNotFoundException => true,
+            TypeInitializationException { InnerException: { } inner } => IsMissingNativeLibrary(inner),
+            _ => false,
+        };
+
+        public override void Update(GameTime gameTime)
+        {
+            if (Services.GetService<InputManager>() is { } input)
+            {
+                // InputManager.ResetSources removes every source, this one too
+                inputSource ??= new VRInputSource(this);
+                if (!input.Sources.Contains(inputSource))
+                    input.Sources.Add(inputSource);
+            }
+
+            Device?.Update(gameTime);
+        }
+
+        public override void Draw(GameTime gameTime)
+        {
+            Device?.Draw(gameTime);
+        }
+
+        protected override void Destroy()
+        {
+            if (inputSource != null)
+            {
+                Services.GetService<InputManager>()?.Sources.Remove(inputSource);
+                inputSource = null;
+            }
+
+            if (Device != null)
+            {
+                if (!(Device is DummyDevice))
+                {
+                    physicalDeviceInUse = false;
+                }
+
+                Device.Dispose();
+                Device = null;
+            }
+        }
+    }
+}

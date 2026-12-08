@@ -12,7 +12,8 @@ using Stride.Core.Diagnostics;
 namespace Stride.Assets.Tests
 {
     /// <summary>
-    /// Tests the 3.1.0.2 (particle) and 3.1.0.3 (UI) upgrades of the plugin render features in derived compositors.
+    /// Tests the 3.1.0.2 (particle) and 3.1.0.3 (UI) upgrades of the plugin render features in derived compositors, and the
+    /// 3.1.0.4 upgrade of a forward renderer's VR settings to its VR provider.
     /// </summary>
     public class TestGraphicsCompositorUpgrader
     {
@@ -29,7 +30,7 @@ namespace Stride.Assets.Tests
 
             AssertContains($"{UIFeature}*: !Stride.Rendering.UI.UIRenderFeature,Stride.UI", upgraded);
             AssertContains($"{MeshFeature}: !Stride.Rendering.MeshRenderFeature,Stride.Rendering", upgraded);
-            AssertContains("SerializedVersion: {Stride: 3.1.0.3}", upgraded);
+            AssertContains("SerializedVersion: {Stride: 3.1.0.4}", upgraded);
         }
 
         [Fact]
@@ -51,7 +52,7 @@ namespace Stride.Assets.Tests
 
             AssertContains($"{ParticleFeature}*: !Stride.Particles.Rendering.ParticleEmitterRenderFeature,Stride.Particles", upgraded);
             AssertContains($"{MeshFeature}: !Stride.Rendering.MeshRenderFeature,Stride.Rendering", upgraded);
-            AssertContains("SerializedVersion: {Stride: 3.1.0.3}", upgraded);
+            AssertContains("SerializedVersion: {Stride: 3.1.0.4}", upgraded);
         }
 
         [Fact]
@@ -77,7 +78,7 @@ namespace Stride.Assets.Tests
             var upgraded = Upgrade(Compositor(archetype: null, particleKey: ParticleFeature));
 
             AssertContains($"{ParticleFeature}: !Stride.Particles", upgraded);
-            AssertContains("SerializedVersion: {Stride: 3.1.0.3}", upgraded);
+            AssertContains("SerializedVersion: {Stride: 3.1.0.4}", upgraded);
         }
 
         [Fact]
@@ -98,7 +99,7 @@ namespace Stride.Assets.Tests
             AssertDoesNotContain("ParticleEmitterRenderFeature", upgraded);
             AssertContains($"{UIFeature}*: !Stride.Rendering.UI", upgraded);
             AssertContains($"{MeshFeature}: !Stride.Rendering.MeshRenderFeature,Stride.Rendering", upgraded);
-            AssertContains("SerializedVersion: {Stride: 3.1.0.3}", upgraded);
+            AssertContains("SerializedVersion: {Stride: 3.1.0.4}", upgraded);
             // Never silently
             Assert.Contains(logger.Messages, m => m.Type == LogMessageType.Warning && m.Text.Contains("removed", StringComparison.Ordinal));
         }
@@ -175,11 +176,116 @@ namespace Stride.Assets.Tests
             var upgraded = Upgrade(Compositor("c73fddfe-01b7-4fe0-ab60-51f001463388:GraphicsCompositor", particleKey: ParticleFeature));
 
             AssertContains($"{ParticleFeature}: !Stride.Particles", upgraded);
-            AssertContains("SerializedVersion: {Stride: 3.1.0.3}", upgraded);
+            AssertContains("SerializedVersion: {Stride: 3.1.0.4}", upgraded);
+        }
+
+        private const string HeadsetProvider = "!Stride.VirtualReality.VRHeadsetProvider,Stride.VirtualReality";
+
+        [Fact]
+        public void DisabledVRSettingsGo()
+        {
+            var upgraded = Upgrade(VRCompositor(Level10, """
+                            Enabled: false
+                            RequiredApis: {}
+                            Overlays: {}
+                """));
+
+            AssertDoesNotContain("VRSettings", upgraded);
+            AssertDoesNotContain("VirtualReality", upgraded);
+            AssertContains("MSAALevel: None", upgraded);
+        }
+
+        [Fact]
+        public void EnabledVRSettingsBecomeAHeadsetProviderOwnedByADerivedCompositor()
+        {
+            var logger = new LoggerResult();
+            var upgraded = Upgrade(VRCompositor(Level10, """
+                            Enabled*: true
+                            IgnoreCameraRotation*: false
+                            RequiredApis:
+                                e54e77659c7d764b872af6789f118f45*:
+                                    Api: Oculus
+                                    ResolutionScale: 1.0
+                                0ab34c4183f45b0246cd106c551cd65b*:
+                                    Api: OpenVR
+                                    ResolutionScale: 1.2
+                            Overlays: {}
+                """), logger: logger);
+
+            // Owned by the derived compositor, and nothing inside it overrides the base, which has no provider
+            AssertContains($"VirtualReality*: {HeadsetProvider}", upgraded);
+            AssertContains("Enabled: true", upgraded);
+            AssertContains("IgnoreCameraRotation: false", upgraded);
+            AssertContains("e54e77659c7d764b872af6789f118f45:", upgraded);
+            AssertContains("0ab34c4183f45b0246cd106c551cd65b:", upgraded);
+            AssertDoesNotContain("Enabled*", upgraded);
+            AssertDoesNotContain("e54e77659c7d764b872af6789f118f45*", upgraded);
+            // Oculus became OpenXR, in its place before OpenVR
+            Assert.True(upgraded.IndexOf("Api: OpenXR", StringComparison.Ordinal) is > 0 and var openXR && openXR < upgraded.IndexOf("Api: OpenVR", StringComparison.Ordinal), upgraded);
+            AssertDoesNotContain("Oculus", upgraded);
+            AssertDoesNotContain("VRSettings", upgraded);
+            Assert.Contains(logger.Messages, m => m.Type == LogMessageType.Warning && m.Text.Contains("Oculus", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void OculusAndWindowsMixedRealityGoWhenOpenXRIsListed()
+        {
+            var upgraded = Upgrade(VRCompositor(archetype: null, """
+                            Enabled: true
+                            RequiredApis:
+                                aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
+                                    Api: Oculus
+                                    ResolutionScale: 1.0
+                                bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:
+                                    Api: WindowsMixedReality
+                                    ResolutionScale: 1.0
+                                cccccccccccccccccccccccccccccccc:
+                                    Api: OpenXR
+                                    ResolutionScale: 1.0
+                            Overlays: {}
+                """));
+
+            AssertContains($"VirtualReality: {HeadsetProvider}", upgraded);
+            AssertDoesNotContain("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", upgraded);
+            AssertDoesNotContain("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", upgraded);
+            AssertContains("Api: OpenXR", upgraded);
+        }
+
+        [Fact]
+        public void DisabledVRSettingsWithAnApiStay()
+        {
+            // Turned off, but configured: the provider keeps the configuration
+            var upgraded = Upgrade(VRCompositor(archetype: null, """
+                            Enabled: false
+                            RequiredApis:
+                                aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
+                                    Api: OpenVR
+                                    ResolutionScale: 1.0
+                            Overlays: {}
+                """));
+
+            AssertContains($"VirtualReality: {HeadsetProvider}", upgraded);
+            AssertContains("Enabled: false", upgraded);
+        }
+
+        [Fact]
+        public void VRSettingsWithOnlyWindowsMixedRealityGo()
+        {
+            var upgraded = Upgrade(VRCompositor(archetype: null, """
+                            Enabled: false
+                            RequiredApis:
+                                aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
+                                    Api: WindowsMixedReality
+                                    ResolutionScale: 1.0
+                            Overlays: {}
+                """));
+
+            AssertDoesNotContain("VirtualReality", upgraded);
+            AssertDoesNotContain("VRSettings", upgraded);
         }
 
         private static void AssertContains(string expected, string text)
-            => Assert.True(text.Contains(expected, StringComparison.Ordinal), $"Expected to find:{Environment.NewLine}{expected}{Environment.NewLine}in:{Environment.NewLine}{text}");
+            => Assert.True(text.ReplaceLineEndings().Contains(expected.ReplaceLineEndings(), StringComparison.Ordinal), $"Expected to find:{Environment.NewLine}{expected}{Environment.NewLine}in:{Environment.NewLine}{text}");
 
         private static void AssertDoesNotContain(string unexpected, string text)
             => Assert.False(text.Contains(unexpected, StringComparison.Ordinal), $"Did not expect to find:{Environment.NewLine}{unexpected}{Environment.NewLine}in:{Environment.NewLine}{text}");
@@ -200,6 +306,25 @@ namespace Stride.Assets.Tests
             builder.AppendLine("        RenderStageSelectors: {}");
             builder.AppendLine($"    {UIFeature}: !Stride.Rendering.UI.UIRenderFeature,Stride.UI");
             builder.AppendLine("        RenderStageSelectors: {}");
+            return builder.ToString();
+        }
+
+        // A shared forward renderer with the given VR settings (indented as members of the settings)
+        private static string VRCompositor(string archetype, string settings)
+        {
+            var builder = new StringBuilder();
+            builder.AppendLine("!GraphicsCompositorAsset");
+            builder.AppendLine("Id: b346de3e-0e4b-4ee8-ab7a-5d75b37fe309");
+            builder.AppendLine("SerializedVersion: {Stride: 3.1.0.3}");
+            builder.AppendLine("Tags: []");
+            if (archetype is not null)
+                builder.AppendLine($"Archetype: {archetype}");
+            builder.AppendLine("SharedRenderers:");
+            builder.AppendLine("    60459475d3a3adaf2d1ba5d99913ca75: !Stride.Rendering.Compositing.ForwardRenderer,Stride.Engine");
+            builder.AppendLine("        Id: 9a1a1b48-3cd9-4a5a-8bd1-a7d6ce2a8f6e");
+            builder.AppendLine("        VRSettings:");
+            builder.Append(settings.EndsWith('\n') ? settings : settings + Environment.NewLine);
+            builder.AppendLine("        MSAALevel: None");
             return builder.ToString();
         }
 

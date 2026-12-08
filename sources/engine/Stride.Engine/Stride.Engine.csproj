@@ -29,7 +29,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Stride.Rendering\Stride.Rendering.csproj" />
-    <ProjectReference Include="..\Stride.VirtualReality\Stride.VirtualReality.csproj" />
+    <ProjectReference Include="..\Stride.Input\Stride.Input.csproj" />
     <ProjectReference Include="..\..\shaders\Stride.Shaders.Compilers\Stride.Shaders.Compilers.csproj" />
     <ProjectReference Include="..\..\core\Stride.Core.MicroThreading\Stride.Core.MicroThreading.csproj" />
   </ItemGroup>

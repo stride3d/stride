@@ -87,7 +87,6 @@
     <Project Path="sources/engine/Stride.Input/Stride.Input.csproj" />
     <Project Path="sources/engine/Stride.Native/Stride.Native.csproj" />
     <Project Path="sources/engine/Stride.Rendering/Stride.Rendering.csproj" />
-    <Project Path="sources/engine/Stride.VirtualReality/Stride.VirtualReality.csproj" />
   </Folder>
   <Folder Name="/20-StrideRuntime/Stride.Shared/">
     <Project Path="sources/shared/Stride.Core.ShellHelper/Stride.Core.ShellHelper.shproj" />
@@ -274,6 +273,9 @@
     <Project Path="sources/plugins/Video/Stride.Video.Assets/Stride.Video.Assets.csproj" />
     <Project Path="sources/plugins/Video/Stride.Video.Editor/Stride.Video.Editor.csproj" />
     <Project Path="sources/plugins/Video/Stride.Video/Stride.Video.csproj" />
+  </Folder>
+  <Folder Name="/80-Plugins/VirtualReality/">
+    <Project Path="sources/plugins/VirtualReality/Stride.VirtualReality/Stride.VirtualReality.csproj" />
   </Folder>
   <Folder Name="/80-Plugins/Voxels/">
     <Project Path="sources/plugins/Voxels/Stride.Voxels.Editor/Stride.Voxels.Editor.csproj" />

@@ -10,12 +10,12 @@ using Stride.Core.Annotations;
 using Stride.Core.Diagnostics;
 using Stride.Core.Mathematics;
 using Stride.Core.Storage;
+using Stride.Engine;
 using Stride.Graphics;
 using Stride.Rendering.Images;
 using Stride.Rendering.Lights;
 using Stride.Rendering.Shadows;
 using Stride.Rendering.SubsurfaceScattering;
-using Stride.VirtualReality;
 
 namespace Stride.Rendering.Compositing
 {
@@ -35,7 +35,11 @@ namespace Stride.Rendering.Compositing
         private Texture depthStencilROCached;
         private MultisampleCount actualMultisampleCount = MultisampleCount.None;
         private PixelFormat depthStencilFormat = DepthBufferFormat;
-        private VRDeviceSystem vrSystem;
+
+        // The provider initialized for the frames drawn so far, the eye views and the scaler of the mirror
+        private VirtualRealityProvider activeVirtualReality;
+        private readonly RenderView[] eyeViews = [new RenderView(), new RenderView()];
+        private readonly ImageScaler mirrorScaler = new ImageScaler();
 
         private readonly Logger logger = GlobalLogger.GetLogger(nameof(ForwardRenderer));
 
@@ -90,9 +94,13 @@ namespace Stride.Rendering.Compositing
         public LightShafts LightShafts { get; set; }
 
         /// <summary>
-        /// Virtual Reality related settings
+        /// Renders the camera in virtual reality, one view per eye in one frame. Null draws the camera's view.
         /// </summary>
-        public VRRendererSettings VRSettings { get; set; } = new VRRendererSettings();
+        /// <userdoc>
+        /// Renders the camera to a VR headset. Needs the Stride.VirtualReality package.
+        /// </userdoc>
+        [DefaultValue(null)]
+        public VirtualRealityProvider VirtualReality { get; set; }
 
         /// <summary>
         /// Separable subsurface scattering effect
@@ -160,66 +168,17 @@ namespace Stride.Rendering.Compositing
                                    $"{because}. Falling back to {(int) actualMultisampleCount} samples.");
                 }
             }
+        }
 
-            var camera = Context.GetCurrentCamera();
+        // Initializes the provider for the first frame it is set for, and destroys the one it replaces
+        private void UpdateVirtualReality(RenderContext context, CameraComponent camera)
+        {
+            if (VirtualReality == activeVirtualReality)
+                return;
 
-            vrSystem = Services.GetService<VRDeviceSystem>();
-            if (vrSystem != null)
-            {
-                if (VRSettings.Enabled)
-                {
-                    var requiredDescs = VRSettings.RequiredApis.ToArray();
-                    vrSystem.PreferredApis = requiredDescs.Select(x => x.Api).Distinct().ToArray();
-
-                    // remove VR API duplicates and keep first desired config only
-                    var preferredScalings = new Dictionary<VRApi, float>();
-                    foreach (var desc in requiredDescs)
-                    {
-                        if (!preferredScalings.ContainsKey(desc.Api))
-                            preferredScalings[desc.Api] = desc.ResolutionScale;
-                    }
-                    vrSystem.PreferredScalings = preferredScalings;
-
-                    vrSystem.RequireMirror = VRSettings.CopyMirror;
-                    vrSystem.MirrorWidth = GraphicsDevice.Presenter.BackBuffer.Width;
-                    vrSystem.MirrorHeight = GraphicsDevice.Presenter.BackBuffer.Height;
-                    vrSystem.RequestPassthrough = VRSettings.RequestPassthrough;
-
-                    vrSystem.Enabled = true; //careful this will trigger the whole chain of initialization!
-                    vrSystem.Visible = true;
-
-                    VRSettings.VRDevice = vrSystem.Device;
-
-                    vrSystem.PreviousUseCustomProjectionMatrix = camera.UseCustomProjectionMatrix;
-                    vrSystem.PreviousUseCustomViewMatrix = camera.UseCustomViewMatrix;
-                    vrSystem.PreviousCameraProjection = camera.ProjectionMatrix;
-
-                    if (VRSettings.VRDevice.SupportsOverlays)
-                    {
-                        foreach (var overlay in VRSettings.Overlays)
-                        {
-                            if (overlay != null && overlay.Texture != null)
-                            {
-                                overlay.Overlay = VRSettings.VRDevice.CreateOverlay(overlay.Texture.Width, overlay.Texture.Height, overlay.Texture.MipLevelCount, (int)overlay.Texture.MultisampleCount);
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    vrSystem.Enabled = false;
-                    vrSystem.Visible = false;
-
-                    VRSettings.VRDevice = null;
-
-                    if (vrSystem.Device != null) //we had a device before so we know we need to restore the camera
-                    {
-                        camera.UseCustomViewMatrix = vrSystem.PreviousUseCustomViewMatrix;
-                        camera.UseCustomProjectionMatrix = vrSystem.PreviousUseCustomProjectionMatrix;
-                        camera.ProjectionMatrix = vrSystem.PreviousCameraProjection;
-                    }
-                }
-            }
+            activeVirtualReality?.Destroy();
+            activeVirtualReality = VirtualReality;
+            activeVirtualReality?.Initialize(context, camera);
         }
 
         protected virtual void CollectStages(RenderContext context)
@@ -293,7 +252,7 @@ namespace Stride.Rendering.Compositing
             }
         }
 
-        protected override unsafe void CollectCore(RenderContext context)
+        protected override void CollectCore(RenderContext context)
         {
             using var _ = Profiler.Begin(CollectCoreKey);
 
@@ -301,6 +260,12 @@ namespace Stride.Rendering.Compositing
 
             if (context.RenderView == null)
                 throw new NullReferenceException(nameof(context.RenderView) + " is null. Please make sure you have your camera correctly set.");
+
+            UpdateVirtualReality(context, camera);
+            var virtualReality = activeVirtualReality;
+            var viewCount = virtualReality?.ViewCount ?? 0;
+            if (viewCount != 0 && viewCount != 2)
+                throw new NotSupportedException($"A {nameof(ForwardRenderer)} draws one view, or two in virtual reality, not the {viewCount} views its {nameof(VirtualReality)} gives.");
 
             // Setup pixel formats for RenderStage
             using (context.SaveRenderOutputAndRestore())
@@ -317,40 +282,20 @@ namespace Stride.Rendering.Compositing
 
                 CollectStages(context);
 
-                if (VRSettings.Enabled && VRSettings.VRDevice != null)
+                if (viewCount == 2)
                 {
-                    Vector3 cameraPos, cameraScale;
-                    Matrix cameraRot;
-
-                    if (!vrSystem.PreviousUseCustomViewMatrix)
-                    {
-                        camera.Entity.Transform.WorldMatrix.Decompose(out cameraScale, out cameraRot, out cameraPos);
-                    }
-                    else
-                    {
-                        camera.ViewMatrix.Decompose(out cameraScale, out cameraRot, out cameraPos);
-                        cameraRot.Transpose();
-                        Vector3.Negate(ref cameraPos, out cameraPos);
-                        Vector3.TransformCoordinate(ref cameraPos, ref cameraRot, out cameraPos);
-                    }
-
-                    if (VRSettings.IgnoreCameraRotation)
-                    {
-                        cameraRot = Matrix.Identity;
-                    }
-
                     // Compute both view and projection matrices
-                    Matrix* viewMatrices = stackalloc Matrix[2];
-                    Matrix* projectionMatrices = stackalloc Matrix[2];
-                    for (var i = 0; i < 2; ++i)
-                        VRSettings.VRDevice.ReadEyeParameters(i == 0 ? Eyes.Left : Eyes.Right, camera.NearClipPlane, camera.FarClipPlane, ref cameraPos, ref cameraRot, VRSettings.IgnoreDeviceRotation, VRSettings.IgnoreDevicePosition, out viewMatrices[i], out projectionMatrices[i]);
+                    Span<Matrix> viewMatrices = stackalloc Matrix[2];
+                    Span<Matrix> projectionMatrices = stackalloc Matrix[2];
+                    virtualReality.ComputeViews(context, camera, viewMatrices, projectionMatrices);
+                    var frameSize = virtualReality.FrameSize;
 
-                    // if the VRDevice disagreed with the near and far plane, we must re-discover them and follow:
+                    // if the device disagreed with the near and far plane, we must re-discover them and follow:
                     var near = projectionMatrices[0].M43 / projectionMatrices[0].M33;
                     var far = near * (-projectionMatrices[0].M33 / (-projectionMatrices[0].M33 - 1));
                     if (Math.Abs(near - camera.NearClipPlane) > 1e-8f)
                         camera.NearClipPlane = near;
-                    if (Math.Abs(near - camera.FarClipPlane) > 1e-8f)
+                    if (Math.Abs(far - camera.FarClipPlane) > 1e-8f)
                         camera.FarClipPlane = far;
 
                     // Compute a view matrix and projection matrix that cover both eyes for shadow map and culling
@@ -366,12 +311,12 @@ namespace Stride.Rendering.Compositing
 
                     for (var i = 0; i < 2; i++)
                     {
-                        using (context.PushRenderViewAndRestore(VRSettings.RenderViews[i]))
+                        using (context.PushRenderViewAndRestore(eyeViews[i]))
                         using (context.SaveViewportAndRestore())
                         {
                             context.RenderSystem.Views.Add(context.RenderView);
                             context.RenderView.LightingView = commonView;
-                            context.ViewportState.Viewport0 = new Viewport(0, 0, VRSettings.VRDevice.ActualRenderFrameSize.Width / 2.0f, VRSettings.VRDevice.ActualRenderFrameSize.Height);
+                            context.ViewportState.Viewport0 = new Viewport(0, 0, frameSize.Width / 2.0f, frameSize.Height);
 
                             //change camera params for eye
                             camera.ViewMatrix = viewMatrices[i];
@@ -391,20 +336,6 @@ namespace Stride.Rendering.Compositing
                             LightShafts?.Collect(context);
 
                             PostEffects?.Collect(context);
-                        }
-                    }
-
-                    if (VRSettings.VRDevice.SupportsOverlays)
-                    {
-                        foreach (var overlay in VRSettings.Overlays)
-                        {
-                            if (overlay != null && overlay.Texture != null)
-                            {
-                                overlay.Overlay.Position = overlay.LocalPosition;
-                                overlay.Overlay.Rotation = overlay.LocalRotation;
-                                overlay.Overlay.SurfaceSize = overlay.SurfaceSize;
-                                overlay.Overlay.FollowHeadRotation = overlay.FollowsHeadRotation;
-                            }
                         }
                     }
                 }
@@ -633,7 +564,8 @@ namespace Stride.Rendering.Compositing
                 // Render Shadow maps
                 shadowMapRenderer?.Draw(drawContext);
 
-                if (VRSettings.Enabled && VRSettings.VRDevice != null)
+                var virtualReality = activeVirtualReality;
+                if (virtualReality?.ViewCount == 2)
                 {
                     var isFullViewport = (int)viewport.X == 0 && (int)viewport.Y == 0
                                          && (int)viewport.Width == drawContext.CommandList.RenderTarget.ViewWidth
@@ -647,8 +579,8 @@ namespace Stride.Rendering.Compositing
                     using (drawContext.PushRenderTargetsAndRestore())
                     {
                         var currentRenderTarget = drawContext.CommandList.RenderTarget;
-                        var vrFullFrameSize = VRSettings.VRDevice.ActualRenderFrameSize;
-                        var desiredRenderTargetSize = !hasPostEffects ? vrFullFrameSize : new Size2(vrFullFrameSize.Width / 2, vrFullFrameSize.Height);
+                        var frameSize = virtualReality.FrameSize;
+                        var desiredRenderTargetSize = !hasPostEffects ? frameSize : new Size2(frameSize.Width / 2, frameSize.Height);
                         if (hasPostEffects || desiredRenderTargetSize.Width != currentRenderTarget.Width || desiredRenderTargetSize.Height != currentRenderTarget.Height)
                             // Force to create and bind a new render target
                             drawContext.CommandList.SetRenderTargets([]);
@@ -659,7 +591,6 @@ namespace Stride.Rendering.Compositing
                         vrFullSurface = viewOutputTarget;
                         if (hasPostEffects)
                         {
-                            var frameSize = VRSettings.VRDevice.ActualRenderFrameSize;
                             var renderTargetDescription = TextureDescription.New2D(frameSize.Width, frameSize.Height, 1, PixelFormat.R8G8B8A8_UNorm_SRgb, TextureFlags.ShaderResource | TextureFlags.RenderTarget);
                             vrFullSurface = PushScopedResource(drawContext.GraphicsContext.Allocator.GetTemporaryTexture2D(renderTargetDescription));
                         }
@@ -669,42 +600,21 @@ namespace Stride.Rendering.Compositing
                         using (drawContext.PushRenderTargetsAndRestore())
                         {
                             ViewCount = 2;
-                            bool isWindowsMixedReality = false;
 
                             for (var i = 0; i < 2; i++)
                             {
-                                // For VR GraphicsPresenter such as WindowsMixedRealityGraphicsPresenter
-                                var graphicsPresenter = drawContext.GraphicsDevice.Presenter;
-                                if (graphicsPresenter.LeftEyeBuffer != null)
-                                {
-                                    isWindowsMixedReality = true;
-
-                                    MSAALevel = MultisampleCount.None;
-                                    currentRenderTargets.Clear();
-
-                                    if (i == 0)
-                                    {
-                                        currentRenderTargets.Add(graphicsPresenter.LeftEyeBuffer);
-                                    }
-                                    else
-                                    {
-                                        currentRenderTargets.Add(graphicsPresenter.RightEyeBuffer);
-                                    }
-                                }
-
                                 drawContext.CommandList.SetRenderTargets(currentDepthStencil, CollectionsMarshal.AsSpan(currentRenderTargets));
 
-                                if (!hasPostEffects && !isWindowsMixedReality) // need to change the viewport between each eye
+                                if (!hasPostEffects) // need to change the viewport between each eye
                                 {
-                                    var frameSize = VRSettings.VRDevice.ActualRenderFrameSize;
                                     drawContext.CommandList.SetViewport(new Viewport(i * frameSize.Width / 2, 0, frameSize.Width / 2, frameSize.Height));
                                 }
                                 else if (i == 0) // the viewport is the same for both eyes so we set it only once
                                 {
-                                    drawContext.CommandList.SetViewport(new Viewport(0.0f, 0.0f, VRSettings.VRDevice.ActualRenderFrameSize.Width / 2.0f, VRSettings.VRDevice.ActualRenderFrameSize.Height));
+                                    drawContext.CommandList.SetViewport(new Viewport(0.0f, 0.0f, frameSize.Width / 2.0f, frameSize.Height));
                                 }
 
-                                using (context.PushRenderViewAndRestore(VRSettings.RenderViews[i]))
+                                using (context.PushRenderViewAndRestore(eyeViews[i]))
                                 {
                                     // Clear render target and depth stencil
                                     if (hasPostEffects || i == 0) // need to clear for each eye in the case we have two different render targets
@@ -715,27 +625,16 @@ namespace Stride.Rendering.Compositing
                                     DrawView(context, drawContext, i, 2);
 
                                     if (hasPostEffects) // copy the rendered view into the vr full view framebuffer
-                                        drawContext.CommandList.CopyRegion(viewOutputTarget, 0, null, vrFullSurface, 0, VRSettings.VRDevice.ActualRenderFrameSize.Width / 2 * i);
+                                        drawContext.CommandList.CopyRegion(viewOutputTarget, 0, null, vrFullSurface, 0, frameSize.Width / 2 * i);
                                 }
                             }
 
-                            if (VRSettings.VRDevice.SupportsOverlays)
-                            {
-                                foreach (var overlay in VRSettings.Overlays)
-                                {
-                                    if (overlay != null && overlay.Texture != null)
-                                    {
-                                        overlay.Overlay.UpdateSurface(drawContext.CommandList, overlay.Texture);
-                                    }
-                                }
-                            }
-
-                            VRSettings.VRDevice.Commit(drawContext.CommandList, vrFullSurface);
+                            virtualReality.Submit(drawContext, vrFullSurface);
                         }
                     }
 
-                    //draw mirror to backbuffer (if size is matching and full viewport)
-                    if (VRSettings.CopyMirror)
+                    // Draw the mirror to the output. Without post effects, a frame of the output's size was drawn into the output itself
+                    if (virtualReality.CopyToOutput && vrFullSurface != drawContext.CommandList.RenderTarget)
                     {
                         CopyOrScaleTexture(drawContext, vrFullSurface, drawContext.CommandList.RenderTarget);
                     }
@@ -772,9 +671,9 @@ namespace Stride.Rendering.Compositing
         {
             if (input.Size != output.Size)
             {
-                VRSettings.MirrorScaler.SetInput(0, input);
-                VRSettings.MirrorScaler.SetOutput(output);
-                VRSettings.MirrorScaler.Draw(drawContext);
+                mirrorScaler.SetInput(0, input);
+                mirrorScaler.SetOutput(output);
+                mirrorScaler.Draw(drawContext);
             }
             else
             {
@@ -933,6 +832,9 @@ namespace Stride.Rendering.Compositing
 
         protected override void Destroy()
         {
+            activeVirtualReality?.Destroy();
+            activeVirtualReality = null;
+            mirrorScaler.Dispose();
             PostEffects?.Dispose();
             depthStencilROCached?.Dispose();
         }
