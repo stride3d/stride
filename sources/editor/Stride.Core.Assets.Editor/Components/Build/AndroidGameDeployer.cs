@@ -8,7 +8,7 @@ using Stride.Core.Translation;
 namespace Stride.Core.Assets.Editor.Components.Build;
 
 /// <summary>
-/// The deploy step of the Android games: the build installs the game on the first device <c>adb</c> lists, then <c>adb</c> starts it.
+/// The deploy step of the Android games: the build installs the game on the first device <c>adb</c> lists when there is one, then <c>adb</c> starts it.
 /// </summary>
 internal sealed class AndroidGameDeployer : IGameDeployer
 {
