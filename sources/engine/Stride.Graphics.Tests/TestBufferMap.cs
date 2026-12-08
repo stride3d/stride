@@ -12,8 +12,9 @@ using Stride.Graphics.Regression;
 namespace Stride.Graphics.Tests;
 
 /// <summary>
-///   <see cref="Buffer.Map"/> keeps a <see cref="CpuAccess.Write"/> or <see cref="CpuAccess.Read"/> Buffer mapped while
-///   the GPU uses it, on the devices that have <see cref="GraphicsDeviceFeatures.HasBufferMapping"/>.
+///   On the devices with <see cref="GraphicsDeviceFeatures.HasBufferMapping"/>, <see cref="Buffer.Map"/> keeps a
+///   <see cref="CpuAccess.Write"/> or <see cref="CpuAccess.Read"/> Buffer mapped while the GPU uses it, and never waits:
+///   a Read Buffer maps once the GPU has run the copies into it. Direct3D 11 can't map a Buffer.
 /// </summary>
 public class TestBufferMap : GraphicTestGameBase
 {
@@ -28,7 +29,7 @@ public class TestBufferMap : GraphicTestGameBase
         {
             var device = game.GraphicsDevice;
             var commandList = game.GraphicsContext.CommandList;
-            Skip.IfNot(device.Features.HasBufferMapping, "The device can't keep a Buffer mapped.");
+            Skip.IfNot(device.Features.HasBufferMapping, "The device can't map a Buffer.");
 
             // Stays mapped while the GPU reads it, and until it is disposed
             using var upload = Buffer.New(device, SizeInBytes, BufferFlags.VertexBuffer, CpuAccess.Write);
@@ -42,12 +43,40 @@ public class TestBufferMap : GraphicTestGameBase
     }
 
     [SkippableFact]
-    public void WhatTheGpuCopiedIsReadOnceItsSubmissionCompleted()
+    public void MapReadsACopyOnceItsSubmissionHasCompleted()
     {
         PerformTest(game =>
         {
             var device = game.GraphicsDevice;
-            Skip.IfNot(device.Features.HasBufferMapping, "The device can't keep a Buffer mapped.");
+            var commandList = game.GraphicsContext.CommandList;
+            Skip.IfNot(device.Features.HasBufferMapping, "The device can't map a Buffer.");
+            using var source = Buffer.New(device, Values, BufferFlags.VertexBuffer, CpuAccess.None);
+            using var readback = Buffer.New(device, SizeInBytes, BufferFlags.None, CpuAccess.Read);
+
+            // Wait submits the copy and waits for it
+            commandList.Copy(source, readback);
+            Assert.Equal(Values, readback.ReadBack<int>(commandList).Wait());
+
+            // A copy not submitted yet, which writes other values into the first half: Map doesn't wait for it
+            using var other = Buffer.New(device, Values.Select(value => -value).ToArray(), BufferFlags.VertexBuffer, CpuAccess.None);
+            commandList.CopyBuffer(other, 0, readback, 0, SizeInBytes / 2);
+            Assert.Throws<InvalidOperationException>(() => readback.Map());
+
+            commandList.Flush().Wait();
+            commandList.Reset();
+            var expected = Values.Select((value, i) => i < Values.Length / 2 ? -value : value).ToArray();
+            Assert.Equal(expected, MemoryMarshal.Cast<byte, int>(readback.Map()).ToArray());
+            readback.Unmap();
+        });
+    }
+
+    [SkippableFact]
+    public void AReadbackBufferStaysMappedWhileTheGpuCopiesIntoIt()
+    {
+        PerformTest(game =>
+        {
+            var device = game.GraphicsDevice;
+            Skip.IfNot(device.Features.HasBufferMapping, "The device can't map a Buffer.");
 
             using var source = Buffer.New(device, Values, BufferFlags.VertexBuffer, CpuAccess.None);
             using var readback = Buffer.New(device, SizeInBytes, BufferFlags.None, CpuAccess.Read);
@@ -66,13 +95,13 @@ public class TestBufferMap : GraphicTestGameBase
     }
 
     [SkippableFact]
-    public void MapReturnsTheSameMemoryUntilUnmapAndExcludesMapSubResource()
+    public void MapReturnsTheSameMemoryUntilUnmap()
     {
         PerformTest(game =>
         {
             var device = game.GraphicsDevice;
             var commandList = game.GraphicsContext.CommandList;
-            Skip.IfNot(device.Features.HasBufferMapping, "The device can't keep a Buffer mapped.");
+            Skip.IfNot(device.Features.HasBufferMapping, "The device can't map a Buffer.");
 
             using var buffer = Buffer.New(device, SizeInBytes, BufferFlags.VertexBuffer, CpuAccess.Write);
             using var gpuBuffer = Buffer.New(device, SizeInBytes, BufferFlags.VertexBuffer, CpuAccess.None);
@@ -85,15 +114,10 @@ public class TestBufferMap : GraphicTestGameBase
             Assert.Equal(SizeInBytes, first.Length);
             Assert.True(first == second);
 
-            // A discard would replace the memory Map returned
-            Assert.Throws<InvalidOperationException>(() => commandList.MapSubResource(buffer, 0, MapMode.WriteDiscard));
+            // SetData would give the Buffer new memory, under the memory Map returned
             Assert.Throws<InvalidOperationException>(() => buffer.SetData(commandList, Values));
             buffer.Unmap();
             Assert.Throws<InvalidOperationException>(() => buffer.Unmap());
-
-            var subResource = commandList.MapSubResource(buffer, 0, MapMode.WriteDiscard);
-            Assert.Throws<InvalidOperationException>(() => { buffer.Map(); });
-            commandList.UnmapSubResource(subResource);
 
             Assert.Equal(SizeInBytes, buffer.Map().Length);
             buffer.Unmap();
@@ -101,17 +125,25 @@ public class TestBufferMap : GraphicTestGameBase
     }
 
     [SkippableFact]
-    public void Direct3D11CannotKeepABufferMapped()
+    public void Direct3D11CannotMapABuffer()
     {
         PerformTest(game =>
         {
             var device = game.GraphicsDevice;
-            Skip.IfNot(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Only Direct3D 11 maps a Buffer for the GPU to wait for.");
+            var commandList = game.GraphicsContext.CommandList;
+            Skip.IfNot(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Only Direct3D 11 can't map a Buffer.");
 
             Assert.False(device.Features.HasBufferMapping);
 
             using var buffer = Buffer.New(device, SizeInBytes, BufferFlags.VertexBuffer, CpuAccess.Write);
             Assert.Throws<NotSupportedException>(() => { buffer.Map(); });
+
+            // A Read Buffer too, even once its copy is done: ReadBack reads it
+            using var source = Buffer.New(device, Values, BufferFlags.VertexBuffer, CpuAccess.None);
+            using var readback = Buffer.New(device, SizeInBytes, BufferFlags.None, CpuAccess.Read);
+            commandList.Copy(source, readback);
+            Assert.Equal(Values, readback.ReadBack<int>(commandList).Wait());
+            Assert.Throws<NotSupportedException>(() => { readback.Map(); });
         });
     }
 }

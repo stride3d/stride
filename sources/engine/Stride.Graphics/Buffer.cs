@@ -303,8 +303,8 @@ namespace Stride.Graphics
         ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
-        ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
-        ///   usage and restrictions.
+        ///   It copies the data for you: into upload memory for a <see cref="CpuAccess.None"/> Buffer, into new memory for a
+        ///   <see cref="CpuAccess.Write"/> one. Data written every frame goes to <see cref="CommandList.AllocateTransient"/> instead.
         /// </remarks>
         public void SetData<TData>(CommandList commandList, ref readonly TData fromData, int offsetInBytes = 0) where TData : unmanaged
         {
@@ -322,8 +322,8 @@ namespace Stride.Graphics
         ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
-        ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
-        ///   usage and restrictions.
+        ///   It copies the data for you: into upload memory for a <see cref="CpuAccess.None"/> Buffer, into new memory for a
+        ///   <see cref="CpuAccess.Write"/> one. Data written every frame goes to <see cref="CommandList.AllocateTransient"/> instead.
         /// </remarks>
         public void SetData<TData>(CommandList commandList, TData[] fromData, int offsetInBytes = 0) where TData : unmanaged
         {
@@ -340,8 +340,8 @@ namespace Stride.Graphics
         ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
-        ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
-        ///   usage and restrictions.
+        ///   It copies the data for you: into upload memory for a <see cref="CpuAccess.None"/> Buffer, into new memory for a
+        ///   <see cref="CpuAccess.Write"/> one. Data written every frame goes to <see cref="CommandList.AllocateTransient"/> instead.
         /// </remarks>
         [Obsolete("This method is obsolete. Use the Span-based methods instead")]
         public unsafe void SetData(CommandList commandList, DataPointer fromData, int offsetInBytes = 0)
@@ -363,8 +363,8 @@ namespace Stride.Graphics
         ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
-        ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
-        ///   usage and restrictions.
+        ///   It copies the data for you: into upload memory for a <see cref="CpuAccess.None"/> Buffer, into new memory for a
+        ///   <see cref="CpuAccess.Write"/> one. Data written every frame goes to <see cref="CommandList.AllocateTransient"/> instead.
         /// </remarks>
         public unsafe void SetData<TData>(CommandList commandList, ReadOnlySpan<TData> fromData, int offsetInBytes = 0) where TData : unmanaged
         {
@@ -393,12 +393,21 @@ namespace Stride.Graphics
                 if (offsetInBytes > 0)
                     throw new ArgumentException($"Offsets are only supported for Buffers declared with {nameof(CpuAccess)}.{nameof(CpuAccess.None)}", nameof(offsetInBytes));
 
-                // Map the Buffer to CPU-writable memory
-                var mappedResource = commandList.MapSubResource(this, subResourceIndex: 0, CpuAccess == CpuAccess.Read ? MapMode.Write : MapMode.WriteDiscard);
-                var toData = new Span<TData>((void*) mappedResource.DataBox.DataPointer, fromData.Length);
-                fromData.CopyTo(toData);
-                //Utilities.CopyWithAlignmentFallback((void*)mappedResource.DataBox.DataPointer, pointer, (uint)sizeInBytes);
-                commandList.UnmapSubResource(mappedResource);
+                if (CpuAccess == CpuAccess.Read)
+                {
+                    // After the GPU copies into it, which would overwrite the data; SetData never waits for them
+                    ThrowIfGpuWritesPending(nameof(SetData));
+                    var wasMapped = IsMapped;
+                    fromDataAsBytes.CopyTo(MapMemory());
+                    if (!wasMapped)
+                        Unmap();
+                }
+                else
+                {
+                    // A Write Buffer takes new memory: the commands before keep reading what they had
+                    fromDataAsBytes.CopyTo(new Span<byte>(commandList.MapInNewMemory(this), SizeInBytes));
+                    commandList.UnmapNewMemory(this);
+                }
             }
         }
 
@@ -413,36 +422,30 @@ namespace Stride.Graphics
         internal unsafe bool IsMapped => mappedMemory is not null;
 
         /// <summary>
-        ///   The number of <see cref="CommandList.MapSubResource"/> of the Buffer not unmapped yet.
-        /// </summary>
-        internal int SubResourceMapCount;
-
-        /// <summary>
         ///   Maps the memory of a <see cref="CpuAccess.Write"/> or <see cref="CpuAccess.Read"/> Buffer for the CPU,
-        ///   until <see cref="Unmap"/> or until the Buffer is disposed.
+        ///   until <see cref="Unmap"/> or until the Buffer is disposed, on a device with <see cref="GraphicsDeviceFeatures.HasBufferMapping"/>.
         /// </summary>
         /// <returns>The memory of the whole Buffer.</returns>
         /// <remarks>
         ///   <para>
-        ///     The Buffer stays mapped while the GPU uses it, for as long as the caller wants: calling <see cref="Map"/> again
-        ///     returns the same memory, and one <see cref="Unmap"/> ends the mapping. A <see cref="CpuAccess.Write"/> Buffer is
-        ///     written in order and never read: reading it is very slow. A <see cref="CpuAccess.Read"/> Buffer is read
-        ///     back, and can be written too.
+        ///     Calling <see cref="Map"/> again returns the same memory, and one <see cref="Unmap"/> ends the mapping. The
+        ///     Buffer can stay mapped while the GPU uses it. To get a pointer, use <see langword="fixed"/> on the span; to see
+        ///     it as another type, <see cref="System.Runtime.InteropServices.MemoryMarshal.Cast{TFrom, TTo}(Span{TFrom})"/>.
         ///   </para>
         ///   <para>
-        ///     <see cref="Map"/> never waits for the GPU: the caller does, with the <see cref="GpuSyncPoint"/> of the submissions
-        ///     (returned by <see cref="GraphicsDevice.ExecuteCommandList"/> and <see cref="CommandList.Flush"/>). Before
-        ///     reading what the GPU copied into the Buffer, wait for the submission of the copy. Before writing again what the
-        ///     GPU reads, wait for the last submission that read it.
+        ///     <see cref="Map"/> never waits for the GPU. A <see cref="CpuAccess.Read"/> Buffer, which the GPU copies into,
+        ///     maps once the submission of the copies recorded into it has completed: wait for its <see cref="GpuSyncPoint"/>
+        ///     first, or <see cref="Map"/> throws. <see cref="ReadBack{T}(CommandList)"/> and a <see cref="BufferReadback"/>
+        ///     read back without a Map.
         ///   </para>
         ///   <para>
-        ///     While the Buffer is mapped, <see cref="CommandList.MapSubResource"/> and <see cref="SetData{TData}(CommandList, ReadOnlySpan{TData}, int)"/>
-        ///     can't map it, and <see cref="CommandList.MapSubResource"/> keeps <see cref="Map"/> from mapping it. To get a
-        ///     pointer, use <see langword="fixed"/> on the span; to see it as another type, <see cref="System.Runtime.InteropServices.MemoryMarshal.Cast{TFrom, TTo}(Span{TFrom})"/>.
+        ///     A <see cref="CpuAccess.Write"/> Buffer is written in order and never read: reading it is very slow. Before
+        ///     writing again what the GPU reads, wait for the <see cref="GpuSyncPoint"/> of the last submission that read it.
         ///   </para>
         ///   <para>
         ///     <see cref="Map"/> and <see cref="Unmap"/> record no command, so any thread can call them, while other threads
-        ///     record and submit; but not two threads at once for the same Buffer.
+        ///     record and submit; but not two threads at once for the same Buffer, and not while another thread submits a
+        ///     copy into it.
         ///   </para>
         /// </remarks>
         /// <example>
@@ -464,25 +467,49 @@ namespace Stride.Graphics
         ///   </code>
         /// </example>
         /// <exception cref="NotSupportedException">
-        ///   The device can't map Buffers this way: see <see cref="GraphicsDeviceFeatures.HasBufferMapping"/>.
+        ///   The device has no <see cref="GraphicsDeviceFeatures.HasBufferMapping"/> (Direct3D 11).
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        ///   The Buffer is a <see cref="CpuAccess.None"/> Buffer, or it is mapped with <see cref="CommandList.MapSubResource"/>.
+        ///   The Buffer is a <see cref="CpuAccess.None"/> Buffer; or it is a <see cref="CpuAccess.Read"/> Buffer, and a
+        ///   Command List that copies into it has not been submitted, or the GPU has not finished the copy.
         /// </exception>
         public unsafe Span<byte> Map()
         {
-            if (!GraphicsDevice.Features.HasBufferMapping)
-                throw new NotSupportedException($"{GraphicsDevice.Platform} can't keep a Buffer mapped while the GPU uses it: map it with {nameof(CommandList)}.{nameof(CommandList.MapSubResource)}.");
             if (CpuAccess == CpuAccess.None)
                 throw new InvalidOperationException($"Only a {nameof(CpuAccess)}.{nameof(CpuAccess.Write)} or {nameof(CpuAccess)}.{nameof(CpuAccess.Read)} Buffer can be mapped.");
+            if (!GraphicsDevice.Features.HasBufferMapping)
+                throw new NotSupportedException($"{GraphicsDevice.Platform} can't map a Buffer: read it back with {nameof(ReadBack)} or a {nameof(BufferReadback)}, and write it " +
+                                                $"with {nameof(SetData)}, or write data for one frame into {nameof(CommandList)}.{nameof(CommandList.AllocateTransient)} memory.");
 
-            if (mappedMemory is null)
-            {
-                if (SubResourceMapCount > 0)
-                    throw new InvalidOperationException($"The Buffer is mapped with {nameof(CommandList)}.{nameof(CommandList.MapSubResource)}.");
-                mappedMemory = MapImpl();
-            }
-            return new Span<byte>(mappedMemory, SizeInBytes);
+            if (CpuAccess == CpuAccess.Read)
+                ThrowIfGpuWritesPending(nameof(Map));
+            return MapMemory();
+        }
+
+        /// <summary>
+        ///   Throws when the CPU can't use the Buffer yet: a copy into it is not submitted, or the GPU has not finished it.
+        /// </summary>
+        /// <param name="member">The member that needs the Buffer, as the message names it.</param>
+        private void ThrowIfGpuWritesPending(string member)
+        {
+#if STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
+            // Submits an upload of initial data that no submission took over yet; the checks below find it pending
+            GraphicsDevice.Uploader.SubmitUploadOf(this);
+#endif
+#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
+            if (Volatile.Read(ref UpdatingRecording) != 0)
+                throw new InvalidOperationException($"A Command List that copies into the Buffer has not been submitted: submit it and wait for its {nameof(GpuSyncPoint)} " +
+                                                    $"before {member}, or read the Buffer with {nameof(ReadBack)}.");
+            var completed = WriteSyncPoint.IsCompleted;
+#if STRIDE_GRAPHICS_API_DIRECT3D11
+            // Without a fence, the Buffer tells, with D3D11_MAP_FLAG_DO_NOT_WAIT
+            if (GraphicsDevice.GraphicsFence is null)
+                completed = WaitUntilReadable(doNotWait: true);
+#endif
+            if (!completed)
+                throw new InvalidOperationException($"The GPU has not finished copying into the Buffer: wait for the {nameof(GpuSyncPoint)} of the submission before {member}, " +
+                                                    $"or read the Buffer with {nameof(ReadBack)}.");
+#endif
         }
 
         /// <summary>
@@ -504,7 +531,7 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   Maps the memory of the Buffer for the CPU without the checks of <see cref="Map"/>, until <see cref="Unmap"/>:
-        ///   for the read-backs, once the GPU has run the copies into it.
+        ///   for <see cref="SetData{TData}(CommandList, ReadOnlySpan{TData}, int)"/> and the read-backs, once the GPU has run the copies into it.
         /// </summary>
         /// <remarks>
         ///   On Direct3D 11 only the render thread calls it: the native map uses the immediate context.
@@ -1056,8 +1083,8 @@ namespace Stride.Graphics
         ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
-        ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
-        ///   usage and restrictions.
+        ///   It copies the data for you: into upload memory for a <see cref="CpuAccess.None"/> Buffer, into new memory for a
+        ///   <see cref="CpuAccess.Write"/> one. Data written every frame goes to <see cref="CommandList.AllocateTransient"/> instead.
         /// </remarks>
         public void SetData(CommandList commandList, ref readonly T fromData, int offsetInBytes = 0)
         {
@@ -1074,8 +1101,8 @@ namespace Stride.Graphics
         ///   <paramref name="offsetInBytes"/> is only supported for Buffers declared with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <remarks>
-        ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
-        ///   usage and restrictions.
+        ///   It copies the data for you: into upload memory for a <see cref="CpuAccess.None"/> Buffer, into new memory for a
+        ///   <see cref="CpuAccess.Write"/> one. Data written every frame goes to <see cref="CommandList.AllocateTransient"/> instead.
         /// </remarks>
         public void SetData(CommandList commandList, T[] fromData, int offsetInBytes = 0)
         {

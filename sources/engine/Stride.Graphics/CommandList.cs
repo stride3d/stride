@@ -649,110 +649,16 @@ namespace Stride.Graphics
             return new DataBox(dataPointer, rowPitch, slicePitch);
         }
 
-        // TODO GRAPHICS REFACTOR what should we do with this?
         /// <summary>
-        ///   Maps a sub-resource of a Graphics Resource to be accessible from CPU memory, and in the process denies the GPU access to that sub-resource.
+        ///   Maps a <see cref="CpuAccess.Write"/> Buffer in new memory, for the CPU to write all of it: the commands recorded or
+        ///   submitted before keep reading the memory they had. Unmap it with <see cref="UnmapNewMemory"/>.
         /// </summary>
-        /// <param name="resource">The Graphics Resource to map to CPU memory.</param>
-        /// <param name="subResourceIndex">The index of the sub-resource to get access to.</param>
-        /// <param name="mapMode">A value of <see cref="MapMode"/> indicating the way the Graphics Resource should be mapped to CPU memory.</param>
-        /// <param name="doNotWait">
-        ///   A value indicating if this method will return immediately if the Graphics Resource is still being used by the GPU for writing
-        ///   <see langword="true"/>. The default value is <see langword="false"/>, which means the method will wait until the GPU is done.
-        /// </param>
-        /// <param name="offsetInBytes">
-        ///   The offset in bytes from the beginning of the mapped memory of the sub-resource.
-        ///   Defaults to 0, which means it is mapped from the beginning.
-        /// </param>
-        /// <param name="lengthInBytes">
-        ///   The length in bytes of the memory to map from the sub-resource.
-        ///   Defaults to 0, which means the rest of the sub-resource after <paramref name="offsetInBytes"/>.
-        /// </param>
-        /// <returns>A <see cref="MappedResource"/> structure pointing to the GPU resource mapped for CPU access.</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="resource"/> is <see langword="null"/>.</exception>
-        /// <remarks>
-        ///   For <see cref="Buffer"/>s:
-        ///   <para>
-        ///     Usage Instructions:
-        ///     <list type="bullet">
-        ///       <item>
-        ///         Ensure the <paramref name="resource"/> was created with the <see cref="CpuAccess"/> the <see cref="MapMode"/>
-        ///         needs: <see cref="CpuAccess.Read"/> for <see cref="MapMode.Read"/>, <see cref="MapMode.Write"/> and
-        ///         <see cref="MapMode.ReadWrite"/>.
-        ///       </item>
-        ///       <item>This method can be called multiple times, and nested calls are supported.</item>
-        ///       <item>
-        ///         To write a Buffer the GPU reads, use <see cref="AllocateTransient"/> for data written every frame, a
-        ///         <see cref="CpuAccess.None"/> Buffer with <see cref="Buffer.SetData{TData}(CommandList, ReadOnlySpan{TData}, int)"/>
-        ///         for data written once or now and then, or <see cref="Buffer.Map"/> for memory you synchronize yourself.
-        ///       </item>
-        ///     </list>
-        ///   </para>
-        ///   <para>
-        ///     Restrictions:
-        ///     <list type="bullet">
-        ///       <item>
-        ///         The <see cref="MappedResource"/> returned by <see cref="MapSubResource"/> is not guaranteed to be consistent across different calls.
-        ///         Applications should not rely on the address being the same unless <see cref="MapSubResource"/> is persistently nested.
-        ///       </item>
-        ///       <item><see cref="MapSubResource"/> may invalidate the CPU cache to ensure that CPU reads reflect any modifications made by the GPU.</item>
-        ///       <item>If your graphics API supports them, use fences for synchronization to ensure proper coordination between the CPU and GPU.</item>
-        ///       <item>Ensure that the Buffer data is properly aligned to meet the requirements of your graphics API.</item>
-        ///       <item>
-        ///         Stick to simple models (<see cref="CpuAccess.Write"/> for <strong>upload</strong>, <see cref="CpuAccess.Read"/>
-        ///         for <strong>readback</strong>) unless advanced models are necessary for your application.
-        ///       </item>
-        ///     </list>
-        ///   </para>
-        ///
-        ///   For <see cref="Texture"/>s:
-        ///   <para>
-        ///     Usage Instructions:
-        ///     <list type="bullet">
-        ///       <item>
-        ///         Ensure to use the correct data format when writing data to the Texture.
-        ///       </item>
-        ///       <item>Textures can have multiple mipmap levels. You must specify which level you want to map with <paramref name="subResourceIndex"/>.</item>
-        ///       <item>
-        ///         To update a Texture the GPU reads, use <see cref="Texture.SetData{TData}(CommandList, ReadOnlySpan{TData}, int, int, ResourceRegion?)"/>.
-        ///       </item>
-        ///     </list>
-        ///   </para>
-        ///   <para>
-        ///     Restrictions:
-        ///     <list type="bullet">
-        ///       <item>
-        ///         Not all <see cref="PixelFormat"/>s are compatible with mapping operations.
-        ///       </item>
-        ///       <item>Concurrent access to a Texture both from the CPU and the GPU may not be allowed and might require careful synchronization.</item>
-        ///       <item>Ensure that the Texture data is properly aligned to meet the requirements of your graphics API and the <see cref="Texture.Format"/>.</item>
-        ///     </list>
-        ///   </para>
-        ///
-        ///   For <strong>State Objects</strong> (like <see cref="PipelineState"/>, <see cref="SamplerState"/>, etc):
-        ///   <para>
-        ///     Restrictions:
-        ///     <list type="bullet">
-        ///       <item>
-        ///         State Objects are not usually mapped nor directly updated. They are created with specific configurations and are treated
-        ///         as immutable from now on. Instead, if you need changes, you can create a new State Object with the updated settings.
-        ///       </item>
-        ///     </list>
-        ///   </para>
-        ///
-        ///   After updating the <paramref name="resource"/>, call <see cref="UnmapSubResource"/> to release the CPU pointer and allow the GPU to access the updated data.
-        /// </remarks>
-        public unsafe partial MappedResource MapSubResource(GraphicsResource resource, int subResourceIndex, MapMode mapMode, bool doNotWait = false, int offsetInBytes = 0, int lengthInBytes = 0);
+        internal unsafe partial byte* MapInNewMemory(Buffer buffer);
 
-        // TODO GRAPHICS REFACTOR what should we do with this?
         /// <summary>
-        ///   Unmaps a sub-resource of a Graphics Resource, which was previously mapped to CPU memory with <see cref="MapSubResource"/>,
-        ///   and in the process re-enables the GPU access to that sub-resource.
+        ///   Ends the mapping <see cref="MapInNewMemory"/> started.
         /// </summary>
-        /// <param name="mappedResource">
-        ///   A <see cref="MappedResource"/> structure identifying the sub-resource to unmap.
-        /// </param>
-        public unsafe partial void UnmapSubResource(MappedResource mappedResource);
+        internal partial void UnmapNewMemory(Buffer buffer);
 
         /// <summary>
         ///   Submits the Command List when it records a GPU write of the resource, so that the CPU can wait for that write.

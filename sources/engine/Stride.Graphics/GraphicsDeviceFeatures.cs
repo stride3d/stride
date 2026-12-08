@@ -176,7 +176,9 @@ public partial struct GraphicsDeviceFeatures
     /// </summary>
     /// <remarks>
     ///   Not on Direct3D 11, where only the render thread can use the device context, and a native map waits for the GPU;
-    ///   nor on the Null device. There, a Buffer is mapped with <see cref="CommandList.MapSubResource"/> on the render thread.
+    ///   nor on the Null device. There, read a Buffer back with <c>Buffer.ReadBack</c> or a <see cref="BufferReadback"/>
+    ///   (whose <see cref="BufferReadback.TryGetData"/> works on any thread), and write it with <c>Buffer.SetData</c> or
+    ///   <see cref="CommandList.AllocateTransient"/>.
     /// </remarks>
     public readonly bool HasBufferMapping;
 
