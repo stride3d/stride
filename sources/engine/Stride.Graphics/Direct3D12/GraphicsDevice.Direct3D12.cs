@@ -128,16 +128,8 @@ namespace Stride.Graphics
         /// </remarks>
         internal ComPtr<ID3D12CommandQueue> NativeCopyCommandQueue => ToComPtr(nativeCopyCommandQueue);
 
-        private ID3D12CommandAllocator* nativeCopyCommandAllocator;
-
-        /// <summary>
-        ///   Gets the internal Direct3D 12 Command Allocator used for copy commands.
-        /// </summary>
-        /// <remarks>
-        ///   If the reference is going to be kept, use <c>AddRef()</c> on the COM pointer to increment the internal
-        ///   reference count, and <see cref="ComPtr{T}.Dispose()"/> when no longer needed to release the object.
-        /// </remarks>
-        internal ComPtr<ID3D12CommandAllocator> NativeCopyCommandAllocator => ToComPtr(nativeCopyCommandAllocator);
+        // The Command Allocator of CommandAllocators the copy Command List records into; under NativeCopyCommandListLock
+        private ComPtr<ID3D12CommandAllocator> copyCommandAllocator;
 
         // Command signatures of the indirect calls: one argument each and no root arguments, so no root signature
         private ID3D12CommandSignature* drawCommandSignature;
@@ -648,12 +640,7 @@ namespace Stride.Graphics
             RenderTargetViewAllocator = new DescriptorAllocator(this, DescriptorHeapType.Rtv);
 
             // Prepare copy command list (start it closed, so that every new use start with a Reset)
-            result = nativeDevice->CreateCommandAllocator(CommandListType.Direct, out ComPtr<ID3D12CommandAllocator> commandAllocator);
-
-            if (result.IsFailure)
-                result.Throw();
-
-            nativeCopyCommandAllocator = commandAllocator;
+            var commandAllocator = CommandAllocators.GetObject(completedFenceValue: 0);
 
             result = nativeDevice->CreateCommandList(nodeMask: 0, CommandListType.Direct, commandAllocator, pInitialState: ref NullRef<ID3D12PipelineState>(),
                                                      out ComPtr<ID3D12GraphicsCommandList7> commandList);
@@ -663,6 +650,9 @@ namespace Stride.Graphics
             nativeCopyCommandList = commandList;
 
             commandList.Close();
+
+            // Nothing was recorded into it: the first copy can take it again
+            CommandAllocators.RecycleObject(fenceValue: 0, commandAllocator);
 
             drawCommandSignature = CreateCommandSignature(IndirectArgumentType.Draw, (uint) sizeof(DrawArguments));
             drawIndexedCommandSignature = CreateCommandSignature(IndirectArgumentType.DrawIndexed, (uint) sizeof(DrawIndexedArguments));
@@ -865,6 +855,43 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Resets the copy Command List to record into a Command Allocator of <see cref="CommandAllocators"/>.
+        ///   Called under <see cref="NativeCopyCommandListLock"/>.
+        /// </summary>
+        internal void ResetCopyCommandList()
+        {
+            copyCommandAllocator = CommandAllocators.GetObject(CommandListFence.Fence.GetCompletedValue());
+
+            HResult result = nativeCopyCommandList->Reset(copyCommandAllocator, pInitialState: ref NullRef<ID3D12PipelineState>());
+            if (result.IsFailure)
+                result.Throw();
+        }
+
+        /// <summary>
+        ///   Submits the copy Command List, and gives its Command Allocator back to <see cref="CommandAllocators"/>,
+        ///   which resets it once the GPU is done with it. Called under <see cref="NativeCopyCommandListLock"/>.
+        /// </summary>
+        internal void ExecuteCopyCommandList()
+        {
+            lock (QueueLock)
+            {
+                // For now, we execute everything on the non-copy Command Queue otherwise ResourceBarrier won't work
+                // Improvement: on Copy Queue: we'll need to make sure to use only Common/Copy (and go back to Common before transfer); then a Signal
+                //              on Graphics Queue: Wait for Signal and then ResourceBarrier
+                //              https://learn.microsoft.com/en-us/windows/win32/direct3d12/user-mode-heap-synchronization
+                var commandList = (ID3D12CommandList*) nativeCopyCommandList;
+                nativeCommandQueue->ExecuteCommandLists(NumCommandLists: 1, in commandList);
+
+                // The pool reuses a Command Allocator once the Command List fence reaches its value
+                var commandListFenceValue = CommandListFence.NextFenceValue++;
+                CommandListFence.Signal(NativeCommandQueue, commandListFenceValue + 1);
+
+                CommandAllocators.RecycleObject(commandListFenceValue + 1, copyCommandAllocator);
+                copyCommandAllocator = default;
+            }
+        }
+
+        /// <summary>
         ///   Waits for the Command Queue for copy commands to complete execution of the current Command List.
         /// </summary>
         /// <remarks>
@@ -879,12 +906,7 @@ namespace Stride.Graphics
                 var copyFenceValue = CopyFence.NextFenceValue++;
                 var nextCopyFenceValue = copyFenceValue + 1;
 
-                // For now, we execute everything on the non-copy Command Queue otherwise ResourceBarrier won't work
-                // Improvement: on Copy Queue: we'll need to make sure to use only Common/Copy (and go back to Common before transfer); then a Signal
-                //              on Graphics Queue: Wait for Signal and then ResourceBarrier
-                //              https://learn.microsoft.com/en-us/windows/win32/direct3d12/user-mode-heap-synchronization
-                var commandList = (ID3D12CommandList*) nativeCopyCommandList;
-                nativeCommandQueue->ExecuteCommandLists(NumCommandLists: 1, in commandList);
+                ExecuteCopyCommandList();
 
                 CopyFence.Signal(NativeCommandQueue, nextCopyFenceValue);
 
@@ -966,7 +988,6 @@ namespace Stride.Graphics
             SafeRelease(ref nativeCommandQueue);
 
             SafeRelease(ref nativeCopyCommandQueue);
-            SafeRelease(ref nativeCopyCommandAllocator);
             SafeRelease(ref nativeCopyCommandList);
             SafeRelease(ref layoutCorrectionCommandList);
 
