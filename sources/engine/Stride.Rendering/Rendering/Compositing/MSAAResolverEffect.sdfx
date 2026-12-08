@@ -6,6 +6,7 @@ namespace Stride.Rendering.Compositing
     params MSAAResolverParams
     {
         int MSAASamples;
+        int MSAADepthResolveMax;
         int ResolveFilterType;
         float ResolveFilterDiameter;
     }
@@ -23,6 +24,7 @@ namespace Stride.Rendering.Compositing
         using params MSAAResolverParams;
                 
         mixin macro INPUT_MSAA_SAMPLES = MSAAResolverParams.MSAASamples;
+        mixin macro INPUT_MSAA_DEPTH_RESOLVE_MAX = MSAAResolverParams.MSAADepthResolveMax;
         mixin MSAADepthResolverShader;
     };
 }

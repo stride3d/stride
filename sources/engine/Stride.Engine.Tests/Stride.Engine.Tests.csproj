@@ -23,6 +23,7 @@
     <Compile Include="Build\TestBuilder.cs" />
     <Compile Include="EngineTestBase.cs" />
     <Compile Include="ClearRendererDepthFormatTest.cs" />
+    <Compile Include="MSAADepthResolveTest.cs" />
     <Compile Include="ForwardRendererPrepassDepthTest.cs" />
     <Compile Include="ForwardRendererDepthFormatTest.cs" />
     <Compile Include="ForwardRendererTransparentTargetsTest.cs" />
