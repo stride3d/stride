@@ -32,6 +32,7 @@ internal sealed class OpenInGameStudioCommand : Command
             CommandPlacement.KnownPlacements.ExtensionsMenu,
             CommandPlacement.VsctParent(VsMainMenu, id: SolutionExploreGroup, priority: 0x0200),
         ],
+        VisibleWhen = ExtensionEntrypoint.StrideSolution,
     };
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
