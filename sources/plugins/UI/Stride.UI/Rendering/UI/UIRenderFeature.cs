@@ -118,7 +118,7 @@ namespace Stride.Rendering.UI
                 if (uiElement.RenderObject.IsFullScreen)
                 {
                     var renderTarget = renderingContext.RenderTarget;
-                    var description = TextureDescription.New2D(renderTarget.Width, renderTarget.Height, PixelFormat.D24_UNorm_S8_UInt, TextureFlags.DepthStencil);
+                    var description = TextureDescription.New2D(renderTarget.Width, renderTarget.Height, 1, PixelFormat.D24_UNorm_S8_UInt, TextureFlags.DepthStencil, 1, GraphicsResourceUsage.Default, renderTarget.MultisampleCount);
                     scopedDepthBuffer = context.RenderContext.Allocator.GetTemporaryTexture(description);
                     break;
                 }
