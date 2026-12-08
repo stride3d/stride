@@ -116,6 +116,8 @@ namespace Stride.Core.Assets.Editor.ViewModel
             if (newSession != null)
             {
                 Session = newSession;
+                // Tells other processes, such as the Visual Studio extension, which solution this Game Studio has open
+                GameStudioSession.Announce(Session.SolutionPath.ToOSPath());
                 MRU.AddFile(Session.SolutionPath, EditorVersionMajor);
             }
 
@@ -172,12 +174,17 @@ namespace Stride.Core.Assets.Editor.ViewModel
                 return false;
             }
 
+            // Announced while it loads too, so that opening it again brings this Game Studio to the front instead
+            if (filePath != null)
+                GameStudioSession.Announce(filePath.ToOSPath());
+
             var sessionResult = new PackageSessionResult();
             var loadedSession = await SessionViewModel.OpenSession(filePath, ServiceProvider, this, sessionResult);
 
             // Loading has failed
             if (loadedSession == null)
             {
+                GameStudioSession.Withdraw();
                 // Null means the user has cancelled the loading operation.
                 return sessionResult.OperationCancelled ? (bool?)null : false;
             }

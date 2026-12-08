@@ -18,4 +18,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Stride.Launcher\Stride.Launcher.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\shared\GameStudioSession.cs" Link="Shared\GameStudioSession.cs" />
+  </ItemGroup>
 </Project>
