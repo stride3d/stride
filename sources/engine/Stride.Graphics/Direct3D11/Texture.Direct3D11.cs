@@ -42,8 +42,6 @@ namespace Stride.Graphics
         private const int TextureRowPitchAlignment = 1;
         private const int TextureSubresourceAlignment = 1;
 
-        private int TexturePixelSize => Format.SizeInBytes;
-
         private ID3D11RenderTargetView* renderTargetView;
         private ID3D11DepthStencilView* depthStencilView;
 

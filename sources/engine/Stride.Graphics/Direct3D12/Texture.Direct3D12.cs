@@ -44,8 +44,6 @@ namespace Stride.Graphics
         private const int TextureRowPitchAlignment = D3D12.TextureDataPitchAlignment;
         private const int TextureSubresourceAlignment = D3D12.TextureDataPlacementAlignment;
 
-        private int TexturePixelSize => Format.SizeInBytes;
-
         /// <summary>
         ///   A handle to the CPU-accessible Render Target View (RTV) Descriptor.
         /// </summary>

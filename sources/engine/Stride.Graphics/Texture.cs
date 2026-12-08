@@ -2057,20 +2057,21 @@ namespace Stride.Graphics
         /// <returns>The slice pitch of the <paramref name="mipLevel"/>, in bytes.</returns>
         internal int ComputeSlicePitch(int mipLevel)
         {
-            return ComputeRowPitch(mipLevel) * CalculateMipSize(Height, mipLevel);
+            Image.ComputePitch(Format, CalculateMipSize(Width, mipLevel), CalculateMipSize(Height, mipLevel), out _, out _, out _, out var rowCount);
+            return ComputeRowPitch(mipLevel) * rowCount;
         }
 
         /// <summary>
         ///   Computes the row pitch for a specific mip-level, i.e. the number of bytes a row of that mip-level occupies in memory,
         ///   including memory alignment considerations.
+        ///   A row of a block-compressed format is a row of blocks.
         /// </summary>
         /// <param name="mipLevel">The mip-level index.</param>
         /// <returns>The row pitch of the <paramref name="mipLevel"/>, in bytes.</returns>
         internal int ComputeRowPitch(int mipLevel)
         {
-            // Round up to 256
-            // TODO: Stale comment?
-            return ((CalculateMipSize(Width, mipLevel) * TexturePixelSize) + TextureRowPitchAlignment - 1) / TextureRowPitchAlignment * TextureRowPitchAlignment;
+            Image.ComputePitch(Format, CalculateMipSize(Width, mipLevel), CalculateMipSize(Height, mipLevel), out var rowPitch, out _, out _, out _);
+            return (rowPitch + TextureRowPitchAlignment - 1) / TextureRowPitchAlignment * TextureRowPitchAlignment;
         }
 
         /// <summary>
