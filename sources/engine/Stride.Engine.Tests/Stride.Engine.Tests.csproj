@@ -26,6 +26,7 @@
     <Compile Include="MSAADepthResolveTest.cs" />
     <Compile Include="ForwardRendererPrepassDepthTest.cs" />
     <Compile Include="ForwardRendererDepthFormatTest.cs" />
+    <Compile Include="ForwardRendererGBufferMultisampleTest.cs" />
     <Compile Include="ForwardRendererMultisampleTest.cs" />
     <Compile Include="ForwardRendererSharedViewsMultisampleTest.cs" />
     <Compile Include="ForwardRendererTransparentTargetsTest.cs" />
