@@ -1,7 +1,8 @@
 name: Test Next SDK
 
-# Checks Stride against the next .NET SDK, before users get it: today, the packaging tests on a machine with only the
-# .NET 11 SDK installed, as for a user whose SDK 10 a Visual Studio update replaced with SDK 11.
+# Checks Stride against the .NET SDKs newer than the one global.json pins, before users get them: the packaging tests
+# on a machine with only that SDK installed, as for a user whose SDK a Visual Studio update replaced with a newer one.
+# The majors come from Microsoft's release index at each run: a new major is tested from its first preview on.
 
 on:
   # Weekly, off the top of the hour
@@ -19,8 +20,26 @@ concurrency:
 # Fork-friendly: the schedule runs the jobs only when STRIDE_ENABLE_SCHEDULED_CI is set on the repository.
 # workflow_dispatch always runs.
 jobs:
-  Packaging-SDK11-Only:
+  SDKs:
     if: github.event_name != 'schedule' || vars.STRIDE_ENABLE_SCHEDULED_CI == 'true'
+    runs-on: ubuntu-24.04
+    outputs:
+      sdks: ${{ steps.majors.outputs.sdks }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            global.json
+            .github/scripts/next-sdk
+          sparse-checkout-cone-mode: false
+      - name: List the .NET majors newer than the pinned SDK
+        id: majors
+        shell: pwsh
+        run: ./.github/scripts/next-sdk/majors.ps1
+
+  Packaging-SDK-Only:
+    needs: SDKs
+    if: needs.SDKs.outputs.sdks != '[]'
     uses: ./.github/workflows/test-enduser.yml
     with:
-      sdk-11-only: true
+      sdk-only: ${{ needs.SDKs.outputs.sdks }}
