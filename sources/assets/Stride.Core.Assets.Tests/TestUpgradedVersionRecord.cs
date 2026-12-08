@@ -1597,6 +1597,40 @@ public class TestUpgradedVersionRecord : IDisposable
         Assert.Equal(propsBefore, ReadFiles(props));
     }
 
+    // A project file made on Linux or macOS, or checked out with eol=lf, keeps its line endings, in the group the record adds too
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void TheRecordKeepsTheLineEndingsOfTheProjectFile(string newLine)
+    {
+        var game = Path.Combine(directory, "Game", "Game.csproj");
+        Directory.CreateDirectory(Path.GetDirectoryName(game)!);
+        File.WriteAllText(game, string.Join(newLine, "<Project>", "  <PropertyGroup>", "    <TargetFramework>net10.0</TargetFramework>", "  </PropertyGroup>", "</Project>", ""));
+
+        VSProjectHelper.SetUpgradeRecord(game, "Succeeds", "2.0.0");
+
+        Assert.Equal(new Dictionary<string, string> { ["Succeeds"] = "2.0.0" }, ReadRecords(game));
+        var text = File.ReadAllText(game);
+        Assert.Equal(text.Replace("\r\n", "\n").Replace("\n", newLine), text);
+    }
+
+    // MSBuild adds the lines of the machine, so the test above checks one direction on each OS: both, here
+    [Theory]
+    [InlineData("a\nb\n", false)]
+    [InlineData("a\r\nb\r\n", true)]
+    [InlineData("a\r\nb\n", null)]
+    [InlineData("a", null)]
+    public void TheLineEndingOfAFileIsTheOneOfAllItsLines(string text, bool? carriageReturns)
+        => Assert.Equal(carriageReturns, VSProjectHelper.LineEndingOf(System.Text.Encoding.UTF8.GetBytes(text)));
+
+    [Theory]
+    [InlineData("a\nb\r\nc\n", false, "a\nb\nc\n")]
+    [InlineData("a\r\nb\nc\r\n", true, "a\r\nb\r\nc\r\n")]
+    // A carriage return alone is not a line ending
+    [InlineData("a\rb\n", true, "a\rb\r\n")]
+    public void TheLinesAMachineAddedTakeTheLineEndingOfTheFile(string text, bool carriageReturns, string expected)
+        => Assert.Equal(expected, System.Text.Encoding.UTF8.GetString(VSProjectHelper.WithLineEnding(System.Text.Encoding.UTF8.GetBytes(text), carriageReturns)));
+
     [Theory]
     [InlineData("1.0.0", "3.0.0", new[] { "Two", "Three" })]
     [InlineData("2.0.0", "3.0.0", new[] { "Three" })]

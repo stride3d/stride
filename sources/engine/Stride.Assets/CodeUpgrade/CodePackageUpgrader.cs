@@ -141,7 +141,7 @@ public abstract class CodePackageUpgrader : PackageUpgrader, ICodeUpgradeProvide
                 if (context.IsDirty)
                 {
                     session.UpgradeBackup?.Snapshot(projectFullPath.ToOSPath());
-                    project.Save();
+                    VSProjectHelper.Save(project);
                     context.IsDirty = false;
                     changedFiles.Add(projectFullPath.ToOSPath());
                     // The next steps see the project as a build of it now, such as net10.0 once its frameworks moved there
