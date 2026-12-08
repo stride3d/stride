@@ -1703,6 +1703,9 @@ namespace Stride.Graphics
                 {
                     for (int mipLevel = 0; mipLevel < sourceParent.MipLevelCount; ++mipLevel)
                     {
+                        // A footprint of a block-compressed format covers whole blocks
+                        var (footprintWidth, footprintHeight) = Image.GetMipDimensions(destinationTexture.Format, destinationTexture.Width, destinationTexture.Height, mipLevel);
+
                         var destRegion = new TextureCopyLocation
                         {
                             PResource = destinationTexture.NativeResource,
@@ -1712,8 +1715,8 @@ namespace Stride.Graphics
                                 Offset = (ulong) copyOffset,
                                 Footprint =
                                         {
-                                            Width = (uint) Texture.CalculateMipSize(destinationTexture.Width, mipLevel),
-                                            Height = (uint) Texture.CalculateMipSize(destinationTexture.Height, mipLevel),
+                                            Width = (uint) footprintWidth,
+                                            Height = (uint) footprintHeight,
                                             Depth = (uint) Texture.CalculateMipSize(destinationTexture.Depth, mipLevel),
                                             Format = (Format) destinationTexture.Format,
                                             RowPitch = (uint) destinationTexture.ComputeRowPitch(mipLevel)
