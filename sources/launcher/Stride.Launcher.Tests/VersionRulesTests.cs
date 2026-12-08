@@ -40,6 +40,18 @@ public sealed class VersionRulesTests
         => Assert.Equal(eligible, VersionRules.IsEligible(V(version), includePrerelease, includeNightly, tag));
 
     [Theory]
+    // 'sdk available --local-builds' lists the local builds of every checkout, with the versions the other options take
+    [InlineData("4.5.5-dev8", true, true)]
+    [InlineData("4.4.0-beta7-dev4", true, true)]
+    [InlineData("4.5.5-dev8", false, false)]
+    [InlineData("4.5.3", true, true)]
+    [InlineData("4.5.4-beta", true, false)]
+    [InlineData("4.5.4-nightly.20261114.60", true, false)]
+    [InlineData("4.5.3-mystudio.32", true, false)]
+    public void LocalBuildsAreListedOnlyWhenAskedFor(string version, bool includeLocalBuilds, bool listed)
+        => Assert.Equal(listed, VersionRules.IsListed(V(version), includePrerelease: false, includeNightly: false, includeLocalBuilds));
+
+    [Theory]
     [InlineData("4.5.3-mystudio.32", true)]
     [InlineData("4.5.3-MyStudio33", true)]
     [InlineData("4.5.3-otherstudio.5", false)]

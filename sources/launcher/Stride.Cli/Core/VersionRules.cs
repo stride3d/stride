@@ -18,6 +18,10 @@ internal static class VersionRules
             : version.IsPrerelease ? includePrerelease
             : version.CustomTag is null && !version.IsLocalBuild;
 
+    // Whether 'sdk available' lists this version: when IsEligible takes it, and a local build of any checkout when asked for.
+    public static bool IsListed(PackageVersion version, bool includePrerelease, bool includeNightly, bool includeLocalBuilds, string? tag = null)
+        => (includeLocalBuilds && version.IsLocalBuild) || IsEligible(version, includePrerelease, includeNightly, tag);
+
     // The newest version that the newest version or the newest of a line takes (IsEligible); null for any line. A line with
     // no such version, such as a Major.Minor that only has betas so far, takes its newest prerelease, as the launcher does.
     public static PackageVersion? ChooseNewest(IEnumerable<PackageVersion> versions, string? line, bool includePrerelease, bool includeNightly, string? tag = null)

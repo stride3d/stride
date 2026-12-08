@@ -10,8 +10,8 @@ namespace Stride.VisualStudio.Commands;
 
 /// <summary>
 /// Runs the bundled <c>stride</c> CLI (the version-matched Stride tools front-end) as a child process.
-/// The extension talks to it only through its command line and exit code, so the CLI owns all
-/// version-specific launch/upgrade logic.
+/// The extension talks to it only through its command line, its output and exit code, and its input for the
+/// questions it asks, so the CLI owns all version-specific launch/upgrade logic.
 /// </summary>
 internal static class StrideCli
 {
@@ -37,11 +37,16 @@ internal static class StrideCli
     /// <paramref name="onOutputLine"/> is given, forwarding each stdout/stderr line as it arrives (e.g. to an
     /// output window). Sets <see cref="Result.RuntimeMissing"/> when the CLI can't find its .NET runtime.
     /// </summary>
+    /// <param name="answer">
+    /// Asked with each stdout line: the answer to a question the CLI or the tool it runs asks, written to its input, or
+    /// <c>null</c> for any other line, which is forwarded. Without it, the input is closed: a question gets no answer.
+    /// </param>
     internal static async Task<Result> RunAsync(
         string workingDirectory,
         IReadOnlyList<string> arguments,
         CancellationToken cancellationToken,
-        Func<string, Task>? onOutputLine = null)
+        Func<string, Task>? onOutputLine = null,
+        Func<string, Task<string?>>? answer = null)
     {
         var stride = Locate();
         if (stride is null)
@@ -50,6 +55,7 @@ internal static class StrideCli
         var startInfo = new ProcessStartInfo(stride)
         {
             UseShellExecute = false,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             // The CLI is a console app; without this it flashes a console window when launched from the host.
@@ -74,16 +80,25 @@ internal static class StrideCli
             return new Result(Launched: false, RuntimeMissing: true, ExitCode: -1, string.Empty, string.Empty);
         }
 
+        if (answer is null)
+            process.StandardInput.Close();
+
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
         // stdout and stderr are pumped concurrently; serialize the forwarding so lines don't interleave mid-write.
         var forwardLock = new SemaphoreSlim(1, 1);
 
-        async Task PumpAsync(TextReader reader, StringBuilder sink)
+        async Task PumpAsync(TextReader reader, StringBuilder sink, bool asks)
         {
             while (await reader.ReadLineAsync(cancellationToken) is { } line)
             {
                 sink.AppendLine(line);
+                if (asks && answer is not null && await answer(line) is { } reply)
+                {
+                    await process.StandardInput.WriteLineAsync(reply.AsMemory(), cancellationToken);
+                    await process.StandardInput.FlushAsync(cancellationToken);
+                    continue;
+                }
                 if (onOutputLine is not null)
                 {
                     await forwardLock.WaitAsync(cancellationToken);
@@ -94,8 +109,8 @@ internal static class StrideCli
         }
 
         await Task.WhenAll(
-            PumpAsync(process.StandardOutput, stdout),
-            PumpAsync(process.StandardError, stderr));
+            PumpAsync(process.StandardOutput, stdout, asks: true),
+            PumpAsync(process.StandardError, stderr, asks: false));
         await process.WaitForExitAsync(cancellationToken);
 
         var stderrText = stderr.ToString();

@@ -40,6 +40,8 @@
   <ItemGroup>
     <Compile Include="..\..\shared\Stride.NuGetResolver\ProjectVersionReader.cs" Link="Shared\ProjectVersionReader.cs" />
     <Compile Include="..\..\shared\GameStudioSession.cs" Link="Shared\GameStudioSession.cs" />
+    <Compile Include="..\..\shared\UpgradeRecord.cs" Link="Shared\UpgradeRecord.cs" />
+    <Compile Include="..\..\shared\UpgradeFailureQuestion.cs" Link="Shared\UpgradeFailureQuestion.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Build-order only (the extension spawns the CLI, it doesn't reference its assembly): pulls Stride.Cli into

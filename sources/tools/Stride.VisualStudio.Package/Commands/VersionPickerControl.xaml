@@ -2,77 +2,150 @@
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
               xmlns:vs="http://schemas.microsoft.com/visualstudio/extensibility/2022/xaml"
               xmlns:styles="clr-namespace:Microsoft.VisualStudio.Shell;assembly=Microsoft.VisualStudio.Shell.15.0">
-  <Grid MinWidth="420" Margin="8">
-    <Grid.Resources>
-      <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-      <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.ComboBoxStyleKey}}" />
-      <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.CheckBoxStyleKey}}" />
-      <Style TargetType="Button" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.ButtonStyleKey}}" />
-      <Style TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{DynamicResource {x:Static styles:VsBrushes.WindowTextKey}}" />
-      </Style>
-    </Grid.Resources>
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-      <RowDefinition Height="Auto" />
-    </Grid.RowDefinitions>
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="Auto" />
-      <ColumnDefinition Width="*" />
-      <ColumnDefinition Width="Auto" />
-    </Grid.ColumnDefinitions>
+  <!-- The content takes the width of this empty border: the width of the dialog, 760 at least, never the width of the log
+       lines, which wrap in it instead of widening the dialog -->
+  <Grid Margin="8">
+    <Border x:Name="Room" MinWidth="760" />
+    <Grid Width="{Binding ActualWidth, ElementName=Room}">
+      <Grid.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.ComboBoxStyleKey}}" />
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.CheckBoxStyleKey}}" />
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Static styles:VsResourceKeys.ButtonStyleKey}}" />
+        <Style TargetType="TextBlock">
+          <Setter Property="Foreground" Value="{DynamicResource {x:Static styles:VsBrushes.WindowTextKey}}" />
+        </Style>
+        <Style TargetType="RadioButton">
+          <Setter Property="Foreground" Value="{DynamicResource {x:Static styles:VsBrushes.WindowTextKey}}" />
+          <Setter Property="Margin" Value="0,4,0,0" />
+        </Style>
+      </Grid.Resources>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
 
-    <TextBlock Grid.Row="0" Grid.ColumnSpan="3" Text="{Binding Prompt}" TextWrapping="Wrap" Margin="0,0,0,8" />
+      <!-- What the last upgrade left, and the actions that end it -->
+      <Border Grid.Row="0" Grid.ColumnSpan="3" Padding="8" Margin="0,0,0,12" BorderThickness="1"
+              BorderBrush="{DynamicResource {x:Static styles:VsBrushes.ActiveBorderKey}}"
+              Visibility="{Binding HasPending, Converter={StaticResource BoolToVisibility}}">
+        <StackPanel>
+          <ItemsControl ItemsSource="{Binding PendingItems}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="0,0,0,6">
+                  <TextBlock Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <WrapPanel Margin="0,4,0,0">
+            <Button Margin="0,4,8,0" MinWidth="80" Content="Retry" Command="{Binding RetryCommand}"
+                    Visibility="{Binding ShowRetry, Converter={StaticResource BoolToVisibility}}" />
+            <Button Margin="0,4,8,0" Content="Mark as finished" Command="{Binding MarkFinishedCommand}"
+                    Visibility="{Binding ShowMarkFinished, Converter={StaticResource BoolToVisibility}}" />
+            <Button Margin="0,4,8,0" MinWidth="80" Content="Revert" Command="{Binding RevertCommand}"
+                    Visibility="{Binding ShowRevert, Converter={StaticResource BoolToVisibility}}" />
+            <Button Margin="0,4,8,0" Content="Open the report" Command="{Binding OpenReportCommand}"
+                    Visibility="{Binding ShowOpenReport, Converter={StaticResource BoolToVisibility}}" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
 
-    <ComboBox Grid.Row="1" Grid.Column="0" MinWidth="72" Margin="0,0,8,0" IsEnabled="{Binding HasVersions}"
-              ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine, Mode=TwoWay}" />
-    <ComboBox Grid.Row="1" Grid.Column="1" IsEnabled="{Binding HasVersions}"
-              ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion, Mode=TwoWay}" />
-    <Button Grid.Row="1" Grid.Column="2" MinWidth="80" Margin="8,0,0,0"
-            Content="Update" Command="{Binding UpdateCommand}" />
+      <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Prompt}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
-    <ProgressBar Grid.Row="2" Grid.ColumnSpan="3" Height="4" IsIndeterminate="True" Margin="0,8,0,0"
-                 Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
-    <TextBlock Grid.Row="3" Grid.ColumnSpan="3" Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,8,0,0" />
+      <ComboBox Grid.Row="2" Grid.Column="0" MinWidth="72" Margin="0,0,8,0" IsEnabled="{Binding HasVersions}"
+                ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine, Mode=TwoWay}" />
+      <ComboBox Grid.Row="2" Grid.Column="1" IsEnabled="{Binding HasVersions}"
+                ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion, Mode=TwoWay}" />
+      <Button Grid.Row="2" Grid.Column="2" MinWidth="80" Margin="8,0,0,0"
+              Content="{Binding UpdateLabel}" Command="{Binding UpdateCommand}" />
 
-    <CheckBox Grid.Row="4" Grid.ColumnSpan="3" Content="Include pre-release versions" Margin="0,8,0,0"
-              IsChecked="{Binding IncludePrerelease, Mode=TwoWay}" IsEnabled="{Binding HasPrerelease}" />
+      <!-- After a hand bump: where the upgrade steps start, as Game Studio asks it -->
+      <StackPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8,0,0">
+        <StackPanel Visibility="{Binding ShowStartFrom, Converter={StaticResource BoolToVisibility}}">
+          <TextBlock Text="Run the upgrade steps from:" />
+          <RadioButton GroupName="StartFrom" IsChecked="{Binding StartFromRecord, Mode=TwoWay}">
+            <TextBlock Text="{Binding StartFromRecordLabel}" TextWrapping="Wrap" />
+          </RadioButton>
+          <RadioButton GroupName="StartFrom" IsChecked="{Binding StartFromReferences, Mode=TwoWay}">
+            <TextBlock Text="{Binding StartFromReferencesLabel}" TextWrapping="Wrap" />
+          </RadioButton>
+        </StackPanel>
+        <TextBlock Text="{Binding UpdateNote}" TextWrapping="Wrap" FontStyle="Italic" Margin="0,4,0,0" />
+      </StackPanel>
 
-    <ProgressBar Grid.Row="5" Grid.ColumnSpan="3" Height="4" IsIndeterminate="True" Margin="0,8,0,0"
-                 Visibility="{Binding IsUpdating, Converter={StaticResource BoolToVisibility}}" />
+      <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,8,0,0" />
 
-    <ScrollViewer Grid.Row="6" Grid.ColumnSpan="3" MinHeight="140" Margin="0,8,0,0"
-                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                  Visibility="{Binding ShowLog, Converter={StaticResource BoolToVisibility}}">
-      <ItemsControl ItemsSource="{Binding LogLines}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{Binding Text}" FontFamily="Consolas" TextWrapping="NoWrap">
-              <TextBlock.Style>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Foreground" Value="{DynamicResource {x:Static styles:VsBrushes.WindowTextKey}}" />
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding Severity}" Value="Warning">
-                      <Setter Property="Foreground" Value="#E6B450" />
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding Severity}" Value="Error">
-                      <Setter Property="Foreground" Value="#F48771" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </TextBlock.Style>
-            </TextBlock>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </ScrollViewer>
+      <!-- The kinds of versions that aren't releases: nightly and local builds are shown only when there are some -->
+      <WrapPanel Grid.Row="5" Grid.ColumnSpan="3" Margin="0,8,0,0">
+        <CheckBox Content="Include pre-release versions" Margin="0,0,16,0"
+                  IsChecked="{Binding IncludePrerelease, Mode=TwoWay}" IsEnabled="{Binding HasPrerelease}" />
+        <CheckBox Content="Include nightly builds" Margin="0,0,16,0"
+                  IsChecked="{Binding IncludeNightly, Mode=TwoWay}"
+                  Visibility="{Binding HasNightly, Converter={StaticResource BoolToVisibility}}" />
+        <CheckBox Content="Include local builds (-devN)"
+                  IsChecked="{Binding IncludeLocalBuilds, Mode=TwoWay}"
+                  Visibility="{Binding HasLocalBuilds, Converter={StaticResource BoolToVisibility}}" />
+      </WrapPanel>
 
-    <TextBlock Grid.Row="7" Grid.ColumnSpan="3" Text="{Binding ResultMessage}" TextWrapping="Wrap" Margin="0,8,0,0" />
+      <!-- Hidden, not collapsed, while nothing runs: it keeps its room -->
+      <ProgressBar Grid.Row="6" Grid.ColumnSpan="3" Height="4" Margin="0,8,0,0" IsIndeterminate="True">
+        <ProgressBar.Style>
+          <Style TargetType="ProgressBar">
+            <Setter Property="Visibility" Value="Hidden" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </ProgressBar.Style>
+      </ProgressBar>
+
+      <!-- The log takes the height of this empty border: the room the dialog gives it, 320 at least, never the height of its
+           lines, which would grow the dialog with them -->
+      <Border x:Name="LogArea" Grid.Row="7" Grid.ColumnSpan="3" MinHeight="320" Margin="0,8,0,0" />
+      <ScrollViewer Grid.Row="7" Grid.ColumnSpan="3" Margin="0,8,0,0" VerticalAlignment="Top"
+                    Height="{Binding ActualHeight, ElementName=LogArea}"
+                    HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <ItemsControl ItemsSource="{Binding LogLines}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Text}" FontFamily="Consolas" TextWrapping="Wrap">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{DynamicResource {x:Static styles:VsBrushes.WindowTextKey}}" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                        <Setter Property="Foreground" Value="#E6B450" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding Severity}" Value="Error">
+                        <Setter Property="Foreground" Value="#F48771" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <TextBlock Grid.Row="8" Grid.ColumnSpan="3" MinHeight="32" Text="{Binding ResultMessage}" TextWrapping="Wrap" Margin="0,8,0,0" />
+    </Grid>
   </Grid>
 </DataTemplate>

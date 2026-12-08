@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System.Diagnostics;
 using System.Text.Json;
-using System.Xml.Linq;
 using Stride.Assets.Templates;
 using Stride.Core;
 using Stride.Core.Packages;
@@ -70,14 +69,17 @@ public sealed class StrideVersionManager
 
     /// <summary>
     ///   Lists the Stride versions available from the package sources, newest first. Prereleases and nightly builds
-    ///   are excluded unless <paramref name="includePrerelease"/> and <paramref name="includeNightly"/> are set, and
-    ///   custom builds unless <paramref name="tag"/> names theirs, which then lists only them.
+    ///   are excluded unless <paramref name="includePrerelease"/> and <paramref name="includeNightly"/> are set, local
+    ///   builds unless <paramref name="includeLocalBuilds"/> is, and custom builds unless <paramref name="tag"/> names
+    ///   theirs, which then lists only them.
     /// </summary>
-    public async Task<IReadOnlyList<PackageVersion>> GetAvailable(bool includePrerelease, bool includeNightly, string? tag, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<PackageVersion>> GetAvailable(bool includePrerelease, bool includeNightly, bool includeLocalBuilds, string? tag, CancellationToken cancellationToken)
     {
+        // A version on several sources is listed once
         return (await store.FindSourcePackagesById(MainPackageId, cancellationToken))
             .Select(package => package.Version)
-            .Where(version => VersionRules.IsEligible(version, includePrerelease, includeNightly, tag))
+            .Where(version => VersionRules.IsListed(version, includePrerelease, includeNightly, includeLocalBuilds, tag))
+            .Distinct()
             .OrderByDescending(version => version)
             .ToList();
     }
@@ -419,21 +421,11 @@ public sealed class StrideVersionManager
     public static PackageVersion? FindOldestUpgradeRecord(string location)
     {
         PackageVersion? oldest = null;
-        foreach (var projectFile in GetProjectFiles(location))
+        foreach (var record in GetProjectFiles(location).SelectMany(UpgradeRecord.Read))
         {
-            try
-            {
-                foreach (var record in XDocument.Load(projectFile).Descendants().Where(x => x.Name.LocalName == "StrideUpgradeRecord"
-                    && string.Equals((string?)x.Attribute("Include"), "Stride", StringComparison.OrdinalIgnoreCase)))
-                {
-                    if (PackageVersion.TryParse((string?)record.Attribute("Version") ?? "", out var version) && (oldest is null || version.Version < oldest.Version))
-                        oldest = version;
-                }
-            }
-            catch (Exception e) when (e is IOException or System.Xml.XmlException)
-            {
-                // A project that can't be read has no record that counts here
-            }
+            if (string.Equals(record.Upgrader, UpgradeRecord.StrideUpgrader, StringComparison.OrdinalIgnoreCase)
+                && PackageVersion.TryParse(record.Version, out var version) && (oldest is null || version.Version < oldest.Version))
+                oldest = version;
         }
         return oldest;
     }

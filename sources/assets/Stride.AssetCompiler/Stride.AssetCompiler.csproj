@@ -28,6 +28,8 @@
     </Compile>
     <!-- Native fault handler for capturing access violations in native importers/shader compilers. -->
     <Compile Include="..\..\shared\NativeCrashHandler.cs" Link="NativeCrashHandler.cs" />
+    <!-- The question of a failed upgrade, shared with the tools that answer it (the Visual Studio extension). -->
+    <Compile Include="..\..\shared\UpgradeFailureQuestion.cs" Link="UpgradeFailureQuestion.cs" />
     <None Include="build\**\*.targets" PackagePath="build/" Pack="true" />
     <None Include="build\**\*.targets" PackagePath="buildTransitive/" Pack="true" />
   </ItemGroup>

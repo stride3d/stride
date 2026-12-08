@@ -95,6 +95,7 @@ namespace Stride.AssetCompiler
                 { "no-record", "Don't record in the projects the version a completed upgrade moved them to (StrideUpgradeRecord), for projects that keep none, such as the samples of the Stride repository.", v => options.NoUpgradeRecord = v != null },
                 { "report=", "Write what the upgrade did to each project, in Markdown, to this file. It doesn't change the upgrade-report.md next to the solution.", v => options.UpgradeReportPath = v },
                 { "keep-partial", "After a failed step, keep the files as the upgrade left them, and record the steps to finish by hand. By default, every file it changed is put back, in every project. Without a backup, the files are always kept.", v => options.KeepPartialUpgrade = v != null },
+                { "ask-on-failure", "After a failed step, ask whether to keep the files or put them back, for a tool that runs the upgrade, such as the Visual Studio extension: the question is a line of the output that starts with 'stride-upgrade-failed: ', the answer a line of the input, keep or revert. Without an answer, as --keep-partial says.", v => options.AskOnUpgradeFailure = v != null },
                 { "mark-finished", "Mark the upgrades kept unfinished as finished once their steps are done by hand, and upgrade.", v => options.MarkUpgradeFinished = v != null },
                 { "from=", "The Stride version the upgrade starts from, for projects whose Stride references were raised by hand (a NuGet update): it overrides the version of their Stride upgrade record (StrideUpgradeRecord), or stands in for a missing one, as for a Stride 4.4 project updated to 4.5 packages. Give the version of the references to count the steps up to them as done by hand.", v => options.UpgradeFromVersion = v },
                 { "retry", "Run again the project steps the upgrades kept unfinished left, and upgrade once none is left. Code steps don't run again: do them by hand.", v => options.RetryUnfinishedUpgrade = v != null },
@@ -522,7 +523,8 @@ namespace Stride.AssetCompiler
                 // Snapshot every file the upgrade overwrites into a timestamped backup folder unless opted out.
                 BackupBeforeUpgrade = !options.NoBackup,
                 RecordUpgradedVersions = !options.NoUpgradeRecord,
-                PackageUpgradeFailed = _ => options.KeepPartialUpgrade ? PackageUpgradeFailedAnswer.Keep : PackageUpgradeFailedAnswer.Revert,
+                PackageUpgradeFailed = reports => (options.AskOnUpgradeFailure ? AskUpgradeFailed(reports) : null)
+                    ?? (options.KeepPartialUpgrade ? PackageUpgradeFailedAnswer.Keep : PackageUpgradeFailedAnswer.Revert),
                 RetryUnfinishedUpgrades = options.RetryUnfinishedUpgrade,
                 // A Stride version: plugin upgraders keep their own records
                 UpgradeFromVersions = options.UpgradeFromVersion is { } from ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [Stride.Assets.StridePackageUpgrader.UpgraderName] = from } : null,
@@ -588,6 +590,25 @@ namespace Stride.AssetCompiler
             {
                 options.Logger.Error($"Could not write the upgrade report [{options.UpgradeReportPath}]", e);
             }
+        }
+
+        // Asks the tool that runs the upgrade, as Game Studio asks the user, whether to keep the files of a failed upgrade: the
+        // question on the output, the answer on the input. Null without an answer, the input closed.
+        private static PackageUpgradeFailedAnswer? AskUpgradeFailed(IReadOnlyList<ProjectUpgradeReport> reports)
+        {
+            var projects = reports.Select(report => new UpgradeFailureQuestion.Project(
+                report.ProjectFullPath.GetFileNameWithoutExtension(),
+                report.Upgraders.SelectMany(upgrader => upgrader.Steps).Where(step => step.Status != UpgradeStepStatus.Done)
+                    .Select(step => new UpgradeFailureQuestion.Step(step.Status.ToString(), step.Id, step.Title, step.Error))
+                    .ToList())).ToList();
+            Console.Out.WriteLine(UpgradeFailureQuestion.Write(projects));
+            Console.Out.Flush();
+            return Console.In.ReadLine()?.Trim() switch
+            {
+                UpgradeFailureQuestion.Keep => PackageUpgradeFailedAnswer.Keep,
+                UpgradeFailureQuestion.Revert => PackageUpgradeFailedAnswer.Revert,
+                _ => null,
+            };
         }
 
         // Puts back every file the last upgrade changed, from the backups the records of the projects name, as Revert in Game

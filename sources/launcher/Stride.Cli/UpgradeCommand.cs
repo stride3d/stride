@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System.CommandLine;
 using System.CommandLine.Completions;
+using Stride;
 using Stride.Core;
 using Stride.Core.Assets;
 using Stride.Cli.Core;
@@ -20,6 +21,9 @@ internal static class UpgradeCommand
         };
         var versionOptions = new CliVersion.Options($"Stride version to upgrade to (4.4.0 or newer), installed first when it isn't; {CliVersion.Options.LineHelp}. Defaults to the newest installed release (nightlies: project upgrades might not be fully tested).");
         var revert = new Option<bool>("--revert") { Description = "Put back every file the last upgrade changed, in every project, as it was before it, and don't upgrade: for an upgrade that left items to do by hand, whose records name its backup. The files as they are now are kept in a reverted folder of the backup. It runs the Asset Compiler of the project's version, the one that made the upgrade (Stride 4.5 and newer)." };
+        // Its own option, not one passed on: a tool such as the Visual Studio extension passes it whatever the version, and
+        // only an Asset Compiler that has it gets it
+        var askOnFailure = new Option<bool>(UpgradeFailureQuestion.Option) { Description = "After a failed step, ask on the output whether to keep the files or put them back, and read the answer on the input, keep or revert, when the Asset Compiler of the version can: see its option of that name. With an older one, the files are put back, or kept with --keep-partial." };
 
         // The path argument is asked for the completions of the word being typed, also of an option: those of the Asset
         // Compiler it would run.
@@ -37,6 +41,7 @@ internal static class UpgradeCommand
         command.Arguments.Add(path);
         versionOptions.AddTo(command);
         command.Options.Add(revert);
+        command.Options.Add(askOnFailure);
         command.TreatUnmatchedTokensAsErrors = false;
         command.SetAction(async (parseResult, cancellationToken) =>
         {
@@ -57,6 +62,7 @@ internal static class UpgradeCommand
             List<string> passedOn;
             var filter = versionOptions.Filter(parseResult);
             var onTarget = false;
+            IReadOnlyList<UpgradeOption>? compilerOptions = null;
             if (revertUpgrade)
             {
                 // The Asset Compiler of the version the last upgrade went to reads its records: the path first. It refuses
@@ -115,7 +121,7 @@ internal static class UpgradeCommand
                 if (await LocateOrInstallCompiler(manager, target, filter, cancellationToken) is not { } located)
                     return 1;
                 compiler = located;
-                var compilerOptions = AssetCompilerOptions.Read(compiler);
+                compilerOptions = AssetCompilerOptions.Read(compiler);
                 (var explicitInput, passedOn) = SplitPath(tokens, compilerOptions);
                 if (FindInput(manager, explicitInput, compilerOptions is null ? OptionBefore(tokens, explicitInput) : null) is not { } found)
                     return 1;
@@ -146,6 +152,8 @@ internal static class UpgradeCommand
                     args.Add("--revert");
                 if (onTarget)
                     args.Add("--unfinished-only");
+                if (AsksOnFailure(parseResult.GetValue(askOnFailure), compilerOptions))
+                    args.Add(UpgradeFailureQuestion.Option);
                 args.AddRange(passedOn);
             }
             else
@@ -177,6 +185,11 @@ internal static class UpgradeCommand
 
         return command;
     }
+
+    // Whether the Asset Compiler gets --ask-on-failure: asked for, and listed among its options, which are read for an upgrade
+    // only (a revert asks nothing)
+    internal static bool AsksOnFailure(bool asked, IReadOnlyList<UpgradeOption>? compilerOptions)
+        => asked && compilerOptions?.Any(option => option.Names.Contains(UpgradeFailureQuestion.Option)) == true;
 
     // The path among the tokens left over: the first that is neither an option nor the value of one (--report out.md). The
     // others are passed on in their order. Without the options of the compiler, a value is after = only.
