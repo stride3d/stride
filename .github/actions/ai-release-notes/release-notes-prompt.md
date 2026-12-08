@@ -122,10 +122,12 @@ subheadings:
 These two lists are to-do lists for someone upgrading, not the description of the changes. A
 pull request that also brings a feature or a fix keeps its bullet under its area, which describes
 what it brings, and its entry here says only what to check or change, in one or two sentences,
-starting with the area (for example "Model import: ..."). A pull request that is only a break,
-such as a removed or renamed API, is described only under Breaking changes. When several
+starting with the area in bold (for example "**Model import:** ..."). A pull request that is only
+a break, such as a removed or renamed API, is described only under Breaking changes. When several
 entries call for the same action, or touch the same API, group them into one entry, as anywhere
 else.
+
+$UPGRADE_STEPS
 
 Treat the labels as a floor, not a ceiling: a change that clearly breaks existing projects
 belongs under Breaking changes even without the label. In the highlights draft, mention a

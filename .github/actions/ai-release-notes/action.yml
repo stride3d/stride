@@ -77,6 +77,11 @@ outputs:
   highlights-file:
     description: Path to the generated highlights draft (empty if none was produced).
     value: ${{ steps.gen.outputs.highlights-file }}
+  upgrade-guide-file:
+    description: >-
+      Path to the draft of the upgrade guide's "Needs your review" sections that the breaking changes
+      call for and the guide doesn't have yet (empty if it has them all, or none was produced).
+    value: ${{ steps.gen.outputs.upgrade-guide-file }}
 
 runs:
   using: composite
@@ -280,6 +285,56 @@ runs:
           else
             echo "::warning::Could not read any written release notes from $DOCS_REPO; generating without them."
           fi
+        fi
+
+        # Engine releases split their breaking changes in two: the ones no upgrade step makes, and
+        # the ones the project upgrade makes. The upgrade guide of the version (en/upgrade/X.Y.md)
+        # says which, and upgrade-guide.ps1 then links the first ones to its "Needs your review"
+        # sections. X.Y comes from the tag, else from the engine's version at TO (a preview of a
+        # branch or a commit).
+        GUIDE=""
+        GUIDE_URL=""
+        GUIDE_VERSION=""
+        GUIDE_NOTE=""
+        GUIDE_DIR="$PWD/upgrade-guide"
+        UPGRADE_STEPS=""
+        if [ "$DOCS_NOTES" = "true" ]; then
+          if [[ "${TO##*/}" =~ ^([0-9]+\.[0-9]+)\.[0-9]+ ]]; then
+            GUIDE_VERSION="${BASH_REMATCH[1]}"
+          else
+            GUIDE_VERSION=$(git show "$TO:sources/shared/SharedAssemblyInfo.cs" 2>/dev/null \
+              | perl -ne 'print $1 if /const string MajorMinor = "(\d+\.\d+)"/' || true)
+          fi
+          [ -n "$GUIDE_VERSION" ] && [ -n "$DOCS_DIR" ] && GUIDE="$DOCS_DIR/master/en/upgrade/$GUIDE_VERSION.md"
+          if [ -n "$GUIDE" ] && [ -s "$GUIDE" ]; then
+            GUIDE_URL="https://doc.stride3d.net/en/upgrade/$GUIDE_VERSION.html"
+            GUIDE_SOURCE="The upgrade guide of this version, \`$GUIDE\`, describes them: each \`### Stride-X.Y.Z-...\` section under its \`## Upgrade steps\` is one step, and says what it changes. A change is made by the upgrade only when one of these steps covers it."
+            GUIDE_NOTE="Read the guide as it is, \`$GUIDE\`, and write your sections like the ones it already has, under \`## Needs your review\` and \`## Upgrade steps\`: in their style, and at their length."
+            echo "::notice::Upgrade guide: $DOCS_REPO master:en/upgrade/$GUIDE_VERSION.md."
+          else
+            GUIDE_SOURCE="This version has no upgrade guide yet: a change is made by the upgrade when its pull request adds an upgrade step (a code or package upgrader that \`StridePackageUpgrader\` runs)."
+            GUIDE_NOTE="The guide has no page for this version yet. Read the guides of earlier versions in \`$DOCS_DIR/master/en/upgrade/\`, and write your sections in their style."
+            echo "::notice::No upgrade guide for ${GUIDE_VERSION:-this version}: the breaking changes are sorted from their pull requests."
+          fi
+          UPGRADE_STEPS=$(cat <<'EOF'
+        When a developer upgrades a project (in Game Studio, or with `stride upgrade`), upgrade steps
+        make some of the breaking changes in it for them. @GUIDE_SOURCE@
+
+        Under `### 💥 Breaking changes`, put each entry under one of two subheadings, in this order:
+
+        - `#### 🔍 Needs your review`: the changes that no upgrade step makes. The developer checks
+          whether the change affects their project, and acts on it. Say how they notice it: a removed
+          or renamed API gives a build error; for a change that gives no error, say what to check.
+        - `#### 🔄 Handled by the project upgrade`: the changes that an upgrade step makes, also in
+          part. Still describe the whole change, what replaced what, then what the upgrade does and
+          what it leaves to the developer: a developer whose project doesn't go through the upgrade
+          follows the entry by hand.
+
+        Leave out a subheading with no entry. Under them, write only the entries, with no
+        introduction and no link to the upgrade guide: the workflow adds them.
+        EOF
+          )
+          UPGRADE_STEPS="${UPGRADE_STEPS//@GUIDE_SOURCE@/"$GUIDE_SOURCE"}"
         fi
 
         # GitHub's own generated changelog for this range. It is the authoritative source of
@@ -577,12 +632,16 @@ runs:
           ' "$file"
         }
 
-        # generate <format> <output-file>: build the prompt for that format, run Claude, and
-        # write the model's markdown (chatty preamble stripped) to <output-file>. The caller
-        # wraps it with the section scaffolding. Returns non-zero (no file) on failure.
+        # generate <format> <output-file>: build the prompt for that format (bullets, highlights,
+        # or guide, the draft of the upgrade guide's missing sections, from its own template), run
+        # Claude, and write the model's markdown (chatty preamble stripped) to <output-file>. The
+        # caller wraps it with the section scaffolding. Returns non-zero (no file) on failure.
         generate() {
-          local fmt="$1" out="$2" FMT PROMPT STREAM status NOTES
+          local fmt="$1" out="$2" template="$PROMPT_FILE" FMT="" PROMPT STREAM status NOTES
           case "$fmt" in
+            guide)
+              template="$GITHUB_ACTION_PATH/upgrade-guide-prompt.md"
+              ;;
             bullets)
               FMT="Output an **exhaustive bullet list** of every user-facing change, grouped under \`###\` area subheadings each led by an emoji (for example \`### 🎮 Graphics & Shaders\`, \`### 🧨 Physics\`, \`### 🖥️ Editor / Game Studio\`, \`### 🐧 Cross-platform / CLI / Build\`); pick subheadings that fit the actual changes. Put pure-internal work in a final \`### 🔧 Under the hood\` subheading (alongside the other area subheadings) with **several separate \`-\` bullets**, one per grouped topic — never join items into one comma- or semicolon-separated bullet. Do not emit a \`## What's Changed\` heading, a document title, an intro sentence, or a footer: start directly with the first \`###\` subheading. End each bullet with a parenthesized list of the **bare URLs** it is based on, and **no trailing period**: \`(<url>)\`, or \`(<url>, <url>)\` when several belong to one entry — a pull-request URL for work that has a PR, a commit URL for work that has none. Write **nothing else inside those parentheses**: no \`@handle\`, no \`#number\`, no words. The workflow resolves each URL's author and renders the finished credit, so a handle you add would be discarded or wrong. Never invent a reference."
               ;;
@@ -593,7 +652,7 @@ runs:
 
           # Literal placeholder substitution (no eval). Each replacement is quoted: bash 5.2 turns
           # an unquoted `&` into the matched text, which mangled titles like "A & B".
-          PROMPT="$(cat "$PROMPT_FILE")"
+          PROMPT="$(cat "$template")"
           PROMPT="${PROMPT//\$PRODUCT/"$PRODUCT"}"
           PROMPT="${PROMPT//\$REPO/"$REPO"}"
           PROMPT="${PROMPT//\$PREV/"$FROM"}"
@@ -605,6 +664,14 @@ runs:
           PROMPT="${PROMPT//\$FORMAT_INSTRUCTION/"$FMT"}"
           PROMPT="${PROMPT//\$GH_CHANGELOG/"$GH_CHANGELOG"}"
           PROMPT="${PROMPT//\$WRITTEN_NOTES/"$DOCS_SECTION"}"
+          # Only the bullet list has the breaking-changes subheadings.
+          local steps=""
+          [ "$fmt" = bullets ] && steps="$UPGRADE_STEPS"
+          PROMPT="${PROMPT//\$UPGRADE_STEPS/"$steps"}"
+          PROMPT="${PROMPT//\$GUIDE_VERSION/"$GUIDE_VERSION"}"
+          PROMPT="${PROMPT//\$GUIDE_NOTE/"$GUIDE_NOTE"}"
+          PROMPT="${PROMPT//\$MISSING_FILE/"$GUIDE_DIR/review-missing.md"}"
+          PROMPT="${PROMPT//\$DOCS_MASTER/"$DOCS_DIR/master"}"
 
           # Read-only tool allowlist. git is listed per read subcommand, so `git -c core.pager=…`,
           # aliases and hooks no longer match. `gh api` stays unscoped: patterns match on
@@ -665,6 +732,20 @@ runs:
         fi
         build_credits "$BULLETS"  # resolve the model's bare references into finished credits
 
+        # The notes under the two breaking-changes subheadings, and the links of the bullets that need
+        # a review to their sections of the upgrade guide. After build_credits, which rewrites each
+        # bullet's trailing parenthetical.
+        GUIDE_COMMENTS=""
+        if [ -n "$UPGRADE_STEPS" ]; then
+          mkdir -p "$GUIDE_DIR"
+          if summary=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/upgrade-guide.ps1" "$GUIDE" "$GUIDE_URL" "$REPO" "$BULLETS" "$GUIDE_DIR"); then
+            echo "::notice::$summary"
+            GUIDE_COMMENTS=$(cat "$GUIDE_DIR/guide-comments.md")
+          else
+            echo "::warning::upgrade-guide.ps1 failed: the breaking changes have no notes or links to the upgrade guide."
+          fi
+        fi
+
         # New Contributors block (repo-wide; from the changelog fetched above), without bot accounts.
         CONTRIB=""
         if [ "$ADD_CONTRIBUTORS" = "true" ]; then
@@ -702,13 +783,15 @@ runs:
         fi
 
         # A patch X.Y.Z links to the X.Y notes instead: they keep the highlights of X.Y and of its
-        # patches. It also links to the X.Y upgrade guide, which has the upgrade steps of the patches.
+        # patches. It also links to the X.Y upgrade guide, which has the upgrade steps of the patches,
+        # unless the notes of its breaking changes already do.
         DOCS_LINK=""
         if [ -n "$DOCS_DIR" ] && [[ "${TO##*/}" =~ ^([0-9]+\.[0-9]+)\.[1-9][0-9]*$ ]] \
             && [ -s "$DOCS_DIR/master/en/release-notes/${BASH_REMATCH[1]}.md" ]; then
           MAJOR_MINOR="${BASH_REMATCH[1]}"
           DOCS_LINK="See the [Stride $MAJOR_MINOR release notes](https://doc.stride3d.net/en/release-notes/$MAJOR_MINOR.html) for the highlights of $MAJOR_MINOR and its patches."
-          if [ -s "$DOCS_DIR/master/en/upgrade/$MAJOR_MINOR.md" ]; then
+          if [ -s "$DOCS_DIR/master/en/upgrade/$MAJOR_MINOR.md" ] \
+              && ! grep -qE '^#### (🔍 Needs your review|🔄 Handled by the project upgrade)' "$BULLETS"; then
             DOCS_LINK="$DOCS_LINK To upgrade a project made with an older version, see the [Stride $MAJOR_MINOR upgrade guide](https://doc.stride3d.net/en/upgrade/$MAJOR_MINOR.html)."
           fi
           echo "::notice::Release body links to $DOCS_REPO master:en/release-notes/$MAJOR_MINOR.md."
@@ -771,6 +854,7 @@ runs:
           echo "_Auto-generated; a maintainer may hand-edit._"
           echo "<!-- Generated by the ai-release-notes action from $FROM..$TO. -->"
           [ -n "$COVERAGE_NOTE" ] && echo "$COVERAGE_NOTE"
+          [ -n "$GUIDE_COMMENTS" ] && printf '%s\n' "$GUIDE_COMMENTS"
           echo
           cat "$BULLETS"
           if [ -n "$CONTRIB" ]; then
@@ -830,6 +914,27 @@ runs:
           echo "::notice::No highlights draft produced."
         fi
 
+        # --- Draft of the upgrade guide's missing sections, never applied. ---
+        # The guide's "## Needs your review" as it is, then a section for each bullet that needs a
+        # review and that no section cites, each marked as a draft: a maintainer copies it into the
+        # guide. Once the guide has them all, nothing is drafted.
+        GUIDE_DRAFT=""
+        if [ -s "$GUIDE_DIR/review-missing.md" ]; then
+          GUIDE_RAW="$PWD/upgrade-guide-raw.md"
+          if generate guide "$GUIDE_RAW"; then
+            GUIDE_DRAFT="$PWD/upgrade-guide-needs-your-review.md"
+            {
+              cat "$GUIDE_DIR/review-section.md"
+              echo
+              awk '/^### / { print "<!-- generated draft -->" } { print }' "$GUIDE_RAW"
+            } > "$GUIDE_DRAFT"
+            echo "upgrade-guide-file=$GUIDE_DRAFT" >> "$GITHUB_OUTPUT"
+            echo "::notice::Drafted the missing sections of the upgrade guide's Needs your review."
+          else
+            echo "::notice::No draft of the upgrade guide's missing sections produced."
+          fi
+        fi
+
         # Keep both outputs in the step summary, so they survive a later hand-edit of the release
         # body. The rendered copy reads well but hides the HTML comments and cannot be copied out,
         # so each is repeated as raw source in a collapsed block, fenced with 4 backticks so a
@@ -860,6 +965,16 @@ runs:
           echo '````'
           echo
           echo "</details>"
+          if [ -n "$GUIDE_DRAFT" ]; then
+            echo
+            echo "<details><summary>Draft of the upgrade guide's missing Needs your review sections (copy into en/upgrade/$GUIDE_VERSION.md)</summary>"
+            echo
+            echo '````markdown'
+            cat "$GUIDE_DRAFT"
+            echo '````'
+            echo
+            echo "</details>"
+          fi
           if [ -n "$PREV_BODY_FILE" ]; then
             echo
             echo "<details><summary>Release body before this run overwrote it (recovery copy)</summary>"

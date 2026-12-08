@@ -120,3 +120,10 @@ jobs:
         with:
           name: release-notes-highlights
           path: ${{ steps.notes.outputs.highlights-file }}
+
+      - name: Upload upgrade guide draft artifact
+        if: ${{ always() && steps.notes.outputs.upgrade-guide-file != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: upgrade-guide-needs-your-review
+          path: ${{ steps.notes.outputs.upgrade-guide-file }}
