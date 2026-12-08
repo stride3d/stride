@@ -33,7 +33,6 @@ public class TestTextureRegionCopies : GraphicTestGameBase
         {
             var device = game.GraphicsDevice;
             var commandList = game.GraphicsContext.CommandList;
-            Skip.If(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Direct3D 11 can't copy between Textures and Buffers yet.");
             Skip.IfNot(device.Features[format].FormatSupport.HasFlag(FormatSupport.Texture2D), $"{format} textures are not supported.");
 
             using var source = Texture.New2D(device, 36, 20, mipCount: 2, format, TextureFlags.ShaderResource);

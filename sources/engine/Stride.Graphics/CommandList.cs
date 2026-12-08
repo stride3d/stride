@@ -783,7 +783,8 @@ namespace Stride.Graphics
         /// </exception>
         /// <exception cref="NotSupportedException">
         ///   <paramref name="texture"/> is a multi-sampled Texture or a depth-stencil one with a stencil, or the device can't copy into
-        ///   <paramref name="buffer"/> (Direct3D 11 with a Buffer that is not <see cref="CpuAccess.Read"/>).
+        ///   <paramref name="buffer"/> (Direct3D 11 with a Buffer that is not <see cref="CpuAccess.Read"/>), or Direct3D 11 with a
+        ///   <paramref name="region"/> of a depth-stencil Texture.
         /// </exception>
         public TextureFootprint CopyTextureToBuffer(Texture texture, int subresource, Buffer buffer, long bufferOffset, ResourceRegion? region = null)
         {
@@ -818,8 +819,10 @@ namespace Stride.Graphics
         ///     the offset of the allocation, then copy. No other copy happens on Direct3D 12 and Vulkan.
         ///   </para>
         ///   <para>
-        ///     Direct3D 11 can't copy a Buffer into a Texture: there the bytes of the Buffer go through a staging Buffer, and the
-        ///     CPU waits for the GPU writes of <paramref name="buffer"/>.
+        ///     Direct3D 11 can't copy a Buffer into a Texture. There <see cref="AllocateTransient"/> memory, still on the CPU,
+        ///     goes in with UpdateSubresource, and another Buffer throws <see cref="NotSupportedException"/>: its bytes would
+        ///     reach the CPU only once the GPU has run all the work before. A depth-stencil Texture goes through a staging
+        ///     Texture there, and that copy blocks until the GPU has run the work before on the Texture.
         ///   </para>
         /// </remarks>
         /// <exception cref="ArgumentException">
@@ -827,7 +830,11 @@ namespace Stride.Graphics
         ///   or <paramref name="bufferOffset"/> is not one the graphics API accepts for the format, or the texels don't fit in
         ///   <paramref name="buffer"/>.
         /// </exception>
-        /// <exception cref="NotSupportedException"><paramref name="texture"/> is a multi-sampled Texture or a depth-stencil one with a stencil.</exception>
+        /// <exception cref="NotSupportedException">
+        ///   <paramref name="texture"/> is a multi-sampled Texture or a depth-stencil one with a stencil, or Direct3D 11 with a
+        ///   <paramref name="region"/> of a depth-stencil Texture, or with a <paramref name="buffer"/> that is not
+        ///   <see cref="AllocateTransient"/> memory.
+        /// </exception>
         public TextureFootprint CopyBufferToTexture(Buffer buffer, long bufferOffset, Texture texture, int subresource, ResourceRegion? region = null)
         {
             var footprint = CheckTextureBufferCopy(texture, subresource, buffer, bufferOffset, region);

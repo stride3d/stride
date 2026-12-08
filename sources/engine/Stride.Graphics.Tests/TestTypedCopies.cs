@@ -72,12 +72,11 @@ public class TestTypedCopies : GraphicTestGameBase
         });
     }
 
-    [SkippableFact]
+    [Fact]
     public void TransientMemoryGoesStraightIntoATexture()
     {
         PerformTest(game =>
         {
-            Skip.If(GraphicsDevice.Platform == GraphicsPlatform.Direct3D11, "Direct3D 11 can't copy between Textures and Buffers yet.");
             var device = game.GraphicsDevice;
             var commandList = game.GraphicsContext.CommandList;
             var texels = RandomBytes(37 * 21 * 4, seed: 12);
