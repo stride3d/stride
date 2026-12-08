@@ -25,6 +25,7 @@
     <Compile Include="ParticlePoolTest.cs" />
     <Compile Include="ParticleSorterLiving.cs" />
     <Compile Include="SimpleTest.cs" />
+    <Compile Include="SoftEdgeMsaaDepthTest.cs" />
     <Compile Include="VisualTestChildren.cs" />
     <Compile Include="VisualTestCurves.cs" />
     <Compile Include="VisualTestGeneral.cs" />

@@ -41,6 +41,9 @@ namespace Stride.Rendering.Compositing
         private PixelFormat drawDepthStencilFormat = DepthBufferFormat;
         private VRDeviceSystem vrSystem;
 
+        // True when viewDepthStencil holds the resolved depth of the multisampled depth buffer, for the current view
+        private bool msaaDepthResolved;
+
         private readonly Logger logger = GlobalLogger.GetLogger(nameof(ForwardRenderer));
 
         private readonly List<Texture> currentRenderTargets = [];
@@ -505,14 +508,17 @@ namespace Stride.Rendering.Compositing
                 MSAAResolver.Resolve(drawContext, input, output);
             }
 
-            // Resolve depth buffer
+            // Resolve depth buffer, unless it was resolved to be sampled: the transparent stage does not write depth
             currentDepthStencilNonMSAA = viewDepthStencil;
-            MSAAResolver.Resolve(drawContext, currentDepthStencil, currentDepthStencilNonMSAA);
+            if (!msaaDepthResolved)
+                MSAAResolver.Resolve(drawContext, currentDepthStencil, currentDepthStencilNonMSAA);
         }
 
         protected virtual void DrawView(RenderContext context, RenderDrawContext drawContext, int eyeIndex, int eyeCount)
         {
             var renderSystem = context.RenderSystem;
+
+            msaaDepthResolved = false;
 
             PrepareVRConstantBuffer(context, eyeIndex, eyeCount);
 
@@ -632,7 +638,7 @@ namespace Stride.Rendering.Compositing
                 }
 
                 // Free the depth texture since we won't need it anymore
-                if (depthStencilSRV != null)
+                if (depthStencilSRV != null && !msaaDepthResolved)
                 {
                     drawContext.Resolver.ReleaseDepthStenctilAsShaderResource(depthStencilSRV);
                 }
@@ -820,7 +826,24 @@ namespace Stride.Rendering.Compositing
             var commandList = context.CommandList;
 
             var depthStencil = commandList.DepthStencilBuffer;
-            var depthStencilSRV = context.Resolver.ResolveDepthStencil(commandList.DepthStencilBuffer);
+            Texture depthStencilSRV;
+            if (depthStencil.IsMultiSampled)
+            {
+                // The shaders declare a single-sample Texture2D: sample the resolved depth, depth-test against the multisampled one
+                depthStencilSRV = viewDepthStencil;
+                using (context.PushRenderTargetsAndRestore())
+                {
+                    MSAAResolver.Resolve(context, depthStencil, depthStencilSRV);
+                }
+
+                commandList.ResourceBarrierTransition(depthStencilSRV, BarrierLayout.ShaderResource);
+                commandList.ResourceBarrierTransition(depthStencil, BarrierLayout.DepthStencilWrite);
+                msaaDepthResolved = true;
+            }
+            else
+            {
+                depthStencilSRV = context.Resolver.ResolveDepthStencil(depthStencil);
+            }
 
             var renderView = context.RenderContext.RenderView;
 
