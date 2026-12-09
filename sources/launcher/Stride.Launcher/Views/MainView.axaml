@@ -214,8 +214,8 @@
                           ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}"
                           IsVisible="{Binding !VsixPackage2026.IsVisualStudioInstalled}">
                     <TextBlock Text="{Binding VsixPackage2026.VisualStudioDownloadText}"
-                               FontSize="12" Margin="10,0"
-                               TextAlignment="Left" VerticalAlignment="Center" />
+                               FontSize="12" Margin="10,0" TextWrapping="Wrap"
+                               TextAlignment="Center" VerticalAlignment="Center" />
                   </Button>
                 </DockPanel>
               </Border>
