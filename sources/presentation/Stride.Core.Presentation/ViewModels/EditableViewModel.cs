@@ -214,7 +214,8 @@ public abstract class EditableViewModel : DispatcherViewModel
         if (!EqualityComparer<T>.Default.Equals(field, value))
         {
             ITransaction? transaction = null;
-            if (!UndoRedoService.UndoRedoInProgress && createTransaction)
+            // An uncancellable change needs no undo service: a view model of a destroyed session has none
+            if (createTransaction && !UndoRedoService!.UndoRedoInProgress)
             {
                 transaction = UndoRedoService.CreateTransaction();
                 var concatPropertyName = string.Join(", ", propertyNames.Where(x => !uncancellableChanges.Contains(x)).Select(s => $"'{s}'"));
@@ -226,7 +227,7 @@ public abstract class EditableViewModel : DispatcherViewModel
             }
             finally
             {
-                if (!UndoRedoService.UndoRedoInProgress && createTransaction)
+                if (createTransaction && !UndoRedoService!.UndoRedoInProgress)
                 {
                     if (transaction is null)
                         throw new InvalidOperationException("A transaction failed to be created.");
@@ -245,7 +246,7 @@ public abstract class EditableViewModel : DispatcherViewModel
         if (hasChangedFunction is null || hasChangedFunction())
         {
             ITransaction? transaction = null;
-            if (!UndoRedoService.UndoRedoInProgress && createTransaction)
+            if (createTransaction && !UndoRedoService!.UndoRedoInProgress)
             {
                 transaction = UndoRedoService.CreateTransaction();
                 var concatPropertyName = string.Join(", ", propertyNames.Where(x => !uncancellableChanges.Contains(x)).Select(s => $"'{s}'"));
@@ -257,7 +258,7 @@ public abstract class EditableViewModel : DispatcherViewModel
             }
             finally
             {
-                if (!UndoRedoService.UndoRedoInProgress && createTransaction)
+                if (createTransaction && !UndoRedoService!.UndoRedoInProgress)
                 {
                     if (transaction is null)
                         throw new InvalidOperationException("A transaction failed to be created.");
