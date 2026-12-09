@@ -292,6 +292,10 @@ public sealed class StrideEditorPlugin : StrideAssetsPlugin
         var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var indexFile in Directory.EnumerateFiles(contentRoot))
         {
+            // The lock file of an index (macOS, iOS) is never written, so it looks stale; deleting it while held would let two writers in
+            if (indexFile.EndsWith(".lock", StringComparison.OrdinalIgnoreCase))
+                continue;
+
             try
             {
                 if (Path.GetFileName(indexFile).StartsWith("index.", StringComparison.OrdinalIgnoreCase)

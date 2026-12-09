@@ -79,4 +79,33 @@ public class TestStore
         Assert.Equal(store2[1], store1[1]);
         Assert.Equal(store2[2], store1[2]);
     }
+
+    [Fact]
+    public void ConcurrentWritersKeepEveryEntry()
+    {
+        const int WriterCount = 2;
+        const int EntriesPerWriter = 500;
+        using var tempFile = new TemporaryFile();
+        try
+        {
+            // Each writer has a stream of its own, as two processes have
+            var writers = Enumerable.Range(0, WriterCount).Select(writer => Task.Run(() =>
+            {
+                using var store = new DictionaryStore<int, int>(VirtualFileSystem.OpenStream(tempFile.Path, VirtualFileMode.OpenOrCreate, VirtualFileAccess.ReadWrite, VirtualFileShare.ReadWrite));
+                for (int i = 0; i < EntriesPerWriter; i++)
+                    store[writer * EntriesPerWriter + i] = i;
+            })).ToArray();
+            Task.WaitAll(writers);
+
+            using var reader = new DictionaryStore<int, int>(VirtualFileSystem.OpenStream(tempFile.Path, VirtualFileMode.Open, VirtualFileAccess.Read, VirtualFileShare.ReadWrite));
+            reader.LoadNewValues();
+            var keys = reader.GetValues().Select(x => x.Key).Order().ToArray();
+            Assert.Equal(Enumerable.Range(0, WriterCount * EntriesPerWriter), keys);
+        }
+        finally
+        {
+            // The side lock file of macOS and iOS
+            File.Delete(tempFile.Path + ".lock");
+        }
+    }
 }
