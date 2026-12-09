@@ -423,32 +423,6 @@ namespace Stride.Graphics
             GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateBufferView(GraphicsDevice.NativeDevice, &createInfo, allocator: null, out var bufferView));
             return bufferView;
         }
-
-        private void InitCountAndViewFormat(out int count, ref PixelFormat viewFormat)
-        {
-            if (Description.StructureByteStride == 0)
-            {
-                // TODO: The way to calculate the count is not always correct depending on the ViewFlags...etc.
-                if ((ViewFlags & BufferFlags.RawBuffer) != 0)
-                {
-                    count = Description.SizeInBytes / sizeof(int);
-                }
-                else if ((ViewFlags & BufferFlags.ShaderResource) != 0)
-                {
-                    count = Description.SizeInBytes / viewFormat.SizeInBytes;
-                }
-                else
-                {
-                    count = 0;
-                }
-            }
-            else
-            {
-                // For structured buffer
-                count = Description.SizeInBytes / Description.StructureByteStride;
-                viewFormat = PixelFormat.None;
-            }
-        }
     }
 }
 #endif
