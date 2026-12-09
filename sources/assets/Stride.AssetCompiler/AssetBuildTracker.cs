@@ -88,6 +88,8 @@ namespace Stride.AssetCompiler
             public bool Failed;
             public bool Skipped;
             public bool Cancelled;
+            // When its first command started: an asset runs from then until it is done, also between its commands
+            public long? StartTimestamp;
             public TimeSpan Time;
             public AssetResult? Result;
         }
@@ -99,7 +101,7 @@ namespace Stride.AssetCompiler
         private readonly List<(AssetItem Asset, BuildStep BuildSteps)> registeredSteps = [];
         private readonly Dictionary<BuildStep, AssetState> listAssets = [];
         private readonly Dictionary<BuildStep, AssetState> commandAssets = [];
-        private readonly Dictionary<BuildStep, long> runningCommands = [];
+        private readonly HashSet<AssetState> runningAssets = [];
         private readonly int[] results = new int[Enum.GetValues<AssetResult>().Length];
         private int effectsCompiled;
         private Stopwatch buildClock;
@@ -223,8 +225,11 @@ namespace Stride.AssetCompiler
                 return;
             lock (sync)
             {
-                if (commandAssets.ContainsKey(buildStep))
-                    runningCommands[buildStep] = Stopwatch.GetTimestamp();
+                if (commandAssets.TryGetValue(buildStep, out var state) && state.StartTimestamp == null)
+                {
+                    state.StartTimestamp = Stopwatch.GetTimestamp();
+                    runningAssets.Add(state);
+                }
             }
         }
 
@@ -233,13 +238,8 @@ namespace Stride.AssetCompiler
             AssetState finished = null;
             lock (sync)
             {
-                if (commandAssets.TryGetValue(buildStep, out var commandState))
-                {
-                    if (runningCommands.Remove(buildStep, out var start))
-                        commandState.Time += Stopwatch.GetElapsedTime(start);
-                    if (buildStep.Status == ResultStatus.Successful && commandState.IsEffectLog)
-                        effectsCompiled++;
-                }
+                if (commandAssets.TryGetValue(buildStep, out var commandState) && buildStep.Status == ResultStatus.Successful && commandState.IsEffectLog)
+                    effectsCompiled++;
 
                 // A list ends after its steps: it gives the result of the asset
                 if (listAssets.TryGetValue(buildStep, out var state))
@@ -282,6 +282,9 @@ namespace Stride.AssetCompiler
                     : AssetResult.UpToDate;
                 state.Result = result;
                 results[(int)result]++;
+                if (state.StartTimestamp is { } start)
+                    state.Time = Stopwatch.GetElapsedTime(start);
+                runningAssets.Remove(state);
             }
 
             // Its errors are already logged, by its preparation, its commands or the builder
@@ -313,11 +316,11 @@ namespace Stride.AssetCompiler
                 var done = results.Sum();
                 string longestRunning = null;
                 var longestRunningTime = TimeSpan.Zero;
-                if (runningCommands.Count > 0)
+                if (runningAssets.Count > 0)
                 {
-                    var (step, start) = runningCommands.MinBy(x => x.Value);
-                    longestRunning = commandAssets[step].Asset.Location;
-                    longestRunningTime = Stopwatch.GetElapsedTime(start);
+                    var longest = runningAssets.MinBy(x => x.StartTimestamp.Value);
+                    longestRunning = longest.Asset.Location;
+                    longestRunningTime = Stopwatch.GetElapsedTime(longest.StartTimestamp.Value);
                 }
                 return new AssetBuildProgress(done, assets.Count, results[(int)AssetResult.Compiled], results[(int)AssetResult.Failed], buildClock.Elapsed, longestRunning, longestRunningTime);
             }

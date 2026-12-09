@@ -26,6 +26,7 @@
     <Compile Include="..\Stride.AssetCompiler\BundlePacker.cs" Link="Shared\BundlePacker.cs" />
     <Compile Include="..\Stride.AssetCompiler\ResolvedBundle.cs" Link="Shared\ResolvedBundle.cs" />
     <Compile Include="..\Stride.AssetCompiler\BuildDuration.cs" Link="Shared\BuildDuration.cs" />
+    <Compile Include="..\Stride.AssetCompiler\AssetBuildTracker.cs" Link="Shared\AssetBuildTracker.cs" />
     <!-- The pack step of the asset compiler, which is a program: compile it here, as Stride.Core.Tasks does -->
     <Compile Include="..\Stride.AssetCompiler\Tasks\PackAssets.cs" Link="Shared\PackAssets.cs" />
   </ItemGroup>
