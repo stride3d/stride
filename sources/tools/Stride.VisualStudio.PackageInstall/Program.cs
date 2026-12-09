@@ -19,36 +19,49 @@ static class Program
             const string vsixFile = "Stride.vsix";
             const string shadersVsixFile = "StrideShaders.vsix";
 
-            // Locate a VS installation with VSIXInstaller.exe.
-            // Select the latest version of VS possible, in case there is some bugfixes or incompatible changes.
-            var visualStudioVersionByVsixVersion = VisualStudioVersions.AvailableInstances.Where(x => x.HasVsixInstaller);
-            var ideInfo = visualStudioVersionByVsixVersion.OrderByDescending(x => x.InstallationVersion).FirstOrDefault(x => File.Exists(x.VsixInstallerPath));
-            if (ideInfo == null)
-            {
-                throw new InvalidOperationException($"Could not find a proper installation of Visual Studio 2019 or later");
-            }
+            // The Visual Studio instances the extension installs on, newest first: their VSIX installer is the most recent.
+            // Visual Studio 2022 keeps the extension of package 4.3: every call below names these instances, so that it
+            // neither removes the old extension from Visual Studio 2022 nor puts the shaders companion next to it there.
+            var instances = VisualStudioVersions.AvailableInstances
+                .Where(x => x.InstallationVersion >= VisualStudioVersions.StrideExtensionMinimumVersion && x.InstanceId is not null && File.Exists(x.VsixInstallerPath))
+                .OrderByDescending(x => x.InstallationVersion)
+                .ToList();
+            var vsixInstallerPath = instances.FirstOrDefault()?.VsixInstallerPath;
+            var target = "/instanceIds:" + string.Join(",", instances.Select(x => x.InstanceId));
 
             switch (args[0])
             {
                 case "/install":
                 case "/repair":
                 {
+                    // Checked before this removes anything. An update by an older launcher has already run the previous
+                    // package's uninstall, though: the current launcher offers this package only for Visual Studio 2026.
+                    if (vsixInstallerPath is null)
+                    {
+                        throw new InvalidOperationException($"The Stride extension needs Visual Studio 2026 {VisualStudioVersions.StrideExtensionMinimumVersion} or later, and none is installed. "
+                            + "For Visual Studio 2022, install Stride.VisualStudio.Package 4.3, the extension for Stride 4.3 and older.");
+                    }
+
                     // The old package's own uninstall removes its extension only while that package is still in the NuGet
                     // folder: remove the legacy extensions here too, so they don't stay next to the new one.
-                    UninstallLegacyExtensions(ideInfo.VsixInstallerPath);
+                    UninstallLegacyExtensions(vsixInstallerPath, target);
                     // Two separate extensions: the out-of-process package and the classic shader-grammar companion.
                     // Install each in its own call so one already being present doesn't block the other.
-                    InstallVsix(ideInfo.VsixInstallerPath, vsixFile);
-                    InstallVsix(ideInfo.VsixInstallerPath, shadersVsixFile);
+                    InstallVsix(vsixInstallerPath, vsixFile, target);
+                    InstallVsix(vsixInstallerPath, shadersVsixFile, target);
                     break;
                 }
 
                 case "/uninstall":
                 {
+                    // Nothing of this package is installed without such a Visual Studio
+                    if (vsixInstallerPath is null)
+                        break;
+
                     // Allowed to fail: not installed for this VS version.
-                    RunVsixInstaller(ideInfo.VsixInstallerPath, "/uninstall:Stride.VisualStudio.Package /quiet");
-                    RunVsixInstaller(ideInfo.VsixInstallerPath, "/uninstall:Stride.VisualStudio.Package.Shaders /quiet");
-                    UninstallLegacyExtensions(ideInfo.VsixInstallerPath);
+                    RunVsixInstaller(vsixInstallerPath, $"/uninstall:Stride.VisualStudio.Package /quiet {target}");
+                    RunVsixInstaller(vsixInstallerPath, $"/uninstall:Stride.VisualStudio.Package.Shaders /quiet {target}");
+                    UninstallLegacyExtensions(vsixInstallerPath, target);
                     break;
                 }
             }
@@ -63,24 +76,24 @@ static class Program
     }
 
     /// <summary>
-    /// Uninstalls the in-process net472 extensions of Stride 4.1-4.3, which have the same commands as the current one.
-    /// Each is allowed to fail: not installed.
+    /// Uninstalls the in-process net472 extensions of Stride 4.1-4.3 from the instances of <paramref name="target"/>, which
+    /// have the same commands as the current one. Each is allowed to fail: not installed.
     /// </summary>
-    private static void UninstallLegacyExtensions(string vsixInstallerPath)
+    private static void UninstallLegacyExtensions(string vsixInstallerPath, string target)
     {
-        // .2022 for VS 2022 (Stride 4.1-4.2), .2026 for VS 2026 (Stride 4.3)
-        RunVsixInstaller(vsixInstallerPath, "/uninstall:Stride.VisualStudio.Package.2022 /quiet");
-        RunVsixInstaller(vsixInstallerPath, "/uninstall:Stride.VisualStudio.Package.2026 /quiet");
+        // .2022: packages 4.1-4.3.x (4.3.0 installed in VS 2026 too). .2026: development builds before 4.3.0.
+        RunVsixInstaller(vsixInstallerPath, $"/uninstall:Stride.VisualStudio.Package.2022 /quiet {target}");
+        RunVsixInstaller(vsixInstallerPath, $"/uninstall:Stride.VisualStudio.Package.2026 /quiet {target}");
     }
 
     /// <summary>
-    /// Installs a single VSIX, treating "already installed" (exit code 1001) as success so a package that is
-    /// already present doesn't fail the install of the other.
+    /// Installs a single VSIX in the instances of <paramref name="target"/>, treating "already installed" (exit code 1001)
+    /// as success so a package that is already present doesn't fail the install of the other.
     /// </summary>
-    private static void InstallVsix(string vsixInstallerPath, string vsixFile)
+    private static void InstallVsix(string vsixInstallerPath, string vsixFile, string target)
     {
         const int alreadyInstalled = 1001;
-        var exitCode = RunVsixInstaller(vsixInstallerPath, "\"" + vsixFile + "\"");
+        var exitCode = RunVsixInstaller(vsixInstallerPath, $"{target} \"{vsixFile}\"");
         if (exitCode != 0 && exitCode != alreadyInstalled)
             throw new InvalidOperationException($"VSIX Installer didn't run properly for {vsixFile}: exit code {exitCode}");
     }

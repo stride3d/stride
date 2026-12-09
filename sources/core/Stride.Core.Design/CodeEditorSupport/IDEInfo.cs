@@ -48,6 +48,11 @@ public sealed class IDEInfo
     public string? VsixInstallerPath { get; init; }
 
     /// <summary>
+    /// The id of this Visual Studio instance, as the VSIX installer's <c>/instanceIds:</c> takes it, or <c>null</c>.
+    /// </summary>
+    public string? InstanceId { get; init; }
+
+    /// <summary>
     /// The package names and versions of packages installed to this instance.
     /// </summary>
     /// <value></value>
