@@ -75,6 +75,19 @@ public class AssetPluginPackagingTests
     }
 
     [Fact]
+    public void PluginPackedWithTargetFrameworksShipsItsAssets()
+    {
+        // A project with TargetFrameworks packs in its outer build, which NuGet gives the buildMultiTargeting/ files of
+        // its packages only: the packed sdpkg and the plugin's page must still reach the consumer.
+        var (result, consumerDir) = RunCase(declareAssetAssembly: true, targetFrameworks: true);
+        Assert.True(result.ExitCode == 0, $"Consumer build should succeed (exit {result.ExitCode}).");
+        Assert.DoesNotContain(UnresolvedSpinScript, result.Output);
+
+        var dbDir = Path.Combine(consumerDir, "obj", "stride", "assetbuild", "data", "db");
+        Assert.Matches(@"(?m)^/StrideAssetPlugin/PluginPage ", File.ReadAllText(IndexFile(dbDir)));
+    }
+
+    [Fact]
     public void ConsumerFailsWhenAssetAssemblyNotDeclared()
     {
         var (result, _) = RunCase(declareAssetAssembly: false);
@@ -107,13 +120,13 @@ public class AssetPluginPackagingTests
     /// Pack the plugin into an isolated feed, then build the consumer against it. Each case runs in
     /// its own temp tree with its own NuGet cache so the fixed 1.0.0 plugin package never collides.
     /// </summary>
-    private (ExecResult Result, string ConsumerDir) RunCase(bool declareAssetAssembly, bool viaProjectReference = false)
+    private (ExecResult Result, string ConsumerDir) RunCase(bool declareAssetAssembly, bool viaProjectReference = false, bool targetFrameworks = false)
     {
         var version = TestEnvironment.ResolveStrideVersion();
         var fixtures = TestEnvironment.FixturesDir();
 
         var caseDir = Path.Combine(Path.GetTempPath(), "stride-packaging-tests",
-            $"plugin-{(viaProjectReference ? "proj" : declareAssetAssembly ? "pos" : "neg")}-{Guid.NewGuid():N}");
+            $"plugin-{(viaProjectReference ? "proj" : targetFrameworks ? "tfms" : declareAssetAssembly ? "pos" : "neg")}-{Guid.NewGuid():N}");
         var pluginDir = Path.Combine(caseDir, "plugin");
         var consumerDir = Path.Combine(caseDir, "consumer");
         var feedDir = Path.Combine(caseDir, "feed");
@@ -124,6 +137,13 @@ public class AssetPluginPackagingTests
 
         // Plugin restores Stride.* from bin/packages.
         NuGetConsumerFeed.WriteStrictNuGetConfig(pluginDir);
+        if (targetFrameworks)
+        {
+            var pluginProject = Path.Combine(pluginDir, "StrideAssetPlugin.csproj");
+            File.WriteAllText(pluginProject, File.ReadAllText(pluginProject).Replace(
+                "<TargetFramework>net10.0</TargetFramework>",
+                "<TargetFrameworks>net10.0</TargetFrameworks>"));
+        }
         if (viaProjectReference)
         {
             // Same fixture consumed as a project instead of its nupkg.
