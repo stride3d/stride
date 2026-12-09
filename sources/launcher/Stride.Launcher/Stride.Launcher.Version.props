@@ -9,7 +9,7 @@
     <StrideLauncherBootstrapperVersion>7.0.3</StrideLauncherBootstrapperVersion>
     <StrideLauncherVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)Stride.Launcher.nuspec')), `<version>(.*)</version>`).Groups[1].Value)</StrideLauncherVersion>
     <StrideLauncherVersion Condition="'$(VersionSuffix)' != ''">$(StrideLauncherVersion)-$(VersionSuffix)</StrideLauncherVersion>
-    <StrideLauncherToolVersion>7.0.0</StrideLauncherToolVersion>
+    <StrideLauncherToolVersion>7.1.0</StrideLauncherToolVersion>
     <StrideLauncherToolVersion Condition="'$(VersionSuffix)' != ''">$(StrideLauncherToolVersion)-$(VersionSuffix)</StrideLauncherToolVersion>
   </PropertyGroup>
 </Project>
