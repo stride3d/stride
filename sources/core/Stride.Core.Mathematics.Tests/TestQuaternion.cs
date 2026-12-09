@@ -452,6 +452,18 @@ public class TestQuaternion
         Assert.True((velocityIn - velocityOut).Length() < 0.02f, $"Angular velocity jumps at the key: in {velocityIn}, out {velocityOut}");
     }
 
+    [Fact]
+    public void TestQuaternionSquadLargeTurn()
+    {
+        // Two keys 140 degrees apart with repeated ends: the inner control points are more than 180 degrees apart,
+        // and the curve must still follow them, so by symmetry its middle is at 70 degrees.
+        var a = Quaternion.RotationYawPitchRoll(0f, 0f, 0f);
+        var b = Quaternion.RotationYawPitchRoll(MathUtil.DegreesToRadians(140f), 0f, 0f);
+        var controls = Quaternion.SquadSetup(a, a, b, b);
+
+        AssertSameRotation(Quaternion.RotationYawPitchRoll(MathUtil.DegreesToRadians(70f), 0f, 0f), Quaternion.Squad(a, controls[0], controls[1], controls[2], 0.5f));
+    }
+
     private static void AssertSameRotation(Quaternion expected, Quaternion actual)
     {
         // q and -q are the same rotation.
