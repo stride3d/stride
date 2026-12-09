@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ShaderGame</RootNamespace>
+    <Nullable>enable</Nullable>
+    <!-- The platform project of the game: the assets come from the package of the .Game project -->
+    <StrideContainsAssetTypes>false</StrideContainsAssetTypes>
+    <StridePlatform Condition="$([MSBuild]::IsOSPlatform('Windows'))">Windows</StridePlatform>
+    <StridePlatform Condition="$([MSBuild]::IsOSPlatform('Linux'))">Linux</StridePlatform>
+    <StridePlatform Condition="$([MSBuild]::IsOSPlatform('OSX'))">macOS</StridePlatform>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="ShaderGame.Game\ShaderGame.Game.csproj" />
+    <Compile Remove="ShaderGame.Game\**" />
+  </ItemGroup>
+</Project>
