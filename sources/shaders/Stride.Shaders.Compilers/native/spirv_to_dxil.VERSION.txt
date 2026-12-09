@@ -1,4 +1,9 @@
-Version: 26.3.1.1+gfec8830e9c.patches-1
-Mesa: https://gitlab.freedesktop.org/mesa/mesa.git @ fec8830e9c94b1d67f3d8469467d5529fb2978cd
-Stride: https://github.com/stride3d/stride @ a33207c30768dd15e1cf00dde49b6f4f95d6d190 (for workflow and deps/spirv-to-dxil/mesa-pipeline.patch)
-Debug files: https://github.com/stride3d/stride/releases/tag/deps/spirv-to-dxil/26.3.1.1
+Mesa 26.3.1 (ref mesa-26.3.1), with the patches of deps/spirv-to-dxil
+Version: 26.3.1.3+gfec8830e9c.patches-2
+Repository: https://gitlab.freedesktop.org/mesa/mesa.git
+Commit: fec8830e9c94b1d67f3d8469467d5529fb2978cd
+
+Stride: https://github.com/stride3d/stride @ 1393547f9e35912bc5ceb62217c7677b38cf298b
+Built: 2026-12-09
+Workflow: https://github.com/stride3d/stride/actions/runs/48198850942
+Debug files: https://github.com/stride3d/stride/releases/tag/deps/spirv-to-dxil/26.3.1.3
