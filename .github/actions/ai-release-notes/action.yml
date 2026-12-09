@@ -769,8 +769,22 @@ runs:
           [ -n "$CONTRIB" ] && echo "::notice::Appended New Contributors section." || echo "::notice::No New Contributors section to append."
         fi
 
-        # A stable X.Y.0 opens with master's written X.Y notes, above the detailed list. Only
-        # master: a draft in a PR is never published. Its relative links become absolute: manual
+        # A stable tag X.Y.N is the first stable release of X.Y when no other stable X.Y tag is
+        # below it: Patch goes up with every upgrader and every release, so the first stable 4.5 is
+        # 4.5.N, not 4.5.0. Betas (X.Y.N-beta) don't count.
+        STABLE_MAJOR_MINOR=""
+        FIRST_STABLE=0
+        if [[ "${TO##*/}" =~ ^([0-9]+\.[0-9]+)\.[0-9]+$ ]]; then
+          STABLE_MAJOR_MINOR="${BASH_REMATCH[1]}"
+          EARLIER_STABLE=$( { git tag --list "${TAG_MATCH:-*}" \
+                | awk -F/ -v prefix="$STABLE_MAJOR_MINOR." -v to="${TO##*/}" \
+                    'index($NF, prefix) == 1 && $NF ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ && $NF != to { print $NF }'
+              echo "${TO##*/}"; } | sort -V | awk -v to="${TO##*/}" '$0 == to { exit } { n++ } END { print n + 0 }')
+          [ "$EARLIER_STABLE" = 0 ] && FIRST_STABLE=1
+        fi
+
+        # The first stable release of X.Y opens with master's written X.Y notes, above the detailed
+        # list. Only master: a draft in a PR is never published. Its relative links become absolute: manual
         # and API pages to the X.Y docs, the rest unversioned, images to the LFS media URL at the
         # docs commit read here (it serves them before the docs site is deployed, and a later docs
         # change that moves or replaces an image leaves this release as it is). Its title goes (the
@@ -778,9 +792,9 @@ runs:
         # contributor, and GitHub's New Contributors list is appended below) and its changelog
         # section (a link to this release).
         WRITTEN=""
-        if [ -n "$DOCS_DIR" ] && [[ "${TO##*/}" =~ ^([0-9]+\.[0-9]+)\.0$ ]] \
-            && [ -s "$DOCS_DIR/master/en/release-notes/${BASH_REMATCH[1]}.md" ]; then
-          MAJOR_MINOR="${BASH_REMATCH[1]}"
+        if [ -n "$DOCS_DIR" ] && [ "$FIRST_STABLE" = 1 ] \
+            && [ -s "$DOCS_DIR/master/en/release-notes/$STABLE_MAJOR_MINOR.md" ]; then
+          MAJOR_MINOR="$STABLE_MAJOR_MINOR"
           DOCS_SHA=$(git -C "$DOCS_DIR/master" rev-parse HEAD)
           WRITTEN=$(tr -d '\r' < "$DOCS_DIR/master/en/release-notes/$MAJOR_MINOR.md" \
             | awk 'NR == 1 && /^# / { title = 1; next } title && !/^$/ { title = 0 } !title' \
@@ -793,13 +807,13 @@ runs:
           echo "::notice::Release body opens with $DOCS_REPO master:en/release-notes/$MAJOR_MINOR.md."
         fi
 
-        # A patch X.Y.Z links to the X.Y notes instead: they keep the highlights of X.Y and of its
-        # patches. It also links to the X.Y upgrade guide, which has the upgrade steps of the patches,
-        # unless the notes of its breaking changes already do.
+        # A later stable release of X.Y links to the X.Y notes instead: they keep the highlights of
+        # X.Y and of its patches. It also links to the X.Y upgrade guide, which has the upgrade steps
+        # of the patches, unless the notes of its breaking changes already do.
         DOCS_LINK=""
-        if [ -n "$DOCS_DIR" ] && [[ "${TO##*/}" =~ ^([0-9]+\.[0-9]+)\.[1-9][0-9]*$ ]] \
-            && [ -s "$DOCS_DIR/master/en/release-notes/${BASH_REMATCH[1]}.md" ]; then
-          MAJOR_MINOR="${BASH_REMATCH[1]}"
+        if [ -n "$DOCS_DIR" ] && [ -n "$STABLE_MAJOR_MINOR" ] && [ "$FIRST_STABLE" = 0 ] \
+            && [ -s "$DOCS_DIR/master/en/release-notes/$STABLE_MAJOR_MINOR.md" ]; then
+          MAJOR_MINOR="$STABLE_MAJOR_MINOR"
           DOCS_LINK="See the [Stride $MAJOR_MINOR release notes](https://doc.stride3d.net/en/release-notes/$MAJOR_MINOR.html) for the highlights of $MAJOR_MINOR and its patches."
           if [ -s "$GUIDE_PAGES/$MAJOR_MINOR.md" ] \
               && ! grep -qE '^#### (🔍 Needs your review|🔄 Handled by the project upgrade)' "$BULLETS"; then
