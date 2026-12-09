@@ -167,6 +167,7 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
             try
             {
                 var name = packTemplate.ShortNameList.FirstOrDefault() ?? "asset-pack";
+                // The game was just generated, so no file the user edited can be in the way.
                 AssetPackPlacement.AddAsync(async staging =>
                 {
                     var creation = await DotNetNewTemplateBridge.Registry
@@ -174,7 +175,7 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
                         .ConfigureAwait(false);
                     if (creation.Status != CreationResultStatus.Success)
                         throw new InvalidOperationException($"{creation.Status} — {creation.ErrorMessage}");
-                }, name, AssetPackPlacement.GetFolders(package)).GetAwaiter().GetResult();
+                }, name, AssetPackPlacement.GetFolders(package), replace: true).GetAwaiter().GetResult();
                 log.Info($"Added asset pack '{packTemplate.Name}'.");
             }
             catch (Exception ex)
