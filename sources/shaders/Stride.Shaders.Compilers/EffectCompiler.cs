@@ -270,6 +270,16 @@ namespace Stride.Shaders.Compiler
             var spirvBytecodeForDebug = spirvBytecode.ToArray();
 #endif
 
+            // A backend that can't compile the module has logged why: keep the module for whoever reads it
+            EffectBytecodeCompilerResult BackendFailed()
+            {
+#if STRIDE_PLATFORM_DESKTOP
+                lock (WriterLock)
+                    WriteSpvDebugFiles(effectDir, mixinObjectId.ToString(), spirvBytecodeForDebug, disassemble: true);
+#endif
+                return new EffectBytecodeCompilerResult(null, log);
+            }
+
             try
             {
                 if (useSpirvCrossToHlsl)
@@ -288,20 +298,11 @@ namespace Stride.Shaders.Compiler
                         {
                             legalizedSpirv = SpirvTools.LegalizeForHlsl(MemoryMarshal.Cast<byte, uint>(spirvBytecode));
                         }
-                        catch (Exception legalizeException)
+                        catch (InvalidOperationException legalizeException)
                         {
-                            var validationResult = Spirv.Tools.Spv.ValidateBinary(spirvBytecode, targetVulkan: false);
-                            if (!validationResult.IsValid)
-                            {
-                                log.Error($"SPIR-V for effect {fullEffectName} (id: {mixinObjectId}) is invalid and cannot be legalized for HLSL: {validationResult.Output}", legalizeException);
-#if STRIDE_PLATFORM_DESKTOP
-                                // Returning here skips the outer catch, so dump the module that failed to legalize.
-                                lock (WriterLock)
-                                    WriteSpvDebugFiles(effectDir, mixinObjectId.ToString(), spirvBytecodeForDebug, disassemble: true);
-#endif
-                                return new EffectBytecodeCompilerResult(null, log);
-                            }
-                            throw;
+                            // The message has what the validator found, under the rules the legalization uses
+                            log.Error($"SPIR-V for effect {fullEffectName} (id: {mixinObjectId}) cannot be legalized for HLSL: {legalizeException.Message}", legalizeException);
+                            return BackendFailed();
                         }
                         hlslStages = TranslateToHlsl(legalizedSpirv);
                         hlslBackendCache.HlslStages.TryAdd(spirvId, hlslStages);
@@ -364,7 +365,11 @@ namespace Stride.Shaders.Compiler
                     {
                         // Check API
                         Spv2DXIL.spirv_to_dxil_get_version();
-                        CompileDxilPipeline(spirvBytecode, entryPoints, shaderStageBytecodes);
+                        if (CompileDxilPipeline(spirvBytecode, entryPoints, shaderStageBytecodes) is { } dxilError)
+                        {
+                            log.Error($"spirv_to_dxil can't compile effect {fullEffectName} (id: {mixinObjectId}) for Direct3D 12: {dxilError}");
+                            return BackendFailed();
+                        }
                     }
                     else
 #endif
@@ -625,7 +630,8 @@ namespace Stride.Shaders.Compiler
         /// Compile SPIR-V to DXIL for all stages in a single linked call. Needed so spirv_to_dxil
         /// can match PS inputs to VS outputs correctly when some varyings are unused.
         /// </summary>
-        private static unsafe void CompileDxilPipeline(ReadOnlySpan<byte> spirvBytecode, List<InterfaceProcessor.EntryPointInfo> entryPoints, List<ShaderBytecode> shaderStageBytecodes)
+        /// <returns>Null on success, otherwise what spirv_to_dxil logged about the failure.</returns>
+        private static unsafe string? CompileDxilPipeline(ReadOnlySpan<byte> spirvBytecode, List<InterfaceProcessor.EntryPointInfo> entryPoints, List<ShaderBytecode> shaderStageBytecodes)
         {
             var runtimeConf = new RuntimeConf
             {
@@ -682,12 +688,7 @@ namespace Stride.Shaders.Compiler
                     }
 
                     if (!Spv2DXIL.spirv_to_dxil_pipeline(stages, entryPoints.Count, ValidatorVersion.DXIL_VALIDATOR_1_4, ref runtimeConf, ref logger, outputs))
-                    {
-                        var dumpPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"stride-dxil-fail-{Guid.NewGuid():N}.spv");
-                        System.IO.File.WriteAllBytes(dumpPath, spirvBytecode.ToArray());
-                        var diag = _spvLogSink is { Length: > 0 } sb ? sb.ToString().TrimEnd() : "(no diagnostics from spirv_to_dxil)";
-                        throw new InvalidOperationException($"spirv_to_dxil_pipeline failed; SPIR-V dumped to {dumpPath}\n{diag}");
-                    }
+                        return _spvLogSink is { Length: > 0 } sb ? sb.ToString().TrimEnd() : "(no diagnostics from spirv_to_dxil)";
 
                     for (int i = 0; i < entryPoints.Count; i++)
                     {
@@ -708,10 +709,11 @@ namespace Stride.Shaders.Compiler
                     }
                 }
             }
+            return null;
         }
 
         // Thread-local sink for messages mesa logs through DXILSpirvLogger.log during a single
-        // CompileDxilPipeline call. Drained into the exception text on failure.
+        // CompileDxilPipeline call. Returned as the error on failure.
         [ThreadStatic] private static StringBuilder _spvLogSink;
 
         [System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
