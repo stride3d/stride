@@ -517,6 +517,14 @@ public static partial class Program
                     // The missing runtime or SDK was reported; nothing was loaded, so back to the window.
                     if (hostDecision.Kind == DotNetHostSelector.DecisionKind.Missing)
                         continue;
+                    // MSBuild was loaded before the session was known (the templates need it): a session whose global.json
+                    // picks another SDK opens in a new Game Studio, which loads that SDK's MSBuild
+                    if (!PackageSessionPublicHelper.IsLoadedMSBuildFor(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(sessionPath))))
+                    {
+                        Restart(sessionPath);
+                        app.Shutdown();
+                        return;
+                    }
                     completed = await editor.OpenSession(startupWindow.ExistingSessionPath);
                 }
                 // The user cancelled from the new/open project window, so exit the application
