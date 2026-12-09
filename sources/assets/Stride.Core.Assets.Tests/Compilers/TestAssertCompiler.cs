@@ -20,7 +20,7 @@ public class TestAssertCompiler<T> : TestCompilerBase where T : Asset
         protected override Task<ResultStatus> DoCommandOverride(ICommandContext commandContext)
         {
             assertFunc?.Invoke(Url, Parameters, AssetFinder);
-            CompiledAssets.Add(assetItem);
+            AddCompiledAsset(assetItem);
             return Task.FromResult(ResultStatus.Successful);
         }
     }
