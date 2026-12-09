@@ -1,35 +1,35 @@
-# Diagnostics Warning STRDIAG009
+# Diagnostics warning STRDIAG009
 
-> The member '{0}' implements IDictionary<T,K> with an unsupported type for the key. Only primitive types ( like int,float,.. ) are supported or string or enums as the Dictionary Key in asset serialization. When used in other contexts the warning may not apply and can be suppressed.
+> The member ___ implements `IDictionary<T,K>` with an unsupported type for its key. Only primitive types (e.g. `int`, `float`, `etc`.), strings and enums are supported as a dictionary key in serialization. When used in other contexts, the warning may not apply and can be suppressed.
 
 ## Explanation
 
-By default, Stride serializers only support primitive types and `string` as keys in an `IDictionary`. However, it is possible to extend this support, making the warning not entirely accurate in all cases.
+By default, Stride serializers only support primitive types, strings and enums as keys in an `IDictionary`. However, it is possible to extend this support, making the warning not entirely accurate in all cases.
 
 ## Example
-
-The following example generates STRDIAG009:
 
 ```csharp
 using Stride.Core;
 
-public class STRDIAG009
+public class Example
 {
     [DataMember]
-    public Dictionary<ClassType, AnyType>
+    public Dictionary<ClassType, AnyType> MyDictionary;
 
     [DataMember]
-    public Dictionary<StructType, AnyType>
+    public Dictionary<StructType, AnyType> MyDictionary;
 
     [DataMember]
-    public Dictionary<InterfaceType, AnyType>
+    public Dictionary<InterfaceType, AnyType> MyDictionary;
 }
 ```
 
 ## Solution
 
-To resolve the warning, remove the @Stride.Core.DataMemberAttribute or add @Stride.Core.DataMemberIgnoreAttribute. Or change the key of the `IDictionary` to a supported type. Add a pragma Suppression in the IDE if it is a valid type.
+To resolve the warning, remove the [`[DataMember]`](xref:Stride.Core.DataMemberAttribute) attribute from the offending member, or if it doesn't have one, add [`[DataMemberIgnore]`](xref:Stride.Core.DataMemberIgnoreAttribute).
+
+You can also change the key of the `IDictionary` to a supported type. If your type works properly and still causes the warning, consider suppressing it in your IDE.
 
 ## References
 
-- [Serialisation](../manual/scripts/serialization.md)
+* [Serialization](../manual/scripts/serialization.md)

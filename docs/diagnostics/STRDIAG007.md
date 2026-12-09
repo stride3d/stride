@@ -1,23 +1,23 @@
-# Diagnostics Warning STRDIAG007
+# Diagnostics warning STRDIAG007
 
-> Invalid `[DataMember]` Attribute on the member '{0}'. A Delegate is not serializable.
+> Invalid [`[DataMember]`](xref:Stride.Core.DataMemberAttribute) attribute on the member ___. A Delegate is not serializable.
 
 ## Explanation
 
-Delegates can't be serialized by the serializers in Stride. Therefore, the @Stride.Core.DataMemberAttribute is always invalid when applied to a delegate member in a type.
+Delegates (e.g. `Action`) can't be serialized, therefore the [`[DataMember]`](xref:Stride.Core.DataMemberAttribute) is always invalid when applied to a delegate member.
 
-## Example: Invalid Cases
-
-The following example generates STRDIAG007:
+## Example
 
 ```csharp
 using Stride.Core;
 
-public class STRDIAG007
+public class Example
 {
+    // This won't work
     [DataMember]
     public Action SomeDelegate;
 
+    // This also won't work
     [DataMember]
     public Action SomeDelegate2 { get; set; }
 }
@@ -25,8 +25,8 @@ public class STRDIAG007
 
 ## Solution
 
-To resolve the warning, remove the @Stride.Core.DataMemberAttribute.
+To resolve the warning, remove the [`[DataMember]`](xref:Stride.Core.DataMemberAttribute) attribute from the offending members.
 
 ## References
 
-- [Serialisation](../manual/scripts/serialization.md)
+* [Serialization](../manual/scripts/serialization.md)
