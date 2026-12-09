@@ -282,7 +282,8 @@ public sealed class StrideEditorPlugin : StrideAssetsPlugin
 
     /// <summary>
     /// Reads the index/closure files at the content-store root and returns the absolute blob paths they
-    /// reference (reconstructed via the db/&lt;id[0..1]&gt;/&lt;id[2..]&gt; layout). A per-config
+    /// reference (reconstructed via the db/&lt;id[0..1]&gt;/&lt;id[2..]&gt; layout), only the last one for a url
+    /// an index lists several times. A per-config
     /// <c>index.*</c> carries its build time in its mtime: once older than <paramref name="cutoff"/> the
     /// config is stale, so its index/closure files are deleted and their blobs left to age out below.
     /// </summary>
@@ -300,24 +301,35 @@ public sealed class StrideEditorPlugin : StrideAssetsPlugin
                     continue;
                 }
 
+                // A closure line is the id alone; an index line is "<url> <id>", and the url can hold spaces.
+                // An index that is only appended to, such as index.effects, can list a url again: its last id wins.
+                var lastIdOfUrl = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (var raw in File.ReadLines(indexFile))
                 {
                     var line = raw.Trim();
                     if (line.Length == 0 || line[0] == '#')
                         continue;
 
-                    // Each line ends with the object id (a plain closure line is just the id; an index
-                    // line is "<url> <id>"), so the trailing whitespace-delimited token is the id.
-                    var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                    var id = parts[^1];
-                    if (id.Length == 32)
-                        referenced.Add(Path.Combine(contentRoot, id[..2], id[2..]));
+                    var separator = line.LastIndexOfAny([' ', '\t']);
+                    if (separator < 0)
+                        AddReferenced(line);
+                    else
+                        lastIdOfUrl[line[..separator].TrimEnd()] = line[(separator + 1)..];
                 }
+
+                foreach (var id in lastIdOfUrl.Values)
+                    AddReferenced(id);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
         return referenced;
+
+        void AddReferenced(string id)
+        {
+            if (id.Length == 32)
+                referenced.Add(Path.Combine(contentRoot, id[..2], id[2..]));
+        }
     }
 
     /// <summary>
