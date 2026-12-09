@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -243,6 +245,12 @@ namespace Stride.Core.Assets
         public static (RestoreRequest, RestoreResult) Restore(ILogger logger, NuGetFramework nugetFramework, string runtimeIdentifier, string packageName, VersionRange versionRange, string settingsRoot = null)
         {
             var settings = NuGet.Configuration.Settings.LoadDefaultSettings(settingsRoot);
+            var configFilePaths = settings.GetConfigFilePaths();
+            var packagesPath = SettingsUtility.GetGlobalPackagesFolder(settings);
+            var settingsPaths = string.Join('\n', configFilePaths.Append(packagesPath));
+            if (OperatingSystem.IsWindows())
+                settingsPaths = settingsPaths.ToUpperInvariant();
+            var settingsKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(settingsPaths)), 0, 8);
 
             var assemblies = new List<string>();
 
@@ -271,10 +279,10 @@ namespace Stride.Core.Assets
                     ProjectStyle = ProjectStyle.PackageReference,
                     ProjectUniqueName = projectPath,
                     // Per-user dir, not the shared temp dir: the output drives assembly loading and its name is predictable (pre-seed risk)
-                    OutputPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "stride", "nugetresolver", $"{packageName}-{versionRange.MinVersion.ToString()}-{nugetFramework.GetShortFolderName()}-{runtimeIdentifier}"),
+                    OutputPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "stride", "nugetresolver", $"{packageName}-{versionRange.MinVersion.ToString()}-{nugetFramework.GetShortFolderName()}-{runtimeIdentifier}-{settingsKey}"),
                     OriginalTargetFrameworks = new[] { nugetFramework.GetShortFolderName() },
-                    ConfigFilePaths = settings.GetConfigFilePaths(),
-                    PackagesPath = SettingsUtility.GetGlobalPackagesFolder(settings),
+                    ConfigFilePaths = configFilePaths,
+                    PackagesPath = packagesPath,
                     Sources = SettingsUtility.GetEnabledSources(settings).ToList(),
                     FallbackFolders = SettingsUtility.GetFallbackPackageFolders(settings).ToList()
                 },
