@@ -81,8 +81,10 @@ namespace Stride.Assets.Effect
                 permutationCount++;
                 PermutationCount[effectName] = permutationCount;
             }
+            // The parameters of a permutation are many lines: a detail for debugging
+            commandContext.Logger.Verbose($"Compiling permutation #{permutationCount} of effect [{effectName}]");
             // ToStringPermutationsDetailed ends with a line break, and the log listener adds its own
-            commandContext.Logger.Verbose($"Trying permutation #{permutationCount} for effect [{effectName}]: \n{compilerParameters.ToStringPermutationsDetailed()}".TrimEnd());
+            commandContext.Logger.Debug($"Parameters of permutation #{permutationCount} of effect [{effectName}]: \n{compilerParameters.ToStringPermutationsDetailed()}".TrimEnd());
 
             // The permutations of an effect log are old data, not shader corpus captures
             var compilerResults = ShaderCorpusCapture.WithoutRecording(() => compiler.Compile(source, compilerParameters));
