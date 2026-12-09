@@ -91,6 +91,34 @@ public sealed class TestAssetCollection
     }
 
     [Fact]
+    public async Task AssetsOfTheSameNameKeepOneOrder()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Prefabs/Wood.other", "prefab"), ("Models/Wood", "model"), ("B/Stone", "b"), ("A/Stone", "a"));
+        var all = fixture.Session.AllAssets.ToList();
+        var view = new AssetCollectionViewModel(fixture.Session);
+
+        // The order of the session's assets depends on the load: whatever it is, each rule lists them in one order
+        foreach (var rule in Enum.GetValues<SortRule>())
+        {
+            var orders = new[] { all, Enumerable.Reverse(all).ToList() }.Select(input =>
+            {
+                fixture.OnUiThread(() =>
+                {
+                    view.SortRule = rule;
+                    view.UpdateAssetsCollection(input);
+                });
+                return view.FilteredAssets.Select(x => x.Url).ToList();
+            }).ToList();
+            Assert.Equal(orders[0], orders[1]);
+        }
+
+        // Same name: by type, then by location
+        fixture.OnUiThread(() => view.SortRule = SortRule.Name);
+        string[] expected = [EditorSessionFixture.Url("A/Stone"), EditorSessionFixture.Url("B/Stone"), EditorSessionFixture.Url("Models/Wood"), EditorSessionFixture.Url("Prefabs/Wood")];
+        Assert.Equal(expected, view.FilteredAssets.Select(x => x.Url));
+    }
+
+    [Fact]
     public async Task RenamingAnAssetIsUndoable()
     {
         await using var fixture = await EditorSessionFixture.OpenAsync(("Textures/Wood", "wood"));
