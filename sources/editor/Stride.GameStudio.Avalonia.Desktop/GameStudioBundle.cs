@@ -19,6 +19,9 @@ internal static class GameStudioBundle
     /// <summary>Set, Game Studio runs where it is started, as from a terminal whose output it should keep.</summary>
     public const string OptOutVariable = "STRIDE_NO_APP_BUNDLE";
 
+    /// <summary>The MSBuild node salt of Game Studio in its bundle: fixed, so that the next Game Studio reuses the nodes.</summary>
+    const string NodeSalt = "Stride.GameStudio.Bundle";
+
     /// <summary>What this process does with the bundle.</summary>
     public enum Use
     {
@@ -41,6 +44,10 @@ internal static class GameStudioBundle
         var inside = Environment.GetEnvironmentVariable(MacBundleStart.GameStudioVariable) != null;
         // Only this process is inside: those it starts itself, such as a Game Studio when the bundle can't be opened, are not.
         Environment.SetEnvironmentVariable(MacBundleStart.GameStudioVariable, null);
+        // The salt keeps the builds of the bundle off the MSBuild nodes of a terminal or an IDE: macOS counts the Documents access
+        // of a node against the app that started it. The processes it starts get the salt as they get the bundle's permission.
+        if (inside)
+            Environment.SetEnvironmentVariable("MSBUILDNODEHANDSHAKESALT", NodeSalt);
         // A package keeps it in lib/<framework>/.
         var fromPackage = Path.GetFileName(Path.GetDirectoryName(folder)) == "lib";
         if (!inside && (!fromPackage || Debugger.IsAttached || Environment.GetEnvironmentVariable(OptOutVariable) != null))
