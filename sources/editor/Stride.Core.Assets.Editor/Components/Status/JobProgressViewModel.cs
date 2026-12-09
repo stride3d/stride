@@ -8,7 +8,7 @@ namespace Stride.Core.Assets.Editor.Components.Status;
 
 public class JobProgressViewModel : DispatcherViewModel
 {
-    private readonly string unformattedMessage;
+    private string unformattedMessage;
     private int current;
     private int total;
     private bool isIndeterminate;
@@ -52,5 +52,16 @@ public class JobProgressViewModel : DispatcherViewModel
     {
         get => isIndeterminate;
         private set => SetValue(ref isIndeterminate, value);
+    }
+
+    /// <summary>
+    /// Shows another message, as it is, and another progress: a negative <paramref name="total"/> is indeterminate.
+    /// </summary>
+    public void Update(string newMessage, int newCurrent, int newTotal)
+    {
+        unformattedMessage = newMessage.Replace("{", "{{").Replace("}", "}}");
+        Total = newTotal;
+        Current = newCurrent;
+        Message = newMessage;
     }
 }

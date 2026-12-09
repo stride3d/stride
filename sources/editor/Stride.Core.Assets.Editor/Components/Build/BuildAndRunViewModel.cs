@@ -50,6 +50,8 @@ public sealed class BuildAndRunViewModel : DispatcherViewModel
     private readonly GameBuildFastPath fastPath = new();
     private SessionViewModel? session;
     private IGameProjectBuild? currentBuild;
+    // Shows the progress of the running build in the status bar
+    private GameBuildStatus? buildStatus;
     // Canceled by Cancel build: before the build starts (while the session saves), it does not start at all
     private CancellationTokenSource cancellation = new();
     private bool buildInProgress;
@@ -329,6 +331,8 @@ public sealed class BuildAndRunViewModel : DispatcherViewModel
                 return GameBuildOutcome.NotBuilt;
 
             var jobToken = status?.NotifyBackgroundJobStarted(Tr._p("Status", "Building..."), JobPriority.Compile);
+            if (jobToken is { } job)
+                buildStatus = new GameBuildStatus((message, done, total) => status!.UpdateBackgroundJob(job, message, done, total));
             var outcome = GameBuildOutcome.Failed;
             try
             {
@@ -336,6 +340,7 @@ public sealed class BuildAndRunViewModel : DispatcherViewModel
             }
             finally
             {
+                buildStatus = null;
                 if (jobToken is { } token)
                     status!.NotifyBackgroundJobFinished(token);
                 status?.PushDiscardableStatus(outcome switch
@@ -684,7 +689,8 @@ public sealed class BuildAndRunViewModel : DispatcherViewModel
             logger.Info(string.Format(Tr._p("Message", "Building {0}..."), name));
             var builder = ServiceProvider.Get<IGameProjectBuilder>();
             // Loading the project evaluates it, which can take a while
-            var build = await Task.Run(() => builder.StartBuild(request, logger));
+            var progress = buildStatus;
+            var build = await Task.Run(() => builder.StartBuild(request, logger, progress));
             if (build is null)
             {
                 logger.Error(string.Format(Tr._p("Message", "Unable to load and compile project {0}"), request.ProjectPath));

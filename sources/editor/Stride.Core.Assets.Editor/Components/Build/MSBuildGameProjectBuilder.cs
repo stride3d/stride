@@ -25,7 +25,7 @@ public sealed class MSBuildGameProjectBuilder : IGameProjectBuilder
     }
 
     /// <inheritdoc/>
-    public IGameProjectBuild? StartBuild(GameProjectBuildRequest request, ILogger logger)
+    public IGameProjectBuild? StartBuild(GameProjectBuildRequest request, ILogger logger, IProgress<GameBuildProgress>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(logger);
@@ -34,7 +34,7 @@ public sealed class MSBuildGameProjectBuilder : IGameProjectBuilder
         // An asset compiler crash of this build comes back to this editor, which hands it to the crash reporter once the build ends
         if (crashRouting?.CrashDirectory is { } crashDirectory)
             properties["StrideCrashDir"] = crashDirectory;
-        var build = VSProjectHelper.CompileProjectAssemblyAsync(request.ProjectPath, logger, request.Target, request.Configuration, request.Platform, properties);
+        var build = VSProjectHelper.CompileProjectAssemblyAsync(request.ProjectPath, logger, request.Target, request.Configuration, request.Platform, properties, progress: progress);
         return build is null ? null : new MSBuildGameProjectBuild(build, crashRouting, logger);
     }
 

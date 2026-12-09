@@ -79,6 +79,24 @@ public sealed class StatusViewModel : DispatcherViewModel
         });
     }
 
+    /// <summary>
+    /// Shows another message and another progress for a job: a negative <paramref name="total"/> is indeterminate.
+    /// </summary>
+    /// <remarks>
+    /// Doesn't wait for the UI thread: a build reports its progress from the thread of its logger.
+    /// </remarks>
+    public void UpdateBackgroundJob(int token, string message, int current, int total)
+    {
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            lock (lockObject)
+            {
+                if (jobList.TryGetValue(token, out var job))
+                    job.Update(message, current, total);
+            }
+        });
+    }
+
     public int NotifyBackgroundJobStarted(string message, JobPriority priority, int count = -1)
     {
         return Dispatcher.Invoke(() =>

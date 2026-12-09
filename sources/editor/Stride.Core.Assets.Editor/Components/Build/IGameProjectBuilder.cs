@@ -19,8 +19,9 @@ public interface IGameProjectBuilder
     /// </summary>
     /// <param name="request">The project and the properties of the build.</param>
     /// <param name="logger">The logger that receives the output of the build: its messages, warnings and errors.</param>
+    /// <param name="progress">Receives what the build does, for the status bar, or <c>null</c>.</param>
     /// <returns>The running build, or <c>null</c> when the project could not be loaded.</returns>
-    IGameProjectBuild? StartBuild(GameProjectBuildRequest request, ILogger logger);
+    IGameProjectBuild? StartBuild(GameProjectBuildRequest request, ILogger logger, IProgress<GameBuildProgress>? progress = null);
 }
 
 /// <summary>
