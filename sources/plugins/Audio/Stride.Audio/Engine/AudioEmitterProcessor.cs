@@ -153,12 +153,14 @@ namespace Stride.Audio
                 associatedData.HasPreviousPosition = true;
                 emitter.Position = pos;
 
-                // TODO: if the entity has just been added, part of the Transform update is done at the Draw and the world matrix might still be uninitialized
-                if (emitter.WorldTransform == Matrix.Zero)
-                    continue;
-
-                emitter.Forward = Vector3.Normalize((Vector3)emitter.WorldTransform.Row3);
-                emitter.Up = Vector3.Normalize((Vector3)emitter.WorldTransform.Row2);
+                // An axis with a scale of zero has no direction: the emitter keeps the orientation it had.
+                var forward = (Vector3)emitter.WorldTransform.Row3;
+                var up = (Vector3)emitter.WorldTransform.Row2;
+                if (forward.Length() > MathUtil.ZeroTolerance && up.Length() > MathUtil.ZeroTolerance)
+                {
+                    emitter.Forward = forward;
+                    emitter.Up = up;
+                }
 
                 // Then apply 3D localization
                 foreach (var controller in associatedData.AudioEmitterComponent.SoundToController.Values)

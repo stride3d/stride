@@ -48,6 +48,7 @@
     <Compile Include="Engine\TestAudioEmitterZeroMatrix.cs" />
     <Compile Include="Engine\TestAudioListenerProcessor.cs" />
     <Compile Include="Engine\TestAudioSystem.cs" />
+    <Compile Include="Engine\TestAudioZeroScale.cs" />
     <Compile Include="Engine\TestController.cs" />
     <Compile Include="Engine\TestDopplerVelocity.cs" />
     <Compile Include="Engine\TestGame.cs" />

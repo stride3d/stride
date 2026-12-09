@@ -85,8 +85,15 @@ namespace Stride.Audio
                     : Vector3.Zero;
                 listenersWithPosition.Add(listenerData);
                 listener.Position = newPosition;
-                listener.Forward = Vector3.Normalize((Vector3)listener.WorldTransform.Row3);
-                listener.Up = Vector3.Normalize((Vector3)listener.WorldTransform.Row2);
+
+                // An axis with a scale of zero has no direction: the listener keeps the orientation it had.
+                var forward = (Vector3)listener.WorldTransform.Row3;
+                var up = (Vector3)listener.WorldTransform.Row2;
+                if (forward.Length() > MathUtil.ZeroTolerance && up.Length() > MathUtil.ZeroTolerance)
+                {
+                    listener.Forward = forward;
+                    listener.Up = up;
+                }
 
                 listener.Update();
             }
