@@ -212,7 +212,7 @@ public abstract class GameStudioPreviewServiceBase : IAssetPreviewService, IPrev
 
             // Wait for the game thread to terminate
             if (previewGameThread.IsAlive)
-                previewGameThread.Join();
+                JoinServingComCalls(previewGameThread);
 
             DisposeView();
             previewCompileContext?.Dispose();
@@ -221,6 +221,21 @@ public abstract class GameStudioPreviewServiceBase : IAssetPreviewService, IPrev
 
             IsDisposed = true;
         }
+    }
+
+    // An STA thread ends by releasing its COM objects through the finalizer, which can call into the apartment of the
+    // thread that waits for it. WaitOne serves those calls on an STA thread; Thread.Join of .NET 11 doesn't.
+    private static void JoinServingComCalls(Thread thread)
+    {
+        if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
+        {
+            thread.Join();
+            return;
+        }
+
+        using var neverSet = new ManualResetEvent(false);
+        while (!thread.Join(0))
+            neverSet.WaitOne(10);
     }
 
     private void PreviewGameThread()
