@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Stride.Assets.Templates;
@@ -17,10 +18,18 @@ namespace Stride.Packaging.Tests;
 /// The stride-plugin template added to a game's solution by <see cref="AddPluginGenerator"/>: its projects join the
 /// session and the game builds with the plugin.
 /// </summary>
-public class PluginTemplateTests
+public class PluginTemplateTests : IDisposable
 {
     private readonly ITestOutputHelper output;
+    private readonly List<string> caseDirs = [];
     public PluginTemplateTests(ITestOutputHelper output) => this.output = output;
+
+    // xUnit creates an instance per test: its case trees go once the test is done with them
+    public void Dispose()
+    {
+        foreach (var caseDir in caseDirs)
+            TestEnvironment.DeleteCaseDirectory(caseDir, output);
+    }
 
     private static readonly Guid NewGameTemplateId = new("81d2adea-37b1-4711-834c-0d73a05c206c");
     private static readonly Guid PluginTemplateId = new("2D5E7F1A-8C3B-4E6A-9F0D-1B2C3D4E5F60");
@@ -36,6 +45,7 @@ public class PluginTemplateTests
         const string pluginName = PluginName;
         TestEnvironment.EnsureSharedPackages();
         var solutionPath = TestEnvironment.GenerateSample(NewGameTemplateId, gameName);
+        caseDirs.Add(TestEnvironment.CaseDirectory(solutionPath));
         var solutionDir = Path.GetDirectoryName(solutionPath)!;
         var logger = new LoggerResult();
         logger.MessageLogged += (_, e) => output.WriteLine(e.Message.ToString());

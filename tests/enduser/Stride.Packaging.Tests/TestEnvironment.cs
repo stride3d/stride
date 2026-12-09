@@ -216,7 +216,10 @@ internal static class TestEnvironment
 
     private static bool msbuildReady;
 
-    /// <summary>Generate a sample from its template GUID into a fresh temp directory; returns the .slnx path.</summary>
+    /// <summary>
+    /// Generate a sample from its template GUID into a case tree of its own under <see cref="CasesRoot"/>; returns the .slnx
+    /// path. The caller deletes the tree with <see cref="DeleteCaseDirectory"/> of <see cref="CaseDirectory"/>.
+    /// </summary>
     public static string GenerateSample(Guid templateGuid, string sampleName)
     {
         lock (InProcessLock)
@@ -228,7 +231,7 @@ internal static class TestEnvironment
                 msbuildReady = true;
             }
 
-            var outputDir = Path.Combine(CasesRoot, sampleName);
+            var outputDir = Path.Combine(CasesRoot, $"{sampleName}-{Guid.NewGuid():N}");
             var logger = new LoggerResult();
             var session = SampleGenerator.Generate(new UDirectory(outputDir), templateGuid, sampleName, logger);
             return session.SolutionPath.ToOSPath();
