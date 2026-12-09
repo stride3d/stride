@@ -1,7 +1,6 @@
 <!--
-  AOT/trim defaults for feature switches declared in Stride.Engine. Applied at the consuming game's
-  publish (shipped in build/ + buildTransitive/). The engine ships with these subsystems enabled and
-  they stay on for a normal JIT build; trimming/AOT is where we default them off.
+  What Stride.Engine adds to the build of the game that uses the package (shipped in build/ +
+  buildTransitive/): feature switch defaults and upgrade checks.
 -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!--
@@ -21,6 +20,20 @@
 
   <!-- Whether the project's upgrades ran up to the packages it references -->
   <Import Project="$(MSBuildThisFileDirectory)Stride.Upgrade.targets" />
+
+  <!--
+    A Release game does not write shader debug files (SPIR-V, HLSL, meta) to its cache. Set
+    StrideShaderDebugFiles to choose. A shipped game can turn them on with the launch flag
+    -shader-debug-files, or with Stride.Shaders.WriteDebugFiles in its runtimeconfig.json.
+    No Trim="true": the switch stays readable at run time, so the launch flag works in a trimmed build.
+  -->
+  <PropertyGroup Condition="'$(StrideShaderDebugFiles)' == ''">
+    <StrideShaderDebugFiles Condition="'$(Optimize)' != 'true'">true</StrideShaderDebugFiles>
+    <StrideShaderDebugFiles Condition="'$(Optimize)' == 'true'">false</StrideShaderDebugFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Stride.Shaders.WriteDebugFiles" Value="$(StrideShaderDebugFiles)" />
+  </ItemGroup>
 
   <!-- Asset URL constants generator inputs (in-repo projects import this from Sdk.targets instead) -->
   <Import Project="$(MSBuildThisFileDirectory)Stride.AssetConstants.targets" Condition="'$(StrideAssetConstantsImported)' == ''" />
