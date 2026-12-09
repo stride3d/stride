@@ -9,12 +9,6 @@ namespace Stride.Launcher.Tests;
 
 public sealed class BootstrapperTests
 {
-    [Fact]
-    public void LauncherArguments_DropUpdateTargetsOnly()
-    {
-        Assert.Equal(["/quiet", "C:\\Games\\My Game.sln"], StartRules.LauncherArguments(["/updatetargets", "/quiet", "C:\\Games\\My Game.sln", "/UpdateTargets"]));
-    }
-
     [Theory]
     [InlineData(@"C:\Users\a\.dotnet\tools\.store\stride.launcher\7.0.1\stride.launcher.win-x64\7.0.1\tools\net10.0\win-x64\Stride.Launcher.exe", 10)]
     [InlineData(@"C:\Users\a\.dotnet\tools\.store\stride.launcher\8.0.0\stride.launcher.win-x64\8.0.0\tools\net11.0\win-x64\Stride.Launcher.exe", 11)]

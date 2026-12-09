@@ -52,7 +52,7 @@ internal static partial class Program
                 ShowOtherInstance();
                 return Succeeded;
             }
-            DeleteSwapLeftovers(afterSwap: StartRules.Has(args, StartRules.UpdateTargetsArgument));
+            DeleteSwapLeftovers();
             if (ToolUpdateState.IsRunning())
             {
                 Log.Write("The tool's update script runs: it starts the launcher again once it is done.");
@@ -159,7 +159,7 @@ internal static partial class Program
         if (shim.State == ShimState.Found && ToolShim.FindRuntime(shim.ExecutablePath!, Log) is { } runtime)
         {
             var startInfo = new ProcessStartInfo(shim.ExecutablePath!) { UseShellExecute = false };
-            foreach (var argument in StartRules.LauncherArguments(args))
+            foreach (var argument in args)
                 startInfo.ArgumentList.Add(argument);
             runtime.SetRootVariables(startInfo);
             Log.Write($"Running {shim.ExecutablePath} {string.Join(' ', startInfo.ArgumentList)}");
@@ -194,35 +194,26 @@ internal static partial class Program
     }
 
     /// <summary>
-    /// Deletes the files that a 6.x launcher renamed to <c>.old</c> when it swapped itself for this bootstrapper: its exe and
-    /// its <c>.config</c>, the migration package having no other file. Right after the swap, that launcher is still exiting
-    /// and its exe stays locked for a moment: it waits for it. A file left there would keep the setup's upgrade from removing
-    /// the folder, and with it the write access for everyone of 6.x setups.
+    /// Deletes the files that a 6.x launcher renamed to <c>.old</c> when it swapped itself for the bootstrapper of the
+    /// migration package (Stride.Launcher 6.0.99): its exe and its <c>.config</c>. That bootstrapper deletes them right after
+    /// the swap; a file it couldn't delete stays, and a later bootstrapper installed in the same folder deletes it.
     /// </summary>
-    static void DeleteSwapLeftovers(bool afterSwap)
+    static void DeleteSwapLeftovers()
     {
         var executable = Environment.ProcessPath!;
         foreach (var file in new[] { executable + ".old", executable + ".config.old" })
         {
-            for (var attempt = 1; File.Exists(file); attempt++)
+            if (!File.Exists(file))
+                continue;
+            try
             {
-                try
-                {
-                    File.Delete(file);
-                    Log.Write($"Deleted {file}{(attempt > 1 ? $" after {attempt} attempts" : "")}");
-                    break;
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                {
-                    if (afterSwap && attempt < 20)
-                    {
-                        Thread.Sleep(500);
-                        continue;
-                    }
-                    // The next start tries again
-                    Log.Write($"Could not delete {file}: {e.Message}");
-                    break;
-                }
+                File.Delete(file);
+                Log.Write($"Deleted {file}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The next start tries again
+                Log.Write($"Could not delete {file}: {e.Message}");
             }
         }
     }

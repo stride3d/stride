@@ -189,7 +189,7 @@ internal sealed class LauncherStart(StrideLog log, HttpClient http, IReadOnlyLis
         progress.Next("Starting Stride Launcher");
         var token = StartHandshake.CreateToken();
         var startInfo = new ProcessStartInfo(executable) { UseShellExecute = false };
-        foreach (var argument in StartRules.LauncherArguments(arguments))
+        foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
         dotnet.SetRootVariables(startInfo);
         startInfo.Environment[StartHandshake.TokenVariable] = token;

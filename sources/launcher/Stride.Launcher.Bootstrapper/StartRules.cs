@@ -12,14 +12,8 @@ internal static class StartRules
 {
     public const string UninstallArgument = "/uninstall";
     public const string QuietArgument = "/quiet";
-    /// <summary>What a 6.x launcher adds when it restarts after swapping its files, here for this bootstrapper.</summary>
-    public const string UpdateTargetsArgument = "/UpdateTargets";
 
     public static bool Has(IEnumerable<string> arguments, string argument) => arguments.Any(x => x.Equals(argument, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>The arguments the launcher gets: the bootstrapper's own, less <c>/UpdateTargets</c>, which a 6.x launcher adds after swapping its files.</summary>
-    public static IReadOnlyList<string> LauncherArguments(IEnumerable<string> arguments)
-        => [.. arguments.Where(x => !x.Equals(UpdateTargetsArgument, StringComparison.OrdinalIgnoreCase))];
 
     /// <summary>The number of steps of a start: looking for the release, the SDK, removing and installing the tool, starting it.</summary>
     public static int StepCount(bool installsSdk, bool installsTool, bool removesTool)
