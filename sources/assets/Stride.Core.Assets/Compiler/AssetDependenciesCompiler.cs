@@ -40,7 +40,7 @@ public class AssetDependenciesCompiler
         var compiledItems = new Dictionary<AssetId, BuildStep>();
         foreach (var assetItem in assetItems)
         {
-            var visitedItems = new HashSet<BuildAssetNode>();
+            var visitedItems = new HashSet<(BuildAssetNode Node, bool Compiles)>();
             Prepare(finalResult, context, assetItem, context.CompilationContext, visitedItems, compiledItems);
         }
         return finalResult;
@@ -55,26 +55,29 @@ public class AssetDependenciesCompiler
     public AssetCompilerResult Prepare(AssetCompilerContext context, AssetItem assetItem)
     {
         var finalResult = new AssetCompilerResult();
-        var visitedItems = new HashSet<BuildAssetNode>();
+        var visitedItems = new HashSet<(BuildAssetNode Node, bool Compiles)>();
         var compiledItems = new Dictionary<AssetId, BuildStep>();
         Prepare(finalResult, context, assetItem, context.CompilationContext, visitedItems, compiledItems);
         return finalResult;
     }
 
-    private void Prepare(AssetCompilerResult finalResult, AssetCompilerContext context, AssetItem assetItem, Type compilationContext, HashSet<BuildAssetNode> visitedItems, Dictionary<AssetId, BuildStep> compiledItems, BuildStep? parentBuildStep = null, 
+    // A node is visited once in a traversal, except that a link that compiles it (Runtime or CompileContent) visits it again
+    // after one that doesn't (CompileAsset), to prepare its build steps.
+    private void Prepare(AssetCompilerResult finalResult, AssetCompilerContext context, AssetItem assetItem, Type compilationContext, HashSet<(BuildAssetNode Node, bool Compiles)> visitedItems, Dictionary<AssetId, BuildStep> compiledItems, BuildStep? parentBuildStep = null,
         BuildDependencyType dependencyType = BuildDependencyType.Runtime)
     {
         ArgumentNullException.ThrowIfNull(compilationContext);
         var assetNode = BuildDependencyManager.FindOrCreateNode(assetItem, compilationContext);
         compiledItems.TryGetValue(assetNode.AssetItem.Id, out var assetBuildSteps);
+        var compiles = (dependencyType & ~BuildDependencyType.CompileAsset) != 0;
 
         // Prevent re-entrancy in the same node
-        if (visitedItems.Add(assetNode))
+        if (!visitedItems.Contains((assetNode, Compiles: true)) && visitedItems.Add((assetNode, compiles)))
         {
             assetNode.Analyze(context);
 
-            // Invoke the compiler to prepare the build step for this asset if the dependency needs to compile it (Runtime or CompileContent)
-            if ((dependencyType & ~BuildDependencyType.CompileAsset) != 0 && assetBuildSteps is null)
+            // Invoke the compiler to prepare the build step for this asset if the dependency needs to compile it
+            if (compiles && assetBuildSteps is null)
             {
                 var mainCompiler = BuildDependencyManager.AssetCompilerRegistry.GetCompiler(assetItem.Asset.GetType(), assetNode.CompilationContext);
                 if (mainCompiler is null)

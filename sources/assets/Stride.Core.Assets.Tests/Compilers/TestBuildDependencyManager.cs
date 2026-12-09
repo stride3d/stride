@@ -158,6 +158,31 @@ public class TestBuildDependencyManager : CompilerTestBase
         RethrowAssertsFromThread(ex);
     }
 
+    [Fact]
+    public void AnAssetFirstNeededToCompileAnotherIsCompiledForALaterRuntimeReference()
+    {
+        var package = new Package();
+        // ReSharper disable once UnusedVariable - we need a package session to compile
+        var packageSession = new PackageSession(package);
+        // As a material that is the archetype of another and is used by a model
+        var shared = new AssetItem("shared", new SharedAsset(), package);
+        var derived = new AssetItem("derived", new DerivedAsset { Base = CreateRef<SharedContent>(shared) }, package);
+        var user = new AssetItem("user", new UserAsset { Shared = CreateRef<SharedContent>(shared) }, package);
+        var root = new AssetItem("root", new TwoPathsAsset { Derived = CreateRef<DerivedContent>(derived), User = CreateRef<UserContent>(user) }, package);
+        foreach (var item in new[] { shared, derived, user, root })
+            package.Assets.Add(item);
+        package.RootAssets.Add(new AssetReference(root.Id, root.Location));
+        var context = new AssetCompilerContext { CompilationContext = typeof(AssetCompilationContext) };
+
+        // The root follows its links in an order that changes with each compiler: in about half of them, the derived asset comes
+        // first and reaches the shared one, which it needs only to compile
+        for (var i = 0; i < 32; i++)
+        {
+            var assetBuildResult = new PackageCompiler(new RootPackageAssetEnumerator(package)).Prepare(context);
+            Assert.False(assetBuildResult.HasErrors);
+            Assert.Contains(shared, assetBuildResult.BuildSteps.Steps.OfType<AssetBuildStep>().Select(x => x.AssetItem));
+        }
+    }
 
     private static void AssertInThread(ref Exception? ex, Action assert)
     {
@@ -297,6 +322,70 @@ public class TestBuildDependencyManager : CompilerTestBase
     public class MyAsset12Compiler : TestAssertCompiler<MyAsset12> { }
     [AssetCompiler(typeof(MyAsset13), typeof(AssetCompilationContext))]
     public class MyAsset13Compiler : TestAssertCompiler<MyAsset13> { }
+
+    [DataContract, ReferenceSerializer, DataSerializerGlobal(typeof(ReferenceSerializer<SharedContent>), Profile = "Content")]
+    public class SharedContent { }
+    [DataContract, ReferenceSerializer, DataSerializerGlobal(typeof(ReferenceSerializer<DerivedContent>), Profile = "Content")]
+    public class DerivedContent { }
+    [DataContract, ReferenceSerializer, DataSerializerGlobal(typeof(ReferenceSerializer<UserContent>), Profile = "Content")]
+    public class UserContent { }
+    [DataContract, ReferenceSerializer, DataSerializerGlobal(typeof(ReferenceSerializer<TwoPathsContent>), Profile = "Content")]
+    public class TwoPathsContent { }
+
+    [DataContract, AssetDescription(".sdmytest"), AssetContentType(typeof(SharedContent))]
+    public class SharedAsset : Asset { }
+
+    [DataContract, AssetDescription(".sdmytest"), AssetContentType(typeof(DerivedContent))]
+    public class DerivedAsset : Asset
+    {
+        public SharedContent? Base;
+    }
+
+    [DataContract, AssetDescription(".sdmytest"), AssetContentType(typeof(UserContent))]
+    public class UserAsset : Asset
+    {
+        public SharedContent? Shared;
+    }
+
+    [DataContract, AssetDescription(".sdmytest"), AssetContentType(typeof(TwoPathsContent))]
+    public class TwoPathsAsset : Asset
+    {
+        public DerivedContent? Derived;
+        public UserContent? User;
+    }
+
+    [AssetCompiler(typeof(SharedAsset), typeof(AssetCompilationContext))]
+    public class SharedAssetCompiler : TestAssertCompiler<SharedAsset> { }
+
+    // As the material compiler with the materials it references
+    [AssetCompiler(typeof(DerivedAsset), typeof(AssetCompilationContext))]
+    public class DerivedAssetCompiler : TestAssertCompiler<DerivedAsset>
+    {
+        public override IEnumerable<BuildDependencyInfo> GetInputTypes(AssetItem assetItem)
+        {
+            yield return new BuildDependencyInfo(typeof(SharedAsset), typeof(AssetCompilationContext), BuildDependencyType.CompileAsset);
+        }
+    }
+
+    // As the procedural model compiler with its materials
+    [AssetCompiler(typeof(UserAsset), typeof(AssetCompilationContext))]
+    public class UserAssetCompiler : TestAssertCompiler<UserAsset>
+    {
+        public override IEnumerable<BuildDependencyInfo> GetInputTypes(AssetItem assetItem)
+        {
+            yield return new BuildDependencyInfo(typeof(SharedAsset), typeof(AssetCompilationContext), BuildDependencyType.Runtime | BuildDependencyType.CompileAsset);
+        }
+    }
+
+    [AssetCompiler(typeof(TwoPathsAsset), typeof(AssetCompilationContext))]
+    public class TwoPathsAssetCompiler : TestAssertCompiler<TwoPathsAsset>
+    {
+        public override IEnumerable<BuildDependencyInfo> GetInputTypes(AssetItem assetItem)
+        {
+            yield return new BuildDependencyInfo(typeof(DerivedAsset), typeof(AssetCompilationContext), BuildDependencyType.Runtime);
+            yield return new BuildDependencyInfo(typeof(UserAsset), typeof(AssetCompilationContext), BuildDependencyType.Runtime);
+        }
+    }
 
     #endregion Types
 }
