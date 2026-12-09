@@ -183,9 +183,29 @@ namespace Stride.Graphics
         /// <inheritdoc/>
         protected internal override void OnDestroyed(bool immediately = false)
         {
-            SafeRelease(ref nativeQueryHeap);
-            SafeRelease(ref readbackBuffer);
-            SafeRelease(ref readbackFence);
+            // The frames in flight may still write the queries, read them back and signal the read-back fence
+            if (immediately)
+            {
+                if (nativeQueryHeap is not null)
+                    GraphicsDevice.CommandListFence.WaitForFenceCPUInternal(GraphicsDevice.CommandListFence.NextFenceValue);
+
+                SafeRelease(ref nativeQueryHeap);
+                SafeRelease(ref readbackBuffer);
+                SafeRelease(ref readbackFence);
+            }
+            else
+            {
+                var frameFenceValue = GraphicsDevice.FrameFence.NextFenceValue;
+                if (nativeQueryHeap is not null)
+                    GraphicsDevice.FrameTemporaryResources.Enqueue(frameFenceValue, ToComPtr(nativeQueryHeap));
+                if (readbackBuffer is not null)
+                    GraphicsDevice.FrameTemporaryResources.Enqueue(frameFenceValue, ToComPtr(readbackBuffer));
+                if (readbackFence is not null)
+                    GraphicsDevice.FrameTemporaryResources.Enqueue(frameFenceValue, ToComPtr(readbackFence));
+                nativeQueryHeap = null;
+                readbackBuffer = null;
+                readbackFence = null;
+            }
 
             base.OnDestroyed(immediately);
         }
