@@ -42,7 +42,6 @@ jobs:
         env:
           StrideDisableAssetCompilerExecServerProxy: true
 
-      # MorphTargets isn't in StrideSamples.slnx, so it needs a run of its own.
       - name: Upgrade the samples
         shell: pwsh
         run: |
@@ -50,15 +49,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           dotnet msbuild build\samples.proj -t:UpgradeSamples -p:Configuration=Release
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          dotnet msbuild build\samples.proj -t:UpgradeSamples -p:Configuration=Release -p:SampleUpgradeTarget=$PWD\samples\Graphics\MorphTargets\MorphTargets.Game\MorphTargets.Game.sdpkg
-          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Build the samples
         shell: pwsh
         run: |
           dotnet build samples\StrideSamples.slnx -nr:false -v:m -p:WarningLevel=0
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          dotnet build samples\Graphics\MorphTargets\MorphTargets.Game\MorphTargets.Game.csproj -nr:false -v:m -p:WarningLevel=0
           if ($LASTEXITCODE -ne 0) { exit 1 }
         env:
           StrideDisableAssetCompilerExecServerProxy: true

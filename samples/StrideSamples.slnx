@@ -26,6 +26,10 @@
     <Project Path="Graphics/MaterialShader/MaterialShader.Game/MaterialShader.Game.csproj" />
     <Project Path="Graphics/MaterialShader/MaterialShader.Windows/MaterialShader.Windows.csproj" />
   </Folder>
+  <Folder Name="/Graphics/MorphTargets/">
+    <Project Path="Graphics/MorphTargets/MorphTargets.Game/MorphTargets.Game.csproj" />
+    <Project Path="Graphics/MorphTargets/MorphTargets.Windows/MorphTargets.Windows.csproj" />
+  </Folder>
   <Folder Name="/Graphics/SpriteFonts/">
     <Project Path="Graphics/SpriteFonts/SpriteFonts.Game/SpriteFonts.Game.csproj" />
     <Project Path="Graphics/SpriteFonts/SpriteFonts.Windows/SpriteFonts.Windows.csproj" />
