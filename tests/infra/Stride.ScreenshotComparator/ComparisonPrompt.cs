@@ -34,11 +34,11 @@ public abstract record ComparisonPrompt
               "regression only when the capture exhibits a quality / structural problem that NONE of the " +
               "baselines show.\n\n";
 
-    /// <summary>Optional per-frame hint, then the format directive: short reasoning, verdict on the last line.</summary>
+    /// <summary>Optional per-frame hint, then how to fill the answer: the differences first, then the verdict.</summary>
     protected string OutroWithHint() =>
         (string.IsNullOrEmpty(ExtraHint) ? "" : "\nFrame context: " + ExtraHint + "\n")
-        + "\nFirst list the visible differences in a few short lines, each with the rule above that covers it. "
-        + "Then end with a last line \"YES: <one-line reason>\" or \"NO: <one-line reason>\". "
+        + "\nFirst list the visible differences in \"differences\", each in a short line with the rule above that covers it. "
+        + "Then give \"verdict\", YES or NO, and \"reason\", in one line. "
         + "Answer NO only for a difference that matches a NO rule and that no YES rule covers.";
 
     /// <summary>Appends "- {line}\n" to <paramref name="sb"/> when <paramref name="flag"/> is true.</summary>
