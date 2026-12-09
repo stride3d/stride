@@ -314,6 +314,31 @@ public class StrideShaderTests
         return data;
     }
 
+    // Its kernel buffer is in rgroup PerDraw: the resource group it had in Stride 4.3, when it was declared in cbuffer PerDraw.
+    // With the generic arguments of SubsurfaceScatteringBlur.
+    [Theory]
+    [InlineData(Stride.Graphics.GraphicsPlatform.Direct3D11)]
+    [InlineData(Stride.Graphics.GraphicsPlatform.Direct3D12)]
+    [InlineData(Stride.Graphics.GraphicsPlatform.Vulkan)]
+    public void SubsurfaceScatteringBlurShaderCompiles(Stride.Graphics.GraphicsPlatform platform)
+    {
+        if (platform != Stride.Graphics.GraphicsPlatform.Vulkan && !OperatingSystem.IsWindows())
+            Assert.Skip("Direct3D shaders are compiled on Windows only");
+
+        using var provider = new FileSystemProvider($"/subsurface-{Guid.NewGuid():N}", AppContext.BaseDirectory);
+        using var compiler = new Stride.Shaders.Compiler.EffectCompiler(provider) { ValidateSpirv = true };
+        compiler.SourceDirectories.Add("assets/Stride/SDSL");
+
+        var mixin = new ShaderMixinSource { Name = "SubsurfaceScatteringBlurEffect" };
+        mixin.Mixins.Add(new ShaderClassSource("SubsurfaceScatteringBlurShader", "true", "false", "false", "256", "25", "0"));
+        var effectParameters = Stride.Shaders.Compiler.EffectCompilerParameters.Default with { Platform = platform };
+        var result = compiler.Compile(mixin, effectParameters, new Stride.Shaders.Compiler.CompilerParameters(), ObjectId.New()).WaitForResult();
+
+        Assert.False(result.CompilationLog.HasErrors, string.Join(Environment.NewLine, result.CompilationLog.Messages.Select(m => m.Text)));
+        var kernel = result.Bytecode.Reflection.ResourceBindings.First(b => b.KeyInfo.KeyName.EndsWith(".KernelBuffer"));
+        Assert.Equal("PerDraw", kernel.ResourceGroup);
+    }
+
     // A pixel shader reads SV_PrimitiveID with no geometry shader, after tessellation, or as written by a geometry shader.
     // The effect compiler runs each graphics API's backend: FXC (Direct3D 11), spirv_to_dxil (Direct3D 12), spirv-val (Vulkan).
     [Theory]
