@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using Stride.Core.IO;
+using Stride.Core.Serialization.Contents;
 
 namespace Stride.Core.Storage;
 
@@ -26,6 +27,10 @@ public class ObjectDatabase : IDisposable
     // stretches with no rebuilds. The editor never populates ContentIndexMap, so this is the only
     // reliable live set. Session-scoped: reset when the database is recreated on the next open.
     private readonly ConcurrentDictionary<ObjectId, byte> touchedObjectIds = new();
+
+    // The folder of the shared index files: the writable store when there is one
+    private readonly string sharedIndexUrl;
+    private readonly Dictionary<string, ContentIndexMap> sharedIndexes = [];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ObjectDatabase" /> class.
@@ -62,6 +67,7 @@ public class ObjectDatabase : IDisposable
         }
 
         ContentIndexMap.WriteableContentIndexMap = backendWrite.ContentIndexMap;
+        sharedIndexUrl = backend.IsReadOnly && vfsAdditionalUrl != null ? vfsAdditionalUrl : vfsMainUrl;
 
         BundleBackend = new BundleOdbBackend(vfsMainUrl);
 
@@ -125,8 +131,41 @@ public class ObjectDatabase : IDisposable
         return new ObjectDatabase(VirtualFileSystem.ApplicationDatabasePath, VirtualFileSystem.ApplicationDatabaseIndexName, VirtualFileSystem.LocalDatabasePath, loadDefaultBundle: true, defaultBundleName);
     }
 
+    /// <summary>
+    /// Gets the index file <c>index.&lt;name&gt;</c> of this database, which every process that uses the database shares.
+    /// </summary>
+    /// <param name="name">The name of the index.</param>
+    /// <param name="create"><c>true</c> to create the file when it doesn't exist; otherwise the method gives <c>null</c>.</param>
+    /// <remarks>
+    /// Its entries can be written again, and the last value of a URL wins. Call <see cref="Store{T}.LoadNewValues"/>
+    /// before a lookup to see what other processes wrote.
+    /// </remarks>
+    public ContentIndexMap? GetSharedIndex(string name, bool create)
+    {
+        lock (sharedIndexes)
+        {
+            if (sharedIndexes.TryGetValue(name, out var index))
+                return index;
+
+            var url = $"{sharedIndexUrl}/index.{name}";
+            if (!create && !VirtualFileSystem.FileExists(url))
+                return null;
+
+            index = Serialization.Contents.ContentIndexMap.Load(url, isReadOnly: backendWrite == null);
+            sharedIndexes.Add(name, index);
+            return index;
+        }
+    }
+
     public void Dispose()
     {
+        lock (sharedIndexes)
+        {
+            foreach (var index in sharedIndexes.Values)
+                index.Dispose();
+            sharedIndexes.Clear();
+        }
+
         backendRead1.Dispose();
         if (backendRead2 != null && !ReferenceEquals(backendRead2, backendRead1))
         {
