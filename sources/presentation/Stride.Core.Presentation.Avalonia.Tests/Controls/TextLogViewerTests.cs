@@ -3,7 +3,9 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -15,14 +17,22 @@ namespace Stride.Core.Presentation.Avalonia.Tests.Controls;
 
 public sealed class TextLogViewerTests
 {
-    private static (Window Window, ScrollViewer Scroll, ObservableList<ILogMessage> Log) Show()
+    private static (Window Window, ScrollViewer Scroll, ObservableList<ILogMessage> Log) Show(int width = 400, bool withToolBar = false)
     {
         var log = new ObservableList<ILogMessage>();
-        var window = new Window { Width = 400, Height = 200, Content = new TextLogViewer { LogMessages = log } };
+        var window = new Window { Width = width, Height = 200, Content = new TextLogViewer { LogMessages = log } };
         window.Styles.Add(new StyleInclude(new Uri("avares://Stride.Core.Presentation.Avalonia.Tests/"))
         {
             Source = new Uri("avares://Stride.Core.Presentation.Avalonia/Themes/TextLogViewerStyle.axaml"),
         });
+        // The template of the toolbars, which hold the search box
+        if (withToolBar)
+        {
+            window.Styles.Add(new StyleInclude(new Uri("avares://Stride.Core.Presentation.Avalonia.Tests/"))
+            {
+                Source = new Uri("avares://Stride.Core.Presentation.Avalonia/Themes/ToolBarStyle.axaml"),
+            });
+        }
         window.Show();
         Dispatcher.UIThread.RunJobs();
         var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().Single(x => x.Name == "PART_LogScrollViewer");
@@ -82,5 +92,22 @@ public sealed class TextLogViewerTests
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(0, scroll.Offset.Y);
+    }
+
+    [AvaloniaFact]
+    public void CtrlFInTheLogGoesToTheSearchBox()
+    {
+        // Wide enough for the search box to be in the toolbar, not in its overflow
+        var (window, _, log) = Show(width: 1200, withToolBar: true);
+        AddLines(log, "Line", 3);
+        Dispatcher.UIThread.RunJobs();
+        var text = window.GetVisualDescendants().OfType<SelectableTextBlock>().Single(x => x.Name == "PART_LogText");
+        var search = window.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "PART_SearchTextBox");
+
+        Assert.True(text.Focus());
+        window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(search.IsFocused);
     }
 }

@@ -75,7 +75,7 @@
             <sd:ToolBar x:Name="ToolBarSearch"
                         IsVisible="{TemplateBinding CanSearchLog}"
                         Margin="8 0 0 0">
-              <TextBox x:Name="TextBoxSearch"
+              <TextBox x:Name="PART_SearchTextBox"
                        Text="{Binding SearchToken, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, Delay=300}"
                        Width="256"
                        PlaceholderText="Search"></TextBox>

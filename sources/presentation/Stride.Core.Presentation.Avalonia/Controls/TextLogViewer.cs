@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Metadata;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -21,11 +22,13 @@ namespace Stride.Core.Presentation.Avalonia.Controls;
 [TemplatePart(Name = "PART_ClearLog", Type = typeof(Button))]
 [TemplatePart(Name = "PART_PreviousResult", Type = typeof(Button))]
 [TemplatePart(Name = "PART_NextResult", Type = typeof(Button))]
+[TemplatePart(Name = "PART_SearchTextBox", Type = typeof(TextBox))]
 public sealed class TextLogViewer : TemplatedControl
 {
     private IObservableCollection<ILogMessage>? messages;
     private SelectableTextBlock? textBlock;
     private ScrollViewer? scrollViewer;
+    private TextBox? searchTextBox;
     private readonly List<SearchRange> searchMatches = [];
     private SearchRange previousRange;
     private int currentResult;
@@ -50,6 +53,9 @@ public sealed class TextLogViewer : TemplatedControl
         ShowErrorMessagesProperty.Changed.AddClassHandler<TextLogViewer>(OnTextPropertyChanged);
         ShowFatalMessagesProperty.Changed.AddClassHandler<TextLogViewer>(OnTextPropertyChanged);
         ShowStacktraceProperty.Changed.AddClassHandler<TextLogViewer>(OnTextPropertyChanged);
+
+        // Before the controls of the viewer, which would take Ctrl+F for themselves
+        KeyDownEvent.AddClassHandler<TextLogViewer>((viewer, e) => viewer.FocusSearchOnFind(e), RoutingStrategies.Tunnel);
     }
 
     /// <summary>
@@ -413,7 +419,21 @@ public sealed class TextLogViewer : TemplatedControl
             nextResultButton.Click += NextResultClicked;
         }
 
+        searchTextBox = e.NameScope.Find<TextBox>("PART_SearchTextBox");
+
         ResetText();
+    }
+
+    // Ctrl+F (Cmd+F on macOS) from anywhere in the viewer goes to its search box, with the current search selected
+    private void FocusSearchOnFind(KeyEventArgs e)
+    {
+        var command = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
+        if (e.Key != Key.F || e.KeyModifiers != command || searchTextBox is not { IsEffectivelyVisible: true })
+            return;
+
+        searchTextBox.Focus(NavigationMethod.Tab);
+        searchTextBox.SelectAll();
+        e.Handled = true;
     }
 
     /// <inheritdoc />
