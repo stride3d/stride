@@ -167,6 +167,29 @@ public sealed class EffectCompilerCacheSharingTests : IDisposable
         Assert.Equal(0, nextBuild.CompileCount);
     }
 
+    [Fact]
+    public void RevertedShaderIsCompiledOnceToItsFirstBytecode()
+    {
+        ObjectId first;
+        using (var build = Open(EffectBytecodeCacheLoadSource.StartupCache))
+            first = build.Compile(shaderName).ComputeId();
+        var stored = StoredObjectPath(first);
+        var writeTime = DateTime.UtcNow - TimeSpan.FromDays(1);
+        File.SetLastWriteTimeUtc(stored, writeTime);
+
+        WriteShader(red: 0);
+        using (var build = Open(EffectBytecodeCacheLoadSource.StartupCache))
+            Assert.NotEqual(first, build.Compile(shaderName).ComputeId());
+
+        // The link names the edited bytecode, outdated once the file is reverted. A build that kept the result of its
+        // effect command for these inputs skips it; without that result, the effect is compiled once.
+        WriteShader(red: 1);
+        using var revertedBuild = Open(EffectBytecodeCacheLoadSource.StartupCache);
+        Assert.Equal(first, revertedBuild.Compile(shaderName).ComputeId());
+        Assert.Equal(1, revertedBuild.CompileCount);
+        Assert.Equal(writeTime, File.GetLastWriteTimeUtc(stored));
+    }
+
     private string StoredObjectPath(ObjectId id)
     {
         var name = id.ToString();
