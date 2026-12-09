@@ -106,8 +106,7 @@ internal sealed class MediaCodecVideoBackend : VideoBackend
             }
         }
 
-        var videoMetadata = mediaCodecVideoExtractor.MediaMetadata;
-        Instance.AllocateVideoTexture(videoMetadata.Width, videoMetadata.Height);
+        Instance.AllocateVideoTexture(videoWidth, videoHeight);
 
         return true;
     }
@@ -131,8 +130,6 @@ internal sealed class MediaCodecVideoBackend : VideoBackend
             audioSound.Dispose();
             audioSound = null;
         }
-
-        Instance.VideoTexture?.SetTargetContentToOriginalPlaceholder();
 
         lock (imageReaderLock)
         {
@@ -239,8 +236,9 @@ internal sealed class MediaCodecVideoBackend : VideoBackend
             ConvertYuv420ToRgba(planes[0], planes[1], planes[2], image.Width, image.Height, (byte*)rgbaScratch);
 
             var graphicsContext = Instance.Services.GetSafeServiceAs<GraphicsContext>();
-            var rgbaSpan = new ReadOnlySpan<byte>((void*)rgbaScratch, rgbaScratchSize);
-            target.SetData(graphicsContext.CommandList, rgbaSpan, arrayIndex: 0, mipLevel: 0);
+            Instance.VideoTexture.SetTargetContentToVideoStream(target);
+            Instance.VideoTexture.UpdateTopLevelMipmapFromData(graphicsContext, new ReadOnlySpan<byte>((void*)rgbaScratch, rgbaScratchSize));
+            Instance.VideoTexture.GenerateMipMaps(graphicsContext);
 
             Instance.NotifyFramePresented();
         }
