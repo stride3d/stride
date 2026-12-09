@@ -93,6 +93,30 @@ public static partial class NativeLockFile
         }
     }
 
+    /// <summary>
+    ///   Tells whether <see cref="TryAcquireFile"/> can lock byte ranges of a file between streams.
+    /// </summary>
+    /// <remarks>
+    ///   Not on macOS and iOS, nor on the 9p file system (the Windows drives of WSL): there the shared <c>flock</c> that .NET puts on
+    ///   each <see cref="FileStream"/> of the file blocks the byte-range locks of the other streams. <see cref="TryOpenLockedFile"/> works there.
+    /// </remarks>
+    public static bool SupportsByteRangeLocks(FileStream fileStream)
+    {
+        if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS())
+            return false;
+        if (!OperatingSystem.IsLinux())
+            return true;
+
+        try
+        {
+            return new DriveInfo(fileStream.Name).DriveFormat != "9p";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return true;
+        }
+    }
+
     /// <summary>Non-blocking lock acquisition that classifies failure for retry decisions.</summary>
     public static FileLockResult TryAcquireFile(FileStream fileStream, long offset, long count, bool exclusive)
     {

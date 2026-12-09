@@ -12,15 +12,12 @@ namespace Stride.Core.IO;
 /// <typeparam name="T">The type of elements in the store.</typeparam>
 public abstract class Store<T> : IDisposable where T : new()
 {
-    // macOS and iOS have no byte-range locks: there the store is locked as a whole, through the side file "<file>.lock".
-    private static readonly bool UseSideLockFile = OperatingSystem.IsMacOS() || OperatingSystem.IsIOS();
-
-    // Disabled where byte-range locks are unsupported (filesystems such as WSL2 9p); contention is handled by LockFile retry.
-    private static bool LockEnabled = true;
-
     // Spin first (per-entry writes are µs), then 1ms, then 5-25ms backoff; ~30s cap.
     // After that, proceed unlocked rather than hang: persistent failure means something external is stuck.
     private const int MaxLockAttempts = 2000;
+
+    // Where byte-range locks don't work (NativeLockFile.SupportsByteRangeLocks), the store is locked as a whole, through the side file "<file>.lock".
+    private bool? useSideLockFile;
 
     private static void WaitBeforeLockRetry(int attempt)
     {
@@ -29,20 +26,17 @@ public abstract class Store<T> : IDisposable where T : new()
         else Thread.Sleep(5 + Random.Shared.Next(20));
     }
 
-    // Retries on contention; only disables the global flag when the OS reports locking unsupported.
-    private static void LockFile(FileStream fileStream, long offset, long count, bool exclusive)
+    // Retries on contention: Contended means the lock was given up.
+    private static NativeLockFile.FileLockResult LockFile(FileStream fileStream, long offset, long count, bool exclusive)
     {
         for (int attempt = 0; attempt < MaxLockAttempts; attempt++)
         {
             var result = NativeLockFile.TryAcquireFile(fileStream, offset, count, exclusive);
-            if (result == NativeLockFile.FileLockResult.Acquired) return;
-            if (result == NativeLockFile.FileLockResult.Unsupported)
-            {
-                LockEnabled = false;
-                return;
-            }
+            if (result != NativeLockFile.FileLockResult.Contended)
+                return result;
             WaitBeforeLockRetry(attempt);
         }
+        return NativeLockFile.FileLockResult.Contended;
     }
 
     private static FileStream? LockSideFile(string path, bool exclusive)
@@ -72,21 +66,29 @@ public abstract class Store<T> : IDisposable where T : new()
         if (stream is not FileStream fileStream)
             return default;
 
-        if (UseSideLockFile)
-            return new StoreLock(sideFile: LockSideFile(fileStream.Name, exclusive));
+        useSideLockFile ??= !NativeLockFile.SupportsByteRangeLocks(fileStream);
+        if (useSideLockFile == false)
+        {
+            switch (LockFile(fileStream, position, long.MaxValue - position, exclusive))
+            {
+                case NativeLockFile.FileLockResult.Acquired:
+                    return new StoreLock(rangeFile: fileStream, rangePosition: position);
+                case NativeLockFile.FileLockResult.Contended:
+                    return default;
+                default:
+                    useSideLockFile = true;
+                    break;
+            }
+        }
 
-        if (!LockEnabled)
-            return default;
-
-        LockFile(fileStream, position, long.MaxValue - position, exclusive);
-        return new StoreLock(rangeFile: fileStream, rangePosition: position);
+        return new StoreLock(sideFile: LockSideFile(fileStream.Name, exclusive));
     }
 
     private readonly struct StoreLock(FileStream? rangeFile = null, long rangePosition = 0, FileStream? sideFile = null) : IDisposable
     {
         public void Dispose()
         {
-            if (rangeFile != null && LockEnabled)
+            if (rangeFile != null)
                 NativeLockFile.TryUnlockFile(rangeFile, rangePosition, long.MaxValue - rangePosition);
             sideFile?.Dispose();
         }
