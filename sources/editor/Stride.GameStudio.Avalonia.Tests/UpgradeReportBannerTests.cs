@@ -194,6 +194,27 @@ public sealed class UpgradeReportBannerTests
         Assert.Empty(VSProjectHelper.GetUpgradeRecords(project).Backups);
     }
 
+    [AvaloniaFact]
+    public async Task ABackupFolderWithoutItsListOfFilesIsNoBackup()
+    {
+        using var fixture = ShellSessionFixture.Create();
+        var project = Directory.GetFiles(fixture.PackageDirectory, "*.csproj").Single();
+        var backup = new UpgradeBackup(fixture.PackageDirectory, DateTime.Now);
+        backup.Snapshot(project);
+        VSProjectHelper.SetUpgradeRecord(project, "Stride", "4.5.5", backupFolder: backup.FolderPath);
+        var report = Path.Combine(fixture.PackageDirectory, UpgradeReportWriter.FileName);
+        File.WriteAllText(report, "# Upgrade report: Game.csproj\n");
+        await fixture.OpenAsync();
+        var banner = fixture.Main.UpgradeReportBanner;
+        Assert.True(await WaitAsync(() => banner.CanRevert));
+
+        // A read while the backup folder is deleted: its list of files is gone, the folder not yet
+        File.Delete(Directory.GetFiles(backup.FolderPath!, "*.jsonl").Single());
+        File.AppendAllText(report, "\nTouched.\n");
+        Assert.True(await WaitAsync(() => !banner.CanRevert));
+        Assert.Equal("Remove the report", banner.RemoveReportsLabel);
+    }
+
     // Records in the project of the fixture an upgrade kept unfinished, with these steps left
     private static string WriteUnfinishedRecord(ShellSessionFixture fixture, string steps)
     {

@@ -30,7 +30,6 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
     private IReadOnlyList<string> reports = [];
     private IReadOnlyList<UnfinishedProject> unfinished = [];
     private IReadOnlyList<ProjectBackups> backups = [];
-    private IReadOnlyList<string> revertFolders = [];
     private bool isVisible;
     private bool hasReports;
     private bool isUnfinished;
@@ -163,10 +162,8 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
                     .Where(x => x.ProjectPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) && File.Exists(x.ProjectPath))
                     .Select(x => (x.Name, x.ProjectPath, Records: ReadRecords(x.ProjectPath)))
                     .ToList();
-                var projectBackups = records.Where(x => x.Records.Backups.Count > 0).Select(x => new ProjectBackups(x.ProjectPath, x.Records.Backups, [.. x.Records.Backups.Where(Directory.Exists)])).ToList();
                 return (Unfinished: records.Select(x => new UnfinishedProject(x.Name, x.ProjectPath, x.Records.Unfinished)).Where(x => x.Steps.Count > 0).ToList(),
-                    Backups: projectBackups,
-                    RevertFolders: projectBackups.SelectMany(x => x.Folders).Distinct(StringComparer.OrdinalIgnoreCase).Where(UpgradeBackup.CanOpen).ToList());
+                    Backups: records.Where(x => x.Records.Backups.Count > 0).Select(x => new ProjectBackups(x.ProjectPath, x.Records.Backups, [.. x.Records.Backups.Where(UpgradeBackup.CanOpen)])).ToList());
             })
             .ContinueWith(task =>
             {
@@ -180,7 +177,7 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
 
                 void Set()
                 {
-                    (unfinished, backups, revertFolders) = task.Result;
+                    (unfinished, backups) = task.Result;
                     Refresh();
                 }
             });
@@ -191,9 +188,9 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
     {
         IsUnfinished = unfinished.Count > 0;
         CanRetry = unfinished.Any(x => x.CanRetry);
-        CanRevert = revertFolders.Count > 0;
         // A backup the records name stays until it is removed, also once the report is deleted by hand: a revert would put it back
         var hasBackup = backups.Any(x => x.ExistingFolders.Count > 0);
+        CanRevert = hasBackup;
         HasReports = Reports.Count > 0;
         IsVisible = IsUnfinished || HasReports || hasBackup;
         CanRemoveReports = !IsUnfinished && (Reports.Count > 0 || hasBackup);
@@ -260,8 +257,12 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
     }
 
     // A project whose records name the backup folders of the last upgrade, and those of them on this computer: the backup folders
-    // are not in version control, while the records are
+    // are not in version control, while the records are. A folder without its list of files, such as one being deleted, is no
+    // backup: Revert and Remove both offer the same folders.
     private sealed record ProjectBackups(string ProjectPath, IReadOnlyList<string> Folders, IReadOnlyList<string> ExistingFolders);
+
+    // The backup folders on this computer that the records of the projects name
+    private List<string> ExistingBackupFolders() => backups.SelectMany(x => x.ExistingFolders).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>
     /// What a revert of the last upgrade does, for the question that offers it, with the files changed since the upgrade.
@@ -414,7 +415,7 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
 
     private async Task RevertAsync()
     {
-        var folders = revertFolders;
+        var folders = ExistingBackupFolders();
         var question = await Task.Run(() => FormatRevertQuestion(folders));
         var text = Tr._p("Message", "Revert the last upgrade?") + Environment.NewLine + Environment.NewLine + question;
         if (session?.HasUnsavedChanges == true)
@@ -464,7 +465,7 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
 
     private async Task RemoveReportsAsync()
     {
-        var folders = backups.SelectMany(x => x.ExistingFolders).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var folders = ExistingBackupFolders();
         var text = (Reports.Count, folders.Count) switch
         {
             (_, 0) => string.Format(Tr._p("Message", "Remove {0}? Do it once you handled every item it lists."), string.Join(", ", Reports)),
