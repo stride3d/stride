@@ -1,0 +1,279 @@
+name: Release VS Package
+
+# The VS 2022 package (4.3.x) of this branch. Its file name is the one of master's workflow: a dispatch on this branch
+# runs this file, and nuget.org's trusted publishing policy names that file.
+run-name: VS Package (master-4.3)${{ inputs.deploy && ' · deploy' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy to NuGet.org
+        default: false
+        type: boolean
+
+concurrency:
+  group: release-vspackage-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  Validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # GITHUB_TOKEN can't read team membership: the Stride Bot app can (Organization Members: Read).
+      - name: Get the Stride Bot token
+        id: bot
+        if: ${{ inputs.deploy }}
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.STRIDE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.STRIDE_BOT_PRIVATE_KEY }}
+          permission-members: read
+
+      - name: Check release permissions
+        if: ${{ inputs.deploy }}
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          ORG=$(echo "${{ github.repository }}" | cut -d/ -f1)
+          TEAM="stride-release-managers"
+          USER="${{ github.actor }}"
+          if ! gh api "orgs/$ORG/teams/$TEAM/memberships/$USER" --silent 2>/dev/null; then
+            echo "::error::Deploy blocked: '$USER' is not a member of $ORG/$TEAM, or the Stride Bot token cannot read it (missing Organization Members: Read). Requires stride-release-managers membership."
+            exit 1
+          fi
+
+  Package:
+    name: Package VS Extension
+    needs: Validate
+    runs-on: windows-2025-vs2026
+    # No environment and no secrets: the package is signed by the Deploy job, in production.
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: microsoft/setup-msbuild@v2
+
+      # Debug, as build-vs-package.yml: the Release build of the extension fails.
+      - name: Build the extension
+        run: |
+          msbuild sources\tools\Stride.VisualStudio.Package\Stride.VisualStudio.Package.csproj `
+            -restore -m -nr:false -v:m `
+            -p:Configuration=Debug `
+            -p:StrideSkipUnitTests=true `
+            -p:StrideSkipAutoPack=true
+
+      # The nuspec takes packageinstall from its bin\Release.
+      - name: Build packageinstall
+        run: dotnet build sources\tools\Stride.VisualStudio.PackageInstall\Stride.VisualStudio.PackageInstall.csproj -c Release -nr:false -v:m
+
+      - name: Pack
+        run: |
+          dotnet pack sources\tools\Stride.VisualStudio.PackageInstall\Stride.VisualStudio.PackageInstall.csproj `
+            --no-build -c Release -nr:false -v:m -o bin\vsix `
+            "-p:NuspecFile=$PWD\sources\tools\Stride.VisualStudio.Package\Stride.VisualStudio.Package.nuspec" `
+            "-p:NuspecBasePath=$PWD\sources\tools\Stride.VisualStudio.Package"
+
+      - name: Get version
+        id: version
+        shell: pwsh
+        run: |
+          $nupkg = Get-ChildItem -Path bin/vsix -Filter "*.nupkg" | Select-Object -First 1
+          if (-not ($nupkg -and $nupkg.BaseName -match '\.(\d+\.\d+\.\d+)$')) {
+            echo "::error::Could not determine a version from the VS package nupkg name"
+            exit 1
+          }
+          echo "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          echo "::notice title=Packaged VS package::$($Matches[1])"
+
+      # The version is bumped by hand in the nuspec and the .vsix manifest
+      - name: Guard against re-publishing an existing version
+        if: ${{ inputs.deploy }}
+        shell: bash
+        run: |
+          TAG="vspackage/${{ steps.version.outputs.version }}"
+          if git rev-parse "$TAG" >/dev/null 2>&1 && [ -z "$(git tag --points-at HEAD --list "$TAG")" ]; then
+            echo "::error::VS package ${{ steps.version.outputs.version }} is already released (tag $TAG on another commit). Bump the version in Stride.VisualStudio.Package.nuspec and source.extension.vsixmanifest."
+            exit 1
+          fi
+
+      - name: Summary
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $nupkg = Get-ChildItem -Path bin/vsix -Filter "*.nupkg" | Select-Object -First 1
+          $summary = @(
+            "## Stride VS Package ${{ steps.version.outputs.version }} (master-4.3)"
+            ""
+            "- Deploy: $(if ('${{ inputs.deploy }}' -eq 'true') { 'yes' } else { 'no' })"
+            "- $($nupkg.Name): SHA256 $((Get-FileHash $nupkg.FullName).Hash)"
+          )
+          # The Visual Studio versions the .vsix installs on, from its manifest
+          $package = [System.IO.Compression.ZipFile]::OpenRead($nupkg.FullName)
+          try {
+            foreach ($entry in $package.Entries | Where-Object { $_.FullName -like 'tools/*.vsix' }) {
+              $vsix = [System.IO.Compression.ZipArchive]::new($entry.Open())
+              try {
+                $reader = [System.IO.StreamReader]::new($vsix.GetEntry('extension.vsixmanifest').Open())
+                $manifest = [xml]$reader.ReadToEnd()
+                $reader.Dispose()
+                $identity = $manifest.PackageManifest.Metadata.Identity
+                $targets = @($manifest.PackageManifest.Installation.InstallationTarget | ForEach-Object { $_.Version } | Select-Object -Unique) -join ', '
+                $summary += "- $($entry.Name): $($identity.Id) $($identity.Version), Visual Studio $targets"
+              } finally {
+                $vsix.Dispose()
+              }
+            }
+          } finally {
+            $package.Dispose()
+          }
+          $summary | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          $summary
+
+      - name: Upload VSIX artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: stride-vsix-${{ steps.version.outputs.version }}
+          path: bin/vsix/*.nupkg
+          if-no-files-found: error
+          retention-days: 30
+
+  Deploy:
+    name: Deploy VS Package
+    if: ${{ inputs.deploy }}
+    needs: Package
+    runs-on: windows-2025  # the sign tool needs Windows
+    environment: production  # requires manual approval in GitHub settings
+    defaults:
+      run:
+        shell: bash
+    env:
+      MSYS_NO_PATHCONV: 1  # Git Bash: keep tag and path arguments as they are
+    permissions:
+      contents: read
+      id-token: write # nuget.org trusted publishing
+    steps:
+      # The Stride Release app's key is only in the production environment.
+      - name: Get the Stride Release token
+        id: release
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.STRIDE_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.STRIDE_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@v7  # full history + tags for the changelog and tagging
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ steps.release.outputs.token }}  # push the vspackage/<version> tag
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # The version of build/sign (update.bat), the one master pins in build/package/dotnet-tools.json
+      - name: Install signing tool
+        run: dotnet tool install sign --tool-path ./sign-tool --version 0.9.0-beta.23127.3
+
+      - name: Download VSIX artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: stride-vsix-${{ needs.Package.outputs.version }}
+          path: bin/vsix
+
+      # Signs the .vsix inside the package, then the package itself. packageinstall stays unsigned, as in 4.3.0.
+      - name: Sign
+        shell: pwsh
+        run: |
+          '**/*.vsix' | Set-Content sign-file-list.txt
+          ./sign-tool/sign code azure-key-vault bin/vsix/*.nupkg `
+            --description "Stride" `
+            --description-url "https://stride3d.net" `
+            --publisher-name "Stride" `
+            --azure-key-vault-tenant-id "$env:StrideSignTenantId" `
+            --azure-key-vault-client-id "$env:StrideSignClientId" `
+            --azure-key-vault-client-secret "$env:StrideSignClientSecret" `
+            --azure-key-vault-certificate "$env:StrideSignKeyVaultCertificate" `
+            --azure-key-vault-url "https://$($env:StrideSignKeyVaultName).vault.azure.net/" `
+            --file-list sign-file-list.txt `
+            -v Information
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        env:
+          StrideSignTenantId: ${{ secrets.STRIDE_SIGN_TENANT_ID }}
+          StrideSignClientId: ${{ secrets.STRIDE_SIGN_CLIENT_ID }}
+          StrideSignClientSecret: ${{ secrets.STRIDE_SIGN_CLIENT_SECRET }}
+          StrideSignKeyVaultCertificate: ${{ secrets.STRIDE_SIGN_KEYVAULT_CERTIFICATE }}
+          StrideSignKeyVaultName: ${{ secrets.STRIDE_SIGN_KEYVAULT_NAME }}
+
+      # A short-lived key from nuget.org's trusted publishing policy for this workflow file, instead of a stored one
+      - name: NuGet login
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.STRIDE_NUGET_USER }}
+
+      # No --skip-duplicate: a version already on nuget.org must fail the run, not look published
+      - name: Push to NuGet
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path bin/vsix -Filter "*.nupkg" | ForEach-Object {
+            echo "Pushing $($_.Name)..."
+            dotnet nuget push $_.FullName --api-key $env:STRIDE_NUGET_API_KEY --source "https://api.nuget.org/v3/index.json"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+        env:
+          STRIDE_NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+
+      - name: Tag release
+        run: |
+          TAG="vspackage/${{ needs.Package.outputs.version }}"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists, skipping"
+          else
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ steps.release.outputs.token }}
+        run: |
+          TAG="vspackage/${{ needs.Package.outputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists, skipping"
+          else
+            # Since 4.3.0, tagged vsix/19 before the vspackage/* tags
+            NOTES=$(git log --no-merges --pretty='- %s (%h)' "vsix/19..$TAG" -- sources/tools/Stride.VisualStudio.*)
+            {
+              echo "## What's changed in the Stride Visual Studio package (VS 2022)"
+              echo ""
+              echo "$NOTES"
+            } > vspackage-notes.md
+            # Never the repository's "Latest" release (that's the engine).
+            gh release create "$TAG" \
+              --title "Stride VS Package ${{ needs.Package.outputs.version }} (VS 2022)" \
+              --notes-file vspackage-notes.md \
+              --latest=false \
+              bin/vsix/*.nupkg
+          fi
+
+      - name: Publish summary
+        if: success()
+        run: |
+          V="${{ needs.Package.outputs.version }}"
+          {
+            echo "## Published Stride.VisualStudio.Package $V"
+            echo ""
+            echo "- [nuget.org](https://www.nuget.org/packages/Stride.VisualStudio.Package/$V)"
+            echo "- [GitHub Release](${{ github.server_url }}/${{ github.repository }}/releases/tag/vspackage/$V)"
+          } >> "$GITHUB_STEP_SUMMARY"
