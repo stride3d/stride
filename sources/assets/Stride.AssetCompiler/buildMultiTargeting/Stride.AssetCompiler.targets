@@ -1,0 +1,21 @@
+<Project>
+  <!-- A project with TargetFrameworks packs in its outer build, which NuGet gives the buildMultiTargeting/ files of its
+       packages only: the pack content of Stride.PackAssets.targets comes from an inner build, the first one, the target
+       framework the asset compiler loads the project with (_StridePrepareAssetCompiler). Imported before NuGet's pack
+       targets, which read BeforePack into PackDependsOn. -->
+  <PropertyGroup>
+    <BeforePack>$(BeforePack);_StridePrepareAssetsForPackFromInnerBuild</BeforePack>
+  </PropertyGroup>
+
+  <Target Name="_StridePrepareAssetsForPackFromInnerBuild">
+    <PropertyGroup>
+      <_StridePackAssetsTargetFramework>$([System.String]::Copy('$(TargetFrameworks)').Split(';')[0].Trim())</_StridePackAssetsTargetFramework>
+    </PropertyGroup>
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_StrideGetAssetsForPack" Properties="TargetFramework=$(_StridePackAssetsTargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="_StrideAssetForPack" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(_StrideAssetForPack)" Pack="true" />
+    </ItemGroup>
+  </Target>
+</Project>

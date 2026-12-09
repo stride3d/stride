@@ -105,8 +105,10 @@
     <Touch Files="$(_StridePackAssetsFileBase).stamp" AlwaysCreate="true" />
   </Target>
 
-  <!-- The files to pack, from the list of the last successful run: this one, or the one that left nothing to do. -->
-  <Target Name="_StridePrepareAssetsForPack" DependsOnTargets="$(_StridePackBuildFirst);_StridePackAssets"
+  <!-- The files to pack, from the list of the last successful run: this one, or the one that left nothing to do. A
+       multi-targeting project packs in its outer build, where NuGet does not import this file from the package: there,
+       buildMultiTargeting/Stride.AssetCompiler.targets asks an inner build for them. -->
+  <Target Name="_StrideGetAssetsForPack" DependsOnTargets="$(_StridePackBuildFirst);_StridePackAssets" Returns="@(_StrideAssetForPack)"
           Condition="'$(StridePackAssets)' == 'true' Or '$(StrideContainsAssetTypes)' == 'true' Or '$(StridePackageKind)' != '' Or '@(StrideCompanionProject)' != '' Or '@(StrideCompanionPackage)' != ''">
     <ReadLinesFromFile File="$(_StridePackAssetsFileBase).outputs">
       <Output TaskParameter="Lines" ItemName="_StridePackAssetsLine" />
@@ -116,10 +118,15 @@
         <SourcePath>$([System.String]::new('%(Identity)').Split('|')[0])</SourcePath>
         <PackagePath>$([System.String]::new('%(Identity)').Split('|')[1])</PackagePath>
       </_StridePackAssetsLine>
-      <None Include="%(_StridePackAssetsLine.SourcePath)">
-        <Pack>true</Pack>
+      <_StrideAssetForPack Include="%(_StridePackAssetsLine.SourcePath)">
         <PackagePath>%(_StridePackAssetsLine.PackagePath)</PackagePath>
-      </None>
+      </_StrideAssetForPack>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_StridePrepareAssetsForPack" DependsOnTargets="_StrideGetAssetsForPack">
+    <ItemGroup>
+      <None Include="@(_StrideAssetForPack)" Pack="true" />
     </ItemGroup>
   </Target>
 </Project>
