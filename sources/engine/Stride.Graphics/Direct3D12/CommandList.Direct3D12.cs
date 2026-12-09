@@ -65,9 +65,11 @@ namespace Stride.Graphics
         // recorded so submission corrects the first-touch guess (SubmittedLayoutReplay).
         private readonly Dictionary<GraphicsResource, SubresourceLayoutTracker> cbLayouts = new();
 
-        // Mappings from CPU-side Descriptor Handles to GPU-side Descriptor Handles
-        private readonly Dictionary<nuint, GpuDescriptorHandle> srvMapping = [];
-        private readonly Dictionary<nuint, GpuDescriptorHandle> samplerMapping = [];
+        // Mappings from CPU-side Descriptor Handles to GPU-side Descriptor Handles. The key also holds the pool reset count
+        // of a Descriptor Set (DescriptorSet.PoolResetCount), since a set allocated after a pool reset reuses the handles
+        // of an earlier one; it is 0 for the Descriptor of a single view.
+        private readonly Dictionary<(nuint Handle, int PoolResetCount), GpuDescriptorHandle> srvMapping = [];
+        private readonly Dictionary<(nuint Handle, int PoolResetCount), GpuDescriptorHandle> samplerMapping = [];
 
         internal readonly Queue<ComPtr<ID3D12GraphicsCommandList7>> NativeCommandLists = new();
 
@@ -941,7 +943,7 @@ namespace Stride.Graphics
                 if (srvBindCount > 0 && descriptorSet.SrvStart.Ptr != 0)
                 {
                     // Check if we need to copy them to Shader-visible Descriptor heap
-                    if (!srvMapping.TryGetValue(descriptorSet.SrvStart.Ptr, out GpuDescriptorHandle gpuSrvStart))
+                    if (!srvMapping.TryGetValue((descriptorSet.SrvStart.Ptr, descriptorSet.PoolResetCount), out GpuDescriptorHandle gpuSrvStart))
                     {
                         var srvCount = descriptorSet.Description.SrvCount;
 
@@ -966,7 +968,7 @@ namespace Stride.Graphics
                         gpuSrvStart = new GpuDescriptorHandle(srvHeap.GPUDescriptorHandleForHeapStart.Ptr +
                                                               (nuint) (srvHeapOffset * GraphicsDevice.SrvHandleIncrementSize));
 
-                        srvMapping.Add(descriptorSet.SrvStart.Ptr, gpuSrvStart);
+                        srvMapping.Add((descriptorSet.SrvStart.Ptr, descriptorSet.PoolResetCount), gpuSrvStart);
 
                         // Bump
                         srvHeapOffset += srvCount;
@@ -990,7 +992,7 @@ namespace Stride.Graphics
                 if (samplerBindCount > 0 && descriptorSet.SamplerStart.Ptr != 0)
                 {
                     // Check if we need to copy them to Shader-visible Descriptor heap
-                    if (!samplerMapping.TryGetValue(descriptorSet.SamplerStart.Ptr, out var gpuSamplerStart))
+                    if (!samplerMapping.TryGetValue((descriptorSet.SamplerStart.Ptr, descriptorSet.PoolResetCount), out var gpuSamplerStart))
                     {
                         var samplerCount = descriptorSet.Description.SamplerCount;
 
@@ -1013,7 +1015,7 @@ namespace Stride.Graphics
                         gpuSamplerStart = new GpuDescriptorHandle(samplerHeap.GPUDescriptorHandleForHeapStart.Ptr +
                                                                   (nuint) (samplerHeapOffset * GraphicsDevice.SamplerHandleIncrementSize));
 
-                        samplerMapping.Add(descriptorSet.SamplerStart.Ptr, gpuSamplerStart);
+                        samplerMapping.Add((descriptorSet.SamplerStart.Ptr, descriptorSet.PoolResetCount), gpuSamplerStart);
 
                         // Bump
                         samplerHeapOffset += samplerCount;
@@ -1611,7 +1613,7 @@ namespace Stride.Graphics
         /// </returns>
         private GpuDescriptorHandle GetGpuDescriptorHandle(CpuDescriptorHandle cpuHandle)
         {
-            if (!srvMapping.TryGetValue(cpuHandle.Ptr, out var resultGpuHandle))
+            if (!srvMapping.TryGetValue((cpuHandle.Ptr, 0), out var resultGpuHandle))
             {
                 var srvCount = 1;
 
@@ -1633,7 +1635,7 @@ namespace Stride.Graphics
                 resultGpuHandle = new GpuDescriptorHandle(srvHeap.GPUDescriptorHandleForHeapStart.Ptr +
                                                           (nuint) (srvHeapOffset * GraphicsDevice.SrvHandleIncrementSize));
 
-                srvMapping.Add(cpuHandle.Ptr, resultGpuHandle);
+                srvMapping.Add((cpuHandle.Ptr, 0), resultGpuHandle);
 
                 // Bump
                 srvHeapOffset += srvCount;
