@@ -192,6 +192,7 @@ namespace Stride.Audio
         /// The final resulting pitch depends on the listener and emitter relative velocity.
         /// The final resulting channel volumes depend on the listener and emitter relative positions and the value of <see cref="IPlayableSound.Volume"/>.
         /// </para>
+        /// <para>The listener is the one the instance was created with. Its state is read at each call, as the emitter's: call <see cref="Apply3D"/> again when either one moves.</para>
         /// </remarks>
         public void Apply3D(AudioEmitter emitter)
         {
@@ -203,6 +204,10 @@ namespace Stride.Audio
             if (emitter == null)
                 throw new ArgumentNullException(nameof(emitter));
 
+            // The audio layer places the sound relative to the listener's state. Only a changed listener is sent:
+            // on macOS and iOS the listeners of a device share one state, and an unchanged one would undo another's update.
+            if (!Listener.IsUpToDate)
+                Listener.Update();
             emitter.Apply3D(Source);
         }
 

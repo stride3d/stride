@@ -43,8 +43,9 @@ namespace Stride.Audio
         /// the effective volume of the sound is a combination of the two effects.</para>
         /// <para>
         /// The final resulting pitch depends on the listener and emitter relative velocity. 
-        /// The final resulting channel volumes depend on the listener and emitter relative positions and the value of <see cref="IPlayableSound.Volume"/>. 
+        /// The final resulting channel volumes depend on the listener and emitter relative positions and the value of <see cref="IPlayableSound.Volume"/>.
         /// </para>
+        /// <para>The listener is the one the instance was created with. Its state is read at each call, as the emitter's: call <see cref="Apply3D"/> again when either one moves.</para>
         /// </remarks>
         void Apply3D(AudioEmitter emitter);
     }
