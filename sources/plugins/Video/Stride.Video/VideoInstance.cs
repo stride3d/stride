@@ -312,7 +312,7 @@ namespace Stride.Video
         /// <summary>Restarts the video from the beginning.</summary>
         public void RestartVideo() => Seek(playRange.Start);
 
-        /// <summary>Stops the video.</summary>
+        /// <summary>Stops the video; the component's target keeps the last frame shown.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Stop()
         {
@@ -324,7 +324,6 @@ namespace Stride.Video
             if (IsMediaValid())
             {
                 backend.Stop();
-                videoTexture?.SetTargetContentToOriginalPlaceholder();
                 CurrentTime = playRange.Start;
                 PlayState = PlayState.Stopped;
             }

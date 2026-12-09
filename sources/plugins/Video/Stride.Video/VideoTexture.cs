@@ -109,10 +109,16 @@ namespace Stride.Video
 
         public unsafe void UpdateTopLevelMipmapFromData(GraphicsContext context, VideoImage image)
         {
+            UpdateTopLevelMipmapFromData(context, new ReadOnlySpan<byte>((void*)image.Buffer, image.BufferSize));
+        }
+
+        /// <summary>
+        /// Copies a decoded RGBA frame of the video's size into the top-level mipmap of the video texture.
+        /// </summary>
+        public void UpdateTopLevelMipmapFromData(GraphicsContext context, ReadOnlySpan<byte> rgbaData)
+        {
             // "videoComponent.Target" contains the mip mapped video texture at this point.
-            // We now copy the new video frame directly into the video texture's first mip level:
-            var dataPointer = new ReadOnlySpan<byte>((void*)image.Buffer, image.BufferSize);
-            renderTargetMipMaps[0].SetData(context.CommandList, dataPointer, arrayIndex: 0, mipLevel: 0);
+            renderTargetMipMaps[0].SetData(context.CommandList, rgbaData, arrayIndex: 0, mipLevel: 0);
         }
 
         public void CopyDecoderOutputToTopLevelMipmap(GraphicsContext context, Texture decoderOutputTexture)
@@ -182,6 +188,9 @@ namespace Stride.Video
 
         public void Dispose()
         {
+            // While swapped, renderTargetTexture holds the target's own texture: give it back before disposing.
+            SetTargetContentToOriginalPlaceholder();
+
             DeallocateTextureViewsForMipMaps();
             renderTargetMipMaps = null;
 

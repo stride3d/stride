@@ -157,15 +157,10 @@ internal sealed class FFmpegVideoBackend : VideoBackend
         var target = Instance.VideoComponent.Target;
         if (target != null)
         {
-            // Upload decoded RGBA directly into the user's Target. We bypass VideoTexture's
-            // Swap-based ping-pong: it stashes the last frame in an internal texture and
-            // reverts the user Target on Stop(), making the decoded frame disappear after EOF.
             var graphicsContext = Instance.Services.GetSafeServiceAs<GraphicsContext>();
-            unsafe
-            {
-                var data = new ReadOnlySpan<byte>((void*)streamInfo.Image.Buffer, streamInfo.Image.BufferSize);
-                target.SetData(graphicsContext.CommandList, data, arrayIndex: 0, mipLevel: 0);
-            }
+            Instance.VideoTexture.SetTargetContentToVideoStream(target);
+            Instance.VideoTexture.UpdateTopLevelMipmapFromData(graphicsContext, streamInfo.Image);
+            Instance.VideoTexture.GenerateMipMaps(graphicsContext);
 
             Instance.NotifyFramePresented();
         }
