@@ -43,21 +43,14 @@
     <Compile Include="..\..\shared\UpgradeRecord.cs" Link="Shared\UpgradeRecord.cs" />
     <Compile Include="..\..\shared\UpgradeFailureQuestion.cs" Link="Shared\UpgradeFailureQuestion.cs" />
   </ItemGroup>
-  <PropertyGroup>
-    <!-- Stride.Cli isn't in the solution: in a solution build, MSBuild would build it, and so its references, in their
-         default configuration (Debug), where BundleStrideCli publishes the extension's (Release on CI) -->
-    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
-  </PropertyGroup>
   <ItemGroup>
     <!-- Build-order only (the extension spawns the CLI, it doesn't reference its assembly): pulls Stride.Cli into
          the same MSBuild invocation so its shared Stride.Core is built once and deduped against the rest of the
-         solution, instead of the BundleStrideCli publish racing a concurrent build over Stride.Core's obj. Built
-         outside of the solution, so that its references take its configuration too. -->
+         solution, instead of the BundleStrideCli publish racing a concurrent build over Stride.Core's obj. -->
     <ProjectReference Include="..\..\launcher\Stride.Cli\Stride.Cli.csproj"
                       ReferenceOutputAssembly="false"
                       SkipGetTargetFrameworkProperties="true"
-                      Private="false"
-                      GlobalPropertiesToRemove="BuildingSolutionFile;CurrentSolutionConfigurationContents" />
+                      Private="false" />
   </ItemGroup>
   <!-- Bundle the (net10) stride CLI into the VSIX under tools\stride\ so the extension can spawn it. Publishing
        framework-dependent keeps it small; it runs on the machine's .NET 10 install. -->
