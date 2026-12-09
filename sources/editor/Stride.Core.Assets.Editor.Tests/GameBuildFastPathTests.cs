@@ -222,11 +222,11 @@ public sealed class GameBuildFastPathTests : IDisposable
     public void TheKeySeparatesTheProjectsPlatformsConfigurationsAndProperties()
     {
         var project = Full("Game.Linux/Game.Linux.csproj");
-        var request = new GameProjectBuildRequest(project, "Linux", new Dictionary<string, string> { ["SolutionPlatform"] = "Linux", ["StrideBuildEngineLogVerbose"] = "true" });
+        var request = new GameProjectBuildRequest(project, "Linux", new Dictionary<string, string> { ["SolutionPlatform"] = "Linux", ["StrideCompilerSkipBuild"] = "true" });
         var key = GameBuildFastPath.GetKey(request);
 
         // The same build, its properties in another order
-        Assert.Equal(key, GameBuildFastPath.GetKey(new GameProjectBuildRequest(project, "Linux", new Dictionary<string, string> { ["StrideBuildEngineLogVerbose"] = "true", ["SolutionPlatform"] = "Linux" })));
+        Assert.Equal(key, GameBuildFastPath.GetKey(new GameProjectBuildRequest(project, "Linux", new Dictionary<string, string> { ["StrideCompilerSkipBuild"] = "true", ["SolutionPlatform"] = "Linux" })));
 
         Assert.NotEqual(key, GameBuildFastPath.GetKey(request with { Configuration = "Release" }));
         Assert.NotEqual(key, GameBuildFastPath.GetKey(request with { Target = "Build;SignAndroidPackage" }));

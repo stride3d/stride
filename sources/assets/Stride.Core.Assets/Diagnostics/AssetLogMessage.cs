@@ -77,7 +77,8 @@ public class AssetLogMessage : LogMessage
         {
             assetLogMessage = new AssetLogMessage(package, assetReference, logMessage.Type, AssetMessageCode.CompilationMessage, assetReference?.Location, logMessage.Text)
             {
-                Exception = (logMessage as LogMessage)?.Exception
+                Exception = (logMessage as LogMessage)?.Exception,
+                ExceptionInfo = logMessage.ExceptionInfo,
             };
         }
 

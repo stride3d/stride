@@ -266,7 +266,6 @@ public sealed class BuildAndRunViewModel : DispatcherViewModel
     internal static readonly IReadOnlyDictionary<string, string> ReloadBuildProperties = new Dictionary<string, string>
     {
         ["SolutionPlatform"] = "Any CPU",
-        ["StrideBuildEngineLogVerbose"] = "true",
         ["StrideCompilerSkipBuild"] = "true",
     };
 
@@ -369,10 +368,7 @@ public sealed class BuildAndRunViewModel : DispatcherViewModel
     internal static GameProjectBuildRequest? CreateBuildRequest(ProjectViewModel project, string? solutionPath)
     {
         var platform = "AnyCPU";
-        var properties = new Dictionary<string, string>
-        {
-            ["StrideBuildEngineLogVerbose"] = "true",
-        };
+        var properties = new Dictionary<string, string>();
         if (project.Platform != PlatformType.Shared)
         {
             if (!string.IsNullOrEmpty(solutionPath))

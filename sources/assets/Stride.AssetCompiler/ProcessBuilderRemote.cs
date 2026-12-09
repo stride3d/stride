@@ -39,9 +39,7 @@ namespace Stride.AssetCompiler
 
         public void ForwardLog(SerializableLogMessage message)
         {
-            commandContext.Logger.Log(new LogMessage(message.Module, message.Type, message.Text));
-            if (message.ExceptionInfo != null)
-                commandContext.Logger.Log(new LogMessage(message.Module, message.Type, message.ExceptionInfo.ToString()));
+            commandContext.Logger.Log(new LogMessage(message.Module, message.Type, message.Text) { ExceptionInfo = message.ExceptionInfo });
         }
 
         public ObjectId ComputeInputHash(UrlType type, string filePath)

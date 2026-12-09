@@ -81,8 +81,15 @@ public class LogMessage : ILogMessage
     /// <value>The caller information.</value>
     public CallerInfo? CallerInfo { get; set; }
 
-    /// <inheritdoc/>
-    public ExceptionInfo? ExceptionInfo => Exception != null ? new ExceptionInfo(Exception) : null;
+    /// <summary>
+    /// Gets or sets the information of the exception: that of <see cref="Exception"/>, unless set, as for an exception of another process.
+    /// </summary>
+    public ExceptionInfo? ExceptionInfo
+    {
+        get => exceptionInfo ?? (Exception != null ? new ExceptionInfo(Exception) : null);
+        set => exceptionInfo = value;
+    }
+    private ExceptionInfo? exceptionInfo;
 
     /// <summary>
     /// Returns a <see cref="string" /> that represents this instance.

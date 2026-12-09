@@ -57,7 +57,7 @@ namespace Stride.TextureConverter.TexLibraries
 
         public unsafe void ApplyColorKey(TexImage image, ColorKeyRequest request)
         {
-            Log.Info($"Apply color key [{request.ColorKey}]");
+            Log.Verbose($"Apply color key [{request.ColorKey}]");
 
             var colorKey = request.ColorKey;
             var rowPtr = image.Data;

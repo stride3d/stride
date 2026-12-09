@@ -146,7 +146,7 @@ namespace Stride.TextureConverter.TexLibraries
         /// <param name="request">The request.</param>
         private void CreateArray(TexImage array, ArrayCreationRequest request)
         {
-            Log.Info("Creating texture array ...");
+            Log.Verbose("Creating texture array ...");
 
             Create(array, request);
         }
@@ -159,7 +159,7 @@ namespace Stride.TextureConverter.TexLibraries
         /// <param name="request">The request.</param>
         private void CreateCube(TexImage image, CubeCreationRequest request)
         {
-            Log.Info("Creating texture cube ...");
+            Log.Verbose("Creating texture cube ...");
 
             Create(image, new ArrayCreationRequest(request.TextureList));
 
@@ -196,7 +196,7 @@ namespace Stride.TextureConverter.TexLibraries
 
             if (request.Indice != -1)
             {
-                Log.Info("Extracting texture " + request.Indice + " from the texture array ...");
+                Log.Verbose("Extracting texture " + request.Indice + " from the texture array ...");
 
                 request.Texture = (TexImage)image.Clone(false);
                 request.Texture.ArraySize = 1;
@@ -216,7 +216,7 @@ namespace Stride.TextureConverter.TexLibraries
             }
             else
             {
-                Log.Info("Extracting each texture from the texture array ...");
+                Log.Verbose("Extracting each texture from the texture array ...");
 
                 TexImage texture;
                 for (int i = 0; i < image.ArraySize; ++i)
@@ -250,7 +250,7 @@ namespace Stride.TextureConverter.TexLibraries
         /// <exception cref="TextureToolsException">The given texture must match the dimension of the texture array.</exception>
         private unsafe void Update(TexImage array, ArrayUpdateRequest request)
         {
-            Log.Info("Updating texture "+request.Indice+" in the texture array ...");
+            Log.Verbose("Updating texture "+request.Indice+" in the texture array ...");
 
             CheckConformity(array, request.Texture);
 
@@ -276,7 +276,7 @@ namespace Stride.TextureConverter.TexLibraries
         /// <exception cref="TextureToolsException">You can't add a texture to a texture cube.</exception>
         private unsafe void Insert(TexImage array, ArrayInsertionRequest request)
         {
-            Log.Info("Inserting texture at rank " + request.Indice + " in the texture array ...");
+            Log.Verbose("Inserting texture at rank " + request.Indice + " in the texture array ...");
 
             if (array.Dimension == TexImage.TextureDimension.TextureCube)
             {
@@ -346,7 +346,7 @@ namespace Stride.TextureConverter.TexLibraries
         /// <exception cref="TextureToolsException">You can't remove a texture from a texture cube.</exception>
         private unsafe void Remove(TexImage array, ArrayElementRemovalRequest request)
         {
-            Log.Info("Removing texture at rank " + request.Indice + " from the texture array ...");
+            Log.Verbose("Removing texture at rank " + request.Indice + " from the texture array ...");
 
             if (array.Dimension == TexImage.TextureDimension.TextureCube)
             {

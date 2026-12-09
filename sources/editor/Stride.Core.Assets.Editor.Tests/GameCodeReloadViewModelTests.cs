@@ -37,7 +37,7 @@ public sealed class GameCodeReloadViewModelTests
         Assert.Equal("AnyCPU", request.Platform);
         // The properties the WPF editor sets for this build
         Assert.Equal("Any CPU", request.Properties["SolutionPlatform"]);
-        Assert.Equal("true", request.Properties["StrideBuildEngineLogVerbose"]);
+        Assert.Equal("true", request.Properties["StrideCompilerSkipBuild"]);
         Assert.Equal(1, test.Restarts);
     }
 

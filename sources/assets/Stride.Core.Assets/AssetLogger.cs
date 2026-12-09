@@ -25,6 +25,7 @@ internal sealed class AssetLogger : Logger
 
     protected override void LogRaw(ILogMessage logMessage)
     {
-        loggerToForward?.Log(AssetLogMessage.From(package, assetReference, logMessage, assetFullPath));
+        // A message that names its file keeps it, with its position: an error in a shader is in the shader, not in the asset
+        loggerToForward?.Log(logMessage is AssetLogMessage { File.Length: > 0 } ? logMessage : AssetLogMessage.From(package, assetReference, logMessage, assetFullPath));
     }
 }

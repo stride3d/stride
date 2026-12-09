@@ -126,13 +126,13 @@ public abstract class ItemListCompiler
     }
 
     /// <summary>
-    /// Sets recursively the <see cref="Module"/>.
+    /// Gives the build steps of an asset, recursively, a logger that attaches the asset and its file to their messages.
     /// </summary>
     /// <param name="buildStep">The build step.</param>
     /// <param name="package">The package containing the asset, if any.</param>
     /// <param name="assetReference"></param>
     /// <param name="assetFullPath"></param>
-    private void SetAssetLogger(BuildStep buildStep, Package? package, IReference assetReference, string assetFullPath)
+    internal static void SetAssetLogger(BuildStep buildStep, Package? package, IReference assetReference, string assetFullPath)
     {
         if (buildStep.TransformExecuteContextLogger == null)
             buildStep.TransformExecuteContextLogger = (ref Logger logger) => logger = new AssetLogger(package, assetReference, assetFullPath, logger);

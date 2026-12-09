@@ -49,6 +49,11 @@ public class Builder : IDisposable
     public event Action<BuildStep> StepProcessed;
 
     /// <summary>
+    /// Raised when a build step whose prerequisites succeeded starts executing, with the step.
+    /// </summary>
+    public event Action<BuildStep> StepStarted;
+
+    /// <summary>
     /// Indicate whether the build has been canceled
     /// </summary>
     public bool Cancelled { get; protected set; }
@@ -265,26 +270,22 @@ public class Builder : IDisposable
 
         if (runMode == Mode.Build)
         {
+            // A detail too: the errors are logged by the steps that failed, and the user of the builder sums up the build
+            var summary = $"{stepCounter.Total} steps in {runClock.Elapsed.TotalSeconds:0.0}s: {stepCounter.Get(ResultStatus.Successful)} succeeded, {stepCounter.Get(ResultStatus.NotTriggeredWasSuccessful)} up-to-date, {stepCounter.Get(ResultStatus.Failed)} failed, {stepCounter.Get(ResultStatus.NotTriggeredPrerequisiteFailed)} not run as a prerequisite failed.";
             if (cancellationTokenSource.IsCancellationRequested)
             {
-                Logger.Error("Build cancelled.");
+                Logger.Verbose("Build cancelled: " + summary);
                 result = BuildResultCode.Cancelled;
+            }
+            else if (stepCounter.Get(ResultStatus.Failed) > 0 || stepCounter.Get(ResultStatus.NotTriggeredPrerequisiteFailed) > 0)
+            {
+                Logger.Verbose("Build failed: " + summary);
+                result = BuildResultCode.BuildError;
             }
             else
             {
-                var summary = $"Build finished in {stepCounter.Total} steps ({runClock.Elapsed.TotalSeconds:0.0}s). Command results: {stepCounter.Get(ResultStatus.Successful)} succeeded, {stepCounter.Get(ResultStatus.NotTriggeredWasSuccessful)} up-to-date, {stepCounter.Get(ResultStatus.Failed)} failed, {stepCounter.Get(ResultStatus.NotTriggeredPrerequisiteFailed)} not triggered due to previous failure.";
-                if (stepCounter.Get(ResultStatus.Failed) > 0 || stepCounter.Get(ResultStatus.NotTriggeredPrerequisiteFailed) > 0)
-                {
-                    Logger.Error(summary);
-                    Logger.Error("Build failed.");
-                    result = BuildResultCode.BuildError;
-                }
-                else
-                {
-                    Logger.Info(summary);
-                    Logger.Info("Build is successful.");
-                    result = BuildResultCode.Successful;
-                }
+                Logger.Verbose("Build succeeded: " + summary);
+                result = BuildResultCode.Successful;
             }
         }
         else
@@ -633,6 +634,7 @@ public class Builder : IDisposable
                             MicrothreadLocalDatabases.MountDatabase(outputObjectsGroups);
 
                             // Execute
+                            StepStarted?.Invoke(buildStep);
                             status = await buildStep.Execute(executeContext, builderContext);
                         }
                         catch (TaskCanceledException e)
@@ -644,7 +646,7 @@ public class Builder : IDisposable
                         }
                         catch (Exception e)
                         {
-                            executeContext.Logger.Error("Exception in command " + buildStep + ": " + e);
+                            executeContext.Logger.Error("Exception in command " + buildStep, e);
                             status = ResultStatus.Failed;
                         }
                         finally
@@ -657,7 +659,7 @@ public class Builder : IDisposable
                         }
                         if (microThread.Exception != null)
                         {
-                            executeContext.Logger.Error("Exception in command " + buildStep + ": " + microThread.Exception);
+                            executeContext.Logger.Error("Exception in command " + buildStep, microThread.Exception);
                             status = ResultStatus.Failed;
                         }
                     }
@@ -670,44 +672,21 @@ public class Builder : IDisposable
                     //{
                     //    completedStep.Status = ResultStatus.Cancelled;
                     //}
-                    var logType = LogMessageType.Info;
-                    string? logText = null;
-
-                    switch (status)
+                    // The result of each step is a detail: an error is reported once, by the step that failed, and the user of the
+                    // builder sums up the results. A step that failed without logging an error of its own gets one here.
+                    var logType = LogMessageType.Debug;
+                    var logText = status switch
                     {
-                        case ResultStatus.Successful:
-                            logType = LogMessageType.Verbose;
-                            logText = "{0} was successful.".ToFormat(buildStep.ToString());
-                            break;
-
-                        case ResultStatus.Failed:
-                            logType = LogMessageType.Error;
-                            logText = "{0} failed.".ToFormat(buildStep.ToString());
-                            break;
-
-                        case ResultStatus.NotTriggeredPrerequisiteFailed:
-                            logType = LogMessageType.Error;
-                            logText = "{0} failed of previous failed prerequisites.".ToFormat(buildStep.ToString());
-                            break;
-
-                        case ResultStatus.Cancelled:
-                            logType = LogMessageType.Warning;
-                            logText = "{0} cancelled.".ToFormat(buildStep.ToString());
-                            break;
-
-                        case ResultStatus.NotTriggeredWasSuccessful:
-                            logType = LogMessageType.Verbose;
-                            logText = "{0} is up-to-date and has been skipped".ToFormat(buildStep.ToString());
-                            break;
-
-                        case ResultStatus.NotProcessed:
-                            throw new InvalidDataException("BuildStep has neither succeeded, failed, nor been cancelled");
-                    }
-                    if (logText != null)
-                    {
-                        var logMessage = new LogMessage(executeContext.Logger.Module, logType, logText);
-                        executeContext.Logger.Log(logMessage);
-                    }
+                        ResultStatus.Successful => $"{buildStep} was successful.",
+                        ResultStatus.Failed => $"{buildStep} failed.",
+                        ResultStatus.NotTriggeredPrerequisiteFailed => $"{buildStep} didn't run: a prerequisite failed.",
+                        ResultStatus.Cancelled => $"{buildStep} cancelled.",
+                        ResultStatus.NotTriggeredWasSuccessful => $"{buildStep} is up-to-date and has been skipped",
+                        _ => throw new InvalidDataException("BuildStep has neither succeeded, failed, nor been cancelled"),
+                    };
+                    if (status == ResultStatus.Failed && !buildStep.Logger.HasErrors)
+                        logType = LogMessageType.Error;
+                    executeContext.Logger.Log(new LogMessage(executeContext.Logger.Module, logType, logText));
 
                     buildStep.RegisterResult(executeContext, status);
                     StepProcessed?.Invoke(buildStep);

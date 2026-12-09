@@ -976,7 +976,7 @@ namespace Stride.TextureConverter
             if (texImage.Dimension != TexImage.TextureDimension.Texture2D || texImage.Format.IsCompressed)
                 throw new NotImplementedException();
 
-            Log.Info("Extracting region and exporting to Stride Image ...");
+            Log.Verbose("Extracting region and exporting to Stride Image ...");
 
             // clamp the provided region to be sure it fits in provided image
             region.X = Math.Max(0, Math.Min(region.X, texImage.Width));
@@ -1666,7 +1666,7 @@ namespace Stride.TextureConverter
 
             texTool.Dispose();
 
-            Log.Info("Done.");
+            Log.Verbose("Done.");
             Console.ReadKey();
         }
     }

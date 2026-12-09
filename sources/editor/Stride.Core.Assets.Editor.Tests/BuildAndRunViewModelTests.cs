@@ -86,7 +86,6 @@ public sealed class BuildAndRunViewModelTests
         Assert.Equal(fixture.Session.CurrentProject!.ProjectPath.ToOSPath(), request.ProjectPath);
         Assert.Equal("Build", request.Target);
         Assert.Equal("Debug", request.Configuration);
-        Assert.Equal("true", request.Properties["StrideBuildEngineLogVerbose"]);
         // A package opened without its solution
         Assert.False(request.Properties.ContainsKey("SolutionPath"));
         // Built, not started

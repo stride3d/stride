@@ -88,6 +88,7 @@
   <!-- The state of each file as "full path|last write time (UTC)|size", a missing file as its path alone.
        Ordinal-sorted, so the list changes only when a file does (glob enumeration order is unspecified). -->
   <UsingTask TaskName="StrideGetFileStates" AssemblyFile="$(StrideBuildTasksAssembly)" />
+  <UsingTask TaskName="StrideExecWithLogLevels" AssemblyFile="$(StrideBuildTasksAssembly)" />
   <!-- Up-to-date check of the asset build: it runs when an input differs from the last successful build (another date, older or newer,
        or another size) or an output is missing. After a successful build, the asset compiler lists its inputs (wildcards included) in
        .inputs and its outputs in .outputs; the targets then write .inputs.expanded, the state of each input file, and touch .stamp.
@@ -225,17 +226,11 @@
       <StrideCompileAssetCommandProxy>$(StrideCompileAssetCommandProxy) $(StrideCompileAssetOptions) --disable-auto-compile --project-configuration &quot;$(Configuration)&quot; --platform=$(_StrideAssetCompilerPlatform) --project-configuration=$(Configuration) --compile-property:StrideGraphicsApi=$(_StrideAssetCompilerGraphicsApi) --output-path=&quot;$(StrideCompileAssetOutputPath)&quot; --build-path=&quot;$(StrideCompileAssetBuildPath)&quot; --msbuild-uptodatecheck-filebase=&quot;$(StrideCompileAssetUpToDateCheckFileBase)&quot;</StrideCompileAssetCommandProxy>
       <!-- Load the session from the .sdbuild manifest chain (positional input). -->
       <StrideCompileAssetCommandProxy>$(StrideCompileAssetCommandProxy) &quot;$(StrideAssetBuildManifestPath)&quot;</StrideCompileAssetCommandProxy>
-      <StrideCompileAssetCommandProxy Condition="'$(StrideBuildEngineLogVerbose)' != ''">$(StrideCompileAssetCommandProxy) --verbose</StrideCompileAssetCommandProxy>
+      <!-- The compiler prefixes its verbose and debug lines with their level, and StrideExecWithLogLevels logs each line with
+           the importance of its level: the build verbosity filters them, and a host relaying MSBuild messages into its own log
+           (Game Studio) files them as Info, Verbose or Debug. The debug lines are written only when asked for. -->
+      <StrideCompileAssetCommandProxy>$(StrideCompileAssetCommandProxy) --log-level-prefixes</StrideCompileAssetCommandProxy>
       <StrideCompileAssetCommandProxy Condition="'$(StrideBuildEngineLogDebug)' != ''">$(StrideCompileAssetCommandProxy) --debug</StrideCompileAssetCommandProxy>
-
-      <!-- Importance of the compiler's console output. By default it is a few summary lines,
-           kept High so a default-verbosity build shows them. In verbose/debug mode it is per-step
-           detail: Normal, so a host relaying MSBuild messages into its own log (Game Studio) files it
-           as Verbose instead of Info. Errors and warnings are recognised from their canonical format
-           either way. -->
-      <_StrideCompileAssetOutputDetailed Condition="'$(StrideBuildEngineLogVerbose)' != '' Or '$(StrideBuildEngineLogDebug)' != ''">true</_StrideCompileAssetOutputDetailed>
-      <_StrideCompileAssetOutputImportance>High</_StrideCompileAssetOutputImportance>
-      <_StrideCompileAssetOutputImportance Condition="'$(_StrideCompileAssetOutputDetailed)' == 'true'">Normal</_StrideCompileAssetOutputImportance>
 
       <!-- Native-crash capture via the runtime's own createdump, armed on the compiler and, by process
            inheritance, its slaves. All platforms: the compiler no longer registers an in-process vectored handler
@@ -287,9 +282,9 @@
          not warnings; the <Error> below re-fails the build. EnvironmentVariables carries the SDK, the graphics API and the
          crash-capture env (createdump + crash-dir routing). YieldDuringToolExecution lets the node build other projects while the
          compiler runs, as Csc does. -->
-    <Exec WorkingDirectory="$(TargetDir)" Command="$(StrideCompileAssetCommandProxy)" EnvironmentVariables="$(_StrideCompileAssetEnvVars)" ContinueOnError="ErrorAndContinue" StandardOutputImportance="$(_StrideCompileAssetOutputImportance)" YieldDuringToolExecution="$(YieldDuringToolExecution)">
+    <StrideExecWithLogLevels WorkingDirectory="$(TargetDir)" Command="$(StrideCompileAssetCommandProxy)" EnvironmentVariables="$(_StrideCompileAssetEnvVars)" ContinueOnError="ErrorAndContinue" StandardOutputImportance="High" YieldDuringToolExecution="$(YieldDuringToolExecution)">
       <Output TaskParameter="ExitCode" PropertyName="_StrideCompileAssetExitCode" />
-    </Exec>
+    </StrideExecWithLogLevels>
 
     <!-- Adopt any minidump createdump wrote (the master's or an inherited slave's) into the crash store, signing
          and deduping it, then send on CI or leave it for 'stride crash send'. Runs regardless of the exit code -
@@ -324,10 +319,12 @@
     </StrideGetFileStates>
     <WriteLinesToFile File="$(StrideCompileAssetUpToDateCheckFileBase).inputs.expanded" Overwrite="true" Lines="@(_StrideBuiltAssetInputState)" WriteOnlyWhenDifferent="true"/>
     <Touch Files="$(StrideCompileAssetUpToDateCheckFileBase).stamp" AlwaysCreate="true" />
+  </Target>
 
-    <!-- With detailed output the compiler's own summary went out at Normal; this one High line
-         stands in for it, the way the SDK reports a project's output. -->
-    <Message Condition="'$(_StrideCompileAssetOutputDetailed)' == 'true'" Importance="High" Text="Assets -> $(StrideCompileAssetOutputPath)" />
+  <!-- When the up-to-date check skips StrideCompileAsset, the compiler doesn't run and writes nothing: say that the assets were
+       checked. Only its task sets the exit code: a skipped target infers its properties, not the outputs of its tasks. -->
+  <Target Name="_StrideReportAssetsUpToDate" AfterTargets="StrideCompileAsset" Condition="'$(StrideIsExecutable)' == 'true' And '$(StrideCompilerSkipBuild)' != 'true' And '$(_StrideCompileAssetExitCode)' == ''">
+    <Message Importance="High" Text="Assets of $(MSBuildProjectName): up to date (no change since the last asset build)" />
   </Target>
 
   <!-- Clean assets -->
