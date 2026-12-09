@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
-using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -221,11 +220,9 @@ namespace Stride.Shaders.Compiler
             // -------------------------------------------------------
             // Prepare DynamicCache folder for debug files
 #if STRIDE_PLATFORM_DESKTOP
-            var effectDir = Path.Combine(
-                PlatformFolders.ApplicationCacheDirectory,
-                EffectCompilerCache.GetEffectCacheDirectory(fullEffectName));
-            if (!Directory.Exists(effectDir))
-                Directory.CreateDirectory(effectDir);
+            var effectUrl = EffectCompilerCache.GetEffectCacheDirectory(fullEffectName);
+            if (!VirtualFileSystem.ApplicationCache.DirectoryExists(effectUrl))
+                VirtualFileSystem.ApplicationCache.CreateDirectory(effectUrl);
 #endif
 
             if (log.HasErrors)
@@ -233,7 +230,7 @@ namespace Stride.Shaders.Compiler
 #if STRIDE_PLATFORM_DESKTOP
                 if (spirvBytecode is { Length: > 0 })
                     lock (WriterLock)
-                        WriteSpvDebugFiles(effectDir, mixinObjectId.ToString(), spirvBytecode.ToArray(), disassemble: true);
+                        WriteSpvDebugFiles(effectUrl, mixinObjectId.ToString(), spirvBytecode.ToArray(), disassemble: true);
 #endif
                 return new EffectBytecodeCompilerResult(null, log);
             }
@@ -275,7 +272,7 @@ namespace Stride.Shaders.Compiler
             {
 #if STRIDE_PLATFORM_DESKTOP
                 lock (WriterLock)
-                    WriteSpvDebugFiles(effectDir, mixinObjectId.ToString(), spirvBytecodeForDebug, disassemble: true);
+                    WriteSpvDebugFiles(effectUrl, mixinObjectId.ToString(), spirvBytecodeForDebug, disassemble: true);
 #endif
                 return new EffectBytecodeCompilerResult(null, log);
             }
@@ -402,7 +399,7 @@ namespace Stride.Shaders.Compiler
             {
 #if STRIDE_PLATFORM_DESKTOP
                 lock (WriterLock)
-                    WriteSpvDebugFiles(effectDir, mixinObjectId.ToString(), spirvBytecodeForDebug, disassemble: true);
+                    WriteSpvDebugFiles(effectUrl, mixinObjectId.ToString(), spirvBytecodeForDebug, disassemble: true);
 #endif
                 throw;
             }
@@ -413,21 +410,21 @@ namespace Stride.Shaders.Compiler
             // Write debug files using output hash (content-addressed, shared across inputs with same output)
 #if STRIDE_PLATFORM_DESKTOP
             var outputHash = bytecode.ComputeId();
-            var shaderBaseFilename = Path.Combine(effectDir, outputHash.ToString());
+            var shaderBaseUrl = $"{effectUrl}/{outputHash}";
             lock (WriterLock) // protect write in case the same shader is created twice
             {
                 // Note: we used input hash in previous case because bytecode was not valid, but when available we prefer bytecode hash
-                WriteSpvDebugFiles(effectDir, outputHash.ToString(), spirvBytecodeForDebug, disassemble: false);
+                WriteSpvDebugFiles(effectUrl, outputHash.ToString(), spirvBytecodeForDebug, disassemble: false);
 
                 // Write per-stage HLSL
                 foreach (var (suffix, hlslCode) in stageHlslSources)
                 {
-                    var stageFile = $"{shaderBaseFilename}_{suffix}.hlsl";
-                    if (!File.Exists(stageFile))
-                        File.WriteAllText(stageFile, hlslCode);
+                    var stageUrl = $"{shaderBaseUrl}_{suffix}.hlsl";
+                    if (!VirtualFileSystem.ApplicationCache.FileExists(stageUrl))
+                        WriteText(stageUrl, hlslCode);
                 }
 
-                if (!File.Exists(shaderBaseFilename + "_meta.txt"))
+                if (!VirtualFileSystem.ApplicationCache.FileExists(shaderBaseUrl + "_meta.txt"))
                 {
                     var builder = new StringBuilder();
                     builder.AppendLine("/**************************");
@@ -591,7 +588,7 @@ namespace Stride.Shaders.Compiler
                     }
                     builder.AppendLine("*************************/");
 
-                    File.WriteAllText(shaderBaseFilename + "_meta.txt", builder.ToString());
+                    WriteText(shaderBaseUrl + "_meta.txt", builder.ToString());
                 }
             }
 #endif
@@ -730,15 +727,23 @@ namespace Stride.Shaders.Compiler
         /// <summary>
         /// Writes the .spv file, and its disassembly (.spvdis) when <paramref name="disassemble"/> is set. Caller must hold WriterLock.
         /// </summary>
-        private static void WriteSpvDebugFiles(string effectDir, string hashName, byte[] spirvBytecode, bool disassemble)
+        private static void WriteSpvDebugFiles(string effectUrl, string hashName, byte[] spirvBytecode, bool disassemble)
         {
-            var baseFilename = Path.Combine(effectDir, hashName);
-            if (!File.Exists(baseFilename + ".spv"))
-                File.WriteAllBytes(baseFilename + ".spv", spirvBytecode);
+            var baseUrl = $"{effectUrl}/{hashName}";
+            if (!VirtualFileSystem.ApplicationCache.FileExists(baseUrl + ".spv"))
+                WriteBytes(baseUrl + ".spv", spirvBytecode);
             // The disassembly costs more than the compile steps around it: only for a failed compile, where someone reads it.
             // spirv-dis gives it from the .spv otherwise.
-            if (disassemble && !File.Exists(baseFilename + ".spvdis"))
-                File.WriteAllText(baseFilename + ".spvdis", Spirv.Tools.Spv.Dis(SpirvBytecode.CreateFromSpan(spirvBytecode), DisassemblerFlags.Name | DisassemblerFlags.Id | DisassemblerFlags.InstructionIndex));
+            if (disassemble && !VirtualFileSystem.ApplicationCache.FileExists(baseUrl + ".spvdis"))
+                WriteText(baseUrl + ".spvdis", Spirv.Tools.Spv.Dis(SpirvBytecode.CreateFromSpan(spirvBytecode), DisassemblerFlags.Name | DisassemblerFlags.Id | DisassemblerFlags.InstructionIndex));
+        }
+
+        private static void WriteText(string url, string text) => WriteBytes(url, Encoding.UTF8.GetBytes(text));
+
+        private static void WriteBytes(string url, byte[] bytes)
+        {
+            using var stream = VirtualFileSystem.ApplicationCache.OpenStream(url, VirtualFileMode.Create, VirtualFileAccess.Write);
+            stream.Write(bytes, 0, bytes.Length);
         }
 #endif
 

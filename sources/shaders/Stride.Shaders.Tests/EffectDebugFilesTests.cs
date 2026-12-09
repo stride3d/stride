@@ -12,6 +12,7 @@ namespace Stride.Shaders.Parsers.Tests;
 /// <summary>
 /// The files the effect compiler writes next to its cache for each compiled effect.
 /// </summary>
+[Collection("ApplicationCache")]
 public class EffectDebugFilesTests : IDisposable
 {
     // The application cache outlives the test run: a fresh shader name per run keeps it from what an earlier run left
@@ -67,5 +68,38 @@ public class EffectDebugFilesTests : IDisposable
         var files = Directory.GetFiles(EffectDir());
         Assert.Contains(files, f => f.EndsWith(".spv", StringComparison.Ordinal));
         Assert.DoesNotContain(files, f => f.EndsWith(".spvdis", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DebugFilesFollowARedirectedApplicationCache()
+    {
+        var cacheFolder = Path.Combine(Path.GetTempPath(), $"stride-cache-{Guid.NewGuid():N}");
+        var provider = (FileSystemProvider)VirtualFileSystem.ApplicationCache;
+        provider.ChangeBasePath(cacheFolder);
+        try
+        {
+            var parameters = new CompilerParameters
+            {
+                EffectParameters = EffectCompilerParameters.Default with { Platform = GraphicsPlatform.Vulkan },
+            };
+            var log = compiler.Compile(new ShaderClassSource(shaderName), parameters).Bytecode.WaitForResult().CompilationLog;
+            Assert.False(log.HasErrors, string.Join(Environment.NewLine, log.Messages.Select(m => m.Text)));
+
+            var redirectedDir = Path.Combine(cacheFolder, EffectCompilerCache.GetEffectCacheDirectory(shaderName).Replace('/', Path.DirectorySeparatorChar));
+            var redirectedFiles = Directory.Exists(redirectedDir) ? Directory.GetFiles(redirectedDir) : [];
+            var defaultFiles = Directory.Exists(EffectDir()) ? Directory.GetFiles(EffectDir()) : [];
+            var message = $"Redirected folder '{redirectedDir}': [{string.Join(", ", redirectedFiles.Select(Path.GetFileName))}]. "
+                + $"Default folder '{EffectDir()}': [{string.Join(", ", defaultFiles.Select(Path.GetFileName))}].";
+
+            Assert.True(redirectedFiles.Any(f => f.EndsWith(".spv", StringComparison.Ordinal)), message);
+            Assert.True(redirectedFiles.Any(f => f.EndsWith("_meta.txt", StringComparison.Ordinal)), message);
+            Assert.Empty(defaultFiles);
+        }
+        finally
+        {
+            provider.ChangeBasePath(PlatformFolders.ApplicationCacheDirectory);
+            if (Directory.Exists(cacheFolder))
+                Directory.Delete(cacheFolder, recursive: true);
+        }
     }
 }
