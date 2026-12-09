@@ -68,8 +68,7 @@ public unsafe partial class Buffer
             }
         }
 
-        var newStaging = new StagingTexture(CreateStagingTexture(GraphicsDevice, dimension, format, width, height, footprint.Depth, CpuAccessFlag.Read),
-                                            format, width, height, footprint.Depth, dimension);
+        var newStaging = new StagingTexture(CreateStagingTexture(GraphicsDevice, dimension, format, width, height, footprint.Depth), format, width, height, footprint.Depth, dimension);
         textureCopyStagings.Add(newStaging);
         return newStaging.Resource;
 
@@ -127,7 +126,8 @@ public unsafe partial class Buffer
     /// <summary>
     ///   Creates a native staging Texture of one subresource, which the CPU reads or writes.
     /// </summary>
-    internal static ID3D11Resource* CreateStagingTexture(GraphicsDevice graphicsDevice, TextureDimension dimension, PixelFormat format, int width, int height, int depth, CpuAccessFlag access)
+    internal static ID3D11Resource* CreateStagingTexture(GraphicsDevice graphicsDevice, TextureDimension dimension, PixelFormat format, int width, int height, int depth,
+                                                         CpuAccessFlag cpuAccess = CpuAccessFlag.Read)
     {
         var device = graphicsDevice.NativeDevice;
         HResult result;
@@ -139,7 +139,7 @@ public unsafe partial class Buffer
                 var description = new Texture1DDesc
                 {
                     Width = (uint) width, MipLevels = 1, ArraySize = 1, Format = (Format) format,
-                    Usage = Silk.NET.Direct3D11.Usage.Staging, CPUAccessFlags = (uint) access
+                    Usage = Silk.NET.Direct3D11.Usage.Staging, CPUAccessFlags = (uint) cpuAccess
                 };
                 ComPtr<ID3D11Texture1D> texture = default;
                 result = device.CreateTexture1D(in description, pInitialData: null, ref texture);
@@ -151,7 +151,7 @@ public unsafe partial class Buffer
                 var description = new Texture3DDesc
                 {
                     Width = (uint) width, Height = (uint) height, Depth = (uint) depth, MipLevels = 1, Format = (Format) format,
-                    Usage = Silk.NET.Direct3D11.Usage.Staging, CPUAccessFlags = (uint) access
+                    Usage = Silk.NET.Direct3D11.Usage.Staging, CPUAccessFlags = (uint) cpuAccess
                 };
                 ComPtr<ID3D11Texture3D> texture = default;
                 result = device.CreateTexture3D(in description, pInitialData: null, ref texture);
@@ -164,7 +164,7 @@ public unsafe partial class Buffer
                 {
                     Width = (uint) width, Height = (uint) height, MipLevels = 1, ArraySize = 1, Format = (Format) format,
                     SampleDesc = new SampleDesc { Count = 1, Quality = 0 },
-                    Usage = Silk.NET.Direct3D11.Usage.Staging, CPUAccessFlags = (uint) access
+                    Usage = Silk.NET.Direct3D11.Usage.Staging, CPUAccessFlags = (uint) cpuAccess
                 };
                 ComPtr<ID3D11Texture2D> texture = default;
                 result = device.CreateTexture2D(in description, pInitialData: null, ref texture);
@@ -237,8 +237,12 @@ public unsafe partial class Buffer
                     var destinationSlice = (byte*) bufferMemory.PData + footprint.Offset + slice * footprint.SlicePitch;
                     for (int row = 0; row < footprint.RowCount; row++)
                     {
-                        MemoryUtilities.CopyWithAlignmentFallback(destinationSlice + (long) row * footprint.RowPitch,
-                                                                  sourceSlice + (long) row * texels.RowPitch, (uint) footprint.RowSize);
+                        var destinationRow = destinationSlice + (long) row * footprint.RowPitch;
+                        var sourceRow = sourceSlice + (long) row * texels.RowPitch;
+                        if (Texture.HasStencilPlane(staging.Format))
+                            ReadPlaneRow(sourceRow, destinationRow, footprint.Width, staging.Format, stencil: footprint.Format == PixelFormat.R8_UInt);
+                        else
+                            MemoryUtilities.CopyWithAlignmentFallback(destinationRow, sourceRow, (uint) footprint.RowSize);
                     }
                 }
 
@@ -277,6 +281,42 @@ public unsafe partial class Buffer
 
         context->Unmap((ID3D11Resource*) nativeBuffer, Subresource: 0);
         return true;
+    }
+
+    /// <summary>
+    ///   Copies one plane of a row of interleaved depth-stencil texels: the depth (the low 24 bits of a D24S8 texel, with the
+    ///   high 8 bits cleared, or the float of a D32S8 one) or the stencil byte, as Direct3D 12 and Vulkan place them.
+    /// </summary>
+    internal static void ReadPlaneRow(byte* texels, byte* plane, int width, PixelFormat format, bool stencil)
+    {
+        var texelSize = format is PixelFormat.D24_UNorm_S8_UInt or PixelFormat.R24G8_Typeless ? 4 : 8;
+        for (int x = 0; x < width; x++, texels += texelSize)
+        {
+            if (stencil)
+                plane[x] = texelSize == 4 ? (byte) (*(uint*) texels >> 24) : texels[4];
+            else
+                ((uint*) plane)[x] = texelSize == 4 ? *(uint*) texels & 0x00FFFFFF : *(uint*) texels;
+        }
+    }
+
+    /// <summary>
+    ///   Writes one plane of a row of interleaved depth-stencil texels, keeping the other plane.
+    /// </summary>
+    internal static void WritePlaneRow(byte* plane, byte* texels, int width, PixelFormat format, bool stencil)
+    {
+        var texelSize = format is PixelFormat.D24_UNorm_S8_UInt or PixelFormat.R24G8_Typeless ? 4 : 8;
+        for (int x = 0; x < width; x++, texels += texelSize)
+        {
+            if (texelSize == 4)
+            {
+                var word = *(uint*) texels;
+                *(uint*) texels = stencil ? (word & 0x00FFFFFF) | ((uint) plane[x] << 24) : (word & 0xFF000000) | (((uint*) plane)[x] & 0x00FFFFFF);
+            }
+            else if (stencil)
+                texels[4] = plane[x];
+            else
+                *(uint*) texels = ((uint*) plane)[x];
+        }
     }
 
     /// <summary>

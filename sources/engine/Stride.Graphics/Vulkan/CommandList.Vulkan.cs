@@ -1718,7 +1718,7 @@ namespace Stride.Graphics
             RestoreAfterTransfer(destination, destinationTransferTransitions, BarrierLayout.CopyDest);
         }
 
-        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region)
+        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region, TexturePlane? plane)
         {
             TrackUpload(texture);
             TrackUpload(buffer);
@@ -1728,7 +1728,7 @@ namespace Stride.Graphics
             BeginBufferTransfer(buffer.NativeBuffer, buffer.NativePipelineStageMask, buffer.NativeAccessMask, VkAccessFlags.TransferWrite, (ulong) footprint.Offset, (ulong) footprint.Size);
             BeginCommandOutsideRenderPass();
 
-            var copy = BufferImageCopy(texture, subresource, footprint, region);
+            var copy = BufferImageCopy(texture, subresource, footprint, region, plane);
             unsafe
             {
                 GraphicsDevice.NativeDeviceApi.vkCmdCopyImageToBuffer(NativeCommandBuffer, texture.NativeImage, VkImageLayout.TransferSrcOptimal, buffer.NativeBuffer, regionCount: 1, &copy);
@@ -1745,7 +1745,7 @@ namespace Stride.Graphics
             EndBufferTransfer(buffer.NativeBuffer, buffer.NativePipelineStageMask, buffer.NativeAccessMask, VkAccessFlags.TransferWrite, (ulong) footprint.Offset, (ulong) footprint.Size);
         }
 
-        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)
+        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region, TexturePlane? plane)
         {
             TrackUpload(buffer);
             TrackUpload(texture);
@@ -1755,7 +1755,7 @@ namespace Stride.Graphics
             TransitionTexture(texture, range: null, (uint) subresource, BarrierLayout.CopyDest, destinationTransferTransitions);
             BeginCommandOutsideRenderPass();
 
-            var copy = BufferImageCopy(texture, subresource, footprint, region);
+            var copy = BufferImageCopy(texture, subresource, footprint, region, plane);
             unsafe
             {
                 GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(NativeCommandBuffer, buffer.NativeBuffer, texture.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
@@ -1769,8 +1769,15 @@ namespace Stride.Graphics
         ///   Gets the region of a copy between a subresource, or a box of texels of one, and its footprint in a Buffer, whose
         ///   row length and height Vulkan counts in texels.
         /// </summary>
-        private static VkBufferImageCopy BufferImageCopy(Texture texture, int subresource, TextureFootprint footprint, ResourceRegion? region)
+        private static VkBufferImageCopy BufferImageCopy(Texture texture, int subresource, TextureFootprint footprint, ResourceRegion? region, TexturePlane? plane)
         {
+            // A copy takes one aspect of a depth-stencil format
+            var aspect = plane switch
+            {
+                TexturePlane.Depth => VkImageAspectFlags.Depth,
+                TexturePlane.Stencil => VkImageAspectFlags.Stencil,
+                _ => texture.NativeImageAspect,
+            };
             var corner = region ?? default;
             var format = footprint.Format;
             var (blockWidth, blockHeight, blockSize) = format.IsCompressed
@@ -1782,7 +1789,7 @@ namespace Stride.Graphics
                 bufferOffset = (ulong) footprint.Offset,
                 bufferRowLength = (uint) (footprint.RowPitch / blockSize * blockWidth),
                 bufferImageHeight = (uint) (footprint.RowCount * blockHeight),
-                imageSubresource = GetSubresourceLayers(texture, texture.NativeImageAspect, subresource),
+                imageSubresource = GetSubresourceLayers(texture, aspect, subresource),
                 imageOffset = new VkOffset3D(corner.Left, corner.Top, corner.Front),
                 imageExtent = new VkExtent3D(footprint.Width, footprint.Height, footprint.Depth)
             };

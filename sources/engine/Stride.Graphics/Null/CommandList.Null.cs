@@ -409,12 +409,12 @@ namespace Stride.Graphics
             NullHelper.ToImplement();
         }
 
-        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region)
+        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region, TexturePlane? plane)
         {
             NullHelper.ToImplement();
         }
 
-        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)
+        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region, TexturePlane? plane)
         {
             NullHelper.ToImplement();
         }

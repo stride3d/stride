@@ -1381,20 +1381,18 @@ namespace Stride.Graphics
             }
         }
 
-        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region)
+        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region, TexturePlane? plane)
         {
             if (buffer.CpuAccess != CpuAccess.Read)
                 throw new NotSupportedException("Direct3D 11 can only copy a Texture into a Read Buffer.");
             if (buffer.IsMapped)
                 throw new InvalidOperationException($"Direct3D 11 can't copy to or from a mapped Buffer: call {nameof(Buffer)}.{nameof(Buffer.Unmap)} first.");
 
-            if (region.HasValue && texture.IsDepthStencil)
-                throw new NotSupportedException("Direct3D 11 copies a depth-stencil Texture into a Buffer a whole subresource at a time.");
-
             UploadTransientBuffers();
 
             // Into a staging Texture the Buffer owns: its next CPU access or copy writes the rows into it
-            var staging = buffer.GetTextureCopyStaging(texture, footprint);
+            // A depth-stencil subresource goes whole into a staging Texture of its format, whose planes the resolve separates
+            var staging = buffer.GetTextureCopyStaging(texture, Texture.HasStencilPlane(texture.Format) ? footprint with { Format = texture.Format } : footprint);
             if (region is ResourceRegion box)
             {
                 // ResourceRegion has the layout of D3D11_BOX
@@ -1411,11 +1409,8 @@ namespace Stride.Graphics
             GraphicsDevice.TrackGpuWrite(buffer);
         }
 
-        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)
+        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region, TexturePlane? plane)
         {
-            if (region.HasValue && texture.IsDepthStencil)
-                throw new NotSupportedException("Direct3D 11 copies a Buffer into a depth-stencil Texture a whole subresource at a time.");
-
             // ResourceRegion has the layout of D3D11_BOX
             var destinationBox = ToBlocks(region ?? default, texture.Format).BitCast<ResourceRegion, D3D11Box>();
             var pDestinationBox = region.HasValue ? &destinationBox : null;
@@ -1425,7 +1420,7 @@ namespace Stride.Graphics
             {
                 if (transient.Buffer == buffer)
                 {
-                    WriteTexels(texture, subresource, pDestinationBox, transient.Memory + footprint.Offset, footprint);
+                    WriteTexels(texture, subresource, pDestinationBox, transient.Memory + footprint.Offset, footprint, plane);
                     return;
                 }
             }
@@ -1436,36 +1431,49 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Writes texels laid out as <paramref name="footprint"/> says, from CPU memory, into a subresource of a Texture.
+        ///   Writes texels laid out as <paramref name="footprint"/> says, from CPU memory, into a subresource of a Texture, or into
+        ///   a plane of a depth-stencil one.
         /// </summary>
-        private void WriteTexels(Texture texture, int subresource, D3D11Box* box, byte* texels, TextureFootprint footprint)
+        private void WriteTexels(Texture texture, int subresource, D3D11Box* box, byte* texels, TextureFootprint footprint, TexturePlane? plane)
         {
-            if (!texture.IsDepthStencil)
-            {
+            if (Texture.IsDepthStencilFormat(texture.Format))
+                WriteDepthStencil(texture, subresource, footprint, plane, texels);
+            else
                 nativeDeviceContext->UpdateSubresource(texture.NativeResource, (uint) subresource, box, texels, (uint) footprint.RowPitch, (uint) footprint.SlicePitch);
-                return;
-            }
+        }
 
-            // UpdateSubresource can't write a depth-stencil Texture: the texels go through a staging Texture, a whole subresource
-            var staging = Buffer.CreateStagingTexture(GraphicsDevice, texture.Dimension == TextureDimension.TextureCube ? TextureDimension.Texture2D : texture.Dimension,
-                                                      footprint.Format, footprint.Width, footprint.Height, footprint.Depth, CpuAccessFlag.Write);
+        /// <summary>
+        ///   Writes a plane of a depth-stencil subresource, which UpdateSubresource can't: the subresource goes through a staging
+        ///   Texture the CPU writes the plane into, between the texels of the other plane.
+        /// </summary>
+        /// <remarks>
+        ///   Its Map waits for the GPU to run the work before on the Texture: the one copy into a Texture that waits on
+        ///   Direct3D 11, as <see cref="CommandList.CopyBufferToTexture"/> says.
+        /// </remarks>
+        private void WriteDepthStencil(Texture texture, int subresource, TextureFootprint footprint, TexturePlane? plane, byte* texels)
+        {
+            var dimension = texture.Dimension == TextureDimension.TextureCube ? TextureDimension.Texture2D : texture.Dimension;
+            var staging = Buffer.CreateStagingTexture(GraphicsDevice, dimension, texture.Format, footprint.Width, footprint.Height, depth: 1, CpuAccessFlag.Read | CpuAccessFlag.Write);
             try
             {
+                nativeDeviceContext->CopySubresourceRegion(staging, DstSubresource: 0, DstX: 0, DstY: 0, DstZ: 0, texture.NativeResource, (uint) subresource, pSrcBox: null);
+
                 MappedSubresource mapped = default;
-                HResult result = nativeDeviceContext->Map(staging, Subresource: 0, Map.Write, MapFlags: 0, ref mapped);
+                HResult result = nativeDeviceContext->Map(staging, Subresource: 0, Map.ReadWrite, MapFlags: 0, ref mapped);
                 if (result.IsFailure)
                     result.Throw();
 
-                for (int slice = 0; slice < footprint.Depth; slice++)
+                for (int row = 0; row < footprint.RowCount; row++)
                 {
-                    for (int row = 0; row < footprint.RowCount; row++)
-                    {
-                        MemoryUtilities.CopyWithAlignmentFallback((byte*) mapped.PData + (long) slice * mapped.DepthPitch + (long) row * mapped.RowPitch,
-                                                                  texels + (long) slice * footprint.SlicePitch + (long) row * footprint.RowPitch, (uint) footprint.RowSize);
-                    }
+                    var source = texels + (long) row * footprint.RowPitch;
+                    var destination = (byte*) mapped.PData + (long) row * mapped.RowPitch;
+                    if (Texture.HasStencilPlane(texture.Format))
+                        Buffer.WritePlaneRow(source, destination, footprint.Width, texture.Format, stencil: plane == TexturePlane.Stencil);
+                    else
+                        MemoryUtilities.CopyWithAlignmentFallback(destination, source, (uint) footprint.RowSize);
                 }
-                nativeDeviceContext->Unmap(staging, Subresource: 0);
 
+                nativeDeviceContext->Unmap(staging, Subresource: 0);
                 nativeDeviceContext->CopySubresourceRegion(texture.NativeResource, (uint) subresource, DstX: 0, DstY: 0, DstZ: 0, staging, SrcSubresource: 0, pSrcBox: null);
             }
             finally
@@ -1662,7 +1670,7 @@ namespace Stride.Graphics
                 throw new NotSupportedException("Direct3D 11 writes a depth-stencil Texture a whole subresource at a time.");
 
             // A depth-stencil Texture has one depth slice
-            WriteTexels(texture, subresource, box: null, (byte*) sourceData.DataPointer, footprint with { Offset = 0, RowPitch = sourceData.RowPitch });
+            WriteTexels(texture, subresource, box: null, (byte*) sourceData.DataPointer, footprint with { Offset = 0, RowPitch = sourceData.RowPitch }, plane: null);
         }
 
         internal unsafe partial byte* MapInNewMemory(Buffer buffer)

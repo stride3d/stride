@@ -12,7 +12,7 @@ namespace Stride.Graphics.Tests;
 /// <summary>
 ///   <see cref="Texture.GetCopyableFootprints"/> places the subresources one after the other in a Buffer, at offsets
 ///   the graphics API accepts, as <see cref="GraphicsDevice.GetCopyableFootprints"/> does for a description, and
-///   <see cref="Texture.GetCopyableFootprint(int, ResourceRegion, long)"/> gives the footprint of a box of texels.
+///   <see cref="Texture.GetCopyableFootprint(int, ResourceRegion, long, TexturePlane?)"/> gives the footprint of a box of texels.
 /// </summary>
 public class TestTextureFootprints : GraphicTestGameBase
 {

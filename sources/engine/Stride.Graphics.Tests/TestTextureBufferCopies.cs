@@ -210,8 +210,8 @@ public class TestTextureBufferCopies : GraphicTestGameBase
             var commandList = game.GraphicsContext.CommandList;
 
             using var depth = Texture.New2D(device, 4, 4, PixelFormat.D24_UNorm_S8_UInt, TextureFlags.DepthStencil);
-            Assert.Contains("not supported yet", Assert.Throws<NotSupportedException>(() => depth.ReadBack<uint>(commandList).Wait()).Message);
-            Assert.Contains("not supported yet", Assert.Throws<NotSupportedException>(() => depth.ReadBackImage(commandList)).Message);
+            Assert.Contains(nameof(TexturePlane), Assert.Throws<ArgumentException>(() => depth.ReadBack<uint>(commandList).Wait()).Message);
+            Assert.Contains(nameof(TexturePlane), Assert.Throws<NotSupportedException>(() => depth.ReadBackImage(commandList)).Message);
 
             var description = TextureDescription.New2D(4, 4, mipCount: 1, PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget, multisampleCount: MultisampleCount.X4);
             using var multisampled = Texture.New(device, description);
@@ -220,7 +220,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
 
             using var readback = new TextureReadback(device);
             Assert.Throws<NotSupportedException>(() => readback.Copy(commandList, multisampled));
-            Assert.Throws<NotSupportedException>(() => readback.Copy(commandList, depth));
+            Assert.Throws<ArgumentException>(() => readback.Copy(commandList, depth));
         });
     }
 

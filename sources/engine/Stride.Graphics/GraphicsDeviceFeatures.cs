@@ -199,7 +199,7 @@ public partial struct GraphicsDeviceFeatures
     /// <remarks>
     ///   An offset that is a multiple of it fits every format, but a format of 12-byte texels (such as
     ///   <see cref="PixelFormat.R32G32B32_Float"/>) on Vulkan and Direct3D 11, which also needs a multiple of 12.
-    ///   <see cref="Texture.GetCopyableFootprint(int, long)"/> aligns an offset up to what the format needs.
+    ///   <see cref="Texture.GetCopyableFootprint(int, long, TexturePlane?)"/> aligns an offset up to what the format needs.
     /// </remarks>
     public readonly int TextureCopyPlacementAlignment;
 
