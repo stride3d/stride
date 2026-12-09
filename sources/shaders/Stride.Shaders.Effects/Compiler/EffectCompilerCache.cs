@@ -31,6 +31,8 @@ namespace Stride.Shaders.Compiler
         private readonly Dictionary<ObjectId, KeyValuePair<EffectBytecode, EffectBytecodeCacheLoadSource>> bytecodes = new Dictionary<ObjectId, KeyValuePair<EffectBytecode, EffectBytecodeCacheLoadSource>>();
         private readonly HashSet<ObjectId> bytecodesByPassingStorage = new HashSet<ObjectId>();
         private const string CompiledShadersKey = "__shaders_bytecode__";
+        // db/index.effects: the compiled effects every process that uses the database can find
+        private const string SharedIndexName = "effects";
 
         // Key is effectInputHash (inputs to generate this bytecode) for both of those dictionaries
         // Used for currently compiling shaders (when CompileEffectAsynchronously is true)
@@ -127,24 +129,19 @@ namespace Stride.Shaders.Compiler
                 }
 
                 // ------------------------------------------------------------------------------------------------------------
-                // 2) Try to load from database cache
+                // 2) Try the index the database shares between processes, where builds write what they compiled
                 // ------------------------------------------------------------------------------------------------------------
-                if (bytecode.Key == null && database.ObjectDatabase.Exists(effectInputHash))
+                if (bytecode.Key == null && database.ObjectDatabase.GetSharedIndex(SharedIndexName, create: false) is { } sharedIndex)
                 {
-                    using (var stream = database.ObjectDatabase.OpenStream(effectInputHash))
+                    sharedIndex.LoadNewValues();
+                    if (sharedIndex.TryGetValue(compiledUrl, out var sharedBytecodeId))
                     {
-                        // We have an existing stream, make sure the shader is compiled
-                        var objectIdBuffer = new byte[ObjectId.HashSize];
-                        if (stream.Read(objectIdBuffer, 0, ObjectId.HashSize) == ObjectId.HashSize)
-                        {
-                            var newBytecodeId = new ObjectId(objectIdBuffer);
-                            bytecode = LoadEffectBytecode(database, newBytecodeId);
+                        bytecode = LoadEffectBytecode(database, sharedBytecodeId);
 
-                            if (bytecode.Key != null)
-                            {
-                                // If we successfully retrieved it from cache, add it to index map so that it won't be collected and available for faster lookup
-                                database.ContentIndexMap[compiledUrl] = newBytecodeId;
-                            }
+                        if (bytecode.Key != null)
+                        {
+                            // If we successfully retrieved it from cache, add it to index map so that it won't be collected and available for faster lookup
+                            database.ContentIndexMap[compiledUrl] = sharedBytecodeId;
                         }
                     }
                 }
@@ -275,7 +272,6 @@ namespace Stride.Shaders.Compiler
             lock (bytecodes)
             {
                 // Using custom serialization to store the bytecode
-                // TODO: Check if we really need to write the bytecode everytime even if id is not changed
                 var memoryStream = new MemoryStream();
                 compiledShader.Bytecode.WriteTo(memoryStream);
 
@@ -320,15 +316,10 @@ namespace Stride.Shaders.Compiler
                 }
                 else
                 {
-                    // StartupCache: persist to DatabaseFileProvider
-                    database.ObjectDatabase.Write(memoryStream, newBytecodeId, true);
+                    // StartupCache: persist to DatabaseFileProvider. The id is the hash of the bytecode, so an object stored under it already holds it.
+                    database.ObjectDatabase.Write(memoryStream, newBytecodeId);
                     database.ContentIndexMap[compiledUrl] = newBytecodeId;
-
-                    // Save bytecode Id to the database cache as well
-                    memoryStream.SetLength(0);
-                    memoryStream.Write((byte[])newBytecodeId, 0, ObjectId.HashSize);
-                    memoryStream.Position = 0;
-                    database.ObjectDatabase.Write(memoryStream, effectInputHash, true);
+                    database.ObjectDatabase.GetSharedIndex(SharedIndexName, create: true)[compiledUrl] = newBytecodeId;
                 }
 
                 if (bytecodes.TryGetValue(newBytecodeId, out var known))
@@ -365,8 +356,9 @@ namespace Stride.Shaders.Compiler
             {
                 if (!bytecodesByPassingStorage.Contains(bytecodeId) && database.ObjectDatabase.Exists(bytecodeId))
                 {
-                    using (var stream = database.ObjectDatabase.OpenStream(bytecodeId))
+                    try
                     {
+                        using var stream = database.ObjectDatabase.OpenStream(bytecodeId);
                         var bytecode = EffectBytecode.FromStream(stream);
 
                         // Try to read an integer that would specify what kind of cache it belongs to (if undefined because of old versions, mark it as dynamic cache)
@@ -377,6 +369,10 @@ namespace Stride.Shaders.Compiler
                             cacheSource = (EffectBytecodeCacheLoadSource)binaryReader.ReadInt32();
                         }
                         bytecodePair = new KeyValuePair<EffectBytecode, EffectBytecodeCacheLoadSource>(bytecode, cacheSource);
+                    }
+                    catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+                    {
+                        // The cache clean-up of another process deleted it since: compile it again
                     }
                 }
                 if (bytecodePair.Key != null)
