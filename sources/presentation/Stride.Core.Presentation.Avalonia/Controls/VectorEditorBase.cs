@@ -168,7 +168,8 @@ public abstract class VectorEditorBase<T> : VectorEditorBase
             return null;
 
         var editor = (VectorEditorBase<T>)sender;
-        var decimalPlaces = editor.DecimalPlaces;
+        // MathF.Round accepts at most 6 digits for a float.
+        var decimalPlaces = Math.Min(editor.DecimalPlaces, 6);
         return decimalPlaces < 0 ? basevalue : MathF.Round(basevalue.Value, decimalPlaces);
     }
 
