@@ -1,7 +1,8 @@
 # Task
 
 You are drafting sections of the **upgrade guide of Stride $GUIDE_VERSION**, the page
-`en/upgrade/$GUIDE_VERSION.md` of the documentation (https://github.com/stride3d/stride-docs).
+`docs/upgrade/$GUIDE_VERSION.md` of the repository, published as `en/upgrade/$GUIDE_VERSION.md`
+of the documentation (https://doc.stride3d.net).
 Stride is an open-source C#/.NET game engine (https://github.com/$REPO). You have read-only
 access to the checked-out repository and its full git history.
 

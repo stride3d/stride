@@ -46,6 +46,7 @@ When you review a pull request, also follow [REVIEW.md](REVIEW.md).
   ```
 - Never use a regular expression to read or change XML (including `.csproj` and `.props` files) or YAML (including asset files and `.sdpkg`). Use a real parser, such as `System.Xml.Linq` or `Stride.Core.Yaml`.
 - A change of public API that a machine can fix in user code gets a code upgrader ([sources/engine/Stride.Assets/CodeUpgrade](sources/engine/Stride.Assets/CodeUpgrade), registered in `StridePackageUpgrader`), even when the compile error already shows the fix. The exception is an API of a feature that already stopped working: there the compile error is the notice.
+- An upgrade step, a breaking change that no upgrade step makes (a "Needs your review" section), or a diagnostic code gets its page or section in [docs/upgrade/](docs/upgrade/) or [docs/diagnostics/](docs/diagnostics/) in the same commit: see [docs/README.md](docs/README.md).
 
 ## Commits and pull requests
 

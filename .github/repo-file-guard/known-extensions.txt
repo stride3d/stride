@@ -116,6 +116,7 @@ txt
 vcxproj
 vsixmanifest
 wav
+webp
 woff
 xaml
 xcconfig
