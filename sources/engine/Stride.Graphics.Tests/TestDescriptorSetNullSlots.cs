@@ -14,7 +14,8 @@ using Stride.Shaders;
 namespace Stride.Graphics.Tests;
 
 /// <summary>
-///   A shader resource slot of a Descriptor Set that holds no view reads as a null view, whatever the Descriptor Pool held before.
+///   A Descriptor Set of a reused Descriptor Pool reads what it holds, whatever the pool held before: a shader resource slot
+///   that holds no view reads as a null view.
 /// </summary>
 public class TestDescriptorSetNullSlots : GraphicTestGameBase
 {
@@ -29,43 +30,62 @@ public class TestDescriptorSetNullSlots : GraphicTestGameBase
     [SkippableFact]
     public void SlotNeverSetInAReusedPoolReadsZero()
     {
-        DrawWithBuffer(device => null);
+        SkipIfNoNullViews();
+        DrawWithBuffer((device, commandList) => null, new Color(0, 0, 0, 0), resetInSameFrame: false);
     }
 
     [SkippableFact]
     public void SlotSetToABufferWithoutViewReadsZero()
     {
-        DrawWithBuffer(device => Buffer.Raw.New(device, 4 * sizeof(float)));
+        SkipIfNoNullViews();
+        DrawWithBuffer((device, commandList) => Buffer.Raw.New(device, 4 * sizeof(float)), new Color(0, 0, 0, 0), resetInSameFrame: false);
+    }
+
+    // The Command List stays open between the two draws, as in the thumbnail generator of Game Studio
+    [SkippableFact]
+    public void SetAllocatedAfterAPoolResetInTheSameFrameReadsItsBuffer()
+    {
+        DrawWithBuffer((device, commandList) => Drawer.NewColorBuffer(device, commandList, new Color4(0, 1, 0, 1)), new Color(0, 255, 0, 255), resetInSameFrame: true);
+    }
+
+    private static void SkipIfNoNullViews()
+    {
+        Skip.IfNot(GraphicsDevice.Platform is GraphicsPlatform.Direct3D12, "Only Direct3D 12 fills the slots of a Descriptor Set with null views.");
     }
 
     /// <summary>
-    ///   Draws with a Descriptor Set whose buffer slot reads red, then, in the next frame, resets the Descriptor Pool
-    ///   as the renderer does and draws with a new set whose slot holds what <paramref name="createSecondBuffer"/> returns
-    ///   (nothing when <see langword="null"/>).
+    ///   Draws with a Descriptor Set whose buffer slot reads red, then, in the same frame or in the next one, resets the
+    ///   Descriptor Pool as the renderer does and draws with a new set whose slot holds what <paramref name="createSecondBuffer"/>
+    ///   returns (nothing when <see langword="null"/>), which must read <paramref name="expected"/>.
     /// </summary>
-    private static void DrawWithBuffer(Func<GraphicsDevice, Buffer> createSecondBuffer)
+    private static void DrawWithBuffer(Func<GraphicsDevice, CommandList, Buffer> createSecondBuffer, Color expected, bool resetInSameFrame)
     {
-        Skip.IfNot(GraphicsDevice.Platform is GraphicsPlatform.Direct3D12, "Only Direct3D 12 fills the slots of a Descriptor Set with null views.");
-
         var game = new TestDescriptorSetNullSlots();
         game.FrameGameSystem.IsUnitTestFeeding = true;
 
         Drawer drawer = null;
-        game.FrameGameSystem.Draw(0, () =>
-        {
-            drawer = new Drawer(game, createSecondBuffer(game.GraphicsDevice));
-            Assert.Equal(Color.Red, drawer.Draw(drawer.Red));
-        });
 
         // The new set takes the same place in the pool as the first one, which held the red buffer
-        game.FrameGameSystem.Draw(1, () =>
+        void DrawSecond()
         {
             using (drawer)
             {
                 drawer.Pool.Reset();
-                Assert.Equal(new Color(0, 0, 0, 0), drawer.Draw(drawer.Second));
+                Assert.Equal(expected, drawer.Draw(drawer.Second));
             }
+        }
+
+        game.FrameGameSystem.Draw(0, () =>
+        {
+            drawer = new Drawer(game, createSecondBuffer(game.GraphicsDevice, game.GraphicsContext.CommandList));
+            Assert.Equal(Color.Red, drawer.Draw(drawer.Red));
+
+            if (resetInSameFrame)
+                DrawSecond();
         });
+
+        if (!resetInSameFrame)
+            game.FrameGameSystem.Draw(1, DrawSecond);
 
         RunGameTest(game);
     }
@@ -95,9 +115,7 @@ public class TestDescriptorSetNullSlots : GraphicTestGameBase
             var commandList = game.GraphicsContext.CommandList;
 
             target = Texture.New2D(device, TargetSize, TargetSize, PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget);
-            Red = Buffer.Raw.New(device, 4 * sizeof(float), BufferFlags.ShaderResource);
-            Red.SetData(commandList, new[] { new Color4(1, 0, 0, 1) });
-            commandList.ResourceBarrierTransition(Red, BarrierLayout.ShaderResource);
+            Red = NewColorBuffer(device, commandList, new Color4(1, 0, 0, 1));
             Second = second;
 
             effect = new EffectInstance(game.EffectSystem.LoadEffect("SimpleBufferEffect").WaitForResult());
@@ -121,6 +139,17 @@ public class TestDescriptorSetNullSlots : GraphicTestGameBase
             pipelineState.State.PrimitiveType = PrimitiveQuad.PrimitiveType;
             pipelineState.State.Output.CaptureState(commandList);
             pipelineState.Update();
+        }
+
+        /// <summary>
+        ///   Creates a buffer that <c>SimpleBufferEffect</c> draws as <paramref name="color"/>.
+        /// </summary>
+        public static Buffer NewColorBuffer(GraphicsDevice device, CommandList commandList, Color4 color)
+        {
+            var buffer = Buffer.Raw.New(device, 4 * sizeof(float), BufferFlags.ShaderResource);
+            buffer.SetData(commandList, new[] { color });
+            commandList.ResourceBarrierTransition(buffer, BarrierLayout.ShaderResource);
+            return buffer;
         }
 
         /// <summary>

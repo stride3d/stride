@@ -44,6 +44,8 @@ namespace Stride.Graphics
         internal int SamplerOffset;                 // Offset in the Sampler heap from SamplerStart
         internal int SamplerCount;                  // Number of Samplers allocated in the pool
 
+        internal int ResetCount;    // Number of resets: the sets allocated after a reset take the addresses of earlier ones
+
 
         private DescriptorPool(GraphicsDevice graphicsDevice, DescriptorTypeCount[] counts) : base(graphicsDevice)
         {
@@ -113,6 +115,7 @@ namespace Stride.Graphics
 
             SrvOffset = 0;
             SamplerOffset = 0;
+            ResetCount++;
         }
     }
 }
