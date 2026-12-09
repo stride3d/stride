@@ -303,6 +303,7 @@ namespace Stride.Assets
             registry.Project("4.5.8.0", "Give an executable that names no platform the platform of the machine that upgrades it (`net10.0-windows` on Windows), since such an executable now runs on every desktop OS, with Vulkan only", UpgradePortableExecutable);
             registry.Project("4.5.9.0", "Set `StrideContainsAssetTypes` on a library that targets Windows only, since the asset compiler and Game Studio now load such a library only when it asks for it", UpgradeWindowsOnlyLibrary);
             registry.Project("4.5.10.0", "Add a `Stride.VirtualReality` reference to a project that uses VR, since VR left `Stride.Engine`", UpgradeVirtualRealityPackage);
+            registry.Project("4.5.11.0", "Declare the textures, samplers and buffers of a `cbuffer` block in an `rgroup` of the same name in `.sdsl` files", UpgradeResourcesInCBuffers);
         }
 
         private static bool IsSkippedPackage(string packageName)

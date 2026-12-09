@@ -29,5 +29,6 @@
     <StrideUpgradeStep Include="Stride-4.5.10-C2" Upgrader="Stride" Package="Stride.Engine" Gate="4.5.10" Title="Move the VR compositing types to `Stride.VirtualReality`, and rename `VRRendererSettings` to `VRHeadsetProvider`" HelpLink="https://doc.stride3d.net/en/upgrade/4.5.html#stride-4.5.10-c2" />
     <StrideUpgradeStep Include="Stride-4.5.10-C3" Upgrader="Stride" Package="Stride.Engine" Gate="4.5.10" Title="Use `VRApi.OpenXR` in place of `VRApi.Oculus`, whose API is gone" HelpLink="https://doc.stride3d.net/en/upgrade/4.5.html#stride-4.5.10-c3" />
     <StrideUpgradeStep Include="Stride-4.5.10-P1" Upgrader="Stride" Package="Stride.Engine" Gate="4.5.10" Title="Add a `Stride.VirtualReality` reference to a project that uses VR, since VR left `Stride.Engine`" HelpLink="https://doc.stride3d.net/en/upgrade/4.5.html#stride-4.5.10-p1" />
+    <StrideUpgradeStep Include="Stride-4.5.11-P1" Upgrader="Stride" Package="Stride.Engine" Gate="4.5.11" Title="Declare the textures, samplers and buffers of a `cbuffer` block in an `rgroup` of the same name in `.sdsl` files" HelpLink="https://doc.stride3d.net/en/upgrade/4.5.html#stride-4.5.11-p1" />
   </ItemGroup>
 </Project>

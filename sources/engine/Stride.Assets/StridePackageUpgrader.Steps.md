@@ -32,3 +32,4 @@ Written by `TestUpgradeSteps.StrideStepsMatchTheirList`: run it with `STRIDE_UPD
 | `Stride-4.5.10-C2` | Move the VR compositing types to `Stride.VirtualReality`, and rename `VRRendererSettings` to `VRHeadsetProvider` |
 | `Stride-4.5.10-C3` | Use `VRApi.OpenXR` in place of `VRApi.Oculus`, whose API is gone (may change behaviour silently) |
 | `Stride-4.5.10-P1` | Add a `Stride.VirtualReality` reference to a project that uses VR, since VR left `Stride.Engine` |
+| `Stride-4.5.11-P1` | Declare the textures, samplers and buffers of a `cbuffer` block in an `rgroup` of the same name in `.sdsl` files |
