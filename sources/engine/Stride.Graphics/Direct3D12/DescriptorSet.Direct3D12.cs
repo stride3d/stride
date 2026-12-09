@@ -53,6 +53,14 @@ namespace Stride.Graphics
         ///   be contiguous to the first one.
         /// </remarks>
         internal readonly CpuDescriptorHandle SamplerStart;
+        /// <summary>
+        ///   The number of resets of the Descriptor Pool when the Descriptor Set was allocated.
+        /// </summary>
+        /// <remarks>
+        ///   A set allocated after a reset of the pool has the same handles as an earlier one, with other Descriptors:
+        ///   the handles and this number together tell one set from the other.
+        /// </remarks>
+        internal readonly int PoolResetCount;
 
 
         /// <summary>
@@ -87,6 +95,7 @@ namespace Stride.Graphics
             Description = layout;
             this.pool = pool;
             srvIndex = pool.SrvOffset;
+            PoolResetCount = pool.ResetCount;
 
             // Store starting CpuDescriptorHandle for SRVs, UAVs, etc.
             var startHandle = layout.SrvCount > 0
