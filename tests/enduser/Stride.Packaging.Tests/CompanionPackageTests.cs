@@ -234,6 +234,36 @@ public class CompanionPackageTests
     }
 
     [Fact]
+    public void AssetsCompanionWithTargetFrameworks()
+    {
+        // The plugin's pack and the executable's build ask the companion without a target framework: its outer build,
+        // which has the Stride targets only through the buildMultiTargeting/ files of its packages
+        using var c = new Case(output, "assets-tfms");
+        c.DeclareAssetsCompanion();
+        c.UseTargetFrameworksInAssetsProject();
+        c.PackPlugin();
+        c.ReferenceRuntimeProject();
+        c.WriteSolution();
+        c.AddSpinAsset();
+
+        var result = c.BuildConsumer();
+        Assert.True(result.ExitCode == 0, $"Consumer build should succeed (exit {result.ExitCode}).");
+        c.AssertContentCompiled("/Consumer/Spin");
+    }
+
+    [Fact]
+    public void AssetsCompanionWithSeveralTargetFrameworksFailsThePack()
+    {
+        using var c = new Case(output, "assets-tfms-several");
+        c.DeclareAssetsCompanion();
+        c.UseTargetFrameworksInAssetsProject("net10.0;net10.0-windows");
+
+        var pack = c.TryPackPlugin();
+        Assert.True(pack.ExitCode != 0, "The pack should fail.");
+        Assert.Contains("is a companion project of a Stride package, which targets a single framework", pack.Output);
+    }
+
+    [Fact]
     public void GameReplacesTheAssetsCompanion()
     {
         // The runtime declares StrideAssetPlugin.Assets, which is never packed into the feed: the game declares a
@@ -618,6 +648,14 @@ public class CompanionPackageTests
             File.WriteAllText(PluginProject, File.ReadAllText(PluginProject).Replace(engineReference,
                 """<StrideCompanionProject Include="..\PluginAssets\StrideAssetPlugin.Assets.csproj" />""" + Indent + engineReference));
             Assert.Contains("StrideCompanionProject", File.ReadAllText(PluginProject));
+        }
+
+        /// <summary>The Assets project sets TargetFrameworks; a Windows one restores on every OS (EnableWindowsTargeting).</summary>
+        public void UseTargetFrameworksInAssetsProject(string frameworks = "net10.0")
+        {
+            File.WriteAllText(AssetsProject, File.ReadAllText(AssetsProject).Replace("<TargetFramework>net10.0</TargetFramework>",
+                $"<TargetFrameworks>{frameworks}</TargetFrameworks>" + Indent + "<EnableWindowsTargeting>true</EnableWindowsTargeting>"));
+            Assert.Contains("<TargetFrameworks>", File.ReadAllText(AssetsProject));
         }
 
         public void RemoveAssetsKind()
