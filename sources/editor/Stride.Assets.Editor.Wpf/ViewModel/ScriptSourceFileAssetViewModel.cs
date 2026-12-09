@@ -37,6 +37,8 @@ namespace Stride.Assets.Presentation.ViewModel
         private bool textReloading;
         private bool existsOnDisk;
         private bool hasExternalChanges;
+        // The text that the last save wrote to the file
+        private string savedText;
         private CancellationTokenSource cancellationToken = new CancellationTokenSource();
 
         public ScriptSourceFileAssetViewModel(AssetViewModelConstructionParameters parameters) : base(parameters)
@@ -344,6 +346,22 @@ namespace Stride.Assets.Presentation.ViewModel
             if (!File.Exists(FullPath))
                 return false;
 
+            // The session writes the file before it marks the script saved: its own write is not a change of another program
+            if (TryReadFile() is { } fileText)
+            {
+                string editorText;
+                lock (mirroredText)
+                    editorText = mirroredText.ToString();
+
+                // The reload changes no text, and marks the script saved
+                if (fileText == editorText)
+                    return true;
+
+                // The file holds what the last save wrote, and the editor has edits made since
+                if (fileText == savedText)
+                    return false;
+            }
+
             var reloadState = state as ReloadState;
             if (reloadState == null)
                 state = reloadState = new ReloadState();
@@ -397,6 +415,20 @@ namespace Stride.Assets.Presentation.ViewModel
             }
 
             return reloadAllowed;
+        }
+
+        private string TryReadFile()
+        {
+            try
+            {
+                using var stream = new FileStream(FullPath.ToOSPath(), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                return reader.ReadToEnd();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         // The text was updated
@@ -495,8 +527,10 @@ namespace Stride.Assets.Presentation.ViewModel
             {
                 await asset.Session.Dispatcher.InvokeTask(async () =>
                 {
-                    fileAccessor.Set(Get());
+                    var text = Get();
+                    fileAccessor.Set(text);
                     await fileAccessor.Save(stream);
+                    asset.savedText = text;
                 });
             }
 
