@@ -114,6 +114,23 @@ namespace Stride.Samples.Tests
             }
         }
 
+        // The New Game template is on this engine already: an upgrade of its HDR and LDR assets changes none of them
+        [Fact]
+        public void NewGameTemplateIsUpToDate()
+        {
+            const string what = "New Game template";
+            var worktree = SampleScreenshotTests.WorktreeRoot();
+            var runDirectory = Path.Combine(worktree, OutputDirName, "NewGame-template");
+            if (Directory.Exists(runDirectory))
+                Directory.Delete(runDirectory, recursive: true);
+            Directory.CreateDirectory(runDirectory);
+            var log = Path.Combine(runDirectory, "upgrade-newgame.log");
+
+            var script = Path.Combine(worktree, "build", "upgrade-newgame.cs");
+            var check = Run(what, "upgrade check", ["run", "--file", script, "--", "--compiler", SampleGenerator.FindAssetCompiler(), "--version", StridePackageUpgrader.CurrentVersion, "--check"], worktree, log, UpgradeTimeoutSeconds);
+            Assert.True(check.ExitCode == 0, Failure(what, "upgrade check", $"exit code {check.ExitCode}", log, check.Output));
+        }
+
         private (int ExitCode, IReadOnlyList<string> Output) Run(string what, string phase, IReadOnlyList<string> arguments, string workingDirectory, string log, int timeoutSeconds, bool nodeReuse = false)
         {
             output.WriteLine($"[{what}] {phase}...");
