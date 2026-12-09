@@ -94,6 +94,7 @@ namespace Stride.Assets.Presentation.AssetEditors
         private readonly FileWriteTimes fileTimes = new FileWriteTimes();
         private readonly SessionViewModel session;
         private readonly bool trackBinaries;
+        private readonly Lazy<string[]> packageFolders;
         private TaskCompletionSource<bool> initializedTaskSource;
         private Project gameExecutable;
 
@@ -131,6 +132,7 @@ namespace Stride.Assets.Presentation.AssetEditors
             this.trackBinaries = trackBinaries;
             this.session = session;
             this.logger = logger;
+            packageFolders = new Lazy<string[]>(() => GetPackageFolders(session.RootDirectory));
 
             roslynHost = AsyncLazy.New(CreateRoslynHost);
 
@@ -552,13 +554,19 @@ namespace Stride.Assets.Presentation.AssetEditors
             }
         }
 
-        private static readonly Lazy<string> GlobalPackagesFolder = new Lazy<string>(() =>
-            Path.GetFullPath(NuGet.Configuration.SettingsUtility.GetGlobalPackagesFolder(NuGet.Configuration.Settings.LoadDefaultSettings(null))));
-
-        private static bool IsInPackageCache(string path)
+        private bool IsInPackageCache(string path)
         {
-            var folder = GlobalPackagesFolder.Value.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            return Path.GetFullPath(path).StartsWith(folder, StringComparison.OrdinalIgnoreCase);
+            var fullPath = Path.GetFullPath(path);
+            return packageFolders.Value.Any(folder => fullPath.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // The global packages folder and the fallback folders, from the NuGet settings the session's restore reads
+        internal static string[] GetPackageFolders(string settingsRoot)
+        {
+            var pathContext = NuGet.Configuration.NuGetPathContext.Create(NuGet.Configuration.Settings.LoadDefaultSettings(settingsRoot));
+            return pathContext.FallbackPackageFolders.Prepend(pathContext.UserPackageFolder)
+                .Select(x => Path.TrimEndingDirectorySeparator(Path.GetFullPath(x)) + Path.DirectorySeparatorChar)
+                .ToArray();
         }
 
         private void UntrackPackage(PackageViewModel package)

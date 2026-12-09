@@ -641,7 +641,7 @@ partial class PackageSession
                 UpdateDependencies(project, false, true);
                 LoadDependencyPackages(log, project, loadParameters);
             }
-            LoadCompanionPackages(GetRootDirectory(), log, LoadEditorPackages, EditorToolkit);
+            LoadCompanionPackages(RootDirectory, log, LoadEditorPackages, EditorToolkit);
         }
         finally
         {
