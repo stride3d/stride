@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using Silk.NET.Assimp;
 using Stride.Animations;
+using Stride.Assets;
 using Stride.Assets.Materials;
 using Stride.Core;
 using Stride.Core.Diagnostics;

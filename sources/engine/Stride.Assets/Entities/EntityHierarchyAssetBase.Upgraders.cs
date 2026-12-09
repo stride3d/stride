@@ -62,5 +62,36 @@ namespace Stride.Assets.Entities
                 }
             }
         }
+
+        /// <summary>
+        /// Renames the model node that a node link names as the importer names it (<see cref="NodeNames.CleanNodeName"/>):
+        /// the FBX SDK importer kept spaces, so such a link no longer finds its node.
+        /// </summary>
+        protected class NodeLinkNamesUpgrader : AssetUpgraderBase
+        {
+            private static readonly string[] NodeLinkTags = ["!ModelNodeLinkComponent", "!RigidbodyComponent"];
+
+            protected override void UpgradeAsset(AssetMigrationContext context, PackageVersion currentVersion, PackageVersion targetVersion, dynamic asset, PackageLoadingAssetFile assetFile, OverrideUpgraderHint overrideHint)
+            {
+                if (asset.Hierarchy?.Parts is not DynamicYamlArray entities)
+                    return;
+
+                foreach (dynamic entityDesign in entities)
+                {
+                    if (entityDesign.Entity?.Components is not DynamicYamlMapping components)
+                        continue;
+
+                    foreach (dynamic component in components)
+                    {
+                        if (Array.IndexOf(NodeLinkTags, (string)component.Value.Node.Tag) >= 0 && (string)component.Value.NodeName is { } nodeName)
+                        {
+                            var cleaned = nodeName.CleanNodeName();
+                            if (cleaned != nodeName)
+                                component.Value.NodeName = cleaned;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
