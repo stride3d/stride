@@ -6,12 +6,12 @@ public class CompilerTestBase : IDisposable
 {
     public CompilerTestBase()
     {
-        TestCompilerBase.CompiledAssets = [];
+        TestCompilerBase.ClearCompiledAssets();
     }
 
     public void Dispose()
     {
-        TestCompilerBase.CompiledAssets = null!;
+        TestCompilerBase.ClearCompiledAssets();
         GC.SuppressFinalize(this);
     }
 
