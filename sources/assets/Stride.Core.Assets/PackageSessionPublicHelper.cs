@@ -83,6 +83,19 @@ public static class PackageSessionPublicHelper
         }
     }
 
+    /// <summary>
+    /// Whether the MSBuild already loaded is the one <see cref="FindAndSetMSBuildVersion(string)"/> picks for
+    /// <paramref name="workingDirectory"/>; true when none is loaded yet.
+    /// </summary>
+    public static bool IsLoadedMSBuildFor(string workingDirectory)
+    {
+        lock (MSBuildLock)
+        {
+            return MSBuildPath == null || string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(FindMSBuildPath(workingDirectory))),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(MSBuildPath)), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     // The SDK the build gave (asset compiler targets), else the one dotnet resolves, when this process's major can load it;
     // else the newest SDK of this process's major.
     private static string FindMSBuildPath(string workingDirectory)
