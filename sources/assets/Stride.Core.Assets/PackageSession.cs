@@ -1091,9 +1091,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
         loadProjectFiles = null;
 
         // Fix relative references
-        var analysis = new PackageSessionAnalysis(this, GetPackageAnalysisParametersForLoad());
-        var analysisResults = analysis.Run();
-        analysisResults.CopyTo(sessionResult);
+        AnalyzeLoadedPackages(sessionResult);
 
         // Run custom package session analysis
         foreach (var type in AssetRegistry.GetPackageSessionAnalysisTypes())
@@ -2177,6 +2175,15 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
         {
             return new PendingPackageUpgrade(PackageUpgrader, Dependency.Clone(), DependencyPackage) { RaisedByHandTo = RaisedByHandTo };
         }
+    }
+
+    // The analysis at the end of a load, of the local packages whose assets loaded. A package whose load stopped before its assets
+    // (its upgrade stopped, failed or was refused) has none: the analysis would drop each of its root assets as missing.
+    private void AnalyzeLoadedPackages(ILogger log)
+    {
+        var parameters = GetPackageAnalysisParametersForLoad();
+        foreach (var package in LocalPackages.Where(x => x.State == PackageState.AssetsReady))
+            new PackageAnalysis(package, parameters).Run(log);
     }
 
     private static PackageAnalysisParameters GetPackageAnalysisParametersForLoad()

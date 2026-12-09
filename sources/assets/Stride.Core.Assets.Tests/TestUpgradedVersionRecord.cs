@@ -483,14 +483,16 @@ public class TestUpgradedVersionRecord : IDisposable
     public void AnUnrestoredSolutionStopsTheUpgrade()
     {
         var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.0" />""");
+        var gamePackage = WritePackageWithRootAsset(game);
         var windows = WriteProject("Game.Windows", """<ProjectReference Include="..\Game\Game.csproj" />""");
-        var before = ReadFiles(game, windows);
+        var before = ReadFiles(game, gamePackage, windows);
 
         // Without its restore, the source migration of the solution can't run
         var solution = WriteSolution(game, windows);
         var result = LoadAndSave(solution, out var report);
 
-        Assert.Equal(before, ReadFiles(game, windows));
+        // The assets of a package whose upgrade stopped don't load: its root assets stay
+        Assert.Equal(before, ReadFiles(game, gamePackage, windows));
         // The executable is migrated with its game library, so it stops for the same reason
         foreach (var (project, name) in new[] { (game, "Game"), (windows, "Game.Windows") })
         {
@@ -1989,6 +1991,19 @@ public class TestUpgradedVersionRecord : IDisposable
             AssetFileSerializer.Save(file, asset, null);
             archive.CreateEntryFromFile(file, $"stride/Assets/{name}");
         }
+    }
+
+    // The package of a project, with an asset that is its root asset
+    private static string WritePackageWithRootAsset(string project)
+    {
+        var folder = Path.GetDirectoryName(project)!;
+        var name = Path.GetFileNameWithoutExtension(project);
+        var asset = new AssetObjectTestSub { Id = AssetId.New() };
+        Directory.CreateDirectory(Path.Combine(folder, "Assets"));
+        AssetFileSerializer.Save(Path.Combine(folder, "Assets", "Scene.sdtestsub"), asset, null);
+        var path = Path.Combine(folder, name + ".sdpkg");
+        File.WriteAllText(path, $"!Package\nSerializedVersion: {{Assets: 3.1.0.0}}\nMeta:\n    Name: {name}\n    Version: 1.0.0\nAssetFolders:\n    -   Path: !dir Assets\nRootAssets:\n    - {asset.Id}:Scene\n");
+        return path;
     }
 
     private string WriteSolution(params string[] projects)

@@ -169,8 +169,7 @@ partial class PackageSession
             CheckAssetNamespaceDisjointness(session, sessionResult);
 
             // Fix relative references
-            var analysis = new PackageSessionAnalysis(session, GetPackageAnalysisParametersForLoad());
-            analysis.Run().CopyTo(sessionResult);
+            session.AnalyzeLoadedPackages(sessionResult);
             foreach (var type in AssetRegistry.GetPackageSessionAnalysisTypes())
             {
                 var pkgAnalysis = (PackageSessionAnalysisBase)Activator.CreateInstance(type)!;
