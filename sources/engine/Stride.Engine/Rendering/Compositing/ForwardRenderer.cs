@@ -39,6 +39,9 @@ namespace Stride.Rendering.Compositing
         // True when viewDepthStencil holds the resolved depth of the multisampled depth buffer, for the current view
         private bool msaaDepthResolved;
 
+        // True while nothing has written the multisampled depth buffer since it was resolved into viewDepthStencil
+        private bool msaaResolvedDepthIsCurrent;
+
         // The provider initialized for the frames drawn so far, the eye views and the scaler of the mirror
         private VirtualRealityProvider activeVirtualReality;
         private readonly RenderView[] eyeViews = [new RenderView(), new RenderView()];
@@ -422,9 +425,9 @@ namespace Stride.Rendering.Compositing
                 MSAAResolver.Resolve(drawContext, input, output);
             }
 
-            // Resolve depth buffer, unless it was resolved to be sampled: the transparent stage does not write depth
+            // Resolve depth buffer, unless the depth resolved to be sampled is still current
             currentDepthStencilNonMSAA = viewDepthStencil;
-            if (!msaaDepthResolved)
+            if (!msaaResolvedDepthIsCurrent)
                 MSAAResolver.Resolve(drawContext, currentDepthStencil, currentDepthStencilNonMSAA);
         }
 
@@ -433,6 +436,7 @@ namespace Stride.Rendering.Compositing
             var renderSystem = context.RenderSystem;
 
             msaaDepthResolved = false;
+            msaaResolvedDepthIsCurrent = false;
 
             PrepareVRConstantBuffer(context, eyeIndex, eyeCount);
 
@@ -500,6 +504,11 @@ namespace Stride.Rendering.Compositing
                         var renderTargetSRV = ResolveRenderTargetAsSRV(drawContext);
 
                         SetTransparentStageRenderTargets(drawContext);
+
+                        // A writable depth view is bound when the device has no read-only depth views, or after subsurface scattering
+                        var transparentDepth = drawContext.CommandList.DepthStencilBuffer;
+                        if (transparentDepth != null && !transparentDepth.IsDepthStencilReadOnly)
+                            msaaResolvedDepthIsCurrent = false;
 
                         renderSystem.Draw(drawContext, context.RenderView, TransparentRenderStage);
 
@@ -708,6 +717,7 @@ namespace Stride.Rendering.Compositing
                 commandList.ResourceBarrierTransition(depthStencilSRV, BarrierLayout.ShaderResource);
                 commandList.ResourceBarrierTransition(depthStencil, BarrierLayout.DepthStencilWrite);
                 msaaDepthResolved = true;
+                msaaResolvedDepthIsCurrent = true;
             }
             else
             {
