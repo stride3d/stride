@@ -104,8 +104,8 @@ public class TestStore
         }
         finally
         {
-            // The side lock file of macOS and iOS
-            File.Delete(tempFile.Path + ".lock");
+            // The side lock file, where byte-range locks don't work: next to the file on disk, whose path isn't its VFS path
+            File.Delete(VirtualFileSystem.GetAbsolutePath(tempFile.Path) + ".lock");
         }
     }
 }
