@@ -814,6 +814,15 @@ static void ProcessPackage(string pkgPath, string pkgId, ProjectInfo projInfo, D
     {
         WriteRedirectEntry(zip, path, content, projInfo, strideRoot);
     }
+    // The buildMultiTargeting/ files the package ships (the outer build of a multi-targeting consumer, which has no
+    // redirect to do) are imported from the checkout too
+    foreach (var path in zip.Entries.Select(e => e.FullName)
+                 .Where(p => p.StartsWith("buildMultiTargeting/", StringComparison.OrdinalIgnoreCase)
+                             && (p.EndsWith(".props", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".targets", StringComparison.OrdinalIgnoreCase)))
+                 .ToList())
+    {
+        WriteRedirectEntry(zip, path, "<Project />", projInfo, strideRoot);
+    }
 
     // Close zip before copying
     zip.Dispose();
