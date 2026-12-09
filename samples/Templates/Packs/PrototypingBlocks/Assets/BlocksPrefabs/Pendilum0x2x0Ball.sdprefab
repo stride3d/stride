@@ -1,6 +1,6 @@
 !PrefabAsset
 Id: 30b03965-6c58-4211-8cbf-ba37de0fc135
-SerializedVersion: {Stride: 3.1.0.1}
+SerializedVersion: {Stride: 3.1.0.2}
 Tags: []
 Hierarchy:
     RootParts:
@@ -31,6 +31,7 @@ Hierarchy:
                         CcdMotionThreshold: 0.0
                         CcdSweptSphereRadius: 0.0
                         IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
                         ColliderShapes:
                             f25e17f1e10a734e961b31e0b3404c31: !CylinderColliderShapeDesc
                                 Height: 2.0
