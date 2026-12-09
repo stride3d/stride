@@ -182,6 +182,12 @@ dotnet msbuild build/samples.proj -t:PrepareSamplesForRelease   # -p:SamplesEngi
 
 `UpgradeSamples` fails when an upgrade leaves items to do by hand, and prints the `upgrade-report.md` that lists them: the samples don't commit it. The upgraders only write the assets they change. To write all of them in the current format, for example to add the `!file` tag that `dotnet pack` follows, pass `-p:SampleResaveAll=true` to `UpgradeSamples`. Add `-p:SampleUpgradeTarget=<path to .sdpkg>` to try it on one sample or pack first.
 
+The New Game template (`samples/NewGame`) isn't a sample: its csprojs reference `$EngineVersion$`, and its game holds both the HDR and the LDR assets (`*.LDR.*`) of a new game. `UpgradeNewGame` upgrades it to this checkout's engine, each set as the game it becomes, and writes back the assets that changed, so a new game opens without unsaved changes. `UpgradeSamples` runs it after all the samples. Run it on its own after a change to an asset format or to the engine's default compositors:
+
+```bash
+dotnet msbuild build/samples.proj -t:UpgradeNewGame
+```
+
 **Checks at engine release**: an engine naming content that is not on the feed would break every New Project, so `release.yml` refuses, before the build, an engine whose `StrideSamplesVersion` is neither published nor in this release, or that is stable while naming prerelease content ([`plan-sample-release.ps1`](../../.github/scripts/plan-sample-release.ps1)). Samples changed since the published content (its `samples/<version>` tag) only produce a warning, with the file list in the run summary: the engine ships with the published content, which is fine for work not released yet, and the release manager decides whether a sample should move first. A PR that changes the samples gets a warning from the change-detection job ([`changes.yml`](../../.github/workflows/changes.yml)) as a reminder that those changes need a sample on the released version to ship; local builds never check this (local content packs are always `-devN`).
 
 ### Smoke test

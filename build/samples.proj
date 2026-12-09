@@ -17,7 +17,10 @@
                              what is left to do by hand.
     UpgradeSamples         - run the samples through the package upgraders: migrate assets, rewrite refs to this
                              checkout's dev build (4.4.0-devN), restore. Leaves the csprojs at the dev version so
-                             they open in GameStudio.
+                             they open in GameStudio. Then UpgradeNewGame, unless SampleUpgradeTarget names one.
+    UpgradeNewGame         - upgrade the assets of the New Game template (samples/NewGame, HDR and LDR) to this
+                             checkout's engine, so a new game opens without changes. Run it after a change to an asset
+                             format or to the engine's default compositors.
     SamplesToDevEngine     - switch already-upgraded samples (at the clean version) to the dev build, to
                              re-open them on a worktree later.
     SamplesToReleaseEngine - switch the dev version back to the clean release version. Run before committing.
@@ -108,16 +111,18 @@
        SamplesToReleaseEngine to finalize at the clean version before committing. SamplesEngineVersion defaults to
        the committed release version, suffix included; -p:SamplesEngineVersion= overrides. -p:SamplePackages= limits
        the migrated .sdpkg set. Part of PrepareSamplesForRelease; on its own it does not touch the content version. -->
-  <Target Name="UpgradeSamples" DependsOnTargets="_ResolveSamplesEngineVersions">
-    <Message Importance="high" Text="UpgradeSamples: migrate -&gt; dev=$(SamplesDevEngineVersion) ($(Configuration)); run SamplesToReleaseEngine to finalize at $(SamplesEngineVersion)" />
-
-    <!-- Build the source CompilerApp and locate its xplat dll (net*.0 excludes the -windows TFM). -->
+  <!-- Build the source CompilerApp and locate its xplat dll (net*.0 excludes the -windows TFM). -->
+  <Target Name="_BuildSampleUpgrader" DependsOnTargets="_ResolveSamplesEngineVersions">
     <MSBuild Projects="$(StrideRoot)sources\assets\Stride.AssetCompiler\Stride.AssetCompiler.csproj"
              Targets="Build" Properties="Configuration=$(Configuration)" />
     <ItemGroup>
       <_StrideCompilerAppDll Include="$(StrideRoot)sources\assets\Stride.AssetCompiler\bin\$(Configuration)\net*.0\Stride.AssetCompiler.dll" />
     </ItemGroup>
     <Error Condition="'@(_StrideCompilerAppDll)' == ''" Text="CompilerApp dll not found under bin\$(Configuration)\net*.0 - build it first." />
+  </Target>
+
+  <Target Name="UpgradeSamples" DependsOnTargets="_ResolveSamplesEngineVersions;_BuildSampleUpgrader">
+    <Message Importance="high" Text="UpgradeSamples: migrate -&gt; dev=$(SamplesDevEngineVersion) ($(Configuration)); run SamplesToReleaseEngine to finalize at $(SamplesEngineVersion)" />
 
     <!-- Run the package upgrader once over the whole samples solution: one process + one shared NuGet restore,
          so the samples resolve against one coherent graph and don't each pay a fresh process + restore. It sees
@@ -127,6 +132,7 @@
          no backup folder: git holds the originals. no-record: the samples commit no upgrade record, the template
          preprocessor writes it when it packs them (sources/templates/README.md). -->
     <PropertyGroup>
+      <_SampleUpgradeAll Condition="'$(SampleUpgradeTarget)' == ''">true</_SampleUpgradeAll>
       <SampleUpgradeTarget Condition="'$(SampleUpgradeTarget)' == ''">$(StrideRoot)samples\StrideSamples.slnx</SampleUpgradeTarget>
       <_SampleUpgradeArgs>--no-record</_SampleUpgradeArgs>
       <_SampleUpgradeArgs Condition="'$(SampleResaveAll)' == 'true'">$(_SampleUpgradeArgs) --resave-all --no-backup</_SampleUpgradeArgs>
@@ -147,6 +153,16 @@
     <Message Importance="high" Condition="'@(_SampleUpgradeReport)' != ''" Text="@(_SampleUpgradeReportLine->'%(Identity)', '%0A')" />
     <Error Condition="'@(_SampleUpgradeReport)' != ''" Text="The upgrade of the samples left items to do by hand, listed above and in @(_SampleUpgradeReport->'%(FullPath)', ', '). Fix the upgrader or the sample, restore the samples from git, delete the report and upgrade again." />
     <Message Importance="high" Text="UpgradeSamples: done (samples at $(SamplesDevEngineVersion))" />
+    <!-- With all the samples, not with one (SampleUpgradeTarget) -->
+    <CallTarget Targets="UpgradeNewGame" Condition="'$(_SampleUpgradeAll)' == 'true'" />
+  </Target>
+
+  <!-- The New Game template references $EngineVersion$ and holds the HDR and LDR assets of a new game: upgrade-newgame.cs
+       stages each set as the game it becomes, upgrades it on this checkout's dev build and copies back the assets that
+       changed. Its csprojs and its version are the engine's, so nothing is left to switch back. -->
+  <Target Name="UpgradeNewGame" DependsOnTargets="_ResolveSamplesEngineVersions;_BuildSampleUpgrader">
+    <Exec WorkingDirectory="$(StrideRoot)"
+          Command="dotnet run --file &quot;$(StrideRoot)build\upgrade-newgame.cs&quot; -- --compiler &quot;@(_StrideCompilerAppDll)&quot; --version $(SamplesDevEngineVersion)" />
   </Target>
 
   <!-- Pack the content templates (Stride.Templates.Samples / .Games.Starters / .AssetPacks) at StrideSamplesVersion,
