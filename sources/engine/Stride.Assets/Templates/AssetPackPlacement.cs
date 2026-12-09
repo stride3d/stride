@@ -43,12 +43,14 @@ internal static class AssetPackPlacement
     public sealed record PackFolders(string Assets, string? Resources, string? NoResourcesError);
 
     // What the message of a refused pack tells the user to do, as each tool has its own way out: when a path of the pack
-    // has no !file tag (Untagged), and when the pack can't go in the folders it goes to (Placement).
-    public sealed record RefusalAdvice(string Untagged, string Placement)
+    // has no !file tag (Untagged), when the pack can't go in the folders it goes to (Placement), and when it would replace
+    // files that are already there (Replaced, for a tool that refuses them).
+    public sealed record RefusalAdvice(string Untagged, string Placement, string? Replaced = null)
     {
         public static RefusalAdvice Cli { get; } = new(
             "Upgrade the project with 'stride upgrade' for a pack whose paths are all tagged, or pass -o to write to a given folder.",
-            "Pass -o to write to a given folder.");
+            "Pass -o to write to a given folder.",
+            "Pass --force to replace them, or -o to write to another folder.");
     }
 
     // The package a pack goes into when the command runs in a directory: the one around it, else the one just below it.
@@ -117,8 +119,9 @@ internal static class AssetPackPlacement
     }
 
     // Instantiates a pack into a temporary folder, as the template engine can't rename its folders, then moves it into the
-    // folders it goes to. Nothing is written to them when the pack is refused. Says which of the two the pack has.
-    public static async Task<(bool HasAssets, bool HasResources)> AddAsync(Func<string, Task> instantiate, string templateName, PackFolders folders, RefusalAdvice? advice = null)
+    // folders it goes to. Nothing is written to them when the pack is refused, which it is when it would replace files
+    // that are already there, unless replace is set. Says which of the two the pack has.
+    public static async Task<(bool HasAssets, bool HasResources)> AddAsync(Func<string, Task> instantiate, string templateName, PackFolders folders, bool replace, RefusalAdvice? advice = null)
     {
         var staging = Path.Combine(Path.GetTempPath(), $"stride-new-{Guid.NewGuid():N}");
         try
@@ -135,6 +138,20 @@ internal static class AssetPackPlacement
                 throw new InvalidOperationException(noResources);
             if (hasAssets && hasResources)
                 RewriteResourcePaths(stagedAssets, stagedResources, folders.Assets, folders.Resources!, advice);
+
+            if (!replace)
+            {
+                var existing = (hasAssets ? ExistingFiles(stagedAssets, folders.Assets) : [])
+                    .Concat(hasResources ? ExistingFiles(stagedResources, folders.Resources!) : [])
+                    .ToList();
+                if (existing.Count > 0)
+                {
+                    var root = Path.GetDirectoryName(folders.Assets)!;
+                    var message = $"Template '{templateName}' would replace files that are already in '{root}':"
+                        + string.Concat(existing.Select(file => $"{Environment.NewLine}  {Path.GetRelativePath(root, file)}"));
+                    throw new InvalidOperationException((advice ?? RefusalAdvice.Cli).Replaced is { } way ? $"{message}{Environment.NewLine}{way}" : message);
+                }
+            }
 
             if (hasAssets)
                 MoveFiles(stagedAssets, folders.Assets);
@@ -200,6 +217,13 @@ internal static class AssetPackPlacement
             File.Move(file, target, overwrite: true);
         }
     }
+
+    // The files of a folder of the package that the files of a staged pack folder would replace, in order.
+    private static IEnumerable<string> ExistingFiles(string source, string destination)
+        => Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
+            .Select(file => Path.Combine(destination, Path.GetRelativePath(source, file)))
+            .Where(File.Exists)
+            .Order(StringComparer.Ordinal);
 
     // False for a binary file.
     private static bool TryReadText(string file, out string text)

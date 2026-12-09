@@ -29,7 +29,7 @@ internal static class NewCommand
             AllowMultipleArgumentsPerToken = true,
         };
         var versionOptions = new CliVersion.Options($"Stride version to take the templates from instead of the newest installed release (for an asset pack, instead of the version of the project it goes into); {CliVersion.Options.LineHelp}.");
-        var forceOption = new Option<bool>("--force") { Description = "Create the project even if the output directory already exists and is not empty (overwrites)." };
+        var forceOption = new Option<bool>("--force") { Description = "Create the project even if the output directory already exists and is not empty, or add an asset pack even if it replaces files of the package (overwrites)." };
 
         var command = new Command("new", "Create a project from an installed Stride version's templates.");
         command.Arguments.Add(templateArgument);
@@ -118,7 +118,8 @@ internal static class NewCommand
                 }
 
                 var name = parseResult.GetValue(nameOption) ?? template.DefaultName ?? templateName;
-                // An item template defaults to the current directory and skips the non-empty check.
+                // An item template defaults to the current directory and skips the non-empty check: a pack checks the
+                // files it would replace instead.
                 var isItemTemplate = NewTemplateRules.IsItemTemplate(template.TagsCollection);
                 var output = parseResult.GetValue(outputOption)
                     ?? (isItemTemplate ? Environment.CurrentDirectory : Path.Combine(Environment.CurrentDirectory, name));
@@ -142,7 +143,7 @@ internal static class NewCommand
                 var resolvedName = template.ShortNameList.FirstOrDefault() ?? templateName;
                 Console.WriteLine($"Creating '{name}' from {resolvedName} (Stride {version})...");
                 if (isItemTemplate)
-                    return await AddAssetPack(context.Registry, template, name, parameters, packPackage, packFolders ?? AssetPackPlacement.GetFolders(output), cancellationToken);
+                    return await AddAssetPack(context.Registry, template, name, parameters, packPackage, packFolders ?? AssetPackPlacement.GetFolders(output), parseResult.GetValue(forceOption), cancellationToken);
 
                 var result = await context.Registry.InstantiateAsync(template, name, output, parameters, cancellationToken);
                 if (result.Status != CreationResultStatus.Success)
@@ -187,7 +188,7 @@ internal static class NewCommand
     // Adds a pack to the folders it goes to. Prints the reason and returns 1 when it is refused.
     private static async Task<int> AddAssetPack(
         DotNetNewTemplateRegistry registry, ITemplateInfo template, string name, IReadOnlyDictionary<string, string> parameters,
-        AssetPackPlacement.PackageChoice? package, AssetPackPlacement.PackFolders folders, CancellationToken cancellationToken)
+        AssetPackPlacement.PackageChoice? package, AssetPackPlacement.PackFolders folders, bool replace, CancellationToken cancellationToken)
     {
         try
         {
@@ -196,7 +197,7 @@ internal static class NewCommand
                 var result = await registry.InstantiateAsync(template, name, staging, parameters, cancellationToken);
                 if (result.Status != CreationResultStatus.Success)
                     throw new InvalidOperationException($"Template creation failed: {result.ErrorMessage}");
-            }, name, folders);
+            }, name, folders, replace);
 
             if (package?.Note is { } note)
                 Console.WriteLine(note);

@@ -826,11 +826,12 @@ Cache/
         var upgrade = $"Run 'Stride.AssetCompiler upgrade \"{Path.ChangeExtension(packProjectPath, ".sdpkg")}\" --resave-all' on the pack";
         var advice = new AssetPackPlacement.RefusalAdvice($"{upgrade}, so that its paths are all tagged.", $"{upgrade}, or change the folders of the sample.");
         var copied = 0;
+        // The staged project is a copy that the build just made, so no file the user edited can be in the way.
         AssetPackPlacement.AddAsync(staging =>
         {
             copied = CopyContentSubdir(packDirectory, staging, "Assets") + CopyContentSubdir(packDirectory, staging, "Resources");
             return Task.CompletedTask;
-        }, Path.GetFileName(packDirectory), folders, advice).GetAwaiter().GetResult();
+        }, Path.GetFileName(packDirectory), folders, replace: true, advice).GetAwaiter().GetResult();
 
         foreach (var resource in resources)
             InlinedResources.Add(Path.GetFullPath(Path.Combine(folders.Resources!, resource)));

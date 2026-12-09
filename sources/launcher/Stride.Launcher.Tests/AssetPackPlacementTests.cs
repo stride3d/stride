@@ -559,7 +559,7 @@ public sealed class AssetPackPlacementTests : IDisposable
     public async Task AddingAPackRewritesAndMovesIt()
     {
         var folders = Folders("Content", "Art");
-        var (hasAssets, hasResources) = await AssetPackPlacement.AddAsync(staging => Instantiate(staging, "Assets/a.sdtex", "Resources/a.png"), "my-pack", folders);
+        var (hasAssets, hasResources) = await AssetPackPlacement.AddAsync(staging => Instantiate(staging, "Assets/a.sdtex", "Resources/a.png"), "my-pack", folders, replace: false);
         Assert.True(hasAssets && hasResources);
         Assert.Equal("Source: !file ../Art/a.png", File.ReadAllText(Path.Combine(folders.Assets, "a.sdtex")));
         Assert.True(File.Exists(Path.Combine(folders.Resources!, "a.png")));
@@ -574,7 +574,7 @@ public sealed class AssetPackPlacementTests : IDisposable
         {
             usedStaging = staging;
             return Instantiate(staging, "Assets/a.sdtex", "LICENSE.txt");
-        }, "my-pack", folders));
+        }, "my-pack", folders, replace: false));
         Assert.False(Directory.Exists(folders.Assets));
         Assert.False(Directory.Exists(usedStaging));
     }
@@ -588,7 +588,7 @@ public sealed class AssetPackPlacementTests : IDisposable
         {
             usedStaging = staging;
             return InstantiateWithAssetText(staging, "Source: ../Resources/a.png", "Assets/a.sdtex", "Assets/b.sdtex", "Resources/a.png");
-        }, "my-pack", folders));
+        }, "my-pack", folders, replace: false));
         Assert.False(Directory.Exists(folders.Assets));
         Assert.False(Directory.Exists(folders.Resources));
         Assert.False(Directory.Exists(usedStaging));
@@ -599,8 +599,36 @@ public sealed class AssetPackPlacementTests : IDisposable
     {
         var assets = Path.Combine(root, "G", "Content");
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AssetPackPlacement.AddAsync(
-            staging => Instantiate(staging, "Assets/a.sdtex", "Resources/a.png"), "my-pack", new AssetPackPlacement.PackFolders(assets, null, "add a folder")));
+            staging => Instantiate(staging, "Assets/a.sdtex", "Resources/a.png"), "my-pack", new AssetPackPlacement.PackFolders(assets, null, "add a folder"), replace: false));
         Assert.Equal("add a folder", error.Message);
         Assert.False(Directory.Exists(assets));
+    }
+
+    [Fact]
+    public async Task APackAddedAgainListsTheFilesItWouldReplaceAndWritesNothing()
+    {
+        var folders = Folders("Content", "Art");
+        await AssetPackPlacement.AddAsync(staging => Instantiate(staging, "Assets/a.sdtex", "Resources/a.png"), "my-pack", folders, replace: false);
+        File.WriteAllText(Path.Combine(folders.Assets, "a.sdtex"), "EDITED");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AssetPackPlacement.AddAsync(
+            staging => Instantiate(staging, "Assets/a.sdtex", "Assets/b.sdtex", "Resources/a.png"), "my-pack", folders, replace: false));
+        Assert.Contains(Path.Combine("Content", "a.sdtex"), error.Message);
+        Assert.Contains(Path.Combine("Art", "a.png"), error.Message);
+        Assert.DoesNotContain("b.sdtex", error.Message);
+        Assert.Contains("--force", error.Message);
+        Assert.Equal("EDITED", File.ReadAllText(Path.Combine(folders.Assets, "a.sdtex")));
+        Assert.False(File.Exists(Path.Combine(folders.Assets, "b.sdtex")));
+    }
+
+    [Fact]
+    public async Task APackAddedAgainWithReplaceOverwritesItsFiles()
+    {
+        var folders = Folders("Content", "Art");
+        await AssetPackPlacement.AddAsync(staging => Instantiate(staging, "Assets/a.sdtex", "Resources/a.png"), "my-pack", folders, replace: false);
+        File.WriteAllText(Path.Combine(folders.Assets, "a.sdtex"), "EDITED");
+
+        await AssetPackPlacement.AddAsync(staging => Instantiate(staging, "Assets/a.sdtex", "Resources/a.png"), "my-pack", folders, replace: true);
+        Assert.Equal("Source: !file ../Art/a.png", File.ReadAllText(Path.Combine(folders.Assets, "a.sdtex")));
     }
 }

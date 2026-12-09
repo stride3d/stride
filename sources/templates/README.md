@@ -64,6 +64,9 @@ has to go, from the solution folder or from a package folder:
   and writes nothing.
 - **The version:** the packs before Stride 4.4.2 have paths with no `!file` tag, so rewriting them gives
   an error that asks to upgrade the project and writes nothing. They still work when no rewrite is needed.
+- **The files already there:** a pack that would replace files of the package, as when it is added a
+  second time, gives an error that lists them and writes nothing. `--force` replaces them, as with
+  `dotnet new`.
 
 A pack written by hand or saved by an old tool needs the tag too. To add it, run
 `Stride.AssetCompiler upgrade <path to .sdpkg> --resave-all` on the pack.
