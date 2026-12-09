@@ -1,7 +1,9 @@
 // Upgrades the assets of the New Game template (samples/NewGame) to this checkout's engine.
 // Usage: dotnet run --file build/upgrade-newgame.cs -- --compiler <Stride.AssetCompiler.dll> --version <engine version>
-//        [--stride-root <dir>]
+//        [--stride-root <dir>] [--check]
 // Run by the UpgradeNewGame target of build/samples.proj, which builds the asset compiler and passes the dev version.
+// --check changes no file of the template: it lists the ones the upgrade would change and fails when there are some, as
+// UpgradeCorpusTests.NewGameTemplateIsUpToDate does on CI.
 //
 // The template can't be upgraded where it is: its csprojs reference $EngineVersion$, and its game holds two sets of
 // assets, HDR and LDR (*.LDR.*), that the template engine turns into one at instantiation. The LDR assets have Ids of
@@ -14,13 +16,15 @@ using System.Xml.Linq;
 var strideRoot = Directory.GetCurrentDirectory();
 var compiler = "";
 var version = "";
-for (var i = 0; i < args.Length - 1; i++)
+var check = false;
+for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
     {
-        case "--stride-root": strideRoot = args[++i]; break;
-        case "--compiler": compiler = args[++i]; break;
-        case "--version": version = args[++i]; break;
+        case "--stride-root" when i + 1 < args.Length: strideRoot = args[++i]; break;
+        case "--compiler" when i + 1 < args.Length: compiler = args[++i]; break;
+        case "--version" when i + 1 < args.Length: version = args[++i]; break;
+        case "--check": check = true; break;
     }
 }
 if (compiler.Length == 0 || version.Length == 0)
@@ -49,7 +53,7 @@ var variants = new Dictionary<string, Dictionary<string, string>>
     ["LDR"] = templateFiles.Where(file => !hdrFilesWithLdr.Contains(file)).ToDictionary(file => ldrFiles.Contains(file) ? PlainName(file) : file),
 };
 
-var updated = 0;
+var changed = 0;
 foreach (var (variant, files) in variants)
 {
     var game = Path.Combine(stageRoot, variant, GameName);
@@ -87,14 +91,23 @@ foreach (var (variant, files) in variants)
         var sourcePath = Path.Combine(template, source);
         if (File.ReadAllBytes(stagedPath).AsSpan().SequenceEqual(File.ReadAllBytes(sourcePath)))
             continue;
-        File.Copy(stagedPath, sourcePath, overwrite: true);
-        Console.WriteLine($"  updated {Path.GetRelativePath(strideRoot, sourcePath)}");
-        updated++;
+        if (!check)
+            File.Copy(stagedPath, sourcePath, overwrite: true);
+        Console.WriteLine($"  {(check ? "out of date" : "updated")}: {Path.GetRelativePath(strideRoot, sourcePath)}");
+        changed++;
     }
 }
 
 Directory.Delete(stageRoot, recursive: true);
-Console.WriteLine(updated == 0 ? "The New Game template is up to date." : $"Updated {updated} file(s) of the New Game template.");
+if (changed == 0)
+    Console.WriteLine("The New Game template is up to date.");
+else if (check)
+{
+    Console.Error.WriteLine($"The upgrade changes {changed} file(s) of the New Game template: run `dotnet msbuild build/samples.proj -t:UpgradeNewGame` and commit them.");
+    return 1;
+}
+else
+    Console.WriteLine($"Updated {changed} file(s) of the New Game template.");
 return 0;
 
 // GameSettings.LDR.sdgamesettings -> GameSettings.sdgamesettings

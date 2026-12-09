@@ -10,6 +10,8 @@ Old projects, each as a release of Stride made it, one per folder. `UpgradeCorpu
 
 The logs and the reports of both upgrades stay in `upgrade-corpus-out/<folder>`. The copy is deleted when the test passes, unless `STRIDE_TESTS_KEEP=1`.
 
+`NewGameTemplateIsUpToDate` checks the New Game template (`samples/NewGame`) the same way: `build/upgrade-newgame.cs --check` upgrades its HDR and LDR assets and fails when that changes one of them. `dotnet msbuild build/samples.proj -t:UpgradeNewGame` writes them. Its log is in `upgrade-corpus-out/NewGame-template`.
+
 ## Run
 
 ```
