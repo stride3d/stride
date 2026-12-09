@@ -534,6 +534,29 @@ public class StrideShaderTests
         Assert.Contains(result.Bytecode.Stages, stage => stage.Stage == ShaderStage.Domain);
     }
 
+    // The HLSL that FXC compiles has no "__" in its names: the reflection names must not have one either
+    [Fact]
+    public void ResourcesWithUnderscoresInTheirNameAreLinked()
+    {
+        if (!OperatingSystem.IsWindows())
+            Assert.Skip("FXC is only on Windows");
+
+        using var provider = new FileSystemProvider($"/underscores-{Guid.NewGuid():N}", AppContext.BaseDirectory);
+        using var compiler = new Stride.Shaders.Compiler.EffectCompiler(provider);
+        compiler.SourceDirectories.Add("assets/SDSL/CompilerTests");
+        compiler.SourceDirectories.Add("assets/Stride/SDSL");
+
+        var mixin = new ShaderMixinSource { Name = "UnderscoreResources" };
+        mixin.Mixins.Add(new ShaderClassSource("UnderscoreResources"));
+        var effectParameters = Stride.Shaders.Compiler.EffectCompilerParameters.Default with { Platform = Stride.Graphics.GraphicsPlatform.Direct3D11 };
+        var result = compiler.Compile(mixin, effectParameters, new Stride.Shaders.Compiler.CompilerParameters(), ObjectId.New()).WaitForResult();
+        Assert.False(result.CompilationLog.HasErrors, string.Join(Environment.NewLine, result.CompilationLog.Messages.Select(m => m.Text)));
+
+        var keyNames = result.Bytecode.Reflection.ResourceBindings.Where(b => b.Stage == ShaderStage.Compute).Select(b => b.KeyInfo.KeyName).ToList();
+        Assert.Contains("UnderscoreResources._Keys", keyNames);
+        Assert.Contains("UnderscoreResources.My__Values", keyNames);
+    }
+
     // Vulkan rejects a geometry shader without an invocation count (VUID-VkPipelineShaderStageCreateInfo-stage-00715)
     [Fact]
     public void GeometryShaderDeclaresOneInvocation()

@@ -1,0 +1,15 @@
+// Resources whose HLSL name has a "__": one that starts with an underscore, next to the shader name, and one with a "__" of its own.
+namespace Stride.Shaders.Tests;
+
+shader UnderscoreResources : ComputeShaderBase
+{
+    RWStructuredBuffer<uint> _Keys;
+    RWStructuredBuffer<uint> My__Values;
+
+    override void Compute()
+    {
+        uint i = streams.DispatchThreadId.x;
+        _Keys[i] = i;
+        My__Values[i] = i;
+    }
+};

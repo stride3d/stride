@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using Stride.Shaders.Core;
 using Stride.Shaders.Parsing.SDSL.AST;
 using Stride.Shaders.Spirv;
@@ -17,6 +18,9 @@ public partial class ShaderMixer
     private Dictionary<int, VariableMetadata> variableMetadata = new();
     // Note: cbuffer might share same struct, which is why we store this info per variable instead of per struct (as per OpMemberDecorate was doing)
     private Dictionary<int, CBufferMemberMetadata[]> cbufferMemberMetadata = new();
+
+    [GeneratedRegex("_{2,}")]
+    private static partial Regex UnderscoreRuns();
 
     private static bool IsResourceType(SymbolType type)
         => type is TextureType or SamplerType or BufferType or StructuredBufferType or ByteAddressBufferType or ConstantBufferSymbol;
@@ -209,9 +213,9 @@ public partial class ShaderMixer
                     var updatedName = $"{prefix}.{name.Name}";
                     name.Name = updatedName;
 
-                    // Now, make sure it's all valid HLSL/GLSL characters (this will replace multiple invalid characters with a single underscore)
-                    // Otherwise, EffectReflection RawName won't match
-                    updatedName = SpirvBuilder.RemoveInvalidCharactersFromSymbol(updatedName);
+                    // Make it the name SPIRV-Cross keeps in HLSL, so that the RawName of the reflection matches FXC's:
+                    // only valid characters, and no "__" (HLSL reserves it, SPIRV-Cross collapses underscore runs)
+                    updatedName = UnderscoreRuns().Replace(SpirvBuilder.RemoveInvalidCharactersFromSymbol(updatedName), "_");
                     context.Names[name.Target] = updatedName;
                 }
             }
