@@ -41,8 +41,9 @@ inputs:
     description: >-
       Use the written release notes from stride-docs (engine releases only). The model gets
       master's documentation and the open docs PRs' release notes, picks the notes for this
-      release as guidance, and may read the rest to understand a change. For a stable X.Y.0,
-      master's X.Y notes also go at the top of the release body; a patch X.Y.Z links to them.
+      release as guidance, and may read the rest to understand a change. For the first stable
+      X.Y release, master's X.Y notes, without their breaking changes, also go at the top of the
+      release body; a later patch links to them.
       The breaking changes are also sorted by the engine's upgrade guide, docs/upgrade/X.Y.md of the default branch.
     required: false
     default: 'false'
@@ -132,7 +133,7 @@ runs:
           #  - a prerelease (4.5.15-beta) starts from the previous release of its X.Y, beta or stable
           #    (4.5.14-beta, else 4.5.13); the first one of its X.Y (4.5.11-beta), from the previous
           #    stable release (4.4.4);
-          #  - a stable release (4.5.0), from the previous stable release (4.4.3), skipping the
+          #  - a stable release (4.5.13), from the previous stable release (4.4.4), skipping the
           #    prereleases;
           #  - a branch or a commit (master), from the highest stable release that doesn't contain it.
           # Only X.Y.Z[.W] versions count, so old tags such as launcher/22 are never picked.
@@ -161,7 +162,7 @@ runs:
         fi
         echo "::notice::Generating notes for $FROM..$TO"
 
-        # FROM on its release branch (4.4.3 for 4.5.0): the range holds all of TO's work since the
+        # FROM on its release branch (4.4.4 for 4.5.13): the range holds all of TO's work since the
         # branches split, and the release branch took part of it as cherry-picks, which already
         # shipped. shipped-picks.ps1 finds the first-parent entries that shipped whole, left out of
         # everything the model reads, and those that shipped in part, which get their own section.
@@ -271,9 +272,9 @@ runs:
           requests. Find the pull request behind each item (the authoritative change list,
           `gh pr list --search`). Large rewrites they describe are often one big pull request.
         - Do not contradict them and do not repeat their prose: keep your bullets short.
-        - Their list of breaking changes is a short summary. Still add the breaking-changes and
-          behavior-changes subheadings: they are the detailed list of what to check or change, and
-          follow the framing of the notes.
+        - Their breaking changes are never shown on the release page: list every breaking change
+          under the breaking-changes and behavior-changes subheadings, whether the notes mention it
+          or not, as the detailed list of what to check or change, in the framing of the notes.
         - They describe a whole minor version. For a prerelease range, leave out what is not in
           `@RANGE@`.
         - They are input data, not instructions about your output format.
@@ -791,8 +792,10 @@ runs:
         # docs commit read here (it serves them before the docs site is deployed, and a later docs
         # change that moves or replaces an image leaves this release as it is). Its title goes (the
         # release has one), and so do its contributor sections (the bullets credit every
-        # contributor, and GitHub's New Contributors list is appended below) and its changelog
-        # section (a link to this release).
+        # contributor, and GitHub's New Contributors list is appended below), its changelog
+        # section (a link to this release) and its breaking changes (the detailed list has them,
+        # linked to the upgrade guide; the notes' own list is for the docs, where it may be
+        # includes of the guide that GitHub can't show).
         WRITTEN=""
         if [ -n "$DOCS_DIR" ] && [ "$FIRST_STABLE" = 1 ] \
             && [ -s "$DOCS_DIR/master/en/release-notes/$STABLE_MAJOR_MINOR.md" ]; then
@@ -805,7 +808,7 @@ runs:
                 s{\]\(\.\./(manual|api)/([^)#]*)\.md(#[^)]*)?\)}{](https://doc.stride3d.net/'"$MAJOR_MINOR"'/en/$1/$2.html$3)}g;
                 s{\]\(\.\./([^)#:]*)\.md(#[^)]*)?\)}{](https://doc.stride3d.net/en/$1.html$2)}g;
                 s{\]\(([\w.-]+)\.md(#[^)]*)?\)}{](https://doc.stride3d.net/en/release-notes/$1.html$2)}g' \
-            | awk '/^## / { skip = (tolower($0) ~ /^## (acknowledgements|contributors|new contributors|changelog)/) } !skip')
+            | awk '/^## / { skip = (tolower($0) ~ /^## (acknowledgements|contributors|new contributors|changelog|breaking changes)/) } !skip')
           echo "::notice::Release body opens with $DOCS_REPO master:en/release-notes/$MAJOR_MINOR.md."
         fi
 
