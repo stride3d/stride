@@ -126,6 +126,53 @@ public sealed class EffectCompilerCacheSharingTests : IDisposable
         Assert.Equal(1, build.CompileCount);
     }
 
+    [Fact]
+    public void DeletedBytecodeIsCompiledAgain()
+    {
+        ObjectId compiled;
+        using (var build = Open(EffectBytecodeCacheLoadSource.StartupCache))
+            compiled = build.Compile(shaderName).ComputeId();
+
+        // The cache clean-up deletes what no index lists and nothing used for a while
+        File.Delete(StoredObjectPath(compiled));
+
+        using var nextBuild = Open(EffectBytecodeCacheLoadSource.StartupCache);
+        Assert.Equal(compiled, nextBuild.Compile(shaderName).ComputeId());
+        Assert.Equal(1, nextBuild.CompileCount);
+    }
+
+    [Fact]
+    public void StoredBytecodeIsNotWrittenAgain()
+    {
+        ObjectId compiled;
+        using (var build = Open(EffectBytecodeCacheLoadSource.StartupCache))
+            compiled = build.Compile(shaderName).ComputeId();
+        var stored = StoredObjectPath(compiled);
+        var writeTime = DateTime.UtcNow - TimeSpan.FromDays(1);
+        File.SetLastWriteTimeUtc(stored, writeTime);
+
+        // A macro the shader doesn't read: another permutation, the same bytecode
+        var withMacro = new ShaderMixinSource { Name = shaderName };
+        withMacro.Mixins.Add(new ShaderClassSource(shaderName));
+        withMacro.AddMacro("UNUSED_BY_THE_SHADER", 1);
+        using (var build = Open(EffectBytecodeCacheLoadSource.StartupCache))
+        {
+            Assert.Equal(compiled, build.Compile(withMacro).ComputeId());
+            Assert.Equal(1, build.CompileCount);
+        }
+
+        Assert.Equal(writeTime, File.GetLastWriteTimeUtc(stored));
+        using var nextBuild = Open(EffectBytecodeCacheLoadSource.StartupCache);
+        Assert.Equal(compiled, nextBuild.Compile(withMacro).ComputeId());
+        Assert.Equal(0, nextBuild.CompileCount);
+    }
+
+    private string StoredObjectPath(ObjectId id)
+    {
+        var name = id.ToString();
+        return Path.Combine(databaseDirectory, "db", name[..2], name[2..]);
+    }
+
     private Process Open(EffectBytecodeCacheLoadSource currentCache) => new(databaseUrl, sourceProvider, sourceDir, currentCache);
 
     private void WriteShader(int red)
@@ -175,14 +222,16 @@ public sealed class EffectCompilerCacheSharingTests : IDisposable
 
         public int CompileCount => compiler.CompileCount;
 
-        public EffectBytecode Compile(string shaderName)
+        public EffectBytecode Compile(string shaderName) => Compile(new ShaderClassSource(shaderName));
+
+        public EffectBytecode Compile(ShaderSource source)
         {
             // Vulkan: it consumes SPIR-V directly, so this compiles on every platform
             var parameters = new CompilerParameters
             {
                 EffectParameters = EffectCompilerParameters.Default with { Platform = GraphicsPlatform.Vulkan },
             };
-            var completed = cache.Compile(new ShaderClassSource(shaderName), parameters).Bytecode.WaitForResult();
+            var completed = cache.Compile(source, parameters).Bytecode.WaitForResult();
             Assert.False(completed.CompilationLog.HasErrors,
                 string.Join(Environment.NewLine, completed.CompilationLog.Messages.Select(m => m.Text)));
             return completed.Bytecode;
