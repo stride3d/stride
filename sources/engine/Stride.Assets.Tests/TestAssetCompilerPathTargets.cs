@@ -12,7 +12,8 @@ using Xunit;
 namespace Stride.Assets.Tests
 {
     /// <summary>
-    /// Stride.AssetCompiler.targets: where a project built against the engine's source tree finds the asset compiler.
+    /// Stride.AssetCompiler.targets: where a project built against the engine's source tree finds the asset compiler, and
+    /// the environment the compiler gets.
     /// </summary>
     public sealed class TestAssetCompilerPathTargets : IDisposable
     {
@@ -38,7 +39,7 @@ namespace Stride.Assets.Tests
         public void DevRedirectProjectUsesTheEngineConfiguration()
         {
             // The dev package stubs set StrideDevConfiguration to the configuration the engine was built in
-            var command = PrepareAssetCompiler(new() { ["Configuration"] = "Release", ["StrideDevConfiguration"] = "Debug" });
+            var command = PrepareAssetCompiler(new() { ["Configuration"] = "Release", ["StrideDevConfiguration"] = "Debug" }).GetPropertyValue("StrideCompileAssetCommand");
 
             Assert.Equal(Path.Combine(directory, "stride", "sources", "assets", "Stride.AssetCompiler", "bin", "Debug", "net10.0", "Stride.AssetCompiler.dll"), Normalize(command));
         }
@@ -47,12 +48,21 @@ namespace Stride.Assets.Tests
         public void InTreeProjectUsesItsOwnConfiguration()
         {
             // No stub in the source tree: the compiler is the one built with the project
-            var command = PrepareAssetCompiler(new() { ["Configuration"] = "Debug" });
+            var command = PrepareAssetCompiler(new() { ["Configuration"] = "Debug" }).GetPropertyValue("StrideCompileAssetCommand");
 
             Assert.Equal(Path.Combine(directory, "stride", "sources", "assets", "Stride.AssetCompiler", "bin", "Debug", "net10.0", "Stride.AssetCompiler.dll"), Normalize(command));
         }
 
-        private string PrepareAssetCompiler(Dictionary<string, string> properties)
+        [Fact]
+        public void CompilerRestoresWithTheNuGetSettingsOfTheProject()
+        {
+            // The compiler restores its own package as the project's restore does: the project's nuget.config can name its feed
+            var environment = PrepareAssetCompiler(new() { ["Configuration"] = "Debug" }).GetPropertyValue("_StrideAssetCompilerEnvVars");
+
+            Assert.Contains($"STRIDE_NUGET_SETTINGS_ROOT={Path.Combine(directory, "Plugin")}", environment.Split(';'));
+        }
+
+        private ProjectInstance PrepareAssetCompiler(Dictionary<string, string> properties)
         {
             var path = Path.Combine(directory, "Plugin", "Plugin.csproj");
             var propertyElements = string.Join(Environment.NewLine, properties.Select(x => $"<{x.Key}>{x.Value}</{x.Key}>"));
@@ -69,7 +79,7 @@ namespace Stride.Assets.Tests
 
             var project = new ProjectInstance(path, null, null, new ProjectCollection());
             Assert.True(project.Build("_StridePrepareAssetCompiler", null));
-            return project.GetPropertyValue("StrideCompileAssetCommand");
+            return project;
         }
 
         private static string Normalize(string path) => Path.GetFullPath(path.Replace('\\', Path.DirectorySeparatorChar));
