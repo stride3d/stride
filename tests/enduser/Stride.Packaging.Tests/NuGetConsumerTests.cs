@@ -33,36 +33,43 @@ public class NuGetConsumerTests
         var sampleName = "ConsumerBuild_CustomEffect";
         TestEnvironment.EnsureSharedPackages();
         var slnPath = TestEnvironment.GenerateSample(templateGuid, sampleName);
-        var sampleDir = Path.GetDirectoryName(slnPath)!;
-
-        // Build the host-platform executable project directly: it triggers asset compilation
-        // and references .Game.
-        var platformSuffix = TestEnvironment.HostPlatform == "linux" ? "Linux"
-                           : TestEnvironment.HostPlatform == "macos" ? "macOS"
-                           : "Windows";
-        var exeProject = Path.Combine(sampleDir, $"{sampleName}.{platformSuffix}", $"{sampleName}.{platformSuffix}.csproj");
-        if (!File.Exists(exeProject))
-            throw new FileNotFoundException($"Generated executable project not found: {exeProject}");
-
-        NuGetConsumerFeed.WriteStrictNuGetConfig(sampleDir);
-
-        var result = ConsumerBuild.Run(exeProject, sampleDir, output, timeoutMin: 10);
-        Assert.True(result.ExitCode == 0, $"Consumer build of {sampleName} exited with {result.ExitCode}");
-
-        // The game gets only the native libraries of its OS (_StrideTrimRuntimeAssets). The trim filters NuGet's
-        // RuntimeTargetsCopyLocalItems, so a .NET SDK that renames them shows here as extra folders.
-        var runtimes = Path.Combine(sampleDir, "Bin", platformSuffix, "Debug", "runtimes");
-        Assert.True(Directory.Exists(runtimes), $"The game output has no runtimes folder: {runtimes}");
-        string[] keptPrefixes = platformSuffix switch
+        try
         {
-            "Windows" => ["win"],
-            "Linux" => ["linux", "unix"],
-            _ => ["osx", "unix"],
-        };
-        var otherPlatforms = Directory.GetDirectories(runtimes).Select(dir => Path.GetFileName(dir))
-            .Where(rid => !keptPrefixes.Any(prefix => rid.StartsWith(prefix, StringComparison.Ordinal)))
-            .ToList();
-        Assert.True(otherPlatforms.Count == 0, $"The {platformSuffix} game output has the native libraries of other platforms: {string.Join(", ", otherPlatforms)}");
+            var sampleDir = Path.GetDirectoryName(slnPath)!;
+
+            // Build the host-platform executable project directly: it triggers asset compilation
+            // and references .Game.
+            var platformSuffix = TestEnvironment.HostPlatform == "linux" ? "Linux"
+                               : TestEnvironment.HostPlatform == "macos" ? "macOS"
+                               : "Windows";
+            var exeProject = Path.Combine(sampleDir, $"{sampleName}.{platformSuffix}", $"{sampleName}.{platformSuffix}.csproj");
+            if (!File.Exists(exeProject))
+                throw new FileNotFoundException($"Generated executable project not found: {exeProject}");
+
+            NuGetConsumerFeed.WriteStrictNuGetConfig(sampleDir);
+
+            var result = ConsumerBuild.Run(exeProject, sampleDir, output, timeoutMin: 10);
+            Assert.True(result.ExitCode == 0, $"Consumer build of {sampleName} exited with {result.ExitCode}");
+
+            // The game gets only the native libraries of its OS (_StrideTrimRuntimeAssets). The trim filters NuGet's
+            // RuntimeTargetsCopyLocalItems, so a .NET SDK that renames them shows here as extra folders.
+            var runtimes = Path.Combine(sampleDir, "Bin", platformSuffix, "Debug", "runtimes");
+            Assert.True(Directory.Exists(runtimes), $"The game output has no runtimes folder: {runtimes}");
+            string[] keptPrefixes = platformSuffix switch
+            {
+                "Windows" => ["win"],
+                "Linux" => ["linux", "unix"],
+                _ => ["osx", "unix"],
+            };
+            var otherPlatforms = Directory.GetDirectories(runtimes).Select(dir => Path.GetFileName(dir))
+                .Where(rid => !keptPrefixes.Any(prefix => rid.StartsWith(prefix, StringComparison.Ordinal)))
+                .ToList();
+            Assert.True(otherPlatforms.Count == 0, $"The {platformSuffix} game output has the native libraries of other platforms: {string.Join(", ", otherPlatforms)}");
+        }
+        finally
+        {
+            TestEnvironment.DeleteCaseDirectory(TestEnvironment.CaseDirectory(slnPath), output);
+        }
     }
 
     /// <summary>
