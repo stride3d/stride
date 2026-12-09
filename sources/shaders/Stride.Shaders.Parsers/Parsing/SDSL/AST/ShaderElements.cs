@@ -282,8 +282,9 @@ public sealed partial class CBuffer(string name, TextLocation info) : ShaderBuff
                             {
                                 if (anyAttribute.Parameters[0] is StringLiteral linkLiteral)
                                 {
-                                    // Try to resolve generic parameter when encoded as string (deprecated)
-                                    if (table.TryResolveSymbol(linkLiteral.Value, out var linkLiteralSymbol))
+                                    // A generic parameter in quotes (deprecated) is its value; any other string is the key itself,
+                                    // even when a member of the shader has that name (often the member the attribute is on)
+                                    if (table.TryResolveSymbol(linkLiteral.Value, out var linkLiteralSymbol) && linkLiteralSymbol.Id.Kind == SymbolKind.ConstantGeneric)
                                     {
                                         linkLiteralSymbol = ShaderDefinition.ImportSymbol(table, context, linkLiteralSymbol);
                                         // TODO: make it a warning only?
@@ -297,12 +298,15 @@ public sealed partial class CBuffer(string name, TextLocation info) : ShaderBuff
                                 }
                                 else if (anyAttribute.Parameters[0] is Identifier identifier)
                                 {
-                                    if (!table.TryResolveSymbol(identifier.Name, out var linkSymbol))
+                                    if (table.TryResolveSymbol(identifier.Name, out var linkSymbol) && linkSymbol.Id.Kind == SymbolKind.ConstantGeneric)
                                     {
-                                        throw new InvalidOperationException();
+                                        linkSymbol = ShaderDefinition.ImportSymbol(table, context, linkSymbol);
+                                        result.LinkId = linkSymbol.IdRef;
                                     }
-                                    linkSymbol = ShaderDefinition.ImportSymbol(table, context, linkSymbol);
-                                    result.LinkId = linkSymbol.IdRef;
+                                    else
+                                    {
+                                        table.AddError(new(identifier.Info, string.Format(SDSLErrorMessages.SDSL0317, identifier.Name)));
+                                    }
                                 }
                                 else
                                 {
