@@ -32,16 +32,13 @@ public static class PackageSessionPublicHelper
     /// <summary>
     /// This method finds a compatible version of MSBuild.
     /// </summary>
-    public static void FindAndSetMSBuildVersion()
+    /// <param name="workingDirectory">Directory used to resolve the SDK, or the current directory by default.</param>
+    public static void FindAndSetMSBuildVersion(string? workingDirectory = null)
     {
         // Note: this should be called only once
         if (MSBuildInstance == null && Interlocked.Increment(ref MSBuildLocatorCount) == 1)
         {
-            // Detect either .NET Core SDK or Visual Studio depending on current runtime
-            var isNETCore = !RuntimeInformation.FrameworkDescription.StartsWith(".NET Framework", StringComparison.Ordinal);
-            MSBuildInstance = MSBuildLocator.QueryVisualStudioInstances().FirstOrDefault(x => isNETCore
-                ? x.DiscoveryType == DiscoveryType.DotNetSdk && x.Version.Major == NetMajorVersion
-                : (x.DiscoveryType == DiscoveryType.VisualStudioSetup || x.DiscoveryType == DiscoveryType.DeveloperConsole) && x.Version.Major >= 16);
+            MSBuildInstance = FindMSBuildInstance(workingDirectory);
 
             if (MSBuildInstance == null)
             {
@@ -80,6 +77,25 @@ public static class PackageSessionPublicHelper
 
         // Reset MSBUILD_EXE_PATH once MSBuild is resolved, to not spook child process (had issues with ThisProcess(MSBuild)->CompilerApp(net472): CompilerApp couldn't load MSBuild project properly)
         Environment.SetEnvironmentVariable("MSBUILD_EXE_PATH", null);
+    }
+
+    /// <summary>Checks whether the loaded SDK matches the SDK selected for a directory.</summary>
+    /// <param name="workingDirectory">Directory used to resolve the SDK.</param>
+    public static bool IsLoadedMSBuildFor(string workingDirectory)
+    {
+        var loaded = MSBuildInstance;
+        var expected = FindMSBuildInstance(workingDirectory);
+        return loaded == null || expected == null || string.Equals(loaded.MSBuildPath, expected.MSBuildPath,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
+    private static VisualStudioInstance? FindMSBuildInstance(string? workingDirectory)
+    {
+        var options = new VisualStudioInstanceQueryOptions { WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory };
+        var isNETCore = !RuntimeInformation.FrameworkDescription.StartsWith(".NET Framework", StringComparison.Ordinal);
+        return MSBuildLocator.QueryVisualStudioInstances(options).FirstOrDefault(x => isNETCore
+            ? x.DiscoveryType == DiscoveryType.DotNetSdk && x.Version.Major == NetMajorVersion
+            : (x.DiscoveryType == DiscoveryType.VisualStudioSetup || x.DiscoveryType == DiscoveryType.DeveloperConsole) && x.Version.Major >= 16);
     }
 
     // MSBuild evaluates property functions such as GetTargetFrameworkIdentifier with NuGet.Frameworks: it gets the NuGet
