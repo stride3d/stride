@@ -511,12 +511,16 @@ public class StrideShaderTests
         Assert.Equal(3u, outputVertices.Parameters[0]);
     }
 
-    // Vulkan's TessCoord is a float3 (VUID-TessCoord-TessCoord-04389), the float2 parameter reads its xy
+    // Vulkan's TessCoord is a float3 (VUID-TessCoord-TessCoord-04389), the float2 parameter reads its xy.
+    // DSQuadNoVaryings passes nothing between the stages: spirv_to_dxil reads its empty stage structs (Direct3D 12).
     [Theory]
-    [InlineData(Stride.Graphics.GraphicsPlatform.Direct3D11)]
-    [InlineData(Stride.Graphics.GraphicsPlatform.Direct3D12)]
-    [InlineData(Stride.Graphics.GraphicsPlatform.Vulkan)]
-    public void QuadDomainShaderReadsFloat2DomainLocation(Stride.Graphics.GraphicsPlatform platform)
+    [InlineData("DSQuadDomainLocation", Stride.Graphics.GraphicsPlatform.Direct3D11)]
+    [InlineData("DSQuadDomainLocation", Stride.Graphics.GraphicsPlatform.Direct3D12)]
+    [InlineData("DSQuadDomainLocation", Stride.Graphics.GraphicsPlatform.Vulkan)]
+    [InlineData("DSQuadNoVaryings", Stride.Graphics.GraphicsPlatform.Direct3D11)]
+    [InlineData("DSQuadNoVaryings", Stride.Graphics.GraphicsPlatform.Direct3D12)]
+    [InlineData("DSQuadNoVaryings", Stride.Graphics.GraphicsPlatform.Vulkan)]
+    public void QuadDomainShaderReadsFloat2DomainLocation(string shaderName, Stride.Graphics.GraphicsPlatform platform)
     {
         if (platform != Stride.Graphics.GraphicsPlatform.Vulkan && !OperatingSystem.IsWindows())
             Assert.Skip("Direct3D shaders are compiled on Windows only");
@@ -525,8 +529,8 @@ public class StrideShaderTests
         using var compiler = new Stride.Shaders.Compiler.EffectCompiler(provider) { ValidateSpirv = true };
         compiler.SourceDirectories.Add("assets/SDSL/CompilerTests");
 
-        var mixin = new ShaderMixinSource { Name = "DSQuadDomainLocation" };
-        mixin.Mixins.Add(new ShaderClassSource("DSQuadDomainLocation"));
+        var mixin = new ShaderMixinSource { Name = shaderName };
+        mixin.Mixins.Add(new ShaderClassSource(shaderName));
         var effectParameters = Stride.Shaders.Compiler.EffectCompilerParameters.Default with { Platform = platform };
         var result = compiler.Compile(mixin, effectParameters, new Stride.Shaders.Compiler.CompilerParameters(), ObjectId.New()).WaitForResult();
 

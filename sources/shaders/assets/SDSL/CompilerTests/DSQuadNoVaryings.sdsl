@@ -1,0 +1,49 @@
+// A quad domain shader that receives nothing from the hull shader: the stage structs between them have no members.
+namespace Stride.Shaders.Tests;
+
+shader DSQuadNoVaryings
+{
+    stream float4 ShadingPosition : SV_Position;
+    stream float4 ColorTarget : SV_Target0;
+
+    patchstream float Edges[4] : SV_TessFactor;
+    patchstream float Inside[2] : SV_InsideTessFactor;
+
+    void VSMain()
+    {
+        streams.ShadingPosition = float4(0, 0, 0, 1);
+    }
+
+    void HSConstantMain(InputPatch<Input, 4> input, const OutputPatch<Input2, 4> output, out Constants constants)
+    {
+        constants.Edges[0] = 4;
+        constants.Edges[1] = 4;
+        constants.Edges[2] = 4;
+        constants.Edges[3] = 4;
+        constants.Inside[0] = 4;
+        constants.Inside[1] = 4;
+    }
+
+    [domain("quad")]
+    [partitioning("integer")]
+    [outputtopology("triangle_ccw")]
+    [outputcontrolpoints(4)]
+    [patchconstantfunc("HSConstantMain")]
+    void HSMain(InputPatch<Input, 4> input, out Output output, uint uCPID : SV_OutputControlPointID)
+    {
+        streams = input[uCPID];
+        output = streams;
+    }
+
+    [domain("quad")]
+    void DSMain(const OutputPatch<Input, 4> input, out Output output, in Constants constants, float2 uv : SV_DomainLocation)
+    {
+        streams.ShadingPosition = float4(uv, 0, 1);
+        output = streams;
+    }
+
+    void PSMain()
+    {
+        streams.ColorTarget = float4(1, 1, 1, 1);
+    }
+}
