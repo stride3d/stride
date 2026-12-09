@@ -34,7 +34,7 @@ namespace Stride.Rendering.UI
 
         private readonly List<UIElementState> uiElementStates = new List<UIElementState>();
 
-        private static readonly PixelFormat[] StencilDepthFormats = [PixelFormat.D24_UNorm_S8_UInt, PixelFormat.D32_Float_S8X24_UInt];
+        private static readonly PixelFormat[] DepthStencilFormats = [PixelFormat.D24_UNorm_S8_UInt, PixelFormat.D32_Float_S8X24_UInt];
 
         public override Type SupportedRenderObjectType => typeof(RenderUIElement);
 
@@ -120,7 +120,7 @@ namespace Stride.Rendering.UI
                 if (uiElement.RenderObject.IsFullScreen)
                 {
                     var renderTarget = renderingContext.RenderTarget;
-                    var depthFormat = GetStencilDepthFormat(graphicsDeviceService.GraphicsDevice, renderTarget.MultisampleCount);
+                    var depthFormat = GetDepthStencilFormat(graphicsDeviceService.GraphicsDevice, renderTarget.MultisampleCount);
                     var description = TextureDescription.New2D(renderTarget.Width, renderTarget.Height, 1, depthFormat, TextureFlags.DepthStencil, 1, GraphicsResourceUsage.Default, renderTarget.MultisampleCount);
                     scopedDepthBuffer = context.RenderContext.Allocator.GetTemporaryTexture(description);
                     break;
@@ -275,15 +275,15 @@ namespace Stride.Rendering.UI
         /// <summary>
         /// Gets the first depth-stencil format that supports <paramref name="sampleCount"/> samples on <paramref name="device"/>.
         /// </summary>
-        internal static PixelFormat GetStencilDepthFormat(GraphicsDevice device, MultisampleCount sampleCount)
+        internal static PixelFormat GetDepthStencilFormat(GraphicsDevice device, MultisampleCount sampleCount)
         {
-            foreach (var format in StencilDepthFormats)
+            foreach (var format in DepthStencilFormats)
             {
                 if (device.Features[format].MultisampleCountMax >= sampleCount)
                     return format;
             }
 
-            throw new InvalidOperationException($"No depth-stencil format supports {(int)sampleCount} samples on this device. Tried: {string.Join(", ", StencilDepthFormats)}.");
+            throw new InvalidOperationException($"No depth-stencil format supports {(int)sampleCount} samples on this device. Tried: {string.Join(", ", DepthStencilFormats)}.");
         }
 
         private void RecursiveDrawWithClipping(RenderDrawContext context, UIElement element, ref Matrix worldViewProj, SamplerState samplerState)

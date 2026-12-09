@@ -21,6 +21,7 @@ namespace Stride.UI.Tests.Regression;
 /// </summary>
 public class FullScreenDepthFormatTest : UITestGameBase
 {
+    private MultisampleCount transparentSampleCount;
     private PixelFormat chosenFormat;
     private Exception unsupportedFormatException;
 
@@ -54,10 +55,12 @@ public class FullScreenDepthFormatTest : UITestGameBase
 
         FrameGameSystem.Draw(6, () =>
         {
-            chosenFormat = UIRenderFeature.GetStencilDepthFormat(GraphicsDevice, MultisampleCount.X4);
+            var forwardRenderer = (ForwardRenderer)SceneSystem.GraphicsCompositor.SingleView;
+            transparentSampleCount = forwardRenderer.TransparentRenderStage.Output.MultisampleCount;
+            chosenFormat = UIRenderFeature.GetDepthStencilFormat(GraphicsDevice, MultisampleCount.X4);
 
             var previousLimit = SetMultisampleLimit(PixelFormat.D32_Float_S8X24_UInt, MultisampleCount.X2);
-            unsupportedFormatException = Record.Exception(() => UIRenderFeature.GetStencilDepthFormat(GraphicsDevice, MultisampleCount.X4));
+            unsupportedFormatException = Record.Exception(() => UIRenderFeature.GetDepthStencilFormat(GraphicsDevice, MultisampleCount.X4));
             SetMultisampleLimit(PixelFormat.D32_Float_S8X24_UInt, previousLimit);
         });
     }
@@ -82,6 +85,7 @@ public class FullScreenDepthFormatTest : UITestGameBase
         var game = new FullScreenDepthFormatTest();
         RunGameTest(game);
 
+        Assert.Equal(MultisampleCount.X4, game.transparentSampleCount);
         Assert.Equal(PixelFormat.D32_Float_S8X24_UInt, game.chosenFormat);
         var exception = Assert.IsType<InvalidOperationException>(game.unsupportedFormatException);
         Assert.Contains("4 samples", exception.Message);
