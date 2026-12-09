@@ -32,8 +32,11 @@ public class TopDownLoad : IUITest
             return;
         }
 
+        // Nor warnings in the Asset errors panel: the screenshot comparison doesn't read its count. The log lists them.
+        var assetLogMessages = await ctx.GetAssetLogMessages();
+
         await ctx.Screenshot("main");
 
-        ctx.Exit();
+        ctx.Exit(assetLogMessages.Count > 0 ? 1 : 0);
     }
 }

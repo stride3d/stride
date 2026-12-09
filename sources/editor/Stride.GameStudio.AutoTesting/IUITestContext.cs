@@ -175,6 +175,12 @@ public interface IUITestContext
     /// </summary>
     Task<int> CountUnloadable();
 
+    /// <summary>
+    /// Returns the warnings and errors that the Asset errors panel shows (its count is in the panel's title), one line each,
+    /// and writes them to the log.
+    /// </summary>
+    Task<IReadOnlyList<string>> GetAssetLogMessages();
+
     /// <summary>Sets the process exit code; the editor shuts down when the test returns.</summary>
     void Exit(int exitCode = 0);
 }
