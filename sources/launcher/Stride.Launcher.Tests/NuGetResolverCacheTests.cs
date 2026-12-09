@@ -22,6 +22,7 @@ public sealed class NuGetResolverCacheTests : IDisposable
     [Theory]
     [InlineData("Stride.GameStudio-4.5.0-dev-net10.0-windows7.0-win-x64", "Stride.GameStudio", "4.5.0-dev", true)]
     [InlineData("Stride.GameStudio-4.5.0-dev-net10.0-linux-x64", "Stride.GameStudio", "4.5.0-dev", true)]
+    [InlineData("Stride.GameStudio-4.5.0-dev-net10.0-windows7.0-win-x64-1a2b3c4d", "Stride.GameStudio", "4.5.0-dev", true)]
     [InlineData("stride.gamestudio-4.5.0-dev-net10.0-win-x64", "Stride.GameStudio", "4.5.0-dev", true)]
     // The release doesn't take the folders of its dev versions
     [InlineData("Stride.GameStudio-4.5.0-dev-net10.0-win-x64", "Stride.GameStudio", "4.5.0", false)]
@@ -70,7 +71,7 @@ public sealed class NuGetResolverCacheTests : IDisposable
     [InlineData("4.5.0.1-dev")]
     public void DeleteResolverRestore_DeletesTheFoldersTheResolverMade(string version)
     {
-        var folder = NuGetResolverCache.GetFolder("Stride.GameStudio", new NuGetVersion(version).ToString(), "net10.0-windows7.0", "win-x64");
+        var folder = NuGetResolverCache.GetFolder("Stride.GameStudio", new NuGetVersion(version).ToString(), "net10.0-windows7.0", "win-x64", "1a2b3c4d");
         var restored = Path.Combine(root, Path.GetFileName(folder));
         Directory.CreateDirectory(restored);
 
@@ -97,9 +98,23 @@ public sealed class NuGetResolverCacheTests : IDisposable
     [Fact]
     public void GetFolder_IsUnderRoot()
     {
-        var folder = NuGetResolverCache.GetFolder("Stride.GameStudio", "4.5.0-dev", "net10.0-windows7.0", "win-x64");
+        var folder = NuGetResolverCache.GetFolder("Stride.GameStudio", "4.5.0-dev", "net10.0-windows7.0", "win-x64",
+            NuGetResolverCache.GetSettingsKey([@"C:\Users\a\AppData\Roaming\NuGet\NuGet.Config"], @"C:\Users\a\.nuget\packages"));
 
         Assert.Equal(NuGetResolverCache.Root, Path.GetDirectoryName(folder));
         Assert.True(NuGetResolverCache.IsFolderOf(Path.GetFileName(folder), "Stride.GameStudio", "4.5.0-dev"));
+    }
+
+    // The same settings share a restore folder; a nuget.config of their own or another packages folder gives settings a folder of their own
+    [Fact]
+    public void GetSettingsKey_FollowsTheConfigFilesAndThePackagesFolder()
+    {
+        string[] user = [@"C:\Users\a\AppData\Roaming\NuGet\NuGet.Config"];
+        string[] game = [@"C:\Games\MyGame\nuget.config", .. user];
+        var packages = @"C:\Users\a\.nuget\packages";
+
+        Assert.Equal(NuGetResolverCache.GetSettingsKey(user, packages), NuGetResolverCache.GetSettingsKey([user[0].ToLowerInvariant()], packages.ToUpperInvariant()));
+        Assert.NotEqual(NuGetResolverCache.GetSettingsKey(user, packages), NuGetResolverCache.GetSettingsKey(game, packages));
+        Assert.NotEqual(NuGetResolverCache.GetSettingsKey(user, packages), NuGetResolverCache.GetSettingsKey(user, @"C:\Games\MyGame\packages"));
     }
 }
