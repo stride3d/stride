@@ -473,7 +473,7 @@ namespace Stride.Graphics
         /// </param>
         /// <param name="lengthInBytes">
         ///   The length in bytes of the memory to map from the sub-resource.
-        ///   Defaults to 0, which means the entire sub-resource is mapped.
+        ///   Defaults to 0, which means the rest of the sub-resource after <paramref name="offsetInBytes"/>.
         /// </param>
         /// <returns>A <see cref="MappedResource"/> structure pointing to the GPU resource mapped for CPU access.</returns>
         public unsafe partial MappedResource MapSubResource(GraphicsResource resource, int subResourceIndex, MapMode mapMode, bool doNotWait = false, int offsetInBytes = 0, int lengthInBytes = 0)

@@ -2015,8 +2015,8 @@ namespace Stride.Graphics
         /// <param name="subResourceIndex">Index of the sub resource.</param>
         /// <param name="mapMode">The map mode.</param>
         /// <param name="doNotWait">if set to <c>true</c> this method will return immediately if the resource is still being used by the GPU for writing. Default is false</param>
-        /// <param name="offsetInBytes">The offset information in bytes.</param>
-        /// <param name="lengthInBytes">The length information in bytes.</param>
+        /// <param name="offsetInBytes">The offset in bytes from the beginning of the sub-resource.</param>
+        /// <param name="lengthInBytes">The length in bytes to map. Defaults to 0, which means the rest of the sub-resource after <paramref name="offsetInBytes"/>.</param>
         /// <returns>Pointer to the sub resource to map.</returns>
         public unsafe partial MappedResource MapSubResource(GraphicsResource resource, int subResourceIndex, MapMode mapMode, bool doNotWait = false, int offsetInBytes = 0, int lengthInBytes = 0)
         {
@@ -2024,15 +2024,16 @@ namespace Stride.Graphics
 
             var rowPitch = 0;
             var usage = GraphicsResourceUsage.Default;
+            var memoryOffset = offsetInBytes;
 
             if (resource is Texture texture)
             {
                 usage = texture.Usage;
                 if (lengthInBytes == 0)
-                    lengthInBytes = texture.ComputeSubResourceSize(subResourceIndex);
+                    lengthInBytes = texture.ComputeSubResourceSize(subResourceIndex) - offsetInBytes;
                 rowPitch = texture.ComputeRowPitch(subResourceIndex % texture.MipLevelCount);
 
-                offsetInBytes += texture.ComputeBufferOffset(subResourceIndex, depthSlice: 0);
+                memoryOffset += texture.ComputeBufferOffset(subResourceIndex, depthSlice: 0);
             }
             else
             {
@@ -2040,7 +2041,7 @@ namespace Stride.Graphics
                 {
                     usage = buffer.Usage;
                     if (lengthInBytes == 0)
-                        lengthInBytes = buffer.SizeInBytes;
+                        lengthInBytes = buffer.SizeInBytes - offsetInBytes;
                 }
             }
 
@@ -2104,7 +2105,7 @@ namespace Stride.Graphics
             }
 
             void* mappedMemory;
-            GraphicsDevice.NativeDeviceApi.vkMapMemory(GraphicsDevice.NativeDevice, resource.NativeMemory, (ulong) offsetInBytes, (ulong) lengthInBytes, VkMemoryMapFlags.None, &mappedMemory);
+            GraphicsDevice.NativeDeviceApi.vkMapMemory(GraphicsDevice.NativeDevice, resource.NativeMemory, (ulong) memoryOffset, (ulong) lengthInBytes, VkMemoryMapFlags.None, &mappedMemory);
             return new MappedResource(resource, subResourceIndex, new DataBox((IntPtr) mappedMemory, rowPitch, slicePitch: 0), offsetInBytes, lengthInBytes);
         }
 
