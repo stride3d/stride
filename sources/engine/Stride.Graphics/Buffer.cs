@@ -902,6 +902,41 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Determines the number of elements and the element format depending on the type of buffer and intended view format.
+        /// </summary>
+        /// <exception cref="ArgumentException">
+        ///   The Buffer is a Shader Resource, but it has no view format, no structure stride and no <see cref="BufferFlags.RawBuffer"/> flag.
+        /// </exception>
+        private void InitCountAndViewFormat(out int count, ref PixelFormat viewFormat)
+        {
+            if (Description.StructureByteStride == 0)
+            {
+                // TODO: The way to calculate the count is not always correct depending on the ViewFlags...etc.
+                if (ViewFlags.HasFlag(BufferFlags.RawBuffer))
+                {
+                    count = Description.SizeInBytes / sizeof(int);
+                }
+                else if (ViewFlags.HasFlag(BufferFlags.ShaderResource))
+                {
+                    if (viewFormat == PixelFormat.None)
+                        throw new ArgumentException("A Shader Resource Buffer needs a view format, a structure stride (Structured Buffer) or the RawBuffer flag", nameof(viewFormat));
+
+                    count = Description.SizeInBytes / viewFormat.SizeInBytes;
+                }
+                else
+                {
+                    count = 0;
+                }
+            }
+            else
+            {
+                // Structured Buffer
+                count = Description.SizeInBytes / Description.StructureByteStride;
+                viewFormat = PixelFormat.None;
+            }
+        }
+
+        /// <summary>
         ///   Composes a new <see cref="BufferDescription"/> structure with the provided options.
         /// </summary>
         /// <param name="bufferSize">The size in bytes of the Buffer.</param>
