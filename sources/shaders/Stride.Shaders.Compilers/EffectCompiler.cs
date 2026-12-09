@@ -65,7 +65,7 @@ namespace Stride.Shaders.Compiler
         /// Whether a successful compile writes its debug files (SPIR-V, the HLSL of each stage, _meta.txt) to the application cache.
         /// </summary>
         /// <remarks>
-        /// A failed compile always writes its SPIR-V and disassembly. Default: the "Stride.Shaders.WriteDebugFiles" feature switch, or true when it is not set.
+        /// A compile with errors always writes its files. Default: the "Stride.Shaders.WriteDebugFiles" feature switch, or true when it is not set.
         /// </remarks>
         public bool WriteDebugFiles { get; set; } = !AppContext.TryGetSwitch("Stride.Shaders.WriteDebugFiles", out var enabled) || enabled;
 
@@ -413,7 +413,7 @@ namespace Stride.Shaders.Compiler
             // -------------------------------------------------------
             // Write debug files using output hash (content-addressed, shared across inputs with same output)
 #if STRIDE_PLATFORM_DESKTOP
-            if (WriteDebugFiles)
+            if (WriteDebugFiles || log.HasErrors)
             {
                 var outputHash = bytecode.ComputeId();
                 var shaderBaseUrl = $"{effectUrl}/{outputHash}";
