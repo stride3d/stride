@@ -30,6 +30,7 @@ public sealed record EditorComparisonPrompt : ComparisonPrompt
     public bool RegressionOnMissingControls { get; init; }
     public bool RegressionOnWrongLabels { get; init; }
     public bool RegressionOnBrokenScenePreview { get; init; }
+    public bool RegressionOnWrongThumbnail { get; init; }
     public bool RegressionOnThemeColorShift { get; init; }
     public bool RegressionOnBuildLogErrors { get; init; }
     public bool RegressionOnMissingSyntaxHighlighting { get; init; }
@@ -51,6 +52,7 @@ public sealed record EditorComparisonPrompt : ComparisonPrompt
         RegressionOnMissingControls = true,
         RegressionOnWrongLabels = true,
         RegressionOnBrokenScenePreview = true,
+        RegressionOnWrongThumbnail = true,
         RegressionOnThemeColorShift = true,
         RegressionOnBuildLogErrors = true,
     };
@@ -87,6 +89,7 @@ public sealed record EditorComparisonPrompt : ComparisonPrompt
         AppendIf(sb, RegressionOnMissingControls, "Missing UI controls (toolbar buttons, menu items, tab headers, treeview nodes).");
         AppendIf(sb, RegressionOnWrongLabels, "Wrong UI text labels (button captions, panel titles, menu item names — not numeric values).");
         AppendIf(sb, RegressionOnBrokenScenePreview, "Embedded scene preview is BROKEN (pink-checker, all-black, distorted, red and blue exchanged, debug-error overlay) — distinct from normal viewport drift.");
+        AppendIf(sb, RegressionOnWrongThumbnail, "A rendered asset thumbnail shows another asset's image (a texture tile showing a different texture, a model showing another model) where the baseline's thumbnail of the same asset name shows its own — compare thumbnails by asset name, since the order of the items may differ. Distinct from the loading state (placeholder or spinner).");
         AppendIf(sb, RegressionOnThemeColorShift, "Whole-window color / theme shift (light vs dark theme, wrong accent color throughout).");
         AppendIf(sb, RegressionOnBuildLogErrors, "Build/output log shows error or warning lines (color-coded red/yellow vs the normal info-level color) — but timestamps and elapsed-time numbers in those lines are still tolerated"
             + (TolerateNuGetAuditWarnings ? ", and so are NuGet package vulnerability warnings." : "."));
