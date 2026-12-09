@@ -28,7 +28,7 @@ public class TestTextureSetDataEveryFrame : GraphicTestGameBase
                 var data = new byte[16 * 16 * 4];
                 new Random(i).NextBytes(data);
                 texture.SetData(commandList, data);
-                Assert.Equal(data, texture.GetData<byte>(commandList));
+                Assert.Equal(data, texture.ReadBack<byte>(commandList).Wait());
             }
         });
     }

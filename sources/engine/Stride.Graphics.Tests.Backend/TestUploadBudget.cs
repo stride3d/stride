@@ -64,7 +64,7 @@ public class TestUploadBudget : BackendTestGameBase
             game.FrameGameSystem.Draw(FrameCount + 1, () =>
             {
                 for (var slice = 0; slice < SliceCount; slice++)
-                    Assert.Equal(slices[slice], texture.GetData<Color>(game.GraphicsContext.CommandList, arrayIndex: slice));
+                    Assert.Equal(slices[slice], texture.ReadBack<Color>(game.GraphicsContext.CommandList, arrayIndex: slice).Wait());
                 texture.Dispose();
             });
 
@@ -120,7 +120,7 @@ public class TestUploadBudget : BackendTestGameBase
             game.FrameGameSystem.Draw(FrameCount + 1, () =>
             {
                 for (var slice = 0; slice < SliceCount; slice++)
-                    Assert.Equal(slices[slice], texture.GetData<Color>(game.GraphicsContext.CommandList, arrayIndex: slice));
+                    Assert.Equal(slices[slice], texture.ReadBack<Color>(game.GraphicsContext.CommandList, arrayIndex: slice).Wait());
                 texture.Dispose();
                 blocker.Dispose();
             });
@@ -152,9 +152,9 @@ public class TestUploadBudget : BackendTestGameBase
                 using var _first = first;
                 using var _second = second;
 
-                // GetData copies the first texture in a Command List, whose submission can't wait for the budget; the
+                // ReadBack copies the first texture in a Command List, whose submission can't wait for the budget; the
                 // pieces of the second one, after it, still wait
-                Assert.Equal(firstSlices[SliceCount - 1], first.GetData<Color>(game.GraphicsContext.CommandList, arrayIndex: SliceCount - 1));
+                Assert.Equal(firstSlices[SliceCount - 1], first.ReadBack<Color>(game.GraphicsContext.CommandList, arrayIndex: SliceCount - 1).Wait());
                 Assert.True(device.Uploader.BackgroundLane.HasPending);
                 Assert.False(second.PendingUpload.IsSubmitted);
             });

@@ -333,6 +333,14 @@ namespace Stride.Assets
 
                 // 4.6.3: ResourceGroupAllocator.Flush did nothing: the memory of the resource groups is host coherent.
                 Rewrite(FluentCallRemove("Stride.Graphics.ResourceGroupAllocator", "Flush")),
+
+                // 4.6.3: the blocking reads of Buffer and Texture are gone: ReadBack starts the copy, and Wait waits for it. A
+                // doNotWait other than false, or a used result, stays for the compile error: that code read back without waiting.
+                Rewrite("Read back with `ReadBack` and `Wait` instead of the blocking `GetData`, `GetDataAsImage` and `Save` of `Buffer` and `Texture`",
+                    GetDataToReadBack("Stride.Graphics.Buffer", withRange: true),
+                    GetDataToReadBack("Stride.Graphics.Buffer`1"),
+                    GetDataToReadBack("Stride.Graphics.Texture"),
+                    ImageReadsToReadBackImage("Stride.Graphics.Texture")),
             ]);
 
             // Structural csproj migrations, gated by the version each change landed at. Run against the

@@ -115,18 +115,7 @@ public static class MeshExtension
         // will most likely break on non-dx11 APIs
         if (services.GetService<GraphicsContext>() is { } context)
         {
-            output = new byte[buffer.SizeInBytes];
-            if (buffer.Description.CpuAccess == CpuAccess.Read) // Directly if this is a staging resource
-            {
-                buffer.GetData(context.CommandList, buffer, output);
-            }
-            else // inefficient way to use the Copy method using dynamic staging texture
-            {
-                using var throughStaging = buffer.ToStaging();
-                buffer.GetData(context.CommandList, throughStaging, output);
-            }
-
-            return output;
+            return buffer.ReadBack<byte>(context.CommandList).Wait();
         }
 
         return null;

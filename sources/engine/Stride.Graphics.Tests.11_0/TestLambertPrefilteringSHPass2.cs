@@ -93,7 +93,7 @@ namespace Stride.Graphics.Tests
             computeShader.Draw(renderDrawContext);
 
             // Get the data out of the final Buffer
-            var finalValues = outputBuffer.GetData<Vector4>(GraphicsContext.CommandList);
+            var finalValues = outputBuffer.ReadBack<Vector4>(GraphicsContext.CommandList).Wait();
 
             // Performs last possible additions, normalize the result and store it in the SH
             var result = new Vector4[NumberOfCoefficients];

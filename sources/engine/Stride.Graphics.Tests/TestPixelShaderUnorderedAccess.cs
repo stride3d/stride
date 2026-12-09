@@ -64,7 +64,7 @@ public class TestPixelShaderUnorderedAccess : GraphicTestGameBase
             commandList.SetDescriptorSets(0, descriptorSets);
             device.PrimitiveQuad.Draw(commandList);
 
-            Assert.Equal(0xC0FFEEu, output.GetData<uint>(commandList)[0]);
+            Assert.Equal(0xC0FFEEu, output.ReadBack<uint>(commandList).Wait()[0]);
         });
     }
 }

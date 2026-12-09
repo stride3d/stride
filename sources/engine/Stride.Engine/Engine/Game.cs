@@ -551,8 +551,9 @@ namespace Stride.Engine
                     Console.WriteLine("Saving screenshot: {0}", newFileName);
 
                     using (var stream = System.IO.File.Create(newFileName))
+                    using (var image = GraphicsDevice.Presenter.BackBuffer.ReadBackImage(GraphicsContext.CommandList).Wait())
                     {
-                        GraphicsDevice.Presenter.BackBuffer.Save(GraphicsContext.CommandList, stream, ImageFileType.Png);
+                        image.Save(stream, ImageFileType.Png);
                     }
                 }
             }

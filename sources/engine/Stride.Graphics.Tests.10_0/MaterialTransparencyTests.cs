@@ -370,7 +370,7 @@ public class MaterialTransparencyTests : GameTestBase
         base.Draw(gameTime);
 
         // Every frame: the last one is what the test checks
-        pixels = renderTarget.GetData<Half4>(GraphicsContext.CommandList);
+        pixels = renderTarget.ReadBack<Half4>(GraphicsContext.CommandList).Wait();
     }
 
     /// <summary>

@@ -137,7 +137,7 @@ namespace Stride.Graphics.Tests
                     // Get a Render Target on the mip-level 1 (128), clear it with value 1 and get back the data
                     var renderTarget1 = texture.ToTextureView(ViewType.Single, arraySlice: 0, mipLevel: 1);
                     commandList.Clear(renderTarget1, new Color4(0xFF000001));
-                    var data1 = texture.GetData<byte>(commandList, arrayIndex: 0, mipLevel: 1);
+                    var data1 = texture.ReadBack<byte>(commandList, arrayIndex: 0, mipLevel: 1).Wait();
                     Assert.Equal(128, data1.Length);
                     Assert.Equal(1, data1[0]);
                     renderTarget1.Dispose();
@@ -145,7 +145,7 @@ namespace Stride.Graphics.Tests
                     // Get a Render Target on the mip-level 2 (128), clear it with value 2 and get back the data
                     var renderTarget2 = texture.ToTextureView(ViewType.Single, arraySlice: 0, mipLevel: 2);
                     commandList.Clear(renderTarget2, new Color4(0xFF000002));
-                    var data2 = texture.GetData<byte>(commandList, arrayIndex: 0, mipLevel: 2);
+                    var data2 = texture.ReadBack<byte>(commandList, arrayIndex: 0, mipLevel: 2).Wait();
                     Assert.Equal(64, data2.Length);
                     Assert.Equal(2, data2[0]);
                     renderTarget2.Dispose();
@@ -153,7 +153,7 @@ namespace Stride.Graphics.Tests
                     // Get a Render Target on the mip-level 3 (128), clear it with value 3 and get back the data
                     var renderTarget3 = texture.ToTextureView(ViewType.Single, arraySlice : 0, mipLevel : 3);
                     commandList.Clear(renderTarget3, new Color4(0xFF000003));
-                    var data3 = texture.GetData<byte>(commandList, arrayIndex : 0, mipLevel : 3);
+                    var data3 = texture.ReadBack<byte>(commandList, arrayIndex : 0, mipLevel : 3).Wait();
                     Assert.Equal(32, data3.Length);
                     Assert.Equal(3, data3[0]);
                     renderTarget3.Dispose();
@@ -212,7 +212,7 @@ namespace Stride.Graphics.Tests
                     Assert.Equal(256, renderTarget1.ViewHeight);
 
                     commandList.Clear(renderTarget1, new Color4(0xFF000001));
-                    var data1 = texture.GetData<byte>(commandList, arrayIndex: 1);
+                    var data1 = texture.ReadBack<byte>(commandList, arrayIndex: 1).Wait();
                     Assert.Equal(data.Length, data1.Length);
                     Assert.Equal(1, data1[0]);
                     renderTarget1.Dispose();
@@ -220,7 +220,7 @@ namespace Stride.Graphics.Tests
                     // Get a Render Target on the array slice 2 (128), clear it with value 2 and get back the data
                     var renderTarget2 = texture.ToTextureView(ViewType.Single, arraySlice: 2, mipLevel: 0);
                     commandList.Clear(renderTarget2, new Color4(0xFF000002));
-                    var data2 = texture.GetData<byte>(commandList, arrayIndex: 2);
+                    var data2 = texture.ReadBack<byte>(commandList, arrayIndex: 2).Wait();
                     Assert.Equal(data.Length, data2.Length);
                     Assert.Equal(2, data2[0]);
                     renderTarget2.Dispose();
@@ -228,7 +228,7 @@ namespace Stride.Graphics.Tests
                     // Get a Render Target on the array slice 3 (128), clear it with value 3 and get back the data
                     var renderTarget3 = texture.ToTextureView(ViewType.Single, arraySlice: 3, mipLevel: 0);
                     commandList.Clear(renderTarget3, new Color4(0xFF000003));
-                    var data3 = texture.GetData<byte>(commandList, arrayIndex: 3);
+                    var data3 = texture.ReadBack<byte>(commandList, arrayIndex: 3).Wait();
                     Assert.Equal(data.Length, data3.Length);
                     Assert.Equal(3, data3[0]);
                     renderTarget3.Dispose();
@@ -261,7 +261,7 @@ namespace Stride.Graphics.Tests
                     Assert.Equal(1, texture1.ViewDepth);
 
                     commandList.ClearReadWrite(texture1, new Int4(1));
-                    var data1 = texture.GetData<byte>(commandList, arrayIndex: 1);
+                    var data1 = texture.ReadBack<byte>(commandList, arrayIndex: 1).Wait();
                     Assert.Equal(data.Length, data1.Length);
                     Assert.Equal(1, data1[0]);
                     texture1.Dispose();
@@ -269,7 +269,7 @@ namespace Stride.Graphics.Tests
                     // Clear array slice 2 with value 2, read back data from the Texture and check validity
                     var texture2 = texture.ToTextureView(ViewType.Single, arraySlice: 2, mipLevel: 0);
                     commandList.ClearReadWrite(texture2, new Int4(2));
-                    var data2 = texture.GetData<byte>(commandList, arrayIndex: 2);
+                    var data2 = texture.ReadBack<byte>(commandList, arrayIndex: 2).Wait();
                     Assert.Equal(data.Length, data2.Length);
                     Assert.Equal(2, data2[0]);
                     texture2.Dispose();
@@ -322,7 +322,7 @@ namespace Stride.Graphics.Tests
         private static void CheckTexture(GraphicsContext graphicsContext, Texture texture, byte[] data)
         {
             // Get back the data from the GPU
-            var data2 = texture.GetData<byte>(graphicsContext.CommandList);
+            var data2 = texture.ReadBack<byte>(graphicsContext.CommandList).Wait();
 
             // Assert that data are the same
             Assert.True(data.AsSpan().SequenceEqual(data2.AsSpan()));
@@ -333,7 +333,7 @@ namespace Stride.Graphics.Tests
             texture.SetData(graphicsContext.CommandList, data);
 
             // Get back the data from the GPU
-            data2 = texture.GetData<byte>(graphicsContext.CommandList);
+            data2 = texture.ReadBack<byte>(graphicsContext.CommandList).Wait();
 
             // Assert that data are the same
             Assert.True(data.AsSpan().SequenceEqual(data2.AsSpan()));
@@ -354,7 +354,7 @@ namespace Stride.Graphics.Tests
                     // Get a Render Target on the mip-level 1 of the Texture 3D
                     var renderTarget0 = texture.ToTextureView(ViewType.Single, arraySlice: 0, mipLevel: 0);
                     commandList.Clear(renderTarget0, new Color4(0xFF000001));
-                    var data1 = texture.GetData<byte>(commandList);
+                    var data1 = texture.ReadBack<byte>(commandList).Wait();
                     Assert.Equal(32 * 32 * 32, data1.Length);
                     Assert.Equal(1, data1[0]);
                     renderTarget0.Dispose();
@@ -367,7 +367,7 @@ namespace Stride.Graphics.Tests
                     Assert.Equal(32 >> 1, renderTarget1.ViewHeight);
 
                     commandList.Clear(renderTarget1, new Color4(0xFF000001));
-                    var data2 = texture.GetData<byte>(commandList, arrayIndex: 0, mipLevel: 1);
+                    var data2 = texture.ReadBack<byte>(commandList, arrayIndex: 0, mipLevel: 1).Wait();
                     Assert.Equal(16 * 16 * 16, data2.Length);
                     Assert.Equal(1, data2[0]);
                     renderTarget1.Dispose();
@@ -396,7 +396,7 @@ namespace Stride.Graphics.Tests
                     // Clear the Depth-Stencil Buffer with a depth value of 0.5f
                     commandList.Clear(texture, DepthStencilClearOptions.DepthBuffer, depth: 0.5f);
 
-                    var values = texture.GetData<float>(commandList);
+                    var values = texture.ReadBack<float>(commandList).Wait();
                     Assert.Equal(256 * 256, values.Length);
                     Assert.True(MathUtil.WithinEpsilon(values[0], 0.5f, epsilon: 0.00001f));
 
@@ -405,7 +405,7 @@ namespace Stride.Graphics.Tests
 
                     commandList.Copy(texture, textureCopy);
 
-                    values = textureCopy.GetData<float>(commandList);
+                    values = textureCopy.ReadBack<float>(commandList).Wait();
                     Assert.Equal(256 * 256, values.Length);
                     Assert.True(MathUtil.WithinEpsilon(values[0], 0.5f, epsilon: 0.00001f));
 
@@ -435,7 +435,7 @@ namespace Stride.Graphics.Tests
                     // Clear the Depth-Stencil Buffer with a value of 0.5f, but the depth buffer is readonly
                     commandList.Clear(texture, DepthStencilClearOptions.DepthBuffer, 0.5f);
 
-                    var values = texture.GetData<float>(commandList);
+                    var values = texture.ReadBack<float>(commandList).Wait();
                     Assert.Equal(256 * 256, values.Length);
                     Assert.Equal(0.0f, values[0]);
 
@@ -447,7 +447,7 @@ namespace Stride.Graphics.Tests
 
         /// <summary>
         ///   This test loads several images using <see cref="Texture.Load"/> (on the GPU) and saves them to the disk
-        ///   using <see cref="Texture.Save"/>. The saved image is then compared with the original image to check that
+        ///   using <see cref="Texture.ReadBackImage"/>. The saved image is then compared with the original image to check that
         ///   the whole chain (CPU -> GPU, GPU -> CPU) is passing correctly the Textures.
         /// </summary>
         [SkippableTheory, MemberData(nameof(ImageFileTypes))]
@@ -476,7 +476,8 @@ namespace Stride.Graphics.Tests
 
                     // Save the Texture to a memory stream in the intermediate format
                     var tempStream = new MemoryStream();
-                    texture.Save(game.GraphicsContext.CommandList, tempStream, intermediateFormat);
+                    using (var image = texture.ReadBackImage(game.GraphicsContext.CommandList).Wait())
+                        image.Save(tempStream, intermediateFormat);
                     tempStream.Position = 0;
                     texture.Dispose();
 
@@ -537,7 +538,7 @@ namespace Stride.Graphics.Tests
         [SkippableTheory]
         [InlineData(GraphicsProfile.Level_9_1)]
         [InlineData(GraphicsProfile.Level_10_0)]
-        public void TestGetData(GraphicsProfile profile)
+        public void TestReadBack(GraphicsProfile profile)
         {
             var testArray = profile >= GraphicsProfile.Level_10_0;
 
@@ -725,7 +726,7 @@ namespace Stride.Graphics.Tests
                 var mipWidth = width >> mipLevel;
                 var mipHeight = height >> mipLevel;
 
-                var debugMipData = debugTexture.GetData<byte>(graphicsContext.CommandList, arraySlice, mipLevel);
+                var debugMipData = debugTexture.ReadBack<byte>(graphicsContext.CommandList, arraySlice, mipLevel).Wait();
 
                 for (int row = 0; row < mipHeight; row++)
                 for (int col = 0; col < mipWidth; col++)

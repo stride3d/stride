@@ -61,7 +61,7 @@ public class TestCubeStorageView : GraphicTestGameBase
 
         for (int face = 0; face < 6; face++)
         {
-            var pixels = cube.GetData<Vector4>(commandList, face, 0);
+            var pixels = cube.ReadBack<Vector4>(commandList, face, 0).Wait();
 
             Assert.Equal(FaceSize * FaceSize, pixels.Length);
             for (int y = 0; y < FaceSize; y++)

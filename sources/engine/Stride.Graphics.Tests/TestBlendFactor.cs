@@ -28,7 +28,7 @@ public class TestBlendFactor : GraphicTestGameBase
             // White times the blend factor, plus none of the target
             context.DrawTexture(white, new BlendStateDescription(Blend.BlendFactor, Blend.Zero));
 
-            var pixel = target.GetData<Color>(commandList)[0];
+            var pixel = target.ReadBack<Color>(commandList).Wait()[0];
             Assert.InRange(pixel.R, 63, 65);
             Assert.InRange(pixel.G, 127, 128);
             Assert.InRange(pixel.B, 190, 192);

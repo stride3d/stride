@@ -21,7 +21,6 @@ namespace Stride.Editor.Thumbnails
         private static SpriteBatch staticSpriteBatch;
 
         private static Texture staticRenderTarget;
-        private static TextureReadback staticRenderTargetReadback;
 
         private static Texture errorTexture;
         private static Texture warningTexture;
@@ -81,10 +80,7 @@ namespace Stride.Editor.Thumbnails
         /// <param name="destination">Receives the texels of the render target.</param>
         public void ReadRenderTarget(Span<byte> destination)
         {
-            staticRenderTargetReadback ??= new TextureReadback(GraphicsDevice);
-            staticRenderTargetReadback.Copy(GraphicsContext.CommandList, RenderTarget);
-            staticRenderTargetReadback.Wait(GraphicsContext.CommandList);
-            staticRenderTargetReadback.TryGetData(destination);
+            RenderTarget.ReadBack<byte>(GraphicsContext.CommandList).Wait(destination);
         }
 
         /// <summary>

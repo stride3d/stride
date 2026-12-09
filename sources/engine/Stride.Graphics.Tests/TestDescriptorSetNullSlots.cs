@@ -177,7 +177,7 @@ public class TestDescriptorSetNullSlots : GraphicTestGameBase
             commandList.SetDescriptorSets(0, descriptorSets);
             device.PrimitiveQuad.Draw(commandList);
 
-            var pixels = target.GetData<Color>(commandList);
+            var pixels = target.ReadBack<Color>(commandList).Wait();
             Assert.All(pixels, pixel => Assert.Equal(pixels[0], pixel));
             return pixels[0];
         }

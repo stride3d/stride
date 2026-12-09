@@ -103,7 +103,7 @@ public class StreamingTextureSwapTests : GameTestBase
                 Assert.True(streaming.FlushSync(force: false));
             }
             Assert.Equal(Width, streaming.Texture.Width);
-            Assert.Equal(lastSlice, streaming.Texture.GetData<Color>(game.GraphicsContext.CommandList, arrayIndex: SliceCount - 1));
+            Assert.Equal(lastSlice, streaming.Texture.ReadBack<Color>(game.GraphicsContext.CommandList, arrayIndex: SliceCount - 1).Wait());
         });
 
         RunGameTest(game);
@@ -124,7 +124,7 @@ public class StreamingTextureSwapTests : GameTestBase
 
             // Loading a texture at once, or turning streaming off: the first use takes the upload over, whatever the budget
             Assert.True(streaming.FlushSync(force: true));
-            Assert.Equal(lastSlice, streaming.Texture.GetData<Color>(game.GraphicsContext.CommandList, arrayIndex: SliceCount - 1));
+            Assert.Equal(lastSlice, streaming.Texture.ReadBack<Color>(game.GraphicsContext.CommandList, arrayIndex: SliceCount - 1).Wait());
         });
     }
 

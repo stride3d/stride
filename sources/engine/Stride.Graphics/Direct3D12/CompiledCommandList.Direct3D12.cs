@@ -41,9 +41,9 @@ public unsafe partial struct CompiledCommandList
     internal List<ComPtr<ID3D12DescriptorHeap>> SamplerHeaps;
 
     /// <summary>
-    ///   A list of Graphics Resources that are currently being used for staging data by this Command List.
+    ///   The Read Buffers this Command List copies into, which its execution gives its sync point.
     /// </summary>
-    internal List<GraphicsResource> StagingResources;
+    internal List<GraphicsResource> ReadbackResources;
 
     /// <summary>
     ///   The texture layout changes this Command List recorded, replayed at submission (see <see cref="SubmittedLayoutReplay"/>).

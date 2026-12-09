@@ -61,7 +61,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
     [Theory]
     [InlineData(PixelFormat.D16_UNorm)]
     [InlineData(PixelFormat.D32_Float)]
-    public void DepthOnlyFormatsSetAndGetData(PixelFormat format)
+    public void DepthOnlyFormatsSetAndReadBack(PixelFormat format)
     {
         PerformTest(game =>
         {
@@ -71,7 +71,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
             var texels = format == PixelFormat.D32_Float ? RandomDepths(size, seed: 9) : RandomBytes(size, seed: 9);
 
             texture.SetData(commandList, texels);
-            Assert.Equal(texels, texture.GetData<byte>(commandList));
+            Assert.Equal(texels, texture.ReadBack<byte>(commandList).Wait());
         });
     }
 
@@ -127,7 +127,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
             commandList.CopyTextureToBuffer(secondTexture, 0, buffer, secondFootprint.Offset);
             commandList.CopyRegion(overwriteSource, 0, new ResourceRegion(0, 0, 0, 16, 1, 1), buffer, 0, dstX: (int) footprint.Offset);
 
-            var bytes = buffer.GetData<byte>(commandList);
+            var bytes = buffer.ReadBack<byte>(commandList).Wait();
             Assert.Equal(overwrite, bytes.AsSpan((int) footprint.Offset, 16).ToArray());
             Assert.Equal(first.AsSpan(16).ToArray(), ReadTight(bytes, footprint).AsSpan(16).ToArray());
             Assert.Equal(second, ReadTight(bytes, secondFootprint));
@@ -149,7 +149,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
     }
 
     [Fact]
-    public void GetDataReadsASubresourceThroughABuffer()
+    public void ReadBackReadsASubresourceThroughABuffer()
     {
         PerformTest(game =>
         {
@@ -157,23 +157,23 @@ public class TestTextureBufferCopies : GraphicTestGameBase
             using var texture = Texture.New2D(game.GraphicsDevice, 13, 7, mipCount: 1, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource, arraySize: 2);
             texture.SetData(game.GraphicsContext.CommandList, data, arrayIndex: 1);
 
-            Assert.Equal(data, texture.GetData<byte>(game.GraphicsContext.CommandList, arrayIndex: 1));
+            Assert.Equal(data, texture.ReadBack<byte>(game.GraphicsContext.CommandList, arrayIndex: 1).Wait());
 
             var texels = new byte[data.Length];
-            texture.GetData(game.GraphicsContext.CommandList, texels.AsSpan(), arrayIndex: 1);
+            texture.ReadBack<byte>(game.GraphicsContext.CommandList, arrayIndex: 1).Wait(texels);
             Assert.Equal(data, texels);
         });
     }
 
     [Fact]
-    public void GetDataAsImageReadsTheDepthSlicesOfA3DTexture()
+    public void ReadBackImageReadsTheDepthSlicesOfA3DTexture()
     {
         PerformTest(game =>
         {
             var data = RandomBytes(6 * 5 * 3 * 4, seed: 7);
             using var texture = Texture.New3D(game.GraphicsDevice, 6, 5, 3, PixelFormat.R8G8B8A8_UNorm, data);
 
-            using var image = texture.GetDataAsImage(game.GraphicsContext.CommandList);
+            using var image = texture.ReadBackImage(game.GraphicsContext.CommandList).Wait();
 
             for (int slice = 0; slice < 3; slice++)
                 Assert.Equal(data.AsSpan(slice * 6 * 5 * 4, 6 * 5 * 4).ToArray(), image.PixelBuffer[0, slice, 0].GetPixels<byte>());
@@ -181,7 +181,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
     }
 
     [Fact]
-    public void GetDataAsImageOfAViewReadsItsWholeTexture()
+    public void ReadBackImageOfAViewReadsItsWholeTexture()
     {
         PerformTest(game =>
         {
@@ -193,7 +193,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
             texture.SetData(commandList, second, arrayIndex: 1);
             using var view = texture.ToTextureView(ViewType.Single, arraySlice: 1, mipLevel: 0);
 
-            using var image = view.GetDataAsImage(commandList);
+            using var image = view.ReadBackImage(commandList).Wait();
 
             Assert.Equal(2, image.Description.ArraySize);
             Assert.Equal(first, image.PixelBuffer[0, 0].GetPixels<byte>());
@@ -210,13 +210,13 @@ public class TestTextureBufferCopies : GraphicTestGameBase
             var commandList = game.GraphicsContext.CommandList;
 
             using var depth = Texture.New2D(device, 4, 4, PixelFormat.D24_UNorm_S8_UInt, TextureFlags.DepthStencil);
-            Assert.Contains("not supported yet", Assert.Throws<NotSupportedException>(() => depth.GetData<uint>(commandList)).Message);
-            Assert.Contains("not supported yet", Assert.Throws<NotSupportedException>(() => depth.GetDataAsImage(commandList)).Message);
+            Assert.Contains("not supported yet", Assert.Throws<NotSupportedException>(() => depth.ReadBack<uint>(commandList).Wait()).Message);
+            Assert.Contains("not supported yet", Assert.Throws<NotSupportedException>(() => depth.ReadBackImage(commandList)).Message);
 
             var description = TextureDescription.New2D(4, 4, mipCount: 1, PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget, multisampleCount: MultisampleCount.X4);
             using var multisampled = Texture.New(device, description);
-            Assert.Contains("CopyMultisample", Assert.Throws<NotSupportedException>(() => multisampled.GetData<byte>(commandList)).Message);
-            Assert.Contains("CopyMultisample", Assert.Throws<NotSupportedException>(() => multisampled.GetDataAsImage(commandList)).Message);
+            Assert.Contains("CopyMultisample", Assert.Throws<NotSupportedException>(() => multisampled.ReadBack<byte>(commandList).Wait()).Message);
+            Assert.Contains("CopyMultisample", Assert.Throws<NotSupportedException>(() => multisampled.ReadBackImage(commandList)).Message);
 
             using var readback = new TextureReadback(device);
             Assert.Throws<NotSupportedException>(() => readback.Copy(commandList, multisampled));
@@ -282,7 +282,7 @@ public class TestTextureBufferCopies : GraphicTestGameBase
             using var readback = Buffer.Readback.New(device, (int) size);
             for (int i = 0; i < footprints.Length; i++)
                 commandList.CopyTextureToBuffer(from, i, readback, footprints[i].Offset);
-            var bytes = readback.GetData<byte>(commandList);
+            var bytes = readback.ReadBack<byte>(commandList).Wait();
             return footprints.Select(footprint => ReadTight(bytes, footprint)).ToArray();
         }
     }

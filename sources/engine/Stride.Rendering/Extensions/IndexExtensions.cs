@@ -22,7 +22,7 @@ namespace Stride.Extensions
             if (commandList == null)
                 throw new InvalidOperationException("Could not find underlying CPU buffer data and no command list was given to extract them from GPU");
 
-            return buffer.GetData<byte>(commandList);
+            return buffer.ReadBack<byte>(commandList).Wait();
         }
 
         /// <summary>

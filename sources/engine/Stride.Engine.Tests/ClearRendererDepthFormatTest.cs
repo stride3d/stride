@@ -68,7 +68,7 @@ public class ClearRendererDepthFormatTest : EngineTestBase
         commandList.ResourceBarrierTransition(depthBuffer, BarrierLayout.DepthStencilWrite);
         commandList.SetRenderTargetAndViewport(depthBuffer, backBuffer);
 
-        return target.GetData<float>(commandList);
+        return target.ReadBack<float>(commandList).Wait();
     }
 
     [Fact]

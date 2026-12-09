@@ -117,7 +117,7 @@ public class TestInstancedDraw : GameTestBase
 
         draw(commandList);
 
-        var pixels = target.GetData<Color>(commandList);
+        var pixels = target.ReadBack<Color>(commandList).Wait();
         foreach (var pixel in pixels)
         {
             Assert.Equal(pixels[0], pixel);

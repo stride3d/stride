@@ -786,23 +786,268 @@ public static partial class CodeUpgrades
                     break;
             }
         }
+    }
 
-        // A statement, a for-loop initializer or increment, and the expression body of a member or lambda returning nothing
-        static bool IsValueDiscarded(SemanticModel semanticModel, ExpressionSyntax call)
+    // A statement, a for-loop initializer or increment, and the expression body of a member or lambda returning nothing
+    private static bool IsValueDiscarded(SemanticModel semanticModel, ExpressionSyntax call)
+    {
+        return call.Parent switch
         {
-            return call.Parent switch
-            {
-                ExpressionStatementSyntax => true,
-                ForStatementSyntax forStatement => forStatement.Initializers.Contains(call) || forStatement.Incrementors.Contains(call),
-                ArrowExpressionClauseSyntax arrow => semanticModel.GetDeclaredSymbol(arrow.Parent) is IMethodSymbol method && ReturnsNothing(method),
-                AnonymousFunctionExpressionSyntax function => semanticModel.GetSymbolInfo(function).Symbol is IMethodSymbol method && ReturnsNothing(method),
-                _ => false,
-            };
+            ExpressionStatementSyntax => true,
+            ForStatementSyntax forStatement => forStatement.Initializers.Contains(call) || forStatement.Incrementors.Contains(call),
+            ArrowExpressionClauseSyntax arrow => semanticModel.GetDeclaredSymbol(arrow.Parent) is IMethodSymbol method && ReturnsNothing(method),
+            AnonymousFunctionExpressionSyntax function => semanticModel.GetSymbolInfo(function).Symbol is IMethodSymbol method && ReturnsNothing(method),
+            _ => false,
+        };
 
-            // An async method returning a plain Task or ValueTask discards its expression body too
-            static bool ReturnsNothing(IMethodSymbol method)
-                => method.ReturnsVoid || method.IsAsync && method.ReturnType is INamedTypeSymbol { IsGenericType: false };
+        // An async method returning a plain Task or ValueTask discards its expression body too
+        static bool ReturnsNothing(IMethodSymbol method)
+            => method.ReturnsVoid || method.IsAsync && method.ReturnType is INamedTypeSymbol { IsGenericType: false };
+    }
+
+    /// <summary>
+    /// Migrates the blocking <c>GetData</c> of a resource to <c>ReadBack</c> and <c>Wait</c>: <c>t.GetData&lt;T&gt;(cl, 1)</c> →
+    /// <c>t.ReadBack&lt;T&gt;(cl, 1).Wait()</c>, and <c>t.GetData(cl, data, 1)</c> → <c>t.ReadBack&lt;T&gt;(cl, 1).Wait(data)</c>. The type
+    /// argument is written, also where the call inferred it. The other arguments stay as written, named ones too, and a
+    /// <c>doNotWait: false</c> goes. A call that reads into a destination stays, for the compile error, when its result is used
+    /// or its <c>doNotWait</c> is another value. So do the overloads that take a staging resource, and method groups.
+    /// </summary>
+    /// <param name="declaringType">The full metadata name of the resource type, e.g. <c>"Stride.Graphics.Texture"</c>.</param>
+    /// <param name="withRange">
+    /// Whether <c>ReadBack</c> takes the offset and the count of the elements it reads, as the one of a Buffer, whose <c>GetData</c>
+    /// read as many elements as the destination holds: the destination gives the count,
+    /// <c>b.ReadBack&lt;T&gt;(cl, 0, data.Length).Wait(data)</c>, and a <c>ref</c> one in a statement is one element,
+    /// <c>x = b.ReadBack&lt;T&gt;(cl, 0, 1).Wait()[0];</c>. A destination that is not a name or a member access stays, for the
+    /// compile error, as the count would evaluate it a second time.
+    /// </param>
+    public static SymbolRewrite GetDataToReadBack(string declaringType, bool withRange = false)
+    {
+        ArgumentNullException.ThrowIfNull(declaringType);
+        return new SymbolRewrite(
+            compilation => ResolveMembers(compilation, declaringType, "GetData").Where(IsBlockingRead),
+            (editor, referenceNode, symbol) =>
+            {
+                var semanticModel = editor.SemanticModel;
+                if (CallOf(semanticModel, referenceNode) is not { } operation)
+                    return;
+
+                var method = operation.TargetMethod;
+                var elementType = method.IsGenericMethod ? method.TypeArguments[0] : method.ContainingType.TypeArguments.FirstOrDefault();
+                if (elementType is null)
+                    return;
+                var invocation = (InvocationExpressionSyntax)operation.Syntax;
+                var arguments = invocation.ArgumentList.Arguments;
+                var destination = ArgumentIndex(operation, "toData");
+                var doNotWait = ArgumentIndex(operation, "doNotWait");
+                if (doNotWait >= 0 && !arguments[doNotWait].Expression.IsKind(SyntaxKind.FalseLiteralExpression))
+                    return;
+
+                var readBack = SyntaxFactory.GenericName(SyntaxFactory.Identifier("ReadBack"), SyntaxFactory.TypeArgumentList(
+                    SyntaxFactory.SingletonSeparatedList(SyntaxFactory.ParseTypeName(elementType.ToMinimalDisplayString(semanticModel, invocation.SpanStart)))));
+                if (destination < 0)
+                {
+                    editor.ReplaceNode(invocation, (current, _) =>
+                    {
+                        var call = (InvocationExpressionSyntax)current;
+                        return Wait(CallWithName(call, readBack, call.ArgumentList));
+                    });
+                    return;
+                }
+
+                // Texture.GetData returned whether it read the data
+                if (!IsValueDiscarded(semanticModel, OutermostAccess(invocation)))
+                    return;
+                int[] removed = doNotWait < 0 ? [destination] : [destination, doNotWait];
+                if (arguments[destination].RefKindKeyword.IsKind(SyntaxKind.RefKeyword))
+                {
+                    // x = b?.ReadBack... would not compile
+                    if (!withRange || invocation.Parent is not ExpressionStatementSyntax || invocation.Expression is MemberBindingExpressionSyntax)
+                        return;
+                    editor.ReplaceNode(invocation, (current, _) =>
+                    {
+                        var call = (InvocationExpressionSyntax)current;
+                        var target = call.ArgumentList.Arguments[destination].Expression;
+                        var read = Wait(CallWithName(call, readBack, AddArguments(RemoveArguments(call.ArgumentList, removed), NumberLiteral(0), NumberLiteral(1))));
+                        var element = SyntaxFactory.ElementAccessExpression(read.WithoutTrivia(),
+                            SyntaxFactory.BracketedArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(NumberLiteral(0)))));
+                        return SyntaxFactory.AssignmentExpression(SyntaxKind.SimpleAssignmentExpression, target.WithoutTrivia(),
+                                SyntaxFactory.Token(SyntaxKind.EqualsToken).WithLeadingTrivia(SyntaxFactory.Space).WithTrailingTrivia(SyntaxFactory.Space), element)
+                            .WithTriviaFrom(call);
+                    });
+                    return;
+                }
+
+                // The count names the destination a second time
+                if (withRange && !IsNameOrMemberAccess(arguments[destination].Expression))
+                    return;
+                editor.ReplaceNode(invocation, (current, _) =>
+                {
+                    var call = (InvocationExpressionSyntax)current;
+                    var data = call.ArgumentList.Arguments[destination].Expression.WithoutTrivia();
+                    var readBackArguments = RemoveArguments(call.ArgumentList, removed);
+                    if (withRange)
+                        readBackArguments = AddArguments(readBackArguments, NumberLiteral(0), Access(data, SyntaxFactory.IdentifierName("Length")));
+                    return Wait(CallWithName(call, readBack, readBackArguments), data);
+                });
+            }) { Description = $"Read back with `ReadBack` and `Wait` instead of `{TypeName(declaringType)}.GetData`" };
+
+        static bool IsNameOrMemberAccess(ExpressionSyntax expression) => expression switch
+        {
+            IdentifierNameSyntax => true,
+            MemberAccessExpressionSyntax access when access.IsKind(SyntaxKind.SimpleMemberAccessExpression)
+                => access.Expression is ThisExpressionSyntax or BaseExpressionSyntax || IsNameOrMemberAccess(access.Expression),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Migrates the blocking image reads of a texture to <c>ReadBackImage</c> and <c>Wait</c>: <c>t.GetDataAsImage(cl)</c> →
+    /// <c>t.ReadBackImage(cl).Wait()</c>, and the statement <c>t.Save(cl, stream, fileType);</c> →
+    /// <c>using (var image = t.ReadBackImage(cl).Wait()) image.Save(stream, fileType);</c>, which disposes the image as
+    /// <c>Save</c> did. A <c>Save</c> that is not a statement stays, for the compile error. So do the overloads that take a
+    /// staging texture, and method groups.
+    /// </summary>
+    /// <param name="declaringType">The full metadata name of the texture type, e.g. <c>"Stride.Graphics.Texture"</c>.</param>
+    public static SymbolRewrite ImageReadsToReadBackImage(string declaringType)
+    {
+        ArgumentNullException.ThrowIfNull(declaringType);
+        return new SymbolRewrite(
+            compilation => ResolveMembers(compilation, declaringType, "GetDataAsImage").Concat(ResolveMembers(compilation, declaringType, "Save")).Where(IsBlockingRead),
+            (editor, referenceNode, symbol) =>
+            {
+                var semanticModel = editor.SemanticModel;
+                if (CallOf(semanticModel, referenceNode) is not { } operation)
+                    return;
+                var invocation = (InvocationExpressionSyntax)operation.Syntax;
+                var commandList = ArgumentIndex(operation, "commandList");
+                if (commandList < 0)
+                    return;
+
+                var readBackImage = SyntaxFactory.IdentifierName("ReadBackImage");
+                if (operation.TargetMethod.Name == "GetDataAsImage")
+                {
+                    editor.ReplaceNode(invocation, (current, _) =>
+                    {
+                        var call = (InvocationExpressionSyntax)current;
+                        return Wait(CallWithName(call, readBackImage, call.ArgumentList));
+                    });
+                    return;
+                }
+
+                // The arguments of Image.Save, in its order: their names differ
+                if (invocation.Parent is not ExpressionStatementSyntax statement || invocation.Expression is MemberBindingExpressionSyntax)
+                    return;
+                var saveArguments = operation.Arguments
+                    .Where(x => x.ArgumentKind == ArgumentKind.Explicit && x.Parameter?.Name != "commandList")
+                    .OrderBy(x => x.Parameter?.Ordinal)
+                    .Select(x => invocation.ArgumentList.Arguments.IndexOf((ArgumentSyntax)x.Syntax))
+                    .ToList();
+                var name = UniqueName(semanticModel, statement.SpanStart, "image");
+                editor.ReplaceNode(statement, (current, _) =>
+                {
+                    var currentStatement = (ExpressionStatementSyntax)current;
+                    var call = (InvocationExpressionSyntax)currentStatement.Expression;
+                    var image = Wait(CallWithName(call, readBackImage, SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(call.ArgumentList.Arguments[commandList].WithoutTrivia()))));
+                    var save = SyntaxFactory.InvocationExpression(
+                        Access(SyntaxFactory.IdentifierName(name), SyntaxFactory.IdentifierName("Save")),
+                        AddArguments(SyntaxFactory.ArgumentList(), saveArguments.Select(i => call.ArgumentList.Arguments[i].Expression.WithoutTrivia()).ToArray()));
+                    var declaration = SyntaxFactory.VariableDeclaration(
+                        SyntaxFactory.IdentifierName("var").WithTrailingTrivia(SyntaxFactory.Space),
+                        SyntaxFactory.SingletonSeparatedList(SyntaxFactory.VariableDeclarator(SyntaxFactory.Identifier(name).WithTrailingTrivia(SyntaxFactory.Space))
+                            .WithInitializer(SyntaxFactory.EqualsValueClause(SyntaxFactory.Token(SyntaxKind.EqualsToken).WithTrailingTrivia(SyntaxFactory.Space), image.WithoutTrivia()))));
+                    return SyntaxFactory.UsingStatement(declaration, null, SyntaxFactory.ExpressionStatement(save, currentStatement.SemicolonToken))
+                        .WithUsingKeyword(SyntaxFactory.Token(SyntaxKind.UsingKeyword).WithTrailingTrivia(SyntaxFactory.Space))
+                        .WithCloseParenToken(SyntaxFactory.Token(SyntaxKind.CloseParenToken).WithTrailingTrivia(SyntaxFactory.Space))
+                        .WithLeadingTrivia(currentStatement.GetLeadingTrivia());
+                });
+            }) { Description = $"Read back with `ReadBackImage` and `Wait` instead of `{TypeName(declaringType)}.GetDataAsImage` and `{TypeName(declaringType)}.Save`" };
+
+        // A name no symbol has where the statement is
+        static string UniqueName(SemanticModel semanticModel, int position, string name)
+        {
+            var candidate = name;
+            for (var i = 1; !semanticModel.LookupSymbols(position, name: candidate).IsEmpty; i++)
+                candidate = name + i;
+            return candidate;
         }
+    }
+
+    // A blocking read: not one of the overloads that read through a staging resource of the caller
+    private static bool IsBlockingRead(ISymbol member)
+        => member is IMethodSymbol method && !method.Parameters.Any(x => x.Name.StartsWith("staging", StringComparison.Ordinal));
+
+    // The call of the referenced method through its name: x.M(...), x?.M(...) or M(...)
+    private static IInvocationOperation CallOf(SemanticModel semanticModel, SyntaxNode referenceNode)
+    {
+        if (referenceNode is not SimpleNameSyntax name)
+            return null;
+        ExpressionSyntax callee = name.Parent switch
+        {
+            MemberAccessExpressionSyntax access when access.Name == name => access,
+            MemberBindingExpressionSyntax binding when binding.Name == name => binding,
+            _ => name,
+        };
+        return callee.Parent is InvocationExpressionSyntax invocation && invocation.Expression == callee
+            ? semanticModel.GetOperation(invocation) as IInvocationOperation
+            : null;
+    }
+
+    // The index of the argument written for a parameter, or -1
+    private static int ArgumentIndex(IInvocationOperation operation, string parameterName)
+    {
+        var argument = operation.Arguments.FirstOrDefault(x => x.ArgumentKind == ArgumentKind.Explicit && x.Parameter?.Name == parameterName);
+        return argument?.Syntax is ArgumentSyntax syntax ? ((InvocationExpressionSyntax)operation.Syntax).ArgumentList.Arguments.IndexOf(syntax) : -1;
+    }
+
+    // The call of another method on the same receiver: x.M(a) → x.N(b), x?.M(a) → x?.N(b), M(a) → N(b)
+    private static InvocationExpressionSyntax CallWithName(InvocationExpressionSyntax call, SimpleNameSyntax name, ArgumentListSyntax arguments)
+    {
+        ExpressionSyntax callee = call.Expression switch
+        {
+            MemberAccessExpressionSyntax access => access.WithName(name.WithTriviaFrom(access.Name)),
+            MemberBindingExpressionSyntax binding => binding.WithName(name.WithTriviaFrom(binding.Name)),
+            _ => name.WithTriviaFrom(call.Expression),
+        };
+        return call.WithExpression(callee).WithArgumentList(arguments);
+    }
+
+    // pending.Wait() or pending.Wait(destination), with the trailing trivia of the pending call
+    private static InvocationExpressionSyntax Wait(InvocationExpressionSyntax pending, ExpressionSyntax destination = null)
+    {
+        var arguments = destination is null ? SyntaxFactory.ArgumentList() : SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(destination)));
+        return SyntaxFactory.InvocationExpression(Access(pending.WithoutTrailingTrivia(), SyntaxFactory.IdentifierName("Wait")), arguments)
+            .WithTrailingTrivia(pending.GetTrailingTrivia());
+    }
+
+    private static ArgumentListSyntax RemoveArguments(ArgumentListSyntax list, int[] indices)
+    {
+        var arguments = list.Arguments;
+        foreach (var index in indices.OrderDescending())
+            arguments = arguments.RemoveAt(index);
+        return list.WithArguments(arguments);
+    }
+
+    private static ArgumentListSyntax AddArguments(ArgumentListSyntax list, params ExpressionSyntax[] expressions)
+    {
+        var items = list.Arguments.GetWithSeparators();
+        foreach (var expression in expressions)
+        {
+            if (items.Count > 0)
+                items = items.Add(SyntaxFactory.Token(SyntaxKind.CommaToken).WithTrailingTrivia(SyntaxFactory.Space));
+            items = items.Add(SyntaxFactory.Argument(expression));
+        }
+        return list.WithArguments(SyntaxFactory.SeparatedList<ArgumentSyntax>(items));
+    }
+
+    private static LiteralExpressionSyntax NumberLiteral(int value)
+        => SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(value));
+
+    // The call itself, or the conditional access it ends (x?.M(a))
+    private static ExpressionSyntax OutermostAccess(ExpressionSyntax call)
+    {
+        while (call.Parent is ConditionalAccessExpressionSyntax conditional && conditional.WhenNotNull == call)
+            call = conditional;
+        return call;
     }
 
     /// <summary>
@@ -1421,6 +1666,8 @@ public static partial class CodeUpgrades
         }
     }
 
-    // The name of a type in a step's title: Stride.Graphics.CommandList -> CommandList, Stride.Graphics.Buffer+Vertex -> Buffer.Vertex
-    private static string TypeName(string metadataName) => metadataName[(metadataName.LastIndexOf('.') + 1)..].Replace('+', '.');
+    // The name of a type in a step's title: Stride.Graphics.CommandList -> CommandList, Stride.Graphics.Buffer+Vertex -> Buffer.Vertex,
+    // Stride.Graphics.Buffer`1 -> Buffer
+    private static string TypeName(string metadataName)
+        => string.Join(".", metadataName[(metadataName.LastIndexOf('.') + 1)..].Split('+').Select(x => x.IndexOf('`') is var arity and >= 0 ? x[..arity] : x));
 }

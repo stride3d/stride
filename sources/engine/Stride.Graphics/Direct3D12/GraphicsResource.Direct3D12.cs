@@ -64,7 +64,6 @@ namespace Stride.Graphics
             (UpdatingRecording, otherResource.UpdatingRecording)               = (otherResource.UpdatingRecording, UpdatingRecording);
             (NativeShaderResourceView, otherResource.NativeShaderResourceView)   = (otherResource.NativeShaderResourceView, NativeShaderResourceView);
             (NativeUnorderedAccessView, otherResource.NativeUnorderedAccessView) = (otherResource.NativeUnorderedAccessView, NativeUnorderedAccessView);
-            (IsHostVisibleHeap, otherResource.IsHostVisibleHeap)                 = (otherResource.IsHostVisibleHeap, IsHostVisibleHeap);
             (LayoutTracker, otherResource.LayoutTracker)                         = (otherResource.LayoutTracker, LayoutTracker);
             (SubmittedLayouts, otherResource.SubmittedLayouts)                   = (otherResource.SubmittedLayouts, SubmittedLayouts);
         }

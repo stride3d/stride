@@ -72,7 +72,7 @@ public class TestTessellationBufferBarrier : GraphicTestGameBase
 
             commandList.Draw(Positions.Length);
 
-            var pixels = target.GetData<Vector4>(commandList);
+            var pixels = target.ReadBack<Vector4>(commandList).Wait();
             Assert.All(pixels, pixel => Assert.Equal(PatchColor, pixel));
         });
     }

@@ -27,7 +27,7 @@ public class TestMultisampledRenderTarget : GraphicTestGameBase
             commandList.Clear(multisampled, Color.Red);
             commandList.CopyMultisample(multisampled, 0, resolved, 0);
 
-            var pixels = resolved.GetData<Color>(commandList);
+            var pixels = resolved.ReadBack<Color>(commandList).Wait();
             Assert.Equal(Color.Red, pixels[32 * 64 + 32]);
         });
     }

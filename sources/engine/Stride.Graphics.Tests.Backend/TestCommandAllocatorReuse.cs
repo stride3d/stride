@@ -57,7 +57,7 @@ public class TestCommandAllocatorReuse : BackendTestGameBase
                 commandList.WriteTimestamp(pool, 1);
 
                 // Reading a texture back submits both uploads and the Command List, and waits for them
-                Assert.Equal(small, smallTexture.GetData<Color>(commandList));
+                Assert.Equal(small, smallTexture.ReadBack<Color>(commandList).Wait());
 
                 // The read-back of the timestamps records in an allocator of the device
                 var stopwatch = Stopwatch.StartNew();
@@ -65,7 +65,7 @@ public class TestCommandAllocatorReuse : BackendTestGameBase
                     Assert.True(stopwatch.ElapsedMilliseconds < 5000, "Timestamps not ready after 5 s");
 
                 if (round == WarmUpRounds + Rounds - 1)
-                    Assert.Equal(large, largeTexture.GetData<Color>(commandList));
+                    Assert.Equal(large, largeTexture.ReadBack<Color>(commandList).Wait());
             }
 
             // A few more for allocators still in flight when a round starts, never one per round

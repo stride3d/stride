@@ -95,8 +95,8 @@ public class TestUrgentCopyQueue : BackendTestGameBase
             Assert.True(urgent.WriteSyncPoint.Wait(30_000), "The urgent upload did not complete.");
             Assert.True(device.Uploader.BackgroundLane.HasPending);
 
-            Assert.Equal(values, urgent.GetData<int>(game.GraphicsContext.CommandList));
-            Assert.Equal(pixels, background.GetData<Color>(game.GraphicsContext.CommandList));
+            Assert.Equal(values, urgent.ReadBack<int>(game.GraphicsContext.CommandList).Wait());
+            Assert.Equal(pixels, background.ReadBack<Color>(game.GraphicsContext.CommandList).Wait());
         });
     }
 
