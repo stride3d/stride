@@ -379,6 +379,10 @@ namespace Stride.Engine
             EffectSystem = new EffectSystem(Services);
             Services.AddService(EffectSystem);
 
+            // The launch flag turns the effect compiler's debug files on in a shipped game
+            if (LaunchParameters.ContainsKey("shader-debug-files"))
+                AppContext.SetSwitch("Stride.Shaders.WriteDebugFiles", true);
+
             // If requested in game settings, compile effects remotely and/or notify new shader requests
             EffectSystem.Compiler = EffectCompilerFactory.CreateEffectCompiler(Content.FileProvider, EffectSystem, Settings?.PackageName, Settings?.EffectCompilation ?? EffectCompilationMode.Local, Settings?.RecordUsedEffects ?? false);
 

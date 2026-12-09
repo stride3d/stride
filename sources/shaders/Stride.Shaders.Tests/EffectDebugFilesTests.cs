@@ -71,6 +71,20 @@ public class EffectDebugFilesTests : IDisposable
     }
 
     [Fact]
+    public void NoDebugFilesForASuccessfulCompileWhenTurnedOff()
+    {
+        compiler.WriteDebugFiles = false;
+        var parameters = new CompilerParameters
+        {
+            EffectParameters = EffectCompilerParameters.Default with { Platform = GraphicsPlatform.Vulkan },
+        };
+        var log = compiler.Compile(new ShaderClassSource(shaderName), parameters).Bytecode.WaitForResult().CompilationLog;
+        Assert.False(log.HasErrors, string.Join(Environment.NewLine, log.Messages.Select(m => m.Text)));
+
+        Assert.False(Directory.Exists(EffectDir()));
+    }
+
+    [Fact]
     public void DebugFilesFollowARedirectedApplicationCache()
     {
         var cacheFolder = Path.Combine(Path.GetTempPath(), $"stride-cache-{Guid.NewGuid():N}");
