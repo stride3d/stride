@@ -1316,7 +1316,16 @@ namespace Stride.Launcher.Assets.Localization {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Visual Studio {0} isn&apos;t installed.
+        ///   Looks up a localized string similar to {0} the Visual Studio {1} extension, for projects on Stride 4.3 and older. The extension of Stride 4.4 and later needs Visual Studio 2026..
+        /// </summary>
+        public static string ToolTipVisualStudioLegacyExtension {
+            get {
+                return ResourceManager.GetString("ToolTipVisualStudioLegacyExtension", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Visual Studio {0} ({1} or later) isn&apos;t installed.
         /// </summary>
         public static string ToolTipVisualStudioNotInstalled {
             get {
@@ -1370,7 +1379,7 @@ namespace Stride.Launcher.Assets.Localization {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to An installed Visual Studio is required, which can be found here.
+        ///   Looks up a localized string similar to Visual Studio {0} ({1} or later) is required, click here to download it.
         /// </summary>
         public static string VisualStudioDownloadPage {
             get {
@@ -1386,7 +1395,16 @@ namespace Stride.Launcher.Assets.Localization {
                 return ResourceManager.GetString("VisualStudioExtension", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to VS {0}, legacy (Stride 4.3 and older): {1}.
+        /// </summary>
+        public static string VisualStudioLegacyExtensionStatus {
+            get {
+                return ResourceManager.GetString("VisualStudioLegacyExtensionStatus", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to A problem has occurred during the installation of Visual Studio plugin. Check that you have at least one of the compatible version of Visual Studio installed (2012, 2013 or 2015)..
         /// </summary>

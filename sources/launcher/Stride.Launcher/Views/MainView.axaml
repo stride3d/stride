@@ -210,19 +210,19 @@
                           HorizontalAlignment="Center"
                           Command="{Binding OpenUrlCommand}"
                           CommandParameter="{x:Static l:Urls.VisualStudio}"
-                          AutomationProperties.Name="{x:Static l:Strings.VisualStudioDownloadPage}"
+                          AutomationProperties.Name="{Binding VsixPackage2026.VisualStudioDownloadText}"
                           ToolTip.Tip="{Binding CommandParameter, StringFormat={x:Static l:Strings.ToolTipOpenLink}, RelativeSource={RelativeSource Self}}"
-                          Loaded="VisualStudioDownloadPage_Button_Loaded">
-                    <TextBlock Text="{x:Static l:Strings.VisualStudioDownloadPage}"
+                          IsVisible="{Binding !VsixPackage2026.IsVisualStudioInstalled}">
+                    <TextBlock Text="{Binding VsixPackage2026.VisualStudioDownloadText}"
                                FontSize="12" Margin="10,0"
                                TextAlignment="Left" VerticalAlignment="Center" />
                   </Button>
                 </DockPanel>
               </Border>
               <Border BorderBrush="{StaticResource TileBorderBrush}" BorderThickness="{StaticResource TileBorderThickness}">
-                <!-- Side by side: one row, which leaves more room to the list of Stride versions -->
-                <UniformGrid Columns="2">
-                  <UniformGrid.DataTemplates>
+                <!-- The extension, then the legacy one for older Stride projects, only when its Visual Studio is installed -->
+                <StackPanel>
+                  <StackPanel.DataTemplates>
                     <DataTemplate DataType="{x:Type vm:VsixVersionViewModel}">
                       <Grid Height="32">
                         <ProgressBar Minimum="0" Maximum="100" Value="{Binding CurrentProgress}"
@@ -235,9 +235,17 @@
                                     IsVisible="{Binding IsProcessing}" />
                         <Button Command="{Binding ExecuteActionCommand}"
                                 Content="{Binding Status}"
+                                Classes.legacy="{Binding IsLegacy}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                 ToolTip.Tip="{Binding ToolTip}" ToolTip.ShowOnDisabled="True"
                                 IsVisible="{Binding !IsProcessing}">
+                          <Button.Styles>
+                            <!-- Legacy: muted, so the extension of current Stride versions stands out -->
+                            <Style Selector="Button.legacy">
+                              <Setter Property="FontSize" Value="12"/>
+                              <Setter Property="Opacity" Value="0.7"/>
+                            </Style>
+                          </Button.Styles>
                           <Interaction.Behaviors>
                             <sd:BindCurrentToolTipStringBehavior ToolTipTarget="{Binding Launcher.CurrentToolTip}"
                                                                  DefaultValue="{x:Static l:Strings.ToolTipDefault}"/>
@@ -245,10 +253,10 @@
                         </Button>
                       </Grid>
                     </DataTemplate>
-                  </UniformGrid.DataTemplates>
-                  <ContentControl Margin="2" Content="{Binding VsixPackage2019}"/>
-                  <ContentControl Margin="2" Content="{Binding VsixPackage2022}"/>
-                </UniformGrid>
+                  </StackPanel.DataTemplates>
+                  <ContentControl Margin="2" Content="{Binding VsixPackage2026}"/>
+                  <ContentControl Margin="2" Content="{Binding VsixPackage2022}" IsVisible="{Binding VsixPackage2022.IsVisualStudioInstalled}"/>
+                </StackPanel>
               </Border>
             </StackPanel>
           </Border>
