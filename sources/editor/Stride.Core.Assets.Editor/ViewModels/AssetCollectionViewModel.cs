@@ -513,7 +513,18 @@ public sealed partial class AssetCollectionViewModel : DispatcherViewModel, IAss
             // Add assets either that matches the filter or are currently selected.
             var filteredList = Assets.Where(x => selectedAssets.Contains(x) || Match(x)).ToList();
             var nameComparer = new NaturalStringComparer();
-            var assetNameComparer = new AnonymousComparer<AssetViewModel>((x, y) => nameComparer.Compare(x?.Name, y?.Name));
+            // List.Sort is not stable: assets of the same name (a model and its prefab) need more keys to keep one order on every run
+            var assetNameComparer = new AnonymousComparer<AssetViewModel>((x, y) =>
+            {
+                ArgumentNullException.ThrowIfNull(x);
+                ArgumentNullException.ThrowIfNull(y);
+                var r = nameComparer.Compare(x.Name, y.Name);
+                if (r == 0)
+                    r = nameComparer.Compare(x.TypeDisplayName, y.TypeDisplayName);
+                if (r == 0)
+                    r = string.CompareOrdinal(x.Url, y.Url);
+                return r == 0 ? x.Id.CompareTo(y.Id) : r;
+            });
 
             IComparer<AssetViewModel> comparer = sortRule switch
             {
