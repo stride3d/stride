@@ -40,6 +40,7 @@
     <Compile Include="TestPluginPackageUpgrade.cs" />
     <Compile Include="TestUpgraderGates.cs" />
     <Compile Include="TestUpgradeSteps.cs" />
+    <Compile Include="TestDiagnosticPages.cs" />
     <Compile Include="TestUpgradeBuildGuard.cs" />
     <Compile Include="TestDowngradeProjectReferences.cs" />
     <Compile Include="TestEffectShaderKeywordUpgrade.cs" />
