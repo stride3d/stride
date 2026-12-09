@@ -1424,6 +1424,15 @@ namespace Stride.Launcher.Assets.Localization {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Not available yet.
+        /// </summary>
+        public static string VSIXNotAvailable {
+            get {
+                return ResourceManager.GetString("VSIXNotAvailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Install.
         /// </summary>
         public static string VSIXVerbInstall {
