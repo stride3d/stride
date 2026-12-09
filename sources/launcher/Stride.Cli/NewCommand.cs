@@ -28,7 +28,7 @@ internal static class NewCommand
             AllowMultipleArgumentsPerToken = true,
         };
         var versionOption = new Option<string?>("--version") { Description = "Use a specific Stride version instead of the newest installed one." };
-        var forceOption = new Option<bool>("--force") { Description = "Create the project even if the output directory already exists and is not empty (overwrites)." };
+        var forceOption = new Option<bool>("--force") { Description = "Allow a project in a non-empty directory or an asset pack to overwrite existing files." };
 
         var command = new Command("new", "Create a project from an installed Stride version's templates.");
         command.Arguments.Add(templateArgument);
@@ -113,6 +113,27 @@ internal static class NewCommand
                 }
 
                 var resolvedName = template.ShortNameList.FirstOrDefault() ?? templateName;
+                if (isItemTemplate && !parseResult.GetValue(forceOption))
+                {
+                    var effects = await context.Registry.GetCreationEffectsAsync(template, name, output, parameters, cancellationToken);
+                    if (effects.Status != CreationResultStatus.Success || effects.CreationEffects is null)
+                    {
+                        Console.Error.WriteLine($"Could not preview template creation: {effects.ErrorMessage}");
+                        return 1;
+                    }
+
+                    var existing = effects.CreationEffects.FileChanges.Select(change => change.TargetRelativePath)
+                        .Where(path => File.Exists(Path.Combine(output, path)) || Directory.Exists(Path.Combine(output, path)))
+                        .ToArray();
+                    if (existing.Length > 0)
+                    {
+                        Console.Error.WriteLine("The asset pack would replace these paths. Pass --force to overwrite them:");
+                        foreach (var path in existing)
+                            Console.Error.WriteLine($"  {path}");
+                        return 1;
+                    }
+                }
+
                 Console.WriteLine($"Creating '{name}' from {resolvedName} (Stride {version})...");
                 var result = await context.Registry.InstantiateAsync(template, name, output, parameters, cancellationToken);
                 if (result.Status != CreationResultStatus.Success)

@@ -182,6 +182,15 @@ public sealed class DotNetNewTemplateRegistry : IDisposable
             cancellationToken);
     }
 
+    /// <summary>Previews the files a template would write without changing the output directory.</summary>
+    internal Task<Microsoft.TemplateEngine.Edge.Template.ITemplateCreationResult> GetCreationEffectsAsync(
+        ITemplateInfo template,
+        string name,
+        string outputPath,
+        IReadOnlyDictionary<string, string> parameters,
+        CancellationToken cancellationToken)
+        => bootstrapper.GetCreationEffectsAsync(template, name, outputPath, parameters, baselineName: null, cancellationToken);
+
     public void Dispose()
     {
         if (disposed)

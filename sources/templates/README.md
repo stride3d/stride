@@ -47,7 +47,8 @@ dotnet new stride-pack-buildingblocks   # merges the pack's Assets/ + Resources/
 
 The `stride` CLI needs neither install: it resolves the template packages of the requested Stride
 version and downloads the asset packs the first time they are needed, so `stride new
-stride-pack-buildingblocks` run inside the game library does the same.
+stride-pack-buildingblocks` run inside the game library does the same. If the pack would replace
+existing files, `stride new` lists them and requires `--force` to proceed.
 
 `dotnet new -l` after the installs lists every available stride-* short name.
 
