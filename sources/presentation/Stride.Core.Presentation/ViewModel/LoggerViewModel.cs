@@ -32,6 +32,9 @@ namespace Stride.Core.Presentation.ViewModel
         private readonly ObservableList<ILogMessage> messages = new ObservableList<ILogMessage>();
         private readonly List<Tuple<Logger, ILogMessage>> pendingMessages = new List<Tuple<Logger, ILogMessage>>();
 
+        // The messages TrimMessages removes, in order: the details, then the information, then all
+        private static readonly LogMessageType[] TrimLevels = [LogMessageType.Verbose, LogMessageType.Info, LogMessageType.Fatal];
+
         private int updateInterval = DefaultUpdateInterval;
         private bool updatePending;
         private ILogMessage trimNotice;
@@ -124,12 +127,13 @@ namespace Stride.Core.Presentation.ViewModel
         public LogMessageType MinLevel { get; set; } = LogMessageType.Debug;
 
         /// <summary>
-        /// Gets or sets the maximum number of messages that <see cref="Messages"/> keeps: past it, the oldest messages go, and
+        /// Gets or sets the maximum number of messages that <see cref="Messages"/> keeps: past it, messages go, and
         /// <see cref="MaximumMessagesNotice"/> shows first. Zero, the default, keeps every message.
         /// </summary>
         /// <remarks>
-        /// The messages go by batches of a tenth of the maximum, so that a logger that logs a lot does not remove one message
-        /// for each new one.
+        /// The oldest debug and verbose messages go first, then the oldest info messages, then the oldest warnings and errors, so that
+        /// the errors of a build stay when its details fill the log. The messages go by batches of a tenth of the maximum, so that a
+        /// logger that logs a lot does not remove one message for each new one.
         /// </remarks>
         public int MaximumMessages { get; set; }
 
@@ -330,7 +334,8 @@ namespace Stride.Core.Presentation.ViewModel
         }
 
         /// <summary>
-        /// Removes the oldest messages past <see cref="MaximumMessages"/>, and shows <see cref="MaximumMessagesNotice"/> first.
+        /// Removes the messages past <see cref="MaximumMessages"/>, the least important and oldest first, and shows
+        /// <see cref="MaximumMessagesNotice"/> first.
         /// </summary>
         private void TrimMessages()
         {
@@ -344,8 +349,16 @@ namespace Stride.Core.Presentation.ViewModel
             if (count <= maximum / 10)
                 return;
 
-            var removed = new HashSet<ILogMessage>(messages.Skip(start).Take(count), ReferenceEqualityComparer.Instance);
-            messages.RemoveRange(start, count);
+            var removed = new HashSet<ILogMessage>(ReferenceEqualityComparer.Instance);
+            foreach (var level in TrimLevels)
+            {
+                for (var i = start; i < messages.Count && removed.Count < count; i++)
+                {
+                    if (messages[i].Type <= level)
+                        removed.Add(messages[i]);
+                }
+            }
+            messages.RemoveAll(removed.Contains);
             foreach (var loggerMessages in Loggers.Values)
             {
                 loggerMessages.RemoveAll(removed.Contains);
