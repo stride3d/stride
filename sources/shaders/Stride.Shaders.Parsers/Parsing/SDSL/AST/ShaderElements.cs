@@ -321,6 +321,14 @@ public sealed partial class CBuffer(string name, TextLocation info) : ShaderBuff
         return result;
     }
 
+    // Textures, samplers and buffers, alone or in an array
+    private static bool IsResource(SymbolType? type) => type switch
+    {
+        ArrayType array => IsResource(array.BaseType),
+        TextureType or SamplerType or BufferType or StructuredBufferType or ByteAddressBufferType => true,
+        _ => false,
+    };
+
     public override void ProcessSymbol(SymbolTable table, SpirvContext context)
     {
         base.ProcessSymbol(table, context);
@@ -330,6 +338,8 @@ public sealed partial class CBuffer(string name, TextLocation info) : ShaderBuff
             cbMember.Type = cbMember.TypeName.Type;
             if (ShaderMember.FindIntegerMatrix(cbMember.Type) is { } integerMatrix)
                 table.AddError(new(cbMember.TypeName.Info, string.Format(SDSLErrorMessages.SDSL0195, cbMember.Name, integerMatrix, new VectorType(integerMatrix.BaseType, integerMatrix.Rows))));
+            if (IsResource(cbMember.Type))
+                table.AddError(new(cbMember.TypeName.Info, string.Format(SDSLErrorMessages.SDSL0316, cbMember.Name, cbMember.TypeName.Info.Text, LogicalGroup != null ? $"{Name}.{LogicalGroup}" : Name)));
         }
 
         var pointerType = new PointerType(Type!, Specification.StorageClass.Uniform);

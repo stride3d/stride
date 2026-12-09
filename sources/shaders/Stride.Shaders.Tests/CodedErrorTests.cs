@@ -8,8 +8,8 @@ namespace Stride.Shaders.Parsers.Tests;
 
 /// <summary>
 /// Errors that give a code and the file, line and column: an unknown type (SDSL0190), a missing parent shader (SDSL0191), an
-/// assignment to a value (SDSL0103), a call that matches no method or intrinsic (SDSL0110, SDSL0109, SDSL0162), and a stream
-/// read before any stage writes it (SDSL0194, found when the effect is mixed).
+/// assignment to a value (SDSL0103), a call that matches no method or intrinsic (SDSL0110, SDSL0109, SDSL0162), a resource in
+/// a cbuffer (SDSL0316), and a stream read before any stage writes it (SDSL0194, found when the effect is mixed).
 /// </summary>
 public class CodedErrorTests : IDisposable
 {
@@ -65,6 +65,28 @@ public class CodedErrorTests : IDisposable
             };
             """);
         Assert.Contains("AssignToValue.sdsl(6,9): SDSL0103: + amount can't be assigned to: it is a value, not a variable.", message);
+    }
+
+    // DXC and FXC take a resource declared in a cbuffer out of it; SDSL asks for the rgroup that says so
+    [Theory]
+    [InlineData("stage Buffer<float4> Positions;", "SDSL0316: Positions is a Buffer<float4>, which a cbuffer can't hold: a cbuffer holds values. Declare it in 'rgroup PerDispatch' instead")]
+    [InlineData("StructuredBuffer<float4> Positions;", "SDSL0316: Positions is a StructuredBuffer<float4>, which a cbuffer can't hold")]
+    [InlineData("Texture2D<float4> Positions;", "SDSL0316: Positions is a Texture2D<float4>, which a cbuffer can't hold")]
+    [InlineData("SamplerState Positions;", "SDSL0316: Positions is a SamplerState, which a cbuffer can't hold")]
+    [InlineData("Texture2D<float4> Positions[2];", "SDSL0316: Positions is a Texture2D<float4>, which a cbuffer can't hold")]
+    public void ResourceInCBufferHasCodeAndLocation(string member, string expected)
+    {
+        var message = CompileError("ResourceInCBuffer", $$"""
+            shader ResourceInCBuffer
+            {
+                cbuffer PerDispatch
+                {
+                    {{member}}
+                    float Scale;
+                }
+            };
+            """);
+        Assert.True(message.Contains("ResourceInCBuffer.sdsl(5,") && message.Contains(expected), message);
     }
 
     [Theory]

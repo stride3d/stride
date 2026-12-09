@@ -43,6 +43,7 @@
     <Compile Include="TestUpgradeBuildGuard.cs" />
     <Compile Include="TestDowngradeProjectReferences.cs" />
     <Compile Include="TestEffectShaderKeywordUpgrade.cs" />
+    <Compile Include="TestResourcesInCBuffersUpgrade.cs" />
     <Compile Include="TestAudioProjectUpgrade.cs" />
     <Compile Include="TestVirtualRealityProjectUpgrade.cs" />
     <Compile Include="TestMacOSProjectUpgrade.cs" />
