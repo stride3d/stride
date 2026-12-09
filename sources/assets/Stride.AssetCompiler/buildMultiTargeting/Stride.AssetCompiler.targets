@@ -1,21 +1,36 @@
 <Project>
-  <!-- A project with TargetFrameworks packs in its outer build, which NuGet gives the buildMultiTargeting/ files of its
-       packages only: the pack content of Stride.PackAssets.targets comes from an inner build, the first one, the target
-       framework the asset compiler loads the project with (_StridePrepareAssetCompiler). Imported before NuGet's pack
-       targets, which read BeforePack into PackDependsOn. -->
+  <!-- A project with TargetFrameworks packs, runs a target named on the command line, and answers what another project
+       asks of it without a target framework, in its outer build, which NuGet gives the buildMultiTargeting/ files of its
+       packages only. The targets below run their Stride part in an inner build, the first one, the target framework the
+       asset compiler loads the project with (_StridePrepareAssetCompiler). Imported before NuGet's pack targets, which
+       read BeforePack into PackDependsOn. -->
   <PropertyGroup>
+    <_StrideInnerTargetFramework>$([System.String]::Copy('$(TargetFrameworks)').Split(';')[0].Trim())</_StrideInnerTargetFramework>
     <BeforePack>$(BeforePack);_StridePrepareAssetsForPackFromInnerBuild</BeforePack>
   </PropertyGroup>
 
+  <!-- The asset content of the package -->
   <Target Name="_StridePrepareAssetsForPackFromInnerBuild">
-    <PropertyGroup>
-      <_StridePackAssetsTargetFramework>$([System.String]::Copy('$(TargetFrameworks)').Split(';')[0].Trim())</_StridePackAssetsTargetFramework>
-    </PropertyGroup>
-    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_StrideGetAssetsForPack" Properties="TargetFramework=$(_StridePackAssetsTargetFramework)">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_StrideGetAssetsForPack" Properties="TargetFramework=$(_StrideInnerTargetFramework)">
       <Output TaskParameter="TargetOutputs" ItemName="_StrideAssetForPack" />
     </MSBuild>
     <ItemGroup>
       <None Include="@(_StrideAssetForPack)" Pack="true" />
     </ItemGroup>
+  </Target>
+
+  <!-- dotnet build -t:StrideUpgradeAssets -->
+  <Target Name="StrideUpgradeAssets">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="StrideUpgradeAssets" Properties="TargetFramework=$(_StrideInnerTargetFramework)" />
+  </Target>
+
+  <Target Name="StrideWriteAssetBuildManifest">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="StrideWriteAssetBuildManifest" Properties="TargetFramework=$(_StrideInnerTargetFramework)" />
+  </Target>
+
+  <Target Name="GetStrideAssetBuildManifestPath" Returns="@(_StrideInnerAssetBuildManifestPath)">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="GetStrideAssetBuildManifestPath" Properties="TargetFramework=$(_StrideInnerTargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="_StrideInnerAssetBuildManifestPath" />
+    </MSBuild>
   </Target>
 </Project>

@@ -88,6 +88,33 @@ public class AssetPluginPackagingTests
     }
 
     [Fact]
+    public void StrideUpgradeAssetsRunsWithTargetFrameworks()
+    {
+        // A target named on the command line runs in the outer build, which forwards it to an inner build
+        var (pluginDir, version) = PluginWithTargetFrameworks("tfms-upgrade-assets");
+        // The asset compiler restores the project itself, without the properties of the command line
+        var pluginProject = Path.Combine(pluginDir, "StrideAssetPlugin.csproj");
+        File.WriteAllText(pluginProject, File.ReadAllText(pluginProject).Replace("$(StrideEngineVersion)", version));
+
+        var result = Dotnet.Exec(["build", pluginProject, "-t:StrideUpgradeAssets", "-c", "Debug", "-nr:false", "-v:m"], pluginDir, output, timeoutMin: 10);
+        Assert.True(result.ExitCode == 0, $"StrideUpgradeAssets should succeed (exit {result.ExitCode}).");
+    }
+
+    /// <summary>A copy of the plugin that sets TargetFrameworks, in a case tree of its own.</summary>
+    private (string PluginDir, string Version) PluginWithTargetFrameworks(string name)
+    {
+        var caseDir = Path.Combine(Path.GetTempPath(), "stride-packaging-tests", $"plugin-{name}-{Guid.NewGuid():N}");
+        var pluginDir = Path.Combine(caseDir, "plugin");
+        TestEnvironment.CopyDirectory(Path.Combine(TestEnvironment.FixturesDir(), "Plugin"), pluginDir);
+        NuGetConsumerFeed.WriteStrictNuGetConfig(pluginDir);
+        UseTargetFrameworks(Path.Combine(pluginDir, "StrideAssetPlugin.csproj"));
+        return (pluginDir, TestEnvironment.ResolveStrideVersion());
+    }
+
+    private static void UseTargetFrameworks(string project)
+        => File.WriteAllText(project, File.ReadAllText(project).Replace("<TargetFramework>net10.0</TargetFramework>", "<TargetFrameworks>net10.0</TargetFrameworks>"));
+
+    [Fact]
     public void ConsumerFailsWhenAssetAssemblyNotDeclared()
     {
         var (result, _) = RunCase(declareAssetAssembly: false);
@@ -138,12 +165,7 @@ public class AssetPluginPackagingTests
         // Plugin restores Stride.* from bin/packages.
         NuGetConsumerFeed.WriteStrictNuGetConfig(pluginDir);
         if (targetFrameworks)
-        {
-            var pluginProject = Path.Combine(pluginDir, "StrideAssetPlugin.csproj");
-            File.WriteAllText(pluginProject, File.ReadAllText(pluginProject).Replace(
-                "<TargetFramework>net10.0</TargetFramework>",
-                "<TargetFrameworks>net10.0</TargetFrameworks>"));
-        }
+            UseTargetFrameworks(Path.Combine(pluginDir, "StrideAssetPlugin.csproj"));
         if (viaProjectReference)
         {
             // Same fixture consumed as a project instead of its nupkg.
