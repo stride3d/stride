@@ -96,7 +96,12 @@ On Windows, `Stride.GameStudio.exe` is also considered. The first folder holding
 
 ## VSIX
 
-`VsixVersionViewModel` treats the VSIX as just another NuGet package but overrides the install step to invoke `VSIXInstaller.exe` against the detected `VisualStudioVersions.AvailableInstances` matching the supported range (`VS2019` for major 16, `VS2022AndNext` for major ≥ 17). Two instances exist on `MainViewModel`: `VsixPackage2019` and `VsixPackage2022`.
+`VsixVersionViewModel` treats the Visual Studio extension as a NuGet package, `Stride.VisualStudio.Package`: installing it runs the package's `tools\packageinstall.exe`, which runs `VSIXInstaller.exe`. `MainViewModel` has one per Visual Studio, each taking the package versions `NugetStore.VsixPackageVersions` gives it:
+
+- `VsixPackage2026` (`VS2026`, packages 4.4 and later): the out-of-process extension, for Visual Studio 18.11 and later (`VisualStudioVersions.StrideExtensionMinimumVersion`). Its button always shows; without such a Visual Studio it is disabled, and the tile links to the Visual Studio download page. It is the only extension offered after the first install of Stride.
+- `VsixPackage2022` (`VS2022`, packages 4.1 to 4.3.x): the legacy in-process extension, for Stride 4.3 and older. Its button is muted, and shows only when Visual Studio 2022 is installed.
+
+A pre-release belongs to the line of its version: 4.4.0-beta1 is a package for Visual Studio 2026 (`VsixVersionViewModel.IsFor`). An update first runs the installed package's own `packageinstall /uninstall`, then installs the new one: that is why each Visual Studio has a row of its own, which never offers a package its Visual Studio can't take. The `packageinstall` of 4.4 and later names the Visual Studio 18.11+ instances in each `VSIXInstaller` call (`/instanceIds:`), so that it removes the legacy extension from them only and leaves Visual Studio 2022 as it is, and it refuses to install when there is none.
 
 ## Adding a new version kind
 

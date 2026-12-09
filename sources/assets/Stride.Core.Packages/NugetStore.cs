@@ -241,25 +241,26 @@ public partial class NugetStore : INugetDownloadProgress
     public string VsixPackageId { get; } = "Stride.VisualStudio.Package";
 
     /// <summary>
-    /// The different supported versions of Visual Studio
+    /// The versions of Visual Studio a version of the Visual Studio Integration plugin is for.
     /// </summary>
     public enum VsixSupportedVsVersion
     {
-        VS2019,
-        VS2022AndNext,
+        /// <summary>Visual Studio 2022: the in-process extension, for Stride 4.3 and older.</summary>
+        VS2022,
+        /// <summary>Visual Studio 2026, 18.11 and later: the out-of-process extension.</summary>
+        VS2026,
     }
 
     /// <summary>
-    /// A mapping of the supported versions of VS to a Stride release version range.
-    /// For each supported VS release, the first Version represents the included earliest Stride version eligible for the VSIX and the second Version is the excluded upper bound.
+    /// The versions of the <see cref="VsixPackageId"/> package for each version of Visual Studio: the included lower
+    /// bound and the excluded upper bound.
     /// </summary>
-    public IReadOnlyDictionary<VsixSupportedVsVersion, (PackageVersion MinVersion, PackageVersion MaxVersion)> VsixVersionToStrideRelease { get; } = new Dictionary<VsixSupportedVsVersion, (PackageVersion, PackageVersion)>
+    public static IReadOnlyDictionary<VsixSupportedVsVersion, (PackageVersion MinVersion, PackageVersion MaxVersion)> VsixPackageVersions { get; } = new Dictionary<VsixSupportedVsVersion, (PackageVersion, PackageVersion)>
     {
-        // The VSIX for VS2019 is avaliable in Stride packages of version 4.0.x
-        { VsixSupportedVsVersion.VS2019, (new PackageVersion("4.0"), new PackageVersion("4.1")) },
+        // 4.1 to 4.3.x; 4.3.1 and later 4.3.x install on Visual Studio 2022 only
+        { VsixSupportedVsVersion.VS2022, (new PackageVersion("4.1"), new PackageVersion("4.4")) },
 
-        // The VSIX for VS2022 is available in Stride packages of version 4.1.x and later.
-        { VsixSupportedVsVersion.VS2022AndNext, (new PackageVersion("4.1"), new PackageVersion(int.MaxValue, 0, 0, 0)) },
+        { VsixSupportedVsVersion.VS2026, (new PackageVersion("4.4"), new PackageVersion(int.MaxValue, 0, 0, 0)) },
     };
 
     /// <summary>

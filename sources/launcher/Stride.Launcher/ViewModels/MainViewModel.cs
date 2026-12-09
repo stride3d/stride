@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 using Stride.Core.Assets;
-using Stride.Core.CodeEditorSupport.VisualStudio;
 using Stride.Core.Extensions;
 using Stride.Core.IO;
 using Stride.Core.Packages;
@@ -63,8 +62,8 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
 
         DisplayReleaseAnnouncement();
 
-        VsixPackage2019 = new(this, store, store.VsixPackageId, NugetStore.VsixSupportedVsVersion.VS2019);
-        VsixPackage2022 = new(this, store, store.VsixPackageId, NugetStore.VsixSupportedVsVersion.VS2022AndNext);
+        VsixPackage2026 = new(this, store, store.VsixPackageId, NugetStore.VsixSupportedVsVersion.VS2026);
+        VsixPackage2022 = new(this, store, store.VsixPackageId, NugetStore.VsixSupportedVsVersion.VS2022);
         // Commands
         InstallLatestVersionCommand = new AnonymousTaskCommand(ServiceProvider, InstallLatestVersion) { IsEnabled = false };
         OpenUrlCommand = new AnonymousTaskCommand<string>(ServiceProvider, OpenUrl);
@@ -117,8 +116,14 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
 
     public IEnumerable<StrideVersionViewModel> StrideVersions => strideVersions;
 
-    public VsixVersionViewModel VsixPackage2019 { get; }
+    /// <summary>
+    /// Gets the Visual Studio extension: Visual Studio 2026 (18.11 and later).
+    /// </summary>
+    public VsixVersionViewModel VsixPackage2026 { get; }
 
+    /// <summary>
+    /// Gets the legacy Visual Studio extension, for Stride 4.3 and older: Visual Studio 2022.
+    /// </summary>
     public VsixVersionViewModel VsixPackage2022 { get; }
 
     /// <summary>
@@ -455,7 +460,7 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
             var newsTask = FetchNewsPages();
 
             await RetrieveServerStrideVersions();
-            await VsixPackage2019.UpdateFromStore();
+            await VsixPackage2026.UpdateFromStore();
             await VsixPackage2022.UpdateFromStore();
             await CheckForFirstInstall();
 
@@ -492,7 +497,7 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
             {
                 await ListLocalStrideVersions();
                 await RetrieveServerStrideVersions();
-                await VsixPackage2019.UpdateFromStore();
+                await VsixPackage2026.UpdateFromStore();
                 await VsixPackage2022.UpdateFromStore();
             });
         }
@@ -818,23 +823,13 @@ public sealed class MainViewModel : DispatcherViewModel, IPackagesLogger, IDispo
                     var versionToInstall = StrideVersions.First(x => x.CanBeDownloaded && x.IsReleaseChannel);
                     await versionToInstall.Download(true);
 
-                    // if VS2022+ is installed (version 17.x+)
-                    if (VsixPackage2022 is { IsLatestVersionInstalled: false, CanBeDownloaded: true } && VisualStudioVersions.AvailableInstances.Any(ide => ide.InstallationVersion.Major >= 17))
+                    // The extension of the Stride version just installed; the legacy one is installed by hand
+                    if (VsixPackage2026 is { IsLatestVersionInstalled: false, CanBeDownloaded: true, IsVisualStudioInstalled: true })
                     {
-                        result = await ServiceProvider.Get<IDialogService>().MessageBoxAsync(string.Format(Strings.AskInstallVSIX, "2022"), MessageBoxButton.YesNo, MessageBoxImage.Question);
+                        result = await ServiceProvider.Get<IDialogService>().MessageBoxAsync(string.Format(Strings.AskInstallVSIX, "2026"), MessageBoxButton.YesNo, MessageBoxImage.Question);
                         if (result == MessageBoxResult.Yes)
                         {
-                            await VsixPackage2022.ExecuteAction();
-                        }
-                    }
-
-                    // if VS2019 is installed (version 16.x)
-                    if (VsixPackage2019 is { IsLatestVersionInstalled: false, CanBeDownloaded: true } && VisualStudioVersions.AvailableInstances.Any(ide => ide.InstallationVersion.Major == 16))
-                    {
-                        result = await ServiceProvider.Get<IDialogService>().MessageBoxAsync(string.Format(Strings.AskInstallVSIX, "2019"), MessageBoxButton.YesNo, MessageBoxImage.Question);
-                        if (result == MessageBoxResult.Yes)
-                        {
-                            await VsixPackage2019.ExecuteAction();
+                            await VsixPackage2026.ExecuteAction();
                         }
                     }
                 }
