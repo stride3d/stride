@@ -941,9 +941,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
             session.LoadMissingReferences(sessionResult, loadParameters);
 
             // Fix relative references
-            var analysis = new PackageSessionAnalysis(session, GetPackageAnalysisParametersForLoad());
-            var analysisResults = analysis.Run();
-            analysisResults.CopyTo(sessionResult);
+            session.AnalyzeLoadedPackages(sessionResult);
 
             // Run custom package session analysis
             foreach (var type in AssetRegistry.GetPackageSessionAnalysisTypes())
@@ -1843,6 +1841,14 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
         {
             return new PendingPackageUpgrade(PackageUpgrader, Dependency.Clone(), DependencyPackage);
         }
+    }
+
+    // An upgrade that stops before assets load would otherwise make the analysis drop every root as missing.
+    private void AnalyzeLoadedPackages(ILogger log)
+    {
+        var parameters = GetPackageAnalysisParametersForLoad();
+        foreach (var package in LocalPackages.Where(x => x.State == PackageState.AssetsReady))
+            new PackageAnalysis(package, parameters).Run(log);
     }
 
     private static PackageAnalysisParameters GetPackageAnalysisParametersForLoad()
