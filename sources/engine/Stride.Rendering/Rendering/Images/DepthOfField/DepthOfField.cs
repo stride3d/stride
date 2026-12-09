@@ -383,7 +383,7 @@ namespace Stride.Rendering.Images
 
             if (AutoFocus)
             {
-                // Reads the center depth of the previous frame and use it as a new target
+                // Reads the center depth of an earlier frame, once there is one, and uses it as a new target
                 // TODO single pixel is really small, average some disk area instead?
                 pointDepthShader.Parameters.Set(PointDepthKeys.Coordinate, new Vector2(0.5f, 0.5f));
                 pointDepthShader.SetInput(cocLinearDepthTexture);
@@ -392,8 +392,8 @@ namespace Stride.Rendering.Images
 
                 depthReadBack.SetInput(depthCenter1x1);
                 depthReadBack.Draw(context, "Center_Depth_Readback");
-                var centerDepth = depthReadBack.Result[0];
-                autoFocusDistanceTarget = (float)centerDepth;
+                if (depthReadBack.IsResultAvailable)
+                    autoFocusDistanceTarget = (float)depthReadBack.Result[0];
             }
 
             // Find the smallest downscale we should go down to.

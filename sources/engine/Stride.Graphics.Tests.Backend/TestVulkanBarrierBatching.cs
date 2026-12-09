@@ -45,9 +45,7 @@ public class TestVulkanBarrierBatching : BackendTestGameBase
             Assert.Equal(barriers + 4, commandList.NativeBarrierCount);
 
             // The pending ones (back to render target after the clear) still apply: the copy reads the cleared color
-            using var staging = cleared.ToStaging();
-            commandList.Copy(cleared, staging);
-            Assert.Equal(Color.Red, staging.GetData<Color>(commandList)[0]);
+            Assert.Equal(Color.Red, cleared.GetData<Color>(commandList)[0]);
 #endif
         });
     }
