@@ -318,7 +318,7 @@
     <comment>The tooltip of the Visual Studio Plugin button. {0}: A verb describing the action to do (Install, Reinstall, Update...). {1}: the Visual Studio version (2026)</comment>
   </data>
   <data name="ToolTipVisualStudioLegacyExtension" xml:space="preserve">
-    <value>{0} the Visual Studio {1} extension, for projects on Stride 4.3 and older. The extension of Stride 4.4 and later needs Visual Studio 2026.</value>
+    <value>{0} the Visual Studio {1} extension, for Stride 4.3 and older</value>
     <comment>The tooltip of the legacy Visual Studio Plugin button. {0}: A verb describing the action to do (Install, Reinstall, Update...). {1}: the Visual Studio version (2022)</comment>
   </data>
   <data name="ToolTipVisualStudioNotInstalled" xml:space="preserve">
@@ -352,10 +352,6 @@
   <data name="VisualStudioExtension" xml:space="preserve">
     <value>Visual Studio extension</value>
     <comment>Title of this category</comment>
-  </data>
-  <data name="VisualStudioLegacyExtensionStatus" xml:space="preserve">
-    <value>VS {0}, legacy (Stride 4.3 and older): {1}</value>
-    <comment>Text of the legacy Visual Studio Plugin button. {0}: the Visual Studio version (2022). {1}: A verb describing the action to do (Install, Reinstall, Update...), or a status (Checking...)</comment>
   </data>
   <data name="VisualStudioDownloadPage" xml:space="preserve">
     <value>Visual Studio {0} ({1} or later) is required, click here to download it</value>
@@ -456,6 +452,10 @@ Show the nightly builds?</value>
   <data name="BadgeLocal" xml:space="preserve">
     <value>LOCAL</value>
     <comment>Badge of the rows of local builds (from a Stride checkout), in the version list</comment>
+  </data>
+  <data name="BadgeLegacy" xml:space="preserve">
+    <value>LEGACY</value>
+    <comment>Badge of the button of the legacy Visual Studio extension (Visual Studio 2022, for Stride 4.3 and older)</comment>
   </data>
   <data name="LauncherSettings" xml:space="preserve">
     <value>Launcher settings</value>

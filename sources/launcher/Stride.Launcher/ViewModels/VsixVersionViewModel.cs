@@ -137,8 +137,8 @@ public sealed class VsixVersionViewModel : PackageVersionViewModel
     /// <param name="status">An action verb (Install, Update...), or a status (Checking...).</param>
     private void SetStatus(string status, bool isAction)
     {
-        // Short: the tooltip says it in full
-        Status = IsLegacy ? string.Format(Strings.VisualStudioLegacyExtensionStatus, VisualStudioVersion, status) : $"VS {VisualStudioVersion}: {status}";
+        // Short: the tooltip says it in full, and the badge of the legacy extension says what it is
+        Status = $"VS {VisualStudioVersion}: {status}";
         ToolTip = !isAction ? null
             : !IsVisualStudioInstalled ? string.Format(Strings.ToolTipVisualStudioNotInstalled, VisualStudioVersion, MinimumVisualStudioVersion)
             : IsLegacy ? string.Format(Strings.ToolTipVisualStudioLegacyExtension, status, VisualStudioVersion)

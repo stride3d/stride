@@ -456,6 +456,15 @@ namespace Stride.Launcher.Assets.Localization {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to LEGACY.
+        /// </summary>
+        public static string BadgeLegacy {
+            get {
+                return ResourceManager.GetString("BadgeLegacy", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to LOCAL.
         /// </summary>
         public static string BadgeLocal {
@@ -1316,7 +1325,7 @@ namespace Stride.Launcher.Assets.Localization {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0} the Visual Studio {1} extension, for projects on Stride 4.3 and older. The extension of Stride 4.4 and later needs Visual Studio 2026..
+        ///   Looks up a localized string similar to {0} the Visual Studio {1} extension, for Stride 4.3 and older.
         /// </summary>
         public static string ToolTipVisualStudioLegacyExtension {
             get {
@@ -1393,15 +1402,6 @@ namespace Stride.Launcher.Assets.Localization {
         public static string VisualStudioExtension {
             get {
                 return ResourceManager.GetString("VisualStudioExtension", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to VS {0}, legacy (Stride 4.3 and older): {1}.
-        /// </summary>
-        public static string VisualStudioLegacyExtensionStatus {
-            get {
-                return ResourceManager.GetString("VisualStudioLegacyExtensionStatus", resourceCulture);
             }
         }
 

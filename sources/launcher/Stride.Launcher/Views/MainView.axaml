@@ -234,18 +234,22 @@
                                     VerticalAlignment="Center"
                                     IsVisible="{Binding IsProcessing}" />
                         <Button Command="{Binding ExecuteActionCommand}"
-                                Content="{Binding Status}"
-                                Classes.legacy="{Binding IsLegacy}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                 ToolTip.Tip="{Binding ToolTip}" ToolTip.ShowOnDisabled="True"
                                 IsVisible="{Binding !IsProcessing}">
-                          <Button.Styles>
-                            <!-- Legacy: muted, so the extension of current Stride versions stands out -->
-                            <Style Selector="Button.legacy">
-                              <Setter Property="FontSize" Value="12"/>
-                              <Setter Property="Opacity" Value="0.7"/>
-                            </Style>
-                          </Button.Styles>
+                          <!-- The legacy extension has a badge on the right; an invisible copy on the left keeps the text centered -->
+                          <Grid ColumnDefinitions="Auto,*,Auto">
+                            <Border Padding="5,1" CornerRadius="3" VerticalAlignment="Center" Opacity="0" IsVisible="{Binding IsLegacy}">
+                              <TextBlock Text="{x:Static l:Strings.BadgeLegacy}" FontSize="10" FontWeight="SemiBold" />
+                            </Border>
+                            <TextBlock Grid.Column="1" Text="{Binding Status}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="2" Padding="5,1" CornerRadius="3" VerticalAlignment="Center"
+                                    Background="{DynamicResource LegacyBadgeBackgroundBrush}" IsVisible="{Binding IsLegacy}">
+                              <TextBlock Text="{x:Static l:Strings.BadgeLegacy}" FontSize="10" FontWeight="SemiBold"
+                                         Foreground="{DynamicResource LegacyBadgeForegroundBrush}" />
+                            </Border>
+                          </Grid>
                           <Interaction.Behaviors>
                             <sd:BindCurrentToolTipStringBehavior ToolTipTarget="{Binding Launcher.CurrentToolTip}"
                                                                  DefaultValue="{x:Static l:Strings.ToolTipDefault}"/>
