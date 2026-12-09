@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Stride.Core.Annotations;
@@ -25,6 +26,7 @@ namespace Stride.Core.Presentation.Controls
     [TemplatePart(Name = "PART_ClearLog", Type = typeof(ButtonBase))]
     [TemplatePart(Name = "PART_PreviousResult", Type = typeof(ButtonBase))]
     [TemplatePart(Name = "PART_NextResult", Type = typeof(ButtonBase))]
+    [TemplatePart(Name = "PART_SearchTextBox", Type = typeof(System.Windows.Controls.TextBox))]
     public class TextLogViewer : Control
     {
         private readonly List<TextRange> searchMatches = new List<TextRange>();
@@ -34,6 +36,8 @@ namespace Stride.Core.Presentation.Controls
         /// The <see cref="RichTextBox"/> in which the log messages are actually displayed.
         /// </summary>
         private RichTextBox logTextBox;
+
+        private System.Windows.Controls.TextBox searchTextBox;
 
         /// <summary>
         /// Identifies the <see cref="LogMessages"/> dependency property.
@@ -312,7 +316,24 @@ namespace Stride.Core.Presentation.Controls
                 nextResultButton.Click += NextResultClicked;
             }
 
+            searchTextBox = GetTemplateChild("PART_SearchTextBox") as System.Windows.Controls.TextBox;
+
             ResetText();
+        }
+
+        /// <inheritdoc/>
+        protected override void OnPreviewKeyDown(KeyEventArgs e)
+        {
+            // Ctrl+F from anywhere in the viewer goes to its search box, with the current search selected, before the controls of the
+            // viewer or the window take it
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && searchTextBox is { IsVisible: true })
+            {
+                searchTextBox.Focus();
+                searchTextBox.SelectAll();
+                e.Handled = true;
+                return;
+            }
+            base.OnPreviewKeyDown(e);
         }
 
         private void ClearLog(object sender, RoutedEventArgs e)
