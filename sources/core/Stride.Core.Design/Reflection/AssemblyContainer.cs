@@ -294,9 +294,10 @@ public class AssemblyContainer
                             dependencies = dependenciesReader.Read(dependenciesStream);
                         }
 
-                        // Locate NuGet package folder
+                        // A package is in the global packages folder, or in a fallback folder, where a restore leaves it in place
                         var settings = NuGet.Configuration.Settings.LoadDefaultSettings(Path.GetDirectoryName(assemblyFullPath));
-                        var globalPackagesFolder = NuGet.Configuration.SettingsUtility.GetGlobalPackagesFolder(settings);
+                        var pathContext = NuGet.Configuration.NuGetPathContext.Create(settings);
+                        string[] packageFolders = [pathContext.UserPackageFolder, .. pathContext.FallbackPackageFolders];
 
                         // Build list of assemblies listed in .deps.json file
                         dependenciesMapping = [];
@@ -305,11 +306,15 @@ public class AssemblyContainer
                             if (library.Path == null)
                                 continue;
 
+                            var packageFolder = packageFolders.Select(folder => Path.Combine(folder, library.Path)).FirstOrDefault(Directory.Exists);
+                            if (packageFolder == null)
+                                continue;
+
                             foreach (var runtimeAssemblyGroup in library.RuntimeAssemblyGroups)
                             {
                                 foreach (var runtimeFile in runtimeAssemblyGroup.RuntimeFiles)
                                 {
-                                    var fullPath = Path.Combine(globalPackagesFolder, library.Path, runtimeFile.Path);
+                                    var fullPath = Path.Combine(packageFolder, runtimeFile.Path);
                                     if (File.Exists(fullPath))
                                     {
                                         var assemblyName = Path.GetFileNameWithoutExtension(runtimeFile.Path);
@@ -320,7 +325,6 @@ public class AssemblyContainer
                                     else
                                     {
                                         // DLL missing from NuGet cache — check for dev-redirect stub
-                                        var packageFolder = Path.Combine(globalPackagesFolder, library.Path);
                                         var assemblyName = Path.GetFileNameWithoutExtension(runtimeFile.Path);
                                         var redirectPath = TryResolveDevRedirect(packageFolder, library.Name, assemblyName);
                                         if (redirectPath != null)
@@ -337,7 +341,7 @@ public class AssemblyContainer
                             if (library.RuntimeAssemblyGroups.Count == 0)
                             {
                                 var runtimeFolder = new[] { "win", "any" }
-                                    .Select(runtime => Path.Combine(globalPackagesFolder, library.Path, "runtimes", runtime))
+                                    .Select(runtime => Path.Combine(packageFolder, "runtimes", runtime))
                                     .Where(Directory.Exists)
                                     .SelectMany(folder => Directory.EnumerateDirectories(Path.Combine(folder, "lib")))
                                     .FirstOrDefault(file => Path.GetFileName(file).StartsWith("net", StringComparison.Ordinal)); // Only consider framework netXX and netstandardX.X
