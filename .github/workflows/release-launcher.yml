@@ -1,6 +1,6 @@
 name: Release Launcher
 # The run list shows the options of each run (the versions come from Stride.Launcher.Version.props: see the run summary)
-run-name: Launcher ${{ inputs.version-suffix || 'release' }}${{ inputs.sign && ' · sign' || '' }}${{ inputs.deploy && ' · deploy' || '' }}${{ inputs.migration-package && ' · migration package' || '' }}
+run-name: Launcher ${{ inputs.version-suffix || 'release' }}${{ inputs.sign && ' · sign' || '' }}${{ inputs.deploy && ' · deploy' || '' }}
 
 on:
   workflow_dispatch:
@@ -17,10 +17,6 @@ on:
         description: Pre-release suffix, no leading dash (e.g. "beta1" -> 7.1.0-beta1), N from 1 to 9. Only launchers that opted in to pre-releases update to it. Empty = release.
         default: ''
         type: string
-      migration-package:
-        description: Also push the migration package (Stride.Launcher 6.0.x, the bootstrapper), which moves every 6.x launcher to the tool. Once, after the tool is on NuGet.org, with its release or in a later run on the same launcher sources.
-        default: false
-        type: boolean
       upload-binlog:
         description: Capture and upload an MSBuild binlog (diagnostics). Ignored on signed builds — a binlog records env vars/task params and would leak signing secrets.
         default: false
@@ -81,9 +77,7 @@ jobs:
     outputs:
       tool-version: ${{ steps.version.outputs.tool-version }}
       setup-version: ${{ steps.version.outputs.setup-version }}
-      migration-version: ${{ steps.version.outputs.migration-version }}
       setup-built: ${{ steps.setup.outputs.built }}
-      tool-released: ${{ steps.version.outputs.tool-released }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -97,8 +91,6 @@ jobs:
 
       # The versions the build will use (the build also rejects one NuGet can't order). Before a deploy: a release built
       # again, or a pre-release of an already released X.Y.Z (it would sort below that release), means the version wasn't bumped.
-      # The exception is a later run that adds the migration package to a release, on the same launcher sources: its tool
-      # packages are duplicates, which the push skips.
       - name: Version
         id: version
         shell: pwsh
@@ -106,7 +98,7 @@ jobs:
           $out = (dotnet msbuild build\package.proj -t:_StrideLauncherVersions -nologo -v:m -p:VersionSuffix=${{ inputs.version-suffix }}) -join "`n"
           if ($LASTEXITCODE -ne 0) { $out; exit 1 }
           $versions = @{}
-          foreach ($pattern in @{ 'tool-version' = 'Stride.Launcher tool (\S+)'; 'setup-version' = 'StrideSetup (\S+)'; 'migration-version' = 'Stride.Launcher migration package (\S+),' }.GetEnumerator()) {
+          foreach ($pattern in @{ 'tool-version' = 'Stride.Launcher tool (\S+)'; 'setup-version' = 'StrideSetup (\S+)' }.GetEnumerator()) {
             if ($out -notmatch $pattern.Value) { echo "::error::Could not read '$($pattern.Value)' in:`n$out"; exit 1 }
             $versions[$pattern.Key] = $Matches[1]
             echo "$($pattern.Key)=$($Matches[1])" >> $env:GITHUB_OUTPUT
@@ -117,13 +109,6 @@ jobs:
           $version = $versions['tool-version']
           $release = $version -replace '-.*$', ''
           if (git tag --list "launcher/$version") {
-            $changed = git diff --name-only "launcher/$version" HEAD -- sources/launcher/Stride.Launcher sources/launcher/Stride.Launcher.Bootstrapper sources/launcher/Setup sources/shared/Stride.DotNetEnvironment
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-            if ('${{ inputs.migration-package }}' -eq 'true' -and -not $changed) {
-              echo "launcher/$version is released, from the same launcher sources: this run adds the migration package."
-              echo "tool-released=true" >> $env:GITHUB_OUTPUT
-              exit 0
-            }
             echo "::error::launcher/$version already exists. Bump StrideLauncherToolVersion in Stride.Launcher.Version.props."
             exit 1
           }
@@ -134,9 +119,8 @@ jobs:
 
       # The setups change only with the bootstrapper: once published (launcher-setup/<version>), every tool release carries
       # those files, so the tool, the GitHub release and winget have the same file with the same hash. A change of the
-      # bootstrapper since then needs a new version to reach them. So does any change of its sources with the migration
-      # package, whose bootstrapper is built from this commit: 6.x launchers and the setups would get different ones.
-      # Stride.DotNetEnvironment alone is usually a change for the tool: a new setup would ask per-machine installs for UAC.
+      # bootstrapper since then needs a new version to reach them. Stride.DotNetEnvironment alone is usually a change for the
+      # tool: a new setup would ask per-machine installs for UAC.
       - name: Published setups
         id: setup
         shell: pwsh
@@ -154,8 +138,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $shared = git diff --name-only $tag HEAD -- sources/shared/Stride.DotNetEnvironment
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          if ($bootstrapper -or ($shared -and '${{ inputs.migration-package }}' -eq 'true')) {
-            $message = "The setups of $tag were built before changes to $((@($bootstrapper) + @($shared)) -join ', '). Bump StrideLauncherBootstrapperVersion in Stride.Launcher.Version.props."
+          if ($bootstrapper) {
+            $message = "The setups of $tag were built before changes to $($bootstrapper -join ', '). Bump StrideLauncherBootstrapperVersion in Stride.Launcher.Version.props."
             if ('${{ inputs.deploy }}' -eq 'true') { echo "::error::$message"; exit 1 }
             echo "::warning::$message This run builds them again."
             echo "built=true" >> $env:GITHUB_OUTPUT
@@ -185,7 +169,6 @@ jobs:
           $targets = @()
           if ('${{ steps.setup.outputs.built }}' -eq 'true') { $targets += 'PackageInstaller' }
           $targets += 'PackageLauncherTool'
-          if ('${{ inputs.migration-package }}' -eq 'true') { $targets += 'PackageLauncher' }
           dotnet msbuild build\package.proj `
             "-t:$($targets -join ';')" `
             ${{ inputs.upload-binlog && !inputs.sign && '-bl' || '' }} -m -nr:false `
@@ -212,12 +195,11 @@ jobs:
             ""
             "- Deploy: $(& $yesNo '${{ inputs.deploy }}') · Signed: $(& $yesNo '${{ inputs.sign }}') · Pre-release: $(& $yesNo '${{ inputs.version-suffix != '' }}')"
             "- Setups ${{ steps.version.outputs.setup-version }}: $(if ('${{ steps.setup.outputs.built }}' -eq 'true') { 'built by this run' } else { 'the published ones' })"
-            "- Migration package ${{ steps.version.outputs.migration-version }}: $(& $yesNo '${{ inputs.migration-package }}')"
           )
           foreach ($msi in Get-ChildItem -Path bin/launcher-setup -Filter "*.msi") {
             $summary += "- $($msi.Name): SHA256 $((Get-FileHash $msi.FullName).Hash)"
           }
-          foreach ($nupkg in Get-ChildItem -Path bin/launcher, bin/launcher-tool -Filter "*.nupkg" -ErrorAction SilentlyContinue) {
+          foreach ($nupkg in Get-ChildItem -Path bin/launcher-tool -Filter "*.nupkg") {
             $zip = [System.IO.Compression.ZipFile]::OpenRead($nupkg.FullName)
             try {
               $reader = [System.IO.StreamReader]::new(($zip.Entries | Where-Object { $_.FullName -eq $_.Name -and $_.Name -like '*.nuspec' }).Open())
@@ -227,7 +209,7 @@ jobs:
               $zip.Dispose()
             }
             $summary += "", "### $($nupkg.Name)", '```'
-            $summary += $description -split '\r?\n' | Where-Object { $_ -match '^(update|force-reinstall):' }
+            $summary += $description -split '\r?\n' | Where-Object { $_ -match '^update:' }
             $summary += '```'
           }
           $summary | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
@@ -240,7 +222,6 @@ jobs:
           path: |
             bin/launcher-tool/*.nupkg
             bin/launcher-setup/*.msi
-            bin/launcher/*.nupkg
           if-no-files-found: error
           retention-days: 30
 
@@ -392,9 +373,8 @@ jobs:
         with:
           user: ${{ vars.STRIDE_NUGET_USER }}
 
-      # The RID packages first, then the pointer package that names them, then the migration package, whose bootstrapper
-      # installs the tool: each waits until nuget.org serves the packages it needs, so that no install finds a package
-      # without what it points to.
+      # The RID packages first, then the pointer package that names them, once nuget.org serves them: no install finds the
+      # pointer package without what it points to.
       - name: Push to NuGet
         shell: pwsh
         run: |
@@ -403,16 +383,16 @@ jobs:
             dotnet nuget push $package.FullName --api-key $env:STRIDE_NUGET_API_KEY --source "https://api.nuget.org/v3/index.json" --skip-duplicate
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-          function Wait-Listed([string]$id, [string]$version, [switch]$Registration) {
+          function Wait-Listed([string]$id, [string]$version) {
             $id = $id.ToLowerInvariant(); $version = $version.ToLowerInvariant()
-            $url = if ($Registration) { "https://api.nuget.org/v3/registration5-gz-semver2/$id/$version.json" } else { "https://api.nuget.org/v3-flatcontainer/$id/$version/$id.nuspec" }
+            $url = "https://api.nuget.org/v3-flatcontainer/$id/$version/$id.nuspec"
             $watch = [Diagnostics.Stopwatch]::StartNew()
             $report = 0
             while ($true) {
               try { Invoke-WebRequest $url -Method Head | Out-Null; echo "$id $version is on nuget.org after $([int]$watch.Elapsed.TotalSeconds) s"; return } catch { }
               if ($watch.Elapsed.TotalMinutes -ge 60) { echo "::error::$id $version is still not on nuget.org after 60 minutes ($url)"; exit 1 }
               if ($watch.Elapsed.TotalMinutes -ge $report) {
-                echo $(if ($report -eq 0) { "Waiting for $id $version to be $(if ($Registration) { 'listed in the registration the bootstrapper reads' } else { 'served to dotnet tool install' })..." } else { "Still waiting for $id $version after $report min" })
+                echo $(if ($report -eq 0) { "Waiting for $id $version to be served to dotnet tool install..." } else { "Still waiting for $id $version after $report min" })
                 $report += 5
               }
               Start-Sleep 30
@@ -425,12 +405,6 @@ jobs:
           echo "The pointer package Stride.Launcher $env:TOOL_VERSION is pushed once nuget.org validates and serves the RID packages it names. This usually takes several minutes: checking every 30 s, up to 60 minutes per package."
           foreach ($package in $ridPackages) { Wait-Listed ($package.Name -replace "\.$([regex]::Escape($env:TOOL_VERSION))\.nupkg$", '') $env:TOOL_VERSION }
           Push $pointer
-          if ('${{ inputs.migration-package }}' -eq 'true') {
-            echo "The migration package Stride.Launcher ${{ needs.Package.outputs.migration-version }} is pushed once nuget.org serves the pointer package and lists it in the registration. This usually takes several minutes: checking every 30 s, up to 60 minutes each."
-            Wait-Listed Stride.Launcher $env:TOOL_VERSION
-            Wait-Listed Stride.Launcher $env:TOOL_VERSION -Registration
-            Push (Get-Item "bin/launcher/Stride.Launcher.${{ needs.Package.outputs.migration-version }}.nupkg")
-          }
         env:
           STRIDE_NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
 
@@ -475,8 +449,6 @@ jobs:
   ReleaseNotes:
     name: Release notes launcher/${{ needs.Package.outputs.tool-version }}
     needs: [Package, Deploy]
-    # A run that only adds the migration package keeps the notes of the release
-    if: ${{ needs.Package.outputs.tool-released != 'true' }}
     permissions:
       contents: read       # passed down only as the model's read-only token; apply uses the Stride Bot token
       pull-requests: read  # lets the model trace commits to their PRs

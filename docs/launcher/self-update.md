@@ -25,7 +25,7 @@ update: [checkpoint] [reinstall-below=<version>] [setup=<url>] [requires-dotnet=
 
 `UpdateLine` reads the rules of the tool. `SelfUpdater.ChooseUpdate` takes the first candidate with `checkpoint`, otherwise the newest one. Only the rules of that package count. Unknown words are skipped, so that a later launcher can add rules without breaking the older ones.
 
-[Stride.Launcher.Release.targets](../../sources/launcher/Stride.Launcher.Release.targets) fills the line of the migration package. The tool packages have `update: reinstall-below=7.0.0` and no `setup=`. A 6.x launcher sees them among its candidates, since they have the same id, but it can't swap its files for a tool: it must reinstall, has no setup to run, and so stays as it is. The migration package, a checkpoint below them, takes it to the tool instead.
+The tool packages have `update: reinstall-below=7.0.0` and no `setup=`. A 6.x launcher sees them among its candidates, since they have the same id, but it can't swap its files for a tool: it must reinstall, has no setup to run, and so stays as it is. The migration package, a checkpoint below them, takes it to the tool instead.
 
 ## Pre-releases
 
@@ -130,13 +130,13 @@ The rules only apply to the candidates the pre-release filter kept: a pre-releas
 
 ### The migration to the tool
 
-The migration package, `Stride.Launcher` 6.0.99, is the last package of this kind (see [packaging.md](packaging.md#the-migration-package)). Its `tools/Stride.Launcher.exe` is the bootstrapper, and its rules are `update: checkpoint setup=<StrideSetup-6.0.9.exe>`.
+The migration package, `Stride.Launcher` 6.0.99, is the last package of this kind. Its `tools/Stride.Launcher.exe` is the `win-x64` bootstrapper (the 6.x launchers are x64 only), and its rules are `update: checkpoint setup=<StrideSetup-6.0.9.exe>`, with a `force-reinstall:` line that names the same setup.
 
 - **6.x launchers** take it before any newer package (`checkpoint`), and swap their exe for it as for any update. The bootstrapper starts at the same path, with `/UpdateTargets`, which it ignores. It deletes the `.old` files of the swap, installs the .NET SDK when needed and the tool, then starts the tool. The tool then runs the setup it carries: per-user silently, per-machine after a question and UAC. That run replaces the 6.x entry in Add/Remove Programs and removes the write access that 6.x gives every user on its folder. A user who says no is asked again only for a newer setup.
 - **5.x launchers** take `6.0.1-req` first, then the migration package as 6.x launchers.
 - **4.x launchers** install `StrideSetup-6.0.9.exe` (`force-reinstall:`), whose launcher then takes the migration package. No reinstall path can run an MSI: they all save the download as an `.exe`.
 
-`release-launcher.yml` pushes it once, with `migration-package`, after nuget.org lists the tool: the bootstrapper installs the tool's latest version. See [packaging.md](packaging.md#building).
+It was published once, on 2026-12-06, after the tool 7.0.0 was on nuget.org, since its bootstrapper installs the tool's latest version. Its sources (`Stride.Launcher.nuspec`, the `PackageLauncher` target and the `migration-package` option of `release-launcher.yml`) then left the repository: a fix of that bootstrapper would take them back from the history.
 
 ### Launchers before 6.0.1
 
@@ -153,4 +153,4 @@ The choice of an update is unit-tested in `SelfUpdaterTests`, the failed-update 
 2. Install the older one with `dotnet tool install Stride.Launcher --tool-path <folder> --add-source <feed> --version <older>`, under a user (or `HOME`) whose NuGet config has the feed, with "Receive launcher pre-releases" on.
 3. Start `<folder>/stride-launcher`: it updates to the newer one and comes back. Without one of the newer version's RID packages in the feed, the update fails, and the old version reports it.
 
-For the migration, put the migration package (`PackageLauncher`) and the tool packages in the feed, and start a 6.x launcher. For a 6.x reinstall, pack with `UpdateRules=reinstall-below=<version> setup=<url>` and host the setup on a local HTTP server.
+For the migration, start a 6.x launcher with nuget.org in its sources: it takes the migration package.

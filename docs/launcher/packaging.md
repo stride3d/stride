@@ -1,6 +1,6 @@
 # Packaging & Distribution
 
-The launcher ships as a [.NET tool](#the-net-tool), and on Windows as a setup that installs its bootstrapper (for first installs). A last package of the old kind, the [migration package](#the-migration-package), moves the 6.x launchers to the tool. This file describes what is produced, where it comes from, and how versions are set.
+The launcher ships as a [.NET tool](#the-net-tool), and on Windows as a setup that installs its bootstrapper (for first installs). A last package of the old kind, published once, moves the 6.x launchers to the tool (see [self-update.md](self-update.md#the-migration-to-the-tool)). This file describes what is produced, where it comes from, and how versions are set.
 
 ## Artifacts
 
@@ -11,19 +11,16 @@ flowchart LR
     boot["sources/launcher/Stride.Launcher.Bootstrapper/"]
     bootexe["Stride.Launcher.exe<br/>(bootstrapper, NativeAOT, per RID)"]
     setup["StrideSetup-&lt;rid&gt;.msi<br/>(Advanced Installer)"]
-    migration["Stride.Launcher 6.0.99<br/>(migration package, tools/Stride.Launcher.exe)"]
 
     src --> tool
     boot --> bootexe
     bootexe --> setup
     setup -- "carried by the Windows packages" --> tool
-    bootexe -- "x64" --> migration
 ```
 
 | Artifact | Source | Consumed by |
 |---|---|---|
 | The tool packages | [Stride.Launcher.csproj](../../sources/launcher/Stride.Launcher/Stride.Launcher.csproj) with `-p:StrideLauncherTool=true` | `dotnet tool install` and `update`, the bootstrapper |
-| The migration package, `Stride.Launcher.6.0.99.nupkg` | [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec), packed by [Stride.Launcher.Release.targets](../../sources/launcher/Stride.Launcher.Release.targets) | `SelfUpdater` of the 6.x launchers, which swap their exe for it |
 | `Stride.Launcher.exe`, the bootstrapper | [Stride.Launcher.Bootstrapper](../../sources/launcher/Stride.Launcher.Bootstrapper), published for `win-x64` and `win-arm64` | `StrideSetup-<rid>.msi` |
 | `StrideSetup-<rid>.msi` | [Setup/setup.aip](../../sources/launcher/Setup/setup.aip) | End users (first install), winget, and the Windows packages of the tool, which install it |
 
@@ -31,31 +28,16 @@ The launcher itself has no prerequisites. The ones Game Studio needs are install
 
 ## Versions
 
-The versions are in [Stride.Launcher.Version.props](../../sources/launcher/Stride.Launcher/Stride.Launcher.Version.props). A pre-release adds `-p:VersionSuffix=beta1` to the tool and the migration package (alpha, beta, preview or rc, numbered 1 to 9: NuGet compares `beta10` before `beta2`).
+The versions are in [Stride.Launcher.Version.props](../../sources/launcher/Stride.Launcher/Stride.Launcher.Version.props). A pre-release adds `-p:VersionSuffix=beta1` to the tool (alpha, beta, preview or rc, numbered 1 to 9: NuGet compares `beta10` before `beta2`).
 
-- **The tool.** `StrideLauncherToolVersion`, bumped for each release. The tool compares its `AssemblyInformationalVersion` against NuGet.
-- **The migration package.** `StrideLauncherVersion`, read from the `<version>` element of [Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec): 6.0.99. It is also the `Version` of a build of the launcher without `-p:StrideLauncherTool=true`, which only developers run.
+- **The tool.** `StrideLauncherToolVersion`, bumped for each release. The tool compares its `AssemblyInformationalVersion` against NuGet. It is also the `Version` of a build of the launcher without `-p:StrideLauncherTool=true`, which only developers run.
 - **StrideSetup.** `StrideLauncherBootstrapperVersion` in the same file, without a suffix. It is the bootstrapper's file version, the MSI's ProductVersion and the version Add/Remove Programs shows (`StrideVersion` property). The tool runs the setup it carries when it is newer than the installed one, so bump it only when the bootstrapper or `Setup` changes.
 - **The setup's ProductCode** is a name-based UUID of its version and RID ([GetStrideSetupVersion.cs](../../sources/sdk/Stride.Build.Tasks/GetStrideSetupVersion.cs)): a new one for each version and architecture (an MSI major upgrade), the same one when a version is built again.
 - **6.x setups.** They installed the self-contained launcher, with the MSI version `major.minor.(patch * 100 + rank)` of the launcher version, the rank sorting pre-releases before their release: `6.0.9` was `6.0.999`. The first bootstrapper's setup, 7.0.0, upgrades them.
 
-`_StrideLauncherVersions` prints the three versions, and rejects one that NuGet can't order, before anything is built.
+`_StrideLauncherVersions` prints the two versions, and rejects one that NuGet can't order, before anything is built.
 
 The version values in the committed `setup.aip` are placeholders: `PackageInstaller` sets them on a copy per RID (`setup-generated-<rid>.aip`, git-ignored) and builds that.
-
-## The migration package
-
-[Stride.Launcher.nuspec](../../sources/launcher/Stride.Launcher/Stride.Launcher.nuspec) packs the last `Stride.Launcher` before the tool, 6.0.99. Its number leaves room for 6.0.x hotfixes until it is published: they sort below it, so their users still migrate. Once it is on nuget.org, every 6.x launcher takes it first (the oldest `checkpoint`), so a later 6.0.x would reach no one. Its `tools/Stride.Launcher.exe` is the `win-x64` bootstrapper: the 6.x launchers are x64 only.
-
-```xml
-<files>
-    <file src="Stride.Launcher.exe" target="tools" />
-</files>
-```
-
-Everything that must land next to the exe goes under `tools/`: `SelfUpdater.UpdateLauncherFiles` hard-codes `const string directoryRoot = "tools/"` and ignores anything outside it.
-
-The `<description>` element is special: launchers read their update rules from it, the `update:` line from 6.0.1 and the `force-reinstall:` line before. Here the `update:` line is `checkpoint setup=<StrideSetup-6.0.9.exe>`, and the `force-reinstall:` line names the same setup. See [self-update.md](self-update.md#the-migration-to-the-tool).
 
 ## The .NET tool
 
@@ -116,7 +98,7 @@ The targets are in [Stride.Launcher.Release.targets](../../sources/launcher/Stri
 dotnet msbuild build\package.proj -t:FullBuildLauncher -p:StrideSign=false [-p:VersionSuffix=beta1]
 ```
 
-`FullBuildLauncher` publishes the bootstrapper for both RIDs (`BuildLauncherBootstrapper`, NativeAOT: it needs the MSVC linker and its ARM64 tools) and builds its setups (`PackageInstaller`) into `bin\launcher-setup\`. Then it packs the tool with those setups (`PackageLauncherTool`) into `bin\launcher-tool\`, and the migration package (`PackageLauncher`) into `bin\launcher\`. `_StrideLauncherVersions` only prints the versions, without Advanced Installer.
+`FullBuildLauncher` publishes the bootstrapper for both RIDs (`BuildLauncherBootstrapper`, NativeAOT: it needs the MSVC linker and its ARM64 tools) and builds its setups (`PackageInstaller`) into `bin\launcher-setup\`. Then it packs the tool with those setups (`PackageLauncherTool`) into `bin\launcher-tool\`. `_StrideLauncherVersions` only prints the versions, without Advanced Installer.
 
 `PackageLauncherTool` packs and signs the [.NET tool](#the-net-tool) into `bin\launcher-tool\`, without Advanced Installer. The projects it references don't pack themselves there (`StrideSkipAutoPack`), and the pack fails when another package is in that folder. With `-p:StrideLauncherSetupDir=bin\launcher-setup`, its Windows packages carry the setups:
 
@@ -124,14 +106,12 @@ dotnet msbuild build\package.proj -t:FullBuildLauncher -p:StrideSign=false [-p:V
 dotnet msbuild build\package.proj -t:PackageLauncherTool -p:StrideSign=false [-p:StrideLauncherSetupDir=<folder>]
 ```
 
-Releases go through [release-launcher.yml](../../.github/workflows/release-launcher.yml) (manual run, optional `version-suffix` and `migration-package`):
+Releases go through [release-launcher.yml](../../.github/workflows/release-launcher.yml) (manual run, optional `version-suffix`):
 
 1. The setups: when the `launcher-setup/<bootstrapper version>` release exists, the run takes its MSIs. Otherwise it builds them and creates that release, as a pre-release on a pre-release run; the next release of the tool marks it as released.
    - A deploy stops when the bootstrapper or `Setup` changed since that release: bump `StrideLauncherBootstrapperVersion`.
-   - A change of `Stride.DotNetEnvironment` alone only gets a warning: it is usually for the tool, and a new setup costs per-machine installs a UAC prompt. With the migration package, whose bootstrapper the run builds, it stops too.
+   - A change of `Stride.DotNetEnvironment` alone only gets a warning: it is usually for the tool, and a new setup costs per-machine installs a UAC prompt.
 2. The tool, packed with those MSIs: a `launcher/<tool version>` GitHub release with the notes, then NuGet.org. The RID packages go first, and the pointer package once nuget.org serves them, so that `dotnet tool install` never finds a pointer without its RID packages.
-3. With `migration-package`, once: the migration package, after nuget.org lists the tool, since the bootstrapper installs the tool's latest version. It goes with a release of the tool, or in a later run on the same launcher sources: the version check then lets the released `launcher/<tool version>` through, NuGet skips the tool packages it has, and the release notes stay.
-
 If the deploy fails, e.g. on the NuGet push, use "Re-run failed jobs": the deploy runs again with the same build, an existing setups release gets the same MSIs again, and NuGet skips the packages it already has. "Re-run all jobs" stops at the version check, as the `launcher/<tool version>` tag exists.
 
 On Linux and macOS there is no installer: users install the tool with `dotnet tool install -g Stride.Launcher`, or `stride launcher`, which does it, and the launcher writes its menu entry at its first start (see [cross-platform.md](cross-platform.md#menu-entries)).

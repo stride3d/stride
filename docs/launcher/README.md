@@ -94,6 +94,6 @@ See [projects.md](projects.md) for the full layout and each file's role.
 | [self-update.md](self-update.md) | Launcher self-update: update rules, the tool's update script, and how the 6.x launchers update |
 | [settings.md](settings.md) | `LauncherSettings`, `GameStudioSettings`, config file locations |
 | [localization.md](localization.md) | `Strings.resx` / `Urls.resx`, designer classes, adding a new language |
-| [packaging.md](packaging.md) | The .NET tool, the migration package, Advanced Installer projects, `StrideSetup-<rid>.msi`, versioning |
+| [packaging.md](packaging.md) | The .NET tool, Advanced Installer projects, `StrideSetup-<rid>.msi`, versioning |
 | [cross-platform.md](cross-platform.md) | Windows-only code paths, menu entries on Linux and macOS, launcher ↔ Game Studio IPC |
 | [port-status.md](port-status.md) | Full delta vs the WPF launcher on `master` — including silent regressions — and a phased roadmap to close the gap |

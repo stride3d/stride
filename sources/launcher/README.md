@@ -21,7 +21,7 @@ sources/launcher/
 ├── Stride.Launcher.Bootstrapper/    Windows bootstrapper (NativeAOT) that the setup installs
 ├── Stride.Launcher.Tests/           Launcher unit tests
 ├── Setup/                           Advanced Installer project producing StrideSetup
-└── Stride.Launcher.Release.targets  Release build (bootstrapper, StrideSetup, .NET tool, migration package), imported by build/package.proj
+└── Stride.Launcher.Release.targets  Release build (bootstrapper, StrideSetup, .NET tool), imported by build/package.proj
 ```
 
 See [docs/launcher/](../../docs/launcher/) for contributor-oriented documentation on the launcher's internals.
@@ -34,7 +34,7 @@ Pack the launcher as a .NET tool (a pointer package plus one package per RID) in
 dotnet msbuild build\package.proj -t:PackageLauncherTool -p:StrideSign=false [-p:VersionSuffix=beta1]
 ```
 
-On Windows, with Advanced Installer 24.2.1 and the MSVC linker, build everything: the bootstrapper and its setups, then the tool with the setups in its Windows packages, and the migration package for the 6.x launchers:
+On Windows, with Advanced Installer 24.2.1 and the MSVC linker, build everything: the bootstrapper and its setups, then the tool with the setups in its Windows packages:
 
 ```
 msbuild build\package.proj /t:FullBuildLauncher /p:StrideSign=false [/p:VersionSuffix=beta1]

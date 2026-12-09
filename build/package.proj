@@ -17,8 +17,8 @@ Example: dotnet build build/package.proj -t:Package
     <AdvancedInstallerBuildScript Condition="'$(StrideSign)' != 'true'">$(MSBuildThisFileDirectory)package\advancedinstaller-unsigned.aic</AdvancedInstallerBuildScript>
     <StrideBuildPrerequisitesInstaller Condition="'$(StrideBuildPrerequisitesInstaller)' == ''">true</StrideBuildPrerequisitesInstaller>
 
-    <!-- Shared signing config, defined once (was duplicated across SignPackage / VSIXPlugin /
-         PackageLauncher). The client secret is the only sensitive arg; it lives here in a single
+    <!-- Shared signing config, defined once for SignPackage, VSIXPlugin and the launcher targets.
+         The client secret is the only sensitive arg; it lives here in a single
          place and every signing Exec uses EchoOff so it never reaches the log.
          TODO hardening: the `sign` tool uses Azure.Identity, so the secret could move to an
          AZURE_CLIENT_SECRET env var (off the command line entirely) — needs a signed-build test. -->
@@ -67,7 +67,7 @@ Example: dotnet build build/package.proj -t:Package
   </Target>
 
   <Target Name="Help">
-    <Message Importance="high" Text="Stride build targets (run: dotnet build build/package.proj -t:&lt;Target&gt;)%0a%0a  Build         - build the full Stride solution (Windows)%0a  Package       - build + pack + sign NuGet packages (BuildPackages = build only, SignPackage = sign only)%0a  PackageSamples - pack the content template packs%0a  VSIXPlugin    - build + pack the Visual Studio extension%0a  FullBuildLauncher - build the launcher tool, its setups + the migration package%0a  PackageCli    - build + pack + sign the Stride CLI dotnet tool (Stride.Cli)%0a%0aThe release workflows push the packages.%0a%0aCommon properties: -p:StrideSign=false  -p:StrideGraphicsApis=All" />
+    <Message Importance="high" Text="Stride build targets (run: dotnet build build/package.proj -t:&lt;Target&gt;)%0a%0a  Build         - build the full Stride solution (Windows)%0a  Package       - build + pack + sign NuGet packages (BuildPackages = build only, SignPackage = sign only)%0a  PackageSamples - pack the content template packs%0a  VSIXPlugin    - build + pack the Visual Studio extension%0a  FullBuildLauncher - build the launcher tool and its setups%0a  PackageCli    - build + pack + sign the Stride CLI dotnet tool (Stride.Cli)%0a%0aThe release workflows push the packages.%0a%0aCommon properties: -p:StrideSign=false  -p:StrideGraphicsApis=All" />
   </Target>
 
   <!--
@@ -224,7 +224,7 @@ Example: dotnet build build/package.proj -t:Package
           Condition="'$(_StrideGitVersionTargetsImported)' != 'true'" />
 
 
-  <!-- Launcher: PackageInstaller, PackageLauncherTool, PackageLauncher, FullBuildLauncher -->
+  <!-- Launcher: PackageInstaller, PackageLauncherTool, FullBuildLauncher -->
   <Import Project="$(StrideRoot)sources\launcher\Stride.Launcher.Release.targets" />
 
 </Project>
