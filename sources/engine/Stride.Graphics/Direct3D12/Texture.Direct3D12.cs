@@ -45,7 +45,7 @@ namespace Stride.Graphics
         private const int TextureSubresourceAlignment = D3D12.TextureDataPlacementAlignment;
 
         internal static partial void GetCopyableFootprintsImpl(GraphicsDevice device, in TextureDescription description, int firstSubresource,
-                                                               Span<TextureFootprint> footprints, long baseOffset)
+                                                               Span<TextureFootprint> footprints, long baseOffset, TexturePlane? plane)
         {
             // On the stack for the few subresources of a copy, such as one per call
             var count = footprints.Length;
@@ -80,7 +80,10 @@ namespace Stride.Graphics
                 SampleDesc = { Count = (uint) Math.Max(1, (int) description.MultisampleCount), Quality = 0 },
                 Layout = TextureLayout.LayoutUnknown
             };
-            device.NativeDevice.GetCopyableFootprints(in nativeDescription, (uint) firstSubresource, (uint) count, (ulong) alignedOffset,
+            // The stencil plane of a depth-stencil format follows all the subresources of its depth plane
+            var planeSlice = plane == TexturePlane.Stencil ? 1 : 0;
+            var nativeFirst = firstSubresource + planeSlice * description.MipLevelCount * description.ArraySize;
+            device.NativeDevice.GetCopyableFootprints(in nativeDescription, (uint) nativeFirst, (uint) count, (ulong) alignedOffset,
                                                       ref nativeFootprints[0], ref rowCounts[0], ref rowSizes[0], ref totalBytes);
 
             for (int i = 0; i < count; i++)
@@ -89,7 +92,7 @@ namespace Stride.Graphics
                 ref readonly var native = ref nativeFootprints[i];
                 footprints[i] = new TextureFootprint((long) native.Offset, (int) native.Footprint.RowPitch, (int) rowCounts[i], (int) rowSizes[i],
                                                      CalculateMipSize(description.Width, mipLevel), CalculateMipSize(description.Height, mipLevel),
-                                                     (int) native.Footprint.Depth, description.Format);
+                                                     (int) native.Footprint.Depth, GetPlaneFormat(description.Format, plane));
             }
         }
 

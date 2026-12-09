@@ -13,8 +13,8 @@ namespace Stride.Graphics
 
         // vkCmdCopyBufferToImage needs bufferOffset at a multiple of 4 and of the texel or block size
         internal static partial void GetCopyableFootprintsImpl(GraphicsDevice device, in TextureDescription description, int firstSubresource,
-                                                               Span<TextureFootprint> footprints, long baseOffset)
-            => ComputeCopyableFootprints(in description, firstSubresource, footprints, baseOffset, TextureRowPitchAlignment);
+                                                               Span<TextureFootprint> footprints, long baseOffset, TexturePlane? plane)
+            => ComputeCopyableFootprints(in description, firstSubresource, footprints, baseOffset, TextureRowPitchAlignment, plane);
 
         internal VkImage NativeImage;
 

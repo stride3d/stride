@@ -13,7 +13,7 @@ namespace Stride.Graphics.Tests;
 
 /// <summary>
 ///   <see cref="CommandList.CopyTextureToBuffer"/> and <see cref="CommandList.CopyBufferToTexture"/> copy a box of texels
-///   of a subresource at the footprint of <see cref="Texture.GetCopyableFootprint(int, ResourceRegion, long)"/>, such as
+///   of a subresource at the footprint of <see cref="Texture.GetCopyableFootprint(int, ResourceRegion, long, TexturePlane?)"/>, such as
 ///   the glyphs of an atlas written into <see cref="CommandList.AllocateTransient"/> memory.
 /// </summary>
 public class TestTextureRegionCopies : GraphicTestGameBase

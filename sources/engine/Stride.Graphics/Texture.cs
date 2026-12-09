@@ -1035,6 +1035,10 @@ namespace Stride.Graphics
         /// <param name="commandList">The Command List that records the copy.</param>
         /// <param name="arrayIndex">The array slice to read; 0 for a three-dimensional Texture.</param>
         /// <param name="mipLevel">The mip-level to read; 0, the default, is the most detailed one.</param>
+        /// <param name="plane">
+        ///   The plane of a depth-stencil Texture with a stencil (see <see cref="TexturePlane"/>); <see langword="null"/> for any
+        ///   other format.
+        /// </param>
         /// <returns>
         ///   The texels on their way, row after row without padding. Read them in a later frame with
         ///   <see cref="PendingReadback{T}.TryGetData"/>, or block until the GPU has run the copy with
@@ -1044,20 +1048,23 @@ namespace Stride.Graphics
         ///   The copy goes into a read-back Buffer of the pool of the device. To read the same Texture each frame, use a
         ///   <see cref="TextureReadback"/>.
         /// </remarks>
-        /// <exception cref="NotSupportedException">The Texture is multi-sampled, or a depth-stencil Texture with a stencil.</exception>
-        public unsafe PendingReadback<T> ReadBack<T>(CommandList commandList, int arrayIndex = 0, int mipLevel = 0) where T : unmanaged
+        /// <exception cref="ArgumentException">
+        ///   <paramref name="plane"/> is missing for a depth-stencil Texture with a stencil, or names a plane the format doesn't have.
+        /// </exception>
+        /// <exception cref="NotSupportedException">The Texture is multi-sampled.</exception>
+        public unsafe PendingReadback<T> ReadBack<T>(CommandList commandList, int arrayIndex = 0, int mipLevel = 0, TexturePlane? plane = null) where T : unmanaged
         {
             ArgumentNullException.ThrowIfNull(commandList);
             var root = RootTexture;
             var subresource = GetSubResourceIndex(arrayIndex, mipLevel);
-            var footprint = root.GetCopyableFootprint(subresource);
+            // Throws ArgumentException for a plane that doesn't fit the format, NotSupportedException for a multi-sampled Texture
+            var footprint = root.GetCopyableFootprint(subresource, plane: plane);
 
             var pool = GraphicsDevice.Readbacks;
             var slot = pool.Acquire(footprint.Size, commandList);
             try
             {
-                // Throws NotSupportedException for a multi-sampled Texture or a depth-stencil one with a stencil
-                footprint = commandList.CopyTextureToBuffer(root, subresource, slot.Buffer, bufferOffset: 0);
+                footprint = commandList.CopyTextureToBuffer(root, subresource, slot.Buffer, bufferOffset: 0, plane: plane);
             }
             catch
             {
@@ -1077,10 +1084,16 @@ namespace Stride.Graphics
         ///   The Image on its way. Block until the GPU has run the copies with <see cref="PendingImageReadback.Wait"/>, or
         ///   check <see cref="PendingImageReadback.IsCompleted"/> in a later frame first.
         /// </returns>
-        /// <exception cref="NotSupportedException">The Texture is multi-sampled, or a depth-stencil Texture with a stencil.</exception>
+        /// <exception cref="NotSupportedException">
+        ///   The Texture is multi-sampled, or is a depth-stencil Texture with a stencil: an Image has one format, so read
+        ///   each plane with <see cref="ReadBack{T}"/>.
+        /// </exception>
         public PendingImageReadback ReadBackImage(CommandList commandList)
         {
             ArgumentNullException.ThrowIfNull(commandList);
+            if (HasStencilPlane(Format))
+                throw new NotSupportedException($"An Image has one format: read the depth and the stencil planes of a {Format} Texture with {nameof(ReadBack)} and a {nameof(TexturePlane)}.");
+
             var texture = RootTexture;
             var count = texture.MipLevelCount * texture.ArraySize;
             Span<TextureFootprint> footprints = count <= 64 ? stackalloc TextureFootprint[count] : new TextureFootprint[count];
@@ -1090,7 +1103,7 @@ namespace Stride.Graphics
             var slot = pool.Acquire(size, commandList);
             try
             {
-                // Throws NotSupportedException for a multi-sampled Texture or a depth-stencil one with a stencil
+                // Throws NotSupportedException for a multi-sampled Texture
                 for (int i = 0; i < footprints.Length; i++)
                     commandList.CopyTextureToBuffer(texture, i, slot.Buffer, footprints[i].Offset);
             }
@@ -1138,6 +1151,9 @@ namespace Stride.Graphics
         ///   It copies the data into upload memory, then on the GPU. For many Texture updates per frame, see
         ///   <see cref="CommandList.CopyBufferToTexture"/>.
         /// </remarks>
+        /// <exception cref="NotSupportedException">
+        ///   The Texture is a depth-stencil one with a stencil: write each plane with <see cref="CommandList.CopyBufferToTexture"/>.
+        /// </exception>
         public unsafe void SetData<TData>(CommandList commandList, TData[] fromData, int arrayIndex = 0, int mipLevel = 0, ResourceRegion? region = null) where TData : unmanaged
         {
             SetData<TData>(commandList, fromData.AsSpan(), arrayIndex, mipLevel, region);
@@ -1176,6 +1192,9 @@ namespace Stride.Graphics
         ///   <see cref="CommandList.CopyBufferToTexture"/>.
         /// </remarks>
         [Obsolete("This method is obsolete. Use the Span-based methods instead")]
+        /// <exception cref="NotSupportedException">
+        ///   The Texture is a depth-stencil one with a stencil: write each plane with <see cref="CommandList.CopyBufferToTexture"/>.
+        /// </exception>
         public unsafe void SetData(CommandList commandList, DataPointer fromData, int arrayIndex = 0, int mipLevel = 0, ResourceRegion? region = null)
         {
             SetData(commandList, new ReadOnlySpan<byte>((void*) fromData.Pointer, fromData.Size), arrayIndex, mipLevel, region);
@@ -1215,9 +1234,13 @@ namespace Stride.Graphics
         ///   It copies the data into upload memory, then on the GPU. For many Texture updates per frame, see
         ///   <see cref="CommandList.CopyBufferToTexture"/>.
         /// </remarks>
+        /// <exception cref="NotSupportedException">
+        ///   The Texture is a depth-stencil one with a stencil: write each plane with <see cref="CommandList.CopyBufferToTexture"/>.
+        /// </exception>
         public unsafe void SetData<TData>(CommandList commandList, ReadOnlySpan<TData> fromData, int arrayIndex = 0, int mipLevel = 0, ResourceRegion? region = null) where TData : unmanaged
         {
             ArgumentNullException.ThrowIfNull(commandList);
+            CheckSetDataFormat();
 
             // Get a description for the specified mip-level
             ref readonly var mipmap = ref GetMipMapDescription(mipLevel);
@@ -1291,9 +1314,13 @@ namespace Stride.Graphics
         /// </remarks>
         /// <exception cref="ArgumentException"><paramref name="fromData"/> has no address, or a pitch is too small.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="region"/> is not all in the mip-level.</exception>
+        /// <exception cref="NotSupportedException">
+        ///   The Texture is a depth-stencil one with a stencil: write each plane with <see cref="CommandList.CopyBufferToTexture"/>.
+        /// </exception>
         public void SetData(CommandList commandList, DataBox fromData, int arrayIndex = 0, int mipLevel = 0, ResourceRegion? region = null)
         {
             ArgumentNullException.ThrowIfNull(commandList);
+            CheckSetDataFormat();
             if (fromData.DataPointer == 0)
                 throw new ArgumentException("The DataBox has no address.", nameof(fromData));
 
@@ -1689,8 +1716,12 @@ namespace Stride.Graphics
         /// </param>
         /// <returns>The bytes from <paramref name="baseOffset"/> to the end of the last subresource.</returns>
         /// <exception cref="ArgumentOutOfRangeException">The subresources are not all in the Texture.</exception>
-        public long GetCopyableFootprints(int firstSubresource, Span<TextureFootprint> footprints, long baseOffset = 0)
-            => GraphicsDevice.GetCopyableFootprints(in RootTexture.textureDescription, firstSubresource, footprints, baseOffset);
+        /// <param name="plane">
+        ///   The plane of a depth-stencil format with a stencil, which a copy takes one at a time; <see langword="null"/> for
+        ///   any other format.
+        /// </param>
+        public long GetCopyableFootprints(int firstSubresource, Span<TextureFootprint> footprints, long baseOffset = 0, TexturePlane? plane = null)
+            => GraphicsDevice.GetCopyableFootprints(in RootTexture.textureDescription, firstSubresource, footprints, baseOffset, plane);
 
         /// <summary>
         ///   Gets where one subresource of the Texture lies in a Buffer it is copied to or from.
@@ -1703,8 +1734,12 @@ namespace Stride.Graphics
         ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
         /// </param>
         /// <returns>The footprint of the subresource.</returns>
-        public TextureFootprint GetCopyableFootprint(int subresource, long offset = 0)
-            => GraphicsDevice.GetCopyableFootprint(in RootTexture.textureDescription, subresource, offset);
+        /// <param name="plane">
+        ///   The plane of a depth-stencil format with a stencil, which a copy takes one at a time; <see langword="null"/> for
+        ///   any other format.
+        /// </param>
+        public TextureFootprint GetCopyableFootprint(int subresource, long offset = 0, TexturePlane? plane = null)
+            => GraphicsDevice.GetCopyableFootprint(in RootTexture.textureDescription, subresource, offset, plane);
 
         /// <summary>
         ///   Gets where a box of texels of one subresource of the Texture lies in a Buffer it is copied to or from.
@@ -1720,24 +1755,72 @@ namespace Stride.Graphics
         ///   Where the box starts in the Buffer, aligned up to what the graphics API accepts
         ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
         /// </param>
+        /// <param name="plane">
+        ///   The plane of a depth-stencil format with a stencil, as for the other copies; <see langword="null"/> for any other
+        ///   format. A depth-stencil Texture is copied whole, so a box of one has no footprint yet.
+        /// </param>
         /// <returns>The footprint of the box, with its size in texels.</returns>
-        public TextureFootprint GetCopyableFootprint(int subresource, ResourceRegion region, long offset = 0)
-            => GraphicsDevice.GetCopyableFootprint(in RootTexture.textureDescription, subresource, region, offset);
+        public TextureFootprint GetCopyableFootprint(int subresource, ResourceRegion region, long offset = 0, TexturePlane? plane = null)
+            => GraphicsDevice.GetCopyableFootprint(in RootTexture.textureDescription, subresource, region, offset, plane);
 
         /// <summary>
         ///   Computes the footprints of consecutive subresources of a Texture with the description, as the graphics API places them.
         /// </summary>
         internal static partial void GetCopyableFootprintsImpl(GraphicsDevice device, in TextureDescription description, int firstSubresource,
-                                                               Span<TextureFootprint> footprints, long baseOffset);
+                                                               Span<TextureFootprint> footprints, long baseOffset, TexturePlane? plane);
+
+        // SetData writes whole texels: a format with a stencil is written one plane at a time
+        private void CheckSetDataFormat()
+        {
+            if (HasStencilPlane(Format))
+                throw new NotSupportedException($"SetData can't write a {Format} Texture, whose depth and stencil are separate planes: write each plane with CommandList.CopyBufferToTexture and a {nameof(TexturePlane)}.");
+        }
+
+        /// <summary>
+        ///   Gets a value indicating whether a format is a depth or depth-stencil format.
+        /// </summary>
+        internal static bool IsDepthStencilFormat(PixelFormat format)
+            => format is PixelFormat.D16_UNorm or PixelFormat.D32_Float || HasStencilPlane(format);
+
+        /// <summary>
+        ///   Gets a value indicating whether a format has a stencil plane next to its depth plane.
+        /// </summary>
+        internal static bool HasStencilPlane(PixelFormat format)
+            => format is PixelFormat.D24_UNorm_S8_UInt or PixelFormat.D32_Float_S8X24_UInt or PixelFormat.R24G8_Typeless or PixelFormat.R32G8X24_Typeless;
+
+        /// <summary>
+        ///   Checks that a plane fits a format: one for a format with a stencil, none (or the depth) for any other.
+        /// </summary>
+        internal static void CheckPlane(PixelFormat format, TexturePlane? plane)
+        {
+            if (HasStencilPlane(format))
+            {
+                if (plane is null)
+                    throw new ArgumentException($"A {format} Texture has a depth and a stencil plane: say which one with a {nameof(TexturePlane)}.", nameof(plane));
+            }
+            else if (plane == TexturePlane.Stencil || (plane == TexturePlane.Depth && !IsDepthStencilFormat(format)))
+                throw new ArgumentException($"A {format} Texture has no {plane} plane.", nameof(plane));
+        }
+
+        /// <summary>
+        ///   Gets the format of the texels of a plane in a Buffer.
+        /// </summary>
+        internal static PixelFormat GetPlaneFormat(PixelFormat format, TexturePlane? plane) => (format, plane) switch
+        {
+            (PixelFormat.D24_UNorm_S8_UInt or PixelFormat.R24G8_Typeless, TexturePlane.Depth) => PixelFormat.R24_UNorm_X8_Typeless,
+            (PixelFormat.D32_Float_S8X24_UInt or PixelFormat.R32G8X24_Typeless, TexturePlane.Depth) => PixelFormat.R32_Float,
+            (_, TexturePlane.Stencil) => PixelFormat.R8_UInt,
+            _ => format,
+        };
 
         /// <summary>
         ///   Computes the footprints of subresources with tight rows (padded to <paramref name="rowPitchAlignment"/>), each
         ///   subresource at a multiple of 4 bytes and of the size of a texel or block.
         /// </summary>
         private static void ComputeCopyableFootprints(in TextureDescription description, int firstSubresource, Span<TextureFootprint> footprints,
-                                                      long baseOffset, int rowPitchAlignment)
+                                                      long baseOffset, int rowPitchAlignment, TexturePlane? plane)
         {
-            var format = description.Format;
+            var format = GetPlaneFormat(description.Format, plane);
             var texelSize = format.IsCompressed ? format.BlockSize : Math.Max(1, format.SizeInBytes);
             // The least common multiple of 4 and the texel size
             var placementAlignment = texelSize % 4 == 0 ? texelSize : texelSize % 2 == 0 ? texelSize * 2 : texelSize * 4;

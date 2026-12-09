@@ -1839,12 +1839,14 @@ namespace Stride.Graphics
             TrackUpload(source);
             TrackUpload(destination);
 
-            BeginTransfer(source, BarrierLayout.CopySource, sourceTransferTransitions, (uint) sourceSubresource);
-            BeginTransfer(destination, BarrierLayout.CopyDest, destinationTransferTransitions, (uint) destinationSubresource);
+            // A barrier of one subresource moves only its first plane
+            var bothPlanes = Texture.HasStencilPlane(source.Format);
+            BeginTransfer(source, BarrierLayout.CopySource, sourceTransferTransitions, bothPlanes ? uint.MaxValue : (uint) sourceSubresource);
+            BeginTransfer(destination, BarrierLayout.CopyDest, destinationTransferTransitions, bothPlanes ? uint.MaxValue : (uint) destinationSubresource);
             FlushResourceBarriers();
 
             // A depth-stencil format with a stencil has a plane each for depth and stencil
-            var planeCount = source.IsDepthStencil && source.Format is PixelFormat.D24_UNorm_S8_UInt or PixelFormat.D32_Float_S8X24_UInt or PixelFormat.R24G8_Typeless or PixelFormat.R32G8X24_Typeless ? 2 : 1;
+            var planeCount = Texture.HasStencilPlane(source.Format) ? 2 : 1;
             for (int plane = 0; plane < planeCount; plane++)
             {
                 var sourceLocation = new TextureCopyLocation
@@ -1876,17 +1878,19 @@ namespace Stride.Graphics
             RestoreAfterTransfer(source, sourceTransferTransitions);
         }
 
-        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region)
+        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region, TexturePlane? plane)
         {
             TrackUpload(texture);
             TrackUpload(buffer);
 
-            BeginTransfer(texture, BarrierLayout.CopySource, sourceTransferTransitions, (uint) subresource);
+            // A barrier of one subresource moves only its first plane
+            BeginTransfer(texture, BarrierLayout.CopySource, sourceTransferTransitions, Texture.HasStencilPlane(texture.Format) ? uint.MaxValue : (uint) subresource);
             ResourceBarrierTransition(buffer, BarrierLayout.CopyDest);
             FlushResourceBarriers();
 
-            var destination = PlacedFootprintLocation(buffer.NativeResource, footprint);
-            var source = new TextureCopyLocation { PResource = texture.NativeResource, Type = TextureCopyType.SubresourceIndex, SubresourceIndex = (uint) subresource };
+            var nativeSubresource = NativeSubresource(texture, subresource, plane);
+            var destination = PlacedFootprintLocation(buffer.NativeResource, footprint, NativeFootprintFormat(texture, nativeSubresource));
+            var source = new TextureCopyLocation { PResource = texture.NativeResource, Type = TextureCopyType.SubresourceIndex, SubresourceIndex = nativeSubresource };
             if (region is ResourceRegion box)
             {
                 // ResourceRegion has the layout of D3D12_BOX
@@ -1908,25 +1912,28 @@ namespace Stride.Graphics
             }
         }
 
-        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)
+        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region, TexturePlane? plane)
         {
             TrackUpload(buffer);
             ResourceBarrierTransition(buffer, BarrierLayout.CopySource);
-            CopyFootprintToTexture(buffer.NativeResource, footprint, texture, subresource, region);
+            CopyFootprintToTexture(buffer.NativeResource, footprint, texture, subresource, region, plane);
         }
 
         /// <summary>
         ///   Copies the texels at a footprint of a native buffer, ready to be a copy source, into a subresource of a Texture,
         ///   or into a box of one.
         /// </summary>
-        private void CopyFootprintToTexture(ID3D12Resource* source, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)
+        private void CopyFootprintToTexture(ID3D12Resource* source, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region, TexturePlane? plane)
         {
             TrackUpload(texture);
-            BeginTransfer(texture, BarrierLayout.CopyDest, destinationTransferTransitions, (uint) subresource);
+
+            // A barrier of one subresource moves only its first plane
+            BeginTransfer(texture, BarrierLayout.CopyDest, destinationTransferTransitions, Texture.HasStencilPlane(texture.Format) ? uint.MaxValue : (uint) subresource);
             FlushResourceBarriers();
 
-            var sourceLocation = PlacedFootprintLocation(source, footprint);
-            var destination = new TextureCopyLocation { PResource = texture.NativeResource, Type = TextureCopyType.SubresourceIndex, SubresourceIndex = (uint) subresource };
+            var nativeSubresource = NativeSubresource(texture, subresource, plane);
+            var sourceLocation = PlacedFootprintLocation(source, footprint, NativeFootprintFormat(texture, nativeSubresource));
+            var destination = new TextureCopyLocation { PResource = texture.NativeResource, Type = TextureCopyType.SubresourceIndex, SubresourceIndex = nativeSubresource };
             var corner = region ?? default;
             NativeCommandList.CopyTextureRegion(in destination, (uint) corner.Left, (uint) corner.Top, (uint) corner.Front, in sourceLocation, pSrcBox: null);
 
@@ -1934,10 +1941,31 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Gets the subresource of a native Texture: the stencil plane of a depth-stencil format follows all the subresources
+        ///   of its depth plane.
+        /// </summary>
+        private static uint NativeSubresource(Texture texture, int subresource, TexturePlane? plane)
+            => (uint) (subresource + (plane == TexturePlane.Stencil ? texture.MipLevelCount * texture.ArraySize : 0));
+
+        /// <summary>
+        ///   Gets the format the device places a subresource of a Texture in a Buffer with: the typeless format of a
+        ///   depth plane or the format of a stencil plane, as the device wants it.
+        /// </summary>
+        private Format NativeFootprintFormat(Texture texture, uint nativeSubresource)
+        {
+            var description = texture.NativeResource.GetDesc();
+            SkipInit(out PlacedSubresourceFootprint footprint);
+            uint rowCount = 0;
+            ulong rowSize = 0, totalBytes = 0;
+            NativeDevice.GetCopyableFootprints(in description, nativeSubresource, NumSubresources: 1, BaseOffset: 0, ref footprint, ref rowCount, ref rowSize, ref totalBytes);
+            return footprint.Footprint.Format;
+        }
+
+        /// <summary>
         ///   Gets the copy location of a footprint in a native buffer. Its size is in whole blocks, as Direct3D 12 wants for a
         ///   block-compressed format.
         /// </summary>
-        private static TextureCopyLocation PlacedFootprintLocation(ID3D12Resource* buffer, TextureFootprint footprint)
+        private static TextureCopyLocation PlacedFootprintLocation(ID3D12Resource* buffer, TextureFootprint footprint, Format nativeFormat)
         {
             var format = footprint.Format;
             var blockWidth = format.IsCompressed ? format.BlockWidth : 1;
@@ -1952,7 +1980,7 @@ namespace Stride.Graphics
                     Offset = (ulong) footprint.Offset,
                     Footprint = new SubresourceFootprint
                     {
-                        Format = (Format) format,
+                        Format = nativeFormat,
                         Width = (uint) ((footprint.Width + blockWidth - 1) / blockWidth * blockWidth),
                         Height = (uint) ((footprint.Height + blockHeight - 1) / blockHeight * blockHeight),
                         Depth = (uint) footprint.Depth,
@@ -2136,7 +2164,12 @@ namespace Stride.Graphics
             //
             void UpdateTexture(Texture texture)
             {
-                var footprint = texture.GetCopyableFootprint(subResourceIndex, region);
+                // The footprint of a box, unless the region is the whole subresource: a depth-stencil Texture has no box
+                var footprint = texture.GetCopyableFootprint(subResourceIndex);
+                ResourceRegion? box = region.Origin == Int3.Zero && region.Size == new Int3(footprint.Width, footprint.Height, footprint.Depth) ? null : region;
+                if (box is { } partial)
+                    footprint = texture.GetCopyableFootprint(subResourceIndex, partial);
+
                 var uploadMemory = AllocateUploadMemory(checked((int) footprint.Size), D3D12.TextureDataPlacementAlignment, out var uploadBuffer, out var uploadOffset);
 
                 for (int slice = 0; slice < footprint.Depth; slice++)
@@ -2149,7 +2182,7 @@ namespace Stride.Graphics
                     }
                 }
 
-                CopyFootprintToTexture(uploadBuffer.Resource, footprint with { Offset = uploadOffset }, texture, subResourceIndex, region);
+                CopyFootprintToTexture(uploadBuffer.Resource, footprint with { Offset = uploadOffset }, texture, subResourceIndex, box, plane: null);
             }
 
             //
