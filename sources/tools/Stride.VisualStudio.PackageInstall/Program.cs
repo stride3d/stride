@@ -18,13 +18,14 @@ static class Program
 
             const string vsixFile = "Stride.vsix";
 
-            // Locate a VS installation with VSIXInstaller.exe.
-            // Select the latest version of VS possible, in case there is some bugfixes or incompatible changes.
-            var visualStudioVersionByVsixVersion = VisualStudioVersions.AvailableInstances.Where(x => x.HasVsixInstaller);
+            // Locate a VS 2022 installation with VSIXInstaller.exe: this extension is for VS 2022 only, as VS 2026 has the
+            // out-of-process one (Stride.VisualStudio.Package 4.4 and later).
+            // Select the latest version of VS 2022 possible, in case there is some bugfixes or incompatible changes.
+            var visualStudioVersionByVsixVersion = VisualStudioVersions.AvailableInstances.Where(x => x.HasVsixInstaller && x.InstallationVersion?.Major == 17);
             var ideInfo = visualStudioVersionByVsixVersion.OrderByDescending(x => x.InstallationVersion).FirstOrDefault(x => File.Exists(x.VsixInstallerPath));
             if (ideInfo == null)
             {
-                throw new InvalidOperationException($"Could not find a proper installation of Visual Studio 2019 or later");
+                throw new InvalidOperationException($"Could not find a proper installation of Visual Studio 2022");
             }
 
             switch (args[0])
