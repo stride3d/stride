@@ -227,7 +227,7 @@ public sealed class StrideEditorPlugin : StrideAssetsPlugin
     /// Everything else is deleted: content past <see cref="EvictionAge"/> unreferenced by a fresh index/closure,
     /// and stale configs' index/closure files. Marker-gated to once per <see cref="GcInterval"/>, age-only, best-effort.
     /// </summary>
-    internal static void CollectBuildCache(string buildDirectory)
+    public static void CollectBuildCache(string buildDirectory)
     {
         try
         {
