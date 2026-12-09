@@ -86,7 +86,7 @@ public sealed record EditorComparisonPrompt : ComparisonPrompt
         AppendIf(sb, RegressionOnBrokenLayout, "Broken layout (panels overlapping, controls clipped, docking glitches, content overflowing chrome).");
         AppendIf(sb, RegressionOnMissingControls, "Missing UI controls (toolbar buttons, menu items, tab headers, treeview nodes).");
         AppendIf(sb, RegressionOnWrongLabels, "Wrong UI text labels (button captions, panel titles, menu item names — not numeric values).");
-        AppendIf(sb, RegressionOnBrokenScenePreview, "Embedded scene preview is BROKEN (pink-checker, all-black, distorted, debug-error overlay) — distinct from normal viewport drift.");
+        AppendIf(sb, RegressionOnBrokenScenePreview, "Embedded scene preview is BROKEN (pink-checker, all-black, distorted, red and blue exchanged, debug-error overlay) — distinct from normal viewport drift.");
         AppendIf(sb, RegressionOnThemeColorShift, "Whole-window color / theme shift (light vs dark theme, wrong accent color throughout).");
         AppendIf(sb, RegressionOnBuildLogErrors, "Build/output log shows error or warning lines (color-coded red/yellow vs the normal info-level color) — but timestamps and elapsed-time numbers in those lines are still tolerated"
             + (TolerateNuGetAuditWarnings ? ", and so are NuGet package vulnerability warnings." : "."));

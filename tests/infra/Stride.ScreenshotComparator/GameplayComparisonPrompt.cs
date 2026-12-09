@@ -50,7 +50,7 @@ public sealed record GameplayComparisonPrompt : ComparisonPrompt
         AppendIf(sb, TolerateAnimationPhase, "Animation phase / IK / skinning state differs.");
         AppendIf(sb, TolerateParticleAndPostFxNoise, "Particle / smoke / fire / cloth / water / lighting / post-process noise differs.");
         sb.Append("\nNO (real regression):\n");
-        AppendIf(sb, RegressionOnColorShift, "Whole-frame color / gamma / brightness shift (capture noticeably darker, washed-out, wrong sRGB encoding).");
+        AppendIf(sb, RegressionOnColorShift, "Whole-frame color / gamma / brightness shift (capture noticeably darker, washed-out, wrong sRGB encoding), or hues changed across the frame (red and blue exchanged: orange surfaces turned blue and blue ones orange). Lighting noise changes brightness in places, never the hue of the materials.");
         AppendIf(sb, RegressionOnMissingGeometry, "Missing or corrupt geometry (broken meshes, distorted models, holes).");
         AppendIf(sb, RegressionOnMissingTextures, "Missing or wrong textures (pink/purple checkerboard, all-black surfaces, wrong materials).");
         AppendIf(sb, RegressionOnMissingPostProcess, "Missing post-process pass (no bloom / shadow / SSAO / tonemapping where baseline has them).");
