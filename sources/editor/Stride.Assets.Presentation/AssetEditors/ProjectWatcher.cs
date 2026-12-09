@@ -86,6 +86,7 @@ namespace Stride.Assets.Presentation.AssetEditors
         private readonly FileWriteTimes fileTimes = new FileWriteTimes();
         private readonly SessionViewModel session;
         private readonly bool trackBinaries;
+        private readonly Lazy<string[]> packageFolders;
         private TaskCompletionSource<bool> initializedTaskSource;
         private Project gameExecutable;
 
@@ -120,6 +121,7 @@ namespace Stride.Assets.Presentation.AssetEditors
 
             this.trackBinaries = trackBinaries;
             this.session = session;
+            packageFolders = new Lazy<string[]>(() => GetPackageFolders(session.RootDirectory));
             this.logger = logger;
 
             roslynHost = AsyncLazy.New(CreateRoslynHost);
@@ -556,8 +558,22 @@ namespace Stride.Assets.Presentation.AssetEditors
                 fileTimes.Add(file);
         }
 
+        internal static string[] GetPackageFolders(string settingsRoot)
+        {
+            var pathContext = NuGet.Configuration.NuGetPathContext.Create(NuGet.Configuration.Settings.LoadDefaultSettings(settingsRoot));
+            return pathContext.FallbackPackageFolders.Prepend(pathContext.UserPackageFolder)
+                .Select(x => Path.GetFullPath(x).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar)
+                .ToArray();
+        }
+
         private void TrackFile(string path)
         {
+            if (string.IsNullOrEmpty(path))
+                return;
+            var fullPath = Path.GetFullPath(path);
+            if (packageFolders.Value.Any(folder => fullPath.StartsWith(folder, StringComparison.OrdinalIgnoreCase)))
+                return;
+
             directoryWatcher.Track(path);
             fileTimes.Add(path);
         }

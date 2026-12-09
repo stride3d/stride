@@ -577,6 +577,11 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
     }
 
     // A session opened from a .csproj or a .sdpkg has an empty SolutionPath, not a null one.
+    /// <summary>Directory of the solution, or of the first project in a standalone session.</summary>
+    public string? RootDirectory => HasSolution
+        ? Path.GetDirectoryName(SolutionPath.ToOSPath())
+        : Projects.OfType<SolutionProject>().Select(x => Path.GetDirectoryName(x.FullPath.ToOSPath())).FirstOrDefault();
+
     private bool HasSolution => !string.IsNullOrEmpty(VSSolution.FullPath);
 
     public AssemblyContainer AssemblyContainer { get; }

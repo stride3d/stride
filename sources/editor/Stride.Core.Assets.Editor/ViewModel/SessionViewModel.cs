@@ -72,6 +72,9 @@ namespace Stride.Core.Assets.Editor.ViewModel
 
         public UFile SolutionPath => session.SolutionPath;
 
+        /// <inheritdoc cref="PackageSession.RootDirectory"/>
+        public string RootDirectory => session.RootDirectory;
+
         public UFile SessionFilePath => SolutionPath;
 
         public IObservableCollection<PackageViewModel> StorePackages => PackageCategories[StorePackageCategoryName].Content;

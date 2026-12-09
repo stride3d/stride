@@ -13,6 +13,7 @@
     <PackageReference Include="Microsoft.NET.StringTools" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Build" ExcludeAssets="runtime" PrivateAssets="all" />
+    <InternalsVisibleTo Include="Stride.GameStudio.Tests" />
     <PackageReference Include="AvalonEdit" />
     <PackageReference Include="System.Reactive.Linq" />
     <PackageReference Include="System.Reactive" />
