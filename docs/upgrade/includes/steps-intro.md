@@ -1,0 +1,1 @@
+Each section says what its step changes, and how to make the change by hand when the step fails: the upgrade report (`upgrade-report.md`) links each step to its section. See [the upgrade guide](../index.md) for how steps run and what to do when one fails.

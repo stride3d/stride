@@ -10,11 +10,10 @@ These pages describe what the engine code does for users, so they're written in 
 |---|---|---|
 | [upgrade/](upgrade/) | [Upgrade guide](https://doc.stride3d.net/en/upgrade/index.html) | Each upgrade step (a `### <step ID> <title>` section of the page of its version), and each breaking change that no step makes (a "Needs your review" section) |
 | [diagnostics/](diagnostics/) | [Diagnostics](https://doc.stride3d.net/latest/en/diagnostics/index.html) | Each diagnostic code (one page per code) |
-| [includes/upgrade/](includes/upgrade/) | Not a page: included by the upgrade guide | |
 
 The upgrade guide isn't versioned: it's published from `master`. The diagnostics are versioned: each version of the documentation takes them from the branch of that version (`master-4.4`, ...), like the API reference.
 
-Their paths and relative links are the site's (`en/upgrade/...`), so their links to the manual (`../manual/...`) only work on the site. Every `.md` file in `upgrade/` and `diagnostics/` becomes a page: put notes for contributors in the folders below.
+Their paths and relative links are the site's (`en/upgrade/...`), so their links to the manual (`../manual/...`) only work on the site. Every `.md` file in `upgrade/` and `diagnostics/` becomes a page, except in an `includes/` folder, such as [upgrade/includes/](upgrade/includes/): its files are included in pages (`[!INCLUDE [...](includes/....md)]`), and their links are relative to the file itself. Put notes for contributors in the folders below.
 
 ## For contributors
 
