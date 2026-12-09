@@ -103,7 +103,7 @@ public sealed class OffscreenFrameExporterTests
     {
         // A blocking readback waits for the fence of everything submitted before it
         var pixels = new byte[backBuffer.Width * backBuffer.Height * 4];
-        Assert.True(backBuffer.GetData(commandList, pixels));
+        backBuffer.ReadBack<byte>(commandList).Wait(pixels);
         commandList.Flush();
         commandList.Reset();
     }

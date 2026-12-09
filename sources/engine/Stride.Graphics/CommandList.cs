@@ -18,7 +18,7 @@ namespace Stride.Graphics
     ///   (<see cref="CopyBuffer"/>, <see cref="CopyTexture"/>, <see cref="CopyTextureToBuffer"/>, <see cref="CopyBufferToTexture"/>),
     ///   <see cref="AllocateTransient"/>, and the read-back objects <c>TextureReadback</c> and <c>BufferReadback</c>.
     ///   None of them copies on the CPU behind the caller's back, so there is no public UpdateSubresource here: on Direct3D 12
-    ///   and Vulkan it would always be a CPU copy into upload memory and a GPU copy. <c>SetData</c> and <c>GetData</c> on
+    ///   and Vulkan it would always be a CPU copy into upload memory and a GPU copy. <c>SetData</c> and <c>ReadBack</c> on
     ///   Buffers and Textures are the conveniences that copy for you.
     /// </remarks>
     public partial class CommandList : GraphicsResourceBase

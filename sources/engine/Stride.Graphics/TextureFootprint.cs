@@ -33,7 +33,7 @@ public readonly record struct TextureFootprint(long Offset, int RowPitch, int Ro
     public long Size => SlicePitch * (Depth - 1) + (long) RowPitch * (RowCount - 1) + RowSize;
 
     /// <summary>
-    ///   Gets the bytes of the texel data without any padding, as <see cref="Texture.GetData{TData}(CommandList, int, int)"/> returns it.
+    ///   Gets the bytes of the texel data without any padding, as <see cref="Texture.ReadBack{T}"/> returns it.
     /// </summary>
     public long TightSize => (long) RowSize * RowCount * Depth;
 }

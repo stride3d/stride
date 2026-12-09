@@ -333,7 +333,7 @@ internal sealed class ScreenshotTestRunner
                     var path = Path.Combine(runner.screenshotsDir, pending.Name + ".png");
                     var presenter = runner.game.GraphicsDevice.Presenter;
                     var commandList = runner.game.GraphicsContext.CommandList;
-                    using var image = presenter.BackBuffer.GetDataAsImage(commandList);
+                    using var image = presenter.BackBuffer.ReadBackImage(commandList).Wait();
                     ForceAlphaOpaque(image);
                     using var stream = File.Create(path);
                     image.Save(stream, ImageFileType.Png);

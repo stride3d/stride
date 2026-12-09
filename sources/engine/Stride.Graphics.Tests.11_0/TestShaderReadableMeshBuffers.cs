@@ -119,7 +119,7 @@ public class TestShaderReadableMeshBuffers : GraphicTestGameBase
         effect.Parameters.Set(MeshBufferFetchTestShaderKeys.VertexStride, (uint) vertexStride);
         ((RendererBase) effect).Draw(new RenderDrawContext(game.Services, renderContext, game.GraphicsContext));
 
-        return output.GetData<Vector4>(commandList);
+        return output.ReadBack<Vector4>(commandList).Wait();
     }
 
     [SkippableFact]
@@ -160,7 +160,7 @@ public class TestShaderReadableMeshBuffers : GraphicTestGameBase
             effect.Apply(game.GraphicsContext);
             commandList.DrawIndexed(3);
 
-            foreach (var pixel in target.GetData<Color>(commandList))
+            foreach (var pixel in target.ReadBack<Color>(commandList).Wait())
             {
                 Assert.Equal(Color.Lime, pixel);
             }

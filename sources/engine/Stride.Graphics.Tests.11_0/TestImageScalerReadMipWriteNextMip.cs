@@ -64,12 +64,12 @@ public class TestImageScalerReadMipWriteNextMip : GraphicTestGameBase
         commandList.ResourceBarrierTransition(texture, BarrierLayout.ShaderResource);
 
         // Mip-level 1: texel (x, y) is the average of the 2x2 block at (2x, 2y); mip-level 2 is the average of all
-        var mip1 = texture.GetData<Half4>(commandList, arrayIndex: 0, mipLevel: 1);
+        var mip1 = texture.ReadBack<Half4>(commandList, arrayIndex: 0, mipLevel: 1).Wait();
         for (int y = 0; y < TextureSize / 2; y++)
             for (int x = 0; x < TextureSize / 2; x++)
                 Assert.Equal(new Vector4(2 * x + 0.5f, 2 * y + 0.5f, 2 * x + 2 * y + 1, 1), (Vector4) mip1[y * (TextureSize / 2) + x]);
 
-        var mip2 = texture.GetData<Half4>(commandList, arrayIndex: 0, mipLevel: 2);
+        var mip2 = texture.ReadBack<Half4>(commandList, arrayIndex: 0, mipLevel: 2).Wait();
         Assert.Equal(new Vector4(1.5f, 1.5f, 3, 1), (Vector4) mip2[0]);
     }
 

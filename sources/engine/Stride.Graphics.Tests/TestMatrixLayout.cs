@@ -63,7 +63,7 @@ public class TestMatrixLayout : GraphicTestGameBase
             effect.Apply(game.GraphicsContext);
             device.PrimitiveQuad.Draw(commandList);
 
-            var pixels = target.GetData<float>(commandList);
+            var pixels = target.ReadBack<float>(commandList).Wait();
             for (int row = 0; row < 4; row++)
             {
                 for (int column = 0; column < 4; column++)

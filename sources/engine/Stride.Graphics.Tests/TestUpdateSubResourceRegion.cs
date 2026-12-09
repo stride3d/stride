@@ -75,11 +75,11 @@ public class TestUpdateSubResourceRegion : GraphicTestGameBase
             var rowBytes = (region.Right - region.Left) * BytesPerPixel;
             var regionData = CreateSourceData(rowBytes * (region.Bottom - region.Top));
             commandList.UpdateSubResource(texture, 0, regionData, region);
-            AssertRegion(texture.GetData<byte>(commandList), texture.Width, region, regionData, rowBytes);
+            AssertRegion(texture.ReadBack<byte>(commandList).Wait(), texture.Width, region, regionData, rowBytes);
 
             var wholeData = CreateSourceData(texture.Width * BytesPerPixel * texture.Height);
             commandList.UpdateSubResource(texture, 0, wholeData);
-            Assert.Equal(wholeData, texture.GetData<byte>(commandList));
+            Assert.Equal(wholeData, texture.ReadBack<byte>(commandList).Wait());
 
             Assert.Throws<ArgumentException>(() => commandList.UpdateSubResource(texture, 0, regionData.AsSpan(1), region));
         });
@@ -121,6 +121,6 @@ public class TestUpdateSubResourceRegion : GraphicTestGameBase
             commandList.UpdateSubResource(texture, arraySlice * texture.MipLevelCount, new DataBox((nint) sourcePtr, rowPitch, slicePitch: 0), region);
         }
 
-        AssertRegion(texture.GetData<byte>(commandList, arraySlice), texture.Width, region, source, rowPitch);
+        AssertRegion(texture.ReadBack<byte>(commandList, arraySlice).Wait(), texture.Width, region, source, rowPitch);
     }
 }

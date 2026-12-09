@@ -39,7 +39,7 @@ public class TestTypedCopies : GraphicTestGameBase
 
             var expected = values.ToArray();
             Array.Copy(values, 16, expected, 32, 8);
-            Assert.Equal(expected, readback.GetData<int>(commandList));
+            Assert.Equal(expected, readback.ReadBack<int>(commandList).Wait());
 
             Assert.Throws<ArgumentException>(() => commandList.CopyBuffer(readback, 0, middle, 0, sizeof(int)));
             Assert.Throws<ArgumentException>(() => commandList.CopyBuffer(source, 60 * sizeof(int), middle, 0, 8 * sizeof(int)));
@@ -64,7 +64,7 @@ public class TestTypedCopies : GraphicTestGameBase
             Assert.Equal((new Int3(2, 1, 0), new Int3(4, 3, 1)), (box.Origin, box.Size));
             commandList.CopyTexture(source, 0, box, destination, destination.GetSubResourceIndex(1, 0), dstX: 1, dstY: 3);
 
-            var result = destination.GetData<byte>(commandList, arrayIndex: 1, mipLevel: 0);
+            var result = destination.ReadBack<byte>(commandList, arrayIndex: 1, mipLevel: 0).Wait();
             var expected = new byte[8 * 8 * 4];
             for (int row = 0; row < 3; row++)
                 texels.AsSpan(((1 + row) * 8 + 2) * 4, 4 * 4).CopyTo(expected.AsSpan(((3 + row) * 8 + 1) * 4));
@@ -93,7 +93,7 @@ public class TestTypedCopies : GraphicTestGameBase
                 texels.AsSpan(row * footprint.RowSize, footprint.RowSize).CopyTo(memory[(row * footprint.RowPitch)..]);
             Assert.Equal(footprint, commandList.CopyBufferToTexture(allocation.Buffer, allocation.Offset, texture, 0));
 
-            Assert.Equal(texels, texture.GetData<byte>(commandList));
+            Assert.Equal(texels, texture.ReadBack<byte>(commandList).Wait());
         });
     }
 }

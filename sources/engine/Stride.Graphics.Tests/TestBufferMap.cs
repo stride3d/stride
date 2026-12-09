@@ -37,7 +37,7 @@ public class TestBufferMap : GraphicTestGameBase
             Values.CopyTo(MemoryMarshal.Cast<byte, int>(upload.Map()));
             commandList.Copy(upload, destination);
 
-            Assert.Equal(Values, destination.GetData<int>(commandList));
+            Assert.Equal(Values, destination.ReadBack<int>(commandList).Wait());
         });
     }
 

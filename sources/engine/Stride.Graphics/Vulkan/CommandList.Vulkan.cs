@@ -139,7 +139,7 @@ namespace Stride.Graphics
             currentCommandList.RecordingId = CommandListId;
             currentCommandList.NativeCommandBuffer = CommandBufferPool.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
             currentCommandList.DescriptorPools = GraphicsDevice.DescriptorPoolLists.Acquire();
-            currentCommandList.StagingResources = GraphicsDevice.StagingResourceLists.Acquire();
+            currentCommandList.ReadbackResources = GraphicsDevice.ReadbackResourceLists.Acquire();
             currentCommandList.QueryPools = GraphicsDevice.QueryPoolLists.Acquire();
             currentCommandList.RecordedTransitions = GraphicsDevice.RecordedTransitionLists.Acquire();
             currentCommandList.UploadUses = GraphicsDevice.PendingUploadLists.Acquire();
@@ -1646,7 +1646,7 @@ namespace Stride.Graphics
             {
                 // Host access waits for the submission
                 destination.UpdatingRecording = OpenCommandList.RecordingId;
-                OpenCommandList.StagingResources.Add(destination);
+                OpenCommandList.ReadbackResources.Add(destination);
             }
 
             EndBufferTransfer(source.NativeBuffer, source.NativePipelineStageMask, source.NativeAccessMask, VkAccessFlags.TransferRead, (ulong) sourceOffset, (ulong) size);
@@ -1738,7 +1738,7 @@ namespace Stride.Graphics
             {
                 // Host access waits for the submission
                 buffer.UpdatingRecording = OpenCommandList.RecordingId;
-                OpenCommandList.StagingResources.Add(buffer);
+                OpenCommandList.ReadbackResources.Add(buffer);
             }
 
             RestoreAfterTransfer(texture, sourceTransferTransitions, BarrierLayout.CopySource);

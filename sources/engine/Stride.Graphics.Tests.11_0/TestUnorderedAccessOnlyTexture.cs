@@ -54,7 +54,7 @@ public class TestUnorderedAccessOnlyTexture : GraphicTestGameBase
         computeEffect.Parameters.Set(UnorderedAccessOnlyTextureShaderKeys.Output, outputTexture);
         ((RendererBase)computeEffect).Draw(renderDrawContext);
 
-        var pixels = outputTexture.GetData<Vector4>(commandList);
+        var pixels = outputTexture.ReadBack<Vector4>(commandList).Wait();
 
         Assert.Equal(TextureSize * TextureSize, pixels.Length);
         for (int y = 0; y < TextureSize; y++)

@@ -30,7 +30,7 @@ public class TestTextureSetDataBox : GraphicTestGameBase
 
             Write(texture, commandList, padded, RowPitch, RowPitch * Height);
 
-            Assert.Equal(texels, texture.GetData<byte>(commandList));
+            Assert.Equal(texels, texture.ReadBack<byte>(commandList).Wait());
         });
     }
 
@@ -52,7 +52,7 @@ public class TestTextureSetDataBox : GraphicTestGameBase
             var expected = new byte[16 * 16 * 4];
             for (int row = 0; row < 3; row++)
                 texels.AsSpan(row * 5 * 4, 5 * 4).CopyTo(expected.AsSpan(((6 + row) * 16 + 4) * 4));
-            Assert.Equal(expected, texture.GetData<byte>(commandList, arrayIndex: 1, mipLevel: 1));
+            Assert.Equal(expected, texture.ReadBack<byte>(commandList, arrayIndex: 1, mipLevel: 1).Wait());
         });
     }
 
@@ -69,7 +69,7 @@ public class TestTextureSetDataBox : GraphicTestGameBase
 
             Write(texture, commandList, padded, RowPitch, SlicePitch);
 
-            Assert.Equal(texels, texture.GetData<byte>(commandList));
+            Assert.Equal(texels, texture.ReadBack<byte>(commandList).Wait());
         });
     }
 

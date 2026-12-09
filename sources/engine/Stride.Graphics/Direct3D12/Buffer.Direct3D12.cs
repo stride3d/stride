@@ -173,7 +173,6 @@ namespace Stride.Graphics
                 desiredResourceState |= ResourceStates.IndirectArgument;
 
             var heapType = HeapType.Default;
-            IsHostVisibleHeap = false;
             if (CpuAccess == CpuAccess.Read)
             {
                 // Per our own definition of staging resource (read-back only)
@@ -182,13 +181,11 @@ namespace Stride.Graphics
 
                 heapType = HeapType.Readback;
                 desiredResourceState = ResourceStates.CopyDest;
-                IsHostVisibleHeap = true;
             }
             else if (CpuAccess == CpuAccess.Write)
             {
                 heapType = HeapType.Upload;
                 desiredResourceState = ResourceStates.GenericRead;
-                IsHostVisibleHeap = true;
             }
 
             // TODO: D3D12: Move to a global allocator in bigger committed resources
@@ -251,9 +248,8 @@ namespace Stride.Graphics
                 }
             }
 
-            // Default-heap buffers live in Common — non-default heaps live in their
-            // creation-time state (GenericRead for Upload / CopyDest for Readback) and
-            // are skipped by runtime barrier code via IsHostVisibleHeap.
+            // A default-heap Buffer starts in Common, an Upload or Readback one in the state it was created in
+            // (GenericRead or CopyDest)
             LayoutTracker.Initialize(heapType == HeapType.Default
                 ? BarrierLayout.Common
                 : BarrierMapping.ToBarrierLayout(desiredResourceState), 1);

@@ -9,7 +9,7 @@ using Xunit;
 namespace Stride.Graphics.Tests;
 
 /// <summary>
-/// A texture read back with <c>GetData</c>, into a span or into the array it allocates, gives the bytes it was created
+/// A texture read back with <c>ReadBack</c>, into a span or into the array <c>Wait</c> allocates, gives the bytes it was created
 /// with, also for block-compressed formats, whose rows are rows of blocks.
 /// </summary>
 public class TestBlockCompressedReadback : GraphicTestGameBase
@@ -66,12 +66,12 @@ public class TestBlockCompressedReadback : GraphicTestGameBase
                     var expected = subresources[arraySlice * mipCount + mipLevel];
 
                     var data = new byte[expected.Length];
-                    texture.GetData(commandList, data.AsSpan(), arraySlice, mipLevel);
-                    Assert.True(expected.AsSpan().SequenceEqual(data), $"GetData of array slice {arraySlice}, mip {mipLevel} differs.");
+                    texture.ReadBack<byte>(commandList, arraySlice, mipLevel).Wait(data);
+                    Assert.True(expected.AsSpan().SequenceEqual(data), $"ReadBack into a span of array slice {arraySlice}, mip {mipLevel} differs.");
 
-                    // The overload that allocates the array sizes it from the rows of blocks of the mip-level
-                    Assert.True(expected.AsSpan().SequenceEqual(texture.GetData<byte>(commandList, arraySlice, mipLevel)),
-                                $"GetData<byte> of array slice {arraySlice}, mip {mipLevel} differs.");
+                    // The Wait that allocates the array sizes it from the rows of blocks of the mip-level
+                    Assert.True(expected.AsSpan().SequenceEqual(texture.ReadBack<byte>(commandList, arraySlice, mipLevel).Wait()),
+                                $"ReadBack<byte> of array slice {arraySlice}, mip {mipLevel} differs.");
 
                     var (rowPitch, _) = ComputePitch(format, width, height, mipLevel);
                     Assert.Equal(rowPitch / sizeof(uint), texture.CalculateWidth<uint>(mipLevel));

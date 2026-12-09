@@ -143,7 +143,7 @@ public class CelShadingTests : GameTestBase
     {
         base.Draw(gameTime);
 
-        pixels = renderTarget.GetData<Half4>(GraphicsContext.CommandList);
+        pixels = renderTarget.ReadBack<Half4>(GraphicsContext.CommandList).Wait();
     }
 
     [Theory]

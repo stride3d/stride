@@ -552,7 +552,7 @@ internal sealed class ModelDeformationRenderer : IModelDeformer, IDisposable
             OutputDeclaration = new VertexDeclaration(output.ToArray(), 0, OutputVertexStride);
             // Runtime content loading discards serialized vertex bytes. Read them
             // back once when preparing this shared mesh, never during normal updates.
-            var bytes = Binding.Buffer.GetSerializationData()?.Content ?? Binding.Buffer.GetData<byte>(context.CommandList);
+            var bytes = Binding.Buffer.GetSerializationData()?.Content ?? Binding.Buffer.ReadBack<byte>(context.CommandList).Wait();
             VertexBytes = bytes.AsSpan(Binding.Offset, checked(Binding.Count * Binding.Stride)).ToArray();
             try
             {

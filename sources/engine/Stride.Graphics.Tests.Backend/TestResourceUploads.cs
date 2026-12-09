@@ -51,10 +51,10 @@ public class TestResourceUploads : BackendTestGameBase
                 Assert.NotNull(texture.PendingUpload);
                 Assert.NotNull(buffer.PendingUpload);
 
-                Assert.Equal(pixels, texture.GetData<Color>(commandList));
+                Assert.Equal(pixels, texture.ReadBack<Color>(commandList).Wait());
                 Assert.Null(texture.PendingUpload);
 
-                Assert.Equal(values, buffer.GetData<int>(commandList));
+                Assert.Equal(values, buffer.ReadBack<int>(commandList).Wait());
                 Assert.Null(buffer.PendingUpload);
             });
 
@@ -194,7 +194,7 @@ public class TestResourceUploads : BackendTestGameBase
             foreach (var (texture, pixels) in created.GetConsumingEnumerable())
             {
                 using (texture)
-                    Assert.Equal(pixels, texture.GetData<Color>(commandList));
+                    Assert.Equal(pixels, texture.ReadBack<Color>(commandList).Wait());
             }
             worker.GetAwaiter().GetResult();
         });

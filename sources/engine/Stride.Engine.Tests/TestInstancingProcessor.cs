@@ -205,7 +205,7 @@ namespace Stride.Engine.Tests
                 }
 
                 var renderInstancing = game.SceneSystem.SceneInstance.VisibilityGroups[0].Tags.Get(InstancingRenderFeature.ModelToInstancingMap).Values.Single();
-                uploaded = renderInstancing.InstanceWorldBuffer.GetData<Matrix4x4>(game.GraphicsContext.CommandList)[0];
+                uploaded = renderInstancing.InstanceWorldBuffer.ReadBack<Matrix4x4>(game.GraphicsContext.CommandList).Wait()[0];
                 game.Exit();
             });
             RunGameTest(game);

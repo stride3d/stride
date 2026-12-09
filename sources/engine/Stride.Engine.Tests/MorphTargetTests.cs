@@ -87,7 +87,7 @@ namespace Stride.Engine.Tests
                     int indexSizeChange = indexBytes - originalIndexBytes;
                     int stride = binding.Stride + indexSizeChange;
                     const int prefixBytes = 64;
-                    var source = binding.Buffer.GetData<byte>(GraphicsContext.CommandList);
+                    var source = binding.Buffer.ReadBack<byte>(GraphicsContext.CommandList).Wait();
                     var vertices = new byte[prefixBytes + binding.Count * stride];
                     Array.Fill(vertices, (byte)0xCD, 0, prefixBytes);
                     for (int vertex = 0; vertex < binding.Count; vertex++)

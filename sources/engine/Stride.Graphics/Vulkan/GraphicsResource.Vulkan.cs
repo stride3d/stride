@@ -32,6 +32,11 @@ namespace Stride.Graphics
         internal long UpdatingRecording;
 
         /// <summary>
+        ///   Whether the resource is in host-visible memory, which the CPU maps and writes directly. Set at creation.
+        /// </summary>
+        internal bool IsHostVisibleHeap;
+
+        /// <summary>
         ///   ID of the command list that last recorded a barrier transition for this resource.
         ///   Used to detect when a resource is first used on a different command list, in which
         ///   case the barrier must be re-issued even if the layout already matches.

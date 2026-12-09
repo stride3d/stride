@@ -196,7 +196,7 @@ namespace Stride.Graphics
             currentCommandList.RecordingId = Interlocked.Increment(ref lastRecordingId);
             currentCommandList.SrvHeaps = GraphicsDevice.DescriptorHeapLists.Acquire();
             currentCommandList.SamplerHeaps = GraphicsDevice.DescriptorHeapLists.Acquire();
-            currentCommandList.StagingResources = GraphicsDevice.StagingResourceLists.Acquire();
+            currentCommandList.ReadbackResources = GraphicsDevice.ReadbackResourceLists.Acquire();
             currentCommandList.RecordedTransitions = GraphicsDevice.RecordedTransitionLists.Acquire();
             currentCommandList.UploadUses = GraphicsDevice.PendingUploadLists.Acquire();
             currentCommandList.UploadBuffers = GraphicsDevice.UploadBufferLists.Acquire();
@@ -1815,7 +1815,7 @@ namespace Stride.Graphics
             {
                 // Host access waits for the submission
                 destination.UpdatingRecording = OpenCommandList.RecordingId;
-                OpenCommandList.StagingResources.Add(destination);
+                OpenCommandList.ReadbackResources.Add(destination);
             }
         }
 
@@ -1904,7 +1904,7 @@ namespace Stride.Graphics
             {
                 // Host access waits for the submission
                 buffer.UpdatingRecording = OpenCommandList.RecordingId;
-                OpenCommandList.StagingResources.Add(buffer);
+                OpenCommandList.ReadbackResources.Add(buffer);
             }
         }
 
