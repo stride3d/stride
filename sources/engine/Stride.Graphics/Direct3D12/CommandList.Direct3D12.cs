@@ -52,6 +52,10 @@ namespace Stride.Graphics
         // Scratch list for the barriers of one ResourceBarrierTransition. Reused to avoid per-call allocs.
         private readonly List<SubresourceTransition> barrierTransitions = new(16);
 
+        // The layouts the textures of a copy had before it, to put them back after it
+        private readonly List<SubresourceTransition> sourceTransferTransitions = new(16);
+        private readonly List<SubresourceTransition> destinationTransferTransitions = new(16);
+
         // Scratch map for FlushResourceBarriers coalescing. Reused to avoid per-flush allocs.
         private readonly Dictionary<(GraphicsResource, uint), int> barrierCoalesceMap = new(16);
 
@@ -653,6 +657,37 @@ namespace Stride.Graphics
                     OpenCommandList.RecordedTransitions.Add(new RecordedTransition(resource, transition.Subresource, transition.LayoutBefore, newLayout));
             }
             resource.LayoutTracker = tracker;
+        }
+
+        /// <summary>
+        ///   Moves a Graphics Resource to the layout of a copy, and keeps in <paramref name="transitions"/> the layouts
+        ///   of the subresources of a Texture it moves, so <see cref="RestoreAfterTransfer"/> can put them back.
+        ///   A staging Texture and a Buffer have no layout to put back.
+        /// </summary>
+        private void BeginTransfer(GraphicsResource resource, BarrierLayout transferLayout, List<SubresourceTransition> transitions)
+        {
+            ResourceBarrierTransition(resource, transferLayout);
+
+            transitions.Clear();
+            if (resource is Texture { Usage: not GraphicsResourceUsage.Staging })
+                transitions.AddRange(barrierTransitions);
+        }
+
+        /// <summary>
+        ///   After a copy, moves each subresource <see cref="BeginTransfer"/> moved back to the layout it had. One that
+        ///   had no defined layout keeps the transfer one, so a copy destination keeps what was written. The destination
+        ///   goes back first: when the source is the same Texture, it ends in the layout it had before the copy.
+        /// </summary>
+        private void RestoreAfterTransfer(GraphicsResource resource, List<SubresourceTransition> transitions)
+        {
+            if (resource is not Texture texture)
+                return;
+
+            foreach (var transition in transitions)
+            {
+                if (transition.LayoutBefore != BarrierLayout.Undefined)
+                    ResourceBarrierTransition(texture.RootTexture, transition.LayoutBefore, transition.Subresource);
+            }
         }
 
         /// <summary>
@@ -1694,7 +1729,7 @@ namespace Stride.Graphics
             //
             void CopyTextureToStagingTexture(Texture sourceTexture, Texture sourceParent, Texture destinationTexture)
             {
-                ResourceBarrierTransition(sourceTexture, BarrierLayout.CopySource);
+                BeginTransfer(sourceTexture, BarrierLayout.CopySource, sourceTransferTransitions);
                 ResourceBarrierTransition(destinationTexture, BarrierLayout.CopyDest);
                 FlushResourceBarriers();
 
@@ -1736,6 +1771,8 @@ namespace Stride.Graphics
                         copyOffset += destinationTexture.ComputeSubResourceSize(mipLevel);
                     }
                 }
+
+                RestoreAfterTransfer(sourceTexture, sourceTransferTransitions);
             }
 
             //
@@ -1743,11 +1780,14 @@ namespace Stride.Graphics
             //
             void CopyTextureToTexture(Texture sourceTexture, Texture destinationTexture)
             {
-                ResourceBarrierTransition(sourceTexture, BarrierLayout.CopySource);
-                ResourceBarrierTransition(destinationTexture, BarrierLayout.CopyDest);
+                BeginTransfer(sourceTexture, BarrierLayout.CopySource, sourceTransferTransitions);
+                BeginTransfer(destinationTexture, BarrierLayout.CopyDest, destinationTransferTransitions);
                 FlushResourceBarriers();
 
                 NativeCommandList.CopyResource(destinationTexture.NativeResource, sourceTexture.NativeResource);
+
+                RestoreAfterTransfer(destinationTexture, destinationTransferTransitions);
+                RestoreAfterTransfer(sourceTexture, sourceTransferTransitions);
             }
 
             //
@@ -1838,13 +1878,16 @@ namespace Stride.Graphics
             if (!sourceMultiSampledTexture.IsMultiSampled)
                 throw new ArgumentException("Source Texture is not a MSAA Texture", nameof(sourceMultiSampledTexture));
 
-            ResourceBarrierTransition(sourceMultiSampledTexture, BarrierLayout.ResolveSource);
-            ResourceBarrierTransition(destinationTexture, BarrierLayout.ResolveDest);
+            BeginTransfer(sourceMultiSampledTexture, BarrierLayout.ResolveSource, sourceTransferTransitions);
+            BeginTransfer(destinationTexture, BarrierLayout.ResolveDest, destinationTransferTransitions);
             FlushResourceBarriers();
 
             NativeCommandList.ResolveSubresource(destinationTexture.NativeResource, (uint) destinationSubResourceIndex,
                                                                     sourceMultiSampledTexture.NativeResource, (uint) sourceSubResourceIndex,
                                                                     (Format)(format == PixelFormat.None ? destinationTexture.Format : format));
+
+            RestoreAfterTransfer(destinationTexture, destinationTransferTransitions);
+            RestoreAfterTransfer(sourceMultiSampledTexture, sourceTransferTransitions);
         }
 
         /// <summary>
@@ -1930,8 +1973,8 @@ namespace Stride.Graphics
                     throw new NotImplementedException("Copy region of staging resources is not supported yet"); // TODO: Implement copy region for staging resources
                 }
 
-                ResourceBarrierTransition(source, BarrierLayout.CopySource);
-                ResourceBarrierTransition(destination, BarrierLayout.CopyDest);
+                BeginTransfer(source, BarrierLayout.CopySource, sourceTransferTransitions);
+                BeginTransfer(destination, BarrierLayout.CopyDest, destinationTransferTransitions);
                 FlushResourceBarriers();
 
                 if (sourceTexture.Usage == GraphicsResourceUsage.Staging)
@@ -1996,6 +2039,9 @@ namespace Stride.Graphics
                     NativeCommandList.CopyTextureRegion(in destRegion, (uint) dstX, (uint) dstY, (uint) dstZ,
                                                                            in srcRegion, pSrcBox: null);
                 }
+
+                RestoreAfterTransfer(destination, destinationTransferTransitions);
+                RestoreAfterTransfer(source, sourceTransferTransitions);
             }
 
             //
@@ -2248,7 +2294,7 @@ namespace Stride.Graphics
                     result.Throw();
 
                 // Trigger copy
-                ResourceBarrierTransition(resource, BarrierLayout.CopyDest);
+                BeginTransfer(resource, BarrierLayout.CopyDest, destinationTransferTransitions);
                 FlushResourceBarriers();
 
                 var destRegion = new TextureCopyLocation
@@ -2265,6 +2311,8 @@ namespace Stride.Graphics
                 };
                 NativeCommandList.CopyTextureRegion(in destRegion, (uint) region.Left, (uint) region.Top, (uint) region.Front,
                                                                        in srcRegion, in fullBox);
+
+                RestoreAfterTransfer(resource, destinationTransferTransitions);
             }
 
             //
