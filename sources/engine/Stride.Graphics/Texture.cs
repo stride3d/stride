@@ -1592,6 +1592,53 @@ namespace Stride.Graphics
             }
         }
 
+        /// <summary>
+        ///   Copies texels laid out with a row pitch of their own, such as a decoded video frame, from CPU memory into a
+        ///   subresource of the Texture.
+        /// </summary>
+        /// <param name="commandList">The <see cref="CommandList"/> that records the copy.</param>
+        /// <param name="fromData">
+        ///   The texels: the address of the first row, the bytes from a row to the next (at least the size of a row of
+        ///   <paramref name="region"/>, and a multiple of the size of a texel or block), and the bytes from a depth slice to
+        ///   the next for a 3D Texture.
+        /// </param>
+        /// <param name="arrayIndex">The array slice to write; 0 for a three-dimensional Texture.</param>
+        /// <param name="mipLevel">The mip-level to write; 0, the default, is the most detailed one.</param>
+        /// <param name="region">The box of texels to write, or <see langword="null"/> for the whole subresource.</param>
+        /// <remarks>
+        ///   Like every <c>SetData</c>, it copies for you: into upload memory, then on the GPU. For many Texture updates per
+        ///   frame, write the texels into <see cref="CommandList.AllocateTransient"/> memory and copy them with
+        ///   <see cref="CommandList.CopyBufferToTexture"/>, which saves the CPU copy.
+        /// </remarks>
+        /// <exception cref="ArgumentException">
+        ///   The Texture is not a <see cref="CpuAccess.None"/> one, <paramref name="fromData"/> has no address, or a pitch
+        ///   is too small.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="region"/> is not all in the mip-level.</exception>
+        public void SetData(CommandList commandList, DataBox fromData, int arrayIndex = 0, int mipLevel = 0, ResourceRegion? region = null)
+        {
+            ArgumentNullException.ThrowIfNull(commandList);
+            if (CpuAccess != CpuAccess.None)
+                throw new ArgumentException($"Only a Texture with {nameof(CpuAccess)}.{nameof(CpuAccess.None)} takes a {nameof(DataBox)}.", nameof(fromData));
+            if (fromData.DataPointer == 0)
+                throw new ArgumentException("The DataBox has no address.", nameof(fromData));
+
+            ref readonly var mipmap = ref GetMipMapDescription(mipLevel);
+            var box = region ?? new ResourceRegion(0, 0, 0, mipmap.Width, mipmap.Height, mipmap.Depth);
+            if (box.Left < 0 || box.Top < 0 || box.Front < 0 || box.Right > mipmap.Width || box.Bottom > mipmap.Height || box.Back > mipmap.Depth)
+                throw new ArgumentOutOfRangeException(nameof(region), $"The region is not all in the mip-level ({mipmap.Width} x {mipmap.Height} x {mipmap.Depth}).");
+            if (box.Width <= 0 || box.Height <= 0 || box.Depth <= 0)
+                return;
+
+            Image.ComputePitch(Format, box.Width, box.Height, out var rowSize, out _, out _, out var rowCount);
+            if (fromData.RowPitch < rowSize)
+                throw new ArgumentException($"The row pitch ({fromData.RowPitch}) is smaller than a row of the region ({rowSize} bytes).", nameof(fromData));
+            if (box.Depth > 1 && fromData.SlicePitch < fromData.RowPitch * rowCount)
+                throw new ArgumentException($"The slice pitch ({fromData.SlicePitch}) is smaller than a slice of the region ({fromData.RowPitch * rowCount} bytes).", nameof(fromData));
+
+            commandList.UpdateSubResource(resource: this, GetSubResourceIndex(arrayIndex, mipLevel), fromData, box);
+        }
+
         #endregion
 
         /// <summary>
