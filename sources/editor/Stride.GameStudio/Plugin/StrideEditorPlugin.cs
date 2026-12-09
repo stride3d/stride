@@ -183,6 +183,10 @@ namespace Stride.GameStudio.Plugin
             var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var indexFile in Directory.EnumerateFiles(contentRoot))
             {
+                // A side lock file looks stale because it is never written. Keep it so concurrent writers share the same lock.
+                if (indexFile.EndsWith(".lock", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
                 try
                 {
                     if (Path.GetFileName(indexFile).StartsWith("index.", StringComparison.OrdinalIgnoreCase)

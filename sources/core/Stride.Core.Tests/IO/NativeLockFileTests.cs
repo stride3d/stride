@@ -77,6 +77,31 @@ public class NativeLockFileTests : IDisposable
     }
 
     [Fact]
+    public void TryOpenLockedFile_ExclusiveExcludesOthers_SharedExcludesExclusive()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"locktest4_{Guid.NewGuid():N}.lock");
+        try
+        {
+            using (var exclusive = NativeLockFile.TryOpenLockedFile(path, exclusive: true))
+            {
+                Assert.NotNull(exclusive);
+                Assert.Null(NativeLockFile.TryOpenLockedFile(path, exclusive: true));
+                Assert.Null(NativeLockFile.TryOpenLockedFile(path, exclusive: false));
+            }
+
+            using var shared1 = NativeLockFile.TryOpenLockedFile(path, exclusive: false);
+            using var shared2 = NativeLockFile.TryOpenLockedFile(path, exclusive: false);
+            Assert.NotNull(shared1);
+            Assert.NotNull(shared2);
+            Assert.Null(NativeLockFile.TryOpenLockedFile(path, exclusive: true));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void TryLockFile_WithExclusiveLock_CanLockFile()
     {
         bool result = NativeLockFile.TryLockFile(testFileStream!, 0, 100, exclusive: true, failImmediately: true);
