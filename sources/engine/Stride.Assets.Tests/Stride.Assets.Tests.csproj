@@ -90,6 +90,7 @@
     <Compile Include="TestSkyboxAssetCompiler.cs" />
     <Compile Include="TestPrefabAsset.cs" />
     <Compile Include="TestGraphicsCompositorUpgrader.cs" />
+    <Compile Include="TestNodeNameUpgraders.cs" />
     <Compile Include="TestAssetUpgrade.cs" />
     <Compile Include="TestSystemFontProvider.cs" />
     <Compile Include="TestSpriteFontBitmaps.cs" />
