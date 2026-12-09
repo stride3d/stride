@@ -66,6 +66,22 @@ namespace Stride.Core.Presentation.Tests
         }
 
         [Fact]
+        public void TestRemoveAllNotifiesOneReset()
+        {
+            var set = new ObservableList<string>(["aaa", "bbb", "ccc", "bbd"]);
+            var actions = new List<NotifyCollectionChangedAction>();
+            set.CollectionChanged += (sender, e) => actions.Add(e.Action);
+
+            Assert.Equal(2, set.RemoveAll(x => x.StartsWith('b')));
+
+            Assert.Equal(["aaa", "ccc"], set);
+            Assert.Equal([NotifyCollectionChangedAction.Reset], actions);
+            // Nothing to remove: no notification
+            Assert.Equal(0, set.RemoveAll(x => x == "zzz"));
+            Assert.Single(actions);
+        }
+
+        [Fact]
         public void TestAddRange()
         {
             var list = new List<string> { "aaa", "bbb", "ccc" };

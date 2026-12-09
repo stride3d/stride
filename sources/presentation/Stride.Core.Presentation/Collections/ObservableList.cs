@@ -2,10 +2,8 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System.Collections.ObjectModel;
-#if SUPPORT_RANGE_ACTION
 using System.Collections.Specialized;
 using System.ComponentModel;
-#endif
 using Stride.Core.Annotations;
 
 namespace Stride.Core.Presentation.Collections
@@ -62,6 +60,45 @@ namespace Stride.Core.Presentation.Collections
                 Add(item);
             }
 #endif
+        }
+
+        /// <summary>
+        /// Removes the items that match, and notifies one reset for all of them.
+        /// </summary>
+        /// <remarks>
+        /// A view that rebuilds on each change (a log viewer) rebuilds once, where removing the items one by one would make it rebuild
+        /// for each.
+        /// </remarks>
+        /// <returns>The number of items removed.</returns>
+        [CollectionAccess(CollectionAccessType.ModifyExistingContent)]
+        public int RemoveAll(Predicate<T> match)
+        {
+            CheckReentrancy();
+            int removed;
+            if (Items is List<T> list)
+            {
+                removed = list.RemoveAll(match);
+            }
+            else
+            {
+                removed = 0;
+                for (var i = Items.Count - 1; i >= 0; i--)
+                {
+                    if (match(Items[i]))
+                    {
+                        Items.RemoveAt(i);
+                        removed++;
+                    }
+                }
+            }
+
+            if (removed > 0)
+            {
+                OnPropertyChanged(new PropertyChangedEventArgs("Count"));
+                OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+                OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+            }
+            return removed;
         }
 
         [CollectionAccess(CollectionAccessType.Read)]
