@@ -28,7 +28,13 @@ namespace Stride.Rendering
         private readonly Dictionary<string, List<CompilerResults>> earlyCompilerCache = new Dictionary<string, List<CompilerResults>>();
         private Dictionary<EffectBytecode, Effect> cachedEffects = new Dictionary<EffectBytecode, Effect>();
 #if STRIDE_PLATFORM_DESKTOP
+        // Created with the first shader file found on this machine, and disposed under its lock
         private DirectoryWatcher directoryWatcher;
+        private readonly object directoryWatcherLock = new();
+        private bool directoryWatcherDisposed;
+        // Starting the watch of a folder takes tens of milliseconds on macOS: the shader files of each new effect are tracked on
+        // the thread pool, one effect after the other (chained under the lock of cachedEffects)
+        private Task shaderFilesTracking = Task.CompletedTask;
 #endif
         // The watched shader files, to find the changes the watcher missed
         private readonly FileWriteTimes shaderFileTimes = new();
@@ -69,10 +75,6 @@ namespace Stride.Rendering
 
 #if STRIDE_PLATFORM_DESKTOP
             Enabled = true;
-            directoryWatcher = new DirectoryWatcher("*.sdsl");
-            directoryWatcher.Modified += FileModifiedEvent;
-            directoryWatcher.ChangesMissed += FileChangesMissed;
-            // TODO: sdfx too
 #endif
 
             isInitialized = true;
@@ -100,12 +102,16 @@ namespace Stride.Rendering
             }
 
 #if STRIDE_PLATFORM_DESKTOP
-            if (directoryWatcher is not null)
+            lock (directoryWatcherLock)
             {
-                directoryWatcher.Modified -= FileModifiedEvent;
-                directoryWatcher.ChangesMissed -= FileChangesMissed;
-                directoryWatcher.Dispose();
-                directoryWatcher = null;
+                directoryWatcherDisposed = true;
+                if (directoryWatcher is not null)
+                {
+                    directoryWatcher.Modified -= FileModifiedEvent;
+                    directoryWatcher.ChangesMissed -= FileChangesMissed;
+                    directoryWatcher.Dispose();
+                    directoryWatcher = null;
+                }
             }
 #endif
 
@@ -215,6 +221,7 @@ namespace Stride.Rendering
                     cachedEffects.Add(bytecode, effect);
 
 #if STRIDE_PLATFORM_DESKTOP
+                    var filePaths = new List<string>();
                     foreach (var type in bytecode.HashSources.Keys)
                     {
                         var storagePath = EffectCompilerBase.GetStoragePathFromShaderType(type);
@@ -231,16 +238,71 @@ namespace Stride.Rendering
                             }
                         }
                         if (filePath is not null)
-                        {
-                            directoryWatcher.Track(filePath);
-                            shaderFileTimes.Add(filePath);
-                        }
+                            filePaths.Add(filePath);
                     }
+                    shaderFilesTracking = shaderFilesTracking.ContinueWith(_ => TrackShaderFiles(filePaths), TaskScheduler.Default);
 #endif
                 }
             }
             return effect;
         }
+
+#if STRIDE_PLATFORM_DESKTOP
+        /// <summary>
+        /// Waits until the shader files of the effects created so far are watched.
+        /// </summary>
+        internal void WaitForShaderFilesTracking()
+        {
+            Task tracking;
+            lock (cachedEffects)
+                tracking = shaderFilesTracking;
+            tracking.Wait();
+        }
+
+        /// <summary>
+        /// Gets the directories watched for changes of the shader files.
+        /// </summary>
+        internal List<string> GetWatchedDirectories()
+        {
+            lock (directoryWatcherLock)
+                return directoryWatcher?.GetTrackedDirectories() ?? [];
+        }
+
+        private void TrackShaderFiles(List<string> filePaths)
+        {
+            foreach (var filePath in filePaths)
+            {
+                // A game that runs on another machine than the one that built it has no source to watch. Each file is tracked
+                // once: nothing untracks it.
+                if (!File.Exists(filePath) || !shaderFileTimes.Add(filePath))
+                    continue;
+
+                lock (directoryWatcherLock)
+                {
+                    if (directoryWatcherDisposed)
+                        return;
+
+                    if (directoryWatcher is null)
+                    {
+                        directoryWatcher = new DirectoryWatcher("*.sdsl");
+                        directoryWatcher.Modified += FileModifiedEvent;
+                        directoryWatcher.ChangesMissed += FileChangesMissed;
+                        // TODO: sdfx too
+                    }
+
+                    try
+                    {
+                        directoryWatcher.Track(filePath);
+                    }
+                    catch (Exception e)
+                    {
+                        // On Linux, past the inotify limits
+                        Log.Warning($"The changes of '{filePath}' won't reload the effects that use it.", e);
+                    }
+                }
+            }
+        }
+#endif
 
         private CompilerResults GetCompilerResults(string effectName, CompilerParameters compilerParameters)
         {
