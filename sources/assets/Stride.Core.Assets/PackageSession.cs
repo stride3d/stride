@@ -1385,7 +1385,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
             // Companion packages declared by the packages loaded above
             LoadEditorPackages |= loadParameters.LoadEditorPackages;
             EditorToolkit ??= loadParameters.EditorToolkit;
-            LoadCompanionPackages(GetRootDirectory(), log, LoadEditorPackages, EditorToolkit);
+            LoadCompanionPackages(RootDirectory, log, LoadEditorPackages, EditorToolkit);
         }
         finally
         {

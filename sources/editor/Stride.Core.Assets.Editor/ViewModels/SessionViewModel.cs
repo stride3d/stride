@@ -328,6 +328,9 @@ public sealed partial class SessionViewModel : DirtiableEditableViewModel, IAsse
 
     public UFile SolutionPath => session.SolutionPath;
 
+    /// <inheritdoc cref="PackageSession.RootDirectory"/>
+    public string? RootDirectory => session.RootDirectory;
+
     public AssetSourceTrackerViewModel? SourceTracker { get; private set; }
 
     public IObservableCollection<PackageViewModel> StorePackages => PackageCategories[StorePackageCategoryName].Content;
