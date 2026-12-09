@@ -21,12 +21,12 @@ public class AnimatedModelScreenshots : IScreenshotTest
         // buttons at the very top-left corner of the portrait viewport.
         await ctx.Tap(new Vector2(0.05f, 0.02f), TimeSpan.FromMilliseconds(500));
         await ctx.WaitTime(TimeSpan.FromMilliseconds(2000));
-        await ctx.Screenshot("idle", claudeFallback: "Knight character standing in idle stance (legs roughly together, arms at sides). Exact pose phase varies between runs.");
+        await ctx.Screenshot("idle", claudeFallback: "Knight in idle stance (legs roughly together, arms at sides) facing the camera (lit visor and chest visible) in the main view; the two small views show its back. Exact pose phase varies between runs.");
         await ctx.WaitTime(TimeSpan.FromMilliseconds(500));
 
         await ctx.Tap(new Vector2(0.05f, 0.05f), TimeSpan.FromMilliseconds(500));
         await ctx.WaitTime(TimeSpan.FromMilliseconds(2000));
-        await ctx.Screenshot("run", claudeFallback: "Knight character in a running pose (legs apart mid-stride). Exact pose phase varies between runs.");
+        await ctx.Screenshot("run", claudeFallback: "Knight in a running pose (legs apart mid-stride) facing the camera (lit visor and chest visible) in the main view; the two small views show its back. Exact pose phase varies between runs.");
         await ctx.WaitTime(TimeSpan.FromMilliseconds(500));
 
         ctx.Exit();
