@@ -12,8 +12,8 @@ using Xunit;
 namespace Stride.Graphics.Tests;
 
 /// <summary>
-/// A texture read back through a staging texture gives the bytes it was created with, also for block-compressed formats,
-/// whose rows are rows of blocks.
+/// A texture read back through a staging texture, or through the <c>GetData</c> overload that allocates the array, gives
+/// the bytes it was created with, also for block-compressed formats, whose rows are rows of blocks.
 /// </summary>
 public class TestStagingTextureReadback : GraphicTestGameBase
 {
@@ -76,6 +76,14 @@ public class TestStagingTextureReadback : GraphicTestGameBase
 
                     Assert.True(expected.AsSpan().SequenceEqual(ReadMapped(commandList, staging, format, width, height, arraySlice, mipLevel)),
                                 $"The mapped staging texture of array slice {arraySlice}, mip {mipLevel} differs.");
+
+                    // The overload that allocates the array sizes it from the rows of blocks of the mip-level
+                    Assert.True(expected.AsSpan().SequenceEqual(texture.GetData<byte>(commandList, arraySlice, mipLevel)),
+                                $"GetData<byte> of array slice {arraySlice}, mip {mipLevel} differs.");
+
+                    var (rowPitch, _, _) = ComputePitch(format, width, height, mipLevel);
+                    Assert.Equal(rowPitch / sizeof(uint), texture.CalculateWidth<uint>(mipLevel));
+                    Assert.Equal(expected.Length / sizeof(uint), texture.CalculatePixelDataCount<uint>(mipLevel));
                 }
             }
         });

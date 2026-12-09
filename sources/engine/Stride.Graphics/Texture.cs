@@ -836,6 +836,9 @@ namespace Stride.Graphics
         ///       int widthAsFloats = texture.CalculateWidth&lt;float>(); // 100 floats
         ///     </code>
         ///   </para>
+        ///   <para>
+        ///     For a block-compressed format, this is the width of a row of blocks.
+        ///   </para>
         /// </remarks>
         /// <exception cref="ArgumentException">
         ///   The largestSize of <see cref="Format"/> and the largestSize of <typeparamref name="TData"/> does not match.
@@ -843,12 +846,9 @@ namespace Stride.Graphics
         /// </exception>
         public unsafe int CalculateWidth<TData>(int mipLevel = 0) where TData : unmanaged
         {
-            var mipWidth = CalculateMipSize(Width, mipLevel);
+            var rowStride = GetMipMapDescription(mipLevel).RowStride;
 
-            var rowStride = mipWidth * Format.SizeInBytes;
-            var dataStrideInBytes = mipWidth * sizeof(TData);
-
-            var (width, rem) = Math.DivRem(rowStride * mipWidth, dataStrideInBytes);
+            var (width, rem) = Math.DivRem(rowStride, sizeof(TData));
 
             if (rem != 0)
                 throw new ArgumentException("sizeof(TData) / sizeof(Format) * Width is not an integer");
@@ -881,9 +881,10 @@ namespace Stride.Graphics
         /// <seealso cref="CalculateWidth{TData}(int)"/>
         public int CalculatePixelDataCount<TData>(int mipLevel = 0) where TData : unmanaged
         {
-            return CalculateWidth<TData>(mipLevel)
-                 * CalculateMipSize(Height, mipLevel)
-                 * CalculateMipSize(Depth, mipLevel);
+            ref readonly var mipmap = ref GetMipMapDescription(mipLevel);
+
+            // A block-compressed format has one row per row of blocks
+            return CalculateWidth<TData>(mipLevel) * mipmap.HeightPacked * mipmap.Depth;
         }
 
         #region Debug
