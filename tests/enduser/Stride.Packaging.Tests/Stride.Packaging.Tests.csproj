@@ -16,6 +16,8 @@
     <!-- xunit.v3 runs the tests through dotnet test, not through the Stride xUnit 2 launcher -->
     <IncludeXunitLauncher>false</IncludeXunitLauncher>
     <SkipSourceLink>true</SkipSourceLink>
+    <!-- The shaders of the fixtures belong to the fixtures -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Fixtures\**</DefaultItemExcludes>
     <!-- Override SDK test output path since this project is outside sources/ -->
     <OutputPath>$(MSBuildThisFileDirectory)..\..\..\bin\Tests\$(MSBuildProjectName)\$(StrideHostPlatform)\</OutputPath>
     <DefineConstants Condition="'$(StrideRedirectPackages)' == 'true'">$(DefineConstants);STRIDE_REDIRECT_PACKAGES</DefineConstants>
