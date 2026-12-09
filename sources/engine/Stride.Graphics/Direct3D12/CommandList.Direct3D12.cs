@@ -2353,7 +2353,7 @@ namespace Stride.Graphics
         /// </param>
         /// <param name="lengthInBytes">
         ///   The length in bytes of the memory to map from the sub-resource.
-        ///   Defaults to 0, which means the entire sub-resource is mapped.
+        ///   Defaults to 0, which means the rest of the sub-resource after <paramref name="offsetInBytes"/>.
         /// </param>
         /// <returns>A <see cref="MappedResource"/> structure pointing to the GPU resource mapped for CPU access.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="resource"/> is <see langword="null"/>.</exception>
@@ -2447,6 +2447,7 @@ namespace Stride.Graphics
 
             var rowPitch = 0;
             var depthStride = 0;
+            var memoryOffset = offsetInBytes;
             GraphicsResourceUsage usage;
 
             if (resource is Texture texture)
@@ -2454,7 +2455,7 @@ namespace Stride.Graphics
                 usage = texture.Usage;
 
                 if (lengthInBytes == 0)
-                    lengthInBytes = texture.ComputeSubResourceSize(subResourceIndex);
+                    lengthInBytes = texture.ComputeSubResourceSize(subResourceIndex) - offsetInBytes;
 
                 rowPitch = texture.ComputeRowPitch(subResourceIndex % texture.MipLevelCount);
                 depthStride = texture.ComputeSlicePitch(subResourceIndex % texture.MipLevelCount);
@@ -2462,7 +2463,7 @@ namespace Stride.Graphics
                 if (usage == GraphicsResourceUsage.Staging)
                 {
                     // Internally it's a Buffer, so adapt resource index and offset
-                    offsetInBytes = texture.ComputeBufferOffset(subResourceIndex, depthSlice: 0);
+                    memoryOffset += texture.ComputeBufferOffset(subResourceIndex, depthSlice: 0);
                     subResourceIndex = 0;
                 }
             }
@@ -2471,7 +2472,7 @@ namespace Stride.Graphics
                 usage = buffer.Usage;
 
                 if (lengthInBytes == 0)
-                    lengthInBytes = buffer.SizeInBytes;
+                    lengthInBytes = buffer.SizeInBytes - offsetInBytes;
             }
             else throw new ArgumentException("Only Buffers and Textures can be mapped", nameof(resource));
 
@@ -2549,7 +2550,7 @@ namespace Stride.Graphics
             if (result.IsFailure)
                 result.Throw();
 
-            var mappedData = new DataBox((IntPtr)((byte*) mappedMemory + offsetInBytes), rowPitch, depthStride);
+            var mappedData = new DataBox((IntPtr)((byte*) mappedMemory + memoryOffset), rowPitch, depthStride);
             return new MappedResource(resource, subResourceIndex, mappedData, offsetInBytes, lengthInBytes);
         }
 

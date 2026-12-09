@@ -29,8 +29,8 @@ public readonly partial struct MappedResource
     /// <param name="resource">The Graphics Resource mapped for CPU access.</param>
     /// <param name="subResourceIndex">Index of the mapped sub-resource.</param>
     /// <param name="dataBox">The data box specifying how the data is laid out in memory.</param>
-    /// <param name="offsetInBytes">The offset since the beginning of the buffer, in bytes.</param>
-    /// <param name="sizeInBytes">The size of the mapped resource, in bytes.</param>
+    /// <param name="offsetInBytes">The offset of the mapped range from the beginning of the sub-resource, in bytes.</param>
+    /// <param name="sizeInBytes">The size of the mapped range, in bytes.</param>
     internal MappedResource(GraphicsResource resource, int subResourceIndex, DataBox dataBox, int offsetInBytes, int sizeInBytes) : this()
     {
         Resource = resource;
@@ -59,12 +59,12 @@ public readonly partial struct MappedResource
     // TODO: These two fields are not used for now. Client code uses DataBox directly. Remove them?
 
     /// <summary>
-    ///   The offset of the mapped resource since the beginning of the buffer, in bytes.
+    ///   The offset of the mapped range from the beginning of the sub-resource, in bytes.
     /// </summary>
     public readonly int OffsetInBytes;
 
     /// <summary>
-    ///   The size of the mapped resource, in bytes.
+    ///   The size of the mapped range, in bytes.
     /// </summary>
     public readonly int SizeInBytes;
 }

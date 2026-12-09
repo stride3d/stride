@@ -1492,7 +1492,7 @@ namespace Stride.Graphics
         /// </param>
         /// <param name="lengthInBytes">
         ///   The length in bytes of the memory to map from the sub-resource.
-        ///   Defaults to 0, which means the entire sub-resource is mapped.
+        ///   Defaults to 0, which means the rest of the sub-resource after <paramref name="offsetInBytes"/>.
         /// </param>
         /// <returns>A <see cref="MappedResource"/> structure pointing to the GPU resource mapped for CPU access.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="resource"/> is <see langword="null"/>.</exception>
@@ -1569,10 +1569,18 @@ namespace Stride.Graphics
         /// </remarks>
         public unsafe partial MappedResource MapSubResource(GraphicsResource resource, int subResourceIndex, MapMode mapMode, bool doNotWait = false, int offsetInBytes = 0, int lengthInBytes = 0)
         {
-            // TODO: D3D 11 does not support lengthInBytes, we should throw an exception if it is not 0?
-            // TODO: Also, even if not used, as we are returning it in MappedResource, shouldn't we compute it the same as in D3D 12?
-
             ArgumentNullException.ThrowIfNull(resource);
+
+            // Direct3D 11 maps the whole sub-resource: the length is the part the caller uses, reported as on the other APIs
+            if (lengthInBytes == 0)
+            {
+                lengthInBytes = resource switch
+                {
+                    Texture texture => texture.ComputeSubResourceSize(subResourceIndex) - offsetInBytes,
+                    Buffer buffer => buffer.SizeInBytes - offsetInBytes,
+                    _ => 0,
+                };
+            }
 
             // This resource has just been recycled by the GraphicsResourceAllocator, we force a rename to avoid GPU => GPU sync point
             if (resource.DiscardNextMap && mapMode == MapMode.WriteNoOverwrite)
@@ -1596,7 +1604,7 @@ namespace Stride.Graphics
             {
                 mappedSubresource.PData = (byte*) mappedSubresource.PData + offsetInBytes;
             }
-            return mappedResource;
+            return new MappedResource(resource, subResourceIndex, mappedResource.DataBox, offsetInBytes, lengthInBytes);
         }
 
         // TODO GRAPHICS REFACTOR what should we do with this?
