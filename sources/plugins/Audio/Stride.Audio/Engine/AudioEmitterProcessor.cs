@@ -143,8 +143,8 @@ namespace Stride.Audio
                 }
 
                 var emitter = associatedData.AudioEmitter;
-                emitter.WorldTransform = associatedData.TransformComponent.WorldMatrix;
-                var pos = emitter.WorldTransform.TranslationVector;
+                var worldMatrix = associatedData.TransformComponent.WorldMatrix;
+                var pos = worldMatrix.TranslationVector;
 
                 // Units per second, as the audio backends expect. No velocity without a previous frame to compare with.
                 emitter.Velocity = associatedData.HasPreviousPosition && elapsedSeconds > 0
@@ -154,8 +154,8 @@ namespace Stride.Audio
                 emitter.Position = pos;
 
                 // An axis with a scale of zero has no direction: the emitter keeps the orientation it had.
-                var forward = (Vector3)emitter.WorldTransform.Row3;
-                var up = (Vector3)emitter.WorldTransform.Row2;
+                var forward = (Vector3)worldMatrix.Row3;
+                var up = (Vector3)worldMatrix.Row2;
                 if (forward.Length() > MathUtil.ZeroTolerance && up.Length() > MathUtil.ZeroTolerance)
                 {
                     emitter.Forward = forward;

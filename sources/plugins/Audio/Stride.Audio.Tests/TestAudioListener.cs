@@ -98,5 +98,19 @@ namespace Stride.Audio.Tests
             // 4. Check that Up throws InvalidOperationException when vector is Zero
             Assert.Throws<InvalidOperationException>(() => defaultListener.Up = Vector3.Zero);
         }
+
+        /// <summary>
+        /// The transform given to the audio layer comes from the position and the orientation.
+        /// </summary>
+        [Fact]
+        public void TestWorldTransform()
+        {
+            var listener = new AudioListener { Position = new Vector3(1, 2, 3) };
+            Assert.Equal(Matrix.Translation(1, 2, 3), listener.WorldTransform);
+
+            // Forward along X, as after a quarter turn around Y.
+            listener.Forward = new Vector3(1, 0, 0);
+            Assert.Equal(new Matrix(0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 2, 3, 1), listener.WorldTransform);
+        }
     }
 }
