@@ -120,21 +120,31 @@ namespace Stride.Assets.Editor.Thumbnails
 
                     thumbnailBuilderHelper.InitializeRenderTargets(PixelFormat.R8G8B8A8_UNorm_SRgb, animationPreviewTexture.Width, animationPreviewTexture.Height);
 
-                    // Generate thumbnail with status icon
-                    // Clear (transparent)
-                    thumbnailBuilderHelper.GraphicsContext.CommandList.Clear(thumbnailBuilderHelper.RenderTarget, new Color4());
-                    thumbnailBuilderHelper.GraphicsContext.CommandList.SetRenderTargetAndViewport(null, thumbnailBuilderHelper.RenderTarget);
+                    // A frame: without End() the device never releases what a frame leaves behind
+                    thumbnailBuilderHelper.GraphicsDevice.Begin();
+                    try
+                    {
+                        thumbnailBuilderHelper.GraphicsContext.ResourceGroupAllocator.Reset(thumbnailBuilderHelper.GraphicsContext.CommandList);
 
-                    // Render thumbnail and status sprite
-                    thumbnailBuilderHelper.SpriteBatch.Begin(thumbnailBuilderHelper.GraphicsContext);
-                    thumbnailBuilderHelper.SpriteBatch.Draw(animationPreviewTexture, Vector2.Zero, new Color(0xFF, 0xFF, 0xFF, 0x20));
-                    thumbnailBuilderHelper.SpriteBatch.Draw(generatedThumbnail, Vector2.Zero);
-                    thumbnailBuilderHelper.SpriteBatch.End();
+                        // Generate thumbnail with status icon
+                        // Clear (transparent)
+                        thumbnailBuilderHelper.GraphicsContext.CommandList.Clear(thumbnailBuilderHelper.RenderTarget, new Color4());
+                        thumbnailBuilderHelper.GraphicsContext.CommandList.SetRenderTargetAndViewport(null, thumbnailBuilderHelper.RenderTarget);
 
-                    thumbnailBuilderHelper.GraphicsDevice.ColorSpace = oldColorSpace;
+                        // Render thumbnail and status sprite
+                        thumbnailBuilderHelper.SpriteBatch.Begin(thumbnailBuilderHelper.GraphicsContext);
+                        thumbnailBuilderHelper.SpriteBatch.Draw(animationPreviewTexture, Vector2.Zero, new Color(0xFF, 0xFF, 0xFF, 0x20));
+                        thumbnailBuilderHelper.SpriteBatch.Draw(generatedThumbnail, Vector2.Zero);
+                        thumbnailBuilderHelper.SpriteBatch.End();
+                    }
+                    finally
+                    {
+                        thumbnailBuilderHelper.GraphicsDevice.End();
+                        thumbnailBuilderHelper.GraphicsDevice.ColorSpace = oldColorSpace;
+                    }
 
                     // Read back result to image
-                    thumbnailBuilderHelper.RenderTarget.GetData(thumbnailBuilderHelper.GraphicsContext.CommandList, thumbnailBuilderHelper.RenderTargetStaging, new Span<byte>((void*)image.PixelBuffer[0].DataPointer, image.PixelBuffer[0].BufferStride));
+                    thumbnailBuilderHelper.ReadRenderTarget(new Span<byte>((void*)image.PixelBuffer[0].DataPointer, image.PixelBuffer[0].BufferStride));
                     image.Description.Format = thumbnailBuilderHelper.RenderTarget.Format; // In case channels are swapped
                 }
             }

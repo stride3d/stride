@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 
 using Stride.Graphics;
@@ -13,13 +12,14 @@ namespace Stride.Rendering.Images
     /// Allow readback a Texture from GPU to CPU with a frame delay count to avoid blocking read.
     /// </summary>
     /// <typeparam name="T">Pixel struct that should match the input texture format</typeparam>
-    /// <remarks>The input texture should be small enough to avoid CPU/GPU readback stalling</remarks>
+    /// <remarks>
+    /// Each frame copies the input with a <see cref="TextureReadback"/> and takes the newest copy the GPU is done with,
+    /// without waiting for the GPU.
+    /// </remarks>
     public class ImageReadback<T> : ImageEffect where T : unmanaged
     {
-        private readonly List<Texture> stagingTargets;
-
-        private readonly List<bool> stagingUsed;
-        private int currentStagingIndex;
+        private TextureReadback readback;
+        private int copiesWithoutResult;
         private T[] result;
 
         private Texture inputTexture;
@@ -34,14 +34,12 @@ namespace Stride.Rendering.Images
         /// </summary>
         public ImageReadback()
         {
-            stagingUsed = new List<bool>();
-            stagingTargets = new List<Texture>();
             FrameDelayCount = 16;
             clock = new Stopwatch();
         }
 
         /// <summary>
-        /// Gets or sets the number of frame to store before reading back. Default is <c>16</c>.
+        /// Gets or sets the number of copies of the input the GPU may not have run yet. Default is <c>16</c>.
         /// </summary>
         /// <value>The frame delay count.</value>
         public int FrameDelayCount
@@ -68,16 +66,17 @@ namespace Stride.Rendering.Images
         public bool IsResultAvailable { get; private set; }
 
         /// <summary>
-        /// Gets a boolean indicating whether the readback is slow and may be stalling, indicating a <see cref="FrameDelayCount"/> to low or
-        /// an input texture too large for an efficient non-blocking readback.
+        /// Gets a boolean indicating whether the readback is slow: the GPU has run none of the last <see cref="FrameDelayCount"/>
+        /// copies, or <see cref="ForceGetLatestBlocking"/> waited for the GPU.
         /// </summary>
-        /// <value>The readback is slow and stalling.</value>
+        /// <value>The readback is slow.</value>
         public bool IsSlow { get; private set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether [force get latest blocking].
+        /// Gets or sets a value indicating whether each frame reads its own copy of the input back, flushing the Command List
+        /// and waiting for the GPU. For tools and tests: it stalls the frame.
         /// </summary>
-        /// <value><c>true</c> if [force get latest blocking]; otherwise, <c>false</c>.</value>
+        /// <value><c>true</c> to wait for the copy of the frame; otherwise, <c>false</c>.</value>
         public bool ForceGetLatestBlocking { get; set; }
 
         /// <summary>
@@ -106,12 +105,8 @@ namespace Stride.Rendering.Images
 
         public override void Reset()
         {
-            // Make sure that StagingUsed is reseted
-            for (int i = 0; i < stagingUsed.Count; i++)
-            {
-                stagingUsed[i] = false;
-            }
-
+            // Forget the copies of earlier frames
+            DisposeStaging();
             base.Reset();
         }
 
@@ -125,47 +120,23 @@ namespace Stride.Rendering.Images
             // Make sure that we have all staging prepared
             EnsureStaging(input);
 
-            // Copy to staging resource
-            context.CommandList.Copy(input, stagingTargets[currentStagingIndex]);
-            stagingUsed[currentStagingIndex] = true;
-
-            // Read-back to CPU using a ring of staging buffers
             IsResultAvailable = false;
             IsSlow = false;
 
             if (ForceGetLatestBlocking)
             {
-                stagingTargets[currentStagingIndex].GetData(context.CommandList, result);
-                IsResultAvailable = true;
+                readback.Copy(context.CommandList, input);
+                readback.Wait(context.CommandList);
+                IsResultAvailable = readback.TryGetData<T>(result);
                 IsSlow = true;
             }
             else
             {
-                for (int i = stagingTargets.Count - 1; !IsResultAvailable && i >= 0; i--)
-                {
-                    var oldStagingIndex = (currentStagingIndex + i) % stagingTargets.Count;
-                    var stagingTarget = stagingTargets[oldStagingIndex];
-
-                    // Only try to get data from staging if it has received a copy of the input texture
-                    if (stagingUsed[oldStagingIndex])
-                    {
-                        // If oldest staging target?
-                        if (i == 0)
-                        {
-                            // Get data blocking (otherwise we would loop without getting any readback if StagingCount is not enough high)
-                            stagingTarget.GetData(context.CommandList, result);
-                            IsSlow = true;
-                            IsResultAvailable = true;
-                        }
-                        else if (stagingTarget.GetData(context.CommandList, result, 0, 0, true)) // Get data non-blocking
-                        {
-                            IsResultAvailable = true;
-                        }
-                    }
-                }
-
-                // Move to next staging target
-                currentStagingIndex = (currentStagingIndex + 1) % stagingTargets.Count;
+                // The newest copy the GPU is done with, of an earlier frame
+                IsResultAvailable = readback.TryGetData<T>(result);
+                copiesWithoutResult = IsResultAvailable ? 0 : copiesWithoutResult + 1;
+                IsSlow = copiesWithoutResult > FrameDelayCount;
+                readback.Copy(context.CommandList, input);
             }
 
             // Stop the clock.
@@ -174,8 +145,8 @@ namespace Stride.Rendering.Images
 
         private void EnsureStaging(Texture input)
         {
-            // Create all staging texture if input is changing
-            if (inputTexture != input || previousStageCount != frameDelayCount)
+            // A new read-back when the input changes
+            if (readback is null || inputTexture != input || previousStageCount != frameDelayCount)
             {
                 DisposeStaging();
 
@@ -183,12 +154,7 @@ namespace Stride.Rendering.Images
                 {
                     // Allocate result data
                     result = new T[input.CalculatePixelDataCount<T>()];
-
-                    for (int i = 0; i < FrameDelayCount; i++)
-                    {
-                        stagingTargets.Add(input.ToStaging());
-                        stagingUsed.Add(false);
-                    }
+                    readback = new TextureReadback(input.GraphicsDevice, FrameDelayCount);
                 }
 
                 previousStageCount = frameDelayCount;
@@ -198,12 +164,9 @@ namespace Stride.Rendering.Images
 
         private void DisposeStaging()
         {
-            foreach (var stagingTarget in stagingTargets)
-            {
-                stagingTarget.Dispose();
-            }
-            stagingUsed.Clear();
-            stagingTargets.Clear();
+            readback?.Dispose();
+            readback = null;
+            copiesWithoutResult = 0;
         }
 
         protected override void Destroy()

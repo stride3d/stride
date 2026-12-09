@@ -244,6 +244,32 @@ public class TestTextureReadback : GraphicTestGameBase
     }
 
     [Fact]
+    public void AThreadThatBeganNoFrameWaitsForItsOwnCopy()
+    {
+        PerformTest(game =>
+        {
+            var device = game.GraphicsDevice;
+            var commandList = game.GraphicsContext.CommandList;
+            var data = RandomBytes(7 * 5 * 4, seed: 10);
+            using var texture = Texture.New2D(device, 7, 5, PixelFormat.R8G8B8A8_UNorm, data);
+            using var readback = new TextureReadback(device);
+
+            // The thread of the frame only waits: the other one is alone to use the Command List
+            var pixels = new byte[data.Length];
+            var reader = Task.Run(() =>
+            {
+                readback.Copy(commandList, texture);
+                readback.Wait(commandList);
+                return readback.TryGetData<byte>(pixels);
+            });
+            Assert.True(reader.Wait(TimeSpan.FromSeconds(30)), "The wait never ends.");
+
+            Assert.True(reader.Result);
+            Assert.Equal(data, pixels);
+        });
+    }
+
+    [Fact]
     public void AReadbackReadsABoxOfA3DTexture()
     {
         PerformTest(game =>

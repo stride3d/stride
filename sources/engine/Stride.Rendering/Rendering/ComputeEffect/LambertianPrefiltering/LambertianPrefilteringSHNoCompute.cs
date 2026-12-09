@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
 using Stride.Rendering.Images;
@@ -84,11 +85,16 @@ namespace Stride.Rendering.ComputeEffect.LambertianPrefiltering
                 intermediateTextures.Add(NewScopedRenderTarget2D(intermediateSize.X, intermediateSize.Y, PixelFormat.R32G32B32A32_Float));
             }
 
-            // Create a staging texture for each coefficient
-            var stagingTextures = new Texture[coefficientsCount];
-            var stagingDescription = intermediateTextures[intermediateTextures.Count - 1].Description.ToStagingDescription();
+            // A place in one read-back Buffer for each coefficient
+            var lastTexture = intermediateTextures[intermediateTextures.Count - 1];
+            var footprints = new TextureFootprint[coefficientsCount];
+            long readbackSize = 0;
             for (var c = 0; c < coefficientsCount; c++)
-                stagingTextures[c] = Texture.New(GraphicsDevice, stagingDescription);
+            {
+                footprints[c] = lastTexture.GetCopyableFootprint(subresource: 0, readbackSize);
+                readbackSize = footprints[c].Offset + footprints[c].Size;
+            }
+            using var readback = Buffer.Readback.New(GraphicsDevice, checked((int) readbackSize));
 
             // Calculate one coefficient at a time
             for (var c = 0; c < coefficientsCount; c++)
@@ -107,16 +113,17 @@ namespace Stride.Rendering.ComputeEffect.LambertianPrefiltering
                     ((RendererBase)secondPassEffect).Draw(context);
                 }
 
-                context.CommandList.Copy(intermediateTextures[intermediateTextures.Count - 1], stagingTextures[c]);
+                context.CommandList.CopyTextureToBuffer(lastTexture, subresource: 0, readback, footprints[c].Offset);
             }
 
             // Create and initialize result SH
             PrefilteredLambertianSH = new SphericalHarmonics(HarmonicOrder);
 
             // Read back coefficients and store it in the SH
+            var coefficients = readback.GetData<byte>(context.CommandList);
             for (var c = 0; c < coefficientsCount; c++)
             {
-                var value = stagingTextures[c].GetData<Vector4>(context.CommandList)[0];
+                var value = MemoryMarshal.Read<Vector4>(coefficients.AsSpan(checked((int) footprints[c].Offset)));
                 PrefilteredLambertianSH.Coefficients[c] = 4 * MathUtil.Pi / value.W * new Color3(value.X, value.Y, value.Z);
             }
         }

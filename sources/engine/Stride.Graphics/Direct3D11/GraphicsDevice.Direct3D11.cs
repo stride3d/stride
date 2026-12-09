@@ -49,7 +49,7 @@ namespace Stride.Graphics
         // The Read Buffers the GPU copies into that the next signal of GraphicsFence follows
         private readonly List<GraphicsResource> unsignaledWrites = [];
 
-        // The thread that uses the immediate context: the one that began the last frame, or created the device
+        // The thread that uses the immediate context: the last one that created the device, began a frame or recorded a read-back
         private int renderThreadId;
 
         // The read-backs with a copy the CPU can't read yet, which the render thread maps once the GPU has run it
@@ -288,8 +288,8 @@ namespace Stride.Graphics
         public GpuSyncPoint ExecuteCommandLists(int count, CompiledCommandList[] commandLists) => throw new NotImplementedException();
 
         /// <summary>
-        ///   Gets a value indicating whether the calling thread uses the immediate context: the thread that began the last
-        ///   frame, or that created the device. Only that thread records commands and maps resources.
+        ///   Gets a value indicating whether the calling thread uses the immediate context: the last thread that created the
+        ///   device, began a frame or recorded a copy into a Read Buffer. Only that thread records commands and maps resources.
         /// </summary>
         internal bool IsRenderThread => Environment.CurrentManagedThreadId == Volatile.Read(ref renderThreadId);
 
@@ -320,6 +320,9 @@ namespace Stride.Graphics
         /// </summary>
         internal void TrackGpuWrite(Buffer buffer)
         {
+            // A thread can record outside a frame: it then has to map the copy itself
+            Volatile.Write(ref renderThreadId, Environment.CurrentManagedThreadId);
+
             if (GraphicsFence is null || buffer.UpdatingRecording != 0)
                 return;
 

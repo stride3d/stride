@@ -1797,8 +1797,8 @@ namespace Stride.Graphics
         {
             ArgumentNullException.ThrowIfNull(stream);
 
-            using var staging = ToStaging();
-            Save(commandList, stream, staging, fileType);
+            using var image = GetDataAsImage(commandList);
+            image.Save(stream, fileType);
         }
 
         /// <summary>

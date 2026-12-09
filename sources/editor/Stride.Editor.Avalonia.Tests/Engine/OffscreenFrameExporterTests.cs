@@ -29,7 +29,6 @@ public sealed class OffscreenFrameExporterTests
         using var device = CreateDeviceOrSkip();
         var commandList = GetCommandList(device);
         using var backBuffer = Texture.New2D(device, 8, 4, format, TextureFlags.RenderTarget | TextureFlags.ShaderResource);
-        using var probe = backBuffer.ToStaging();
         var sink = new RecordingSink();
         using var exporter = new OffscreenFrameExporter(sink);
 
@@ -37,18 +36,17 @@ public sealed class OffscreenFrameExporterTests
         {
             commandList.Clear(backBuffer, new Color4(1, 0, 0, 1));
             exporter.EndFrame(commandList, backBuffer);
-            WaitForGpu(commandList, backBuffer, probe);
+            WaitForGpu(commandList, backBuffer);
         }
 
         var bitmap = Assert.Single(sink.Published);
         Assert.Equal(new PixelSize(8, 4), bitmap.PixelSize);
         Assert.Equal(format.ToNonSRgb() == PixelFormat.R8G8B8A8_UNorm ? AvaloniaPixelFormat.Rgba8888 : AvaloniaPixelFormat.Bgra8888, bitmap.Format);
         Assert.Equal(expectedPixel, ReadPixel(bitmap, 7, 3));
-        Assert.Equal(0, exporter.DroppedFrameCount);
     }
 
     [AvaloniaFact]
-    public void TheLatestCompletedFrameIsPublishedAndEarlierOnesAreDropped()
+    public void TheNewestCompletedFrameIsPublished()
     {
         // Direct3D 11 has no command list to submit: its immediate context runs the copies whenever the driver wants, so the
         // test can't keep them in flight
@@ -56,26 +54,25 @@ public sealed class OffscreenFrameExporterTests
         using var device = CreateDeviceOrSkip();
         var commandList = GetCommandList(device);
         using var backBuffer = Texture.New2D(device, 8, 4, PixelFormat.B8G8R8A8_UNorm, TextureFlags.RenderTarget | TextureFlags.ShaderResource);
-        using var probe = backBuffer.ToStaging();
         var sink = new RecordingSink();
         using var exporter = new OffscreenFrameExporter(sink);
 
-        // Three frames without a submission in between: the three staging textures are in flight, the fourth frame is dropped
+        // Four frames without a submission in between: their copies are in flight, none is published
         var colors = new[] { new Color4(1, 0, 0, 1), new Color4(0, 1, 0, 1), new Color4(0, 0, 1, 1), new Color4(1, 1, 0, 1) };
         foreach (var color in colors)
         {
             commandList.Clear(backBuffer, color);
             exporter.EndFrame(commandList, backBuffer);
         }
-        Assert.Equal(1, exporter.DroppedFrameCount);
-        WaitForGpu(commandList, backBuffer, probe);
+        Assert.Empty(sink.Published);
+        WaitForGpu(commandList, backBuffer);
 
-        // The next frame reads the completed copies back and publishes the latest one only
+        // The next frame publishes the newest completed copy only: the fourth frame, yellow
         commandList.Clear(backBuffer, colors[0]);
         exporter.EndFrame(commandList, backBuffer);
 
         var bitmap = Assert.Single(sink.Published);
-        Assert.Equal(0xFF0000FFu, ReadPixel(bitmap, 0, 0));
+        Assert.Equal(0xFFFFFF00u, ReadPixel(bitmap, 0, 0));
     }
 
     private static GraphicsDevice CreateDeviceOrSkip()
@@ -102,11 +99,11 @@ public sealed class OffscreenFrameExporterTests
     /// Submits the command list and waits for the GPU to finish it, so that a frame's copies are complete at the next frame
     /// as they are at the frame rate of the preview game.
     /// </summary>
-    private static void WaitForGpu(CommandList commandList, Texture backBuffer, Texture probe)
+    private static void WaitForGpu(CommandList commandList, Texture backBuffer)
     {
         // A blocking readback waits for the fence of everything submitted before it
         var pixels = new byte[backBuffer.Width * backBuffer.Height * 4];
-        Assert.True(backBuffer.GetData(commandList, probe, pixels.AsSpan()));
+        Assert.True(backBuffer.GetData(commandList, pixels));
         commandList.Flush();
         commandList.Reset();
     }
