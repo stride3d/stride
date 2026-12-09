@@ -9,6 +9,7 @@ using Stride.Core;
 using Stride.Core.Annotations;
 using Stride.Core.IO;
 using Stride.Core.Mathematics;
+using Stride.Core.Yaml;
 using Stride.Assets.Models.Humanoid;
 using Stride.Rendering;
 
@@ -19,9 +20,10 @@ namespace Stride.Assets.Models
     [AssetContentType(typeof(Skeleton))]
     [Display((int)AssetDisplayPriority.Models, "Skeleton", "A skeleton (node hierarchy)")]
     [AssetFormatVersion(StrideConfig.LogicalPackageName, CurrentVersion, "2.0.0.0")]
+    [AssetUpgrader(StrideConfig.LogicalPackageName, "2.0.0.0", "2.1.0.0", typeof(ImporterNodeNamesUpgrader))]
     public class SkeletonAsset : Asset, IAssetWithSource
     {
-        private const string CurrentVersion = "2.0.0.0";
+        private const string CurrentVersion = "2.1.0.0";
 
         /// <summary>
         /// The default file extension used by the <see cref="SkeletonAsset"/>.
@@ -150,5 +152,42 @@ namespace Stride.Assets.Models
                 node.Preserve = !node.Preserve;
         }
 
+        /// <summary>
+        /// Renames the nodes as the importer names them (<see cref="NodeNames.CleanNodeName"/>), here and in the humanoid bones:
+        /// the FBX SDK importer kept spaces, which the build then reports as nodes missing on both sides.
+        /// </summary>
+        private class ImporterNodeNamesUpgrader : AssetUpgraderBase
+        {
+            protected override void UpgradeAsset(AssetMigrationContext context, PackageVersion currentVersion, PackageVersion targetVersion, dynamic asset, PackageLoadingAssetFile assetFile, OverrideUpgraderHint overrideHint)
+            {
+                if (asset.Nodes is not DynamicYamlMapping nodes)
+                    return;
+
+                var names = new List<(dynamic Node, string Name, string Cleaned)>();
+                foreach (dynamic item in nodes)
+                {
+                    var name = (string)item.Value.Name;
+                    if (name != null)
+                        names.Add((item.Value, name, name.CleanNodeName()));
+                }
+
+                // Two nodes that clean to the same name are told apart by a suffix the importer adds: left for a reimport
+                var renames = names.Where(x => x.Cleaned != x.Name && names.Count(y => y.Cleaned == x.Cleaned) == 1).ToDictionary(x => x.Name, x => x.Cleaned);
+                foreach (var (node, name, _) in names)
+                {
+                    if (renames.TryGetValue(name, out var cleaned))
+                        node.Name = cleaned;
+                }
+
+                if (asset.HumanoidBones is DynamicYamlMapping bones)
+                {
+                    foreach (dynamic item in bones)
+                    {
+                        if ((string)item.Value.NodeName is { } nodeName && renames.TryGetValue(nodeName, out var cleaned))
+                            item.Value.NodeName = cleaned;
+                    }
+                }
+            }
+        }
     }
 }
