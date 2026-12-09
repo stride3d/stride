@@ -9,8 +9,9 @@
 - Area labels (`area-*`): from the changed paths (`areas` in `config.json`, weighted by changed lines), then Claude keeps or corrects them, for example a refactor across many folders, or the plugin system.
 - Type label: `bug-fix`, `enhancement` or `engineering`.
 - Flags, only when the diff shows it: `breaking-change`, `behavioral-change`, `performance`. These sort the release notes.
+- CI suites (`suiteLabels` in `config.json`: `ci-gamestudio-screenshots`, `ci-enduser`, `ci-ios`, `ci-android`): the long suites the diff can break. Adding the label starts the suite (`pr-label-suites.yml`), so they are set with the Stride Bot app's token: labels set with `GITHUB_TOKEN` start no workflow. Never `ci-run-on-draft`. Once someone added or removed a suite label, the suites are theirs to pick.
 
-A PR that already has an area and a type label is left alone. A label a maintainer set or removed is never touched again.
+Drafts get none of these: they are picked when the PR is marked ready. A PR that already has an area and a type label keeps them, and only gets its suites picked. A label a maintainer set or removed is never touched again.
 
 **Whose turn** on every ready PR (on PR events, comments, every push to master, and every 10 minutes). Drafts get none of these:
 
@@ -51,6 +52,7 @@ The labels this workflow uses but the repo does not have yet (the status labels,
 
 - The workflow uses `pull_request_target` to label fork PRs, so it runs from the base branch and never checks out or runs PR code. It reads PRs and issues through the API.
 - Claude returns structured output: labels from fixed lists, missing-info keys, and issue numbers it was given. The tool checks each value again, and builds every comment from fixed sentences. The text of a PR or issue cannot make it post anything else.
+- The Stride Bot token is made only for the `pr` command, and can only write to PRs (`permission-pull-requests: write`). At worst, a PR's text makes Claude pick every suite: the suites of a fork PR still wait for a maintainer's approval, and they run through `pull_request`, without secrets.
 
 ## Running it locally
 

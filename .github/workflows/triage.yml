@@ -104,9 +104,21 @@ jobs:
           fi
           echo "command=$command" >> "$GITHUB_OUTPUT"
 
+      # The CI suite labels must start PR Label Suites, and labels set with GITHUB_TOKEN start no workflow: the
+      # Stride Bot app's labels do. Only for the command that picks them, and only to set labels.
+      - name: Get the Stride Bot token
+        id: bot
+        if: startsWith(steps.command.outputs.command, 'pr ') && !contains(steps.command.outputs.command, '--dry-run')
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.STRIDE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.STRIDE_BOT_PRIVATE_KEY }}
+          permission-pull-requests: write
+
       - name: Triage
         env:
           GH_TOKEN: ${{ github.token }}
+          SUITE_LABELS_TOKEN: ${{ steps.bot.outputs.token }}
           # Its own key, in its own Anthropic workspace with its own spend limit. Without it: path areas and status labels only.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_TRIAGE }}
           ACTOR: ${{ github.actor }}

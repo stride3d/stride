@@ -38,6 +38,7 @@
   "prTypes": [ "bug-fix", "enhancement", "engineering" ],
   "issueTypes": [ "bug", "enhancement", "question" ],
   "platforms": [ "platform-Android", "platform-iOS", "platform-Linux", "platform-macOS" ],
+  "suiteLabels": [ "ci-gamestudio-screenshots", "ci-enduser", "ci-ios", "ci-android" ],
 
   "areaShare": 0.2,
   "companionAreas": [ "area-Samples", "area-Doc" ],

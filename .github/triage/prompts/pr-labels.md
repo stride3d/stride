@@ -31,4 +31,12 @@ Set a flag only when the diff shows it, not because the description claims it:
 - `behavioral_change`: not breaking, but a game developer should check their project after upgrading, because their code or content can behave differently: a setting ignored or with a new default, a different rendering result, content that no longer loads, events in a different order. Not for a bug fix whose new behavior is what users expected anyway, and not for changes to Stride's own build, tests, tooling outputs or internals that user projects do not see. Expect it on a few PRs only.
 - `performance`: the main point of the PR is speed or memory.
 
-`reason`: one or two short sentences for the maintainers: why these areas and type, and what the flags are based on.
+## CI suites
+
+`suites`: the long CI suites to run on this PR, on top of the normal CI. Each label you pick starts its suite at once, and each run takes a lot of CI time, so pick a suite only when the diff can change what it tests. Most PRs need none: documentation, CI and repo tooling, tests only, the launcher, the Visual Studio extension, and small fixes that their own unit tests cover.
+
+- `ci-gamestudio-screenshots`: opens Game Studio and compares screenshots of its windows. For changes to what the editor shows: views, controls, themes, layout, the property grid, the asset and scene views, thumbnails and previews, and rendering code the editor's viewports use (gizmos, the editor's render pipeline).
+- `ci-enduser`: creates games from the templates, builds and runs the samples and compares their screenshots, and tests the NuGet packages. For changes to the templates or the samples, to packaging and the SDK (`sources/sdk`, `.targets`, `.props`), to the asset pipeline (asset compiler, importers, build engine), and to graphics, materials, shaders and effects that change what a game draws.
+- `ci-ios`, `ci-android`: build the game tests for the device and run them on a simulator or an emulator, with Vulkan. For changes that can work differently there: the Vulkan backend, shader compilation for Vulkan, audio, input, file and threading code with platform differences. Not needed when the PR changes `sources/native`, `sources/sdk`, `Stride.Games`, or files and folders named for that platform: the normal CI already runs these suites then.
+
+`reason`: one or two short sentences for the maintainers: why these areas and type, what the flags are based on, and why these suites.
