@@ -35,9 +35,6 @@ namespace Stride.Audio
             Listener = AudioLayer.ListenerCreate(engine.AudioDevice);
             AudioLayer.ListenerEnable(Listener);
 #endif
-
-            // A listener that nothing updates, such as the default one, still gives the audio layer an orientation.
-            Update();
         }
 
         /// <summary>
@@ -136,11 +133,19 @@ namespace Stride.Audio
 #endif
         }
 
+        private (Vector3 Position, Vector3 Forward, Vector3 Up, Vector3 Velocity)? sent;
+
+        /// <summary>
+        /// Whether the audio layer was given the current state of the listener.
+        /// </summary>
+        internal bool IsUpToDate => sent is { } state && state == (Position, forward, up, Velocity);
+
         internal void Update()
         {
             if (Listener.Ptr == IntPtr.Zero) return;
             var worldTransform = WorldTransform;
             AudioLayer.ListenerPush3D(Listener, ref Position, ref forward, ref up, ref Velocity, ref worldTransform);
+            sent = (Position, forward, up, Velocity);
         }
     }
 }
