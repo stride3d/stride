@@ -12,6 +12,12 @@ public static class VisualStudioVersions
     private static readonly Lazy<List<IDEInfo>> IDEInfos = new(BuildIDEInfos);
 
     /// <summary>
+    /// The oldest Visual Studio the Stride extension of Stride.VisualStudio.Package 4.4 and later installs on: the
+    /// VisualStudio.Extensibility SDK it is built with (18.11) sets it. Visual Studio 2022 keeps the extension of package 4.3.
+    /// </summary>
+    public static readonly Version StrideExtensionMinimumVersion = new(18, 11);
+
+    /// <summary>
     /// Only lists VS2019+ (previous versions are not supported due to lack of buildTransitive targets).
     /// </summary>
     public static IEnumerable<IDEInfo> AvailableInstances => IDEInfos.Value.Where(x => x.InstallationVersion?.Major >= 16 && x.HasProgram);
@@ -98,7 +104,7 @@ public static class VisualStudioVersions
                     }
 
                     var ideInfo = new IDEInfo(displayName,
-                        programPath, IDEType.VisualStudio, installationVersion) { VsixInstallerPath = vsixInstallerPath };
+                        programPath, IDEType.VisualStudio, installationVersion) { VsixInstallerPath = vsixInstallerPath, InstanceId = setupInstance2.GetInstanceId() };
 
                     // Fill packages
                     foreach (var package in setupInstance2.GetPackages())
