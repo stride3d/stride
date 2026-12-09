@@ -99,7 +99,7 @@ namespace Stride.TextureConverter.TexLibraries
         /// <param name="atlasSizeIncrement">An indice used to increment the atlas size</param>
         public void Create(TexAtlas atlas, AtlasCreationRequest request, int atlasSizeIncrement)
         {
-            Log.Info("Creating atlas ...");
+            Log.Verbose("Creating atlas ...");
 
             // Initalizing Atlas : trying to determine the minimum atlas size and allocating the needed memory
             InitalizeAtlas(atlas, request, atlasSizeIncrement);
@@ -136,7 +136,7 @@ namespace Stride.TextureConverter.TexLibraries
         {
             if (request.Name != null)
             {
-                Log.Info("Extracting " + request.Name + " from atlas ...");
+                Log.Verbose("Extracting " + request.Name + " from atlas ...");
 
                 if (!atlas.Layout.TexList.ContainsKey(request.Name))
                 {
@@ -148,7 +148,7 @@ namespace Stride.TextureConverter.TexLibraries
             }
             else
             {
-                Log.Info("Extracting textures from atlas ...");
+                Log.Verbose("Extracting textures from atlas ...");
 
                 TexImage texture;
                 foreach (KeyValuePair<string, TexAtlas.TexLayout.Position> entry in atlas.Layout.TexList)

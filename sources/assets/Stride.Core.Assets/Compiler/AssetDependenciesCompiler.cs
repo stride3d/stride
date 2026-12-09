@@ -106,6 +106,8 @@ public class AssetDependenciesCompiler
                 if ((dependencyType & BuildDependencyType.Runtime) == BuildDependencyType.Runtime && compilerResult.HasErrors) //allow Runtime dependencies to fail
                 {
                     assetBuildSteps = new ErrorBuildStep(assetItem, compilerResult.Messages);
+                    // AssetCompiled reports the steps that run for the asset: these
+                    compilerResult.BuildSteps = (ListBuildStep)assetBuildSteps;
                 }
                 else
                 {
@@ -121,6 +123,9 @@ public class AssetDependenciesCompiler
                         return;
                     }
                 }
+
+                // What the commands of the asset log names the asset and its file
+                ItemListCompiler.SetAssetLogger(assetBuildSteps, assetItem.Package, assetItem.ToReference(), assetItem.FullPath.ToOSPath());
 
                 // Add the resulting build steps to the final
                 finalResult.BuildSteps.Add(assetBuildSteps);

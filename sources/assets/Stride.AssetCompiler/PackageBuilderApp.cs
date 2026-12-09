@@ -40,10 +40,7 @@ namespace Stride.AssetCompiler
 
         private static Stopwatch clock;
 
-        // Modules are only meaningful when following the compiler's internals (verbose/debug output).
-        private static bool showModule;
-
-        private LogListener globalLoggerOnGlobalMessageLogged;
+        private BuildLogWriter consoleLogWriter;
 
         private PackageBuilder builder;
 
@@ -107,13 +104,7 @@ namespace Stride.AssetCompiler
             var p = new OptionSet
             {
                 "Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp) All Rights Reserved",
-                "Stride Build Tool - Version: "
-                +
-                String.Format(
-                    "{0}.{1}.{2}",
-                    typeof(Program).Assembly.GetName().Version.Major,
-                    typeof(Program).Assembly.GetName().Version.Minor,
-                    typeof(Program).Assembly.GetName().Version.Build) + $" [{Stride.Graphics.GraphicsDevice.Platform}]",
+                $"Stride {StrideVersion.NuGetVersion} asset compiler [{Stride.Graphics.GraphicsDevice.Platform}]",
                 string.Format("Usage: {0} <command> <input> [options]*", exeName),
                 string.Empty,
                 "Commands: build | pack | upgrade",
@@ -123,6 +114,8 @@ namespace Stride.AssetCompiler
                 { "h|help", "Show this message and exit", v => showHelp = v != null },
                 { "v|verbose", "Show more verbose progress logs", v => options.Verbose = v != null },
                 { "d|debug", "Show debug logs (imply verbose)", v => options.Debug = v != null },
+                // Hidden: the MSBuild task that runs the compiler (StrideExecWithLogLevels) passes it
+                { "log-level-prefixes", "Write the verbose lines too, prefixed with 'verbose: ', and the debug lines with 'debug: ', for the MSBuild task that logs each line at the importance of its level.", v => options.LogLevelPrefixes = v != null, true },
                 { "log", "Enable file logging", v => options.EnableFileLogging = v != null },
                 { "disable-auto-compile", "Disable auto-compile of projects", v => options.DisableAutoCompileProjects = v != null},
                 { "project-configuration=", "Project configuration", v => options.ProjectConfiguration = v },
@@ -198,7 +191,8 @@ namespace Stride.AssetCompiler
             foreach (var option in upgradeOptions)
                 p.Add(option);
 
-            TextWriterLogListener fileLogListener = null;
+            BuildLogWriter fileLogListener = null;
+            StreamWriter fileLogWriter = null;
 
             BuildResultCode exitCode;
 
@@ -280,14 +274,14 @@ namespace Stride.AssetCompiler
 
                 // Activate proper log level
                 buildEngineLogger.ActivateLog(options.LoggerType);
-                showModule = options.LoggerType <= LogMessageType.Verbose;
 
-                // Output logs to the console with colored messages
+                // Output logs to the console; a slave sends its logs to the master
                 if (options.SlavePipe == null)
                 {
-                    globalLoggerOnGlobalMessageLogged = new ConsoleLogListener { LogMode = ConsoleLogMode.Always };
-                    globalLoggerOnGlobalMessageLogged.TextFormatter = FormatLog;
-                    GlobalLogger.GlobalMessageLogged += globalLoggerOnGlobalMessageLogged;
+                    consoleLogWriter = BuildLogWriter.ForConsole(options.LogLevelPrefixes, clock);
+                    consoleLogWriter.MinimumLevel = options.LoggerType;
+                    GlobalLogger.GlobalMessageLogged += consoleLogWriter;
+                    options.ProgressDisplay = consoleLogWriter;
                 }
 
                 // Before any verb runs: a misspelled option must not run the verb with its defaults
@@ -369,12 +363,14 @@ namespace Stride.AssetCompiler
                         if (dirName != null)
                             Directory.CreateDirectory(dirName);
 
-                        fileLogListener = new TextWriterLogListener(new FileStream(logFileName, FileMode.Create)) { TextFormatter = FormatLog };
+                        fileLogWriter = new StreamWriter(new FileStream(logFileName, FileMode.Create));
+                        fileLogListener = BuildLogWriter.ForFile(fileLogWriter, clock);
+                        fileLogListener.MinimumLevel = options.LoggerType;
                         GlobalLogger.GlobalMessageLogged += fileLogListener;
                     }
 
-                    options.Logger.Info("BuildEngine arguments: " + string.Join(" ", args.Select(QuoteArgument)));
-                    options.Logger.Info("Starting builder.");
+                    // MSBuild logs the command line of the compiler itself, as its Exec task does
+                    options.Logger.Info(DescribeBuild(options));
                 }
                 else
                 {
@@ -414,13 +410,13 @@ namespace Stride.AssetCompiler
                 if (fileLogListener != null)
                 {
                     GlobalLogger.GlobalMessageLogged -= fileLogListener;
-                    fileLogListener.LogWriter.Close();
+                    fileLogWriter.Close();
                 }
 
-                // Output logs to the console with colored messages
-                if (globalLoggerOnGlobalMessageLogged != null)
+                if (consoleLogWriter != null)
                 {
-                    GlobalLogger.GlobalMessageLogged -= globalLoggerOnGlobalMessageLogged;
+                    GlobalLogger.GlobalMessageLogged -= consoleLogWriter;
+                    consoleLogWriter.Dispose();
                 }
                 if (builder != null && !IsSlave)
                 {
@@ -713,61 +709,23 @@ namespace Stride.AssetCompiler
             logger.Info($"Reconciled {changedCount} asset(s) with their base out of {graphs.Count}.");
         }
 
-        // Re-quotes what the shell stripped, so the printed line can be pasted back: only the value of
-        // an --option=value argument, the whole argument otherwise.
-        private static string QuoteArgument(string argument)
+        // The first line of a build: which Stride compiles which assets, for what
+        private static string DescribeBuild(PackageBuilderOptions options)
         {
-            if (!argument.Contains(' '))
-                return argument;
-
-            var separator = argument.IndexOf('=');
-            if (argument.StartsWith("--", StringComparison.Ordinal) && separator > 2 && argument.AsSpan(0, separator).IndexOf(' ') < 0)
-                return $"{argument[..(separator + 1)]}\"{argument[(separator + 1)..]}\"";
-
-            return $"\"{argument}\"";
+            var project = Path.GetFileNameWithoutExtension(options.PackageManifestFile ?? options.PackageFile);
+            var target = options.Platform.ToString();
+            if (options.ExtraCompileProperties != null && options.ExtraCompileProperties.TryGetValue("StrideGraphicsApi", out var graphicsApi) && !string.IsNullOrEmpty(graphicsApi))
+                target += ", " + graphicsApi;
+            return $"Stride {StrideVersion.NuGetVersion} asset compiler ({DescribeOrigin()}): compiling the assets of {project} for {target}";
         }
 
-        private static string FormatLog(ILogMessage message)
+        // A checkout (a source build, or a game redirected to it) runs the compiler from its build output
+        private static string DescribeOrigin()
         {
-            // Warnings and errors use the canonical MSBuild/VS format, so they are picked up and navigable:
-            //   origin(line,col): category code: text
-            // The origin is only known for asset messages carrying a file. Lower severities are
-            // not parsed by anyone and stay compact: type, elapsed time, text.
-            var builder = new StringBuilder();
-            var assetLogMessage = message as AssetLogMessage;
-            var text = message.Text;
-            if (message.Type >= LogMessageType.Warning)
-            {
-                if (!string.IsNullOrEmpty(assetLogMessage?.File))
-                {
-                    builder.Append(assetLogMessage.File);
-                    if (assetLogMessage.Line > 0 || assetLogMessage.Character > 0)
-                        builder.Append($"({assetLogMessage.Line + 1},{assetLogMessage.Character + 1})");
-                    builder.Append(": ");
-                    text = assetLogMessage.TextWithoutLocation;
-                }
-
-                builder.Append(message.Type == LogMessageType.Warning ? "warning" : "error");
-                if (assetLogMessage != null)
-                    builder.Append(' ').Append(assetLogMessage.Code);
-                builder.Append(": ");
-            }
-            else
-            {
-                builder.Append(message.Type.ToString().ToLowerInvariant()).Append(": ");
-                builder.Append((clock.ElapsedMilliseconds * 0.001).ToString("0.000")).Append("s ");
-            }
-
-            if (showModule && message.Module != null)
-                builder.Append('[').Append(message.Module).Append("] ");
-            builder.Append(text);
-            var exceptionInfo = message.ExceptionInfo;
-            if (exceptionInfo != null)
-            {
-                builder.Append(text?.EndsWith('.') == true ? " Exception: " : ". Exception: ");
-                builder.Append(exceptionInfo);
-            }
-            return builder.ToString();
+            var separator = Path.DirectorySeparatorChar;
+            var directory = AppContext.BaseDirectory;
+            var index = directory.IndexOf($"{separator}sources{separator}assets{separator}Stride.AssetCompiler{separator}bin{separator}", StringComparison.OrdinalIgnoreCase);
+            return index >= 0 ? $"checkout {directory[..index]}" : "NuGet package";
         }
     }
 }

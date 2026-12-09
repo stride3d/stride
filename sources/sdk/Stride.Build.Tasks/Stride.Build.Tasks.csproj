@@ -10,7 +10,7 @@
     <!-- Visual Studio's MSBuild (.NET Framework) loads an assembly once per name and version, even from another path:
          raise the version with each change of the tasks, or Visual Studio runs the old ones until it restarts.
          CI checks it (build-build-tasks.yml). -->
-    <Version>1.0.5</Version>
+    <Version>1.0.6</Version>
   </PropertyGroup>
 
   <!-- Reproducible build, as Stride.Core.AssemblyProcessor's: the committed DLL is the same bytes on any machine and any
@@ -27,6 +27,7 @@
     <PackageReference Include="Microsoft.Net.Compilers.Toolset" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Build.Utilities.Core" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Build.Tasks.Core" ExcludeAssets="runtime" PrivateAssets="all" />
   </ItemGroup>
 
   <!-- The committed DLL, and its SHA-256 in the .hash file: the name of the folder in the temp folder the build loads

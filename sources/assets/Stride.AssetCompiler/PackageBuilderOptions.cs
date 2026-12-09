@@ -15,6 +15,10 @@ namespace Stride.AssetCompiler
 
         public bool Verbose = false;
         public bool Debug = false;
+        // The MSBuild task that runs the compiler gets the verbose lines too, prefixed with their level (StrideExecWithLogLevels).
+        public bool LogLevelPrefixes { get; set; }
+        // Shows the progress of the build, or null for none (a slave).
+        internal IAssetBuildProgressDisplay ProgressDisplay { get; set; }
         // Upgrade verb only: skip the copy-on-write backup of files the in-place upgrade overwrites (on by default).
         public bool NoBackup { get; set; }
         // Upgrade verb only: write every asset in the current format, also the ones the upgrade did not change.
@@ -81,7 +85,7 @@ namespace Stride.AssetCompiler
         /// </summary>
         public LogMessageType LoggerType
         {
-            get { return Debug ? LogMessageType.Debug : (Verbose ? LogMessageType.Verbose : LogMessageType.Info); }
+            get { return Debug ? LogMessageType.Debug : (Verbose || LogLevelPrefixes ? LogMessageType.Verbose : LogMessageType.Info); }
         }
 
         /// <summary>

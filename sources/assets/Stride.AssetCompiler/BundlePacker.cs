@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Stride.Core.Assets;
@@ -40,11 +42,15 @@ namespace Stride.AssetCompiler
             if (outputDirectory == null) throw new ArgumentNullException("outputDirectory");
             if (disableCompressionIds == null) throw new ArgumentNullException("disableCompressionIds");
 
+            var clock = Stopwatch.StartNew();
+            var writtenBundles = 0;
+            long writtenBytes = 0;
+
             // Load index maps and mount databases
             using (var objDatabase = new ObjectDatabase(VirtualFileSystem.ApplicationDatabasePath, indexName, null, false))
             {
 
-                logger.Info("Generate bundles: Scan assets and their dependencies...");
+                logger.Verbose("Bundles: scanning the assets and their dependencies");
 
                 // Prepare list of bundles gathered from all projects
                 var bundles = new List<Bundle>();
@@ -145,7 +151,7 @@ namespace Stride.AssetCompiler
                     }
                 }
 
-                logger.Info("Generate bundles: Assign assets to bundles...");
+                logger.Verbose("Bundles: assigning the assets to bundles");
 
                 // Pass5: Topological sort (a.k.a. build order)
                 // If there is a cyclic dependency, an exception will be thrown.
@@ -176,7 +182,9 @@ namespace Stride.AssetCompiler
                     }
                 }
 
-                logger.Info("Generate bundles: Compress and save bundles to HDD...");
+                logger.Verbose("Bundles: compressing and saving");
+                // A bundle that didn't change isn't written again (CreateBundle): the files written from now on are the new ones
+                var writeStart = DateTime.UtcNow;
 
                 var vfsToDisposeList = new List<IVirtualFileProvider>();
                 // Mount VFS for output database (currently disabled because already done in ProjectBuilder.CopyBuildToOutput)
@@ -193,7 +201,7 @@ namespace Stride.AssetCompiler
                         }
                         catch (Exception)
                         {
-                            logger.Info("Generate bundles: Tried to load previous 'default' bundle but it was invalid. Deleting it...");
+                            logger.Verbose("Bundles: the previous 'default' bundle can't be read: deleting it");
                             outputDatabase.BundleBackend.DeleteBundles(x => Path.GetFileNameWithoutExtension(x) == "default");
                         }
                         var outputBundleBackend = outputDatabase.BundleBackend;
@@ -228,7 +236,7 @@ namespace Stride.AssetCompiler
                             else if (!outputGroupBundleBackends.TryGetValue(bundle.Source.OutputGroup, out bundleBackend))
                             {
                                 // Output group not found in OutputGroupDirectories, let's issue a warning and fallback to OutputDirectory
-                                logger.Warning($"Generate bundles: Could not find OutputGroup {bundle.Source.OutputGroup} for bundle {bundle.Name} in ProjectBuildProfile.OutputGroupDirectories");
+                                logger.Warning($"Bundles: could not find OutputGroup {bundle.Source.OutputGroup} for bundle {bundle.Name} in ProjectBuildProfile.OutputGroupDirectories");
                                 bundleBackend = outputBundleBackend;
                             }
 
@@ -257,17 +265,26 @@ namespace Stride.AssetCompiler
                             else if (!outputGroupBundleBackends.TryGetValue(bundle.Source.OutputGroup, out bundleBackend))
                             {
                                 // Output group not found in OutputGroupDirectories, let's issue a warning and fallback to OutputDirectory
-                                logger.Warning($"Generate bundles: Could not find OutputGroup {bundle.Source.OutputGroup} for bundle {bundle.Name} in ProjectBuildProfile.OutputGroupDirectories");
+                                logger.Warning($"Bundles: could not find OutputGroup {bundle.Source.OutputGroup} for bundle {bundle.Name} in ProjectBuildProfile.OutputGroupDirectories");
                                 bundleBackend = outputBundleBackend;
                             }
 
                             var topBundleUrl = objDatabase.CreateBundle(bundle.ObjectIds.ToArray(), bundle.Name, bundleBackend, disableCompressionIds, bundle.IndexMap, dependencies, useIncrementalBundles);
                             // Expand list of incremental bundles
                             BundleOdbBackend.ReadBundleHeader(topBundleUrl, out var bundleUrls);
+                            var written = false;
                             foreach (var bundleUrl in bundleUrls)
                             {
-                                bundleFiles.Add(VirtualFileSystem.GetAbsolutePath(bundleUrl));
+                                var bundleFile = new FileInfo(VirtualFileSystem.GetAbsolutePath(bundleUrl));
+                                bundleFiles.Add(bundleFile.FullName);
+                                if (bundleFile.Exists && bundleFile.LastWriteTimeUtc >= writeStart)
+                                {
+                                    written = true;
+                                    writtenBytes += bundleFile.Length;
+                                }
                             }
+                            if (written)
+                                writtenBundles++;
                         }
 
                         // Dispose VFS created for groups
@@ -286,8 +303,13 @@ namespace Stride.AssetCompiler
                 }
             }
 
-            logger.Info("Generate bundles: Done");
+            var time = BuildDuration.Format(clock.Elapsed);
+            logger.Info(writtenBundles == 0 ? $"Bundles: up to date ({time})" : $"Bundles: {writtenBundles} written ({FormatSize(writtenBytes)}, {time})");
         }
+
+        private static string FormatSize(long bytes) => bytes >= 1024 * 1024
+            ? string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024.0):0.#} MB")
+            : string.Create(CultureInfo.InvariantCulture, $"{Math.Max(bytes / 1024, 1)} KB");
 
         private static void CleanUnknownBundles(BundleOdbBackend outputBundleBackend, Dictionary<string, ResolvedBundle> resolvedBundles)
         {
