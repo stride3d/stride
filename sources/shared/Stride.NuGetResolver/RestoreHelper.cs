@@ -245,6 +245,8 @@ namespace Stride.Core.Assets
         public static (RestoreRequest, RestoreResult) Restore(ILogger logger, NuGetFramework nugetFramework, string runtimeIdentifier, string packageName, VersionRange versionRange, string settingsRoot = null)
         {
             var settings = NuGet.Configuration.Settings.LoadDefaultSettings(settingsRoot);
+            var configFilePaths = settings.GetConfigFilePaths();
+            var packagesPath = SettingsUtility.GetGlobalPackagesFolder(settings);
 
             var assemblies = new List<string>();
 
@@ -272,10 +274,11 @@ namespace Stride.Core.Assets
                     ProjectName = Path.GetFileNameWithoutExtension(projectPath),
                     ProjectStyle = ProjectStyle.PackageReference,
                     ProjectUniqueName = projectPath,
-                    OutputPath = NuGetResolverCache.GetFolder(packageName, versionRange.MinVersion.ToString(), nugetFramework.GetShortFolderName(), runtimeIdentifier),
+                    OutputPath = NuGetResolverCache.GetFolder(packageName, versionRange.MinVersion.ToString(), nugetFramework.GetShortFolderName(), runtimeIdentifier,
+                        NuGetResolverCache.GetSettingsKey(configFilePaths, packagesPath)),
                     OriginalTargetFrameworks = new[] { nugetFramework.GetShortFolderName() },
-                    ConfigFilePaths = settings.GetConfigFilePaths(),
-                    PackagesPath = SettingsUtility.GetGlobalPackagesFolder(settings),
+                    ConfigFilePaths = configFilePaths,
+                    PackagesPath = packagesPath,
                     Sources = SettingsUtility.GetEnabledSources(settings).ToList(),
                     FallbackFolders = SettingsUtility.GetFallbackPackageFolders(settings).ToList()
                 },
