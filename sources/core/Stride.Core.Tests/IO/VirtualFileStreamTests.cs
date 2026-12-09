@@ -125,6 +125,50 @@ public class VirtualFileStreamTests
     }
 
     [Fact]
+    public void Seek_WithStartAndEndPosition_IsRelativeToStart()
+    {
+        using var memStream = new MemoryStream([1, 2, 3, 4, 5, 6, 7, 8]);
+        using var vfs = new VirtualFileStream(memStream, startPosition: 2, endPosition: 6);
+
+        Assert.Equal(1, vfs.Seek(1, SeekOrigin.Begin));
+        Assert.Equal(1, vfs.Position);
+        Assert.Equal(4, vfs.ReadByte());
+
+        Assert.Equal(3, vfs.Seek(1, SeekOrigin.Current));
+        Assert.Equal(3, vfs.Position);
+        Assert.Equal(6, vfs.ReadByte());
+
+        Assert.Equal(1, vfs.Seek(-3, SeekOrigin.End));
+        Assert.Equal(1, vfs.Position);
+        Assert.Equal(4, vfs.ReadByte());
+
+        Assert.Equal(4, vfs.Seek(0, SeekOrigin.End));
+        Assert.Equal(-1, vfs.ReadByte());
+    }
+
+    [Fact]
+    public void Seek_WithStartPosition_IsRelativeToStart()
+    {
+        using var memStream = new MemoryStream([1, 2, 3, 4, 5]);
+        using var vfs = new VirtualFileStream(memStream, startPosition: 2);
+
+        Assert.Equal(1, vfs.Seek(-2, SeekOrigin.End));
+        Assert.Equal(1, vfs.Position);
+        Assert.Equal(4, vfs.ReadByte());
+    }
+
+    [Fact]
+    public void Seek_OutsideTheSubstream_Throws()
+    {
+        using var memStream = new MemoryStream([1, 2, 3, 4, 5, 6, 7, 8]);
+        using var vfs = new VirtualFileStream(memStream, startPosition: 2, endPosition: 6);
+
+        Assert.Throws<IOException>(() => vfs.Seek(-1, SeekOrigin.Begin));
+        Assert.Throws<IOException>(() => vfs.Seek(1, SeekOrigin.End));
+        Assert.Equal(0, vfs.Position);
+    }
+
+    [Fact]
     public void Position_GetSet_WorksCorrectly()
     {
         using var memStream = new MemoryStream([1, 2, 3, 4, 5]);

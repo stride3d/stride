@@ -180,7 +180,7 @@ public class VirtualFileStream : Stream
                 }
                 else
                 {
-                    InternalStream.Seek(endPosition - startPosition + offset, SeekOrigin.Begin);
+                    InternalStream.Seek(endPosition + offset, SeekOrigin.Begin);
                 }
                 break;
         }
@@ -192,7 +192,7 @@ public class VirtualFileStream : Stream
             throw new IOException("Cannot seek to the specified position.");
         }
 
-        return newPosition;
+        return newPosition - startPosition;
     }
 
     /// <inheritdoc/>
