@@ -11,7 +11,8 @@ namespace Stride.Shaders.Parsers.Tests;
 
 /// <summary>
 /// FXC compiles the HLSL that SPIRV-Cross generates for Direct3D 11. Its messages are about generated code:
-/// a game shows only their errors, and they name the effect and the stage rather than an address.
+/// a game shows only their errors, and they name the effect and the stage rather than an address. A module that
+/// can't be legalized for that HLSL is a compile error too.
 /// </summary>
 public class ShaderBackendLogTests : IDisposable
 {
@@ -94,6 +95,46 @@ public class ShaderBackendLogTests : IDisposable
 
         Assert.Contains(messages, m => m.Module == EffectCompileLog.EffectCompilerModule && m.Text.Contains("references non-stage method"));
         Assert.All(messages, m => Assert.NotNull(m.Module));
+    }
+
+    // Only the Vulkan rules, which the HLSL legalization uses, reject this cbuffer layout: After overlaps the end of Value
+    [Fact]
+    public void ModuleThatCannotBeLegalizedForHlslIsACompileError()
+    {
+        if (!OperatingSystem.IsWindows())
+            Assert.Skip("FXC is only on Windows");
+
+        var layoutShaderName = $"{shaderName}Layout";
+        var shaderPath = Path.Combine(sourceDir.FullName, $"{layoutShaderName}.sdsl");
+        File.WriteAllText(shaderPath, $$"""
+            shader {{layoutShaderName}} : ComputeShaderBase
+            {
+                struct Triple { uint A; uint B; uint C; };
+
+                cbuffer Values
+                {
+                    Triple Value;
+                    float After;
+                };
+
+                RWStructuredBuffer<float> Output;
+
+                override void Compute()
+                {
+                    Output[0] = Value.C + After;
+                }
+            };
+            """);
+        compiler.UrlToFilePath[$"{sourceDir.Name}/{layoutShaderName}.sdsl"] = shaderPath;
+
+        var parameters = new CompilerParameters
+        {
+            EffectParameters = EffectCompilerParameters.Default with { Platform = GraphicsPlatform.Direct3D11 },
+        };
+        var log = compiler.Compile(new ShaderClassSource(layoutShaderName), parameters).Bytecode.WaitForResult().CompilationLog;
+
+        Assert.True(log.HasErrors);
+        Assert.Contains(log.Messages, m => m.Type == LogMessageType.Error && m.Text.Contains("cannot be legalized for HLSL") && m.Text.Contains("overlaps"));
     }
 
     // The result keeps the messages; the place that logs it filters them, so a game also filters what the effect compiler server sends
