@@ -1,0 +1,9 @@
+<Project>
+  <!-- A project with TargetFrameworks packs in its outer build, which NuGet gives the buildMultiTargeting/ files of its
+       packages only: the pack check of Stride.Upgrade.targets runs in an inner build, the first one. Before
+       GenerateNuspec runs, but after its Build: the check names the versions the inner build resolved. -->
+  <Target Name="_StrideCheckUpgradeRecordForPackFromInnerBuild" BeforeTargets="GenerateNuspec">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_StrideCheckUpgradeRecordForPack"
+             Properties="TargetFramework=$([System.String]::Copy('$(TargetFrameworks)').Split(';')[0].Trim())" />
+  </Target>
+</Project>

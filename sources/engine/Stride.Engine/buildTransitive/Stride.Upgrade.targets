@@ -77,7 +77,8 @@
              Text="$(MSBuildProjectName) kept its upgrade to %(_StrideUpgradeUnfinishedSentence.Upgrader) %(_StrideUpgradeUnfinishedSentence.RecordVersion) unfinished, and this is still to do by hand: %(_StrideUpgradeUnfinishedSentence.Identity). Once done, mark the upgrade as finished (Game Studio, or 'stride upgrade --mark-finished')." />
   </Target>
 
-  <!-- A package never ships steps that didn't run: the same messages as the build, as errors -->
+  <!-- A package never ships steps that didn't run: the same messages as the build, as errors. A multi-targeting project
+       packs in its outer build, which runs this in an inner build (buildMultiTargeting/Stride.Engine.targets). -->
   <Target Name="_StrideCheckUpgradeRecordForPack" BeforeTargets="GenerateNuspec" DependsOnTargets="_StrideFindUpgradeStepsNotRun;_StrideFindUpgradeStepsUnfinished"
           Condition="'$(StrideUpgradeCheck)' != 'false'">
     <Error Condition="'@(_StrideUpgradeStepNotRun)' != ''" Code="%(_StrideUpgradeStepNotRun.Identity)" HelpLink="%(_StrideUpgradeStepNotRun.HelpLink)"
