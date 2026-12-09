@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Diagnostics;
 using Stride.Core.Diagnostics;
 using Stride.Core.Storage;
 
@@ -12,6 +13,7 @@ namespace Stride.Core.BuildEngine;
 public class FileVersionTracker : IDisposable
 {
     private static readonly string DefaultFileVersionTrackerFile = Path.Combine("stride", "FileVersionTracker.cache");
+    private static readonly TimeSpan BusyFileTimeout = TimeSpan.FromSeconds(30);
     private readonly FileVersionStorage storage;
     private readonly Dictionary<FileVersionKey, object> locks;
     private static readonly Logger log = GlobalLogger.GetLogger("FileVersionTracker");
@@ -57,6 +59,9 @@ public class FileVersionTracker : IDisposable
     /// </summary>
     /// <param name="filePath">The file path.</param>
     /// <returns>FileVersionTracker.</returns>
+    /// <remarks>
+    /// When the file stays busy or cannot be opened, the tracker keeps its hashes in memory only.
+    /// </remarks>
     public static FileVersionTracker Load(string filePath)
     {
         // Try to compact it before using it
@@ -65,27 +70,8 @@ public class FileVersionTracker : IDisposable
         bool isFirstPass = true;
         while (true)
         {
-            FileStream? fileStream = null;
-
-            // Try to open the file, if we get an exception, this might be due only because someone is locking the file to
-            // save it while we are trying to open it
-            const int RetryOpenFileStream = 20;
-            var random = new Random();
-            for (int i = 0; i < RetryOpenFileStream; i++)
-            {
-                try
-                {
-                    fileStream = new FileStream(filePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
-                    break;
-                }
-                catch (Exception)
-                {
-                    if ((i + 1) == RetryOpenFileStream)
-                        throw;
-
-                    Thread.Sleep(50 + random.Next(100));
-                }
-            }
+            if (OpenShared(filePath) is not { } fileStream)
+                return new FileVersionTracker(new MemoryStream());
 
             var tracker = new FileVersionTracker(fileStream);
             try
@@ -105,6 +91,28 @@ public class FileVersionTracker : IDisposable
                 }
             }
             isFirstPass = false;
+        }
+    }
+
+    private static FileStream? OpenShared(string filePath)
+    {
+        // Another process holds the file alone while it compacts it, which can take seconds on a large file
+        var watch = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                return new FileStream(filePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+            }
+            catch (IOException) when (watch.Elapsed < BusyFileTimeout)
+            {
+                Thread.Sleep(50 + Random.Shared.Next(100));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                log.Warning($"Cannot open the file version cache [{filePath}]: the hashes of this build are not kept", e);
+                return null;
+            }
         }
     }
 

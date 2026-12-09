@@ -5,6 +5,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using Stride.Core.Storage;
 using Xunit;
 
@@ -95,5 +96,38 @@ public class TestFileVersionTracker : IDisposable
 
         // Same date and size as the failed read: the hash is computed again rather than taken from the failed read
         Assert.NotEqual(ObjectId.Empty, tracker.ComputeFileHash(path));
+    }
+
+    [Fact]
+    public void LoadWaitsForAFileHeldAlone()
+    {
+        var cache = Path.Combine(directory, "cache");
+        var source = Path.Combine(directory, "source.txt");
+        File.WriteAllText(source, "content");
+
+        // As another process does while it compacts a large file
+        var held = new FileStream(cache, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+        var release = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => held.Dispose());
+
+        using (var tracker = FileVersionTracker.Load(cache))
+        {
+            Assert.NotEqual(ObjectId.Empty, tracker.ComputeFileHash(source));
+        }
+        release.Wait();
+
+        // The tracker uses the file once it is free, rather than memory only
+        Assert.Contains(source, File.ReadAllText(cache));
+    }
+
+    [Fact]
+    public void LoadKeepsHashesInMemoryWhenTheFileCannotBeOpened()
+    {
+        var cache = Directory.CreateDirectory(Path.Combine(directory, "cache")).FullName;
+        var source = Path.Combine(directory, "source.txt");
+        File.WriteAllText(source, "content");
+
+        using var tracker = FileVersionTracker.Load(cache);
+
+        Assert.NotEqual(ObjectId.Empty, tracker.ComputeFileHash(source));
     }
 }
