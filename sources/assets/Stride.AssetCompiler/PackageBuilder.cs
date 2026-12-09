@@ -52,7 +52,15 @@ namespace Stride.AssetCompiler
             else
             {
                 // build the project to the build path
-                result = BuildMaster();
+                builderOptions.ProgressDisplay?.ShowPhase(AssetBuildPhase.Loading);
+                try
+                {
+                    result = BuildMaster();
+                }
+                finally
+                {
+                    builderOptions.ProgressDisplay?.ShowPhase(AssetBuildPhase.Done);
+                }
             }
 
             return result;
@@ -223,6 +231,7 @@ namespace Stride.AssetCompiler
                     return result;
 
                 // Fill list of bundles
+                builderOptions.ProgressDisplay?.ShowPhase(AssetBuildPhase.Bundles);
                 var bundlePacker = new BundlePacker();
                 var bundleFiles = new List<string>();
                 bundlePacker.Build(builderOptions.Logger, projectSession, package, indexName, outputDirectory, builder.DisableCompressionIds, context.GetCompilationMode() != CompilationMode.AppStore, bundleFiles);

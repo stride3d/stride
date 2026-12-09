@@ -69,6 +69,43 @@ public sealed class BuildAndRunViewModelTests
     }
 
     [Fact]
+    public async Task TheStatusBarFollowsTheProjectsAndTheAssetsOfTheBuild()
+    {
+        await using var fixture = await EditorSessionFixture.OpenExecutableAsync(Platform.Type);
+        var (builder, _) = RegisterFakes(fixture);
+        builder.CompleteAtOnce = false;
+        var status = new StatusViewModel(fixture.ServiceProvider);
+        var buildAndRun = new BuildAndRunViewModel(fixture.ServiceProvider, status) { Session = fixture.Session };
+
+        var started = builder.NextBuild;
+        var building = buildAndRun.BuildAsync(false);
+        var build = await WaitForBuildStartAsync(fixture, builder, buildAndRun, started, building);
+        var progress = Assert.IsAssignableFrom<IProgress<GameBuildProgress>>(build.Progress);
+
+        // The code: no count
+        progress.Report(new GameBuildProgress("Game.Windows", GameBuildPhase.Project));
+        await WaitForJobAsync(status, "Building Game.Windows...", 0, -1);
+        progress.Report(new GameBuildProgress("Game.Windows", GameBuildPhase.LoadingAssets));
+        await WaitForJobAsync(status, "Building: loading the assets of Game.Windows", 0, -1);
+        // The assets, counted
+        progress.Report(new GameBuildProgress("Game.Windows", GameBuildPhase.Assets, 3, 10, "Textures/Wood"));
+        await WaitForJobAsync(status, "Building: assets 3 of 10 (Textures/Wood)", 3, 10);
+        // A second game: the counts add up
+        progress.Report(new GameBuildProgress("Game.Linux", GameBuildPhase.Assets, 1, 5));
+        await WaitForJobAsync(status, "Building: assets 4 of 15 in 2 games (Textures/Wood)", 4, 15);
+        progress.Report(new GameBuildProgress("Game.Linux", GameBuildPhase.AssetsDone));
+        progress.Report(new GameBuildProgress("Game.Windows", GameBuildPhase.Bundles));
+        await WaitForJobAsync(status, "Building: the bundles of Game.Windows", 0, -1);
+        // Back to the code
+        progress.Report(new GameBuildProgress("Game.Windows", GameBuildPhase.AssetsDone));
+        await WaitForJobAsync(status, "Building Game.Windows...", 0, -1);
+
+        build.Complete(true);
+        Assert.Equal(GameBuildOutcome.Succeeded, await building);
+        Assert.Null(status.CurrentJob);
+    }
+
+    [Fact]
     public async Task BuildSavesTheSessionThenBuildsTheCurrentProject()
     {
         await using var fixture = await EditorSessionFixture.OpenExecutableAsync(Platform.Type, ("Textures/Wood", "wood"));
@@ -928,6 +965,20 @@ public sealed class BuildAndRunViewModelTests
         public override DateTimeOffset GetUtcNow() => now;
 
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    // The status bar updates its job on the UI thread, after the progress
+    private static async Task WaitForJobAsync(StatusViewModel status, string message, int current, int total)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (status.CurrentJob?.Message != message && watch.Elapsed < TimeSpan.FromSeconds(10))
+            await Task.Delay(10);
+        var job = status.CurrentJob;
+        Assert.NotNull(job);
+        Assert.Equal(message, job.Message);
+        Assert.Equal(current, job.Current);
+        Assert.Equal(total, job.Total);
+        Assert.Equal(total < 0, job.IsIndeterminate);
     }
 
     private static (FakeGameProjectBuilder Builder, FakeGameLauncher Launcher) RegisterFakes(EditorSessionFixture fixture)

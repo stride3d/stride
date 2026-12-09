@@ -23,7 +23,23 @@ namespace Stride.AssetCompiler
         /// </summary>
         TimeSpan ProgressInterval { get; }
 
+        /// <summary>
+        /// Shows the phase of the build, before or after the assets compile.
+        /// </summary>
+        void ShowPhase(AssetBuildPhase phase);
+
         void ShowProgress(AssetBuildProgress progress);
+    }
+
+    /// <summary>
+    /// The phases of an asset build, as the MSBuild task passes them to Game Studio (<c>progress: &lt;phase&gt;</c>).
+    /// </summary>
+    internal enum AssetBuildPhase
+    {
+        Loading,
+        Assets,
+        Bundles,
+        Done,
     }
 
     /// <summary>

@@ -19,7 +19,8 @@ namespace Stride.AssetCompiler
     /// Warnings and errors use the canonical MSBuild format, <c>origin(line,col): warning code: text</c>, so that MSBuild, Visual
     /// Studio and Game Studio recognize them. Info lines are written as they are. With level prefixes (the MSBuild task that runs the
     /// compiler, and the log file), verbose and debug lines start with <c>verbose: </c> and <c>debug: </c>: the task logs them at the
-    /// importance of their level. The stack trace of an exception goes on verbose lines after its message.
+    /// importance of their level, and the progress for Game Studio goes on <c>progress: </c> lines, about every second. The stack trace
+    /// of an exception goes on verbose lines after its message.
     /// </remarks>
     internal sealed class BuildLogWriter : LogListener, IAssetBuildProgressDisplay
     {
@@ -52,14 +53,25 @@ namespace Stride.AssetCompiler
         /// </summary>
         public static BuildLogWriter ForFile(TextWriter writer, Stopwatch clock) => new(writer, levelPrefixes: true, colors: false, clock);
 
-        // The time the build checks for a progress line
+        // The progress for Game Studio, and the time the build checks for a progress line
         public TimeSpan ProgressInterval => TimeSpan.FromSeconds(1);
+
+        /// <inheritdoc/>
+        public void ShowPhase(AssetBuildPhase phase)
+        {
+            if (!levelPrefixes)
+                return;
+            lock (sync)
+                WriteLines(LogMessageType.Debug, ["progress: " + phase.ToString().ToLowerInvariant()]);
+        }
 
         /// <inheritdoc/>
         public void ShowProgress(AssetBuildProgress progress)
         {
             lock (sync)
             {
+                if (levelPrefixes)
+                    WriteLines(LogMessageType.Debug, [$"progress: assets {progress.Done} {progress.Total}{(progress.LongestRunning != null ? " " + progress.LongestRunning : null)}"]);
                 if (progress.Elapsed >= nextProgressLine)
                 {
                     WriteLines(LogMessageType.Info, [progress.ToString()]);

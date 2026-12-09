@@ -151,7 +151,11 @@ public static class VSProjectHelper
         return assemblyPath;
     }
 
-    public static ICancellableAsyncBuild? CompileProjectAssemblyAsync(string fullProjectLocation, ILogger logger, string targets = "Build", string configuration = "Debug", string platform = "AnyCPU", Dictionary<string, string>? extraProperties = null, BuildRequestDataFlags flags = BuildRequestDataFlags.None)
+    /// <summary>
+    /// Starts building a project with the MSBuild of the editor.
+    /// </summary>
+    /// <param name="progress">Receives what the build does, the progress of its asset compilers included, or <c>null</c>.</param>
+    public static ICancellableAsyncBuild? CompileProjectAssemblyAsync(string fullProjectLocation, ILogger logger, string targets = "Build", string configuration = "Debug", string platform = "AnyCPU", Dictionary<string, string>? extraProperties = null, BuildRequestDataFlags flags = BuildRequestDataFlags.None, IProgress<GameBuildProgress>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(fullProjectLocation);
         ArgumentNullException.ThrowIfNull(logger);
@@ -163,7 +167,7 @@ public static class VSProjectHelper
             if (!string.IsNullOrWhiteSpace(assemblyPath))
             {
                 var asyncBuild = new CancellableAsyncBuild(project, assemblyPath);
-                asyncBuild.Build(project, targets, flags, new LoggerRedirect(logger));
+                asyncBuild.Build(project, targets, flags, new LoggerRedirect(logger, progress: progress));
                 return asyncBuild;
             }
         }
@@ -808,16 +812,24 @@ public static class VSProjectHelper
 
     private class LoggerRedirect : Microsoft.Build.Utilities.Logger
     {
+        // The ExtendedType of the progress of the asset compiler, as StrideExecWithLogLevels (Stride.Build.Tasks) logs it
+        private const string AssetCompilerProgressType = "StrideAssetCompilerProgress";
+
         private readonly ILogger logger;
         private readonly bool onlyErrors;
         private readonly List<string>? errors;
+        private readonly IProgress<GameBuildProgress>? progress;
+        // The name of each project the build runs, by its project context, for the progress of its messages
+        private readonly Dictionary<int, string> projectNames = [];
 
         /// <param name="errors">Gets the errors too, when not <c>null</c>.</param>
-        public LoggerRedirect(ILogger logger, bool onlyErrors = false, List<string>? errors = null)
+        /// <param name="progress">Receives the projects the build runs and the progress of their asset compilers, when not <c>null</c>.</param>
+        public LoggerRedirect(ILogger logger, bool onlyErrors = false, List<string>? errors = null, IProgress<GameBuildProgress>? progress = null)
         {
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
             this.onlyErrors = onlyErrors;
             this.errors = errors;
+            this.progress = progress;
         }
 
         public override void Initialize(IEventSource eventSource)
@@ -829,6 +841,50 @@ public static class VSProjectHelper
                 eventSource.WarningRaised += WarningRaised;
             }
             eventSource.ErrorRaised += ErrorRaised;
+            if (progress != null)
+                eventSource.ProjectStarted += ProjectStarted;
+        }
+
+        void ProjectStarted(object sender, ProjectStartedEventArgs e)
+        {
+            if (Path.GetFileNameWithoutExtension(e.ProjectFile) is not { Length: > 0 } name || e.BuildEventContext is null)
+                return;
+            lock (projectNames)
+                projectNames[e.BuildEventContext.ProjectContextId] = name;
+            // The builds of a project's default targets: not the calls of other projects for their paths and properties
+            if (string.IsNullOrEmpty(e.TargetNames) || e.TargetNames.Split(';').Contains("Build", StringComparer.OrdinalIgnoreCase))
+                progress!.Report(new GameBuildProgress(name, GameBuildPhase.Project));
+        }
+
+        // The progress of an asset compiler: "loading", "assets" with its counts and the running asset, "bundles", "done"
+        private bool TryReportAssetCompilerProgress(BuildMessageEventArgs e)
+        {
+            if (e is not ExtendedBuildMessageEventArgs { ExtendedType: AssetCompilerProgressType, ExtendedMetadata: { } metadata })
+                return false;
+            if (progress == null || e.BuildEventContext is null)
+                return true;
+
+            string? project;
+            lock (projectNames)
+                projectNames.TryGetValue(e.BuildEventContext.ProjectContextId, out project);
+            if (project == null)
+                return true;
+
+            metadata.TryGetValue("Phase", out var phase);
+            int.TryParse(metadata.TryGetValue("Done", out var done) ? done : null, out var doneCount);
+            int.TryParse(metadata.TryGetValue("Total", out var total) ? total : null, out var totalCount);
+            metadata.TryGetValue("Running", out var running);
+            GameBuildPhase? buildPhase = phase switch
+            {
+                "loading" => GameBuildPhase.LoadingAssets,
+                "assets" => GameBuildPhase.Assets,
+                "bundles" => GameBuildPhase.Bundles,
+                "done" => GameBuildPhase.AssetsDone,
+                _ => null,
+            };
+            if (buildPhase is { } knownPhase)
+                progress.Report(new GameBuildProgress(project, knownPhase, doneCount, totalCount, running));
+            return true;
         }
 
         /// <summary>
@@ -852,6 +908,10 @@ public static class VSProjectHelper
 
         void MessageRaised(object sender, BuildMessageEventArgs e)
         {
+            // Shown as a progress, not in the log
+            if (TryReportAssetCompilerProgress(e))
+                return;
+
             var message = WithLocation(e.File, e.LineNumber, e.ColumnNumber, e.Message);
 
             // Redirect task execution messages to verbose output

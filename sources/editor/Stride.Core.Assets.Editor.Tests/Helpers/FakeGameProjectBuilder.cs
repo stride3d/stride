@@ -69,7 +69,7 @@ public sealed class FakeGameProjectBuilder : IGameProjectBuilder
         }
     }
 
-    public IGameProjectBuild? StartBuild(GameProjectBuildRequest request, ILogger logger)
+    public IGameProjectBuild? StartBuild(GameProjectBuildRequest request, ILogger logger, IProgress<GameBuildProgress>? progress = null)
     {
         TaskCompletionSource<FakeGameProjectBuild> started;
         lock (gate)
@@ -81,7 +81,7 @@ public sealed class FakeGameProjectBuilder : IGameProjectBuilder
             nextBuild = new TaskCompletionSource<FakeGameProjectBuild>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
-        var build = new FakeGameProjectBuild(AssemblyPath, logger, new Dictionary<string, IReadOnlyList<string>>(TargetOutputs));
+        var build = new FakeGameProjectBuild(AssemblyPath, logger, new Dictionary<string, IReadOnlyList<string>>(TargetOutputs), progress);
         foreach (var error in Errors)
             logger.Error(error);
         if (CompleteAtOnce)
@@ -98,12 +98,18 @@ public sealed class FakeGameProjectBuild : IGameProjectBuild
 {
     private readonly TaskCompletionSource<bool> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public FakeGameProjectBuild(string assemblyPath, ILogger logger, IReadOnlyDictionary<string, IReadOnlyList<string>> targetOutputs)
+    public FakeGameProjectBuild(string assemblyPath, ILogger logger, IReadOnlyDictionary<string, IReadOnlyList<string>> targetOutputs, IProgress<GameBuildProgress>? progress = null)
     {
         AssemblyPath = assemblyPath;
         Logger = logger;
         TargetOutputs = targetOutputs;
+        Progress = progress;
     }
+
+    /// <summary>
+    /// Receives the progress of the build, as the MSBuild logger sends it, or <c>null</c>.
+    /// </summary>
+    public IProgress<GameBuildProgress>? Progress { get; }
 
     public string AssemblyPath { get; }
 
