@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Linq;
@@ -151,6 +152,31 @@ public class TestUpgradeSteps
         var attribute = typeof(StridePackageUpgrader).GetCustomAttributes(typeof(PackageUpgraderAttribute), false).Cast<PackageUpgraderAttribute>().Single();
 
         Assert.Equal("https://doc.stride3d.net/en/upgrade/4.5.html#stride-4.5.0-c3", attribute.GetHelpLink("Stride-4.5.0-C3", new PackageVersion("4.5.0")));
+    }
+
+    // The site makes the anchor of a section from its heading, so the heading starts with the ID that the help link names
+    [Fact]
+    public void StrideStepsHaveTheirSectionInTheUpgradeGuide()
+    {
+        var root = CheckoutRoot();
+        var list = File.ReadAllLines(Path.Combine(root, "sources", "engine", "Stride.Assets", "StridePackageUpgrader.Steps.md"));
+        var missing = new List<string>();
+        foreach (var line in list)
+        {
+            var match = Regex.Match(line, @"^\| `(Stride-(\d+)\.(\d+)\.[^`]+)` \|");
+            if (!match.Success)
+                continue;
+
+            var id = match.Groups[1].Value;
+            var page = $"docs/upgrade/{match.Groups[2].Value}.{match.Groups[3].Value}.md";
+            var path = Path.Combine(root, page);
+            var heading = new Regex($"^### {Regex.Escape(id)} ");
+            if (!File.Exists(path) || !File.ReadLines(path).Any(heading.IsMatch))
+                missing.Add($"{id} in {page}");
+        }
+
+        Assert.True(missing.Count == 0,
+            $"The upgrade guide has no section for {string.Join(", ", missing)}. Add a section to the page of its version, with a heading that starts with the ID: ### <ID> <title>.");
     }
 
     private static string WriteStepList(IEnumerable<DeclaredUpgradeStep> steps)

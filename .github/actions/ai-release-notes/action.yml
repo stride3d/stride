@@ -43,6 +43,7 @@ inputs:
       master's documentation and the open docs PRs' release notes, picks the notes for this
       release as guidance, and may read the rest to understand a change. For a stable X.Y.0,
       master's X.Y notes also go at the top of the release body; a patch X.Y.Z links to them.
+      The breaking changes are also sorted by the engine's upgrade guide, docs/upgrade/X.Y.md at `to`.
     required: false
     default: 'false'
   model:
@@ -289,15 +290,16 @@ runs:
         fi
 
         # Engine releases split their breaking changes in two: the ones no upgrade step makes, and
-        # the ones the project upgrade makes. The upgrade guide of the version (en/upgrade/X.Y.md)
-        # says which, and upgrade-guide.ps1 then links the first ones to its "Needs your review"
-        # sections. X.Y comes from the tag, else from the engine's version at TO (a preview of a
-        # branch or a commit).
+        # the ones the project upgrade makes. The upgrade guide of the version (docs/upgrade/X.Y.md
+        # at TO, written with the upgrade steps) says which, and upgrade-guide.ps1 then links the
+        # first ones to its "Needs your review" sections. X.Y comes from the tag, else from the
+        # engine's version at TO (a preview of a branch or a commit).
         GUIDE=""
         GUIDE_URL=""
         GUIDE_VERSION=""
         GUIDE_NOTE=""
         GUIDE_DIR="$PWD/upgrade-guide"
+        GUIDE_PAGES="$GUIDE_DIR/pages"
         UPGRADE_STEPS=""
         if [ "$DOCS_NOTES" = "true" ]; then
           if [[ "${TO##*/}" =~ ^([0-9]+\.[0-9]+)\.[0-9]+ ]]; then
@@ -306,15 +308,20 @@ runs:
             GUIDE_VERSION=$(git show "$TO:sources/shared/SharedAssemblyInfo.cs" 2>/dev/null \
               | perl -ne 'print $1 if /const string MajorMinor = "(\d+\.\d+)"/' || true)
           fi
-          [ -n "$GUIDE_VERSION" ] && [ -n "$DOCS_DIR" ] && GUIDE="$DOCS_DIR/master/en/upgrade/$GUIDE_VERSION.md"
+          # The pages of the guide at TO: the one of this version, and the earlier ones as examples.
+          mkdir -p "$GUIDE_PAGES"
+          while IFS= read -r page; do
+            git show "$TO:$page" > "$GUIDE_PAGES/${page##*/}" 2>/dev/null || rm -f "$GUIDE_PAGES/${page##*/}"
+          done < <(git ls-tree --name-only "$TO" docs/upgrade/ 2>/dev/null | grep '\.md$' || true)
+          [ -n "$GUIDE_VERSION" ] && GUIDE="$GUIDE_PAGES/$GUIDE_VERSION.md"
           if [ -n "$GUIDE" ] && [ -s "$GUIDE" ]; then
             GUIDE_URL="https://doc.stride3d.net/en/upgrade/$GUIDE_VERSION.html"
             GUIDE_SOURCE="The upgrade guide of this version, \`$GUIDE\`, describes them: each \`### Stride-X.Y.Z-...\` section under its \`## Upgrade steps\` is one step, and says what it changes. A change is made by the upgrade only when one of these steps covers it."
             GUIDE_NOTE="Read the guide as it is, \`$GUIDE\`, and write your sections like the ones it already has, under \`## Needs your review\` and \`## Upgrade steps\`: in their style, and at their length."
-            echo "::notice::Upgrade guide: $DOCS_REPO master:en/upgrade/$GUIDE_VERSION.md."
+            echo "::notice::Upgrade guide: $TO:docs/upgrade/$GUIDE_VERSION.md."
           else
             GUIDE_SOURCE="This version has no upgrade guide yet: a change is made by the upgrade when its pull request adds an upgrade step (a code or package upgrader that \`StridePackageUpgrader\` runs)."
-            GUIDE_NOTE="The guide has no page for this version yet. Read the guides of earlier versions in \`$DOCS_DIR/master/en/upgrade/\`, and write your sections in their style."
+            GUIDE_NOTE="The guide has no page for this version yet. Read the guides of earlier versions in \`$GUIDE_PAGES/\`, and write your sections in their style."
             echo "::notice::No upgrade guide for ${GUIDE_VERSION:-this version}: the breaking changes are sorted from their pull requests."
           fi
           UPGRADE_STEPS=$(cat <<'EOF'
@@ -792,7 +799,7 @@ runs:
             && [ -s "$DOCS_DIR/master/en/release-notes/${BASH_REMATCH[1]}.md" ]; then
           MAJOR_MINOR="${BASH_REMATCH[1]}"
           DOCS_LINK="See the [Stride $MAJOR_MINOR release notes](https://doc.stride3d.net/en/release-notes/$MAJOR_MINOR.html) for the highlights of $MAJOR_MINOR and its patches."
-          if [ -s "$DOCS_DIR/master/en/upgrade/$MAJOR_MINOR.md" ] \
+          if [ -s "$GUIDE_PAGES/$MAJOR_MINOR.md" ] \
               && ! grep -qE '^#### (🔍 Needs your review|🔄 Handled by the project upgrade)' "$BULLETS"; then
             DOCS_LINK="$DOCS_LINK To upgrade a project made with an older version, see the [Stride $MAJOR_MINOR upgrade guide](https://doc.stride3d.net/en/upgrade/$MAJOR_MINOR.html)."
           fi
@@ -969,7 +976,7 @@ runs:
           echo "</details>"
           if [ -n "$GUIDE_DRAFT" ]; then
             echo
-            echo "<details><summary>Draft of the upgrade guide's missing Needs your review sections (copy into en/upgrade/$GUIDE_VERSION.md)</summary>"
+            echo "<details><summary>Draft of the upgrade guide's missing Needs your review sections (copy into docs/upgrade/$GUIDE_VERSION.md)</summary>"
             echo
             echo '````markdown'
             cat "$GUIDE_DRAFT"

@@ -1,0 +1,35 @@
+# Stride diagnostics
+
+`Stride.Core.CompilerServices` contains Roslyn code analyzers.
+
+> [!IMPORTANT]
+> Analyzers are offline tools used by the compiler to assist programmers. They are not used to collect telemetry on how Stride is being used. These same analyzers are also utilized by your IDE to generate CSXXXX diagnostics.
+
+They analyze the code for possible issues in your project with the `Stride.Core` design.
+To avoid unexpected runtime/compile time/editor time behaviour these analyzers try to warn as soon as possible for issues that may occur.
+Each of the following pages contain information about diagnostic codes that can be reported by the Roslyn analyzers, which are built into `Stride.Core.CompilerServices`.
+
+The information covers:
+
+- When is the diagnostics reported
+- An explanation why it is necessary to report the diagnostic
+- Examples when such a diagnostics occurs
+- Information about how to resolve the diagnostic
+
+If an error is reported it is possible to click in the IDE on the `diagnostic code` in the information box about the diagnostic. This will open the corresponding information page about the diagnostic.
+
+The `Stride.Core.CompilerServices` is linked to `Stride.Core`, the diagnostic Analysis will only occur if your project references `Stride.Core` in the PackageReferences, this will automatically add the `Stride.Core.CompilerServices` to your project.
+
+> [!WARNING]
+> Note that diagnostic feature is experimental and may not work as expected. Warnings may contain solutions that don't work yet.
+
+## Shader compiler (SDSL)
+
+The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.sdsl`) or builds an effect: in the asset build, in Game Studio and at run time.
+
+- [SDSL0316](SDSL0316.md): a texture, sampler or buffer in a `cbuffer`
+
+## References
+
+- [Rule of Thumb Serialization](../manual/scripts/serialization.md#rule-of-thumb)
+- [Serialisation](../manual/scripts/serialization.md)
