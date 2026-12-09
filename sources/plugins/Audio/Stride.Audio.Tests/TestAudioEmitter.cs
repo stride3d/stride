@@ -86,5 +86,19 @@ namespace Stride.Audio.Tests
 //            // 3. Check that a negative value throws the 'ArgumentOutOfRangeException' exception
 //            Assert.Throws<ArgumentOutOfRangeException>(() => defaultEmitter.DistanceScale = -1f, "AudioEmitter.DistanceScale did not throw 'ArgumentOutOfRangeException' when setting a negative value.");
 //        }
+
+        /// <summary>
+        /// The transform given to the audio layer comes from the position and the orientation.
+        /// </summary>
+        [Fact]
+        public void TestWorldTransform()
+        {
+            var emitter = new AudioEmitter { Position = new Vector3(1, 2, 3) };
+            Assert.Equal(Matrix.Translation(1, 2, 3), emitter.WorldTransform);
+
+            // Forward along X, as after a quarter turn around Y.
+            emitter.Forward = new Vector3(1, 0, 0);
+            Assert.Equal(new Matrix(0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 2, 3, 1), emitter.WorldTransform);
+        }
     }
 }

@@ -11,9 +11,10 @@ using Xunit;
 namespace Stride.Audio.Tests.Engine
 {
     /// <summary>
-    /// A listener or an emitter whose entity has a scale of zero on an axis keeps the orientation it had, and still follows the position.
+    /// A listener or an emitter follows the position and the rotation of its entity, never its scale.
+    /// With a scale of zero on an axis, it keeps the orientation it had.
     /// </summary>
-    public class TestAudioZeroScale
+    public class TestAudioEntityScale
     {
         private static readonly Vector3[] ZeroScales = [new Vector3(1, 1, 0), new Vector3(1, 0, 1), Vector3.Zero];
 
@@ -28,70 +29,91 @@ namespace Stride.Audio.Tests.Engine
         }
 
         [Fact]
-        public void ListenerKeepsItsOrientation()
+        public void ListenerIgnoresTheScale()
         {
-            TestUtilities.CreateAndRunGame(ListenerKeepsItsOrientationImpl, TestUtilities.ExitGame);
+            TestUtilities.CreateAndRunGame(ListenerIgnoresTheScaleImpl, TestUtilities.ExitGame);
         }
 
-        private void ListenerKeepsItsOrientationImpl(Game game)
+        private void ListenerIgnoresTheScaleImpl(Game game)
         {
             var component = new AudioListenerComponent();
             var entity = new Entity { component };
+            entity.Transform.Scale = Vector3.Zero;
             var scene = new SceneInstance(game.Services, new Scene { Entities = { entity } });
             var listener = component.Listener;
 
-            CheckOrientation(game, scene, entity, () => (listener.Position, listener.Forward, listener.Up));
+            CheckTransform(game, scene, entity, () => (listener.Position, listener.Forward, listener.Up, listener.WorldTransform));
         }
 
         [Fact]
-        public void EmitterKeepsItsOrientation()
+        public void EmitterIgnoresTheScale()
         {
-            TestUtilities.CreateAndRunGame(EmitterKeepsItsOrientationImpl, TestUtilities.ExitGame);
+            TestUtilities.CreateAndRunGame(EmitterIgnoresTheScaleImpl, TestUtilities.ExitGame);
         }
 
-        private void EmitterKeepsItsOrientationImpl(Game game)
+        private void EmitterIgnoresTheScaleImpl(Game game)
         {
             var component = new AudioEmitterComponent();
             var entity = new Entity { component };
+            entity.Transform.Scale = Vector3.Zero;
             var scene = new SceneInstance(game.Services, new Scene());
             var probe = new EmitterProbe();
             scene.Processors.Add(probe);
             scene.RootScene.Entities.Add(entity);
             var emitter = probe.GetEmitter(component);
 
-            CheckOrientation(game, scene, entity, () => (emitter.Position, emitter.Forward, emitter.Up));
+            CheckTransform(game, scene, entity, () => (emitter.Position, emitter.Forward, emitter.Up, emitter.WorldTransform));
         }
 
-        private void CheckOrientation(Game game, SceneInstance scene, Entity entity, Func<(Vector3 Position, Vector3 Forward, Vector3 Up)> read)
+        private void CheckTransform(Game game, SceneInstance scene, Entity entity, Func<(Vector3 Position, Vector3 Forward, Vector3 Up, Matrix WorldTransform)> read)
         {
+            // An entity that never had a scale leaves the default orientation.
+            DrawFrame(game, scene);
+            AssertNear(new Vector3(0, 0, 1), read().Forward);
+            AssertNear(new Vector3(0, 1, 0), read().Up);
+            AssertNear(Matrix.Identity, read().WorldTransform);
+
             // A quarter turn around X: forward points down and up points forward.
+            var quarterTurnX = Matrix.RotationX(MathUtil.PiOverTwo);
+            entity.Transform.Scale = Vector3.One;
             entity.Transform.Rotation = Quaternion.RotationX(MathUtil.PiOverTwo);
             DrawFrame(game, scene);
             AssertNear(new Vector3(0, -1, 0), read().Forward);
             AssertNear(new Vector3(0, 0, 1), read().Up);
+            AssertNear(quarterTurnX, read().WorldTransform);
 
             // The entity turns and moves while an axis has no scale: only the position follows.
             entity.Transform.Rotation = Quaternion.RotationY(MathUtil.PiOverTwo);
             for (var i = 0; i < ZeroScales.Length; i++)
             {
+                var position = new Vector3(i + 1, 0, 0);
                 entity.Transform.Scale = ZeroScales[i];
-                entity.Transform.Position = new Vector3(i + 1, 0, 0);
+                entity.Transform.Position = position;
                 DrawFrame(game, scene);
-                Assert.Equal(new Vector3(i + 1, 0, 0), read().Position);
+                Assert.Equal(position, read().Position);
                 AssertNear(new Vector3(0, -1, 0), read().Forward);
                 AssertNear(new Vector3(0, 0, 1), read().Up);
+                AssertNear(quarterTurnX * Matrix.Translation(position), read().WorldTransform);
             }
 
             // With a scale again, the orientation follows the rotation: a quarter turn around Y brings forward to X.
+            // The scale itself stays out of the transform.
             entity.Transform.Scale = new Vector3(2);
             DrawFrame(game, scene);
             AssertNear(new Vector3(1, 0, 0), read().Forward);
             AssertNear(new Vector3(0, 1, 0), read().Up);
+            AssertNear(Matrix.RotationY(MathUtil.PiOverTwo) * Matrix.Translation(entity.Transform.Position), read().WorldTransform);
         }
 
         private static void AssertNear(Vector3 expected, Vector3 actual)
         {
             Assert.True(Vector3.Distance(expected, actual) < 1e-4f, $"Expected {expected}, was {actual}");
+        }
+
+        private static void AssertNear(Matrix expected, Matrix actual)
+        {
+            for (var i = 0; i < 16; i++)
+                Assert.True(MathF.Abs(expected[i] - actual[i]) < 1e-4f, $"Expected {expected}, was {actual}");
         }
 
         /// <summary>
