@@ -400,6 +400,67 @@ public class TestQuaternion
     }
 
     [Fact]
+    public void TestQuaternionSquadSetupSteadyRotation()
+    {
+        // Keys 30 degrees apart about one axis: squad must turn at a steady rate, as slerp does.
+        var keys = new[] { 0f, 30f, 60f, 90f }.Select(degrees => Quaternion.RotationYawPitchRoll(MathUtil.DegreesToRadians(degrees), 0f, 0f)).ToArray();
+        var controls = Quaternion.SquadSetup(keys[0], keys[1], keys[2], keys[3]);
+
+        foreach (var t in new[] { 0f, 0.25f, 0.5f, 0.75f, 1f })
+        {
+            var expected = Quaternion.RotationYawPitchRoll(MathUtil.DegreesToRadians(30f + 30f * t), 0f, 0f);
+            AssertSameRotation(expected, Quaternion.Squad(keys[1], controls[0], controls[1], controls[2], t));
+        }
+    }
+
+    [Fact]
+    public void TestQuaternionSquadSetupConstantRotation()
+    {
+        // The same key four times: squad must hold it still.
+        var q = Quaternion.RotationYawPitchRoll(0.7f, 0.2f, 0f);
+        var controls = Quaternion.SquadSetup(q, q, q, q);
+
+        foreach (var t in new[] { 0.25f, 0.5f, 0.75f })
+            AssertSameRotation(q, Quaternion.Squad(q, controls[0], controls[1], controls[2], t));
+    }
+
+    [Fact]
+    public void TestQuaternionSquadSetupSmoothAtKeys()
+    {
+        // Keys about different axes. Two segments that share key k2 must meet there with the same angular velocity.
+        var k = new[]
+        {
+            Quaternion.Identity,
+            Quaternion.RotationYawPitchRoll(0.6f, 0.1f, 0f),
+            Quaternion.RotationYawPitchRoll(0.9f, 0.7f, 0.3f),
+            Quaternion.RotationYawPitchRoll(1.1f, 0.4f, 1.0f),
+            Quaternion.RotationYawPitchRoll(1.8f, 0.2f, 0.8f),
+        };
+        var first = Quaternion.SquadSetup(k[0], k[1], k[2], k[3]);
+        var second = Quaternion.SquadSetup(k[1], k[2], k[3], k[4]);
+        Quaternion First(float t) => Quaternion.Squad(k[1], first[0], first[1], first[2], t);
+        Quaternion Second(float t) => Quaternion.Squad(k[2], second[0], second[1], second[2], t);
+
+        AssertSameRotation(k[1], First(0f));
+        AssertSameRotation(k[2], First(1f));
+        AssertSameRotation(k[2], Second(0f));
+        AssertSameRotation(k[3], Second(1f));
+
+        const float h = 1e-3f;
+        var velocityIn = Quaternion.Logarithm(Quaternion.Invert(First(1f - h)) * First(1f)) * (1f / h);
+        var velocityOut = Quaternion.Logarithm(Quaternion.Invert(Second(0f)) * Second(h)) * (1f / h);
+        Assert.True((velocityIn - velocityOut).Length() < 0.02f, $"Angular velocity jumps at the key: in {velocityIn}, out {velocityOut}");
+    }
+
+    private static void AssertSameRotation(Quaternion expected, Quaternion actual)
+    {
+        // q and -q are the same rotation.
+        var dot = MathF.Abs(Quaternion.Dot(Quaternion.Normalize(expected), Quaternion.Normalize(actual)));
+        var angle = 2f * MathF.Acos(MathF.Min(1f, dot));
+        Assert.True(angle < 1e-3f, $"Rotations differ by {MathUtil.RadiansToDegrees(angle)} degrees: expected {expected}, actual {actual}");
+    }
+
+    [Fact]
     public void TestQuaternionBaryCentric()
     {
         var q1 = Quaternion.Identity;

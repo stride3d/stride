@@ -1210,6 +1210,11 @@ public struct Quaternion : IEquatable<Quaternion>, ISpanFormattable
     /// <param name="value3">Third source quaternion.</param>
     /// <param name="value4">Fourth source quaternion.</param>
     /// <returns>An array of three quaternions that represent control points for spherical quadrangle interpolation.</returns>
+    /// <remarks>
+    /// To interpolate from <paramref name="value2"/> to <paramref name="value3"/>, pass <paramref name="value2"/> and the three results
+    /// to <see cref="Squad(Quaternion, Quaternion, Quaternion, Quaternion, float)"/>. The last result is <paramref name="value3"/>,
+    /// negated when needed so that the interpolation takes the shortest path.
+    /// </remarks>
     public static Quaternion[] SquadSetup(Quaternion value1, Quaternion value2, Quaternion value3, Quaternion value4)
     {
         Quaternion q0 = (value1 + value2).LengthSquared() < (value1 - value2).LengthSquared() ? -value1 : value1;
@@ -1217,12 +1222,14 @@ public struct Quaternion : IEquatable<Quaternion>, ISpanFormattable
         Quaternion q3 = (value3 + value4).LengthSquared() < (value3 - value4).LengthSquared() ? -value4 : value4;
         Quaternion q1 = value2;
 
-        Exponential(ref q1, out var q1Exp);
-        Exponential(ref q2, out var q2Exp);
+        Invert(ref q1, out var q1Inv);
+        Invert(ref q2, out var q2Inv);
 
+        // a = q1 exp(-(log(q1^-1 q2) + log(q1^-1 q0)) / 4) in Hamilton order. Our left * right is right ⊗ left,
+        // so this computes the mirrored form exp(-(log(q2 q1^-1) + log(q0 q1^-1)) / 4) q1, which is the same quaternion.
         Quaternion[] results = new Quaternion[3];
-        results[0] = q1 * Exponential(-0.25f * (Logarithm(q1Exp * q2) + Logarithm(q1Exp * q0)));
-        results[1] = q2 * Exponential(-0.25f * (Logarithm(q2Exp * q3) + Logarithm(q2Exp * q1)));
+        results[0] = q1 * Exponential(-0.25f * (Logarithm(q1Inv * q2) + Logarithm(q1Inv * q0)));
+        results[1] = q2 * Exponential(-0.25f * (Logarithm(q2Inv * q3) + Logarithm(q2Inv * q1)));
         results[2] = q2;
 
         return results;
