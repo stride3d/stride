@@ -10,6 +10,7 @@ using Xunit;
 using Stride.Engine;
 using Stride.Graphics;
 using Stride.Graphics.Regression;
+using Stride.Media;
 using Stride.Video;
 using Stride.Video.Backends;
 
@@ -77,6 +78,14 @@ namespace Stride.Audio.Tests
 
         [SkippableTheory]
         [MemberData(nameof(BackendCombos))]
+        public void RunVideoSmokeTestTarget(string backend, bool forceSoftware)
+        {
+            Skip.If(VideoBackendRegistry.Factories.Count == 0, "No video backend registered on this platform.");
+            VideoSmokeTestTarget.Run(backend, forceSoftware);
+        }
+
+        [SkippableTheory]
+        [MemberData(nameof(BackendCombos))]
         public void RunVideoSmokeTestPlayback(string backend, bool forceSoftware)
         {
             Skip.If(VideoBackendRegistry.Factories.Count == 0, "No video backend registered on this platform.");
@@ -121,9 +130,7 @@ namespace Stride.Audio.Tests
                 var video = Content.Load<Video.Video>(TestVideoUrl);
                 Assert.NotNull(video);
 
-                VideoTarget = Texture.New2D(GraphicsDevice, VideoWidth, VideoHeight,
-                    PixelFormat.R8G8B8A8_UNorm_SRgb,
-                    TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+                VideoTarget = CreateVideoTarget();
 
                 VideoEntity = new Entity("VideoTest")
                 {
@@ -132,7 +139,68 @@ namespace Stride.Audio.Tests
                 SceneSystem.SceneInstance.RootScene.Entities.Add(VideoEntity);
             }
 
+            protected virtual Texture CreateVideoTarget() => Texture.New2D(GraphicsDevice, VideoWidth, VideoHeight,
+                PixelFormat.R8G8B8A8_UNorm_SRgb,
+                TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+
             protected VideoInstance Instance => VideoEntity.Get<VideoComponent>().Instance!;
+        }
+
+        /// <summary>A target of another size and format than the video: it shows the video's frames
+        /// at the video's size, keeps the last one after Stop, and gets its own texture back when the
+        /// video component leaves the scene.</summary>
+        private sealed class VideoSmokeTestTarget : VideoTestGameBase
+        {
+            private const int TargetSize = 16;
+
+            public VideoSmokeTestTarget(string backend, bool forceSoftware) : base(backend, forceSoftware) { }
+
+            internal static void Run(string backend, bool forceSoftware)
+            {
+                using var game = new VideoSmokeTestTarget(backend, forceSoftware);
+                RunGameTest(game);
+            }
+
+            protected override Texture CreateVideoTarget() => Texture.New2D(GraphicsDevice, TargetSize, TargetSize,
+                PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource);
+
+            protected override void RegisterTests()
+            {
+                base.RegisterTests();
+
+                var stopwatch = new Stopwatch();
+                FrameGameSystem.Update(0, () =>
+                {
+                    stopwatch.Start();
+                    Instance.Play();
+                });
+
+                void Attempt()
+                {
+                    if (Instance.FramesPresented == 0)
+                    {
+                        Assert.True(stopwatch.Elapsed < CaptureTimeout, $"No frame presented in {CaptureTimeout.TotalSeconds:F0} s.");
+                        FrameGameSystem.Draw(FrameGameSystem.CurrentFrame + 1, Attempt);
+                        return;
+                    }
+
+                    Skip.If(Backend == "FFmpeg" && !ForceSoftware && !Instance.UsesHardwareDecode,
+                        "FFmpeg D3D11VA hwaccel unavailable on this device, skipping HW variant.");
+                    Assert.Equal((VideoWidth, VideoHeight), (VideoTarget.Width, VideoTarget.Height));
+
+                    Assert.Equal(PlayState.Playing, Instance.PlayState);
+                    Instance.Stop();
+                    Assert.Equal((VideoWidth, VideoHeight), (VideoTarget.Width, VideoTarget.Height));
+
+                    SceneSystem.SceneInstance.RootScene.Entities.Remove(VideoEntity);
+                    FrameGameSystem.Draw(FrameGameSystem.CurrentFrame + 1, () =>
+                    {
+                        Assert.Equal((TargetSize, TargetSize), (VideoTarget.Width, VideoTarget.Height));
+                        Assert.Equal(PixelFormat.R8G8B8A8_UNorm, VideoTarget.Format);
+                    });
+                }
+                FrameGameSystem.Draw(1, Attempt);
+            }
         }
 
         /// <summary>Seek-driven captures: deterministic on every backend because the seek
