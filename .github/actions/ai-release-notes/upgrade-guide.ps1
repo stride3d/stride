@@ -5,8 +5,9 @@
 # subheadings: "#### 🔍 Needs your review" when no upgrade step makes it, "#### 🔄 Handled by the
 # project upgrade" when one does. In <bullets>, this script:
 #   - adds the note under each subheading, with its link to the guide;
-#   - links each bullet of "Needs your review" to the section of the guide's "## Needs your review"
-#     that cites one of its pull requests (each section ends with the links of its pull requests).
+#   - links the bold label of each bullet of "Needs your review" to the section of the guide's
+#     "## Needs your review" that cites one of its pull requests (each section ends with the links of
+#     its pull requests), or else that has the label as its title.
 # <guide> may not exist (no guide page yet), and <guide-url> is then empty: the notes have no link.
 # Writes, in <outdir>:
 #   review-section.md  the guide's "## Needs your review" as it is, or its heading and introduction
@@ -104,9 +105,9 @@ foreach ($line in [IO.File]::ReadAllText($Bullets, $utf8).Replace("`r", '').Trim
         if ($section) {
             $section.Cited = $true
             if ($GuideUrl) {
-                # The guide link opens the credit, the last " (" followed by a handle or a link.
-                $guideLink = "[guide]($GuideUrl#$($section.Anchor))"
-                $line = if ($line -match '^(.*) \(((?:@|\[).*)\)\s*$') { "$($Matches[1]) ($guideLink; $($Matches[2]))" } else { "$line ($guideLink)" }
+                # The bold label becomes the link; a bullet without one gets it at the end.
+                $sectionUrl = "$GuideUrl#$($section.Anchor)"
+                $line = if ($line -match '^- \*\*(.+?)(:?)\*\*') { "- **[$($Matches[1])]($sectionUrl)$($Matches[2])**" + $line.Substring($Matches[0].Length) } else { "$line ([guide]($sectionUrl))" }
                 $linked++
             }
         }
