@@ -29,6 +29,7 @@ using Stride.Core.Assets;
 using Stride.Core.Assets.Editor.ViewModel;
 using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Assets.Templates;
+using Stride.Core.Diagnostics;
 using Stride.Core.Mathematics;
 using Stride.Core.Presentation.Controls;
 using Stride.Core.Presentation.Services;
@@ -1211,6 +1212,23 @@ internal sealed class UITestHost
                     host.Log("CountUnloadable: none");
                 return found.Count;
             }).Task;
+
+        public async Task<IReadOnlyList<string>> GetAssetLogMessages()
+        {
+            // The panel refreshes its messages 500 ms after a change
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            return await host.dispatcher.InvokeAsync(() =>
+            {
+                var session = TryGetSession();
+                if (session is null) { host.Log("GetAssetLogMessages: no session"); return (IReadOnlyList<string>)[]; }
+                var messages = session.AssetLog.FilteredMessages
+                    .Where(x => x.IsAtLeast(LogMessageType.Warning))
+                    .Select(x => $"  {x.Type} [{AssetLogViewModel.GetAssetUrl(x)}] {x.Module}: {x.Text}")
+                    .ToList();
+                host.Log($"GetAssetLogMessages: {messages.Count} message(s){(messages.Count > 0 ? ":\n" + string.Join("\n", messages) : "")}");
+                return (IReadOnlyList<string>)messages;
+            }).Task;
+        }
 
         // RunTest shuts down once the test returns, after writing done.json
         public void Exit(int newExitCode = 0) => host.ExitCode = newExitCode;

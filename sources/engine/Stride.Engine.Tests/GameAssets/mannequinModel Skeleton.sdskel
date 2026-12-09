@@ -82,7 +82,7 @@ Nodes:
     eedcbd048db3418ab7af374983294539: {Name: gun_bone_magazine, Depth: 8}
     bf11baeb247a25d661eb731383647fbd: {Name: CATRigHub001Bone002, Depth: 2}
     e4dc433f1950fa6ec22a22b20a4f63bf: {Name: backplaterightup, Depth: 2}
-    2a9e72a44bdb4dcf6207b15393a08d8b: {Name: back platerightdown, Depth: 3}
+    2a9e72a44bdb4dcf6207b15393a08d8b: {Name: backplaterightdown, Depth: 3}
     4fa7d317db0a7ca2f87bf625845271bb: {Name: CATRigRLeg1, Depth: 2}
     a48127e10c6230f61139a02d7d993b57: {Name: CATRigRLeg2, Depth: 3}
     5bf9a43045ca1c197621adc9cba33a4e: {Name: CATRigRLegAnkle, Depth: 4}

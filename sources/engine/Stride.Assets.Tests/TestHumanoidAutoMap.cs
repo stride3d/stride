@@ -248,7 +248,7 @@ public class TestHumanoidAutoMap
                         gun_bone_magazine
             CATRigHub001Bone002
             backplaterightup
-              back platerightdown
+              backplaterightdown
             CATRigRLeg1
               CATRigRLeg2
                 CATRigRLegAnkle

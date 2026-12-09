@@ -48,6 +48,7 @@ public class TopDownCreate : IUITest
         // Scene editor document — Title is the asset URL.
         await ctx.CapturePanel(GameSettingsAsset.DefaultSceneLocation, "scene-main", 1400, 900);
 
-        ctx.Exit();
+        // No warnings in the Asset errors panel: the screenshot comparison doesn't read its count. The log lists them.
+        ctx.Exit((await ctx.GetAssetLogMessages()).Count > 0 ? 1 : 0);
     }
 }
