@@ -1,21 +1,19 @@
-# Diagnostics Warning STRDIAG006
+# Diagnostics warning STRDIAG006
 
-> Invalid DataMemberMode for the specified `[DataMember]` member '{0}'. A public/internal/internal protected setter is required for 'DataMemberMode.Assign'.
+> Invalid [`DataMemberMode`](xref:Stride.Core.DataMemberMode) for the specified member ___. A `public`/`internal`/`internal protected` setter is required for [`DataMemberMode.Assign`](xref:Stride.Core.DataMemberMode.Assign).
 
 ## Explanation
 
-The @Stride.Core.DataMemberMode.Assign let's the serializers create new objects and sets them into the target property. The Property needs an accessible/visible setter.
+Properties using [`DataMemberMode.Assign`](xref:Stride.Core.DataMemberMode.Assign) **need to have a setter with the `public`, `internal` or `internal protected` accessibility modifier.** This mode makes it possible to assign new objects to the property's value, which isn't possible when the serializer can't access its setter.
 
-## Example: Invalid Cases
-
-The following example generates STRDIAG006:
+## Example
 
 ```csharp
 using Stride.Core;
 
-public class STRDIAG006
+public class InvalidExamples
 {
-    // non existent setters count as non visible
+    // Non-existent setters count as invisible
     [DataMember(DataMemberMode.Assign)]
     public int Property1 { get; }
 
@@ -30,30 +28,10 @@ public class STRDIAG006
 }
 ```
 
-## Example: Special Case `internal`
-
-> [!IMPORTANT]
-> To explicitly set the `DataMemberMode.Assign` the @Stride.Core.DataMemberAttribute has to be applied.
-> Internal visibility counts then as visible for the serializers and becomes valid.
-
-```csharp
-using Stride.Core;
-
-public class STRDIAG006
-{
-    // non existent setters count as non visible
-    [DataMember(DataMemberMode.Assign)]
-    public int Property1 { get; internal set; }
-
-    [DataMember(DataMemberMode.Assign)]
-    public int Property2 { get; internal protected set; }
-}
-```
-
 ## Solution
 
-To resolve the warning, increase the accessibility of the properties set to `public`/`internal`. Or remove the explicit `DataMemberMode.Assign`, this can result in the `DataMemberMode.Content`, if the property is a non valuetype/string type.
+To resolve the warning, increase the accessibility of the property's setter to `public`/`internal`/`internal protected` or remove the explicit mention of `DataMemberMode.Assign`.
 
 ## References
 
-- [Serialisation](../manual/scripts/serialization.md)
+* [Serialization](../manual/scripts/serialization.md)

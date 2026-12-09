@@ -1,19 +1,17 @@
-# Diagnostics Warning STRDIAG008
+# Diagnostics warning STRDIAG008
 
-> Struct members with the 'fixed' Modifier are not supported as a Serialization target on member '{0}'.
+> Serialization of struct member ___ with the `fixed` modifier isn't supported. Consider adding the [`[DataMemberIgnore]`](xref:Stride.Core.DataMemberIgnoreAttribute) attribute to it.
 
 ## Explanation
 
-The Stride serializers can't handle `fixed` members in structs. The @Stride.Core.DataMemberAttribute is always invalid on such a member.
+**Stride doesn't support serializing members using the `fixed` modifier.** This warning occurs when a member that would typically be serialized uses that modifier.
 
-## Example: Invalid Cases
-
-The following example generates STRDIAG008:
+## Example
 
 ```csharp
 using Stride.Core;
 
-public unsafe struct STRDIAG008
+public unsafe struct Example
 {
     [DataMember]
     public fixed byte Value[10];
@@ -22,8 +20,8 @@ public unsafe struct STRDIAG008
 
 ## Solution
 
-To resolve the warning, remove the @Stride.Core.DataMemberAttribute.
+To resolve the warning, add the [`[DataMemberIgnore]`](xref:Stride.Core.DataMemberAttribute) attribute to the offending member.
 
 ## References
 
-- [Serialisation](../manual/scripts/serialization.md)
+* [Serialization](../manual/scripts/serialization.md)

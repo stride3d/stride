@@ -1,50 +1,41 @@
-# Diagnostics Warning STRDIAG010
+# Diagnostics warning STRDIAG010
 
-> The Type '{0}' doesn't have a public parameterless constructor, which is needed for Serialization.
+> The type ___ doesn't have a **public parameterless constructor**, which is needed for serialization.
 
 ## Explanation
 
-By default, Stride serializers only support types that have a parameterless constructor. If no constructor is defined then the default constructor counts as parameterless constructor. Primary Constructors with parameters count as non parameterless constructor. Structs have per default a parameterless constructor so this warning will never appear on a struct.
+Every struct or class serialized by Stride (including scripts) **require a parameterless constructor.** Not having one will cause this warning.
 
 ## Example
-
-The following example generates STRDIAG010:
 
 ```csharp
 using Stride.Core;
 
+// Class only has a single constructor that takes parameters
+// This isn't allowed
 [DataContract]
-public class InvalidSTRDIAG010
-{
-    // no parameterless constructor available so it will throw STRDIAG010
-    public InvalidSTRDIAG010(int x, int y)
-    {
+public class InvalidClass(int x, int y) { }
 
-    }
+// Here's a different way to define a constructor with parameters
+// This also isn't allowed
+[DataContract]
+public class InvalidClass2
+{
+    public InvalidClass2(int x, int y) { }
 }
-```
 
-The following example doesn't generate STRDIAG010:
-
-```csharp
-public class ValidSTRDIAG010
+[DataContract]
+public class ValidClass(int x, int y)
 {
-    // will be ignored by the serializers
-    public ValidSTRDIAG010(int x, int y)
-    {
-    }
-    // this parameterless constructor will be used by the serializers
-    public ValidSTRDIAG010()
-    {
-
-    }
+    // Adding a parametless constructor will resolve the warning
+    public ValidClass() : this(0, 0) { }
 }
 ```
 
 ## Solution
 
-To resolve the warning, add a parameterless constructor that can be used by the serializers. Or remove the @Stride.Core.DataContractAttribute so the class gets entirely ignored by the serialization system.
+To resolve the warning, add a parameterless constructor that can be used by the serializer, or remove the [`[DataContract]`](xref:Stride.Core.DataContractAttribute) attribute from your class (if it's not a [script](../manual/scripts/types-of-script/index.md)), so that it can be skipped during serialization.
 
 ## References
 
-- [Serialisation](../manual/scripts/serialization.md)
+* [Serialization](../manual/scripts/serialization.md)

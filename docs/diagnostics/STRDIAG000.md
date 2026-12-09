@@ -1,22 +1,22 @@
-# Diagnostics Warning STRDIAG000
+# Diagnostics warning STRDIAG000
 
-> There is an Attribute Contradiction on '{0}' Member. `[DataMemberIgnore]` Attribute on a `[DataMember]` is not supported.
-> Except if it has also `[DataMemberUpdatable]` Attribute.
+> Member ___ uses both [`[DataMember]`](xref:Stride.Core.DataMemberAttribute) and [`[DataMemberIgnore]`](xref:Stride.Core.DataMemberIgnoreAttribute) attributes, which specify contradictory behaviours. Doing this isn't supported, unless the member also has the [`[DataMemberUpdatable]`](xref:Stride.Updater.DataMemberUpdatableAttribute) attribute.
 
 ## Explanation
 
-Adding @Stride.Core.DataMemberAttribute and @Stride.Core.DataMemberIgnoreAttribute to the same member is not supported. This would be a contradiction.
-It would mean the serializer should serialize the member and ignore it at the same time. The @Stride.Updater.DataMemberUpdatableAttribute  makes the combination valid again as it negates the @Stride.Core.DataMemberIgnoreAttribute for the binary serializer.
+Adding [`[DataMember]`](xref:Stride.Core.DataMemberAttribute) and [`[DataMemberIgnore]`](xref:Stride.Core.DataMemberIgnoreAttribute) to the same member is not supported. It would mean the serializer **should serialize the member and ignore it at the same time,** which doesn't make sense.
 
-## Example: Invalid cases
+> [!NOTE]
+> The [`[DataMemberUpdatable]`](xref:Stride.Updater.DataMemberUpdatableAttribute) makes the combination valid again as it negates the [`[DataMemberIgnore]`](xref:Stride.Core.DataMemberIgnoreAttribute) for the binary serializer.
+
+## Example
 
 The following example generates STRDIAG000 on each property:
 
 ```csharp
-// STRDIAG000.cs
 using Stride.Core;
 
-public class STRDIAG000
+public class Example
 {
     [DataMember]
     [DataMemberIgnore]
@@ -27,30 +27,25 @@ public class STRDIAG000
     public int Value;
 }
 ```
-
-## Example: Special Case `DataMemberUpdatable`
-
-> [!IMPORTANT]
-> There is a special case if the @Stride.Updater.DataMemberUpdatableAttribute is applied.
-> This Attribute negates the @Stride.Core.DataMemberIgnoreAttribute for the binary Serializer, so it becomes valid again.
-
-```csharp
-using Stride.Core;
-
-public class STRDIAG000
-{
-    [DataMember]
-    [DataMemberIgnore]
-    [DataMemberUpdatable]
-    public int Value { get; set; }
-}
-```
+> [!NOTE]
+> There is a special case if the [`[DataMemberUpdatable]`](xref:Stride.Updater.DataMemberUpdatableAttribute) is applied. This Attribute negates the [`[DataMemberIgnore]`](xref:Stride.Core.DataMemberIgnoreAttribute) for the binary Serializer, so it becomes valid again.
+> 
+> ```csharp
+> using Stride.Core;
+> 
+> public class Example
+> {
+>     [DataMember]
+>     [DataMemberIgnore]
+>     [DataMemberUpdatable]
+>     public int Value { get; set; }
+> }
+> ```
 
 ## Solution
 
-> To resolve the warning, pick either the @Stride.Core.DataMemberAttribute or the @Stride.Core.DataMemberIgnoreAttribute.
-If the `YamlSerializer` and the Editor should ignore the member but the binary serializer not, then add the @Stride.Core.DataMemberIgnoreAttribute.
+To resolve the warning, **pick either the [`[DataMember]`](xref:Stride.Core.DataMemberAttribute) or the [`[DataMemberIgnore]`](xref:Stride.Core.DataMemberIgnoreAttribute) attribute** depending on if you want your member to be serialized (which would expose it in the Property grid) or not.
 
 ## References
 
-- [Serialisation](../manual/scripts/serialization.md)
+* [Serialization](../manual/scripts/serialization.md)

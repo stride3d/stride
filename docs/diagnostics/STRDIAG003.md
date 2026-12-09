@@ -1,32 +1,55 @@
-# Diagnostics Warning STRDIAG003
+# Diagnostics warning STRDIAG003
 
-> The member '{0}' with `[DataMember]` is not accessible to the serializer. Only public/internal/internal > protected visibility is supported, when the `[DataMember]` attribute is applied.
+> Member ___ is using the [[DataMember]](xref:Stride.Core.DataMemberAttribute) attribute while being inaccessible to the serializer. You have to use the `public`/`internal`/`internal protected` member access modifier when the [[DataMember]](xref:Stride.Core.DataMemberAttribute) attribute is applied.
 
 ## Explanation
 
-The serialization concept in Stride expects `public`/`internal`/`internal protected` visibility of properties. Other accessibility won't be considered for serialization.
-To count `internal`/`internal protected` as visible to the Editor the @Stride.Core.DataMemberAttribute has to be applied, else it's considered as not visible.
+This warning occurs when trying to use the [`[DataMember]`](xref:Stride.Core.DataMemberAttribute) attribute with a property or field that isn't accessible by the serializer. Currently, **Stride requires the `public`/`internal`/`internal protected` visibility of members** in order to expose them to the Property grid.
+
+> [!NOTE]
+> `internal` and `internal protected` modifiers won't be exposed, unless you specify the [`[DataMember]`](xref:Stride.Core.DataMemberAttribute) attribute.
 
 ## Example
 
-The following example generates STRDIAG003 on each property:
+Here are some examples of invalid and valid members:
 
 ```csharp
 using Stride.Core;
 
-public class STRDIAG003
+public class InvalidMembers
 {
     [DataMember]
-    private int Value { get; set; }
+    private int PrivateValue { get; set; }
 
     [DataMember]
-    protected string Value;
+    protected string ProtectedValue;
     
     [DataMember]
-    private protected string Value;
+    private protected string PrivateProtectedValue;
+}
+
+public class ValidMembers
+{
+    [DataMember]
+    public int PublicValue { get; set; }
+
+    // Public properties don't need the attribute to be exposed
+    public int PublicValueWithoutAttribute { get; set; }
+
+    // Needs the attribute
+    [DataMember]
+    internal string InternalValue { get; set; }
+
+    // Needs the attribute
+    [DataMember]
+    protected internal string InternalValue { get; set; }
 }
 ```
 
 ## Solution
 
-To resolve the warning, increase the Accessibility to `public`/`internal`/`internal protected` of the member or remove the @Stride.Core.DataMemberAttribute Attribute.
+To resolve the warning, increase the accessibility of the offending member to `public`/`internal`/`internal protected` or remove the [`[DataMember]`](xref:Stride.Core.DataMemberAttribute) attribute from it.
+
+## References
+
+* [Serialization](../manual/scripts/serialization.md)
