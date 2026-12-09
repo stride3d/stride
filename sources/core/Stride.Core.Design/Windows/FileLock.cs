@@ -104,26 +104,16 @@ public sealed class FileLock : IDisposable
         return null;
     }
 
-    // On Unix, .NET puts a flock on each FileStream it opens, until the stream is closed: an exclusive one with FileShare.None.
-    // That flock is the lock. The open fails with EWOULDBLOCK while another FileLock holds it, in this process too,
-    // so waiting is a retry that never blocks in the kernel. There is no lock when DOTNET_SYSTEM_IO_DISABLEFILELOCKING is set.
+    // On Unix, the lock is the flock that .NET puts on the stream, so waiting is a retry that never blocks in the kernel.
     private static FileLock? LockUnix(string name, bool wait)
     {
         while (true)
         {
-            try
-            {
-                return new FileLock(new FileStream(name, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None));
-            }
-            catch (IOException e) when (e.HResult == EWOULDBLOCK)
-            {
-                if (!wait)
-                    return null;
-                Thread.Sleep(100);
-            }
+            if (NativeLockFile.TryOpenLockedFile(name, exclusive: true) is { } lockFile)
+                return new FileLock(lockFile);
+            if (!wait)
+                return null;
+            Thread.Sleep(100);
         }
     }
-
-    // The errno that .NET gives as HResult when another stream holds the flock of the file.
-    private static readonly int EWOULDBLOCK = OperatingSystem.IsLinux() || OperatingSystem.IsAndroid() ? 11 : 35;
 }
