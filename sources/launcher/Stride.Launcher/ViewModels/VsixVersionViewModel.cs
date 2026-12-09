@@ -87,7 +87,9 @@ public sealed class VsixVersionViewModel : PackageVersionViewModel
     protected override void UpdateStatus()
     {
         base.UpdateStatus();
-        var newStatus = Strings.VSIXVerbReinstall;
+        // No package for this Visual Studio, installed or on the feeds: one not published yet
+        var isAvailable = LocalPackage is not null || ServerPackage is not null;
+        var newStatus = isAvailable ? Strings.VSIXVerbReinstall : Strings.VSIXNotAvailable;
         if (CanBeDownloaded)
         {
             newStatus = LocalPackage is null ? Strings.VSIXVerbInstall : Strings.VSIXVerbUpdate;
@@ -95,8 +97,8 @@ public sealed class VsixVersionViewModel : PackageVersionViewModel
         }
 
         // Enable the control only if there is an eligible package for the VS extension, and a Visual Studio to install it in.
-        ExecuteActionCommand.IsEnabled = IsVisualStudioInstalled && (LocalPackage is not null || ServerPackage is not null);
-        SetStatus(newStatus, isAction: true);
+        ExecuteActionCommand.IsEnabled = IsVisualStudioInstalled && isAvailable;
+        SetStatus(newStatus, isAction: isAvailable);
     }
 
     /// <summary>

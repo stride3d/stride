@@ -365,6 +365,10 @@
     <value>Visual Studio plugin has been successfully installed. Please restart running instances of Visual Studio.</value>
     <comment>Messagebox text indicating that the installation of the VSIX is successful</comment>
   </data>
+  <data name="VSIXNotAvailable" xml:space="preserve">
+    <value>Not available yet</value>
+    <comment>Status of the Visual Studio Plugin button when no package of the extension for that Visual Studio is published yet.</comment>
+  </data>
   <data name="VSIXVerbInstall" xml:space="preserve">
     <value>Install</value>
     <comment>Verb used in a sentence to indicate that the VSIX can be installed.</comment>
