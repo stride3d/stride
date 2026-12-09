@@ -6,6 +6,7 @@ on:
       - '.github/workflows/check-parallel-build.yml'
       - 'build/tools/ParallelBuildAuditor/**'
       - 'Stride.slnx'
+      - 'sources/tools/Stride.VisualStudio.slnx'
       - 'sources/**/*.csproj'
       - 'sources/**/*.targets'
       - 'sources/**/*.props'
@@ -50,6 +51,20 @@ jobs:
 
       - name: Run ParallelBuildAuditor
         run: dotnet run --project build\tools\ParallelBuildAuditor\ParallelBuildAuditor.csproj -c Release --no-build -- parallel-audit.binlog
+
+      - name: Build Stride.VisualStudio.slnx (capturing binlog)
+        # The solution of the Visual Studio extension, as build-vspackage.yml builds it: the references of the bundled CLI and
+        # those of Stride.VisualStudio.Commands aren't in it, and must build as the same projects.
+        run: |
+          dotnet build sources\tools\Stride.VisualStudio.slnx `
+            -bl:parallel-audit-vs.binlog `
+            -nr:false `
+            -v:m -p:WarningLevel=0 `
+            -p:StrideSkipUnitTests=true `
+            -p:StrideSkipAutoPack=true
+
+      - name: Run ParallelBuildAuditor (Visual Studio extension)
+        run: dotnet run --project build\tools\ParallelBuildAuditor\ParallelBuildAuditor.csproj -c Release --no-build -- parallel-audit-vs.binlog
 
       - name: Build Stride.slnx for every graphics API (capturing binlog)
         # The default build has Direct3D11 only, so it never dispatches the per-API builds: this one does.
