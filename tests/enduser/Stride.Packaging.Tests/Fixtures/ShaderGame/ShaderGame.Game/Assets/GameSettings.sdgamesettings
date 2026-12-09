@@ -1,0 +1,16 @@
+!GameSettingsAsset
+Id: 5f2e6c1a-0b7d-4a29-9c33-7d1f8b2e4a60
+SerializedVersion: {Stride: 3.1.0.1}
+Tags: []
+DefaultScene: null
+GraphicsCompositor: null
+Defaults:
+    - !Stride.Graphics.RenderingSettings,Stride.Graphics
+        DefaultBackBufferWidth: 1280
+        DefaultBackBufferHeight: 720
+        AdaptBackBufferToScreen: false
+        DefaultGraphicsProfile: Level_11_0
+        ColorSpace: Linear
+        DisplayOrientation: Default
+SplashScreenTexture: null
+SplashScreenColor: {R: 0, G: 0, B: 0, A: 255}
