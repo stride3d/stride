@@ -13,6 +13,10 @@ namespace Stride.Core.Assets;
 
 public static partial class NuGetAssemblyResolver
 {
+    /// <summary>The folder whose NuGet settings the restore reads, as a build of a project there does: set by the asset compiler targets to the project's folder.</summary>
+    /// <remarks>Without it, only the settings of the user and of the machine apply.</remarks>
+    public const string SettingsRootEnv = "STRIDE_NUGET_SETTINGS_ROOT";
+
     public static readonly string DevSource = Path.Combine("stride", "nugetdev");
 #if STRIDE_NUGET_RESOLVER_UI
     public static string AvaloniaVersion = string.Empty;
@@ -137,7 +141,8 @@ public static partial class NuGetAssemblyResolver
 
                             // Only allow this specific version
                             var versionRange = new VersionRange(new NuGetVersion(packageVersion), true, new NuGetVersion(packageVersion), true);
-                            var (request, result) = RestoreHelper.Restore(logger, nugetFramework, RuntimeInformation.RuntimeIdentifier, packageName, versionRange);
+                            var (request, result) = RestoreHelper.Restore(logger, nugetFramework, RuntimeInformation.RuntimeIdentifier, packageName, versionRange,
+                                Environment.GetEnvironmentVariable(SettingsRootEnv));
                             if (!result.Success)
                             {
                                 var diagnostics = string.Join(Environment.NewLine,

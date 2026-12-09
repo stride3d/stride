@@ -268,6 +268,10 @@
            too (only STRIDE_CRASH_DIR is needed, not the createdump vars) so a GameStudio-triggered build's native
            crash surfaces in that GameStudio like a managed one, instead of only the default store. -->
       <_StrideCompileAssetAdoptEnvVars Condition="'$(StrideCrashDir)' != ''">STRIDE_CRASH_DIR=$(StrideCrashDir)</_StrideCompileAssetAdoptEnvVars>
+      <!-- Resolve the compiler's packages using the same nuget.config as the project. -->
+      <_StrideAssetCompilerEnvVars>STRIDE_NUGET_SETTINGS_ROOT=$(MSBuildProjectDirectory)</_StrideAssetCompilerEnvVars>
+      <_StrideCompileAssetEnvVars>$(_StrideAssetCompilerEnvVars)</_StrideCompileAssetEnvVars>
+      <_StrideCompileAssetEnvVars Condition="'$(_StrideCompileAssetCrashEnvVars)' != ''">$(_StrideCompileAssetEnvVars);$(_StrideCompileAssetCrashEnvVars)</_StrideCompileAssetEnvVars>
     </PropertyGroup>
 
     <Error Condition="!Exists('$(StrideAssetBuildManifestPath)')"
@@ -285,7 +289,7 @@
          not warnings; the <Error> below re-fails the build. EnvironmentVariables carries the crash-capture env
          (createdump + crash-dir routing), empty only when both are unset. YieldDuringToolExecution
          lets the node build other projects while the compiler runs, as Csc does. -->
-    <Exec WorkingDirectory="$(TargetDir)" Command="$(StrideCompileAssetCommandProxy)" EnvironmentVariables="$(_StrideCompileAssetCrashEnvVars)" ContinueOnError="ErrorAndContinue" StandardOutputImportance="$(_StrideCompileAssetOutputImportance)" YieldDuringToolExecution="$(YieldDuringToolExecution)">
+    <Exec WorkingDirectory="$(TargetDir)" Command="$(StrideCompileAssetCommandProxy)" EnvironmentVariables="$(_StrideCompileAssetEnvVars)" ContinueOnError="ErrorAndContinue" StandardOutputImportance="$(_StrideCompileAssetOutputImportance)" YieldDuringToolExecution="$(YieldDuringToolExecution)">
       <Output TaskParameter="ExitCode" PropertyName="_StrideCompileAssetExitCode" />
     </Exec>
 
@@ -456,7 +460,7 @@
     </PropertyGroup>
     <Error Condition="'$(StrideContainsAssetTypes)' == 'true' And '@(_StrideHostAssetAssembly)' == ''"
            Text="StrideContainsAssetTypes=true but none of the target framework(s) '$(TargetFrameworks)$(TargetFramework)' is host-compatible: the asset compiler needs a base netX.0 or net*-windows* build to load. A mobile-only asset package can't ship a host-loadable assembly." />
-    <Exec Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; pack &quot;$(MSBuildProjectFullPath)&quot; --build-path=&quot;$([MSBuild]::NormalizePath('$(ProjectDir)', '$(BaseIntermediateOutputPath)', 'stride\pack'))&quot;$(_StridePackAssetAssembliesArg)$(_StridePackAssetNamespaceArg)" ConsoleToMsBuild="true">
+    <Exec EnvironmentVariables="$(_StrideAssetCompilerEnvVars)" Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; pack &quot;$(MSBuildProjectFullPath)&quot; --build-path=&quot;$([MSBuild]::NormalizePath('$(ProjectDir)', '$(BaseIntermediateOutputPath)', 'stride\pack'))&quot;$(_StridePackAssetAssembliesArg)$(_StridePackAssetNamespaceArg)" ConsoleToMsBuild="true">
       <Output TaskParameter="ConsoleOutput" ItemName="PackAssetsLine" />
     </Exec>
     <ItemGroup>
@@ -472,13 +476,13 @@
   </Target>
 
   <Target Name="StrideAssetUpdateGeneratedFiles" DependsOnTargets="_StridePrepareAssetCompiler" Condition="'$(StrideCompilerSkipBuild)' != 'true'">
-    <Exec Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; generate-code &quot;$(MSBuildProjectFullPath)&quot;"/>
+    <Exec EnvironmentVariables="$(_StrideAssetCompilerEnvVars)" Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; generate-code &quot;$(MSBuildProjectFullPath)&quot;"/>
   </Target>
 
   <!-- Upgrade assets in place to the current SerializedVersion. User invokes manually:
        dotnet build -t:StrideUpgradeAssets
        No-op when assets are already current (PackageSession.Save short-circuits on unmodified packages). -->
   <Target Name="StrideUpgradeAssets" DependsOnTargets="_StridePrepareAssetCompiler" Condition="'$(StrideCompilerSkipBuild)' != 'true'">
-    <Exec Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; upgrade &quot;$(MSBuildProjectFullPath)&quot;"/>
+    <Exec EnvironmentVariables="$(_StrideAssetCompilerEnvVars)" Command="$(StrideAssetCompilerHost) &quot;$(StrideCompileAssetCommand)&quot; upgrade &quot;$(MSBuildProjectFullPath)&quot;"/>
   </Target>
 </Project>
