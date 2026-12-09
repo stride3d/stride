@@ -83,7 +83,7 @@ namespace Stride.Audio
             }
         }
 
-        internal Matrix WorldTransform;
+        internal Matrix WorldTransform => AudioTransform.Create(Position, forward, up);
 
         /// <summary>
         /// Initializes a new instance of the <see cref="AudioEmitter"/> class.
@@ -96,7 +96,8 @@ namespace Stride.Audio
 
         internal void Apply3D(AudioLayer.Source source)
         {
-            AudioLayer.SourcePush3D(source, ref Position, ref forward, ref up, ref Velocity, ref WorldTransform);
+            var worldTransform = WorldTransform;
+            AudioLayer.SourcePush3D(source, ref Position, ref forward, ref up, ref Velocity, ref worldTransform);
         }
     }
 }

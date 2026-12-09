@@ -17,6 +17,7 @@ namespace Stride.Audio
     public class AudioListener : IDisposable
     {
         public AudioListener(AudioEngine engine)
+            : this()
         {
             if (engine.State == AudioEngineState.Invalidated) return;
 
@@ -33,7 +34,10 @@ namespace Stride.Audio
 #else
             Listener = AudioLayer.ListenerCreate(engine.AudioDevice);
             AudioLayer.ListenerEnable(Listener);
-#endif    
+#endif
+
+            // A listener that nothing updates, such as the default one, still gives the audio layer an orientation.
+            Update();
         }
 
         /// <summary>
@@ -117,7 +121,7 @@ namespace Stride.Audio
         /// </summary>
         internal AudioLayer.Listener Listener;
 
-        internal Matrix WorldTransform;
+        internal Matrix WorldTransform => AudioTransform.Create(Position, forward, up);
 
         /// <summary>
         /// Disposes the Listener
@@ -135,7 +139,8 @@ namespace Stride.Audio
         internal void Update()
         {
             if (Listener.Ptr == IntPtr.Zero) return;
-            AudioLayer.ListenerPush3D(Listener, ref Position, ref forward, ref up, ref Velocity, ref WorldTransform);
+            var worldTransform = WorldTransform;
+            AudioLayer.ListenerPush3D(Listener, ref Position, ref forward, ref up, ref Velocity, ref worldTransform);
         }
     }
 }
