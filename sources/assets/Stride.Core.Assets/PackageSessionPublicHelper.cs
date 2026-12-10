@@ -32,8 +32,11 @@ public static class PackageSessionPublicHelper
     /// <summary>
     /// This method finds a compatible version of MSBuild.
     /// </summary>
-    /// <param name="workingDirectory">Directory used to resolve the SDK, or the current directory by default.</param>
-    public static void FindAndSetMSBuildVersion(string? workingDirectory = null)
+    public static void FindAndSetMSBuildVersion() => FindAndSetMSBuildVersion(null);
+
+    /// <summary>Finds a compatible version of MSBuild for the specified directory.</summary>
+    /// <param name="workingDirectory">Directory used to resolve the SDK, or the current directory if null.</param>
+    public static void FindAndSetMSBuildVersion(string? workingDirectory)
     {
         // Note: this should be called only once
         if (MSBuildInstance == null && Interlocked.Increment(ref MSBuildLocatorCount) == 1)
