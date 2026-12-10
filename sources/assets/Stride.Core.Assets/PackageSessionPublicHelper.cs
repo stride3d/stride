@@ -94,7 +94,9 @@ public static class PackageSessionPublicHelper
 
     private static VisualStudioInstance? FindMSBuildInstance(string? workingDirectory)
     {
-        var options = new VisualStudioInstanceQueryOptions { WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory };
+        var options = VisualStudioInstanceQueryOptions.Default;
+        if (workingDirectory != null)
+            options.WorkingDirectory = workingDirectory;
         var isNETCore = !RuntimeInformation.FrameworkDescription.StartsWith(".NET Framework", StringComparison.Ordinal);
         return MSBuildLocator.QueryVisualStudioInstances(options).FirstOrDefault(x => isNETCore
             ? x.DiscoveryType == DiscoveryType.DotNetSdk && x.Version.Major == NetMajorVersion
