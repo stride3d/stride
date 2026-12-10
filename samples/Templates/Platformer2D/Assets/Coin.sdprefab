@@ -1,0 +1,46 @@
+!PrefabAsset
+Id: 6d94638f-e270-4f7c-95c7-2aef64259abd
+SerializedVersion: {Stride: 3.1.0.1}
+Tags: []
+Hierarchy:
+    RootParts:
+        - ref!! f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+    Parts:
+        -   Folder: Coins
+            Entity:
+                Id: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: 3782ad51-1b06-4792-8dfa-fcd8836bf10f
+                        Position: {X: 6.0, Y: -3.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: a7662bdb-f55b-4705-9efd-f7b0d95c4ca7
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: 5497ded8-ef43-4688-9c79-072f63343f6f
+                        Sprite: ref!! a7662bdb-f55b-4705-9efd-f7b0d95c4ca7
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: cfb8acf1-2cb4-4b75-a4ac-781e2b0ed2a8
+                        StaticColliderComponent: ref!! 48d77f67-cb52-4a48-be1f-f0a74a451355
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: 48d77f67-cb52-4a48-be1f-f0a74a451355
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}

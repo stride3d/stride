@@ -1,0 +1,8 @@
+!Sound
+Id: 2D102D5A-21C2-4F25-8ADB-21F9C0E438E6
+SerializedVersion: {Stride: 2.0.0.0}
+Tags: []
+Source: !file ../../Resources/coin_get.wav
+CompressionRatio: 15
+StreamFromDisk: false
+Spatialized: false

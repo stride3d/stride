@@ -1,0 +1,42 @@
+!PrefabAsset
+Id: 0F9F7B65-03E6-4BF1-B0CA-E56433B4DE32
+SerializedVersion: {Stride: 3.1.0.1}
+Tags: []
+Hierarchy:
+    RootParts:
+        - ref!! 5A74C03D-A0F1-4409-A2ED-8E60EAB99FF4
+    Parts:
+        -   Folder: Map/Wall
+            Entity:
+                Id: 5A74C03D-A0F1-4409-A2ED-8E60EAB99FF4
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: 5B86D95E-77B1-4832-9B7E-B95FEDFF0AEC
+                        Position: {X: 0.0, Y: 0.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: 30F2FF82-3FB9-4D47-819B-3F951182CC58
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342B59-8C2D-45F5-A194-73D75B13CD11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: 8FEFBDF6-CC36-4459-9A75-489B6AC6799F
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}

@@ -1,0 +1,2783 @@
+!SceneAsset
+Id: d0e86026-2678-4540-b33f-eddf622e70a2
+SerializedVersion: {Stride: 3.1.0.1}
+Tags: []
+ChildrenIds: []
+Offset: {X: 0.0, Y: 0.0, Z: 0.0}
+Hierarchy:
+    RootParts:
+        - ref!! 2a922202-341a-4457-838c-7866e9c6cc7e
+        - ref!! fd701782-4ffb-40cb-9b5f-ee1da6dc1d68
+        - ref!! 8df9d1db-f695-4f5f-8ae6-77e1deea86da
+        - ref!! 4cbfef9f-016a-46dd-9b20-52ef7e9ded59
+        - ref!! fcacb36d-d2b3-45c9-a8fc-be9b962666f1
+        - ref!! 0a688ced-ffc5-4422-b66b-9b278c6a1295
+        - ref!! 057fb35f-d580-4ba6-b36d-46cbc9760618
+        - ref!! bdd0f8bf-6f2c-4ce2-8da5-1ecdd97b4f88
+        - ref!! d6a16367-00c5-4dd5-bf41-69e72f2f56db
+        - ref!! b8bcd51c-1463-4db0-850c-b0f47ce5e2bd
+        - ref!! c3939b60-3fa6-4bb8-960a-50a302e2e52b
+        - ref!! a631a38b-28b5-4fea-a25a-fa94115b7e6b
+        - ref!! 61909eb6-e2be-41df-8784-addfe0db8f2a
+        - ref!! e6d2087a-32e6-4d1d-b58c-d03503159de6
+        - ref!! 008d873f-771b-43aa-a768-a9eb56decdab
+        - ref!! e137e099-a08d-408e-a4f7-122937ae6596
+        - ref!! 60f1488c-e4d1-4280-8e61-75e366dfbb63
+        - ref!! 46042803-f871-4d9f-89ae-08d3cf9f73cc
+        - ref!! f364d937-09e9-4a51-a19e-73d904a1fb24
+        - ref!! e9e41fb6-a452-4731-9319-9f12b1f0c382
+        - ref!! db3def3c-49c3-4122-9bde-896ab57ddf63
+        - ref!! 1c5e527f-c436-47fe-a30f-38ef6c620563
+        - ref!! c235d0d0-22e1-48cf-b210-e7af0baac1d7
+        - ref!! aa64aab9-7264-4643-a1a3-46c60fcd0596
+        - ref!! 06f0cf04-359b-4bb1-8202-bd8c2fa1578e
+        - ref!! a9662799-f2d2-4a55-85a9-f907d677f822
+        - ref!! 0cccddec-9554-47e3-90a7-aac1ea51be86
+        - ref!! 8af68152-5754-4c34-bac4-bb708717b1a8
+        - ref!! 44001c9a-917d-4474-bf25-d49f5adad79b
+        - ref!! 8a57d7eb-a9bd-462a-9673-9fba4c54c5af
+        - ref!! 31b4cc30-df32-4e93-b0de-a96acdddf08f
+        - ref!! 24a1af52-a374-4301-ad3c-ac27f19149a8
+        - ref!! 387c267f-cba6-4f7c-82cd-2fbd51b54bdb
+        - ref!! 8d94be31-723f-4efb-bcf8-12011cf672a8
+        - ref!! c29030c9-7e18-41ad-a220-dd53d65ee3e5
+        - ref!! cf46e369-1007-42c6-9193-ed20333785a3
+        - ref!! 3df3c4a5-185d-4048-87e2-a2fd61a5a139
+        - ref!! 70fb1476-5743-4698-9610-4c2b8b0ae6a8
+        - ref!! 3d726cb4-33c5-4783-bbd7-e6a589e60130
+        - ref!! b9124407-e62c-466b-9ef2-6050a6f2bdd8
+        - ref!! 0c75e084-e119-45da-a949-2bd7acfb13a5
+        - ref!! 3272b141-9a66-4766-9223-72e404cee074
+        - ref!! 813fa02a-3485-4394-b251-985568f583f5
+        - ref!! a1b1553f-e67d-424b-8d78-ee71942f509a
+        - ref!! a5781b08-98f5-4a1e-9d68-1666a90b8920
+        - ref!! 8a480f3a-c2ed-4186-9fe7-0d6c13633622
+        - ref!! 4afa625d-2795-4460-8c87-a17f50e5815a
+        - ref!! fb5ac364-2d0d-4a65-b63a-7aeacd8ed339
+        - ref!! 57915b61-84b8-4a22-a3dc-78b8505bd08f
+        - ref!! 0d3a210b-3208-44cc-a4bc-5c4e39d6c97f
+        - ref!! 160206f2-949d-4657-8490-02a7baf519b3
+        - ref!! a6467564-4a6c-4264-bb22-6647aba06360
+        - ref!! 007e07cc-89b3-4381-aa28-c2c6b678dd0a
+        - ref!! a7fde24a-f59c-4537-8def-a42261edd733
+        - ref!! 1d94b2a5-3e71-4c13-9a5d-403f70da8c78
+        - ref!! e54ac01d-f03e-47f7-a3ef-4e79a08b8d30
+        - ref!! 0db730e2-33bc-48a5-81b3-b3b72a116165
+        - ref!! bdde2803-c34c-480f-bb84-4d39e1bedb50
+        - ref!! ac5d5c34-8122-4129-b30c-cd173b904ef8
+        - ref!! 4a283b40-4596-4996-8441-3a0a11bc8a24
+        - ref!! 1932bfdf-02d3-499c-a34b-74ef731799dc
+        - ref!! 54147d33-0168-474a-8c07-b8ba74de76c4
+        - ref!! 42843828-78f0-490a-a8c4-69088a14fa52
+        - ref!! 9acad9e0-5f8b-4ee5-8cc1-5d467e0906ea
+        - ref!! 8a31ff0a-62f2-4268-bb69-7e2e2d243ca7
+        - ref!! 4830e91b-f3f0-440d-aab6-f852aa29d3ea
+        - ref!! 6c59c4d4-c9d6-4136-a83b-913463b32fa8
+        - ref!! fa14f9ed-c3c4-4e10-8421-716d4f850221
+        - ref!! f89f5578-7016-4d29-9cc9-9f03c48d2c4a
+        - ref!! 276cc080-110f-48d3-93da-f7521f5b766c
+        - ref!! c4eb9ae8-c9a6-477c-9de0-c1622a5a0b81
+    Parts:
+        -   Folder: Map/Wall/Right
+            Entity:
+                Id: 007e07cc-89b3-4381-aa28-c2c6b678dd0a
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: dcc7777d-adc0-4121-abe5-f8119cbbfa29
+                        Position*: {X: 14.5, Y: -1.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: 67bde60d-7c11-407d-8097-abdaaef852f8
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: eaaaf43a-2e1a-475f-8991-f454fa55981f
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 4c4d5d6f-8723-4d57-acd4-83835ded2836
+        -   Folder: Map/Floor
+            Entity:
+                Id: 008d873f-771b-43aa-a768-a9eb56decdab
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: 8fbfa831-7094-4835-9cc3-ef2bb4396420
+                        Position*: {X: -8.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: 79208b73-7dc4-4abb-b103-26e28f4c30f4
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: cb2138d4-18cd-4d90-a609-b02896565129
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: f5f4ebb3-6911-4889-9032-84bf78062587
+        -   Folder: Map/Floor
+            Entity:
+                Id: 057fb35f-d580-4ba6-b36d-46cbc9760618
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: b058efc5-6264-42e2-8c11-7e1dbf9a3ce9
+                        Position*: {X: 6.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: 730dbea5-a7b3-4822-ba04-1b0f622cc8af
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: 5654cc4d-0696-452c-a090-a2207becb643
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: 7d2835dc-89fc-48d4-b10b-dfe371b7cec6
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 06f0cf04-359b-4bb1-8202-bd8c2fa1578e
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: b5243dfa-0c19-4646-bed5-ee8c778f60a1
+                        Position*: {X: -5.0, Y: -5.5, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: 1fb639a8-b77d-4dab-845a-75126f3d890e
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: a8a4369f-d789-4a10-9da4-c1647d19531f
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 895d2e70-d1a8-4256-ab69-a1d0277f7dec
+        -   Folder: Map/Floor
+            Entity:
+                Id: 0a688ced-ffc5-4422-b66b-9b278c6a1295
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: 4ea62440-d699-4134-be76-1de702ca7863
+                        Position*: {X: 4.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: 92802f04-d7bc-47c7-bc44-9a9118d9c048
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: d8cf235f-3485-4ee8-ad0d-d746843a98a7
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: 852b37c5-0988-4934-841b-c5ee82f9621e
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 0c75e084-e119-45da-a949-2bd7acfb13a5
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: 41031693-0b98-458d-a070-6ee3fd23b37c
+                        Position*: {X: 13.0, Y: 4.5, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: a7c5236f-8cdc-46c1-9766-300a577b1165
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: 1bda5c39-cc8d-4ada-b9fc-98dbc11da215
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 4c8be80c-1fb4-4e21-90c1-d4f6ad68066e
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 0cccddec-9554-47e3-90a7-aac1ea51be86
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: ca111ec5-70d8-497a-9f36-4f0eaf3da20b
+                        Position*: {X: -9.0, Y: -4.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: 97432112-83c2-4231-b066-efef11cbc6b0
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: 4c4c0fed-14ca-431e-b75a-4d87b9f5f908
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 0120bffc-414b-407b-8dfa-9947d611aa3d
+        -   Folder: Map/Wall/Right
+            Entity:
+                Id: 0d3a210b-3208-44cc-a4bc-5c4e39d6c97f
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: b4c17889-ee90-4632-83d1-1116cf56ce1c
+                        Position*: {X: 14.5, Y: -7.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: b0bafb49-b954-41a9-b90d-2cca13b755f0
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: 784b14d7-f780-4758-958e-6f3049189caa
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 11152b20-6da0-4dc6-8ae3-b308ab243c76
+        -   Folder: Map/Wall/Right
+            Entity:
+                Id: 0db730e2-33bc-48a5-81b3-b3b72a116165
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: 16ed7e39-d5dd-4669-87a0-9062761a31f8
+                        Position*: {X: 14.5, Y: 7.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: 2cb3f60b-4747-4636-9aa3-57a6f1cb6b06
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: c8260bd4-92cb-4713-85dd-3c21996f75df
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 085d6c31-a3e5-4cd9-9475-1e6bd99c8d04
+        -   Folder: Map/Wall/Right
+            Entity:
+                Id: 160206f2-949d-4657-8490-02a7baf519b3
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: eee7f1ea-9e22-4c40-857f-2563b0f86fd2
+                        Position*: {X: 14.5, Y: -5.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: ba1f329e-88c8-4994-aeef-25bbe019e027
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: a1f95d2c-6d14-460f-82cc-91b1a6db03d7
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 5806b22d-aeda-423c-a724-c6c611ee39fa
+        -   Folder: Coins
+            Entity:
+                Id: 1932bfdf-02d3-499c-a34b-74ef731799dc
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: 573fa861-98f9-4a67-8f01-e3d7ac3c6753
+                        Position*: {X: 13.0, Y: -2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 5c6fb907-3e51-48da-a513-7612d466c445
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: 38565e95-ae7a-49b6-94a8-796b430773d3
+                        Sprite: ref!! 5c6fb907-3e51-48da-a513-7612d466c445
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: 5a97b599-3ec3-465c-b6fb-d9fe909de678
+                        StaticColliderComponent: ref!! bca959fd-631c-4029-aa68-a83c6af4b7c9
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: bca959fd-631c-4029-aa68-a83c6af4b7c9
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 9aaae41f-b384-4819-8630-23009357b6fe
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 1c5e527f-c436-47fe-a30f-38ef6c620563
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: 23f6d3f4-827a-4e92-9945-51941431d0d6
+                        Position*: {X: 8.0, Y: -2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: c7eab551-b555-412d-ba04-66d6bf1b98d3
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: 88325a03-c699-46ad-a8d0-871b18c18bd0
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 6c31ed4b-a336-46bd-a3d1-fc8810d4144f
+        -   Folder: Map/Wall/Right
+            Entity:
+                Id: 1d94b2a5-3e71-4c13-9a5d-403f70da8c78
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: 86eab2c4-bcaa-43d4-92e8-9b1954143a58
+                        Position*: {X: 14.5, Y: 3.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: a4b6edce-9af0-4973-9ad0-3698f15f1d3b
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: 70008926-8505-4f10-a625-f26d6ee1bfca
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 89cfa365-5162-45cb-8b23-c19fb2e7a816
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 24a1af52-a374-4301-ad3c-ac27f19149a8
+                Name: Platform_Thin_short
+                Components:
+                    89fda52fd0dcd43889322555fec8d1da: !TransformComponent
+                        Id: 3d69ea78-3913-4af6-9d41-07d1f252cd25
+                        Position*: {X: -13.5, Y: 0.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    38f388c3d5cc14129696b9b4940105b6: !SpriteComponent
+                        Id: 82f8f095-4f77-4ac8-918c-f490c793fa97
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 1
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    fdbc84f119d35b74720fafb625a63045: !StaticColliderComponent
+                        Id: d2311970-8f70-40da-a601-c65cffedc794
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            a3e271dc2945c92633e135fb0746b73b: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 865d972a-9c30-414f-9d6b-2b9be556d88f:WorldPrefabs/Platform_Thin_short
+                BasePartId: 34f791ed-0dd9-4403-99b6-a3b74197134f
+                InstanceId: ecf5bebf-efd6-4851-b99d-8801b3e56535
+        -   Folder: Coins
+            Entity:
+                Id: 276cc080-110f-48d3-93da-f7521f5b766c
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: f24d6f3e-a1eb-4690-944a-00fb863cacc6
+                        Position*: {X: -2.0, Y: 2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 690fb0c3-ca74-4edc-8aec-e46496d57a22
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: cce65a41-0da1-49f6-b408-87c26151bb80
+                        Sprite: ref!! 690fb0c3-ca74-4edc-8aec-e46496d57a22
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: 6147a84b-d5cd-4a86-88e6-b2a89f41766c
+                        StaticColliderComponent: ref!! d1a1a62e-2cd8-4bd3-bd90-d0a59d1d9ad3
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: d1a1a62e-2cd8-4bd3-bd90-d0a59d1d9ad3
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 29565914-1e1c-455a-8844-fc6ce5f4d89d
+        -   Entity:
+                Id: 2a922202-341a-4457-838c-7866e9c6cc7e
+                Name: Camera
+                Components:
+                    056d78ae5793f2e8bd9abc383225b846: !TransformComponent
+                        Id: 5a5dd3f5-5065-49d1-93eb-f040c8a9ffdb
+                        Position: {X: 0.0, Y: 0.0, Z: 1.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    227078520d3f76f05a952f5b60b49a52: !CameraComponent
+                        Id: 6bc15ed5-1cca-4839-b144-066658ceb8cd
+                        Name: null
+                        Projection: Orthographic
+                        OrthographicSize: 16.0
+                        Slot: 9ccb08fd-d539-45a7-9621-e929d582bd69
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 31b4cc30-df32-4e93-b0de-a96acdddf08f
+                Name: Platform_Thin_short
+                Components:
+                    89fda52fd0dcd43889322555fec8d1da: !TransformComponent
+                        Id: e83e6edb-b72a-45e0-a838-ccd2150f58fb
+                        Position*: {X: 1.0, Y: -1.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    38f388c3d5cc14129696b9b4940105b6: !SpriteComponent
+                        Id: a00d1f0a-a89a-4754-a3c2-9e0e28f64691
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 1
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    fdbc84f119d35b74720fafb625a63045: !StaticColliderComponent
+                        Id: 9c807ce6-f12e-4a7e-9abc-9b8dbbfcaf9f
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            a3e271dc2945c92633e135fb0746b73b: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 865d972a-9c30-414f-9d6b-2b9be556d88f:WorldPrefabs/Platform_Thin_short
+                BasePartId: 34f791ed-0dd9-4403-99b6-a3b74197134f
+                InstanceId: 44b43a3f-6c05-4681-af5b-d16b4f3180a2
+        -   Folder: Map/Wall/Left
+            Entity:
+                Id: 3272b141-9a66-4766-9223-72e404cee074
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: 21a95126-1e69-419a-ba07-5b2be202c4bf
+                        Position*: {X: -14.5, Y: -7.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: bf9add8a-d3c0-4652-8f74-54506b79d203
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: e992fe8d-7930-4466-ab10-910cc5cad7de
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 3c9f5e6d-f15f-4408-9640-5710e1f1cc9d
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 387c267f-cba6-4f7c-82cd-2fbd51b54bdb
+                Name: Platform_Thin_short
+                Components:
+                    89fda52fd0dcd43889322555fec8d1da: !TransformComponent
+                        Id: eed81ff3-203b-4aa1-90a5-802cdac60767
+                        Position*: {X: -13.5, Y: 2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    38f388c3d5cc14129696b9b4940105b6: !SpriteComponent
+                        Id: 4f4aca6c-ac1d-4fe5-b694-527f883065c2
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 1
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    fdbc84f119d35b74720fafb625a63045: !StaticColliderComponent
+                        Id: 1c9b751d-07da-43a4-bd1a-bcc966a69dc8
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            a3e271dc2945c92633e135fb0746b73b: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 865d972a-9c30-414f-9d6b-2b9be556d88f:WorldPrefabs/Platform_Thin_short
+                BasePartId: 34f791ed-0dd9-4403-99b6-a3b74197134f
+                InstanceId: 2c7fa5c7-c2c8-4d16-a792-ec9bb46b7e48
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 3d726cb4-33c5-4783-bbd7-e6a589e60130
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: 0d771288-f78a-477a-81a6-345ba0b99653
+                        Position*: {X: -2.0, Y: 4.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: 595d45a0-584c-45ad-96f6-93e7b31eba21
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: b752b644-fa75-4e99-92b1-933119b1ce1e
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 408a148e-9ab8-4beb-8cce-8f816ad4d7c8
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 3df3c4a5-185d-4048-87e2-a2fd61a5a139
+                Name: Platform_Thin_short
+                Components:
+                    89fda52fd0dcd43889322555fec8d1da: !TransformComponent
+                        Id: 8d347856-5b34-4dc5-a986-a00e2dc57b01
+                        Position*: {X: 12.0, Y: 2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    38f388c3d5cc14129696b9b4940105b6: !SpriteComponent
+                        Id: 07107449-d896-4ea0-820e-498d21f42df4
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 1
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    fdbc84f119d35b74720fafb625a63045: !StaticColliderComponent
+                        Id: 59123b12-d59e-4ae8-8842-16b19e9033ba
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            a3e271dc2945c92633e135fb0746b73b: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 865d972a-9c30-414f-9d6b-2b9be556d88f:WorldPrefabs/Platform_Thin_short
+                BasePartId: 34f791ed-0dd9-4403-99b6-a3b74197134f
+                InstanceId: 032bbc2d-4f4d-4c25-8a8e-40ca08223b68
+        -   Folder: Coins
+            Entity:
+                Id: 42843828-78f0-490a-a8c4-69088a14fa52
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: e4d95bd0-881d-43b0-a3cb-8fdcea625bc7
+                        Position*: {X: -13.0, Y: -4.5, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 9303605b-e3b0-4ede-93a6-1d9623ced861
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: 2d686a81-22a6-44d6-8a57-be3c24e258c9
+                        Sprite: ref!! 9303605b-e3b0-4ede-93a6-1d9623ced861
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: 2f08b77f-4304-4945-a3c3-be6c491e5b60
+                        StaticColliderComponent: ref!! 5c914489-d0f2-4f87-b237-823d932f1b74
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: 5c914489-d0f2-4f87-b237-823d932f1b74
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: ac7cb05c-6bce-4e3b-8fbb-ccad618c87a9
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 44001c9a-917d-4474-bf25-d49f5adad79b
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: 994b7e00-9cca-4649-b95d-8ccd000069f7
+                        Position*: {X: -3.0, Y: -2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: 68b597a9-4a9b-4580-812f-b5d925fd96b5
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: 7110e27a-b53d-4b55-86f2-cb0320aa8d66
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 7b47f0c4-9b45-443c-ac97-c0d35ca5bdb3
+        -   Folder: Map/Floor
+            Entity:
+                Id: 46042803-f871-4d9f-89ae-08d3cf9f73cc
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: d43c7820-7830-4c58-988f-77c342134ca8
+                        Position*: {X: -14.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: ee4f3595-6f5e-4d3a-ada2-d004f970e524
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: a1430286-688c-4c33-ad88-faa3c4d0f083
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: bfb5bde8-8748-4693-afcb-023aa8302a3f
+        -   Folder: Coins
+            Entity:
+                Id: 4830e91b-f3f0-440d-aab6-f852aa29d3ea
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: c54871ed-6512-44a2-a673-206353ae17a0
+                        Position*: {X: 9.0, Y: 3.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 182564bb-81e4-467d-a7f4-f538cd2a8983
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: c634530a-4ed2-468f-81ea-7aa3ae42637d
+                        Sprite: ref!! 182564bb-81e4-467d-a7f4-f538cd2a8983
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: 8bc715da-14f4-4506-bc57-d7f41a1c17c2
+                        StaticColliderComponent: ref!! 05980f1e-84dc-4655-8687-8c6794bc5a94
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: 05980f1e-84dc-4655-8687-8c6794bc5a94
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 9341b285-5e04-4a37-8260-83438afa0861
+        -   Folder: Coins
+            Entity:
+                Id: 4a283b40-4596-4996-8441-3a0a11bc8a24
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: 506877ef-8b62-42c8-b197-b7f77c132543
+                        Position*: {X: 13.0, Y: -4.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 5cf7d9eb-dd3c-4d54-9fe0-7e80cba03206
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: 45a0fcb1-945d-4371-89af-28ef74458230
+                        Sprite: ref!! 5cf7d9eb-dd3c-4d54-9fe0-7e80cba03206
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: 11b60f43-c00d-4653-bbf7-0cf21b4b6188
+                        StaticColliderComponent: ref!! 29ac1393-6dd6-43fc-a7a0-cf138a72cad9
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: 29ac1393-6dd6-43fc-a7a0-cf138a72cad9
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 1487f931-ac59-4fb6-ac23-93d9385a657a
+        -   Folder: Map/Wall/Left
+            Entity:
+                Id: 4afa625d-2795-4460-8c87-a17f50e5815a
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: a617d7a5-46d2-4cad-b498-62f078176599
+                        Position*: {X: -14.5, Y: 3.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: 33d56013-08c1-4930-bf5b-ba00eedd8104
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: 8f13e3d3-33c3-4b14-8e59-5ed5cf54e91b
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 45ec4884-a3cd-4962-9d56-8e76a2f88023
+        -   Folder: Map/Floor
+            Entity:
+                Id: 4cbfef9f-016a-46dd-9b20-52ef7e9ded59
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: d8bc0a78-dfa6-4dde-b316-f8d3b779468c
+                        Position: {X: 0.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: 3d3c2c4f-358b-47be-a8aa-495998329681
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: 910a3fd3-3c37-4671-a610-580d618c46c2
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: 3477b5af-b32e-4337-bfc9-7c0c9c4a89c4
+        -   Folder: Coins
+            Entity:
+                Id: 54147d33-0168-474a-8c07-b8ba74de76c4
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: 96a4853b-c3be-4840-bbc0-0106e3fbdefd
+                        Position*: {X: 13.0, Y: 6.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: ca22bf17-f12d-43e6-8d16-46e4060a9979
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: 1046e9c7-f896-4d59-bd29-c49b60bf5340
+                        Sprite: ref!! ca22bf17-f12d-43e6-8d16-46e4060a9979
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: ef04a4f1-c785-49e8-8aaa-3bc7d4a1d3dc
+                        StaticColliderComponent: ref!! c3633582-61a7-460e-afe8-4368cc56690f
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: c3633582-61a7-460e-afe8-4368cc56690f
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: d7fa6c47-c8f8-4cb4-bb04-bc95c9a7730f
+        -   Folder: Map/Wall/Left
+            Entity:
+                Id: 57915b61-84b8-4a22-a3dc-78b8505bd08f
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: b4fe3b64-b20a-4e9c-a218-e58df5d364e0
+                        Position*: {X: -14.5, Y: 7.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: 295a846b-8619-4687-9cea-92fc2592874a
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: d840e1e4-f0d2-4515-927d-622aa4e53e6b
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 1596837a-f719-405c-93c6-b502b7bc3a33
+        -   Folder: Map/Floor
+            Entity:
+                Id: 60f1488c-e4d1-4280-8e61-75e366dfbb63
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: 0a446770-3e0f-4d33-9d6f-1a6df151cfa2
+                        Position*: {X: -12.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: 231657e4-92cd-4876-baf3-3be126c33d20
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: d95011b6-9df4-4f58-a894-e5cb9f3e947c
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: 05d1fa21-1005-420c-a225-ed02043f998c
+        -   Folder: Map/Floor
+            Entity:
+                Id: 61909eb6-e2be-41df-8784-addfe0db8f2a
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: 20c38e5a-417f-43d5-8174-f124a5c927f1
+                        Position*: {X: -4.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: 036f5cd9-b3c5-4333-b199-7ba8abc7a109
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: 474e9d83-bc4a-451c-b59a-2bd19d689cc5
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: e348b333-0d15-49bf-816e-9d4e32b16430
+        -   Folder: Coins
+            Entity:
+                Id: 6c59c4d4-c9d6-4136-a83b-913463b32fa8
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: 6e7df589-e622-43ba-8684-3fc2584c5de6
+                        Position*: {X: -2.0, Y: 6.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 0e6917c8-58e5-43ea-95f2-1e4264876677
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: 8834ac8b-1eea-46b4-9097-6fe108b67373
+                        Sprite: ref!! 0e6917c8-58e5-43ea-95f2-1e4264876677
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: 3c37632c-4ed3-4f50-ba6c-72394c42b98b
+                        StaticColliderComponent: ref!! c718c9a3-56b4-422c-a5d0-b5d21a90ee7c
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: c718c9a3-56b4-422c-a5d0-b5d21a90ee7c
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 977ef888-5181-4c32-809e-9a97b36c76ac
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 70fb1476-5743-4698-9610-4c2b8b0ae6a8
+                Name: Platform_Thin_short
+                Components:
+                    89fda52fd0dcd43889322555fec8d1da: !TransformComponent
+                        Id: 474922e2-d340-44a1-9b4c-af4bd4002a5d
+                        Position*: {X: 9.0, Y: 2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    38f388c3d5cc14129696b9b4940105b6: !SpriteComponent
+                        Id: f271e922-281f-4150-94d0-0a4e42b06d53
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 1
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    fdbc84f119d35b74720fafb625a63045: !StaticColliderComponent
+                        Id: 72299ab0-5a1d-4e42-8425-0bab827bacea
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            a3e271dc2945c92633e135fb0746b73b: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 865d972a-9c30-414f-9d6b-2b9be556d88f:WorldPrefabs/Platform_Thin_short
+                BasePartId: 34f791ed-0dd9-4403-99b6-a3b74197134f
+                InstanceId: b61a5f93-2113-4c05-a595-e5f72302408e
+        -   Folder: Map/Wall/Left
+            Entity:
+                Id: 813fa02a-3485-4394-b251-985568f583f5
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: 53e395ec-4384-4354-835b-2f8ac5cc9265
+                        Position*: {X: -14.5, Y: -5.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: 48ff366f-b6d8-4970-bf01-89f6932e5e62
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: db4222d1-2ae6-409e-b37d-6fc6a60a1d05
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 747384de-32a5-4af4-b125-b05368b4760f
+        -   Folder: Coins
+            Entity:
+                Id: 8a31ff0a-62f2-4268-bb69-7e2e2d243ca7
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: 2ff05148-5b71-4b4a-8bbf-48be88ae9b06
+                        Position*: {X: -13.5, Y: 4.5, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 1e8e7f54-c50f-4eff-86f3-89c324a64c37
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: a0547d7e-19fc-44d4-9a45-5b4bd903bf3a
+                        Sprite: ref!! 1e8e7f54-c50f-4eff-86f3-89c324a64c37
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: 9c77cfd1-99c4-4046-b1fe-2e5a8400d546
+                        StaticColliderComponent: ref!! e223f27a-0144-402c-ad29-04a543628532
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: e223f27a-0144-402c-ad29-04a543628532
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 47f0c958-951a-4d04-97d7-7251e3b4cff2
+        -   Folder: Map/Wall/Left
+            Entity:
+                Id: 8a480f3a-c2ed-4186-9fe7-0d6c13633622
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: 23fe8e1c-415c-4f6f-8864-8e1c2bb9df7f
+                        Position*: {X: -14.5, Y: 1.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: 76c54a24-0f24-464d-af52-9f30e83f9367
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: 573d2b16-3100-41cb-9c46-68841cb1f5fd
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: c36b7307-9018-40ec-9ea5-4077d3f6a3a4
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 8a57d7eb-a9bd-462a-9673-9fba4c54c5af
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: 30f6741c-4cbd-4024-a840-b22e29ac7375
+                        Position*: {X: -2.0, Y: 0.5, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: aae17de0-42cd-49be-ad7f-24df8674b4d8
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: 008cd8d1-efe5-4688-aa36-f06986524eed
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 13740eda-ae72-454e-9e82-7e4d552afe12
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 8af68152-5754-4c34-bac4-bb708717b1a8
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: 2f985331-66c1-4b5b-bde0-f170d11c6939
+                        Position*: {X: -5.0, Y: -2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: 0a2b7ede-760f-4b87-ba90-9a57da9c7c3e
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: 6558403d-9dd9-4fdd-8d27-91163070f436
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 814610c2-ddf4-43d8-9600-c4bd0956adac
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: 8d94be31-723f-4efb-bcf8-12011cf672a8
+                Name: Platform_Thin_short
+                Components:
+                    89fda52fd0dcd43889322555fec8d1da: !TransformComponent
+                        Id: a4c73c0f-0806-47d4-ac60-a6a28d993737
+                        Position*: {X: -5.0, Y: 2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    38f388c3d5cc14129696b9b4940105b6: !SpriteComponent
+                        Id: 9b5ee896-d02e-4422-828c-ca9f0c6cf176
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 1
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    fdbc84f119d35b74720fafb625a63045: !StaticColliderComponent
+                        Id: 73d478a5-fa06-4512-acae-a6d6ab0a3a5e
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            a3e271dc2945c92633e135fb0746b73b: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 865d972a-9c30-414f-9d6b-2b9be556d88f:WorldPrefabs/Platform_Thin_short
+                BasePartId: 34f791ed-0dd9-4403-99b6-a3b74197134f
+                InstanceId: 9ed5c7f2-84ba-43e5-b990-120c17ac117b
+        -   Entity:
+                Id: 8df9d1db-f695-4f5f-8ae6-77e1deea86da
+                Name: Player
+                Components:
+                    09d9adf3f351c53a54fe5abd3049d010: !TransformComponent
+                        Id: 28f76261-542b-418d-8ece-ddee26737d03
+                        Position: {X: 0.0, Y: -6.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    fdce07a5ad7ead8e3b70441c84454176: !SpriteComponent
+                        Id: 577b0027-f210-4dcb-95a8-a5c4efedce26
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4ff0ceae-461a-4346-9bb8-7bfd0141d642:Sprites/knight_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        IsAlphaCutoff: true
+                        Sampler: PointClamp
+                    1aae5b7c99a80425dad5a895b79aca36: !CharacterComponent
+                        Id: 7bc675f2-9d8b-40f9-9350-7c74cf8d3680
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        StepHeight: 0.05
+                        FallSpeed: 125.0
+                        MaxSlope: {Radians: 0.0}
+                        JumpSpeed: 14.0
+                        Gravity: {X: 0.0, Y: -36.0, Z: 0.0}
+                        ColliderShapes:
+                            94190bddf5edf1dfe55e23d3b33a2b76: !CapsuleColliderShapeDesc
+                                Is2D: true
+                                Radius: 0.4
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                    c6a4e0b10f6435cda498bfaa02311444: !Platformer2D.Player.PlayerController,Platformer2D
+                        Id: d8288cfa-30b8-4147-bc47-21e9cd0e0654
+                        moveSpeed: 5.5
+                        groundDeceleration: 20.0
+                        airDeceleration: 5.0
+                        coyoteSeconds: 0.1
+                        jumpBufferSeconds: 0.15
+                        groundSlamSpeed: 100.0
+                        powerUpSpeedMultiplier: 1.5
+                        powerUpSeconds: 5.0
+                        CharacterComponent: ref!! 7bc675f2-9d8b-40f9-9350-7c74cf8d3680
+                        Sprite: ref!! 577b0027-f210-4dcb-95a8-a5c4efedce26
+        -   Folder: Coins
+            Entity:
+                Id: 9acad9e0-5f8b-4ee5-8cc1-5d467e0906ea
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: 0d448579-1603-42fd-a267-8122124972d6
+                        Position*: {X: -13.0, Y: -1.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 1aebcb47-d83b-4a18-9ebc-904d7abe89c3
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: 66140a48-1c4e-40b3-86b4-056dfcedaa61
+                        Sprite: ref!! 1aebcb47-d83b-4a18-9ebc-904d7abe89c3
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: e1564e29-d6fe-43bb-ad18-1b5e12eb84e5
+                        StaticColliderComponent: ref!! 0112ce38-437c-4aee-b19a-7fe6fbcfbae2
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: 0112ce38-437c-4aee-b19a-7fe6fbcfbae2
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 8bd46700-f792-40e5-b616-409c47a54bd8
+        -   Folder: Map/Wall/Left
+            Entity:
+                Id: a1b1553f-e67d-424b-8d78-ee71942f509a
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: 1be3241a-1fe9-4f96-ad9e-92c983bcc2ee
+                        Position*: {X: -14.5, Y: -3.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: 89aa69cc-9ae1-423d-a51d-10f41455d00b
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: 3b1dbb8b-e6cc-4c34-8be9-fbfb47dafcbd
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 33052425-c01d-4008-a029-220d2a46e04d
+        -   Folder: Map/Wall/Left
+            Entity:
+                Id: a5781b08-98f5-4a1e-9d68-1666a90b8920
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: 2e8b80d4-f73c-4444-b02f-50372d098f56
+                        Position*: {X: -14.5, Y: -1.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: d43f74fa-180b-4b2b-9cf2-4f5f63179c80
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: eca7b950-daa1-410e-a6d5-49d81f9dce8f
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 05ee1cb7-f854-403e-b335-2bb4301ea5c6
+        -   Folder: Map/Floor
+            Entity:
+                Id: a631a38b-28b5-4fea-a25a-fa94115b7e6b
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: cb88c117-c457-4a33-96db-9e85a24b70bc
+                        Position*: {X: -2.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: 03b95832-ea89-4944-875a-4e8373a0d2e2
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: 3aa8527c-3e8f-4566-8bc9-b7fefc37f3cb
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: 2709ba2b-1b54-4187-b6c1-9ab84e4ed67a
+        -   Folder: Map/Wall/Right
+            Entity:
+                Id: a6467564-4a6c-4264-bb22-6647aba06360
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: f246ea2f-f340-4073-940f-c51c4c0009f9
+                        Position*: {X: 14.5, Y: -3.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: 173c3074-88b7-48af-8c98-2bcf2bd3e489
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: e9198783-161e-493a-8b42-793bee80d1cd
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 5ecf8b9b-b576-4a93-87c4-54f8b619245b
+        -   Folder: Map/Wall/Right
+            Entity:
+                Id: a7fde24a-f59c-4537-8def-a42261edd733
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: 9353db32-0555-4b49-8a8f-9611ff716e1a
+                        Position*: {X: 14.5, Y: 1.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: 22ef207c-e589-4808-af86-a232ffcb3185
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: af5ee396-2ea1-45cb-9a92-492b405545e4
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 36dad2c2-1452-4988-8b33-8c8fe36fe8ef
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: a9662799-f2d2-4a55-85a9-f907d677f822
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: a114d053-4264-4128-993c-45fef7b9589c
+                        Position*: {X: -13.0, Y: -2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: 129fd05f-ff37-45ca-b32f-9095ae4261f5
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: 8c5728de-5578-4970-9046-b9fab899e926
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 21357636-eea9-493c-b7fc-c49bc561c6ec
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: aa64aab9-7264-4643-a1a3-46c60fcd0596
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: cb99ce5f-7bff-48e4-a96b-2db9cbb0b93f
+                        Position*: {X: 4.0, Y: -2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: 810a201d-4a91-4eb3-ada4-b6ac9db901df
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: 6817edd7-1558-4449-a93f-8f0204a015df
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 33fedb68-9d90-4424-b55a-b167ab28dea6
+        -   Folder: Coins
+            Entity:
+                Id: ac5d5c34-8122-4129-b30c-cd173b904ef8
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: 626496c7-ffab-46a4-8923-ab5c641f108b
+                        Position*: {X: 13.0, Y: -6.5, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 3e9013c4-e283-4c4a-9727-47684cbeeb0c
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: a6e2b356-f09b-485d-8d68-c7ea52d9c19b
+                        Sprite: ref!! 3e9013c4-e283-4c4a-9727-47684cbeeb0c
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: 01d0a813-efab-4d11-a4e5-3c38ed6e760d
+                        StaticColliderComponent: ref!! 48518051-f8da-43a4-81fb-87282f7db98d
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: 48518051-f8da-43a4-81fb-87282f7db98d
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 92b4e2ba-ea15-4bff-85a2-e8198d7d05b8
+        -   Folder: Map/Floor
+            Entity:
+                Id: b8bcd51c-1463-4db0-850c-b0f47ce5e2bd
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: 87966f8b-5f56-4c05-a099-a2063facca2d
+                        Position*: {X: 12.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: e632fed0-7aa6-4179-9ab2-8dd50dfd56f6
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: 60a47d58-9472-40d6-b13a-8d0e197bfecf
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: 720a0a6f-e044-48c1-9cc5-cf09d53ded43
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: b9124407-e62c-466b-9ef2-6050a6f2bdd8
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: 264d3818-1dc5-41ee-9410-4673f6596a2f
+                        Position*: {X: 5.0, Y: 0.5, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: 86b99e72-37ae-4412-a312-6cbf07c09fb8
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: 0e925b7e-6bd2-418a-b9fa-bed356c046ac
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 878ef986-5c56-453d-9503-cdec61434de1
+        -   Folder: Map/Floor
+            Entity:
+                Id: bdd0f8bf-6f2c-4ce2-8da5-1ecdd97b4f88
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: 06d1edb6-fbfc-47dc-8496-6d9ec86c67f1
+                        Position*: {X: 8.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: eb2d663a-c612-4b26-ad8e-68e190646043
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: 800ae45d-7e9d-4b97-a943-c10cf041caff
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: ba12e165-1c75-4f54-999b-3e9061b002e4
+        -   Entity:
+                Id: bdde2803-c34c-480f-bb84-4d39e1bedb50
+                Name: Background
+                Components:
+                    3aae2921fdeb37e472c443ae87c033a1: !TransformComponent
+                        Id: cf62f4ee-4e5e-4cd8-bce1-8e5619aa626b
+                        Position: {X: 0.0, Y: 0.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9b80eb9ef3b9d6c70dd15d2437f7587: !BackgroundComponent
+                        Id: b11972ca-aba8-48c4-a7d3-bd208c263182
+                        Texture: 34ea3ee6-9d5d-4cdc-b8bd-66bb816bc6d5:Sprites/sky
+                        Is2D: true
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: c235d0d0-22e1-48cf-b210-e7af0baac1d7
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: cc13e661-0fb6-4c60-b6c8-bd90567381c4
+                        Position*: {X: 6.0, Y: -2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: a99b4cf9-ad1e-426c-bd5a-62755b937613
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: c10eb52e-7900-47b4-80d9-db0fde03ac7f
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: f2922bb5-0d24-403e-9d84-547a5a458396
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: c29030c9-7e18-41ad-a220-dd53d65ee3e5
+                Name: Platform_Thin_short
+                Components:
+                    89fda52fd0dcd43889322555fec8d1da: !TransformComponent
+                        Id: aa668589-1941-4f05-9855-a155c6819d7f
+                        Position*: {X: -10.0, Y: 2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    38f388c3d5cc14129696b9b4940105b6: !SpriteComponent
+                        Id: 63e21bc7-1d39-413f-8aba-f351b1e3dbde
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 1
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    fdbc84f119d35b74720fafb625a63045: !StaticColliderComponent
+                        Id: 3c8e878b-b643-4c32-a1d0-91b1dd783222
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            a3e271dc2945c92633e135fb0746b73b: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 865d972a-9c30-414f-9d6b-2b9be556d88f:WorldPrefabs/Platform_Thin_short
+                BasePartId: 34f791ed-0dd9-4403-99b6-a3b74197134f
+                InstanceId: 1c722839-aef0-4ec2-bf29-7344a9673b26
+        -   Folder: Map/Floor
+            Entity:
+                Id: c3939b60-3fa6-4bb8-960a-50a302e2e52b
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: 65824fb1-0c3b-4d73-b6fc-110150e28148
+                        Position*: {X: 14.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: 5cf76043-a1a8-4c63-9208-e907a9a2d74a
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: a6dec7d1-486f-4c68-af8f-b0d6645bf0ea
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: 3de7df9a-4fb3-4c56-97bb-c9f14e4e8c0c
+        -   Entity:
+                Id: c4eb9ae8-c9a6-477c-9de0-c1622a5a0b81
+                Name*: Power Up
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: b8cf18b1-00e6-430a-8a30-c565b1d36923
+                        Position*: {X: 1.7844675, Y: 1.1825836, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 5e6f07ba-67fd-4b40-9f02-7d09b66f3eb4
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color*: {R: 1.0, G: 0.27083325, B: 0.27083325, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: 849ad47f-d610-43bc-9e44-b2f24da8cb7c
+                        Sprite: ref!! 5e6f07ba-67fd-4b40-9f02-7d09b66f3eb4
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: 4f4e430c-5242-4b7a-b4c3-0ec56818d4ba
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                    204bdf0d638d271cf5e00a5ea058a072*: !Platformer2D.Gameplay.PowerUp,Platformer2D
+                        Id: 4ea36e3d-af7c-434b-9017-2f38c5a32e50
+                        StaticColliderComponent: ref!! 4f4e430c-5242-4b7a-b4c3-0ec56818d4ba
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    00333083b1a4a66664cf165b07be04fd: ~(Deleted)
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 56e130c0-6f70-4aca-aad4-d50c2196cbcb
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: cf46e369-1007-42c6-9193-ed20333785a3
+                Name: Platform_Thin_short
+                Components:
+                    89fda52fd0dcd43889322555fec8d1da: !TransformComponent
+                        Id: cd2327a0-766a-474b-b23d-46d996bdaf66
+                        Position*: {X: -7.0, Y: 2.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    38f388c3d5cc14129696b9b4940105b6: !SpriteComponent
+                        Id: c109b3c9-334d-4494-93d4-921aab7564f0
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 1
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    fdbc84f119d35b74720fafb625a63045: !StaticColliderComponent
+                        Id: 2a03c719-eb37-409d-b5cc-f596cd0d848b
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            a3e271dc2945c92633e135fb0746b73b: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 865d972a-9c30-414f-9d6b-2b9be556d88f:WorldPrefabs/Platform_Thin_short
+                BasePartId: 34f791ed-0dd9-4403-99b6-a3b74197134f
+                InstanceId: d675e8c5-8083-4c1b-8869-f8ba4e46ae99
+        -   Folder: Map/Floor
+            Entity:
+                Id: d6a16367-00c5-4dd5-bf41-69e72f2f56db
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: 3c24d807-b810-4bbc-9e0f-8f7435f71c92
+                        Position*: {X: 10.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: 0a56124d-ebfe-455b-91bc-a174de6abe43
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: 0b6c0046-552e-466f-acf4-f3912a7dd6de
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: 5b4d57fe-b56b-4c86-a4c5-a057d6043a2e
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: db3def3c-49c3-4122-9bde-896ab57ddf63
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: 370ed00a-9962-4a82-b1ed-33a6063ea24c
+                        Position*: {X: 13.0, Y: -3.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: 0605e09e-c4ae-452f-af20-0121c9e78010
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: b36456a6-d5aa-42dd-84f4-1efa746349b3
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: a69c562d-0085-460a-9f44-d766eaea8bc0
+        -   Folder: Map/Floor
+            Entity:
+                Id: e137e099-a08d-408e-a4f7-122937ae6596
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: 2dedcdd7-aa1f-4e56-b753-578dcbc2f854
+                        Position*: {X: -10.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: 9a700a65-dcc5-4c85-aaba-0c61a07f26d2
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: a9e25eb1-551c-4fde-991e-36ec5eff07ad
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: ed850a89-65fc-4064-8df0-c6f9bf52a326
+        -   Folder: Map/Wall/Right
+            Entity:
+                Id: e54ac01d-f03e-47f7-a3ef-4e79a08b8d30
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: 7bdfff13-84bb-4f99-bb9a-f6d1a5f9b132
+                        Position*: {X: 14.5, Y: 5.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: 84544c72-f831-4ca5-8734-1acda3186f3b
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: c7e8e879-84a3-4bce-9702-424c1f4bf31b
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 39a44953-b906-41ad-a676-2eeedce49938
+        -   Folder: Map/Floor
+            Entity:
+                Id: e6d2087a-32e6-4d1d-b58c-d03503159de6
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: 611ac3f6-b574-4753-8b9a-cb2580851f76
+                        Position*: {X: -6.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: b4ca8302-dc09-49f6-856a-f4012fdf19dc
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: c3be2a07-875e-4a02-b492-e555e3e17f7c
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: 44d9a6b6-b9f2-46a7-bc45-801c26d99053
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: e9e41fb6-a452-4731-9319-9f12b1f0c382
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: e42fac85-b560-4a83-b680-0c655a110664
+                        Position*: {X: 13.0, Y: -5.5, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: b601aa18-fb7d-4dde-9606-9393e3551caa
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: 848adb6f-0597-424d-8314-16ce4f6890af
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 7787e655-7ea7-4c0c-b911-277bf153e9d9
+        -   Folder: Map/Plattforms
+            Entity:
+                Id: f364d937-09e9-4a51-a19e-73d904a1fb24
+                Name: Platform_Thin_long
+                Components:
+                    434ef69de74e6501fc61289ef3259ebc: !TransformComponent
+                        Id: de4f4050-8d00-403d-93c6-e326fb2e62df
+                        Position*: {X: 6.0, Y: -5.5, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    5b0a5872e9545d1a89edc9001b489567: !SpriteComponent
+                        Id: dbb5f4e4-6341-4c7b-a5d0-ecdb05d39234
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    10073a8d05bb76a838b430a04a8ed5d7: !StaticColliderComponent
+                        Id: c715fdb2-6c28-4947-88ca-a97aef2420bd
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            e1f5063c512e0cee9eda177cf7f75895: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.01, Y: 0.5, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: a8463035-1d22-4e55-bb84-32f5e0893b7d:WorldPrefabs/Platform_Thin_long
+                BasePartId: 231b6dea-8b59-47c0-9d14-5664e9a3b84f
+                InstanceId: 08ae7701-db9c-4b75-8066-d880a205a1f6
+        -   Folder: Coins
+            Entity:
+                Id: f89f5578-7016-4d29-9cc9-9f03c48d2c4a
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: fded214f-e9fc-4cd6-9023-f1f3cf2ce873
+                        Position*: {X: -9.0, Y: -2.5, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: cf91754a-2d4f-4209-86c3-601765404a39
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: 0418f9d6-92cb-486f-81c2-992ff71817bd
+                        Sprite: ref!! cf91754a-2d4f-4209-86c3-601765404a39
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: 81b694c5-9675-4422-aa4e-3598bf0ab6f6
+                        StaticColliderComponent: ref!! 721a73b9-5c2b-4988-bda8-1f778a14eb6e
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: 721a73b9-5c2b-4988-bda8-1f778a14eb6e
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 43b4cabb-2261-4f7b-ac6e-9b79667885f3
+        -   Folder: Coins
+            Entity:
+                Id: fa14f9ed-c3c4-4e10-8421-716d4f850221
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: 67fefdfa-ad3d-47d1-be6a-34b819eea0df
+                        Position*: {X: -5.0, Y: -4.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 0fc3ae72-c4d6-46d0-b7c0-30759b5eee76
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: f18560b4-5bfe-456e-9215-1be2c3c008ad
+                        Sprite: ref!! 0fc3ae72-c4d6-46d0-b7c0-30759b5eee76
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: 0323c3d9-488a-4d79-b7de-2f6de92007a8
+                        StaticColliderComponent: ref!! b65a408a-3cf7-4c58-8bdd-8bb0274edb9b
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: b65a408a-3cf7-4c58-8bdd-8bb0274edb9b
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 88665b59-f5ff-47b2-8630-ba40dc9dfb3b
+        -   Folder: Map/Wall/Left
+            Entity:
+                Id: fb5ac364-2d0d-4a65-b63a-7aeacd8ed339
+                Name: Wall
+                Components:
+                    6b042eb4e809616483fdaf58b8c948eb: !TransformComponent
+                        Id: 6d9d41a6-f052-4a8d-8aff-573e14790b53
+                        Position*: {X: -14.5, Y: 5.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    e9a80b3e9215ef8e6674eb86dae7c874: !SpriteComponent
+                        Id: d7b1ee01-f869-4b26-8043-6c5e42f9a2c8
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 4
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    a4ebe4bf882a3966e7cf2dcdc873274d: !StaticColliderComponent
+                        Id: 47a01078-c05f-4bb7-9200-6bd48484df78
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            35efa962fb0e5d173f33a90520ed0753: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 1.0, Y: 2.1, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 0f9f7b65-03e6-4bf1-b0ca-e56433b4de32:WorldPrefabs/Wall
+                BasePartId: 5a74c03d-a0f1-4409-a2ed-8e60eab99ff4
+                InstanceId: 1af385df-86bc-4c03-828e-4ac39f774bb4
+        -   Folder: Map/Floor
+            Entity:
+                Id: fcacb36d-d2b3-45c9-a8fc-be9b962666f1
+                Name: Platform_Thick_long
+                Components:
+                    20f9276efc76d56da73398d0710656f4: !TransformComponent
+                        Id: 07e52af1-bb10-467a-876e-383a628da164
+                        Position*: {X: 2.0, Y: -8.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    a21979cf00278ebc58064c6f81abb412: !SpriteComponent
+                        Id: d013aac4-2dc3-465c-aa92-b2d1a3c82112
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 42342b59-8c2d-45f5-a194-73d75b13cd11:Sprites/ground_sheet
+                            CurrentFrame: 2
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    2d8f25f180e3182173f8aaa66cf6cd8a: !StaticColliderComponent
+                        Id: 125bd616-d359-492d-b901-20eae756d505
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: false
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            871b0d7c5a000160d4688735144c4309: !BoxColliderShapeDesc
+                                Is2D: true
+                                Size: {X: 2.1, Y: 1.0, Z: 1.0}
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+                                LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+            Base:
+                BasePartAsset: 2daf800d-fcd0-40c5-8581-8d8eac9572c9:WorldPrefabs/Platform_Thick_long
+                BasePartId: 2d910642-a2d8-4977-aa2a-431c025045e6
+                InstanceId: cdf84075-a8bf-4ef3-8c34-c12499373d2f
+        -   Folder: Coins
+            Entity:
+                Id: fd701782-4ffb-40cb-9b5f-ee1da6dc1d68
+                Name: Coin
+                Components:
+                    bd6c862663f431c20e4e71d1008ede5e: !TransformComponent
+                        Id: c5e2d0de-681f-49e7-bbd9-45687f8c9b34
+                        Position*: {X: 6.0, Y: -4.0, Z: 0.0}
+                        Rotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
+                        Scale: {X: 1.0, Y: 1.0, Z: 1.0}
+                        Children: {}
+                    d5890e1a6f58646b097a8eb852dce712: !SpriteComponent
+                        Id: 607c34b2-6887-4c0f-8d34-c83e2b0564a1
+                        SpriteProvider: !SpriteFromSheet
+                            Sheet: 4b2d7008-3392-4444-87d9-716a1786b7d1:Sprites/coin_sheet
+                        Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
+                        Sampler: PointClamp
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                        Id: da161bfa-ee50-47e0-9adf-c5db65d06761
+                        Sprite: ref!! 607c34b2-6887-4c0f-8d34-c83e2b0564a1
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                        Id: cb16926e-bd5b-4f0f-9aed-a77f99953ea5
+                        StaticColliderComponent: ref!! cce2f066-f5c7-4c4b-85b7-c0dd324edcdc
+                        SoundEffect: 2d102d5a-21c2-4f25-8adb-21f9c0e438e6:Audio/coin_get
+                    1860df22024defbf44e056d1d0e1464d: !StaticColliderComponent
+                        Id: cce2f066-f5c7-4c4b-85b7-c0dd324edcdc
+                        CanSleep: false
+                        Restitution: 0.0
+                        Friction: 0.5
+                        RollingFriction: 0.0
+                        CcdMotionThreshold: 0.0
+                        CcdSweptSphereRadius: 0.0
+                        IsTrigger: true
+                        AlwaysUpdateNaviMeshCache: false
+                        ColliderShapes:
+                            f187d37aff16130ec23d3e708f3632c8: !SphereColliderShapeDesc
+                                Is2D: true
+                                LocalOffset: {X: 0.0, Y: 0.0, Z: 0.0}
+            Base:
+                BasePartAsset: 6d94638f-e270-4f7c-95c7-2aef64259abd:Coin
+                BasePartId: f54b1ee7-6eaf-4b75-97d9-ffa3e2ee8bc3
+                InstanceId: 40a2acc7-4059-4960-940d-fa75f5904048
