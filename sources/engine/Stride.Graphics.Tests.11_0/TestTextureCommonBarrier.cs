@@ -12,7 +12,8 @@ namespace Stride.Graphics.Tests;
 
 /// <summary>
 /// Covers a render target written, moved to <see cref="BarrierLayout.Common"/>, then sampled by a draw that
-/// makes no transition of its own.
+/// makes no transition of its own, in the same command list or in a later one, or sampled by a command list
+/// recorded before the move but submitted after it.
 /// </summary>
 /// <remarks>
 /// Run with STRIDE_VULKAN_SYNC_VALIDATION=1 to have Vulkan report a missing dependency between the write and
@@ -30,6 +31,14 @@ public class TestTextureCommonBarrier : GraphicTestGameBase
         base.RegisterTests();
 
         FrameGameSystem.Draw(SampledTextureInCommonLayoutHoldsItsContent);
+        FrameGameSystem.Draw(SampledTextureInCommonLayoutAfterSubmitHoldsItsContent);
+
+        // Direct3D 11 has a single command list
+        if (GraphicsDevice.Platform != GraphicsPlatform.Direct3D11)
+        {
+            FrameGameSystem.Draw(SampledTextureInCommonLayoutOnAnotherCommandListHoldsItsContent);
+            FrameGameSystem.Draw(SampledTextureRecordedBeforeTheMoveToCommonHoldsItsContent);
+        }
     }
 
     protected override async Task LoadContent()
@@ -52,6 +61,85 @@ public class TestTextureCommonBarrier : GraphicTestGameBase
 
         commandList.SetRenderTargetAndViewport(null, target);
         GraphicsContext.DrawTexture(source, GraphicsDevice.SamplerStates.PointClamp);
+
+        foreach (var pixel in target.GetData<Vector4>(commandList))
+        {
+            Assert.Equal(new Vector4(color.R, color.G, color.B, color.A), pixel);
+        }
+    }
+
+    private void SampledTextureInCommonLayoutAfterSubmitHoldsItsContent()
+    {
+        var commandList = GraphicsContext.CommandList;
+        var color = new Color4(0.25f, 0.5f, 0.75f, 1f);
+
+        commandList.SetRenderTargetAndViewport(null, source);
+        commandList.Clear(source, color);
+        commandList.ResourceBarrierTransition(source, BarrierLayout.Common);
+
+        commandList.Flush();
+        commandList.Reset();
+
+        commandList.SetRenderTargetAndViewport(null, target);
+        GraphicsContext.DrawTexture(source, GraphicsDevice.SamplerStates.PointClamp);
+
+        foreach (var pixel in target.GetData<Vector4>(commandList))
+        {
+            Assert.Equal(new Vector4(color.R, color.G, color.B, color.A), pixel);
+        }
+    }
+
+    private void SampledTextureInCommonLayoutOnAnotherCommandListHoldsItsContent()
+    {
+        var commandList = GraphicsContext.CommandList;
+        var color = new Color4(0.25f, 0.5f, 0.75f, 1f);
+
+        commandList.SetRenderTargetAndViewport(null, source);
+        commandList.Clear(source, color);
+        commandList.ResourceBarrierTransition(source, BarrierLayout.Common);
+        commandList.Flush();
+        commandList.Reset();
+
+        using (var secondCommandList = CommandList.New(GraphicsDevice))
+        {
+            var secondContext = new GraphicsContext(GraphicsDevice, GraphicsContext.Allocator, secondCommandList);
+            secondCommandList.SetRenderTargetAndViewport(null, target);
+            secondContext.DrawTexture(source, GraphicsDevice.SamplerStates.PointClamp);
+            GraphicsDevice.ExecuteCommandList(secondCommandList.Close());
+        }
+
+        foreach (var pixel in target.GetData<Vector4>(commandList))
+        {
+            Assert.Equal(new Vector4(color.R, color.G, color.B, color.A), pixel);
+        }
+    }
+
+    private void SampledTextureRecordedBeforeTheMoveToCommonHoldsItsContent()
+    {
+        var commandList = GraphicsContext.CommandList;
+        var color = new Color4(0.25f, 0.5f, 0.75f, 1f);
+
+        commandList.SetRenderTargetAndViewport(null, source);
+        commandList.Clear(source, color);
+        commandList.ResourceBarrierTransition(source, BarrierLayout.ShaderResource);
+        commandList.Flush();
+        commandList.Reset();
+
+        // B is recorded before A but submitted after it
+        using (var commandListB = CommandList.New(GraphicsDevice))
+        using (var commandListA = CommandList.New(GraphicsDevice))
+        {
+            var contextB = new GraphicsContext(GraphicsDevice, GraphicsContext.Allocator, commandListB);
+            commandListB.SetRenderTargetAndViewport(null, target);
+            contextB.DrawTexture(source, GraphicsDevice.SamplerStates.PointClamp);
+            var compiledB = commandListB.Close();
+
+            commandListA.ResourceBarrierTransition(source, BarrierLayout.Common);
+            var compiledA = commandListA.Close();
+
+            GraphicsDevice.ExecuteCommandList(compiledA);
+            GraphicsDevice.ExecuteCommandList(compiledB);
+        }
 
         foreach (var pixel in target.GetData<Vector4>(commandList))
         {
