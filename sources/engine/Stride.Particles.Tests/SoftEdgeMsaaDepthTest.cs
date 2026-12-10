@@ -28,8 +28,13 @@ namespace Stride.Particles.Tests
         {
             AutoLoadDefaultSettings = true;
             GraphicsDeviceManager.DeviceCreationFlags = DeviceCreationFlags.Debug;
-            GraphicsDeviceManager.PreferredGraphicsProfile = [GraphicsProfile.Level_11_0];
             GraphicsDeviceManager.ShaderProfile = GraphicsProfile.Level_11_0;
+        }
+
+        protected override void PrepareContext()
+        {
+            base.PrepareContext();
+            GraphicsDeviceManager.PreferredGraphicsProfile = [GraphicsProfile.Level_11_0];
         }
 
         protected override async Task LoadContent()
