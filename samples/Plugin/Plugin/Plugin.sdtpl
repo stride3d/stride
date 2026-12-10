@@ -7,4 +7,5 @@ Description: Create an empty plugin (runtime, assets and editor projects) and ad
 FullDescription: |
    An empty plugin as three projects: the runtime library, the assets companion package and the editor companion package. The game references the runtime project only: the asset compiler and Game Studio load the companions on their own.
 Group: General
+Icon: ../.sdtpl/NewEmptyPlugin.png
 DefaultOutputName: MyPlugin
