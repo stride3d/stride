@@ -161,6 +161,7 @@ namespace Stride.Graphics.Regression
 
             // The test host is the entry assembly: name the shader corpus captures after the test suite
             ShaderCorpusCapture.Source = GetType().Assembly.GetName().Name;
+            ShaderCorpusCapture.Enable();
 
             ConsoleLogMode = ConsoleLogMode.StandardOutput;
 

@@ -15,6 +15,7 @@ using Stride.Engine;
 using Stride.Games;
 using Stride.Graphics;
 using Stride.Input;
+using Stride.Shaders.Compiler;
 
 namespace Stride.Games.AutoTesting;
 
@@ -44,6 +45,7 @@ public static class AutoTestingBootstrap
                 $"Stride.Games.AutoTesting: '{RegisteredTest.GetType().FullName}' is already registered; " +
                 $"exactly one [ScreenshotTest] per sample is allowed (tried to register '{test.GetType().FullName}').");
         RegisteredTest = test;
+        ShaderCorpusCapture.Enable();
     }
 }
 

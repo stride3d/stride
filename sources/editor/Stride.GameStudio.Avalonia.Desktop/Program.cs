@@ -18,6 +18,7 @@ using Stride.Core.Presentation.Avalonia.Windows;
 using Stride.CrashReport;
 using Stride.GameStudio.Avalonia.Helpers;
 using Stride.GameStudio.Avalonia.Services;
+using Stride.Shaders.Compiler;
 
 namespace Stride.GameStudio.Avalonia.Desktop;
 
@@ -42,6 +43,8 @@ internal sealed class Program
     public static void Main(string[] args)
     {
         AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
+        ShaderCorpusCapture.Enable();
+
         // Before Avalonia and Skia start, which load the system HarfBuzz on Linux
         HarfBuzzBinding.BindNow();
 

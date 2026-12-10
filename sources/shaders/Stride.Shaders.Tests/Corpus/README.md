@@ -166,13 +166,18 @@ branch that has the file: **Run workflow** on its page (needs write access), or
   summary lists the permutations per source. Both sides of the corpus check of that PR use the new `corpus.json`, so it
   shows no change.
 
-Capture: with `STRIDE_SHADER_CORPUS_CAPTURE=<folder>` set (and optionally `STRIDE_SHADER_CORPUS_TAG=<source name>`;
-otherwise the test suite for a game test, else the entry assembly name, e.g. the game or `Stride.GameStudio`), every
-effect compile writes its mixin tree there (`ShaderCorpusCapture`). Captures are taken on one platform: the tree is
-recorded before the platform macros, and the test compiles it for every platform. The replay of an effect log by an
-asset build is not recorded: effect logs record what games compiled at some point, with the parameter values of that
-time, not what the current code builds. Features no capture run reaches are covered by adding a scenario (a fixture or
-an engine test).
+Game tests, end-user sample tests and Game Studio opt in at startup. Set `STRIDE_SHADER_CORPUS_CAPTURE=<folder>`
+before launching one of these hosts to record its effect permutations. `STRIDE_SHADER_CORPUS_TAG=<source name>`
+can label the entries. The default tag is the test suite for a game test and the entry assembly name for other hosts.
+
+Games opt in from their own code. In a diagnostic build, call
+`Stride.Shaders.Compiler.ShaderCorpusCapture.Enable("shader-corpus")` before starting the game, or call
+`Enable()` to take the directory from `STRIDE_SHADER_CORPUS_CAPTURE`. Review the JSON files before sharing them
+because they can contain inline shader source.
+
+The recorder writes the mixin tree before the platform macros, so the tests can replay it on every platform.
+Asset builds exclude replays of old effect logs from the capture. To cover a feature the capture run never reaches,
+add a scenario in a fixture or an engine test.
 
 The tool builds `corpus.json` from empty out of the sources it is given. `--corpus` takes an existing `corpus.json`,
 `--embedded` `EmbeddedEffects.yaml` files or folders, `--capture` capture folders (searched recursively). To rebuild
