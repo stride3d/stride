@@ -508,8 +508,6 @@ public partial class NugetStore : INugetDownloadProgress
 
             Task.Run(async () =>
             {
-                var resolver = new VersionFolderPathResolver(InstallPath);
-
                 foreach (var (source, findPackageById) in localFolderResources)
                 {
                     List<NuGetVersion> sourceVersions;
@@ -539,42 +537,75 @@ public partial class NugetStore : INugetDownloadProgress
                         if (string.IsNullOrEmpty(nupkgPath) || !File.Exists(nupkgPath))
                             continue;
 
-                        var hashPath = resolver.GetHashPath(identity.Id, identity.Version);
-                        var nupkgWriteTime = File.GetLastWriteTimeUtc(nupkgPath);
-
-                        if (File.Exists(hashPath) && File.GetLastWriteTimeUtc(hashPath) >= nupkgWriteTime)
-                            continue;
-
-                        var extractedDir = resolver.GetInstallPath(identity.Id, identity.Version);
-                        if (Directory.Exists(extractedDir))
-                        {
-                            try { Directory.Delete(extractedDir, recursive: true); }
-                            catch { continue; }
-                        }
-
                         try
                         {
-                            using var stream = File.OpenRead(nupkgPath);
-                            // The result holds the installed nupkg open
-                            using var result = await GlobalPackagesFolderUtility.AddPackageAsync(
-                                source: source,
-                                packageIdentity: identity,
-                                packageStream: stream,
-                                globalPackagesFolder: InstallPath,
-                                parentId: Guid.Empty,
-                                clientPolicyContext: ClientPolicyContext.GetClientPolicy(settings, NativeLogger),
-                                logger: NativeLogger,
-                                token: CancellationToken.None).ConfigureAwait(false);
+                            await MirrorLocalPackageAsync(source, identity, nupkgPath, InstallPath, ClientPolicyContext.GetClientPolicy(settings, NativeLogger), NativeLogger, CancellationToken.None).ConfigureAwait(false);
                         }
                         catch
                         {
-                            // Best-effort: if extraction fails (race with a concurrent build, locked file, etc.)
-                            // fall through to whatever was already in the global cache.
+                            // Best-effort: if extraction fails (locked file, etc.) fall through to whatever was already
+                            // in the global cache.
                         }
                     }
                 }
             }).GetAwaiter().GetResult();
         }
+    }
+
+    /// <summary>
+    /// Extracts <paramref name="nupkgPath"/> into <paramref name="globalPackagesFolder"/>, unless the extracted copy there is
+    /// as new as it.
+    /// </summary>
+    /// <remarks>
+    /// Other processes restore into the same folder: the package folder changes only under NuGet's lock of the package, which
+    /// their extraction holds. A folder without its hash file is one they are extracting, or left unfinished: NuGet's own
+    /// extraction waits for the first and completes the second.
+    /// </remarks>
+    public static async Task MirrorLocalPackageAsync(string source, PackageIdentity identity, string nupkgPath, string globalPackagesFolder,
+        ClientPolicyContext clientPolicyContext, NuGet.Common.ILogger logger, CancellationToken token)
+    {
+        var resolver = new VersionFolderPathResolver(globalPackagesFolder);
+        var hashPath = resolver.GetHashPath(identity.Id, identity.Version);
+        var nupkgWriteTime = File.GetLastWriteTimeUtc(nupkgPath);
+        bool IsStale() => File.Exists(hashPath) && File.GetLastWriteTimeUtc(hashPath) < nupkgWriteTime;
+
+        if (File.Exists(hashPath))
+        {
+            if (!IsStale())
+                return;
+
+            // NuGet keeps an extracted package of the same version: a copy of an older build of it goes first
+            await ConcurrencyUtilities.ExecuteWithFileLockedAsync(resolver.GetPackageFilePath(identity.Id, identity.Version), _ =>
+            {
+                if (!IsStale())
+                    return Task.FromResult(false);
+                try
+                {
+                    // The markers of a complete package first: a delete stopped by a file in use leaves an unfinished
+                    // package, which the extraction below completes, not a complete-looking one with files missing
+                    File.Delete(resolver.GetNupkgMetadataPath(identity.Id, identity.Version));
+                    File.Delete(hashPath);
+                    Directory.Delete(resolver.GetInstallPath(identity.Id, identity.Version), recursive: true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // A file of the package in use: with its hash, the old copy stays
+                }
+                return Task.FromResult(true);
+            }, token).ConfigureAwait(false);
+        }
+
+        using var stream = File.OpenRead(nupkgPath);
+        // The result holds the installed nupkg open
+        using var result = await GlobalPackagesFolderUtility.AddPackageAsync(
+            source: source,
+            packageIdentity: identity,
+            packageStream: stream,
+            globalPackagesFolder: globalPackagesFolder,
+            parentId: Guid.Empty,
+            clientPolicyContext: clientPolicyContext,
+            logger: logger,
+            token: token).ConfigureAwait(false);
     }
 
     /// <summary>
