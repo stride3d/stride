@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
+using System.Threading;
 
 namespace Stride.Graphics
 {
@@ -11,6 +12,7 @@ namespace Stride.Graphics
     public abstract partial class GraphicsResource : GraphicsResourceBase
     {
         private SubresourceLayoutTracker layoutTracker;
+        private readonly Lock layoutTrackerLock = new();
 
         /// <summary>
         ///   Tracks the layout of this resource's subresources for cross-platform barrier transitions.
@@ -24,6 +26,26 @@ namespace Stride.Graphics
                     return ref parent.layoutTracker;
                 return ref layoutTracker;
             }
+        }
+
+        /// <summary>
+        ///   Returns an independent copy of the shared layout tracker, taken while no other thread updates it.
+        /// </summary>
+        internal SubresourceLayoutTracker CloneLayoutTracker()
+        {
+            var owner = this is Texture { ParentTexture: { } parent } ? parent : this;
+            lock (owner.layoutTrackerLock)
+                return owner.layoutTracker.Clone();
+        }
+
+        /// <summary>
+        ///   Replaces the shared layout tracker with a copy of <paramref name="tracker"/>, while no other thread reads it.
+        /// </summary>
+        internal void StoreLayoutTracker(in SubresourceLayoutTracker tracker)
+        {
+            var owner = this is Texture { ParentTexture: { } parent } ? parent : this;
+            lock (owner.layoutTrackerLock)
+                owner.layoutTracker = tracker.Clone();
         }
 
         /// <summary>

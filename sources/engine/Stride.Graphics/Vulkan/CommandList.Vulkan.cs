@@ -34,12 +34,9 @@ namespace Stride.Graphics
         /// </summary>
         internal int NativePipelineBindCount;
 
-        // Per-CB layout state, per subresource. A texture's shared LayoutTracker is mutated by every
-        // CB's ResourceBarrierTransition calls in arbitrary order, which disagrees with Vulkan's
-        // per-execution-order layout tracking when CBs record concurrently. This map remembers what
-        // layouts THIS CB believes each texture holds for the draws it records.
-        // Cleared on Reset. The first touch of a texture in a CB falls back to the shared tracker; the
-        // layout changes are also recorded, so submission corrects that guess (SubmittedLayoutReplay).
+        // The layouts this command list believes each Texture (not a View) holds, per subresource, for the draws it records.
+        // The first use of a Texture copies the shared tracker and records the guess, which submission corrects
+        // (SubmittedLayoutReplay). Cleared on Reset.
         private readonly Dictionary<Texture, SubresourceLayoutTracker> currentCbLayouts = new();
 
         // Scratch lists for the barriers of one call. Reused to avoid per-call allocs.
@@ -446,28 +443,27 @@ namespace Stride.Graphics
                     case VkDescriptorType.SampledImage:
                         {
                             var texture = heapObject.Value as Texture;
-                            // The descriptor's layout field must match the image's actual layout as
-                            // this CB understands it, for the subresources the view reads. Use the per-CB
-                            // map rather than the shared tracker (which can be mutated by other CBs
-                            // recording concurrently).
+                            // The descriptor's layout must be the one the image is in when the draw runs. The layout this
+                            // command list assumes is recorded, and corrected at submission if an earlier submission left another.
                             var parent = texture?.RootTexture;
-                            BarrierLayout? perCb = null;
-                            if (parent != null && currentCbLayouts.TryGetValue(parent, out var cbTracker))
-                            {
-                                var viewRange = texture.GetViewSubResourceRange();
-                                perCb = cbTracker.Get((uint) parent.GetSubResourceIndex(viewRange.ArraySliceStart, viewRange.MipStart));
-                            }
-                            // Sampling the depth buffer while it is bound as a read-only attachment:
-                            // the image rides in DepthStencilReadOnlyOptimal, including on worker
-                            // command lists that did not record the transition themselves.
-                            bool sampledBoundReadOnlyDepth = depthStencilBuffer != null
+                            bool sampledBoundReadOnlyDepth = parent != null && depthStencilBuffer != null
                                 && (depthStencilBuffer.IsDepthStencilReadOnly || DepthStencilAccess == DepthStencilAccess.Read)
                                 && parent == depthStencilBuffer.RootTexture;
-                            var imageLayout = perCb == BarrierLayout.DepthStencilRead || (perCb == null && sampledBoundReadOnlyDepth)
-                                ? VkImageLayout.DepthStencilReadOnlyOptimal
-                                : perCb is { } tracked && BarrierMapping.ToVkImageLayout(tracked) == VkImageLayout.General
-                                    ? VkImageLayout.General
-                                    : VkImageLayout.ShaderReadOnlyOptimal;
+                            var imageLayout = VkImageLayout.ShaderReadOnlyOptimal;
+                            if (sampledBoundReadOnlyDepth)
+                            {
+                                imageLayout = VkImageLayout.DepthStencilReadOnlyOptimal;
+                            }
+                            else if (parent != null)
+                            {
+                                ref var tracker = ref GetCbLayoutTracker(parent);
+                                var viewRange = texture.GetViewSubResourceRange();
+                                var layout = tracker.Get((uint) parent.GetSubResourceIndex(viewRange.ArraySliceStart, viewRange.MipStart));
+                                if (layout == BarrierLayout.DepthStencilRead)
+                                    imageLayout = VkImageLayout.DepthStencilReadOnlyOptimal;
+                                else if (BarrierMapping.ToVkImageLayout(layout) == VkImageLayout.General)
+                                    imageLayout = VkImageLayout.General;
+                            }
                             descriptorData->ImageInfo = new VkDescriptorImageInfo { imageView = texture?.NativeImageView ?? GraphicsDevice.EmptyTexture.NativeImageView, imageLayout = imageLayout };
                             write->pImageInfo = &descriptorData->ImageInfo;
                             break;
@@ -828,7 +824,7 @@ namespace Stride.Graphics
             ref var tracker = ref CollectionsMarshal.GetValueRefOrAddDefault(currentCbLayouts, texture, out bool exists);
             if (!exists)
             {
-                tracker = texture.LayoutTracker.Clone();
+                tracker = texture.CloneLayoutTracker();
                 SubmittedLayoutReplay.RecordAssumed(OpenCommandList.RecordedTransitions, texture, tracker);
             }
             return ref tracker;
@@ -855,7 +851,7 @@ namespace Stride.Graphics
                 return;
 
             // Mirrored to the shared tracker, for the next command list that uses the texture
-            texture.LayoutTracker = tracker;
+            texture.StoreLayoutTracker(tracker);
             foreach (var transition in transitions)
             {
                 AddPendingBarrier(ImageBarrier(texture, transition.Subresource, transition.LayoutBefore, newLayout));
@@ -880,7 +876,7 @@ namespace Stride.Graphics
                 OpenCommandList.RecordedTransitions.Add(new RecordedTransition(texture, transition.Subresource, transferLayout, transition.LayoutBefore));
             }
             tracker.CollapseIfUniform();
-            texture.LayoutTracker = tracker;
+            texture.StoreLayoutTracker(tracker);
         }
 
         /// <summary>

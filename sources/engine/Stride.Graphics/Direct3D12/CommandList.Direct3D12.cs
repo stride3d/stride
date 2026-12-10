@@ -635,7 +635,7 @@ namespace Stride.Graphics
             bool recordTransitions = resource is Texture && !resource.IsHostVisibleHeap;
             if (!exists)
             {
-                tracker = resource.LayoutTracker.Clone();
+                tracker = resource.CloneLayoutTracker();
                 if (recordTransitions)
                     SubmittedLayoutReplay.RecordAssumed(OpenCommandList.RecordedTransitions, resource, tracker);
             }
@@ -670,7 +670,7 @@ namespace Stride.Graphics
                 if (recordTransitions)
                     OpenCommandList.RecordedTransitions.Add(new RecordedTransition(resource, transition.Subresource, transition.LayoutBefore, newLayout));
             }
-            resource.LayoutTracker = tracker;
+            resource.StoreLayoutTracker(tracker);
         }
 
         /// <summary>
