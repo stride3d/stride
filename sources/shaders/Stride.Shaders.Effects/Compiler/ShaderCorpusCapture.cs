@@ -10,13 +10,13 @@ using System.Threading;
 namespace Stride.Shaders.Compiler
 {
     /// <summary>
-    /// Records every mixin tree given to an effect compiler as a <see cref="ShaderCorpusEntry"/> file, when the
-    /// <c>STRIDE_SHADER_CORPUS_CAPTURE</c> environment variable names a folder. The entry source is
+    /// Records mixin trees given to an effect compiler as <see cref="ShaderCorpusEntry"/> files after the application opts in.
+    /// The entry source is
     /// <c>STRIDE_SHADER_CORPUS_TAG</c>, else <see cref="Source"/>, else the entry assembly name (e.g. the game).
     /// </summary>
     public static class ShaderCorpusCapture
     {
-        private static readonly string? CaptureDirectory = Environment.GetEnvironmentVariable("STRIDE_SHADER_CORPUS_CAPTURE");
+        private static string? captureDirectory;
         private static readonly AsyncLocal<bool> NotRecording = new();
 
         /// <summary>
@@ -24,6 +24,19 @@ namespace Stride.Shaders.Compiler
         /// (e.g. a test assembly run by the test host).
         /// </summary>
         public static string? Source { get; set; }
+
+        /// <summary>Enables capture for this process when an output directory is available.</summary>
+        /// <param name="outputDirectory">The output directory, or <see langword="null"/> to use <c>STRIDE_SHADER_CORPUS_CAPTURE</c>.</param>
+        public static void Enable(string? outputDirectory = null)
+        {
+            Volatile.Write(ref captureDirectory, outputDirectory ?? Environment.GetEnvironmentVariable("STRIDE_SHADER_CORPUS_CAPTURE"));
+        }
+
+        /// <summary>Stops recording new shader corpus entries in this process.</summary>
+        public static void Disable()
+        {
+            Volatile.Write(ref captureDirectory, null);
+        }
 
         /// <summary>
         /// Runs <paramref name="compile"/> without recording. Used for the replay of an effect log by an asset build: the log
@@ -52,7 +65,8 @@ namespace Stride.Shaders.Compiler
         /// <param name="effectParameters">The parameters of the compile; their profile is part of the entry.</param>
         public static void Record(ShaderMixinSource mixinTree, EffectCompilerParameters effectParameters)
         {
-            if (string.IsNullOrEmpty(CaptureDirectory) || NotRecording.Value || string.IsNullOrEmpty(mixinTree.Name))
+            var outputDirectory = Volatile.Read(ref captureDirectory);
+            if (string.IsNullOrEmpty(outputDirectory) || NotRecording.Value || string.IsNullOrEmpty(mixinTree.Name))
                 return;
 
             try
@@ -67,9 +81,9 @@ namespace Stride.Shaders.Compiler
 
                 // One file per permutation and tag: processes never write the same file, and merging the folder gives each
                 // permutation every source that compiled it, whatever the order
-                Directory.CreateDirectory(CaptureDirectory);
+                Directory.CreateDirectory(outputDirectory);
                 var safeTag = string.Concat(Array.ConvertAll(tag.ToCharArray(), c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_'));
-                var path = Path.Combine(CaptureDirectory, $"{entry.Id}.{safeTag}.json");
+                var path = Path.Combine(outputDirectory, $"{entry.Id}.{safeTag}.json");
                 if (File.Exists(path))
                     return;
 

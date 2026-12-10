@@ -47,6 +47,7 @@ using Stride.GameStudio.Services;
 using Stride.GameStudio.View;
 using Stride.GameStudio.ViewModels;
 using Stride.Graphics;
+using Stride.Shaders.Compiler;
 using EditorSettings = Stride.Core.Assets.Editor.Settings.EditorSettings;
 using MessageBox = System.Windows.MessageBox;
 using MessageBoxButton = System.Windows.MessageBoxButton;
@@ -139,6 +140,8 @@ public static partial class Program
         DiagLog($"Run entered. args=[{string.Join(", ", args)}]");
         AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
         AppDomain.CurrentDomain.UnhandledException -= StartupFailureDialog;
+        ShaderCorpusCapture.Enable();
+
         // The managed handlers above can't see a native access violation (native interop, GPU drivers) — it kills
         // the process first. Arm the native handler so such a crash is captured and offered to the reporter too.
         Stride.CrashReport.NativeCrashReporting.Install("GameStudio");
