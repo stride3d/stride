@@ -17,7 +17,7 @@ using Stride.Core.IO;
 namespace Stride.Assets.Templates;
 
 /// <summary>
-/// Adds the stride-plugin template's runtime, Assets and Editor projects to the session.
+/// Adds the plugin template's runtime, Assets and Editor projects to the session.
 /// The game library that owns the game settings references the runtime project.
 /// </summary>
 public sealed class AddPluginGenerator : SessionTemplateGenerator

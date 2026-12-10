@@ -268,8 +268,8 @@ public class StrideGameTemplateSmokeTests
     /// </summary>
     private void InstantiateDottedPluginNameAndValidate(string workspace, string pluginName, string typeName)
     {
-        var newResult = RunDotnet(workspace, "new", "stride-plugin", "-n", pluginName);
-        Assert.True(newResult.exitCode == 0, $"dotnet new stride-plugin -n {pluginName} failed:\n{newResult.output}");
+        var newResult = RunDotnet(workspace, "new", "stride-plugin-example", "-n", pluginName);
+        Assert.True(newResult.exitCode == 0, $"dotnet new stride-plugin-example -n {pluginName} failed:\n{newResult.output}");
 
         var instantiated = Path.Combine(workspace, pluginName);
         AssertSolutionAndGitIgnore(instantiated, isSample: false);
