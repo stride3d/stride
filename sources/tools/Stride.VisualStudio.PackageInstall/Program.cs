@@ -17,7 +17,7 @@ static class Program
             }
 
             const string vsixFile = "Stride.vsix";
-            const string shadersVsixFile = "StrideShaders.vsix";
+            const string shadersVsixFile = "Stride.Shaders.vsix";
 
             // The Visual Studio instances the extension installs on, newest first: their VSIX installer is the most recent.
             // Visual Studio 2022 keeps the extension of package 4.3: every call below names these instances, so that it

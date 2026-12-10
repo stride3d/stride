@@ -18,7 +18,7 @@
     <LangVersion>latest</LangVersion>
     <!-- Name the produced .vsix so the delivery nuspec can pack it next to the out-of-process Stride.vsix.
          Absolute path: GetVsixOutputPath feeds it to nuget pack, whose BasePath is the main package's folder. -->
-    <TargetVsixContainerName>StrideShaders.vsix</TargetVsixContainerName>
+    <TargetVsixContainerName>Stride.Shaders.vsix</TargetVsixContainerName>
     <TargetVsixContainer>$(MSBuildProjectDirectory)\bin\$(TargetVsixContainerName)</TargetVsixContainer>
     <!-- SDK-style VSIX setup (needs VS 18.5+ / VSSDK.BuildTools 18.5+). AutoSetup turns on CreateVsixContainer
          and the modern deploy path; the CreateVsixContainer ProjectCapability (below) is what makes VS recognize
