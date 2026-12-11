@@ -22,8 +22,9 @@ namespace Stride.Assets.Templates;
 /// </summary>
 public sealed class AddPluginGenerator : SessionTemplateGenerator
 {
-    /// <summary>Short name of the dotnet new template this generator dispatches.</summary>
+    /// <summary>Short name of the empty plugin dotnet new template this generator dispatches.</summary>
     public const string PluginTemplateShortName = "stride-plugin";
+    /// <summary>Short name of the plugin template dotnet new template this generator dispatches.</summary>
     public const string PluginExampleTemplateShortName = "stride-plugin-example";
 
     private readonly IAddPluginParameterPrompt? prompt;
@@ -42,9 +43,8 @@ public sealed class AddPluginGenerator : SessionTemplateGenerator
     public override bool IsSupportingTemplate(TemplateDescription templateDescription)
     {
         ArgumentNullException.ThrowIfNull(templateDescription);
-        return templateDescription is TemplateDotNetNewDescription dnn
-            && new[] { PluginTemplateShortName, PluginExampleTemplateShortName }
-                .Any(x => string.Equals(dnn.TemplateShortName, x, StringComparison.Ordinal));
+        return templateDescription is TemplateDotNetNewDescription dnn &&
+            dnn.TemplateShortName is PluginTemplateShortName or PluginExampleTemplateShortName;
     }
 
     protected override PackageLoadParameters? AssemblyLoadParameters => loadParameters;
