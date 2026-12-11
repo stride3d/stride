@@ -73,6 +73,7 @@ public static class SDSLErrorMessages
     public const string SDSL0113 = "SDSL0113: Could not resolve member {0} in structure of type {1}";
     public const string SDSL0114 = "SDSL0114: {0}.{1}({2}) at line {3} implements abstract method {4}.{1} but is not marked 'override'; it is compiled as an override. Add the 'override' keyword.";
     public const string SDSL0115 = "SDSL0115: {0}.{1}({2}) at line {3} hides inherited method {4}.{1} but is not marked 'override'. Add the 'override' keyword, or rename the method.";
+    public const string SDSL0119 = "SDSL0119: Generic parameter '{1}' of {0} has type {2}, which can't take the value \"{3}\". A generic value given as text can be a bool, a number or a vector, or a name for a LinkType, Semantic or MemberName parameter. For a parameter key or an expression, declare the parameter as MemberName: the value replaces its name in the code. For a key to link a member to, declare it as LinkType.";
     public const string SDSL0145 = "SDSL0145: Swizzle {0} writes the same element twice. Write each element once.";
     public const string SDSL0160 = "SDSL0160: {0} takes {1}, but the call gives {2}.";
     public const string SDSL0161 = "SDSL0161: Argument {0} of the call to {1} has type {2}, which can't be converted to {3}.";
