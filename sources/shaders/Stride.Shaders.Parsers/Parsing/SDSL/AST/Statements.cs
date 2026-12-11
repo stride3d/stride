@@ -165,7 +165,7 @@ public partial class Declare(TypeName typename, TextLocation info) : Declaration
         for (var index = 0; index < Variables.Count; index++)
         {
             var declaration = Variables[index];
-            declaration.TypeName = new TypeName(TypeName.Name, Info) { ArraySize = declaration.ArraySizes };
+            declaration.TypeName = new TypeName(TypeName.Name, Info) { Generics = TypeName.Generics, ArraySize = declaration.ArraySizes };
             declaration.ProcessSymbol(table);
 
             if (table.CurrentFrame.ContainsKey(declaration.Variable))

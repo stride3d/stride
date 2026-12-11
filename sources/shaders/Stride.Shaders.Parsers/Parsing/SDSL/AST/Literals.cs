@@ -1019,6 +1019,11 @@ public partial class TypeName(string name, TextLocation info) : Literal(info)
         if (symbolType == null)
             return false;
 
+        // Reported where the type is written, so every declaration of one (member, rgroup, parameter, local...) gets it
+        var countedElement = symbolType switch { AppendStructuredBufferType a => a.BaseType, ConsumeStructuredBufferType c => c.BaseType, _ => null };
+        if (countedElement != null)
+            table.AddError(new(Info, string.Format(SDSLErrorMessages.SDSL0180, symbolType, countedElement)));
+
         if (IsArray)
         {
             var fullTypeName = GenerateTypeName(includeGenerics: true, includeArray: true);

@@ -222,17 +222,10 @@ public sealed partial class ShaderMember(
             memberType = TypeName.Type!;
         }
 
-        if (memberType is AppendStructuredBufferType or ConsumeStructuredBufferType)
-        {
-            var bufTypeName = memberType is AppendStructuredBufferType ? "AppendStructuredBuffer" : "ConsumeStructuredBuffer";
-            table.AddError(new(TypeName.Info, $"{bufTypeName} is not supported. Use RWStructuredBuffer with a separate counter buffer instead (variable '{Name}')."));
-            return;
-        }
-
         var storageClass = (memberType, StorageClass, StreamKind) switch
         {
             (TextureType or BufferType, _, _) => Specification.StorageClass.UniformConstant,
-            (StructuredBufferType or ByteAddressBufferType, _, _) => Specification.StorageClass.StorageBuffer,
+            (StructuredBufferType or ByteAddressBufferType or AppendStructuredBufferType or ConsumeStructuredBufferType, _, _) => Specification.StorageClass.StorageBuffer,
             (_, StorageClass.GroupShared, _) => Specification.StorageClass.Workgroup,
             (_, StorageClass.Static, _) => Specification.StorageClass.Private,
             (_, _, StreamKind.Stream or StreamKind.PatchStream) => Specification.StorageClass.Private,
@@ -462,9 +455,7 @@ public partial class ShaderMethod(
             var argSym = p.TypeName.Type!;
             table.DeclaredTypes.TryAdd(argSym.ToString(), argSym);
             p.Type = argSym;
-            if (argSym is AppendStructuredBufferType or ConsumeStructuredBufferType)
-                table.AddError(new(p.Info, string.Format(SDSLErrorMessages.SDSL0180, p.Name, Name, argSym is AppendStructuredBufferType ? "AppendStructuredBuffer" : "ConsumeStructuredBuffer")));
-            else if (argSym is StructuredBufferType or ByteAddressBufferType && (p.Modifiers & ParameterModifiers.Out) != 0)
+            if (argSym is StructuredBufferType or ByteAddressBufferType && (p.Modifiers & ParameterModifiers.Out) != 0)
                 table.AddError(new(p.Info, string.Format(SDSLErrorMessages.SDSL0181, p.Name, Name, p.Modifiers == ParameterModifiers.InOut ? "inout" : "out")));
             var parameterType = GenerateParameterType(p);
             ftype.ParameterTypes.Add(new(parameterType, p.Modifiers));
