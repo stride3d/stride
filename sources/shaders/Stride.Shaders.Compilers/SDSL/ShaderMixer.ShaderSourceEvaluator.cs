@@ -30,7 +30,7 @@ public partial class ShaderMixer
         {
             ShaderMixinSource mixinSource2 => mixinSource2,
             // With the macros it is compiled with, which its default compositions get too
-            ShaderClassSource classSource => new ShaderMixinSource { Mixins = { classSource }, Macros = [.. macros] },
+            ShaderClassCode classCode => new ShaderMixinSource { Mixins = { classCode }, Macros = [.. macros] },
             _ => throw new NotSupportedException($"Unsupported shader source type: {shaderSource.GetType().Name}"),
         };
 
