@@ -33,12 +33,17 @@ public class ShaderCorpusCaptureTests
             ShaderCorpusCapture.Enable(explicitDirectory);
             ShaderCorpusCapture.Record(mixin, parameters);
             var file = Assert.Single(Directory.EnumerateFiles(explicitDirectory, "*.json"));
-            Assert.Equal(mixin.Name, ShaderCorpusEntry.FromJson(File.ReadAllText(file)).EffectName);
+            var captured = ShaderCorpusEntry.FromJson(File.ReadAllText(file));
+            Assert.Equal(mixin.Name, captured.EffectName);
+            Assert.Contains(ShaderCorpusEntry.StrideUpgrader, captured.Versions.Keys);
+            Assert.DoesNotContain("CaptureTestPlugin", captured.Versions.Keys);
             Assert.False(Directory.Exists(fromEnvironment));
 
             ShaderCorpusCapture.Enable();
+            ShaderCorpusCapture.SetVersion("CaptureTestPlugin", "1.2.3");
             ShaderCorpusCapture.Record(mixin, parameters);
-            Assert.Single(Directory.EnumerateFiles(fromEnvironment, "*.json"));
+            var withPlugin = ShaderCorpusEntry.FromJson(File.ReadAllText(Assert.Single(Directory.EnumerateFiles(fromEnvironment, "*.json"))));
+            Assert.Equal("1.2.3", withPlugin.Versions["CaptureTestPlugin"]);
 
             ShaderCorpusCapture.Disable();
             mixin.Name = "AnotherEffect";
@@ -48,6 +53,7 @@ public class ShaderCorpusCaptureTests
         finally
         {
             ShaderCorpusCapture.Disable();
+            ShaderCorpusCapture.SetVersion("CaptureTestPlugin", null);
             Environment.SetEnvironmentVariable(variable, original);
             temp.Delete(recursive: true);
         }

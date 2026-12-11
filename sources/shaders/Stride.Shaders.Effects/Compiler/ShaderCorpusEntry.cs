@@ -18,6 +18,18 @@ namespace Stride.Shaders.Compiler
     /// </summary>
     public sealed class ShaderCorpusEntry
     {
+        /// <summary>
+        /// The version of the JSON layout this Stride writes, in the <c>format</c> of each entry. An entry without it has
+        /// format 0, which has the layout of format 1.
+        /// </summary>
+        public const int CurrentFormat = 1;
+
+        /// <summary>
+        /// The key of Stride's own version in <see cref="Versions"/>: the name of its package upgrader, as in the
+        /// <c>StrideUpgradeRecord</c> of a project.
+        /// </summary>
+        public const string StrideUpgrader = "Stride";
+
         private string? hash;
 
         /// <summary>
@@ -78,6 +90,14 @@ namespace Stride.Shaders.Compiler
         public SortedSet<string> Sources { get; } = new(StringComparer.Ordinal);
 
         /// <summary>
+        /// The versions the permutation was made with, by package upgrader name (as in the <c>StrideUpgradeRecord</c> of a
+        /// project): they say which upgrade steps the entry needs. A new entry has the running Stride's
+        /// (<see cref="StrideUpgrader"/>, its <c>MajorMinor.Patch</c>); an entry read has those the file names. Not part of
+        /// <see cref="Hash"/>.
+        /// </summary>
+        public SortedDictionary<string, string> Versions { get; } = new(StringComparer.Ordinal) { [StrideUpgrader] = StrideVersion.Version };
+
+        /// <summary>
         /// SHA-256 of the effect name, profile, mixin tree and <see cref="Classes"/>. Two entries with the same hash compile
         /// to the same shader.
         /// </summary>
@@ -88,11 +108,35 @@ namespace Stride.Shaders.Compiler
         /// </summary>
         public string Id => $"{EffectName}.{Hash[..10]}";
 
+        /// <summary>
+        /// Adds what another entry of the same permutation knows: its <see cref="Sources"/>, and each of its
+        /// <see cref="Versions"/> that is newer or missing here.
+        /// </summary>
+        /// <param name="other">An entry with the same <see cref="Hash"/>.</param>
+        public void Merge(ShaderCorpusEntry other)
+        {
+            if (other.Hash != Hash)
+                throw new ArgumentException($"{other.Id} is another permutation than {Id}", nameof(other));
+            Sources.UnionWith(other.Sources);
+            foreach (var (name, version) in other.Versions)
+                Versions[name] = Newer(Versions.GetValueOrDefault(name), version)!;
+        }
+
+        // A version that doesn't parse (or none) counts as older than any other
+        private static string? Newer(string? version, string? other)
+        {
+            if (other == null || !Version.TryParse(other, out var otherVersion))
+                return version ?? other;
+            if (version == null || !Version.TryParse(version, out var thisVersion))
+                return other;
+            return otherVersion > thisVersion ? other : version;
+        }
+
         private string ComputeHash()
         {
             using var stream = new MemoryStream();
             using (var writer = new Utf8JsonWriter(stream))
-                WriteEntry(writer, this, includeSources: false);
+                WriteEntry(writer, this, forHash: true);
             return Convert.ToHexString(SHA256.HashData(stream.ToArray())).ToLowerInvariant();
         }
 
@@ -109,7 +153,7 @@ namespace Stride.Shaders.Compiler
 
         /// <summary>
         /// Reads the entries of a corpus file, a capture file, or every <c>*.json</c> of a folder and its subfolders, one entry
-        /// per permutation: entries with the same <see cref="Hash"/> are kept once, with the <see cref="Sources"/> of all of them.
+        /// per permutation: entries with the same <see cref="Hash"/> are kept once, merged (see <see cref="Merge"/>).
         /// </summary>
         /// <param name="path">A corpus file (written by <see cref="WriteFile"/>), a capture file (written by <see cref="ToJson"/>),
         /// or a folder of such files.</param>
@@ -126,7 +170,7 @@ namespace Stride.Shaders.Compiler
                 foreach (var entry in ReadCorpusOrCaptureFile(file))
                 {
                     if (entries.TryGetValue(entry.Hash, out var existing))
-                        existing.Sources.UnionWith(entry.Sources);
+                        existing.Merge(entry);
                     else
                         entries.Add(entry.Hash, entry);
                 }
@@ -160,7 +204,7 @@ namespace Stride.Shaders.Compiler
             using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
             writer.WriteStartArray();
             foreach (var entry in entries.OrderBy(x => x.Id, StringComparer.Ordinal))
-                WriteEntry(writer, entry, includeSources: true);
+                WriteEntry(writer, entry, forHash: false);
             writer.WriteEndArray();
         }
 
@@ -173,7 +217,7 @@ namespace Stride.Shaders.Compiler
         {
             using var stream = new MemoryStream();
             using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
-                WriteEntry(writer, entry, includeSources: true);
+                WriteEntry(writer, entry, forHash: false);
             return Encoding.UTF8.GetString(stream.ToArray());
         }
 
@@ -182,19 +226,31 @@ namespace Stride.Shaders.Compiler
         /// </summary>
         /// <param name="json">The JSON text of the entry.</param>
         /// <returns>The entry, with its <see cref="Sources"/>.</returns>
-        /// <exception cref="InvalidDataException">The JSON holds a value the corpus format doesn't use.</exception>
+        /// <exception cref="InvalidDataException">The JSON holds a value the corpus format doesn't use, or has a newer format.</exception>
         public static ShaderCorpusEntry FromJson(string json)
         {
             using var document = JsonDocument.Parse(json);
             return ReadEntry(document.RootElement);
         }
 
-        private static void WriteEntry(Utf8JsonWriter writer, ShaderCorpusEntry entry, bool includeSources)
+        // The hash leaves out what doesn't change the compiled shader: the format, the version and the sources
+        private static void WriteEntry(Utf8JsonWriter writer, ShaderCorpusEntry entry, bool forHash)
         {
             writer.WriteStartObject();
+            if (!forHash)
+            {
+                writer.WriteNumber("format", CurrentFormat);
+                if (entry.Versions.Count > 0)
+                {
+                    writer.WriteStartObject("versions");
+                    foreach (var (name, version) in entry.Versions)
+                        writer.WriteString(name, version);
+                    writer.WriteEndObject();
+                }
+            }
             writer.WriteString("effect", entry.EffectName);
             writer.WriteString("profile", entry.Profile.ToString());
-            if (includeSources && entry.Sources.Count > 0)
+            if (!forHash && entry.Sources.Count > 0)
             {
                 writer.WriteStartArray("sources");
                 foreach (var source in entry.Sources)
@@ -215,6 +271,9 @@ namespace Stride.Shaders.Compiler
 
         private static ShaderCorpusEntry ReadEntry(JsonElement element)
         {
+            var format = element.TryGetProperty("format", out var formatElement) ? formatElement.GetInt32() : 0;
+            if (format > CurrentFormat)
+                throw new InvalidDataException($"The entry has format {format}, written by a newer Stride: this one reads formats up to {CurrentFormat}");
             var mixin = (ShaderMixinSource)ReadSource(element.GetProperty("mixin"));
             var effectName = element.GetProperty("effect").GetString()!;
             mixin.Name = effectName;
@@ -222,6 +281,12 @@ namespace Stride.Shaders.Compiler
                 ? classesElement.EnumerateObject().Select(x => KeyValuePair.Create(x.Name, x.Value.GetString()!))
                 : null;
             var entry = new ShaderCorpusEntry(effectName, Enum.Parse<GraphicsProfile>(element.GetProperty("profile").GetString()!), mixin, classes);
+            entry.Versions.Clear();
+            if (element.TryGetProperty("versions", out var versions))
+            {
+                foreach (var version in versions.EnumerateObject())
+                    entry.Versions.Add(version.Name, version.Value.GetString()!);
+            }
             if (element.TryGetProperty("sources", out var sources))
             {
                 foreach (var source in sources.EnumerateArray())
@@ -230,9 +295,9 @@ namespace Stride.Shaders.Compiler
             return entry;
         }
 
-        // Format: an entry is { effect, profile, sources?, mixin, classes? } (classes: { name: code }). In a mixin tree, a class
-        // without generics is a string, other classes are { class, generics?, code? }, a mixin is
-        // { mixins, compositions?, macros? } and a composition array is a JSON array.
+        // Format 1: an entry is { format, versions?, effect, profile, sources?, mixin, classes? } (versions: { upgrader name:
+        // version }, classes: { name: code }). In a mixin tree, a class without generics is a string, other classes are
+        // { class, generics?, code? }, a mixin is { mixins, compositions?, macros? } and a composition array is a JSON array.
         private static void WriteSource(Utf8JsonWriter writer, ShaderSource source)
         {
             switch (source)

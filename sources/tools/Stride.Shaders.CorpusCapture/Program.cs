@@ -41,7 +41,7 @@ var entries = new Dictionary<string, ShaderCorpusEntry>();
 void Add(ShaderCorpusEntry entry)
 {
     if (entries.TryGetValue(entry.Hash, out var existing))
-        existing.Sources.UnionWith(entry.Sources);
+        existing.Merge(entry);
     else
         entries.Add(entry.Hash, entry);
 }
