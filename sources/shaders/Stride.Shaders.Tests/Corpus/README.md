@@ -207,7 +207,8 @@ it for the shaders it generates), and mix them by name. The recorder stores the 
 and of each such class their code names (a parent, a composition), in the `classes` of the entry. The code is part of
 the permutation: the same tree with other code is another entry. The test compiles these classes from that code, each
 entry with its own (two entries can hold different code under one name), and the reports name them
-`@entry/<hash of the code>/<class>.sdsl`. A class that comes from a file, the application's included, is stored by
+`@entry/<hash of the code>/<class>.sdsl`. A `ShaderClassString` holds its code in the tree itself, so the entry
+keeps it in its mixin, and the test compiles it as the engine does: for that effect only. A class that comes from a file, the application's included, is stored by
 name only: run its corpus with `STRIDE_SHADER_CORPUS_SHADER_ROOTS`.
 Asset builds exclude replays of old effect logs from the capture. To cover a feature the capture run never reaches,
 add a scenario in a fixture or an engine test.

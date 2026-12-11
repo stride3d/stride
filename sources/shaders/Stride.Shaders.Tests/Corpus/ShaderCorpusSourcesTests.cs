@@ -123,6 +123,21 @@ public class ShaderCorpusSourcesTests
             ["CorpusMemoryFill"] = "shader CorpusMemoryFill : CorpusMemoryBase\n{\n    override void Compute()\n    {\n        Output[0] = Value();\n    }\n};\n",
         }));
 
+    // A class given as code in the tree (ShaderClassString); two entries give different code under the same name
+    static CorpusItem EntryWithClassString(string value) => CorpusItem.FromEntry(new ShaderCorpusEntry("CorpusStringEffect", GraphicsProfile.Level_11_0,
+        new ShaderMixinSource { Mixins = { new ShaderClassString("CorpusStringFill", $"shader CorpusStringFill : ComputeShaderBase\n{{\n    RWBuffer<float> Output;\n    override void Compute()\n    {{\n        Output[0] = {value};\n    }}\n}};\n") } }));
+
+    [Fact]
+    public void AnEntryCompilesTheShaderClassStringsOfItsTree()
+    {
+        var loader = ShaderCorpus.CreateLoader([]);
+        var one = ShaderCorpus.Compile(EntryWithClassString("1.0f"), GraphicsPlatform.Vulkan, loader);
+        var two = ShaderCorpus.Compile(EntryWithClassString("2.0f"), GraphicsPlatform.Vulkan, loader);
+        Assert.Null(one.Error);
+        Assert.Null(two.Error);
+        Assert.NotEqual(one.Strict, two.Strict);
+    }
+
     [Fact]
     public void AnEntryCompilesTheClassesItHolds()
     {

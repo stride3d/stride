@@ -51,8 +51,6 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
         context.Add(new OpExtension("SPV_GOOGLE_user_type"));
         context.Add(new OpMemoryModel(AddressingModel.Logical, MemoryModel.GLSL450));
         using var compilationLog = (ShaderLoader as ShaderLoaderBase)?.UseLog(log);
-        var shaderLoader = new CaptureLoadedShaders(ShaderLoader);
-        var table = new SymbolTable(context, shaderLoader);
 
         //var effectEvaluator = new EffectEvaluator(shaderLoader);
         // We basically put the shader we want to merge through the EffectEvaluator to resolve all mixins/compositions first
@@ -60,6 +58,12 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
 
         if (shaderSource is ShaderMixinGeneratorSource mixinGeneratorSource)
             shaderSource = ShaderMixinManager.Generate(mixinGeneratorSource.Name, new());
+
+        if (!EffectClasses.TryCollect(shaderSource, log, out var effectClasses))
+            return false;
+        using var compilationClasses = (ShaderLoader as ShaderLoaderBase)?.UseClasses(effectClasses);
+        var shaderLoader = new CaptureLoadedShaders(ShaderLoader) { EffectClasses = effectClasses };
+        var table = new SymbolTable(context, shaderLoader);
 
         // Propgate macros to child
         if (shaderSource is ShaderMixinSource mixinSource)
@@ -1452,6 +1456,11 @@ public sealed partial record FunctionTypeWithIds(int ReturnType, int[] Parameter
 
 public class CaptureLoadedShaders(IExternalShaderLoader inner) : IExternalShaderLoader
 {
+    /// <summary>
+    /// The classes the effect gives as code: their code is in the effect, so they are not sources to watch.
+    /// </summary>
+    internal EffectClasses? EffectClasses { get; init; }
+
     public bool IsCachedBufferCurrent(ShaderBuffers buffer) => inner.IsCachedBufferCurrent(buffer);
 
     /// <summary>
@@ -1471,6 +1480,8 @@ public class CaptureLoadedShaders(IExternalShaderLoader inner) : IExternalShader
     public bool LoadExternalBuffer(string name, ReadOnlySpan<ShaderMacro> defines, out ShaderBuffers bytecode, out ObjectId hash, out bool isFromCache)
     {
         var result = inner.LoadExternalBuffer(name, defines, out bytecode, out hash, out isFromCache);
+        if (EffectClasses?.Contains(name) == true)
+            return result;
         // A file-backed shader always carries a source hash. A zero here means it was compiled or cached
         // without its OpSourceHashSDSL, which would make its effect obsolete (recompiled) on every run.
         if (hash == ObjectId.Empty)
