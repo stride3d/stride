@@ -730,6 +730,10 @@ public partial class Identifier(string name, TextLocation info) : IdentifierBase
                 if (symbol.Id.Storage == Storage.Stream && !AllowStreamVariables)
                     table.AddError(new(Info, $"Streams member {Name} used without an object"));
 
+                // A call resolves its method itself: a method name here is used as a value
+                if (symbol.Id.Kind is SymbolKind.Method or SymbolKind.MethodGroup)
+                    throw new StatementCompileException(new(Info, string.Format(SDSLErrorMessages.SDSL0167, Name)));
+
                 ResolvedSymbol = symbol;
                 Type = symbol.Type;
 
