@@ -45,8 +45,7 @@ public partial class ShaderCorpusTests
     {
         var entries = ShaderCorpus.ReadEntries();
         Assert.NotEmpty(entries);
-        foreach (var entry in entries)
-            Assert.Equal(entry.Hash, ShaderCorpusEntry.FromJson(ShaderCorpusEntry.ToJson(entry)).Hash);
+        Assert.Equal(entries.Select(x => x.Hash), ShaderCorpusEntry.FromJson(ShaderCorpusEntry.ToJson(entries)).Select(x => x.Hash));
     }
 
     /// <summary>
