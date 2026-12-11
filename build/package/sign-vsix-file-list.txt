@@ -1,0 +1,5 @@
+**/Stride*.exe
+**/Stride*.dll
+**/packageinstall.exe
+**/packageinstall.dll
+**/*.vsix

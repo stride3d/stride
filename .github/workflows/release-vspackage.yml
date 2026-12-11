@@ -245,6 +245,10 @@ jobs:
           StrideSignKeyVaultCertificate: ${{ secrets.STRIDE_SIGN_KEYVAULT_CERTIFICATE }}
           StrideSignKeyVaultName: ${{ secrets.STRIDE_SIGN_KEYVAULT_NAME }}
 
+      - name: Verify VSIX and DLL signatures
+        shell: powershell # WindowsBase provides the VSIX signature verifier in .NET Framework.
+        run: ./.github/scripts/verify-vsix-signatures.ps1
+
       # A short-lived key from nuget.org's trusted publishing policy for this workflow file, instead of a stored one
       - name: NuGet login
         id: nuget-login

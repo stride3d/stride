@@ -25,7 +25,8 @@ Example: dotnet build build/package.proj -t:Package
     <StrideSignTool>dotnet tool run sign -- code azure-key-vault</StrideSignTool>
     <!-- dotnet tool finds the manifest (build/package/dotnet-tools.json) from the directory it runs in -->
     <StrideSignToolDirectory>$(MSBuildThisFileDirectory)package\</StrideSignToolDirectory>
-    <StrideSignArgs>--description "Stride" --description-url "https://stride3d.net" --publisher-name "Stride" --azure-key-vault-tenant-id "$(StrideSignTenantId)" --azure-key-vault-client-id "$(StrideSignClientId)" --azure-key-vault-client-secret "$(StrideSignClientSecret)" --azure-key-vault-certificate "$(StrideSignKeyVaultCertificate)" --azure-key-vault-url "https://$(StrideSignKeyVaultName).vault.azure.net/" --file-list "$(MSBuildThisFileDirectory)package\sign-file-list.txt" -v Information</StrideSignArgs>
+    <StrideSignFileList Condition="'$(StrideSignFileList)' == ''">$(MSBuildThisFileDirectory)package\sign-file-list.txt</StrideSignFileList>
+    <StrideSignArgs>--description "Stride" --description-url "https://stride3d.net" --publisher-name "Stride" --azure-key-vault-tenant-id "$(StrideSignTenantId)" --azure-key-vault-client-id "$(StrideSignClientId)" --azure-key-vault-client-secret "$(StrideSignClientSecret)" --azure-key-vault-certificate "$(StrideSignKeyVaultCertificate)" --azure-key-vault-url "https://$(StrideSignKeyVaultName).vault.azure.net/" --file-list "$(StrideSignFileList)" -v Information</StrideSignArgs>
   </PropertyGroup>
 
   <!-- The sign tool is a local dotnet tool, pinned in build/package/dotnet-tools.json -->
@@ -108,7 +109,7 @@ Example: dotnet build build/package.proj -t:Package
        Invoke _SignFiles via MSBuild (not CallTarget) so StrideSignDir reaches it and its *.nupkg glob resolves. -->
   <Target Name="SignVSIXPlugin">
     <MSBuild Projects="$(MSBuildThisFileFullPath)" Targets="_SignFiles"
-             Properties="StrideSign=$(StrideSign);StrideSignDir=$(MSBuildThisFileDirectory)..\bin\vsix" />
+             Properties="StrideSign=$(StrideSign);StrideSignDir=$(MSBuildThisFileDirectory)..\bin\vsix;StrideSignFileList=$(MSBuildThisFileDirectory)package\sign-vsix-file-list.txt" />
   </Target>
   
   <!--
