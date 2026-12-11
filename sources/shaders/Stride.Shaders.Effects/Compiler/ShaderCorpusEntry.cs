@@ -27,10 +27,26 @@ namespace Stride.Shaders.Compiler
         /// <param name="profile">The graphics profile the effect was compiled for.</param>
         /// <param name="mixin">The mixin tree, before the platform and profile macros are added.</param>
         public ShaderCorpusEntry(string effectName, GraphicsProfile profile, ShaderMixinSource mixin)
+            : this(effectName, profile, mixin, null)
+        {
+        }
+
+        /// <summary>
+        /// Creates an entry with no <see cref="Sources"/>, which holds the code of the classes no file has.
+        /// </summary>
+        /// <param name="effectName">The name of the effect.</param>
+        /// <param name="profile">The graphics profile the effect was compiled for.</param>
+        /// <param name="mixin">The mixin tree, before the platform and profile macros are added.</param>
+        /// <param name="classes">The code of the shader classes no file holds, by class name. Can be <see langword="null"/>.</param>
+        public ShaderCorpusEntry(string effectName, GraphicsProfile profile, ShaderMixinSource mixin, IEnumerable<KeyValuePair<string, string>>? classes)
         {
             EffectName = effectName;
             Profile = profile;
             Mixin = mixin;
+            var classesByName = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (name, code) in classes ?? [])
+                classesByName.Add(name, code);
+            Classes = classesByName;
         }
 
         /// <summary>
@@ -50,12 +66,20 @@ namespace Stride.Shaders.Compiler
         public ShaderMixinSource Mixin { get; }
 
         /// <summary>
+        /// The code of the shader classes the mixer finds by name in no file (by class name), such as the classes an
+        /// application generates and registers in memory: with them, the entry compiles without the application. Part of
+        /// <see cref="Hash"/>.
+        /// </summary>
+        public IReadOnlyDictionary<string, string> Classes { get; }
+
+        /// <summary>
         /// Where this permutation was seen (effect log path, capture tag). Not part of <see cref="Hash"/>.
         /// </summary>
         public SortedSet<string> Sources { get; } = new(StringComparer.Ordinal);
 
         /// <summary>
-        /// SHA-256 of the effect name, profile and mixin tree. Two entries with the same hash compile to the same shader.
+        /// SHA-256 of the effect name, profile, mixin tree and <see cref="Classes"/>. Two entries with the same hash compile
+        /// to the same shader.
         /// </summary>
         public string Hash => hash ??= ComputeHash();
 
@@ -135,6 +159,13 @@ namespace Stride.Shaders.Compiler
             }
             writer.WritePropertyName("mixin");
             WriteSource(writer, entry.Mixin);
+            if (entry.Classes.Count > 0)
+            {
+                writer.WriteStartObject("classes");
+                foreach (var (name, code) in entry.Classes)
+                    writer.WriteString(name, code);
+                writer.WriteEndObject();
+            }
             writer.WriteEndObject();
         }
 
@@ -143,7 +174,10 @@ namespace Stride.Shaders.Compiler
             var mixin = (ShaderMixinSource)ReadSource(element.GetProperty("mixin"));
             var effectName = element.GetProperty("effect").GetString()!;
             mixin.Name = effectName;
-            var entry = new ShaderCorpusEntry(effectName, Enum.Parse<GraphicsProfile>(element.GetProperty("profile").GetString()!), mixin);
+            var classes = element.TryGetProperty("classes", out var classesElement)
+                ? classesElement.EnumerateObject().Select(x => KeyValuePair.Create(x.Name, x.Value.GetString()!))
+                : null;
+            var entry = new ShaderCorpusEntry(effectName, Enum.Parse<GraphicsProfile>(element.GetProperty("profile").GetString()!), mixin, classes);
             if (element.TryGetProperty("sources", out var sources))
             {
                 foreach (var source in sources.EnumerateArray())
@@ -152,8 +186,9 @@ namespace Stride.Shaders.Compiler
             return entry;
         }
 
-        // Format: a class without generics is a string, other classes are { class, generics?, code? },
-        // a mixin is { mixins, compositions?, macros? } and a composition array is a JSON array.
+        // Format: an entry is { effect, profile, sources?, mixin, classes? } (classes: { name: code }). In a mixin tree, a class
+        // without generics is a string, other classes are { class, generics?, code? }, a mixin is
+        // { mixins, compositions?, macros? } and a composition array is a JSON array.
         private static void WriteSource(Utf8JsonWriter writer, ShaderSource source)
         {
             switch (source)
