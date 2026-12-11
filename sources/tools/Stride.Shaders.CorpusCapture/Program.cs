@@ -2,7 +2,8 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 // Builds the shader corpus used by the Stride.Shaders.Tests corpus test, from empty, out of the given sources:
-//   --corpus <corpus.json>       the entries of an existing corpus, to add captures to it
+//   --corpus <file or folder>    the entries of an existing corpus (a corpus.json, or a folder of corpus or capture files),
+//                                to add captures to it
 //   --embedded <file or folder>  lists of the effects embedded in Stride.Graphics (EmbeddedEffects.yaml): a shader class each
 //   --capture <folder>           folders written by ShaderCorpusCapture (STRIDE_SHADER_CORPUS_CAPTURE), searched recursively
 //   --out <corpus.json>          default: sources/shaders/Stride.Shaders.Tests/Corpus/corpus.json
@@ -16,7 +17,7 @@ using Stride.Shaders.Compiler;
 
 var root = FindRepositoryRoot();
 var output = Path.Combine(root, "sources", "shaders", "Stride.Shaders.Tests", "Corpus", "corpus.json");
-var corpusFiles = new List<string>();
+var corpusPaths = new List<string>();
 var embeddedSources = new List<string>();
 var captureFolders = new List<string>();
 for (int i = 0; i < args.Length; ++i)
@@ -24,13 +25,13 @@ for (int i = 0; i < args.Length; ++i)
     switch (args[i])
     {
         case "--out": output = Path.GetFullPath(args[++i], root); break;
-        case "--corpus": corpusFiles.Add(Path.GetFullPath(args[++i], root)); break;
+        case "--corpus": corpusPaths.Add(Path.GetFullPath(args[++i], root)); break;
         case "--embedded": embeddedSources.Add(Path.GetFullPath(args[++i], root)); break;
         case "--capture": captureFolders.Add(Path.GetFullPath(args[++i], root)); break;
         default: Console.Error.WriteLine($"Unknown argument {args[i]}"); return 1;
     }
 }
-if (corpusFiles.Count == 0 && embeddedSources.Count == 0 && captureFolders.Count == 0)
+if (corpusPaths.Count == 0 && embeddedSources.Count == 0 && captureFolders.Count == 0)
 {
     Console.Error.WriteLine("Nothing to build the corpus from: pass --corpus, --embedded and/or --capture (see the header of Program.cs)");
     return 1;
@@ -45,12 +46,12 @@ void Add(ShaderCorpusEntry entry)
         entries.Add(entry.Hash, entry);
 }
 
-foreach (var file in corpusFiles)
+foreach (var path in corpusPaths)
 {
-    var corpus = ShaderCorpusEntry.ReadFile(file);
+    var corpus = ShaderCorpusEntry.Read(path);
     foreach (var entry in corpus)
         Add(entry);
-    Console.WriteLine($"{Path.GetRelativePath(root, file)}: {corpus.Count} permutations");
+    Console.WriteLine($"{Path.GetRelativePath(root, path)}: {corpus.Count} permutations");
 }
 
 // Each effect of the list is one shader class, with its generic values (Name or Name<value, ...>), at the profile of the list
@@ -87,10 +88,10 @@ foreach (var list in embeddedLists)
 
 foreach (var folder in captureFolders)
 {
-    var files = Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToList();
-    foreach (var file in files)
-        Add(ShaderCorpusEntry.FromJson(File.ReadAllText(file)));
-    Console.WriteLine($"{Path.GetRelativePath(root, folder)}: {files.Count} captured files");
+    var captured = ShaderCorpusEntry.Read(folder);
+    foreach (var entry in captured)
+        Add(entry);
+    Console.WriteLine($"{Path.GetRelativePath(root, folder)}: {captured.Count} captured permutations");
 }
 
 ShaderCorpusEntry.WriteFile(output, entries.Values);

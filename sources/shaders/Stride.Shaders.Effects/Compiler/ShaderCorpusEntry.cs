@@ -108,6 +108,50 @@ namespace Stride.Shaders.Compiler
         }
 
         /// <summary>
+        /// Reads the entries of a corpus file, a capture file, or every <c>*.json</c> of a folder and its subfolders, one entry
+        /// per permutation: entries with the same <see cref="Hash"/> are kept once, with the <see cref="Sources"/> of all of them.
+        /// </summary>
+        /// <param name="path">A corpus file (written by <see cref="WriteFile"/>), a capture file (written by <see cref="ToJson"/>),
+        /// or a folder of such files.</param>
+        /// <returns>The entries, sorted by <see cref="Id"/>.</returns>
+        /// <exception cref="InvalidDataException">A file is not a corpus or capture file; the message names it.</exception>
+        public static List<ShaderCorpusEntry> Read(string path)
+        {
+            IEnumerable<string> files = Directory.Exists(path)
+                ? Directory.EnumerateFiles(path, "*.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+                : [path];
+            var entries = new Dictionary<string, ShaderCorpusEntry>();
+            foreach (var file in files)
+            {
+                foreach (var entry in ReadCorpusOrCaptureFile(file))
+                {
+                    if (entries.TryGetValue(entry.Hash, out var existing))
+                        existing.Sources.UnionWith(entry.Sources);
+                    else
+                        entries.Add(entry.Hash, entry);
+                }
+            }
+            return entries.Values.OrderBy(x => x.Id, StringComparer.Ordinal).ToList();
+        }
+
+        // A corpus file is an array of entries, a capture file one entry
+        private static List<ShaderCorpusEntry> ReadCorpusOrCaptureFile(string file)
+        {
+            var bytes = File.ReadAllBytes(file);
+            try
+            {
+                using var document = JsonDocument.Parse(bytes);
+                return document.RootElement.ValueKind == JsonValueKind.Array
+                    ? document.RootElement.EnumerateArray().Select(ReadEntry).ToList()
+                    : [ReadEntry(document.RootElement)];
+            }
+            catch (Exception e) when (e is JsonException or InvalidDataException or KeyNotFoundException or InvalidOperationException or InvalidCastException or ArgumentException)
+            {
+                throw new InvalidDataException($"{file} is not a shader corpus or capture file: {e.Message}", e);
+            }
+        }
+
+        /// <summary>
         /// Writes the entries sorted by <see cref="Id"/>, so the file only changes where permutations change.
         /// </summary>
         public static void WriteFile(string path, IEnumerable<ShaderCorpusEntry> entries)

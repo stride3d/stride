@@ -16,8 +16,8 @@ using Stride.Shaders.Spirv.Tools;
 namespace Stride.Shaders.Parsers.Tests.Corpus;
 
 /// <summary>
-/// The permutations the corpus test compiles: the captured corpus (<c>corpus.json</c>, or the file STRIDE_SHADER_CORPUS_PATH
-/// names, see <c>Corpus/README.md</c>) plus one entry per <c>RenderTests</c> shader.
+/// The permutations the corpus test compiles: the captured corpus (<c>corpus.json</c>, or the file or folder
+/// STRIDE_SHADER_CORPUS_PATH names, see <c>Corpus/README.md</c>) plus one entry per <c>RenderTests</c> shader.
 /// </summary>
 static class ShaderCorpus
 {
@@ -49,12 +49,12 @@ static class ShaderCorpus
     public static string CorpusDirectory => Path.Combine(RepositoryRoot, "sources", "shaders", "Stride.Shaders.Tests", "Corpus");
 
     /// <summary>
-    /// Written by Stride.Shaders.CorpusCapture: <c>corpus.json</c> of this folder, or the file STRIDE_SHADER_CORPUS_PATH names
-    /// (the corpus of an application).
+    /// Written by Stride.Shaders.CorpusCapture: <c>corpus.json</c> of this folder, or the file or folder STRIDE_SHADER_CORPUS_PATH
+    /// names (the corpus of an application, see <see cref="ShaderCorpusEntry.Read"/>).
     /// </summary>
-    public static string CorpusFile => CorpusFileFrom(Environment.GetEnvironmentVariable("STRIDE_SHADER_CORPUS_PATH"));
+    public static string CorpusPath => CorpusPathFrom(Environment.GetEnvironmentVariable("STRIDE_SHADER_CORPUS_PATH"));
 
-    internal static string CorpusFileFrom(string? variable) => variable is { Length: > 0 } ? Path.GetFullPath(variable) : Path.Combine(CorpusDirectory, "corpus.json");
+    internal static string CorpusPathFrom(string? variable) => variable is { Length: > 0 } ? Path.GetFullPath(variable) : Path.Combine(CorpusDirectory, "corpus.json");
 
     /// <summary>
     /// Folders outside the repository searched after the shader roots, for the shaders of an application's corpus:
@@ -81,7 +81,7 @@ static class ShaderCorpus
         return roots;
     }
 
-    public static List<ShaderCorpusEntry> ReadEntries() => ShaderCorpusEntry.ReadFile(CorpusFile);
+    public static List<ShaderCorpusEntry> ReadEntries() => ShaderCorpusEntry.Read(CorpusPath);
 
     /// <summary>
     /// The engine shader classes the corpus should reach (name → file, relative to the repository): the .sdsl files of the
