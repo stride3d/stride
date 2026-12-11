@@ -73,7 +73,7 @@ public sealed class TestBundlePackerMissingContent : IDisposable
         var exception = Assert.Throws<InvalidOperationException>(() => new BundlePacker().CollectBundle(provider, bundle, "NotCompiled", referencedBy: null));
 
         Assert.Equal("Could not find asset NotCompiled for bundle default: no compiled content was found. "
-            + "Ensure the asset is included in compilation as a root asset or a dependency of a root asset, and check for earlier build errors.", exception.Message);
+            + "Include it in the build as a root asset (in Game Studio: \"Include in build as root asset\") or reference it from one, and check for earlier build errors.", exception.Message);
         Assert.Empty(bundle.IndexMap);
     }
 
@@ -95,7 +95,7 @@ public sealed class TestBundlePackerMissingContent : IDisposable
         var exception = Assert.Throws<InvalidOperationException>(() => new BundlePacker().CollectReferences(provider, bundle, [], selectedUrl, referencedBy: null));
 
         Assert.Equal($"Could not find asset {selectedUrl} for bundle TextBundle: no compiled content was found. "
-            + "Ensure the asset is included in compilation as a root asset or a dependency of a root asset, and check for earlier build errors.", exception.Message);
+            + "Include it in the build as a root asset (in Game Studio: \"Include in build as root asset\") or reference it from one, and check for earlier build errors.", exception.Message);
         Assert.DoesNotContain("GetRuntimeTypes", exception.Message, StringComparison.Ordinal);
     }
 
