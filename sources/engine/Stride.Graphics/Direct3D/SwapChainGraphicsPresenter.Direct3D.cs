@@ -485,7 +485,7 @@ namespace Stride.Graphics
         {
 #if STRIDE_GRAPHICS_API_DIRECT3D12
             backBuffer.LayoutTracker.Initialize(BarrierLayout.Present, backBuffer.ArraySize * backBuffer.MipLevelCount);
-            backBuffer.SubmittedLayouts = null;
+            backBuffer.SubmittedLayouts = default;
 #endif
         }
 

@@ -489,7 +489,7 @@ namespace Stride.Graphics
                 LayoutTracker.Initialize(needsInitCL ? desiredLayout : BarrierLayout.Common,
                                          ArraySize * MipLevelCount);
                 // A new resource: what the submissions left applies to the previous one
-                SubmittedLayouts = null;
+                SubmittedLayouts = default;
             }
 
             //
