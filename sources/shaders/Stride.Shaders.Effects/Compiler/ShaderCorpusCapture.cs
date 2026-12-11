@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 #nullable enable
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -19,12 +20,27 @@ namespace Stride.Shaders.Compiler
     {
         private static string? captureDirectory;
         private static readonly AsyncLocal<bool> NotRecording = new();
+        private static readonly ConcurrentDictionary<string, string> Versions = new(StringComparer.Ordinal);
 
         /// <summary>
         /// The entry source when <c>STRIDE_SHADER_CORPUS_TAG</c> is unset, for a process whose entry assembly doesn't name it
         /// (e.g. a test assembly run by the test host).
         /// </summary>
         public static string? Source { get; set; }
+
+        /// <summary>
+        /// Adds the version of a package with shaders to the entries recorded from now on (see
+        /// <see cref="ShaderCorpusEntry.Versions"/>), so that a later version of it can upgrade them.
+        /// </summary>
+        /// <param name="upgrader">The name of the package upgrader, as in the <c>StrideUpgradeRecord</c> of a project.</param>
+        /// <param name="version">The version of the package, or <see langword="null"/> to stop adding it.</param>
+        public static void SetVersion(string upgrader, string? version)
+        {
+            if (version == null)
+                Versions.TryRemove(upgrader, out _);
+            else
+                Versions[upgrader] = version;
+        }
 
         /// <summary>Enables capture for this process when an output directory is available.</summary>
         /// <param name="outputDirectory">The output directory, or <see langword="null"/> to use <c>STRIDE_SHADER_CORPUS_CAPTURE</c>.</param>
@@ -90,6 +106,8 @@ namespace Stride.Shaders.Compiler
                     ?? Process.GetCurrentProcess().ProcessName;
                 var entry = new ShaderCorpusEntry(mixinTree.Name, effectParameters.Profile, mixinTree, inMemorySource != null ? InMemoryClasses(mixinTree, inMemorySource) : null);
                 entry.Sources.Add(tag);
+                foreach (var (upgrader, version) in Versions)
+                    entry.Versions[upgrader] = version;
 
                 // One file per permutation and tag: processes never write the same file, and merging the folder gives each
                 // permutation every source that compiled it, whatever the order
