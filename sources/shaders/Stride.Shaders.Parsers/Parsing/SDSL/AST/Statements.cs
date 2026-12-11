@@ -168,6 +168,9 @@ public partial class Declare(TypeName typename, TextLocation info) : Declaration
             declaration.TypeName = new TypeName(TypeName.Name, Info) { ArraySize = declaration.ArraySizes };
             declaration.ProcessSymbol(table);
 
+            if (table.CurrentFrame.ContainsKey(declaration.Variable))
+                throw new StatementCompileException(new(declaration.Info, string.Format(SDSLErrorMessages.SDSL0101, declaration.Variable)));
+
             var variableSymbol = new Symbol(new(declaration.Variable, SymbolKind.Variable), declaration.Type!, 0, OwnerType: table.CurrentShader);
             table.CurrentFrame.Add(declaration.Variable, variableSymbol);
             VariableSymbols.Add(variableSymbol);

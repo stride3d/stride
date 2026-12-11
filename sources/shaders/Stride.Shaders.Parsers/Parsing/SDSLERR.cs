@@ -58,7 +58,7 @@ public static class SDSLErrorMessages
     // Semantic errors
 
     public const string SDSL0100 = "SDSL0100: Variable is not declared";
-    public const string SDSL0101 = "SDSL0101: Variable is already declared";
+    public const string SDSL0101 = "SDSL0101: {0} is already declared in this block. Rename one of the two variables, or assign to the first one instead of declaring it again.";
     public const string SDSL0102 = "SDSL0102: Variable is not a constant";
     public const string SDSL0103 = "SDSL0103: {0} can't be assigned to: it is a value, not a variable. Assign to a variable, a member, an array element or a swizzle.";
     public const string SDSL0104 = "SDSL0104: Cannot infer type";
@@ -90,8 +90,10 @@ public static class SDSLErrorMessages
     public const string SDSL0164 = "SDSL0164: Argument {0} of the call to {1} is written back (out or inout parameter), but {2} can't be written to. Pass a variable, a member, an array element, or a swizzle that names each element once.";
     public const string SDSL0165 = "SDSL0165: composition {0} is used as a value, but a composition is a shader. Call its method instead, for example {1}.";
     public const string SDSL0166 = "SDSL0166: {0} calls abstract method {1}, but no shader of the effect overrides it. Mix in a shader that implements {1}.";
+    public const string SDSL0167 = "SDSL0167: {0} is a method, but it is used here as a value. Call it with its arguments: {0}(...).";
     public const string SDSL0156 = "SDSL0156: {0} needs {1} values, but the initializer list has {2}. As in HLSL, braces only group: the values fill {0} in order.";
     public const string SDSL0157 = "SDSL0157: a {0} can't be in an initializer list. Only numbers, vectors, matrices, and structs and arrays of them can.";
+    public const string SDSL0151 = "SDSL0151: {0}[{1}]: the index is a {2}, but a {3} takes a {4}, one value per coordinate, as in {0}[{5}].";
     public const string SDSL0155 = "SDSL0155: {0} (a matrix with one row or one column) is not supported yet. Use {1}.";
     public const string SDSL0180 = "SDSL0180: Parameter '{0}' of {1}: {2} is not supported. Use a RWStructuredBuffer with a separate counter buffer instead.";
     public const string SDSL0181 = "SDSL0181: Buffer parameter '{0}' of {1} is '{2}': a buffer parameter always refers to the caller's buffer, so it can't be out or inout. Remove '{2}'.";

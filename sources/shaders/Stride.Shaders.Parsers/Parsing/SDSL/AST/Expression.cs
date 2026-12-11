@@ -1207,6 +1207,8 @@ public partial class AccessorChainExpression(Expression source, TextLocation inf
                         if (compiler == null)
                         {
                             indexer.Index.ProcessSymbol(table);
+                            if (pointerType.BaseType is TextureType indexedTexture)
+                                CheckTextureIndex(indexedTexture, indexer, i);
 
                             // Note: Texture.Load expects one more coordinate
                             // i.e. tex[coord.xy] => tex.Load(int3(coord.xy, 0))
@@ -1824,6 +1826,25 @@ public partial class AccessorChainExpression(Expression source, TextLocation inf
         };
 
     public override string ToString() => ToString(Accessors.Count);
+
+    /// <summary>
+    /// Checks that the index of a texture has one value per coordinate: as in DXC, a texture has no conversion for its index.
+    /// </summary>
+    private void CheckTextureIndex(TextureType texture, IndexerExpression indexer, int accessorIndex)
+    {
+        var indexType = indexer.Index.ValueType!;
+        var indexSize = indexType.GetElementCount();
+        var coordinateCount = texture.CoordinateDimension;
+        if (indexSize == coordinateCount)
+            return;
+
+        var coordinateType = ScalarType.UInt.GetVectorOrScalar(coordinateCount);
+        var index = indexer.Index.ToString();
+        var example = indexSize < coordinateCount
+            ? $"{coordinateType}({index}{string.Concat(Enumerable.Repeat(", 0", coordinateCount - indexSize))})"
+            : $"{index}.{"xyzw"[..coordinateCount]}";
+        throw new StatementCompileException(new(indexer.Info, string.Format(SDSLErrorMessages.SDSL0151, ToString(accessorIndex), index, indexType, texture, coordinateType, example)));
+    }
 
     public string ToString(int accessorCount)
     {
