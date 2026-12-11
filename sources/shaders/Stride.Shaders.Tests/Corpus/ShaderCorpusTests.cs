@@ -316,7 +316,7 @@ public partial class ShaderCorpusTests
         {
             var copy = Path.Combine(outputDirectory, SourcesDirectory, file);
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-            File.Copy(Path.Combine(ShaderCorpus.RepositoryRoot, file), copy);
+            File.Copy(ShaderCorpus.SourcePath(file), copy);
         }
         total.Stop();
 
@@ -564,13 +564,16 @@ public partial class ShaderCorpusTests
     [System.Text.RegularExpressions.GeneratedRegex(@"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")]
     private static partial System.Text.RegularExpressions.Regex HunkHeader();
 
-    // Next to each .spvasm file, "<file>.lines": the .sdsl files of the module (relative to the repository), an empty line,
-    // then for each line of the .spvasm file "<file index>:<line>" or nothing. The .sdsl files themselves are copied to
-    // SourcesDirectory, so that a baseline kept in a cache still has the text of its lines.
+    // Next to each .spvasm file, "<file>.lines": the .sdsl files of the module (named by ShaderCorpus.SourceName: relative
+    // to the repository, or to an external shader root), an empty line, then for each line of the .spvasm file
+    // "<file index>:<line>" or nothing. The .sdsl files themselves are copied to SourcesDirectory, so that a baseline kept
+    // in a cache still has the text of its lines.
     const string LocationsSuffix = ".lines";
     const string SourcesDirectory = "sdsl";
 
-    static string LocationsText(IReadOnlyList<SourceLocation?> locations, ConcurrentDictionary<string, byte> usedFiles)
+    /// <param name="usedFiles">Gets the name of each file the locations point to.</param>
+    /// <param name="externalRoots">Default: <see cref="ShaderCorpus.ExternalShaderRoots"/>.</param>
+    internal static string LocationsText(IReadOnlyList<SourceLocation?> locations, ConcurrentDictionary<string, byte> usedFiles, IReadOnlyList<ExternalShaderRoot>? externalRoots = null)
     {
         var files = new Dictionary<string, int?>(StringComparer.Ordinal);
         var fileList = new List<string>();
@@ -581,13 +584,12 @@ public partial class ShaderCorpusTests
             {
                 if (!files.TryGetValue(l.File, out var index))
                 {
-                    // Files outside the repository have no location
-                    var relative = Path.GetRelativePath(ShaderCorpus.RepositoryRoot, l.File).Replace('\\', '/');
-                    if (!relative.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(relative))
+                    // Files outside the repository and the external shader roots have no location
+                    if (ShaderCorpus.SourceName(l.File, externalRoots) is { } name)
                     {
                         index = fileList.Count;
-                        fileList.Add(relative);
-                        usedFiles.TryAdd(relative, 0);
+                        fileList.Add(name);
+                        usedFiles.TryAdd(name, 0);
                     }
                     files.Add(l.File, index);
                 }

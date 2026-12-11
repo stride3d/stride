@@ -75,6 +75,22 @@ match (declarations compared as a set), or "optimized code differs too".
 A permutation that failed in the baseline and still fails is "stale" (an old capture, e.g. of a shader that gained a
 generic parameter since): reported, not a difference. A permutation that compiled before and fails now is one.
 
+## The corpus of an application
+
+An application can run its own corpus with the same test, from outside the repository:
+
+- `STRIDE_SHADER_CORPUS_FILE=<corpus.json>`: the corpus to compile instead of this folder's `corpus.json` (relative to
+  the folder `dotnet test` runs in, or a full path).
+- `STRIDE_SHADER_CORPUS_SHADER_ROOTS=<folder>;<folder>...` (`:` between folders on Linux and macOS): more folders searched
+  for its `.sdsl` files, recursively, after Stride's own (on a name clash, Stride's class wins). Their classes are not
+  engine shader classes: `uncovered.txt` lists Stride's only.
+
+The reports name a file of such a folder `@<folder name>/<path in the folder>` (`@<folder name>.2` for a second folder of
+the same name) and show its lines like those of the repository. Set `STRIDE_SHADER_CORPUS_BASELINE` and
+`STRIDE_SHADER_CORPUS_OUTPUT` too, so that these runs don't replace those of Stride's corpus. `build/shader-corpus-diff.ps1`
+reads both variables and compiles the base with the same corpus; the base commit must know them, or it compiles Stride's
+corpus.
+
 ## In CI
 
 The `Shader corpus (Direct3D11)` (Windows) and `Shader corpus (Vulkan)` (Linux) jobs of `main.yml`
