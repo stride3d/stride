@@ -142,11 +142,12 @@ public sealed unsafe partial class GraphicsOutput
 
         // Try to create a dummy ID3D11Device with no consideration to Graphics Profiles, etc.
         // We only want to get missing information about the current display irrespective of graphics profiles
+        IDXGIAdapter* nativeAdapter = (IDXGIAdapter*) Adapter.NativeAdapter.Handle;
         ID3D11Device* device = null;
         ID3D11DeviceContext* deviceContext = null;
 
         D3DFeatureLevel selectedLevel = 0;
-        HResult result = d3d11.CreateDevice(pAdapter: null, D3DDriverType.Unknown, Software: IntPtr.Zero, Flags: 0,
+        HResult result = d3d11.CreateDevice(nativeAdapter, D3DDriverType.Unknown, Software: IntPtr.Zero, Flags: 0,
                                             pFeatureLevels: null, FeatureLevels: 0,
                                             D3D11.SdkVersion,
                                             ref device, &selectedLevel, ref deviceContext);
