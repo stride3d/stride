@@ -471,7 +471,8 @@ namespace Stride.AssetCompiler
         private static InvalidOperationException ContentNotFound(string assetUrl, string referencedBy, string bundleName)
         {
             if (referencedBy is null)
-                return new InvalidOperationException($"Could not find asset {assetUrl} for bundle {bundleName}");
+                return new InvalidOperationException($"Could not find asset {assetUrl} for bundle {bundleName}: no compiled content was found. "
+                    + "Ensure the asset is included in compilation as a root asset or a dependency of a root asset, and check for earlier build errors.");
 
             return new InvalidOperationException($"Could not find content [{assetUrl}], referenced by [{referencedBy}], for bundle {bundleName}: nothing compiled it. "
                 + $"The compiler of the asset that makes [{referencedBy}] must list the type that holds the reference in its GetRuntimeTypes, "
