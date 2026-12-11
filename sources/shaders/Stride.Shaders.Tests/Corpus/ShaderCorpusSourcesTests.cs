@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using Stride.Graphics;
 using Stride.Shaders.Compiler;
 
@@ -42,7 +44,7 @@ public class ShaderCorpusSourcesTests
         {
             ShaderCorpusEntry.WriteFile(Path.Combine(temp.FullName, "project.json"), [Entry("CorpusB", "project"), Entry("CorpusA", "project")]);
             var captures = Directory.CreateDirectory(Path.Combine(temp.FullName, "captures", "client"));
-            File.WriteAllText(Path.Combine(captures.FullName, "CorpusA.client.json"), ShaderCorpusEntry.ToJson(Entry("CorpusA", "client")));
+            ShaderCorpusEntry.WriteFile(Path.Combine(captures.FullName, "CorpusA.client.json"), [Entry("CorpusA", "client")]);
             File.WriteAllText(Path.Combine(temp.FullName, "notes.txt"), "not a corpus file");
 
             var entries = ShaderCorpusEntry.Read(temp.FullName);
@@ -69,9 +71,10 @@ public class ShaderCorpusSourcesTests
     }
 
     [Fact]
-    public void AnEntryNamesItsFormatAndVersionsOutsideItsHash()
+    public void AFileNamesItsFormatAndEachEntryItsVersionsOutsideItsHash()
     {
-        const string entryBeforeFormat = """{ "effect": "CorpusA", "profile": "Level_11_0", "mixin": { "mixins": [ "CorpusA" ] } }""";
+        // The id is the hash of the compact entry, without its versions and sources
+        const string compactEntry = """{"effect":"CorpusA","profile":"Level_11_0","mixin":{"mixins":["CorpusA"]}}""";
         ShaderCorpusEntry Entry(params (string Upgrader, string Version)[] versions)
         {
             var entry = new ShaderCorpusEntry("CorpusA", GraphicsProfile.Level_11_0, new ShaderMixinSource { Mixins = { new ShaderClassSource("CorpusA") } });
@@ -85,19 +88,23 @@ public class ShaderCorpusSourcesTests
         var strideVersion = Assert.Single(entry.Versions, x => x.Key == ShaderCorpusEntry.StrideUpgrader).Value;
         Assert.True(Version.TryParse(strideVersion, out _), strideVersion);
         entry.Versions.Add("Plugin", "2.1.0");
+        entry.Sources.Add("test");
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(compactEntry))).ToLowerInvariant(), entry.Hash);
 
-        var json = ShaderCorpusEntry.ToJson(entry);
-        Assert.Contains($"\"format\": {ShaderCorpusEntry.CurrentFormat}", json);
-        var read = ShaderCorpusEntry.FromJson(json);
+        var json = ShaderCorpusEntry.ToJson([entry]);
+        Assert.StartsWith($"{{\n  \"format\": {ShaderCorpusEntry.CurrentFormat},\n  \"entries\": [\n", json);
+        var read = Assert.Single(ShaderCorpusEntry.FromJson(json));
         Assert.Equal(entry.Versions, read.Versions);
         Assert.Equal(entry.Hash, read.Hash);
 
-        var old = ShaderCorpusEntry.FromJson(entryBeforeFormat);
+        // Format 0 has no header: an array of entries (a corpus file) or one entry (a capture file)
+        var old = Assert.Single(ShaderCorpusEntry.FromJson(compactEntry));
         Assert.Empty(old.Versions);
         Assert.Equal(entry.Hash, old.Hash);
-        Assert.DoesNotContain("\"versions\"", ShaderCorpusEntry.ToJson(old));
+        Assert.Equal(entry.Hash, Assert.Single(ShaderCorpusEntry.FromJson($"[{compactEntry}]")).Hash);
+        Assert.DoesNotContain("\"versions\"", ShaderCorpusEntry.ToJson([old]));
 
-        var newer = $$"""{ "format": {{ShaderCorpusEntry.CurrentFormat + 1}}, "effect": "CorpusA", "profile": "Level_11_0", "mixin": { "mixins": [ "CorpusA" ] } }""";
+        var newer = $$"""{ "format": {{ShaderCorpusEntry.CurrentFormat + 1}}, "entries": [] }""";
         Assert.Throws<InvalidDataException>(() => ShaderCorpusEntry.FromJson(newer));
 
         // The same permutation captured by several versions keeps the newest of each upgrader
@@ -109,6 +116,52 @@ public class ShaderCorpusSourcesTests
 
         var other = new ShaderCorpusEntry("CorpusB", GraphicsProfile.Level_11_0, new ShaderMixinSource { Mixins = { new ShaderClassSource("CorpusB") } });
         Assert.Throws<ArgumentException>(() => merged.Merge(other));
+    }
+
+    [Fact]
+    public void ShortListsAndObjectsWithoutObjectsTakeOneLine()
+    {
+        var root = new ShaderMixinSource { Mixins = { new ShaderClassSource("ComputeOrder") } };
+        var computes = new ShaderArraySource();
+        computes.Add(new ShaderClassSource("Shader_959301778"));
+        root.Compositions.Add("Computes", computes);
+        var mixin = new ShaderMixinSource { Mixins = { new ShaderClassSource("ComputeShaderBase"), new ShaderClassSource("ComputeFXGraph") } };
+        mixin.Compositions.Add("Root", root);
+        foreach (var axis in "XYZ")
+            mixin.Macros.Add(new ShaderMacro($"ThreadNumber{axis}", "8"));
+        var code = new string('x', 100);
+        var entry = new ShaderCorpusEntry("ComputeFXEffect", GraphicsProfile.Level_11_0, mixin, [KeyValuePair.Create("Shader_959301778", code)]);
+        entry.Versions[ShaderCorpusEntry.StrideUpgrader] = "4.4.4";
+        entry.Sources.Add("vvvv/HowTo Fluid Simulation");
+
+        var expected = $$"""
+            {
+              "format": {{ShaderCorpusEntry.CurrentFormat}},
+              "entries": [
+                {
+                  "versions": { "Stride": "4.4.4" },
+                  "effect": "ComputeFXEffect",
+                  "profile": "Level_11_0",
+                  "sources": ["vvvv/HowTo Fluid Simulation"],
+                  "mixin": {
+                    "mixins": ["ComputeShaderBase", "ComputeFXGraph"],
+                    "compositions": {
+                      "Root": {
+                        "mixins": ["ComputeOrder"],
+                        "compositions": { "Computes": ["Shader_959301778"] }
+                      }
+                    },
+                    "macros": [["ThreadNumberX", "8"], ["ThreadNumberY", "8"], ["ThreadNumberZ", "8"]]
+                  },
+                  "classes": {
+                    "Shader_959301778": "{{code}}"
+                  }
+                }
+              ]
+            }
+
+            """;
+        Assert.Equal(expected.ReplaceLineEndings("\n"), ShaderCorpusEntry.ToJson([entry]));
     }
 
     [Fact]

@@ -10,11 +10,13 @@ how. Nothing generated is committed: the expected output is always what the base
   platform macros), its effect name, graphics profile, and where it was seen (a permutation seen in several sources
   is stored once). An entry also holds the code of the classes of its tree that no file has (`classes`, class name →
   code), so that it compiles without the application: see [Classes held in memory](#classes-held-in-memory). Each entry
-  names the version of its JSON layout (`format`, 0 when missing) and the versions it was captured with (`versions`, by
-  package upgrader name as in a project's `StrideUpgradeRecord`: `Stride` and its `MajorMinor.Patch`, plus those an
-  application adds with `ShaderCorpusCapture.SetVersion`), so that a later Stride knows how to read it and which upgrade
-  steps it needs. Neither is part of the id; a permutation captured by several versions keeps the newest of each. Written by
-  `Stride.Shaders.CorpusCapture`. Over 512 KB, so it is listed in
+  names the versions it was captured with (`versions`, by package upgrader name as in a project's
+  `StrideUpgradeRecord`: `Stride` and its `MajorMinor.Patch`, plus those an application adds with
+  `ShaderCorpusCapture.SetVersion`), so that a later Stride knows which upgrade steps it needs. They are not part of the
+  id; a permutation captured by several versions keeps the newest of each. The file is `{ "format": 1, "entries": [...] }`,
+  and a capture file is the same with one entry: `format` is the version of the JSON layout, and a file without it (an
+  array of entries, or one entry) has format 0. A list or object that holds no object is written on one line when it
+  fits in 100 columns. Written by `Stride.Shaders.CorpusCapture`. Over 512 KB, so it is listed in
   `.github/repo-file-guard/oversized-blob-allow.txt`; as text it compresses well, and git stores small changes as deltas.
 
 RenderTests shaders (`sources/shaders/assets/SDSL/RenderTests`) are added as extra entries.

@@ -33,7 +33,7 @@ public class ShaderCorpusCaptureTests
             ShaderCorpusCapture.Enable(explicitDirectory);
             ShaderCorpusCapture.Record(mixin, parameters);
             var file = Assert.Single(Directory.EnumerateFiles(explicitDirectory, "*.json"));
-            var captured = ShaderCorpusEntry.FromJson(File.ReadAllText(file));
+            var captured = Assert.Single(ShaderCorpusEntry.ReadFile(file));
             Assert.Equal(mixin.Name, captured.EffectName);
             Assert.Contains(ShaderCorpusEntry.StrideUpgrader, captured.Versions.Keys);
             Assert.DoesNotContain("CaptureTestPlugin", captured.Versions.Keys);
@@ -42,7 +42,7 @@ public class ShaderCorpusCaptureTests
             ShaderCorpusCapture.Enable();
             ShaderCorpusCapture.SetVersion("CaptureTestPlugin", "1.2.3");
             ShaderCorpusCapture.Record(mixin, parameters);
-            var withPlugin = ShaderCorpusEntry.FromJson(File.ReadAllText(Assert.Single(Directory.EnumerateFiles(fromEnvironment, "*.json"))));
+            var withPlugin = Assert.Single(ShaderCorpusEntry.ReadFile(Assert.Single(Directory.EnumerateFiles(fromEnvironment, "*.json"))));
             Assert.Equal("1.2.3", withPlugin.Versions["CaptureTestPlugin"]);
 
             ShaderCorpusCapture.Disable();
@@ -81,11 +81,11 @@ public class ShaderCorpusCaptureTests
             chain.Compile(new ShaderMixinSource { Name = "CorpusMemoryEffect", Mixins = { new ShaderClassSource("CorpusMemoryFill") } }, parameters);
 
             // The class the tree mixes and the one it inherits, not the unused one; the code is part of the permutation
-            var entry = ShaderCorpusEntry.FromJson(File.ReadAllText(Assert.Single(Directory.EnumerateFiles(temp.FullName, "*.json"))));
+            var entry = Assert.Single(ShaderCorpusEntry.ReadFile(Assert.Single(Directory.EnumerateFiles(temp.FullName, "*.json"))));
             Assert.Equal(new SortedDictionary<string, string> { ["CorpusMemoryBase"] = baseCode, ["CorpusMemoryFill"] = fillCode }, entry.Classes);
             var withoutClasses = new ShaderCorpusEntry(entry.EffectName, entry.Profile, entry.Mixin);
             Assert.NotEqual(withoutClasses.Hash, entry.Hash);
-            Assert.Equal(entry.Hash, ShaderCorpusEntry.FromJson(ShaderCorpusEntry.ToJson(entry)).Hash);
+            Assert.Equal(entry.Hash, Assert.Single(ShaderCorpusEntry.FromJson(ShaderCorpusEntry.ToJson([entry]))).Hash);
         }
         finally
         {
