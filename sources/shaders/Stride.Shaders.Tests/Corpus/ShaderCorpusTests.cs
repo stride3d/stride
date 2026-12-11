@@ -316,7 +316,10 @@ public partial class ShaderCorpusTests
         {
             var copy = Path.Combine(outputDirectory, SourcesDirectory, file);
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-            File.Copy(ShaderCorpus.SourcePath(file), copy);
+            if (ShaderCorpus.EntryClassText(file) is { } entryClass)
+                File.WriteAllText(copy, entryClass);
+            else
+                File.Copy(ShaderCorpus.SourcePath(file), copy);
         }
         total.Stop();
 
@@ -565,7 +568,7 @@ public partial class ShaderCorpusTests
     private static partial System.Text.RegularExpressions.Regex HunkHeader();
 
     // Next to each .spvasm file, "<file>.lines": the .sdsl files of the module (named by ShaderCorpus.SourceName: relative
-    // to the repository, or to an external shader root), an empty line, then for each line of the .spvasm file
+    // to the repository or to an external shader root, or the class an entry holds), an empty line, then for each line of the .spvasm file
     // "<file index>:<line>" or nothing. The .sdsl files themselves are copied to SourcesDirectory, so that a baseline kept
     // in a cache still has the text of its lines.
     const string LocationsSuffix = ".lines";

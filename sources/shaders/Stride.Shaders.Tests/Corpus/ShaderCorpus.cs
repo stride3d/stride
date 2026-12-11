@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -162,8 +163,11 @@ static class ShaderCorpus
     /// <param name="optimize">Also fills <see cref="CorpusResult.Optimized"/>.</param>
     public static CorpusResult Compile(CorpusItem item, GraphicsPlatform platform, IndexShaderLoader sharedLoader, bool optimize = false)
     {
-        // RenderTests files hold several shaders and reuse names across files: each one gets its own loader
-        var loader = item.SourceFile != null ? new IndexShaderLoader(sharedLoader.Index, extraFile: item.SourceFile) : sharedLoader;
+        // RenderTests files hold several shaders and reuse names across files: each one gets its own loader. The classes an
+        // entry holds get a cache of their own, as two entries can hold different code under one name.
+        var loader = item.SourceFile != null ? new IndexShaderLoader(sharedLoader.Index, extraFile: item.SourceFile)
+            : item.Classes.Count > 0 ? new IndexShaderLoader(sharedLoader.Index, new EntryShaderCache(sharedLoader.Cache, item.Classes), classes: item.Classes)
+            : sharedLoader;
 
         var log = new Stride.Core.Diagnostics.LoggerResult();
         var mixer = new ShaderMixer(loader) { CollectExplanation = true };
@@ -287,13 +291,27 @@ static class ShaderCorpus
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..12].ToLowerInvariant();
     }
 
+    // The folder of the classes an entry holds, in the file names they are compiled under: "@entry/<hash of the code>/<class>.sdsl",
+    // which the reports name them by. Its file name is the class name, which the loader finds a cached class's sources by.
+    const string EntryClassFolder = "@entry";
+
+    // The code of the classes entries hold, by the file name they were compiled under
+    static readonly ConcurrentDictionary<string, string> EntryClassFiles = new(StringComparer.Ordinal);
+
     /// <summary>
-    /// The name the reports give the source file <paramref name="file"/> of a compiled line: relative to the repository, or
-    /// <c>@root/...</c> under an external shader root; <c>null</c> elsewhere.
+    /// The code of a class an entry holds, by the file name it was compiled under, or <c>null</c> for another file.
+    /// </summary>
+    public static string? EntryClassText(string name) => EntryClassFiles.GetValueOrDefault(name);
+
+    /// <summary>
+    /// The name the reports give the source file <paramref name="file"/> of a compiled line: relative to the repository,
+    /// <c>@root/...</c> under an external shader root, <c>@entry/...</c> for a class an entry holds; <c>null</c> elsewhere.
     /// </summary>
     /// <param name="externalRoots">Default: <see cref="ExternalShaderRoots"/>.</param>
     public static string? SourceName(string file, IReadOnlyList<ExternalShaderRoot>? externalRoots = null)
     {
+        if (file.StartsWith(EntryClassFolder + "/", StringComparison.Ordinal))
+            return file;
         foreach (var root in externalRoots ?? ExternalShaderRoots)
         {
             if (RelativeInside(root.Path, file) is { } inRoot)
@@ -317,10 +335,13 @@ static class ShaderCorpus
             : Path.Combine(RepositoryRoot, name);
 
     /// <summary>
-    /// Finds shader classes in an index of files (class name → path).
+    /// Finds shader classes in an index of files (class name → path); the classes an entry holds come first.
     /// </summary>
+    /// <param name="cache">Default: a cache of its own.</param>
     /// <param name="extraFile">Found by its file name before the index (a RenderTests file).</param>
-    public sealed class IndexShaderLoader(Dictionary<string, string> index, string? extraFile = null) : ShaderLoaderBase(new ShaderCache())
+    /// <param name="classes">The classes an entry holds (name → code).</param>
+    public sealed class IndexShaderLoader(Dictionary<string, string> index, IShaderCache? cache = null, string? extraFile = null, IReadOnlyDictionary<string, string>? classes = null)
+        : ShaderLoaderBase(cache ?? new ShaderCache())
     {
         public Dictionary<string, string> Index => index;
 
@@ -334,10 +355,21 @@ static class ShaderCorpus
             return index.TryGetValue(name, out path!);
         }
 
-        protected override bool ExternalFileExists(string name) => TryFind(name, out _);
+        protected override bool ExternalFileExists(string name) => classes?.ContainsKey(name) == true || TryFind(name, out _);
 
         public override bool LoadExternalFileContent(string name, out string filename, out string code, out ObjectId hash)
         {
+            if (classes != null && classes.TryGetValue(name, out var classCode))
+            {
+                // Hashed like ShaderSourceManager.AddShaderSource
+                var bytes = Encoding.UTF8.GetBytes(classCode);
+                hash = ObjectId.FromBytes(bytes);
+                filename = $"{EntryClassFolder}/{Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant()}/{name}.sdsl";
+                EntryClassFiles.TryAdd(filename, classCode);
+                code = classCode;
+                return true;
+            }
+
             if (!TryFind(name, out var path))
             {
                 filename = code = "";
@@ -354,6 +386,23 @@ static class ShaderCorpus
             return true;
         }
     }
+
+    /// <summary>
+    /// The classes an entry holds in a cache of their own, every other class in the cache shared by the corpus.
+    /// </summary>
+    sealed class EntryShaderCache(IShaderCache shared, IReadOnlyDictionary<string, string> classes) : IShaderCache
+    {
+        readonly ShaderCache own = new();
+
+        IShaderCache For(string name) => classes.ContainsKey(name) ? own : shared;
+
+        public void RegisterShader(string name, string? generics, ReadOnlySpan<ShaderMacro> defines, ShaderBuffers bytecode, ObjectId? hash) => For(name).RegisterShader(name, generics, defines, bytecode, hash);
+
+        public bool Exists(string name) => For(name).Exists(name);
+
+        public bool TryLoadFromCache(string name, string? generics, ReadOnlySpan<ShaderMacro> defines, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out ShaderBuffers buffer, out ObjectId hash)
+            => For(name).TryLoadFromCache(name, generics, defines, out buffer, out hash);
+    }
 }
 
 /// <param name="Path">The full path of the folder.</param>
@@ -363,7 +412,12 @@ sealed record ExternalShaderRoot(string Path, string Name);
 /// <param name="SourceFile">The RenderTests file of the entry.</param>
 sealed record CorpusItem(string Id, string EffectName, GraphicsProfile Profile, string? SourceFile, Func<ShaderMixinSource> CreateMixin)
 {
-    public static CorpusItem FromEntry(ShaderCorpusEntry entry) => new(entry.Id, entry.EffectName, entry.Profile, null, () => entry.Mixin);
+    /// <summary>
+    /// The shader classes the entry holds (name → code): classes the application registered in memory.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Classes { get; init; } = new Dictionary<string, string>();
+
+    public static CorpusItem FromEntry(ShaderCorpusEntry entry) => new(entry.Id, entry.EffectName, entry.Profile, null, () => entry.Mixin) { Classes = entry.Classes };
 }
 
 /// <summary>

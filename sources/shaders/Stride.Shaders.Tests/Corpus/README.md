@@ -8,7 +8,9 @@ how. Nothing generated is committed: the expected output is always what the base
 
 - `corpus.json`: the permutations, sorted by id. Each entry is the mixin tree given to the shader mixer (before the
   platform macros), its effect name, graphics profile, and where it was seen (a permutation seen in several sources
-  is stored once). Written by `Stride.Shaders.CorpusCapture`. Over 512 KB, so it is listed in
+  is stored once). An entry also holds the code of the classes of its tree that no file has (`classes`, class name →
+  code), so that it compiles without the application: see [Classes held in memory](#classes-held-in-memory). Written by
+  `Stride.Shaders.CorpusCapture`. Over 512 KB, so it is listed in
   `.github/repo-file-guard/oversized-blob-allow.txt`; as text it compresses well, and git stores small changes as deltas.
 
 RenderTests shaders (`sources/shaders/assets/SDSL/RenderTests`) are added as extra entries.
@@ -189,9 +191,19 @@ can label the entries. The default tag is the test suite for a game test and the
 Games opt in from their own code. In a diagnostic build, call
 `Stride.Shaders.Compiler.ShaderCorpusCapture.Enable("shader-corpus")` before starting the game, or call
 `Enable()` to take the directory from `STRIDE_SHADER_CORPUS_CAPTURE`. Review the JSON files before sharing them
-because they can contain inline shader source.
+because they can contain shader source (see below).
 
 The recorder writes the mixin tree before the platform macros, so the tests can replay it on every platform.
+
+### Classes held in memory
+
+An application can register shader classes that no file holds, with `ShaderSourceManager.AddShaderSource` (VL.Fuse does
+it for the shaders it generates), and mix them by name. The recorder stores the code of each such class the tree mixes,
+and of each such class their code names (a parent, a composition), in the `classes` of the entry. The code is part of
+the permutation: the same tree with other code is another entry. The test compiles these classes from that code, each
+entry with its own (two entries can hold different code under one name), and the reports name them
+`@entry/<hash of the code>/<class>.sdsl`. A class that comes from a file, the application's included, is stored by
+name only: run its corpus with `STRIDE_SHADER_CORPUS_SHADER_ROOTS`.
 Asset builds exclude replays of old effect logs from the capture. To cover a feature the capture run never reaches,
 add a scenario in a fixture or an engine test.
 
