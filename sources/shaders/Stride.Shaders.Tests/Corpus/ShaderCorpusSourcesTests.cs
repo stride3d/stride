@@ -77,4 +77,38 @@ public class ShaderCorpusSourcesTests
             temp.Delete(recursive: true);
         }
     }
+
+    // A class registered in memory, inheriting another one and an engine file; two entries hold different code under the
+    // same names
+    static CorpusItem EntryWithClasses(string value) => CorpusItem.FromEntry(new ShaderCorpusEntry("CorpusMemoryEffect", GraphicsProfile.Level_11_0,
+        new ShaderMixinSource { Mixins = { new ShaderClassSource("CorpusMemoryFill") } },
+        new Dictionary<string, string>
+        {
+            ["CorpusMemoryBase"] = $"shader CorpusMemoryBase : ComputeShaderBase\n{{\n    RWBuffer<float> Output;\n    float Value()\n    {{\n        return {value};\n    }}\n}};\n",
+            ["CorpusMemoryFill"] = "shader CorpusMemoryFill : CorpusMemoryBase\n{\n    override void Compute()\n    {\n        Output[0] = Value();\n    }\n};\n",
+        }));
+
+    [Fact]
+    public void AnEntryCompilesTheClassesItHolds()
+    {
+        var loader = ShaderCorpus.CreateLoader([]);
+        var one = ShaderCorpus.Compile(EntryWithClasses("1.0f"), GraphicsPlatform.Vulkan, loader);
+        var two = ShaderCorpus.Compile(EntryWithClasses("2.0f"), GraphicsPlatform.Vulkan, loader);
+        Assert.Null(one.Error);
+        Assert.Null(two.Error);
+        Assert.NotEqual(one.Strict, two.Strict);
+
+        // The classes stay with their entry: one that doesn't hold them doesn't find them
+        var without = ShaderCorpus.Compile(new CorpusItem("CorpusMemoryEffect.without", "CorpusMemoryEffect", GraphicsProfile.Level_11_0, null,
+            () => new ShaderMixinSource { Mixins = { new ShaderClassSource("CorpusMemoryFill") } }), GraphicsPlatform.Vulkan, loader);
+        Assert.NotNull(without.Error);
+
+        // Their lines have locations, under the hash of their code, and the reports find their text
+        var usedFiles = new ConcurrentDictionary<string, byte>();
+        ShaderCorpusTests.LocationsText(two.StrictLocations!, usedFiles, []);
+        var fill = Assert.Single(usedFiles.Keys, x => x.EndsWith("/CorpusMemoryFill.sdsl", StringComparison.Ordinal));
+        Assert.StartsWith("@entry/", fill);
+        var baseClass = Assert.Single(usedFiles.Keys, x => x.EndsWith("/CorpusMemoryBase.sdsl", StringComparison.Ordinal));
+        Assert.Contains("return 2.0f;", ShaderCorpus.EntryClassText(baseClass));
+    }
 }
