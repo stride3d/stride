@@ -240,6 +240,8 @@ public partial class MethodCall(Identifier name, ShaderExpressionList arguments,
             {
                 var overload = resolvedIntrinsic.Overload;
                 CheckAtomicCall(table, ref overload);
+                if (MemberCallBaseType is StructuredBufferType counted && Name.Name is "IncrementCounter" or "DecrementCounter")
+                    table.AddError(new(Info, string.Format(SDSLErrorMessages.SDSL0180, $"{Name}() on a {counted}", counted.BaseType)));
                 resolvedIntrinsicCompiler = resolvedIntrinsic.Compiler;
                 resolvedIntrinsicNamespace = resolvedIntrinsic.Namespace;
                 resolvedIntrinsicOverload = overload;

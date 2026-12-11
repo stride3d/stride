@@ -10,7 +10,8 @@ namespace Stride.Shaders.Parsers.Tests;
 /// Errors that give a code and the file, line and column: an unknown type (SDSL0190), a missing parent shader (SDSL0191), an
 /// assignment to a value (SDSL0103), a call that matches no method or intrinsic (SDSL0110, SDSL0109, SDSL0162), a resource in
 /// a cbuffer (SDSL0316), a texture index of another size (SDSL0151), a method used as a value (SDSL0167), a local declared
-/// twice (SDSL0101), and a stream read before any stage writes it (SDSL0194, found when the effect is mixed).
+/// twice (SDSL0101), an append or consume buffer or a buffer counter (SDSL0180), and a stream read before any stage writes
+/// it (SDSL0194, found when the effect is mixed).
 /// </summary>
 public class CodedErrorTests : IDisposable
 {
@@ -186,6 +187,97 @@ public class CodedErrorTests : IDisposable
             };
             """);
         new ShaderLoader(sourceDir.FullName, "./assets/Stride/SDSL").LoadExternalBuffer("SeparateBlocks", [], out _, out _, out _);
+    }
+
+    // Append and consume buffers stay unsupported wherever they are declared
+    [Theory]
+    [InlineData("AppendStructuredBuffer<float4> Output;", "(3,5): SDSL0180: AppendStructuredBuffer<float4> is not supported: SDSL buffers have no hidden counter. Keep the elements in a RWStructuredBuffer<float4> and the count in a second buffer, a RWStructuredBuffer<uint> updated with InterlockedAdd.")]
+    [InlineData("stage ConsumeStructuredBuffer<uint> Input;", "(3,11): SDSL0180: ConsumeStructuredBuffer<uint> is not supported: SDSL buffers have no hidden counter. Keep the elements in a RWStructuredBuffer<uint>")]
+    [InlineData("AppendStructuredBuffer<float4> Outputs[2];", "(3,5): SDSL0180: AppendStructuredBuffer<float4> is not supported")]
+    [InlineData("rgroup PerDispatch { AppendStructuredBuffer<float4> Output; }", "(3,26): SDSL0180: AppendStructuredBuffer<float4> is not supported")]
+    [InlineData("rgroup PerDispatch { stage ConsumeStructuredBuffer<float4> Input; }", "(3,32): SDSL0180: ConsumeStructuredBuffer<float4> is not supported")]
+    [InlineData("cbuffer PerDispatch { AppendStructuredBuffer<float4> Output; float Scale; }", "(3,27): SDSL0180: AppendStructuredBuffer<float4> is not supported")]
+    [InlineData("struct Item { AppendStructuredBuffer<float4> Values; };", "(3,19): SDSL0180: AppendStructuredBuffer<float4> is not supported")]
+    [InlineData("void Use() { AppendStructuredBuffer<float4> local; }", "(3,18): SDSL0180: AppendStructuredBuffer<float4> is not supported")]
+    public void AppendOrConsumeBufferHasCode(string declaration, string expected)
+    {
+        var message = CompileError("AppendDeclared", $$"""
+            shader AppendDeclared
+            {
+                {{declaration}}
+            };
+            """);
+        Assert.True(message.Contains($"AppendDeclared.sdsl{expected}"), message);
+    }
+
+    [Theory]
+    [InlineData("RWStructuredBuffer<float4> Output;", "IncrementCounter", "(6,23): SDSL0180: IncrementCounter() on a RWStructuredBuffer<float4> is not supported: SDSL buffers have no hidden counter. Keep the elements in a RWStructuredBuffer<float4> and the count in a second buffer, a RWStructuredBuffer<uint> updated with InterlockedAdd.")]
+    [InlineData("RWStructuredBuffer<float4> Output;", "DecrementCounter", "(6,23): SDSL0180: DecrementCounter() on a RWStructuredBuffer<float4> is not supported")]
+    [InlineData("rgroup PerDispatch { RWStructuredBuffer<float4> Output; }", "IncrementCounter", "(6,23): SDSL0180: IncrementCounter() on a RWStructuredBuffer<float4> is not supported")]
+    public void BufferCounterHasCode(string declaration, string method, string expected)
+    {
+        var message = CompileError("CounterUsed", $$"""
+            shader CounterUsed
+            {
+                {{declaration}}
+                uint Next()
+                {
+                    return Output.{{method}}();
+                }
+            };
+            """);
+        Assert.True(message.Contains($"CounterUsed.sdsl{expected}"), message);
+    }
+
+    // A local declaration keeps the generic arguments of its type
+    [Theory]
+    [InlineData("StructuredBuffer<float4>", "float4", "values[0]")]
+    [InlineData("Texture2D<uint4>", "uint4", "values.Load(int3(0, 0, 0))")]
+    public void GenericLocalCompiles(string type, string result, string read)
+    {
+        Write("GenericLocal", $$"""
+            shader GenericLocal
+            {
+                {{type}} Values;
+                {{result}} Read()
+                {
+                    {{type}} values = Values;
+                    return {{read}};
+                }
+            };
+            """);
+        new ShaderLoader(sourceDir.FullName, "./assets/Stride/SDSL").LoadExternalBuffer("GenericLocal", [], out _, out _, out _);
+    }
+
+    // What SDSL0180 says to write instead
+    [Fact]
+    public void ExplicitBufferCounterCompiles()
+    {
+        Write("ExplicitCounter", """
+            shader ExplicitCounter
+            {
+                rgroup PerDispatch
+                {
+                    RWStructuredBuffer<float4> Particles;
+                    RWStructuredBuffer<uint> ParticleCount;
+                }
+
+                void Emit(float4 value)
+                {
+                    uint index;
+                    InterlockedAdd(ParticleCount[0], 1, index);
+                    Particles[index] = value;
+                }
+
+                float4 Take()
+                {
+                    uint previous;
+                    InterlockedAdd(ParticleCount[0], -1, previous);
+                    return Particles[previous - 1];
+                }
+            };
+            """);
+        new ShaderLoader(sourceDir.FullName, "./assets/Stride/SDSL").LoadExternalBuffer("ExplicitCounter", [], out _, out _, out _);
     }
 
     [Fact]

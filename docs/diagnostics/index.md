@@ -30,6 +30,7 @@ The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.
 - [SDSL0101](SDSL0101.md): a local variable declared twice in the same block
 - [SDSL0151](SDSL0151.md): a texture index with more or fewer values than the texture has coordinates
 - [SDSL0167](SDSL0167.md): a method name used as a value
+- [SDSL0180](SDSL0180.md): an append or consume buffer, or a buffer counter (`IncrementCounter`, `DecrementCounter`)
 - [SDSL0316](SDSL0316.md): a texture, sampler or buffer in a `cbuffer`
 - [SDSL0317](SDSL0317.md): a `[Link]` name without quotes that is not a generic parameter
 

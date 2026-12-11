@@ -1,4 +1,4 @@
-// ConsumeStructuredBuffer members are rejected with a clear error (see TightStructuredBufferTests)
+// ConsumeStructuredBuffer members are rejected with SDSL0180 (see TightStructuredBufferTests)
 namespace Stride.Shaders.Tests;
 
 shader ConsumeBufferMember
