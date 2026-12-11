@@ -748,10 +748,13 @@ namespace Stride.Graphics
             nativeDeviceContext->ClearState();
             nativeDeviceContext->Flush();
 
+            // The immediate context holds a reference on the device: the device is not freed while it lives
+            SafeRelease(ref nativeDeviceContext);
+
             if (IsDebugMode)
             {
-                // Display D3D11 ref counting info. ClearState and Flush drop the context's own references
-                // to the resources it had bound, so what this reports is what actually leaked.
+                // Display D3D11 ref counting info. ClearState dropped the context's references to the resources
+                // it had bound, so an object reported with references left, other than the device itself, leaked.
                 HResult result = nativeDevice->QueryInterface(out ComPtr<ID3D11Debug> debugDevice);
 
                 if (result.IsSuccess && debugDevice.IsNotNull())
