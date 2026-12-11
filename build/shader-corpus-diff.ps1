@@ -26,8 +26,8 @@ if (-not $Base) {
     $Base = Invoke-Git merge-base HEAD $master
 }
 $baseCommit = Invoke-Git rev-parse "$Base^{commit}"
-# Another corpus (STRIDE_SHADER_CORPUS_FILE, STRIDE_SHADER_CORPUS_SHADER_ROOTS, see the README) is used by both runs
-$corpusFile = if ($env:STRIDE_SHADER_CORPUS_FILE) { (Resolve-Path $env:STRIDE_SHADER_CORPUS_FILE).Path } else { Join-Path $repository $corpus }
+# Another corpus (STRIDE_SHADER_CORPUS_PATH, STRIDE_SHADER_CORPUS_SHADER_ROOTS, see the README) is used by both runs
+$corpusFile = if ($env:STRIDE_SHADER_CORPUS_PATH) { (Resolve-Path $env:STRIDE_SHADER_CORPUS_PATH).Path } else { Join-Path $repository $corpus }
 $key = "$baseCommit $(Invoke-Git hash-object $corpusFile) $Platforms $env:STRIDE_SHADER_CORPUS_SHADER_ROOTS"
 $tree = Join-Path $WorkDirectory 'tree'
 $baseline = Join-Path $WorkDirectory 'base'
@@ -44,7 +44,7 @@ try {
     Set-Environment STRIDE_SHADER_CORPUS_PLATFORMS $Platforms
     Set-Environment STRIDE_SHADER_CORPUS_BASELINE $baseline
     Set-Environment STRIDE_SHADER_CORPUS_OUTPUT $output
-    if ($env:STRIDE_SHADER_CORPUS_FILE) { Set-Environment STRIDE_SHADER_CORPUS_FILE $corpusFile }
+    if ($env:STRIDE_SHADER_CORPUS_PATH) { Set-Environment STRIDE_SHADER_CORPUS_PATH $corpusFile }
 
     if ((Test-Path $keyFile) -and (Get-Content $keyFile -Raw).Trim() -eq $key) {
         Write-Host "Baseline of $($baseCommit.Substring(0, 10)) already compiled: $baseline"
