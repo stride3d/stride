@@ -1,9 +1,9 @@
 # upgrade-guide.ps1 <guide> <guide-url> <repo> <bullets> <outdir>
 #
 # Ties the breaking changes of the release notes to the upgrade guide of their version
-# (en/upgrade/X.Y.md of stride-docs). The model puts each breaking change under one of two
-# subheadings: "#### 🔍 Needs your review" when no upgrade step makes it, "#### 🔄 Handled by the
-# project upgrade" when one does. In <bullets>, this script:
+# (docs/upgrade/X.Y.md, published as en/upgrade/X.Y.md). The model puts each breaking change
+# under one of two subheadings: "#### 🔍 Needs your review" when no upgrade step makes it,
+# "#### 🔄 Handled by the project upgrade" when one does. In <bullets>, this script:
 #   - adds the note under each subheading, with its link to the guide;
 #   - links the bold label of each bullet of "Needs your review" to the section of the guide's
 #     "## Needs your review" that cites one of its pull requests (each section ends with the links of
@@ -42,7 +42,7 @@ function Get-PullRequests([string]$text) {
 # The guide: its "## Needs your review" lines, and the sections under it.
 $guideExists = $Guide -and (Test-Path -LiteralPath $Guide)
 $version = [IO.Path]::GetFileNameWithoutExtension($Guide)
-$guideName = if ($version) { "en/upgrade/$version.md" } else { 'the upgrade guide' }
+$guideName = if ($version) { "docs/upgrade/$version.md" } else { 'the upgrade guide' }
 $reviewLines = [Collections.Generic.List[string]]::new()
 $sections = [Collections.Generic.List[object]]::new()
 $hasSteps = $false
