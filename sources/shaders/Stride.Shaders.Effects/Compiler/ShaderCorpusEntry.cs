@@ -19,10 +19,13 @@ namespace Stride.Shaders.Compiler
     public sealed class ShaderCorpusEntry
     {
         /// <summary>
-        /// The version of the JSON layout this Stride writes, in the <c>format</c> of each entry. An entry without it has
-        /// format 0, which has the layout of format 1.
+        /// The version of the JSON layout this Stride writes, in the <c>format</c> of each file. A file without it has format
+        /// 0: an array of entries (a corpus file) or one entry (a capture file), each laid out as in format 1.
         /// </summary>
         public const int CurrentFormat = 1;
+
+        // In an indented file, a list or object that holds no object goes on one line when it fits in this many columns
+        private const int MaxLineLength = 100;
 
         /// <summary>
         /// The key of Stride's own version in <see cref="Versions"/>: the name of its package upgrader, as in the
@@ -141,22 +144,29 @@ namespace Stride.Shaders.Compiler
         }
 
         /// <summary>
-        /// Reads a corpus file written by <see cref="WriteFile"/>.
+        /// Reads a corpus or capture file, of any format up to <see cref="CurrentFormat"/>.
         /// </summary>
         /// <param name="path">The path of the JSON file.</param>
         /// <returns>The entries, in the order of the file.</returns>
+        /// <exception cref="InvalidDataException">The file is not a corpus or capture file, or has a newer format; the message names it.</exception>
         public static List<ShaderCorpusEntry> ReadFile(string path)
         {
-            using var document = JsonDocument.Parse(File.ReadAllBytes(path));
-            return document.RootElement.EnumerateArray().Select(ReadEntry).ToList();
+            try
+            {
+                using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+                return ReadEntries(document.RootElement);
+            }
+            catch (Exception e) when (e is JsonException or InvalidDataException or KeyNotFoundException or InvalidOperationException or InvalidCastException or ArgumentException)
+            {
+                throw new InvalidDataException($"{path} is not a shader corpus or capture file: {e.Message}", e);
+            }
         }
 
         /// <summary>
-        /// Reads the entries of a corpus file, a capture file, or every <c>*.json</c> of a folder and its subfolders, one entry
+        /// Reads the entries of a corpus or capture file, or of every <c>*.json</c> of a folder and its subfolders, one entry
         /// per permutation: entries with the same <see cref="Hash"/> are kept once, merged (see <see cref="Merge"/>).
         /// </summary>
-        /// <param name="path">A corpus file (written by <see cref="WriteFile"/>), a capture file (written by <see cref="ToJson"/>),
-        /// or a folder of such files.</param>
+        /// <param name="path">A file written by <see cref="WriteFile"/>, or a folder of such files.</param>
         /// <returns>The entries, sorted by <see cref="Id"/>.</returns>
         /// <exception cref="InvalidDataException">A file is not a corpus or capture file; the message names it.</exception>
         public static List<ShaderCorpusEntry> Read(string path)
@@ -167,7 +177,7 @@ namespace Stride.Shaders.Compiler
             var entries = new Dictionary<string, ShaderCorpusEntry>();
             foreach (var file in files)
             {
-                foreach (var entry in ReadCorpusOrCaptureFile(file))
+                foreach (var entry in ReadFile(file))
                 {
                     if (entries.TryGetValue(entry.Hash, out var existing))
                         existing.Merge(entry);
@@ -178,75 +188,123 @@ namespace Stride.Shaders.Compiler
             return entries.Values.OrderBy(x => x.Id, StringComparer.Ordinal).ToList();
         }
 
-        // A corpus file is an array of entries, a capture file one entry
-        private static List<ShaderCorpusEntry> ReadCorpusOrCaptureFile(string file)
-        {
-            var bytes = File.ReadAllBytes(file);
-            try
-            {
-                using var document = JsonDocument.Parse(bytes);
-                return document.RootElement.ValueKind == JsonValueKind.Array
-                    ? document.RootElement.EnumerateArray().Select(ReadEntry).ToList()
-                    : [ReadEntry(document.RootElement)];
-            }
-            catch (Exception e) when (e is JsonException or InvalidDataException or KeyNotFoundException or InvalidOperationException or InvalidCastException or ArgumentException)
-            {
-                throw new InvalidDataException($"{file} is not a shader corpus or capture file: {e.Message}", e);
-            }
-        }
+        /// <summary>
+        /// Writes a corpus file (a capture file is one with a single entry), entries sorted by <see cref="Id"/> so the file
+        /// only changes where permutations change.
+        /// </summary>
+        public static void WriteFile(string path, IEnumerable<ShaderCorpusEntry> entries) => File.WriteAllText(path, ToJson(entries));
 
         /// <summary>
-        /// Writes the entries sorted by <see cref="Id"/>, so the file only changes where permutations change.
+        /// Writes the text of a corpus file: indented JSON, entries sorted by <see cref="Id"/>, <see cref="Sources"/> included.
         /// </summary>
-        public static void WriteFile(string path, IEnumerable<ShaderCorpusEntry> entries)
-        {
-            using var stream = File.Create(path);
-            using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
-            writer.WriteStartArray();
-            foreach (var entry in entries.OrderBy(x => x.Id, StringComparer.Ordinal))
-                WriteEntry(writer, entry, forHash: false);
-            writer.WriteEndArray();
-        }
-
-        /// <summary>
-        /// Writes one entry as indented JSON, <see cref="Sources"/> included: the format of a capture file.
-        /// </summary>
-        /// <param name="entry">The entry to write.</param>
+        /// <param name="entries">The entries to write.</param>
         /// <returns>The JSON text, read back by <see cref="FromJson"/>.</returns>
-        public static string ToJson(ShaderCorpusEntry entry)
+        public static string ToJson(IEnumerable<ShaderCorpusEntry> entries)
         {
             using var stream = new MemoryStream();
-            using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
-                WriteEntry(writer, entry, forHash: false);
-            return Encoding.UTF8.GetString(stream.ToArray());
+            using (var writer = new Utf8JsonWriter(stream))
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("format", CurrentFormat);
+                writer.WriteStartArray("entries");
+                foreach (var entry in entries.OrderBy(x => x.Id, StringComparer.Ordinal))
+                    WriteEntry(writer, entry, forHash: false);
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+            using var document = JsonDocument.Parse(stream.ToArray());
+            var text = new StringBuilder();
+            Indent(text, document.RootElement, 0, 0, 0);
+            return text.Append('\n').ToString();
         }
 
         /// <summary>
-        /// Reads one entry written by <see cref="ToJson"/>.
+        /// Reads the text of a corpus or capture file, of any format up to <see cref="CurrentFormat"/>.
         /// </summary>
-        /// <param name="json">The JSON text of the entry.</param>
-        /// <returns>The entry, with its <see cref="Sources"/>.</returns>
+        /// <param name="json">The JSON text.</param>
+        /// <returns>The entries, in the order of the text, with their <see cref="Sources"/>.</returns>
         /// <exception cref="InvalidDataException">The JSON holds a value the corpus format doesn't use, or has a newer format.</exception>
-        public static ShaderCorpusEntry FromJson(string json)
+        public static List<ShaderCorpusEntry> FromJson(string json)
         {
             using var document = JsonDocument.Parse(json);
-            return ReadEntry(document.RootElement);
+            return ReadEntries(document.RootElement);
         }
 
-        // The hash leaves out what doesn't change the compiled shader: the format, the version and the sources
+        // Format 0 has no header: a corpus file is an array of entries, a capture file one entry
+        private static List<ShaderCorpusEntry> ReadEntries(JsonElement root)
+        {
+            if (root.ValueKind == JsonValueKind.Array)
+                return root.EnumerateArray().Select(ReadEntry).ToList();
+            if (!root.TryGetProperty("format", out var formatElement))
+                return [ReadEntry(root)];
+            var format = formatElement.GetInt32();
+            if (format > CurrentFormat)
+                throw new InvalidDataException($"The file has format {format}, written by a newer Stride: this one reads formats up to {CurrentFormat}");
+            return root.GetProperty("entries").EnumerateArray().Select(ReadEntry).ToList();
+        }
+
+        // Writes the element as indented JSON, on one line where MaxLineLength allows: it starts at column, and the comma
+        // that follows it, if any, takes the last
+        private static void Indent(StringBuilder text, JsonElement element, int indent, int column, int comma)
+        {
+            if (element.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
+            {
+                text.Append(element.GetRawText());
+                return;
+            }
+            if (OneLine(element) is { } line && column + line.Length + comma <= MaxLineLength)
+            {
+                text.Append(line);
+                return;
+            }
+            var isObject = element.ValueKind == JsonValueKind.Object;
+            text.Append(isObject ? '{' : '[');
+            var children = Children(element).ToList();
+            for (var i = 0; i < children.Count; ++i)
+            {
+                var (prefix, value) = children[i];
+                text.Append(i == 0 ? "\n" : ",\n").Append(' ', indent + 2).Append(prefix);
+                Indent(text, value, indent + 2, indent + 2 + prefix.Length, i < children.Count - 1 ? 1 : 0);
+            }
+            text.Append('\n').Append(' ', indent).Append(isObject ? '}' : ']');
+        }
+
+        // The list or object on one line, or null when it holds an object
+        private static string? OneLine(JsonElement element)
+        {
+            var values = new List<string>();
+            foreach (var (prefix, value) in Children(element))
+            {
+                var line = value.ValueKind switch
+                {
+                    JsonValueKind.Object => null,
+                    JsonValueKind.Array => OneLine(value),
+                    _ => value.GetRawText(),
+                };
+                if (line == null)
+                    return null;
+                values.Add(prefix + line);
+            }
+            if (element.ValueKind == JsonValueKind.Array)
+                return $"[{string.Join(", ", values)}]";
+            return values.Count == 0 ? "{}" : $"{{ {string.Join(", ", values)} }}";
+        }
+
+        // The property names are escaped as Utf8JsonWriter escapes them: both use the default encoder
+        private static IEnumerable<(string Prefix, JsonElement Value)> Children(JsonElement element) => element.ValueKind == JsonValueKind.Object
+            ? element.EnumerateObject().Select(x => ($"\"{JsonEncodedText.Encode(x.Name)}\": ", x.Value))
+            : element.EnumerateArray().Select(x => ("", x));
+
+        // The hash leaves out what doesn't change the compiled shader: the versions and the sources
         private static void WriteEntry(Utf8JsonWriter writer, ShaderCorpusEntry entry, bool forHash)
         {
             writer.WriteStartObject();
-            if (!forHash)
+            if (!forHash && entry.Versions.Count > 0)
             {
-                writer.WriteNumber("format", CurrentFormat);
-                if (entry.Versions.Count > 0)
-                {
-                    writer.WriteStartObject("versions");
-                    foreach (var (name, version) in entry.Versions)
-                        writer.WriteString(name, version);
-                    writer.WriteEndObject();
-                }
+                writer.WriteStartObject("versions");
+                foreach (var (name, version) in entry.Versions)
+                    writer.WriteString(name, version);
+                writer.WriteEndObject();
             }
             writer.WriteString("effect", entry.EffectName);
             writer.WriteString("profile", entry.Profile.ToString());
@@ -271,9 +329,6 @@ namespace Stride.Shaders.Compiler
 
         private static ShaderCorpusEntry ReadEntry(JsonElement element)
         {
-            var format = element.TryGetProperty("format", out var formatElement) ? formatElement.GetInt32() : 0;
-            if (format > CurrentFormat)
-                throw new InvalidDataException($"The entry has format {format}, written by a newer Stride: this one reads formats up to {CurrentFormat}");
             var mixin = (ShaderMixinSource)ReadSource(element.GetProperty("mixin"));
             var effectName = element.GetProperty("effect").GetString()!;
             mixin.Name = effectName;
@@ -295,9 +350,10 @@ namespace Stride.Shaders.Compiler
             return entry;
         }
 
-        // Format 1: an entry is { format, versions?, effect, profile, sources?, mixin, classes? } (versions: { upgrader name:
-        // version }, classes: { name: code }). In a mixin tree, a class without generics is a string, other classes are
-        // { class, generics?, code? }, a mixin is { mixins, compositions?, macros? } and a composition array is a JSON array.
+        // Format 1: a file is { format, entries }, an entry { versions?, effect, profile, sources?, mixin, classes? }
+        // (versions: { upgrader name: version }, classes: { name: code }). In a mixin tree, a class without generics is a
+        // string, other classes are { class, generics?, code? }, a mixin is { mixins, compositions?, macros? } and a
+        // composition array is a JSON array.
         private static void WriteSource(Utf8JsonWriter writer, ShaderSource source)
         {
             switch (source)

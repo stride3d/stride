@@ -119,7 +119,7 @@ namespace Stride.Shaders.Compiler
 
                 // Write then move, so a reader (or another compiler thread) never sees a partial file
                 var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
-                File.WriteAllText(tempPath, ShaderCorpusEntry.ToJson(entry));
+                File.WriteAllText(tempPath, ShaderCorpusEntry.ToJson([entry]));
                 try
                 {
                     File.Move(tempPath, path);
