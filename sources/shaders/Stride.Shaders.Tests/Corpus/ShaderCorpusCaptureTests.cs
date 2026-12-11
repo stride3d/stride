@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core.IO;
+using Stride.Core.Storage;
 using Stride.Graphics;
 using Stride.Shaders.Compiler;
 
@@ -68,6 +69,41 @@ public class ShaderCorpusCaptureTests
         {
             ShaderCorpusCapture.Disable();
             Environment.SetEnvironmentVariable(variable, original);
+            temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CaptureKeepsTheCodeOfClassesRegisteredInMemory()
+    {
+        const string baseCode = "shader CorpusMemoryBase { RWBuffer<float> Output; float Value() { return 1.0f; } };";
+        const string fillCode = "shader CorpusMemoryFill : CorpusMemoryBase { [numthreads(1, 1, 1)] void CSMain() { Output[0] = Value(); } };";
+        var compiler = new EffectCompiler(null!);
+        var sourceManager = compiler.GetFileShaderLoader().SourceManager;
+        sourceManager.AddShaderSource("CorpusMemoryBase", baseCode, "CorpusMemoryBase.sdsl");
+        sourceManager.AddShaderSource("CorpusMemoryFill", fillCode, "CorpusMemoryFill.sdsl");
+        sourceManager.AddShaderSource("CorpusMemoryUnused", "shader CorpusMemoryUnused { };", "CorpusMemoryUnused.sdsl");
+
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            ShaderCorpusCapture.Enable(temp.FullName);
+            // Through a chain, as the effect system compiles: the cache asks the compiler it wraps for the classes
+            using var chain = new EffectCompilerChain(compiler);
+            var parameters = new CompilerParameters();
+            parameters.EffectParameters.Platform = GraphicsPlatform.Vulkan;
+            chain.Compile(new ShaderMixinSource { Name = "CorpusMemoryEffect", Mixins = { new ShaderClassSource("CorpusMemoryFill") } }, parameters);
+
+            // The class the tree mixes and the one it inherits, not the unused one; the code is part of the permutation
+            var entry = ShaderCorpusEntry.FromJson(File.ReadAllText(Assert.Single(Directory.EnumerateFiles(temp.FullName, "*.json"))));
+            Assert.Equal(new SortedDictionary<string, string> { ["CorpusMemoryBase"] = baseCode, ["CorpusMemoryFill"] = fillCode }, entry.Classes);
+            var withoutClasses = new ShaderCorpusEntry(entry.EffectName, entry.Profile, entry.Mixin);
+            Assert.NotEqual(withoutClasses.Hash, entry.Hash);
+            Assert.Equal(entry.Hash, ShaderCorpusEntry.FromJson(ShaderCorpusEntry.ToJson(entry)).Hash);
+        }
+        finally
+        {
+            ShaderCorpusCapture.Disable();
             temp.Delete(recursive: true);
         }
     }

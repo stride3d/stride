@@ -90,6 +90,9 @@ namespace Stride.Shaders.Compiler
             hlslBackendCache.Clear();
         }
 
+        protected override string? GetInMemoryShaderSource(string className)
+            => GetFileShaderLoader().SourceManager.TryGetAddedShaderSource(className, out var sourceCode) ? sourceCode : null;
+
         public FileShaderLoader GetFileShaderLoader()
         {
             lock (shaderMixinParserLock)
