@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Stride.AssetCompiler;
+using Stride.Core.Assets.Selectors;
 using Stride.Core.IO;
 using Stride.Core.Serialization;
 using Stride.Core.Serialization.Contents;
@@ -65,13 +66,55 @@ public sealed class TestBundlePackerMissingContent : IDisposable
     }
 
     [Fact]
-    public void MissingRootAssetKeepsItsMessage()
+    public void MissingRootAssetExplainsCompilationInclusion()
     {
         var bundle = new ResolvedBundle(new Bundle { Name = "default" });
 
         var exception = Assert.Throws<InvalidOperationException>(() => new BundlePacker().CollectBundle(provider, bundle, "NotCompiled", referencedBy: null));
 
-        Assert.Equal("Could not find asset NotCompiled for bundle default", exception.Message);
+        Assert.Equal("Could not find asset NotCompiled for bundle default: no compiled content was found. "
+            + "Ensure the asset is included in compilation as a root asset or a dependency of a root asset, and check for earlier build errors.", exception.Message);
+        Assert.Empty(bundle.IndexMap);
+    }
+
+    [Fact]
+    public void TaggedAssetWithoutCompiledContentFailsWithCompilationGuidance()
+    {
+        using var session = new PackageSession();
+        var package = new Package { Meta = { Name = "MyGame" } };
+        package.Assets.Add(new AssetItem("/MyGame/Prefabs/Unused", new AssetObjectTest { Tags = { "packagetag" } }));
+        session.Projects.Add(new StandalonePackage(package));
+        var selector = new TagSelector { Tags = { "packagetag" } };
+        var bundle = new Bundle { Name = "TextBundle", Selectors = { selector } };
+
+        var selectedUrl = Assert.Single(selector.Select(session, provider.ContentIndexMap));
+        Assert.Equal("/MyGame/Prefabs/Unused", selectedUrl);
+        Assert.Empty(package.RootAssets);
+        Assert.False(provider.ContentIndexMap.TryGetValue(selectedUrl, out _));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => new BundlePacker().CollectReferences(provider, bundle, [], selectedUrl, referencedBy: null));
+
+        Assert.Equal($"Could not find asset {selectedUrl} for bundle TextBundle: no compiled content was found. "
+            + "Ensure the asset is included in compilation as a root asset or a dependency of a root asset, and check for earlier build errors.", exception.Message);
+        Assert.DoesNotContain("GetRuntimeTypes", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompiledSelectedAssetIsCollected()
+    {
+        const string assetUrl = "/MyGame/Prefabs/Compiled";
+        WriteChunk(assetUrl, []);
+        var bundle = new Bundle { Name = "TextBundle" };
+        var assets = new HashSet<string>();
+        var packer = new BundlePacker();
+
+        packer.CollectReferences(provider, bundle, assets, assetUrl, referencedBy: null);
+        var resolvedBundle = new ResolvedBundle(bundle);
+        packer.CollectBundle(provider, resolvedBundle, assetUrl, referencedBy: null);
+
+        Assert.Equal(assetUrl, Assert.Single(assets));
+        Assert.Equal(provider.ContentIndexMap[assetUrl], resolvedBundle.IndexMap[assetUrl]);
+        Assert.Single(resolvedBundle.IndexMap);
     }
 
     // A chunk as the content manager writes it: its header, then the list of the content it references
