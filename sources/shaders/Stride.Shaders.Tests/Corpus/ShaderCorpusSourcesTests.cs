@@ -69,6 +69,49 @@ public class ShaderCorpusSourcesTests
     }
 
     [Fact]
+    public void AnEntryNamesItsFormatAndVersionsOutsideItsHash()
+    {
+        const string entryBeforeFormat = """{ "effect": "CorpusA", "profile": "Level_11_0", "mixin": { "mixins": [ "CorpusA" ] } }""";
+        ShaderCorpusEntry Entry(params (string Upgrader, string Version)[] versions)
+        {
+            var entry = new ShaderCorpusEntry("CorpusA", GraphicsProfile.Level_11_0, new ShaderMixinSource { Mixins = { new ShaderClassSource("CorpusA") } });
+            entry.Versions.Clear();
+            foreach (var (upgrader, version) in versions)
+                entry.Versions.Add(upgrader, version);
+            return entry;
+        }
+
+        var entry = new ShaderCorpusEntry("CorpusA", GraphicsProfile.Level_11_0, new ShaderMixinSource { Mixins = { new ShaderClassSource("CorpusA") } });
+        var strideVersion = Assert.Single(entry.Versions, x => x.Key == ShaderCorpusEntry.StrideUpgrader).Value;
+        Assert.True(Version.TryParse(strideVersion, out _), strideVersion);
+        entry.Versions.Add("Plugin", "2.1.0");
+
+        var json = ShaderCorpusEntry.ToJson(entry);
+        Assert.Contains($"\"format\": {ShaderCorpusEntry.CurrentFormat}", json);
+        var read = ShaderCorpusEntry.FromJson(json);
+        Assert.Equal(entry.Versions, read.Versions);
+        Assert.Equal(entry.Hash, read.Hash);
+
+        var old = ShaderCorpusEntry.FromJson(entryBeforeFormat);
+        Assert.Empty(old.Versions);
+        Assert.Equal(entry.Hash, old.Hash);
+        Assert.DoesNotContain("\"versions\"", ShaderCorpusEntry.ToJson(old));
+
+        var newer = $$"""{ "format": {{ShaderCorpusEntry.CurrentFormat + 1}}, "effect": "CorpusA", "profile": "Level_11_0", "mixin": { "mixins": [ "CorpusA" ] } }""";
+        Assert.Throws<InvalidDataException>(() => ShaderCorpusEntry.FromJson(newer));
+
+        // The same permutation captured by several versions keeps the newest of each upgrader
+        var merged = Entry(("Stride", "4.4.4"));
+        merged.Merge(Entry(("Stride", "4.6.0"), ("Plugin", "1.0.0")));
+        merged.Merge(Entry(("Stride", "4.5.11"), ("Plugin", "2.0.0")));
+        merged.Merge(Entry());
+        Assert.Equal(["Plugin=2.0.0", "Stride=4.6.0"], merged.Versions.Select(x => $"{x.Key}={x.Value}"));
+
+        var other = new ShaderCorpusEntry("CorpusB", GraphicsProfile.Level_11_0, new ShaderMixinSource { Mixins = { new ShaderClassSource("CorpusB") } });
+        Assert.Throws<ArgumentException>(() => merged.Merge(other));
+    }
+
+    [Fact]
     public void ExternalShaderRootsAreNamedByTheirFolder()
     {
         var temp = Path.GetTempPath();
