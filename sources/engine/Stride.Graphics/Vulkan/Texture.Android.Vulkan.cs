@@ -33,7 +33,7 @@ namespace Stride.Graphics
             NativePipelineStageMask = GraphicsDevice.ShaderStages;
             LayoutTracker.Initialize(BarrierLayout.ShaderResource, ArraySize * MipLevelCount);
             // A new image: what the submissions left applies to the previous one
-            SubmittedLayouts = null;
+            SubmittedLayouts = default;
             IsInitialized = true;
             importedImageHandled = true;
         }

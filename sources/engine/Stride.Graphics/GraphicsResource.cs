@@ -52,7 +52,7 @@ namespace Stride.Graphics
         ///   The layout the command lists submitted so far left each subresource in (<see langword="null"/> while unknown),
         ///   read and written under the queue lock. See <see cref="SubmittedLayoutReplay"/>.
         /// </summary>
-        internal BarrierLayout?[] SubmittedLayouts;
+        internal SubmittedSubresourceLayouts SubmittedLayouts;
 
         /// <summary>
         ///   Whether this resource lives on a CPU-visible heap (Upload / Readback on D3D12, host-visible
