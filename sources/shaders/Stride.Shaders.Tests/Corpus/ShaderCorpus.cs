@@ -16,7 +16,7 @@ using Stride.Shaders.Spirv.Tools;
 namespace Stride.Shaders.Parsers.Tests.Corpus;
 
 /// <summary>
-/// The permutations the corpus test compiles: the captured corpus (<c>corpus.json</c>, or the file STRIDE_SHADER_CORPUS_FILE
+/// The permutations the corpus test compiles: the captured corpus (<c>corpus.json</c>, or the file STRIDE_SHADER_CORPUS_PATH
 /// names, see <c>Corpus/README.md</c>) plus one entry per <c>RenderTests</c> shader.
 /// </summary>
 static class ShaderCorpus
@@ -49,10 +49,10 @@ static class ShaderCorpus
     public static string CorpusDirectory => Path.Combine(RepositoryRoot, "sources", "shaders", "Stride.Shaders.Tests", "Corpus");
 
     /// <summary>
-    /// Written by Stride.Shaders.CorpusCapture: <c>corpus.json</c> of this folder, or the file STRIDE_SHADER_CORPUS_FILE names
+    /// Written by Stride.Shaders.CorpusCapture: <c>corpus.json</c> of this folder, or the file STRIDE_SHADER_CORPUS_PATH names
     /// (the corpus of an application).
     /// </summary>
-    public static string CorpusFile => CorpusFileFrom(Environment.GetEnvironmentVariable("STRIDE_SHADER_CORPUS_FILE"));
+    public static string CorpusFile => CorpusFileFrom(Environment.GetEnvironmentVariable("STRIDE_SHADER_CORPUS_PATH"));
 
     internal static string CorpusFileFrom(string? variable) => variable is { Length: > 0 } ? Path.GetFullPath(variable) : Path.Combine(CorpusDirectory, "corpus.json");
 

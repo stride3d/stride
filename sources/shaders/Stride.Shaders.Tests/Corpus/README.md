@@ -81,7 +81,7 @@ generic parameter since): reported, not a difference. A permutation that compile
 
 An application can run its own corpus with the same test, from outside the repository:
 
-- `STRIDE_SHADER_CORPUS_FILE=<corpus.json>`: the corpus to compile instead of this folder's `corpus.json` (relative to
+- `STRIDE_SHADER_CORPUS_PATH=<corpus.json>`: the corpus to compile instead of this folder's `corpus.json` (relative to
   the folder `dotnet test` runs in, or a full path).
 - `STRIDE_SHADER_CORPUS_SHADER_ROOTS=<folder>;<folder>...` (`:` between folders on Linux and macOS): more folders searched
   for its `.sdsl` files, recursively, after Stride's own (on a name clash, Stride's class wins). Their classes are not
