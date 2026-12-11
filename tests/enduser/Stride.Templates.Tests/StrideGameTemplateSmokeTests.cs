@@ -110,7 +110,8 @@ public class StrideGameTemplateSmokeTests
                 InstantiateUpdateOnlyAndValidate(workspace, projectName: "SmokeUpdateOnly");
                 InstantiateSpacedNameAndValidate(workspace, projectName: "Smoke Spaced Game");
                 InstantiateSkipSolutionAndValidate(workspace, projectName: "SmokeSkipSolution");
-                InstantiateDottedPluginNameAndValidate(workspace, pluginName: "Smoke.Fog", typeName: "Fog");
+                InstantiatePluginExampleDottedNameAndValidate(workspace, pluginName: "Smoke.Fog", typeName: "Fog");
+                InstantiateEmptyPluginAndValidate(workspace, pluginName: "SmokeEmptyPlugin");
                 InstantiateAssetPackAndValidate(workspace, gameProjectName: "SmokeBlankGame");
             }
             finally
@@ -266,7 +267,7 @@ public class StrideGameTemplateSmokeTests
     /// are named after the last segment, so <c>Smoke.Fog</c> declares <c>Smoke.Fog.FogComponent</c> (not the invalid
     /// <c>Smoke.FogComponent</c>) and its asset file extension is <c>.sdfog</c>.
     /// </summary>
-    private void InstantiateDottedPluginNameAndValidate(string workspace, string pluginName, string typeName)
+    private void InstantiatePluginExampleDottedNameAndValidate(string workspace, string pluginName, string typeName)
     {
         var newResult = RunDotnet(workspace, "new", "stride-plugin-example", "-n", pluginName);
         Assert.True(newResult.exitCode == 0, $"dotnet new stride-plugin-example -n {pluginName} failed:\n{newResult.output}");
@@ -282,6 +283,22 @@ public class StrideGameTemplateSmokeTests
         Assert.True(File.Exists(Path.Combine(instantiated, $"{pluginName}.Assets", $"{pluginName}.Assets.csproj")), "Expected the Assets project to keep the dotted name");
         Assert.Contains($"public class {typeName}Asset ", File.ReadAllText(Path.Combine(instantiated, $"{pluginName}.Assets", $"{typeName}Asset.cs")));
         Assert.Contains($"public sealed class {typeName}EditorPlugin ", File.ReadAllText(Path.Combine(instantiated, $"{pluginName}.Editor", $"{typeName}EditorPlugin.cs")));
+        AssertRecordsStrideVersion(instantiated);
+    }
+
+    /// <summary>
+    /// stride-plugin: check if all three projects are created, solution + gitignore and engine version.
+    /// </summary>
+    private void InstantiateEmptyPluginAndValidate(string workspace, string pluginName)
+    {
+        var newResult = RunDotnet(workspace, "new", "stride-plugin-example", "-n", pluginName);
+        Assert.True(newResult.exitCode == 0, $"dotnet new stride-plugin-example -n {pluginName} failed:\n{newResult.output}");
+
+        var instantiated = Path.Combine(workspace, pluginName);
+        Assert.True(File.Exists(Path.Combine(instantiated, pluginName, $"{pluginName}.csproj")));
+        Assert.True(File.Exists(Path.Combine(instantiated, $"{pluginName}.Assets", $"{pluginName}.Assets.csproj")));
+        Assert.True(File.Exists(Path.Combine(instantiated, $"{pluginName}.Editor", $"{pluginName}.Editor.csproj")));
+        AssertSolutionAndGitIgnore(instantiated, isSample: false);
         AssertRecordsStrideVersion(instantiated);
     }
 
