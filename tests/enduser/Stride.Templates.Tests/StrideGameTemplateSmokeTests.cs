@@ -262,7 +262,7 @@ public class StrideGameTemplateSmokeTests
     }
 
     /// <summary>
-    /// stride-plugin with a dotted name (the NuGet convention): project names and namespaces keep the dots, the types
+    /// stride-plugin-example with a dotted name (the NuGet convention): project names and namespaces keep the dots, the types
     /// are named after the last segment, so <c>Smoke.Fog</c> declares <c>Smoke.Fog.FogComponent</c> (not the invalid
     /// <c>Smoke.FogComponent</c>) and its asset file extension is <c>.sdfog</c>.
     /// </summary>
