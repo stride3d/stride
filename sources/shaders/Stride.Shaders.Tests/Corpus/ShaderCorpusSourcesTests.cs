@@ -8,8 +8,8 @@ using Stride.Shaders.Compiler;
 namespace Stride.Shaders.Parsers.Tests.Corpus;
 
 /// <summary>
-/// Where the corpus test finds its permutations and their shaders: another corpus file and shader folders outside the
-/// repository (the corpus of an application).
+/// Where the corpus test finds its permutations and their shaders: another corpus file or folder, and shader folders
+/// outside the repository (the corpus of an application).
 /// </summary>
 public class ShaderCorpusSourcesTests
 {
@@ -26,11 +26,46 @@ public class ShaderCorpusSourcesTests
         """;
 
     [Fact]
-    public void TheCorpusFileCanBeAnotherOne()
+    public void TheCorpusCanBeAnotherFileOrAFolder()
     {
-        Assert.Equal(Path.Combine(ShaderCorpus.CorpusDirectory, "corpus.json"), ShaderCorpus.CorpusFileFrom(null));
-        Assert.Equal(Path.Combine(ShaderCorpus.CorpusDirectory, "corpus.json"), ShaderCorpus.CorpusFileFrom(""));
-        Assert.Equal(Path.GetFullPath("app/corpus.json"), ShaderCorpus.CorpusFileFrom("app/corpus.json"));
+        Assert.Equal(Path.Combine(ShaderCorpus.CorpusDirectory, "corpus.json"), ShaderCorpus.CorpusPathFrom(null));
+        Assert.Equal(Path.Combine(ShaderCorpus.CorpusDirectory, "corpus.json"), ShaderCorpus.CorpusPathFrom(""));
+        Assert.Equal(Path.GetFullPath("app/corpus.json"), ShaderCorpus.CorpusPathFrom("app/corpus.json"));
+        Assert.Equal(Path.GetFullPath("app/corpus"), ShaderCorpus.CorpusPathFrom("app/corpus"));
+    }
+
+    [Fact]
+    public void AFolderOfCorpusAndCaptureFilesGivesEachPermutationOnce()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            ShaderCorpusEntry.WriteFile(Path.Combine(temp.FullName, "project.json"), [Entry("CorpusB", "project"), Entry("CorpusA", "project")]);
+            var captures = Directory.CreateDirectory(Path.Combine(temp.FullName, "captures", "client"));
+            File.WriteAllText(Path.Combine(captures.FullName, "CorpusA.client.json"), ShaderCorpusEntry.ToJson(Entry("CorpusA", "client")));
+            File.WriteAllText(Path.Combine(temp.FullName, "notes.txt"), "not a corpus file");
+
+            var entries = ShaderCorpusEntry.Read(temp.FullName);
+            Assert.Equal(["CorpusA", "CorpusB"], entries.Select(x => x.EffectName));
+            Assert.Equal(["client", "project"], entries[0].Sources);
+            Assert.Equal(["project"], entries[1].Sources);
+            Assert.Equal(["CorpusA", "CorpusB"], ShaderCorpusEntry.Read(Path.Combine(temp.FullName, "project.json")).Select(x => x.EffectName));
+
+            File.WriteAllText(Path.Combine(captures.FullName, "results.json"), """{ "passed": 3 }""");
+            var error = Assert.Throws<InvalidDataException>(() => ShaderCorpusEntry.Read(temp.FullName));
+            Assert.Contains("results.json", error.Message);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+
+        static ShaderCorpusEntry Entry(string className, string source)
+        {
+            var entry = new ShaderCorpusEntry(className, GraphicsProfile.Level_11_0, new ShaderMixinSource { Mixins = { new ShaderClassSource(className) } });
+            entry.Sources.Add(source);
+            return entry;
+        }
     }
 
     [Fact]

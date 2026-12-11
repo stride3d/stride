@@ -81,8 +81,9 @@ generic parameter since): reported, not a difference. A permutation that compile
 
 An application can run its own corpus with the same test, from outside the repository:
 
-- `STRIDE_SHADER_CORPUS_PATH=<corpus.json>`: the corpus to compile instead of this folder's `corpus.json` (relative to
-  the folder `dotnet test` runs in, or a full path).
+- `STRIDE_SHADER_CORPUS_PATH=<file or folder>`: the corpus to compile instead of this folder's `corpus.json` (relative to
+  the folder `dotnet test` runs in, or a full path). A folder is read with its subfolders: each `*.json` in it is a
+  corpus file or a capture file, and a permutation found in several files is compiled once.
 - `STRIDE_SHADER_CORPUS_SHADER_ROOTS=<folder>;<folder>...` (`:` between folders on Linux and macOS): more folders searched
   for its `.sdsl` files, recursively, after Stride's own (on a name clash, Stride's class wins). Their classes are not
   engine shader classes: `uncovered.txt` lists Stride's only.
@@ -91,7 +92,11 @@ The reports name a file of such a folder `@<folder name>/<path in the folder>` (
 the same name) and show its lines like those of the repository. Set `STRIDE_SHADER_CORPUS_BASELINE` and
 `STRIDE_SHADER_CORPUS_OUTPUT` too, so that these runs don't replace those of Stride's corpus. `build/shader-corpus-diff.ps1`
 reads both variables and compiles the base with the same corpus; the base commit must know them, or it compiles Stride's
-corpus.
+corpus. For a folder, the base commit must also read folders.
+
+How the corpus is laid out is the application's choice. A single game can keep one `corpus.json`, like Stride. A tool
+that captures the shaders of many projects can keep one file per project or per kind of shader (capture each group into
+a folder of its own, then merge each folder into its own file with the tool below), or run its capture folder as it is.
 
 ## In CI
 
@@ -207,9 +212,9 @@ name only: run its corpus with `STRIDE_SHADER_CORPUS_SHADER_ROOTS`.
 Asset builds exclude replays of old effect logs from the capture. To cover a feature the capture run never reaches,
 add a scenario in a fixture or an engine test.
 
-The tool builds `corpus.json` from empty out of the sources it is given. `--corpus` takes an existing `corpus.json`,
-`--embedded` `EmbeddedEffects.yaml` files or folders, `--capture` capture folders (searched recursively). To rebuild
-the corpus locally:
+The tool builds `corpus.json` from empty out of the sources it is given. `--corpus` takes an existing `corpus.json` (or a
+folder of corpus files), `--embedded` `EmbeddedEffects.yaml` files or folders, `--capture` capture folders (searched
+recursively). To rebuild the corpus locally:
 
 ```
 dotnet run --project sources/tools/Stride.Shaders.CorpusCapture -- --embedded sources/engine/Stride.Graphics --capture <folder> [--capture <folder>...]
