@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -65,6 +66,17 @@ namespace Stride.Shaders.Compiler
         /// <param name="effectParameters">The parameters of the compile; their profile is part of the entry.</param>
         public static void Record(ShaderMixinSource mixinTree, EffectCompilerParameters effectParameters)
         {
+            Record(mixinTree, effectParameters, null);
+        }
+
+        /// <inheritdoc cref="Record(ShaderMixinSource, EffectCompilerParameters)"/>
+        /// <param name="mixinTree">The mixin tree given to the effect compiler, before the platform macros are added.</param>
+        /// <param name="effectParameters">The parameters of the compile; their profile is part of the entry.</param>
+        /// <param name="inMemorySource">Gets the code of a shader class the compiler holds in memory, or <see langword="null"/>
+        /// for a class of a file. The entry keeps the code of such classes that the tree mixes, and of such classes their
+        /// code names, so that it compiles without the application.</param>
+        public static void Record(ShaderMixinSource mixinTree, EffectCompilerParameters effectParameters, Func<string, string?>? inMemorySource)
+        {
             var outputDirectory = Volatile.Read(ref captureDirectory);
             if (string.IsNullOrEmpty(outputDirectory) || NotRecording.Value || string.IsNullOrEmpty(mixinTree.Name))
                 return;
@@ -76,7 +88,7 @@ namespace Stride.Shaders.Compiler
                     ?? Source
                     ?? Assembly.GetEntryAssembly()?.GetName().Name
                     ?? Process.GetCurrentProcess().ProcessName;
-                var entry = new ShaderCorpusEntry(mixinTree.Name, effectParameters.Profile, mixinTree);
+                var entry = new ShaderCorpusEntry(mixinTree.Name, effectParameters.Profile, mixinTree, inMemorySource != null ? InMemoryClasses(mixinTree, inMemorySource) : null);
                 entry.Sources.Add(tag);
 
                 // One file per permutation and tag: processes never write the same file, and merging the folder gives each
@@ -103,6 +115,68 @@ namespace Stride.Shaders.Compiler
             {
                 // Capture is a debug aid, it must never fail a compile
                 Debug.WriteLine($"Shader corpus capture failed for {mixinTree.Name}: {e.Message}");
+            }
+        }
+
+        // The classes of the tree held in memory, and those their code names (inheritance, compositions, static calls...):
+        // every identifier of their code is looked up, as a name that is not a class only costs a lookup
+        private static SortedDictionary<string, string> InMemoryClasses(ShaderMixinSource mixinTree, Func<string, string?> inMemorySource)
+        {
+            var classes = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var pending = new Stack<string>();
+            AddSource(mixinTree);
+            while (pending.TryPop(out var name))
+            {
+                if (inMemorySource(name) is not { } code)
+                    continue;
+                classes.Add(name, code);
+                AddIdentifiers(code);
+            }
+            return classes;
+
+            void AddSource(ShaderSource source)
+            {
+                switch (source)
+                {
+                    case ShaderClassCode classCode:
+                        Add(classCode.ClassName);
+                        if (classCode is ShaderClassString classString)
+                            AddIdentifiers(classString.ShaderSourceCode);
+                        break;
+                    case ShaderArraySource arraySource:
+                        foreach (var value in arraySource.Values)
+                            AddSource(value);
+                        break;
+                    case ShaderMixinSource mixinSource:
+                        foreach (var mixin in mixinSource.Mixins)
+                            AddSource(mixin);
+                        foreach (var composition in mixinSource.Compositions)
+                            AddSource(composition.Value);
+                        break;
+                }
+            }
+
+            void AddIdentifiers(string code)
+            {
+                for (var i = 0; i < code.Length;)
+                {
+                    if (!char.IsAsciiLetter(code[i]) && code[i] != '_')
+                    {
+                        i++;
+                        continue;
+                    }
+                    var start = i;
+                    while (i < code.Length && (char.IsAsciiLetterOrDigit(code[i]) || code[i] == '_'))
+                        i++;
+                    Add(code[start..i]);
+                }
+            }
+
+            void Add(string name)
+            {
+                if (seen.Add(name))
+                    pending.Push(name);
             }
         }
     }
