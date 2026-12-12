@@ -12,7 +12,7 @@ namespace Stride.Shaders.Compilers;
 using Compiler = Silk.NET.SPIRV.Cross.Compiler;
 using Result = Silk.NET.SPIRV.Cross.Result;
 
-public unsafe record struct SpirvTranslator(ReadOnlyMemory<uint> Words)
+public unsafe partial record struct SpirvTranslator(ReadOnlyMemory<uint> Words)
 {
     static readonly Cross cross;
     static readonly Logger Log = GlobalLogger.GetLogger("SpirvTranslator");
@@ -69,11 +69,12 @@ public unsafe record struct SpirvTranslator(ReadOnlyMemory<uint> Words)
         Compiler* compiler = null;
         Resources* resources = null;
         byte* translated = null;
+        var words = AddIterationCounters(Words);
         if (cross.ContextCreate(&context) != Result.Success)
             throw new Exception($"{cross.ContextCreate(&context)} : Could not create spirv context");
-        fixed (uint* w = Words.Span)
-            if (cross.ContextParseSpirv(context, w, (nuint)Words.Length, &ir) != Result.Success)
-                throw new Exception($"{cross.ContextParseSpirv(context, w, (nuint)Words.Length, &ir)} : Could not parse spirv");
+        fixed (uint* w = words.Span)
+            if (cross.ContextParseSpirv(context, w, (nuint)words.Length, &ir) != Result.Success)
+                throw new Exception($"{cross.ContextParseSpirv(context, w, (nuint)words.Length, &ir)} : Could not parse spirv");
 
         cross.ContextSetErrorCallback(context, new((void* userData, byte* errorData) =>
         {
