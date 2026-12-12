@@ -487,6 +487,28 @@ public class ShaderDiskCacheTests : IDisposable
         Assert.DoesNotContain("PerFrameGroup", perDraw);
     }
 
+    private const string VectorGeneric = """
+        namespace Stride.Shaders.Tests;
+
+        shader CacheVectorGeneric<float4 Value>
+        {
+            stream float4 ColorTarget : SV_Target0;
+            void PSMain() { streams.ColorTarget = Value; }
+        }
+        """;
+
+    // The constants of a new value take ids above those of the class, also when the class comes from the disk cache.
+    [Fact]
+    public void NewGenericValueOfAClassReadFromTheDiskCacheGivesValidSpirv()
+    {
+        Write("CacheVectorGeneric", VectorGeneric);
+        MixAndValidate(NewLoader(), new ShaderClassSource("CacheVectorGeneric", "float4(0, 0, 0, 1)"));
+
+        var loader = NewLoader();
+        MixAndValidate(loader, new ShaderClassSource("CacheVectorGeneric", "float4(1, 2, 3, 4)"));
+        Assert.Empty(loader.Compiled);
+    }
+
     private const string GenericImplV3 = """
         namespace Stride.Shaders.Tests;
 
@@ -591,11 +613,21 @@ public class ShaderDiskCacheTests : IDisposable
         => Mix(loader, new ShaderMixinSource { Mixins = { new ShaderClassSource(rootName) } });
 
     private static string Mix(CountingLoader loader, ShaderMixinSource source)
+        => Spv.Dis(SpirvBytecode.CreateFromSpan(MixBytecode(loader, source)), DisassemblerFlags.Name);
+
+    private static void MixAndValidate(CountingLoader loader, ShaderSource source)
+    {
+        var bytecode = MixBytecode(loader, source);
+        var validation = Spv.ValidateBinary(bytecode);
+        Assert.True(validation.IsValid, validation.Output + Environment.NewLine + Spv.Dis(SpirvBytecode.CreateFromSpan(bytecode), DisassemblerFlags.Name | DisassemblerFlags.Id));
+    }
+
+    private static byte[] MixBytecode(CountingLoader loader, ShaderSource source)
     {
         var log = new LoggerResult();
         Assert.True(new ShaderMixer(loader).MergeSDSL(source, new ShaderMixer.Options(true), log, out var bytecode, out _, out _, out _),
             string.Join(Environment.NewLine, log.Messages.Select(m => m.Text)));
-        return Spv.Dis(SpirvBytecode.CreateFromSpan(bytecode), DisassemblerFlags.Name);
+        return bytecode.ToArray();
     }
 
     /// <summary>Records which shaders were actually compiled, as opposed to read back from the cache.</summary>
