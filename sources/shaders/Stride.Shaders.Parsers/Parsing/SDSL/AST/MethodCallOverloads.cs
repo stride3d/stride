@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Shaders.Core;
+using Stride.Shaders.Parsing.Analysis;
 using Stride.Shaders.Spirv.Building;
 
 namespace Stride.Shaders.Parsing.SDSL.AST;
@@ -206,6 +207,31 @@ public partial class MethodCall
         Scalar.Boolean => 0,
         _ => 32,
     };
+
+    /// <summary>
+    /// The error for a call of a signature that several unrelated shaders declare, with how to name one.
+    /// </summary>
+    private string FormatSeveralOriginsError(SymbolTable table, List<ShaderDefinition> origins, FunctionType function)
+    {
+        var call = Info.Text.ToString().Trim();
+        var methods = string.Join(", ", origins.Select(x => $"{x.ToSourceName(table.CurrentShader)}.{Name}"));
+        var originName = origins[0].ToSourceName(table.CurrentShader);
+        var qualifiedCall = $"{originName}.{call}";
+
+        // There is no call of the body of one base: FirstBase.Compute() runs the last override, as any call does
+        if (IsBaseCall)
+        {
+            var overrideSignature = $"override {function.ReturnType} {FormatSignature($"{originName}.{Name}", function.ParameterTypes.Select(p => p.Type))}";
+            return string.Format(SDSLErrorMessages.SDSL0197, call, table.CurrentShader?.Name, methods,
+                $"base.{Name}() calls the method of a base only in its override: write it in '{overrideSignature}'.");
+        }
+
+        // A call through a composition or a shader name: its shader has the methods
+        if (MemberCallBaseType is ShaderSymbol through)
+            return string.Format(SDSLErrorMessages.SDSL0197, call, through.Name, methods, $"Use one of these shaders instead of {through.Name}: {qualifiedCall}, or a composition declared as {originName}.");
+
+        return string.Format(SDSLErrorMessages.SDSL0197, call, table.CurrentShader?.Name, methods, $"Name the one to call: {qualifiedCall}.");
+    }
 
     private static string FormatSignature(string name, IEnumerable<SymbolType> types)
         => $"{name}({string.Join(", ", types.Select(t => t.GetValueType()))})";

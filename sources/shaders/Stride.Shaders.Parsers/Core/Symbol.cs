@@ -58,10 +58,20 @@ public record struct ExternalConstant(ConstantExpression Expression);
 /// <param name="MethodDefaultParameters">The method's default parameter values, if any.</param>
 /// <param name="ExternalConstant">The external constant expression, if any.</param>
 /// <param name="OwnerType">The shader that owns the symbol, if any.</param>
-public record Symbol(SymbolID Id, SymbolType Type, int IdRef, int? AccessChain = null, SymbolType? MemberAccessWithImplicitThis = null, ImmutableArray<Symbol> GroupMembers = default, MethodSymbolDefaultParameters? MethodDefaultParameters = null, ExternalConstant? ExternalConstant = null, ShaderDefinition? OwnerType = null)
+/// <param name="DeclaringShader">For a method that overrides one, the shader that first declared the overridden method.</param>
+public record Symbol(SymbolID Id, SymbolType Type, int IdRef, int? AccessChain = null, SymbolType? MemberAccessWithImplicitThis = null, ImmutableArray<Symbol> GroupMembers = default, MethodSymbolDefaultParameters? MethodDefaultParameters = null, ExternalConstant? ExternalConstant = null, ShaderDefinition? OwnerType = null, ShaderDefinition? DeclaringShader = null)
 {
     public int IdRef { get; set; } = IdRef;
     public SymbolType Type { get; set; } = Type;
+
+    /// <summary>
+    /// The shader that first declared this method: its owner, or for an override the shader whose method it replaces.
+    /// </summary>
+    /// <remarks>
+    /// Two methods with the same name and signature are the same method only when they have the same origin: unrelated
+    /// shaders that each declare <c>void Compute()</c> give two methods.
+    /// </remarks>
+    public ShaderDefinition? Origin => DeclaringShader ?? OwnerType;
 }
 
 

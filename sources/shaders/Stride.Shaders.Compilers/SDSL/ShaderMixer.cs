@@ -902,14 +902,13 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
                     // Check if it has a parent (and if yes, share the MethodGroup)
                     if (!methodMixinGroup.MethodGroups.TryGetValue(functionInfo.Parent, out var methodGroup))
                         methodGroup = new MethodGroup(functionName, functionType, currentShader);
+                    // Two overrides of Base<T1>.M() and Base<T2>.M() replace one method when T1 and T2 have the same value
+                    else if (methodGroup.Methods.Exists(x => x.Shader == currentShader))
+                        throw new InvalidOperationException($"{currentShader.ShaderName} overrides {methodGroup.Shader.ShaderName}.{functionName}() twice: two of the shaders it inherits are {methodGroup.Shader.ShaderName}. Give their generic arguments different values, or override the method once.");
 
                     methodGroup.Methods.Add((Shader: currentShader, MethodId: function.ResultId, Flags: functionInfo.Flags));
 
                     methodMixinGroup.MethodGroups[function.ResultId] = methodGroup;
-
-                    // Also add lookup by name
-                    if (!methodMixinGroup.MethodGroupsByName.TryGetValue(new(functionName, functionType), out var methodGroups))
-                        methodMixinGroup.MethodGroupsByName.Add(new(functionName, functionType), function.ResultId);
 
                     // If abstract, let's erase the whole function
                     if ((functionInfo.Flags & FunctionFlagsMask.Abstract) != 0)
@@ -1060,6 +1059,28 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
         throw new InvalidOperationException($"No shader of the mixin node holds instruction {index}");
     }
 
+    // The method that a shader of the node declares, or of its stage node for a stage method
+    private static bool TryFindMethod(MixinNode mixinNode, string shaderName, string name, FunctionType functionType, out int methodId)
+    {
+        for (var node = mixinNode; node != null; node = node.Stage)
+        {
+            if (node.ShadersByName.TryGetValue(shaderName, out var shader) && shader.Functions.TryGetValue(name, out var functions))
+            {
+                foreach (var function in functions)
+                {
+                    if (function.Type == functionType)
+                    {
+                        methodId = function.Id;
+                        return true;
+                    }
+                }
+            }
+        }
+
+        methodId = 0;
+        return false;
+    }
+
     private static void ProcessMemberAccessAndForeach(MixinGlobalContext globalContext, SpirvContext context, SpirvBuffer temp, MixinNode mixinNode)
     {
         var memberAccesses = new Dictionary<int, int>();
@@ -1141,10 +1162,12 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
                     var functionId = memberAccess.Member;
                     if (globalContext.ExternalFunctions.TryGetValue(memberAccess.Member, out var function))
                     {
-                        // Process member call (composition)
-                        if (!instanceMixinGroup.MethodGroupsByName.TryGetValue((function.Name, functionType), out functionId)
-                            && (instanceMixinGroup.Stage == null || !instanceMixinGroup.Stage.MethodGroupsByName.TryGetValue((function.Name, functionType), out functionId)))
-                            throw new InvalidOperationException($"Can't find function {function.Name} in current mixin");
+                        // The method of the shader the import names: another shader of the instance with a method of that name and signature has a method of its own
+                        var shaderName = globalContext.ExternalShaders[function.ShaderId];
+                        if (!TryFindMethod(instanceMixinGroup, shaderName, function.Name, functionType, out functionId))
+                            throw new InvalidOperationException(instanceMixinGroup.CompositionPath != null && !instanceMixinGroup.ShadersByName.ContainsKey(shaderName)
+                                ? $"The composition {instanceMixinGroup.CompositionPath} doesn't mix {shaderName}, so it has no method {shaderName}.{function.Name}. A shader composed into a variable must inherit the shader the variable is declared as: mixed shaders are [{string.Join(", ", instanceMixinGroup.ShadersByName.Keys)}]."
+                                : $"Can't find method {shaderName}.{function.Name} in the mixin node {instanceMixinGroup.CompositionPath ?? "<root>"}");
                     }
 
                     bool foundInStage = false;

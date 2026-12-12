@@ -73,6 +73,10 @@ public partial class SymbolTable : ISymbolProvider
 
     // Only valid during compilation (not during ShaderMixin phase)
     public ShaderDefinition? CurrentShader { get; set; }
+    /// <summary>
+    /// The method whose body is being analyzed or compiled.
+    /// </summary>
+    public Symbol? CurrentMethod { get; set; }
     public List<ShaderMacro> CurrentMacros { get; set; } = new();
     // Only valid during compilation (not during ShaderMixin phase)
     public List<ShaderClassInstantiation> InheritedShaders { get; } = new();

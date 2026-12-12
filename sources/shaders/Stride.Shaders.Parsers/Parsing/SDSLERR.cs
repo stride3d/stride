@@ -99,6 +99,10 @@ public static class SDSLErrorMessages
     public const string SDSL0180 = "SDSL0180: {0} is not supported: SDSL buffers have no hidden counter. Keep the elements in a RWStructuredBuffer<{1}> and the count in a second buffer, a RWStructuredBuffer<uint> updated with InterlockedAdd.";
     public const string SDSL0181 = "SDSL0181: Buffer parameter '{0}' of {1} is '{2}': a buffer parameter always refers to the caller's buffer, so it can't be out or inout. Remove '{2}'.";
     public const string SDSL0195 = "SDSL0195: {0} holds an int, uint or bool matrix ({1}), which can't be in a cbuffer or a buffer yet. Use an array of {2} instead, or a float matrix; a static matrix (or a local one) works.";
+    public const string SDSL0196 = "SDSL0196: {0}.{1}({2}) overrides a method that several shaders declare: {3}. Name the one it overrides: 'override {4} {5}.{1}({6})'.";
+    public const string SDSL0197 = "SDSL0197: {0} is declared by several shaders that {1} inherits: {2}. {3}";
+    public const string SDSL0198 = "SDSL0198: {0}.{1}: {0} is both a member of {2} and a shader that {2} inherits, which has a method {1} too. Rename the member.";
+    public const string SDSL0199 = "SDSL0199: {0}.{1}({2}) is declared as {3}.{1}, but {4}";
     public const string SDSL0316 = "SDSL0316: {0} is a {1}, which a cbuffer can't hold: a cbuffer holds values. Declare it in 'rgroup {2}' instead, which gives it the same resource group.";
     public const string SDSL0317 = "SDSL0317: [Link({0})]: {0} is not a generic parameter of this shader. To use the key {0}, write it in quotes: [Link(\"{0}\")].";
     public const string SDSL0318 = "SDSL0318: [{0}]: the count of [unroll] is the most iterations of the loop, a constant integer greater than 0. Write a number such as [unroll(8)], a static const value, or [unroll] without a count.";
