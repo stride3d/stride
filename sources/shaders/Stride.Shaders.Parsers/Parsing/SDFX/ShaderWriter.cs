@@ -484,6 +484,11 @@ public class ShaderWriter : NodeWalker
 
         VisitNode(shaderMethod.ReturnTypeName);
         WriteSpace();
+        if (shaderMethod.Qualifier != null)
+        {
+            VisitNode(shaderMethod.Qualifier);
+            Write(".");
+        }
         VisitNode(shaderMethod.Name);
         Write("(");
         for (var i = 0; i < shaderMethod.Parameters.Count; i++)

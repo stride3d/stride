@@ -398,10 +398,18 @@ public partial class ShaderMethod(
 {
     // Saved between Declare and Compile pass
     private SpirvFunction function;
+    private Symbol? symbol;
+    // The method an override replaces, as its first declaration
+    private Symbol? overriddenMethod;
 
     public SymbolType? ReturnType { get; set; }
     public TypeName ReturnTypeName { get; set; } = returnType;
     public Identifier Name { get; set; } = name;
+    /// <summary>
+    /// The inherited shader named before the method name (<c>override void Base.Compute()</c>, or <c>Base&lt;1&gt;.Compute()</c> for one
+    /// instance of a generic shader): the override replaces the method that this shader has.
+    /// </summary>
+    public IdentifierBase? Qualifier { get; set; }
     public EntryPoint EntryPoint { get; } =
         name.Name switch
         {
@@ -486,12 +494,16 @@ public partial class ShaderMethod(
             }
         }
 
-        if (!IsOverride)
-            CheckMissingOverride(table, ftype);
+        overriddenMethod = null;
+        if (IsOverride)
+            overriddenMethod = FindOverriddenMethod(table, context, ftype);
+        else if (Qualifier != null)
+            table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0199, table.CurrentShader!.Name, Name.Name, FormatParameters(ftype), Qualifier,
+                $"it is not marked 'override'. A shader name before the method name says which inherited method an override replaces: add 'override', or remove '{Qualifier}.'.")));
         else
-            CheckOverriddenMethod(table, ftype);
+            CheckMissingOverride(table, ftype);
 
-        var symbol = new Symbol(new(Name, SymbolKind.Method, IsStage: IsStaged), ftype, function.Id, MemberAccessWithImplicitThis: ftype, OwnerType: table.CurrentShader);
+        var symbol = new Symbol(new(Name, SymbolKind.Method, IsStage: IsStaged), ftype, function.Id, MemberAccessWithImplicitThis: ftype, OwnerType: table.CurrentShader, DeclaringShader: overriddenMethod?.Origin);
 
         if (firstDefaultParameter != -1)
         {
@@ -512,6 +524,7 @@ public partial class ShaderMethod(
 
         SymbolFrame = table.Pop();
         table.CurrentShader!.Methods.Add((symbol, functionFlags));
+        this.symbol = symbol;
     }
 
     // Without 'override', a method with the signature of an inherited one starts a separate method group,
@@ -534,25 +547,68 @@ public partial class ShaderMethod(
         }
     }
 
-    // An override needs an inherited method with its parameters and return type (one with its name and other
-    // parameters is a mistake; with no inherited method of that name, the method stands alone)
-    private void CheckOverriddenMethod(SymbolTable table, FunctionType ftype)
+    /// <summary>
+    /// Finds the inherited method an override replaces: one with its name, parameters and return type, among the methods of the
+    /// shader its <see cref="Qualifier"/> names when it has one.
+    /// </summary>
+    /// <returns>
+    /// The first declaration of that method (see <see cref="Symbol.Origin"/>), or null when an error was reported or no inherited
+    /// method has its name (the method then stands alone).
+    /// </returns>
+    private Symbol? FindOverriddenMethod(SymbolTable table, SpirvContext context, FunctionType ftype)
     {
-        var sameName = table.InheritedShaders
-            .SelectMany(x => x.Symbol!.Methods, (x, method) => (Shader: x.Symbol!, Type: method.Item1.Type as FunctionType, Name: method.Item1.Id.Name))
-            .Where(x => x.Name == Name.Name && x.Type != null)
+        var shader = table.CurrentShader!;
+        var sameName = shader.InheritedShaders
+            .SelectMany(x => x.Methods, (_, method) => method.Symbol)
+            .Where(x => x.Id.Name == Name.Name && x.Type is FunctionType)
             .ToList();
-        if (sameName.Count == 0 || sameName.Exists(x => x.Type == ftype))
-            return;
-
         var parameters = FormatParameters(ftype);
-        if (sameName.Find(x => x.Type!.ParameterTypes.SequenceEqual(ftype.ParameterTypes)) is { Type: not null } sameParameters)
-            table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0175, table.CurrentShader!.Name, Name.Name, parameters, ftype.ReturnType, sameParameters.Shader.Name, sameParameters.Type.ReturnType)));
-        else
-            table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0176, table.CurrentShader!.Name, Name.Name, parameters, string.Join(", ", sameName.Select(x => $"{x.Shader.Name}.{Name.Name}({FormatParameters(x.Type!)})")))));
 
-        static string FormatParameters(FunctionType type) => string.Join(", ", type.ParameterTypes.Select(p => p.Type is PointerType pointer ? pointer.BaseType : p.Type));
+        var candidates = sameName;
+        if (Qualifier != null)
+        {
+            // Without generic arguments, the name stands for every instance of a generic shader
+            var qualifierGenerics = Qualifier is GenericIdentifier generic ? ShaderClass.CompileShaderNameGenerics(table, context, generic.Generics) : null;
+            var sameNameShaders = shader.InheritedShaders.Where(x => x.Name == Qualifier.Name).ToList();
+            var qualifierShaders = qualifierGenerics != null ? sameNameShaders.FindAll(x => x.GenericArguments.AsSpan().SequenceEqual(qualifierGenerics)) : sameNameShaders;
+            if (qualifierShaders.Count == 0)
+            {
+                var inherited = sameNameShaders.Count == 0
+                    ? $"{shader.Name} doesn't inherit a shader named {Qualifier.Name}"
+                    : $"{shader.Name} inherits {string.Join(", ", sameNameShaders.Select(x => x.ToSourceName(shader)))}, not {Qualifier}";
+                table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0199, shader.Name, Name.Name, parameters, Qualifier,
+                    $"{inherited}. Name a shader that {shader.Name} inherits and that has the method, or remove '{Qualifier}.'.")));
+                return null;
+            }
+            candidates = sameName.FindAll(x => qualifierShaders.Exists(q => q == x.OwnerType || q.InheritedShaders.Contains(x.OwnerType!)));
+        }
+        candidates = candidates.FindAll(x => (FunctionType)x.Type == ftype);
+
+        if (candidates.Count == 0)
+        {
+            if (Qualifier != null)
+                table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0199, shader.Name, Name.Name, parameters, Qualifier,
+                    $"{Qualifier} has no method {ftype.ReturnType} {Name.Name}({parameters}). Name a shader that {shader.Name} inherits and that has the method, or remove '{Qualifier}.'.")));
+            // A method with its name and other parameters or another return type is a mistake
+            else if (sameName.Find(x => ((FunctionType)x.Type).ParameterTypes.SequenceEqual(ftype.ParameterTypes)) is { } sameParameters)
+                table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0175, shader.Name, Name.Name, parameters, ftype.ReturnType, sameParameters.OwnerType!.Name, ((FunctionType)sameParameters.Type).ReturnType)));
+            else if (sameName.Count > 0)
+                table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0176, shader.Name, Name.Name, parameters, string.Join(", ", sameName.Select(x => $"{x.OwnerType!.Name}.{Name.Name}({FormatParameters((FunctionType)x.Type)})")))));
+            return null;
+        }
+
+        var origins = candidates.Select(x => x.Origin!).Distinct().ToList();
+        if (origins.Count > 1)
+        {
+            table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0196, shader.Name, Name.Name, parameters,
+                string.Join(", ", origins.Select(x => $"{x.ToSourceName(shader)}.{Name.Name}")), ReturnTypeName, origins[0].ToSourceName(shader), string.Join(", ", Parameters.Select(p => p.Info.Text.ToString().Trim())))));
+            return null;
+        }
+
+        return sameName.Find(x => (FunctionType)x.Type == ftype && x.OwnerType == origins[0]) ?? candidates[0];
     }
+
+    private static string FormatParameters(FunctionType type) => string.Join(", ", type.ParameterTypes.Select(p => p.Type is PointerType pointer ? pointer.BaseType : p.Type));
 
     // SPIR-V spec: SpacingX / VertexOrderX / PointMode execution modes are only valid on
     // TessellationEvaluation entry points. HLSL places them on the hull shader function,
@@ -588,7 +644,9 @@ public partial class ShaderMethod(
     public void ProcessSymbolBody(SymbolTable table, SpirvContext context)
     {
         table.Push(SymbolFrame!);
+        table.CurrentMethod = symbol;
         Body?.ProcessSymbol(table);
+        table.CurrentMethod = null;
         table.Pop();
     }
 
@@ -703,21 +761,16 @@ public partial class ShaderMethod(
             throw new InvalidOperationException();
 
         table.Push(SymbolFrame!);
+        table.CurrentMethod = symbol;
         builder.BeginFunction(context, function);
 
         var functionInfo = new OpFunctionMetadataSDSL(Specification.FunctionFlagsMask.None, 0);
 
         if (IsOverride)
         {
-            // Find parent function
-            var parentSymbol = table.ResolveSymbol(function.Name);
-            // If multiple symbol with same name, find the proper overload (it should have the exact same signature)
-            if (parentSymbol.Type is FunctionGroupType)
-                parentSymbol = parentSymbol.GroupMembers.Last(x => x.IdRef != function.Id && (FunctionType)x.Type == function.FunctionType);
-
-            parentSymbol = ShaderDefinition.ImportSymbol(table, context, parentSymbol);
-
-            functionInfo.Parent = parentSymbol.IdRef;
+            // The mixer puts the method in the group of the method this ID names
+            if (overriddenMethod != null)
+                functionInfo.Parent = ShaderDefinition.ImportSymbol(table, context, overriddenMethod).IdRef;
             functionInfo.Flags |= Specification.FunctionFlagsMask.Override;
         }
 
@@ -760,12 +813,13 @@ public partial class ShaderMethod(
         }
 
         builder.EndFunction();
+        table.CurrentMethod = null;
         table.Pop();
     }
 
     public override string ToString()
     {
-        return $"{ReturnTypeName} {Name}()\n{Body}\n";
+        return $"{ReturnTypeName} {(Qualifier != null ? $"{Qualifier}." : "")}{Name}()\n{Body}\n";
     }
 }
 

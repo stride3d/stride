@@ -103,7 +103,7 @@ public record struct SimpleMethodParser : IParser<ShaderMethod>
         if (
             LiteralsParser.TypeName(ref scanner, result, out var typename)
             && Parsers.Spaces1(ref scanner, result, out _, new(SDSLErrorMessages.SDSL0016, scanner[scanner.Position], scanner.Memory))
-            && LiteralsParser.Identifier(ref scanner, result, out var methodName)
+            && QualifiedName(ref scanner, result, out var qualifier, out var methodName)
             && Parsers.FollowedBy(ref scanner, Tokens.Char('('), withSpaces: true, advance: true)
             && Parsers.FollowedByDel(ref scanner, result, ShaderMethodParsers.MethodParameters, out List<MethodParameter>? parameters, withSpaces: true, advance: true)
             && Parsers.FollowedBy(ref scanner, Tokens.Char(')'), withSpaces: true, advance: true)
@@ -114,6 +114,7 @@ public record struct SimpleMethodParser : IParser<ShaderMethod>
         {
             parsed = new ShaderMethod(typename, methodName, scanner[position..scanner.Position])
             {
+                Qualifier = qualifier,
                 Parameters = parameters!,
                 ReturnSemantic = returnSemantic,
                 Body = (BlockStatement)body
@@ -121,6 +122,28 @@ public record struct SimpleMethodParser : IParser<ShaderMethod>
             return true;
         }
         else return Parsers.Exit(ref scanner, result, out parsed, position, orError);
+    }
+
+    // `Name`, or `Shader.Name` (`Shader<1>.Name` for a generic one) for an override that names the inherited shader whose method it replaces
+    private static bool QualifiedName<TScanner>(ref TScanner scanner, ParseResult result, out IdentifierBase? qualifier, [MaybeNullWhen(false)] out Identifier name)
+        where TScanner : struct, IScanner
+    {
+        var position = scanner.Position;
+        if (LiteralsParser.GenericIdentifier(ref scanner, result, out var genericQualifier)
+            && Parsers.FollowedBy(ref scanner, Tokens.Char('.'), withSpaces: true, advance: true))
+        {
+            qualifier = genericQualifier;
+            return Parsers.FollowedByDel(ref scanner, result, LiteralsParser.Identifier, out name, withSpaces: true, advance: true);
+        }
+        scanner.Position = position;
+
+        qualifier = null;
+        if (!LiteralsParser.Identifier(ref scanner, result, out name))
+            return false;
+        if (!Parsers.FollowedBy(ref scanner, Tokens.Char('.'), withSpaces: true, advance: true))
+            return true;
+        qualifier = name;
+        return Parsers.FollowedByDel(ref scanner, result, LiteralsParser.Identifier, out name, withSpaces: true, advance: true);
     }
 
     // Optional `: SEMANTIC` after the parameters; false only when a `:` is not followed by a name
