@@ -73,8 +73,14 @@ public partial class ShaderCorpusTests
         {
             var baselineUncovered = ReadUncovered(BaselineDirectory);
             var newlyUncovered = uncovered.Where(x => !baselineUncovered.Contains(x.Key)).ToList();
-            report.Uncovered.AddRange(newlyUncovered.Select(x => $"{x.Key} ({x.Value})"));
-            report.Changes.AddRange(newlyUncovered.Select(x => $"{x.Key}\tuncovered\t-\t-"));
+            // A class the baseline neither mixed nor listed is new: no permutation used it before, so none changed
+            var baselineMixed = newlyUncovered.Count > 0 ? MixedClasses(BaselineDirectory) : [];
+            foreach (var (name, file) in newlyUncovered)
+            {
+                var isNew = !baselineMixed.Contains(name);
+                report.Uncovered.Add($"{name} ({file}){(isNew ? ", new" : "")}");
+                report.Changes.Add($"{name}\t{(isNew ? "new uncovered" : "uncovered")}\t-\t-");
+            }
         }
         Check(report, current.Count);
     }
@@ -368,6 +374,24 @@ public partial class ShaderCorpusTests
         return File.Exists(path)
             ? File.ReadAllLines(path).Select(x => x.Split('#')[0].Trim()).Where(x => x.Length > 0).ToHashSet(StringComparer.Ordinal)
             : ShaderCorpus.EngineShaderClasses().Keys.ToHashSet(StringComparer.Ordinal);
+    }
+
+    // The classes the permutations of a run mix, from its explain dumps
+    static HashSet<string> MixedClasses(string directory)
+    {
+        var mixed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var platform in ShaderCorpus.SelectedPlatforms)
+        {
+            var platformDirectory = Path.Combine(directory, platform.ToString());
+            if (!Directory.Exists(platformDirectory))
+                continue;
+            foreach (var file in Directory.EnumerateFiles(platformDirectory, "*.explain.txt", SearchOption.AllDirectories))
+            {
+                foreach (System.Text.RegularExpressions.Match match in MixedClass().Matches(File.ReadAllText(file)))
+                    mixed.Add(match.Groups[1].Value);
+            }
+        }
+        return mixed;
     }
 
     static Dictionary<string, string> ParseParts(string value) => value.Split(' ').Select(x => x.Split('=')).ToDictionary(x => x[0], x => x[1]);
