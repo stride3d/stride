@@ -77,17 +77,20 @@ The game's executable project builds the `Assets` companions declared along its 
 
 ## Creating a plugin
 
-- **Game Studio**: *Plugin* in the session's *New project* list. Asks for the name and, when several game libraries own a `GameSettings` asset, which one references the plugin (the current project's game is proposed first). The three projects join the solution and the chosen game library gets the `ProjectReference`. *Plugin* in the startup dialog creates a solution holding only the plugin, named after it: asset editing works there (the editor's own default settings and preview compositors), there is just no game to run.
+- **Game Studio**: can be created in an existing solution or as a new Stride project. For former, the runtime plugin (C# project with `StridePackageKind` set to the default value `runtime`) gets added to the package containing the Game Settings asset (a user can pick which one if there are multiple).
 - **Command line**: with the [`stride` CLI](../../sources/launcher/README.md) or a `dotnet new` install of `Stride.Templates.Games`:
   ```bash
   dotnet new stride-plugin -n MyPlugin -o MyPlugin
-  dotnet sln MyGame.slnx add MyPlugin/MyPlugin/MyPlugin.csproj MyPlugin/MyPlugin.Assets/MyPlugin.Assets.csproj MyPlugin/MyPlugin.Editor/MyPlugin.Editor.csproj
-  dotnet add MyGame.Game reference MyPlugin/MyPlugin/MyPlugin.csproj
+  dotnet solution add MyPlugin/MyPlugin MyPlugin/MyPlugin.Assets MyPlugin/MyPlugin.Editor
+  dotnet add MyGame.Game reference MyPlugin/MyPlugin
   ```
 
-The name can be dotted, as NuGet package ids usually are: `Acme.Fog` gives the projects `Acme.Fog`, `Acme.Fog.Assets` and `Acme.Fog.Editor` and the namespace `Acme.Fog`, while the types and the asset file extension take the last segment (`FogComponent`, `FogAsset`, `.sdfog`).
+There are two plugin templates which you can use:
 
-The template's content is small but complete: a component and a content type (runtime), an asset with its compiler, its asset template and the component's icon (Assets), the plugin class with a gizmo (Editor). The template source is [samples/Plugin/Plugin](../../samples/Plugin/Plugin).
+* `stride-plugin` - an empty plugin containing the bare necessities.
+* `stride-plugin-example` - a plugin with an example asset, a component with a custom icon and a gizmo.
+
+The name can be dotted, as NuGet package ids usually are: `Acme.Fog` gives the projects `Acme.Fog`, `Acme.Fog.Assets` and `Acme.Fog.Editor` and the namespace `Acme.Fog`, while the types and the asset file extension take the last segment (`FogComponent`, `FogAsset`, `.sdfog`).
 
 ## Building and packing
 
