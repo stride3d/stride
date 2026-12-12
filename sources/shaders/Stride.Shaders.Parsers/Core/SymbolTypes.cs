@@ -563,6 +563,30 @@ public sealed partial record ShaderDefinition(string Name, ConstantExpression[] 
     public List<(StructuredType Type, int ImportedId)> StructTypes { get; init; } = [];
     public List<ShaderDefinition> InheritedShaders { get; init; } = [];
 
+    /// <summary>
+    /// The names of the generic parameters, set for the shader being compiled only.
+    /// </summary>
+    public string[] GenericParameterNames { get; init; } = [];
+
+    /// <summary>
+    /// The name of this shader as the code of <paramref name="shader"/> writes it: <c>Base&lt;T1,2&gt;</c>, where <c>T1</c> is a generic parameter of <paramref name="shader"/>.
+    /// </summary>
+    public string ToSourceName(ShaderDefinition? shader)
+    {
+        if (GenericArguments.Length == 0)
+            return Name;
+
+        return $"{Name}<{string.Join(",", GenericArguments.Select(FormatArgument))}>";
+
+        string FormatArgument(ConstantExpression argument) => argument switch
+        {
+            GenericParamExpr parameter when shader != null && parameter.DeclaringClass == shader.Name && parameter.Index < shader.GenericParameterNames.Length
+                => shader.GenericParameterNames[parameter.Index],
+            StringConstExpr text => text.Value,
+            _ => argument.ToString(),
+        };
+    }
+
     public static Symbol ImportSymbol(SymbolTable table, SpirvContext context, Symbol symbol)
     {
         bool isCurrentShader = symbol.OwnerType == table.CurrentShader;
@@ -693,8 +717,19 @@ public sealed partial record ShaderDefinition(string Name, ConstantExpression[] 
         // Process inherited classes
         // note: since it contains all indirectly inherited method too, which is why it is splitted with TryResolveSymbolNoRecursion
         foreach (var inheritedShader in InheritedShaders)
+        {
             if (inheritedShader.TryResolveSymbolNoRecursion(name, out symbol))
-                return true;
+            {
+                // A method: its group holds the methods of that name of every inherited shader, not only those that this one sees
+                if (symbol.Type is FunctionType or FunctionGroupType)
+                {
+                    symbol = null;
+                    foreach (var shader in InheritedShaders)
+                        shader.TryBuildMethodGroup(name, ref symbol);
+                }
+                return symbol != null;
+            }
+        }
 
         return false;
     }

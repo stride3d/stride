@@ -33,6 +33,10 @@ The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.
 - [SDSL0167](SDSL0167.md): a method name used as a value
 - [SDSL0168](SDSL0168.md): two `ShaderClassString`s with different code under one name in one effect
 - [SDSL0180](SDSL0180.md): an append or consume buffer, or a buffer counter (`IncrementCounter`, `DecrementCounter`)
+- [SDSL0196](SDSL0196.md): an override of a method that several inherited shaders declare, without the name of one
+- [SDSL0197](SDSL0197.md): a call of a method that several inherited shaders declare, without the name of one
+- [SDSL0198](SDSL0198.md): a call through a name that is both a member and an inherited shader
+- [SDSL0199](SDSL0199.md): a shader name before a method name that names no inherited method to override
 - [SDSL0316](SDSL0316.md): a texture, sampler or buffer in a `cbuffer`
 - [SDSL0317](SDSL0317.md): a `[Link]` name without quotes that is not a generic parameter
 - [SDSL0318](SDSL0318.md): an `[unroll]` count that is not a constant integer greater than 0

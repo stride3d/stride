@@ -414,11 +414,23 @@ public partial class ShaderClass(Identifier name, TextLocation info) : ShaderDec
             InheritedShaders = inheritedShaderSymbols,
         };
 
+        // The imported methods, which the overrides name as the method they replace
+        var importedShaders = new Dictionary<int, ShaderClassInstantiation>();
+        var importedMethods = new Dictionary<int, (int Shader, string Name, SymbolType Type)>();
+
         foreach (var i in shaderBuffers.Context)
         {
             if (i.Op == Op.OpTypeStruct && (OpTypeStruct)i is { } typeStructInstruction)
             {
                 structTypes.Add(((StructuredType)shaderBuffers.Context.ReverseTypes[typeStructInstruction.ResultId], -1));
+            }
+            else if (i.Op == Op.OpImportShaderSDSL && (OpImportShaderSDSL)i is { } importShader)
+            {
+                importedShaders[importShader.ResultId] = SpirvBuilder.ConvertToShaderClassSource(shaderBuffers.Context, importShader);
+            }
+            else if (i.Op == Op.OpImportFunctionSDSL && (OpImportFunctionSDSL)i is { } importFunction)
+            {
+                importedMethods[importFunction.ResultId] = (importFunction.Shader, importFunction.FunctionName, shaderBuffers.Context.ReverseTypes[importFunction.FunctionType]);
             }
             else if (i.Op == Op.OpDecorate)
             {
@@ -468,8 +480,13 @@ public partial class ShaderClass(Identifier name, TextLocation info) : ShaderDec
             if (instruction.Op == Op.OpFunction)
             {
                 var functionFlags = FunctionFlagsMask.None;
+                ShaderDefinition? declaringShader = null;
                 if (shaderBuffers.Buffer[index + 1].Op == Op.OpFunctionMetadataSDSL && (OpFunctionMetadataSDSL)shaderBuffers.Buffer[index + 1] is { } functionInfo)
+                {
                     functionFlags = functionInfo.Flags;
+                    if (importedMethods.TryGetValue(functionInfo.Parent, out var overridden))
+                        declaringShader = FindOverriddenMethod(overridden)?.Origin;
+                }
 
                 OpFunction functionInstruction = instruction;
                 var functionName = shaderBuffers.Context.Names[functionInstruction.ResultId];
@@ -479,7 +496,7 @@ public partial class ShaderClass(Identifier name, TextLocation info) : ShaderDec
                 MethodSymbolDefaultParameters? methodDefaultParameters = methodsDefaultParameters.TryGetValue(functionInstruction.ResultId, out var methodDefaultParametersValue)
                     ? methodDefaultParametersValue
                     : null;
-                methods.Add((new(sid, functionType, 0, MethodDefaultParameters: methodDefaultParameters, OwnerType: shaderType), functionFlags));
+                methods.Add((new(sid, functionType, 0, MethodDefaultParameters: methodDefaultParameters, OwnerType: shaderType, DeclaringShader: declaringShader), functionFlags));
             }
 
             if (instruction.Op == Op.OpTypeStruct && (OpTypeStruct)instruction is { } typeStructInstruction)
@@ -489,11 +506,62 @@ public partial class ShaderClass(Identifier name, TextLocation info) : ShaderDec
         }
 
         return shaderType;
+
+        // The method of an inherited shader that an import names
+        Symbol? FindOverriddenMethod((int Shader, string Name, SymbolType Type) method)
+        {
+            if (!importedShaders.TryGetValue(method.Shader, out var importShader))
+                return null;
+
+            var className = ResolveImportStringKey(importShader.ClassName, importShader.GenericArguments);
+            for (var i = inheritedShaderSymbols.Count - 1; i >= 0; i--)
+            {
+                var inherited = inheritedShaderSymbols[i];
+                if (className != null ? inherited.ToClassName() != className : inherited.Name != importShader.ClassName)
+                    continue;
+                foreach (var (symbol, _) in inherited.Methods)
+                {
+                    if (symbol.Id.Name == method.Name && symbol.Type == method.Type)
+                        return symbol;
+                }
+            }
+            return null;
+        }
     }
 
     private static void RegisterShaderType(SymbolTable table, ShaderDefinition shaderType)
     {
         table.DeclaredShaders.Add(shaderType.ToClassName(), shaderType);
+    }
+
+    /// <summary>
+    /// The generic arguments of a shader name that the shader being compiled writes (<c>Base&lt;T1, 2&gt;</c>), as its inheritance list holds them.
+    /// </summary>
+    internal static ConstantExpression[] CompileShaderNameGenerics(SymbolTable table, SpirvContext context, ShaderExpressionList? values)
+    {
+        var generics = new ConstantExpression[values != null ? values.Values.Count : 0];
+        for (int i = 0; i < generics.Length; i++)
+        {
+            var value = values!.Values[i];
+            // An identifier that isn't a symbol is a MemberName generic parameter, or else a string
+            if (value is Identifier identifier && !table.TryResolveSymbol(identifier.Name, out _))
+            {
+                var shader = table.CurrentShader!;
+                var parameterIndex = Array.IndexOf(shader.GenericParameterNames, identifier.Name);
+                generics[i] = parameterIndex >= 0 ? new GenericParamExpr(parameterIndex, shader.Name) : new StringConstExpr(identifier.Name);
+            }
+            else if (value is AccessorChainExpression accessChain)
+            {
+                generics[i] = new StringConstExpr(accessChain.ToString());
+            }
+            else
+            {
+                value.ProcessSymbol(table);
+                var constantId = value.CompileConstantValue(table, context).Id;
+                generics[i] = ConstantExpression.ParseFromBuffer(constantId, context.GetBuffer(), context);
+            }
+        }
+        return generics;
     }
 
     public void Compile(SymbolTable table, CompilerUnit compiler)
@@ -502,13 +570,14 @@ public partial class ShaderClass(Identifier name, TextLocation info) : ShaderDec
         builder.Insert(new OpShaderSDSL(Name));
 
         var openGenerics = new ConstantExpression[Generics != null ? Generics.Parameters.Count : 0];
-        var currentShader = new ShaderDefinition(Name, openGenerics);
+        var currentShader = new ShaderDefinition(Name, openGenerics)
+        {
+            GenericParameterNames = Generics?.Parameters.Select(p => p.Name.Name).ToArray() ?? [],
+        };
         table.Push();
         table.CurrentShader = currentShader;
 
         var hasUnresolvableGenerics = false;
-        // Map MemberName parameter names to their GenericParamExpr so inheritance args can reference them
-        var memberNameParams = new Dictionary<string, GenericParamExpr>();
         if (Generics != null)
         {
             for (int i = 0; i < Generics.Parameters.Count; i++)
@@ -523,10 +592,7 @@ public partial class ShaderClass(Identifier name, TextLocation info) : ShaderDec
                     table.AddError(new(genericParameter.Name.Info, string.Format(SDSLErrorMessages.SDSL0118, Name, genericParameter.Name, genericParameter.TypeName, genericParameter.Name.Info.Line)));
 
                 if (genericParameterType is GenericParameterType { Kind: GenericParameterKindSDSL.MemberName })
-                {
                     hasUnresolvableGenerics = true;
-                    memberNameParams[genericParameter.Name] = new GenericParamExpr(i, Name);
-                }
             }
         }
 
@@ -541,44 +607,7 @@ public partial class ShaderClass(Identifier name, TextLocation info) : ShaderDec
                 continue;
             }
 
-            var mixinGenerics = (mixin as GenericIdentifier)?.Generics;
-            var generics = new ConstantExpression[mixinGenerics != null ? mixinGenerics.Values.Count : 0];
-            if (mixinGenerics != null)
-            {
-                for (int i = 0; i < mixinGenerics.Values.Count; i++)
-                {
-                    // Special case: if it's an identifier and can't be resolved, we'll consider it's a string instead
-                    if (mixinGenerics.Values[i] is Identifier identifier)
-                    {
-                        if (table.TryResolveSymbol(identifier.Name, out var symbol))
-                        {
-                            mixinGenerics.Values[i].ProcessSymbol(table);
-                            var constantId = mixinGenerics.Values[i].CompileConstantValue(table, context).Id;
-                            generics[i] = ConstantExpression.ParseFromBuffer(constantId, context.GetBuffer(), context);
-                        }
-                        else if (memberNameParams.TryGetValue(identifier.Name, out var memberNameRef))
-                        {
-                            // MemberName generic params aren't in the symbol table but should be
-                            // referenced as GenericParamExpr so they participate in generic resolution
-                            generics[i] = memberNameRef;
-                        }
-                        else
-                        {
-                            generics[i] = new StringConstExpr(identifier.Name);
-                        }
-                    }
-                    else if (mixinGenerics.Values[i] is AccessorChainExpression accessChain)
-                    {
-                        generics[i] = new StringConstExpr(accessChain.ToString());
-                    }
-                    else
-                    {
-                        mixinGenerics.Values[i].ProcessSymbol(table);
-                        var constantId = mixinGenerics.Values[i].CompileConstantValue(table, context).Id;
-                        generics[i] = ConstantExpression.ParseFromBuffer(constantId, context.GetBuffer(), context);
-                    }
-                }
-            }
+            var generics = CompileShaderNameGenerics(table, context, (mixin as GenericIdentifier)?.Generics);
             var shaderClassSource = new ShaderClassInstantiation(mixin.Name, generics);
             SpirvBuilder.BuildInheritanceListIncludingSelf(table.ShaderLoader, context, shaderClassSource, table.CurrentMacros.AsSpan(), table.InheritedShaders, ResolveStep.Compile);
         }

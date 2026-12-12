@@ -11,12 +11,12 @@ public partial class SpirvContext
     // that would lose their ArrayStride decoration during type deduplication in the mixer.
     private Dictionary<int, int> runtimeArrayCache = [];
 
-    // Maps logical shader class name (e.g. "SomeMixin<3>") to the registered import ID,
+    // Maps logical shader class name (see ShaderKey) to the registered import ID,
     // to deduplicate ShaderDefinitions that represent the same logical shader but differ
     // only in their GenericArguments int[] reference (which breaks record equality).
     private Dictionary<string, int> shaderImportIds = [];
 
-    // Cache of known ShaderDefinitions by name, populated by GetOrImportShader.
+    // Cache of known ShaderDefinitions by class name (see ShaderKey), populated by GetOrImportShader.
     // Used by GetOrRegister to resolve ShaderSymbol → full import when encountering
     // shader types from cached dependency contexts.
     private Dictionary<string, ShaderDefinition> knownShaderDefs = [];
@@ -41,10 +41,11 @@ public partial class SpirvContext
         // ShaderSymbol is a lightweight placeholder — its ID is tracked in shaderImportIds, not Types
         if (type is ShaderSymbol ss)
         {
-            if (shaderImportIds.TryGetValue(ss.Name, out var importId))
+            var key = ShaderKey(ss.Name, ss.GenericArguments);
+            if (shaderImportIds.TryGetValue(key, out var importId))
                 return importId;
             // Try full import if the ShaderDefinition is known (populated by GetOrImportShader)
-            if (knownShaderDefs.TryGetValue(ss.Name, out var shaderDef))
+            if (knownShaderDefs.TryGetValue(key, out var shaderDef))
                 return GetOrImportShader(shaderDef);
             // Fallback: create a minimal import for unresolved shader symbols
             ThrowIfFrozen();
@@ -54,7 +55,7 @@ public partial class SpirvContext
                 emittedArgs[i] = ss.GenericArguments[i].Emit(this);
             Add(new OpImportShaderSDSL(id, new(ss.Name), new(emittedArgs.AsSpan())));
             AddName(id, ss.Name);
-            shaderImportIds[ss.Name] = id;
+            shaderImportIds[key] = id;
             return id;
         }
 
@@ -69,16 +70,10 @@ public partial class SpirvContext
     /// </summary>
     public int GetOrImportShader(ShaderDefinition shaderDef)
     {
-        var key = shaderDef.Name; // For non-generic shaders
-        if (shaderDef.GenericArguments.Length > 0)
-        {
-            var resolved = ResolveShaderStringKey(shaderDef.Name, shaderDef.GenericArguments);
-            if (resolved != null)
-                key = resolved;
-        }
+        var key = ShaderKey(shaderDef.Name, shaderDef.GenericArguments);
 
         // Cache the definition so GetOrRegister can resolve ShaderSymbol → full import
-        knownShaderDefs.TryAdd(shaderDef.Name, shaderDef);
+        knownShaderDefs.TryAdd(key, shaderDef);
 
         if (shaderImportIds.TryGetValue(key, out var id))
             return id;
@@ -87,18 +82,18 @@ public partial class SpirvContext
         return ImportShaderType(shaderDef, key);
     }
 
-    // Resolve a shader's generic arguments to build a string key like "Shader<3,true>".
-    // Returns null if any generic arg can't be evaluated to a concrete value.
-    private static string? ResolveShaderStringKey(string name, ConstantExpression[] genericArguments)
+    // The class name of a shader instance, such as "Shader<3,true>". An argument that isn't a constant yet, such as a generic
+    // parameter of the shader being compiled, keeps its expression: Shader<T1> and Shader<T2> are two instances.
+    private static string ShaderKey(string name, ConstantExpression[] genericArguments)
     {
         if (genericArguments.Length == 0)
             return name;
         var args = new string[genericArguments.Length];
         for (int j = 0; j < genericArguments.Length; j++)
         {
-            if (!genericArguments[j].TryEvaluate(out var value) || value is null)
-                return null;
-            args[j] = ShaderClassSource.ConvertGenericArgToString(value);
+            args[j] = genericArguments[j].TryEvaluate(out var value) && value is not null
+                ? ShaderClassSource.ConvertGenericArgToString(value)
+                : genericArguments[j].ToString();
         }
         return $"{name}<{string.Join(",", args)}>";
     }
