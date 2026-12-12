@@ -177,10 +177,21 @@ internal class IntrinsicImplementations : IntrinsicsDeclarations
         return new(instruction.ResultId, instruction.ResultType);
     }
     public override SpirvValue CompileDot(SymbolTable table, SpirvContext context, SpirvBuilder builder, FunctionType functionType, SpirvValue a, SpirvValue b, TextLocation location = default)
-    {
-        var instruction = builder.Insert(new OpDot(context.GetOrRegister(functionType.ReturnType), context.Bound++, a.Id, b.Id));
-        return new(instruction.ResultId, instruction.ResultType);
-    }
+        => Dot(table, context, builder, a, b, location);
+
+    /// <summary>
+    /// The dot product of two values of the same type. OpDot takes only float vectors: the dot of two scalars is their
+    /// product, and the dot of two integer vectors is built from multiplications and additions.
+    /// </summary>
+    private static SpirvValue Dot(SymbolTable table, SpirvContext context, SpirvBuilder builder, SpirvValue a, SpirvValue b, TextLocation location)
+        => context.ReverseTypes[a.TypeId] switch
+        {
+            ScalarType => builder.BinaryOperation(table, context, a, Operator.Mul, b, location),
+            VectorType { BaseType: var baseType } when baseType.IsFloating() => new(builder.InsertData(new OpDot(context.GetOrRegister(baseType), context.Bound++, a.Id, b.Id))),
+            VectorType => IntegerDot(table, context, builder, a, b, location),
+            var type => throw new NotSupportedException($"Unsupported dot operand type: {type}"),
+        };
+
     public override SpirvValue CompileCross(SymbolTable table, SpirvContext context, SpirvBuilder builder, FunctionType functionType, SpirvValue a, SpirvValue b, TextLocation location = default) => CompileGLSLFloatBinaryCall(table, context, builder, functionType.ReturnType, Specification.GLSLOp.GLSLCross, a, b);
 
     public override SpirvValue CompileDeterminant(SymbolTable table, SpirvContext context, SpirvBuilder builder, FunctionType functionType, SpirvValue x, TextLocation location = default)
@@ -214,7 +225,7 @@ internal class IntrinsicImplementations : IntrinsicsDeclarations
             (ScalarType type1, VectorType type2) => builder.InsertData(new OpVectorTimesScalar(b.TypeId, context.Bound++, b.Id, a.Id)),
             (ScalarType type1, MatrixType type2) => builder.InsertData(new OpMatrixTimesScalar(b.TypeId, context.Bound++, b.Id, a.Id)),
             (VectorType type1, ScalarType type2) => builder.InsertData(new OpVectorTimesScalar(a.TypeId, context.Bound++, a.Id, b.Id)),
-            (VectorType type1, VectorType type2) when type1.Size == type2.Size => builder.InsertData(new OpDot(a.TypeId, context.Bound++, a.Id, b.Id)),
+            (VectorType type1, VectorType type2) when type1.Size == type2.Size => builder.InsertData(new OpDot(context.GetOrRegister(type1.BaseType), context.Bound++, a.Id, b.Id)),
             (VectorType type1, MatrixType type2) when type1.Size == type2.Columns => builder.InsertData(new OpMatrixTimesVector(context.GetOrRegister(new VectorType(type1.BaseType, type2.Rows)), context.Bound++, b.Id, a.Id)),
             (MatrixType type1, ScalarType type2) => builder.InsertData(new OpMatrixTimesScalar(a.TypeId, context.Bound++, a.Id, b.Id)),
             (MatrixType type1, VectorType type2) when type1.Rows == type2.Size => builder.InsertData(new OpVectorTimesMatrix(context.GetOrRegister(new VectorType(type1.BaseType, type1.Columns)), context.Bound++, b.Id, a.Id)),
