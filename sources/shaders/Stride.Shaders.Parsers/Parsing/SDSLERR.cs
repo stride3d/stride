@@ -101,6 +101,7 @@ public static class SDSLErrorMessages
     public const string SDSL0195 = "SDSL0195: {0} holds an int, uint or bool matrix ({1}), which can't be in a cbuffer or a buffer yet. Use an array of {2} instead, or a float matrix; a static matrix (or a local one) works.";
     public const string SDSL0316 = "SDSL0316: {0} is a {1}, which a cbuffer can't hold: a cbuffer holds values. Declare it in 'rgroup {2}' instead, which gives it the same resource group.";
     public const string SDSL0317 = "SDSL0317: [Link({0})]: {0} is not a generic parameter of this shader. To use the key {0}, write it in quotes: [Link(\"{0}\")].";
+    public const string SDSL0318 = "SDSL0318: [{0}]: the count of [unroll] is the most iterations of the loop, a constant integer greater than 0. Write a number such as [unroll(8)], a static const value, or [unroll] without a count.";
     public const string SDSL0150 = "SDSL0150: {0} has no member '{1}'. To get the size of a buffer, call {2}.GetDimensions({3}).";
     public const string SDSL0190 = "SDSL0190: Unknown type {0}. Check its name; a struct or a shader must be declared in this shader, one it inherits, or another shader file.";
     public const string SDSL0191 = "SDSL0191: {1} inherits from {0}, but shader {0} can't be found. Check its name, and that its .sdsl file is with the other shaders.";
