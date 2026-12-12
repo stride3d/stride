@@ -57,7 +57,7 @@ Explicit tests run when selected in the IDE, or from the command line with `-- x
 `diff.txt` (git diff of every changed file, names-only changes included) and `changes.txt` (one line per difference,
 tab-separated: id, kind of change, base and new hashes; CI compares it with what was accepted). A difference is a
 permutation whose hashes changed, one added or removed, or an engine shader class that no permutation mixes but that
-the baseline mixed or that is new.
+the baseline mixed (`uncovered`) or that is new (`new uncovered`).
 
 A change to a widely mixed class reaches hundreds of permutations, so the summary does not start with the diff:
 
@@ -115,24 +115,29 @@ based on) and `MatchesBaseline` with the commit itself, both on the commit's `co
 Results are cached per commit, platform and `corpus.json`: a master push saves its own, so a PR usually reuses the
 result of its base and compiles only itself.
 
-The `Shader output` job decides, and its job summary says what changed, how to review it and what to do next:
+The `Shader output` job decides, and its job summary says what changed, how to review it and what to do next, with a
+link to the summary of each Shader corpus job:
 
 - no change: it passes;
-- a permutation that compiled with the base commit and fails now: it fails, label or not. Fix it, or, if it is gone on
-  purpose, remove it from `corpus.json` in the same PR, where its diff shows it;
-- a change, on a PR: it fails, unless the PR has the `shader-output-change` label. A maintainer adds the label once the
-  change is expected (contributors without write access can't). Adding or removing the label reruns `Shader output` and
-  `Gate` (`.github/workflows/shader-corpus-label.yml`), without compiling again;
-- a change, on master: it fails unless the merged PR has the label, so a change that got in without the check shows on
-  the commit that brought it.
+- a permutation that compiled with the base commit and fails now, or an added permutation that does not compile: it
+  fails, label or not. Fix it, or, if it is gone on purpose, remove it from `corpus.json` in the same PR, where its diff
+  shows it;
+- an added permutation that compiles (such as a new render test in `sources/shaders/assets/SDSL/RenderTests`), or a
+  new engine shader class that no permutation mixes: it passes without the label, since nothing that ran before changes;
+- any other change, on a PR: it fails, unless the PR has the `shader-output-change` label. A maintainer adds the label
+  once the change is expected (contributors without write access can't). Adding or removing the label reruns
+  `Shader output` and `Gate` (`.github/workflows/shader-corpus-label.yml`), without compiling again;
+- any other change, on master: it fails unless the merged PR has the label, so a change that got in without the check
+  shows on the commit that brought it.
 
 The label accepts the changes the PR had when it was added, not any later one. Adding it records the `changes.txt` files
 of the PR's last CI run (the `shader-output-accepted-pr<number>` artifact of the label workflow's run; `Shader output`
 reads only artifacts of that workflow, so a PR can't record its own). A later push, force pushes included, passes if
-each of its changes is in the record with the same base and new hashes: amending a commit with the same output passes,
-a push that changes the output again fails and lists what is new, and so does a rebase over a master change to a
-permutation the PR also changes. To accept again, a maintainer removes the label and adds it back. A record that
-expired, or a label added before the Shader corpus jobs ran, also needs that.
+each of its changes that needs the label is in the record with the same base and new hashes: amending a commit with
+the same output passes, and so does a push that only adds permutations; a push that changes the output again fails and
+lists what is new, and so does a rebase over a master change to a permutation the PR also changes. To accept again, a
+maintainer removes the label and adds it back. A record that expired, or a label added before the Shader corpus jobs
+ran, also needs that.
 
 The comparison relies on a commit always compiling the same way, since a PR's base result comes from the cache, compiled
 on another runner. `.github/workflows/shader-corpus-determinism.yml` checks it every week (and on **Run workflow**): it
