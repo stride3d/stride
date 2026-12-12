@@ -39,7 +39,8 @@ public record struct ShaderBuffers(SpirvContext Context, SpirvBuffer Buffer)
         while (wid < span.Length && (Op)(span[wid] & 0xFFFF) != Op.OpShaderSDSL)
             wid += span[wid] >> 16;
 
-        var context = new SpirvContext(new SpirvBuffer(span[SpirvHeader.IntSpanSize..wid]));
+        // The ids of the context and of the buffer share the bound of the header: new ids start above them
+        var context = new SpirvContext(new SpirvBuffer(span[SpirvHeader.IntSpanSize..wid])) { Bound = SpirvHeader.Read(span).Bound };
         return new(context, new SpirvBuffer(span[wid..]));
     }
 }
