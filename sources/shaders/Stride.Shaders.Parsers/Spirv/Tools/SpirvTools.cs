@@ -306,13 +306,16 @@ public static unsafe class SpirvTools
     static extern void OptimizerFreeBinary(uint* binary);
 
     // Mirrors upstream Optimizer::RegisterLegalizationPasses(preserve_interface=true)
-    // with two differences:
+    // with three differences:
     //   - `--remove-unused-interface-variables` is omitted: it isn't controlled by
     //     the preserve_interface flag and would strip stage I/O variables anyway,
     //     re-introducing the cross-stage signature mismatch we're trying to avoid.
     //   - `CreateInvocationInterlockPlacementPass` is dropped because
     //     spirv-opt's RegisterPassFromFlag has no flag mapping for it (only
     //     relevant to SPV_KHR_fragment_shader_interlock, which Stride doesn't use).
+    //   - `--if-conversion` is added, as in DXC's -O passes: SPIRV-Cross writes an
+    //     OpPhi after an if as a variable set in both branches, and FXC can't unroll
+    //     an [unroll] loop that carries such a value when its bound is not a constant.
     // Keep this list synced with upstream source/opt/optimizer.cpp when updating
     // the SPIRV-Tools package.
     static readonly string[] LegalizeForHlslKeepInterface =
@@ -339,6 +342,7 @@ public static unsafe class SpirvTools
         "--loop-unroll",
         "--eliminate-dead-branches",
         "--simplify-instructions",
+        "--if-conversion",
         "--eliminate-dead-code-aggressive",
         "--copy-propagate-arrays",
         "--vector-dce",
