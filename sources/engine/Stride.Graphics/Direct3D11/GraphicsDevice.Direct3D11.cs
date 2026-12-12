@@ -544,8 +544,7 @@ namespace Stride.Graphics
         /// <param name="message">The message received from the InfoQueue.</param>
         private void OnDeviceInfoQueueMessage(ref readonly Message message)
         {
-            var descriptionSpan = new ReadOnlySpan<byte>(message.PDescription, (int) message.DescriptionByteLength);
-            var description = descriptionSpan.GetString();
+            var description = StringMarshal.GetString(message.PDescription);
 
             // D3D11 has no synchronous-callback API. CPU-side validation is synchronous with the
             // API call, so draining at every BeginProfile/EndProfile gives accurate leaf
