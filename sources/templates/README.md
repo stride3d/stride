@@ -106,7 +106,10 @@ content downloaded later takes its identities back): Game Studio's *Template pac
 package holds it, and `stride new` prints a line on stderr. `stride template list` lists every package the
 rule finds, without this check.
 
-A game template shows on the start screen in the group its `.sdtpl` or its `template.json` names, else in
+A game template is offered on the start screen by the rule of Stride's own (the `Offer` key above): a
+`!TemplateSample`, or a `.sdtpl` whose `Offer` names `NewSolution`; without a `.sdtpl`, a `template.json`
+whose `type` tag is `solution`, which the generator writes for a sample (a `project` one is not offered
+there). It shows in the group its `.sdtpl` or its `template.json` names, else in
 *Other*, with a last line in its description: "From &lt;id&gt; &lt;version&gt; by &lt;authors&gt;.". An asset
 pack (an item template) shows in the New Game window under the id of its package, after Stride's packs.
 `stride new list` lists the templates of each package under its id.
