@@ -1,0 +1,28 @@
+// PSMain(ExpectedResult=#336699FF)
+
+namespace Stride.Shaders.Tests;
+
+// dot() of two scalars is their product, dot() of two integer vectors the sum of the products of their components,
+// mul() of two vectors is their dot(). Each group of checks lights one channel
+shader DotProducts
+{
+    stream float4 ColorTarget : SV_Target0;
+
+    void PSMain()
+    {
+        float a = 1.5;
+        float1 b = 4.0;
+        int i = -3;
+        uint u = 5;
+        bool scalars = dot(a, b) == 6.0 && dot(i, 7) == -21 && dot(u, 2u) == 10u && dot(a, i) == -4.5;
+
+        int3 v = int3(1, -2, 3);
+        uint2 w = uint2(4, 5);
+        bool integers = dot(v, int3(4, 5, 6)) == 12 && dot(w, w) == 41u && mul(v, int3(1, 1, 1)) == 2;
+
+        float2 f = float2(0.5, 2.0);
+        bool floats = dot(f, float2(4.0, 3.0)) == 8.0 && mul(f, float2(4.0, 3.0)) == 8.0;
+
+        streams.ColorTarget = float4(scalars ? 0.2 : 0, integers ? 0.4 : 0, floats ? 0.6 : 0, 1);
+    }
+};
