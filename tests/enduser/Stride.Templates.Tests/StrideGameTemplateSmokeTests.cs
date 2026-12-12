@@ -287,17 +287,18 @@ public class StrideGameTemplateSmokeTests
     }
 
     /// <summary>
-    /// stride-plugin: check if all three projects are created, solution + gitignore and engine version.
+    /// stride-plugin: check if all three projects are created, there are no C# files, solution + gitignore and engine version.
     /// </summary>
     private void InstantiateEmptyPluginAndValidate(string workspace, string pluginName)
     {
-        var newResult = RunDotnet(workspace, "new", "stride-plugin-example", "-n", pluginName);
-        Assert.True(newResult.exitCode == 0, $"dotnet new stride-plugin-example -n {pluginName} failed:\n{newResult.output}");
+        var newResult = RunDotnet(workspace, "new", "stride-plugin", "-n", pluginName);
+        Assert.True(newResult.exitCode == 0, $"dotnet new stride-plugin -n {pluginName} failed:\n{newResult.output}");
 
         var instantiated = Path.Combine(workspace, pluginName);
         Assert.True(File.Exists(Path.Combine(instantiated, pluginName, $"{pluginName}.csproj")));
         Assert.True(File.Exists(Path.Combine(instantiated, $"{pluginName}.Assets", $"{pluginName}.Assets.csproj")));
         Assert.True(File.Exists(Path.Combine(instantiated, $"{pluginName}.Editor", $"{pluginName}.Editor.csproj")));
+        Assert.Empty(Directory.EnumerateFiles(instantiated, "*.cs", SearchOption.AllDirectories));
         AssertSolutionAndGitIgnore(instantiated, isSample: false);
         AssertRecordsStrideVersion(instantiated);
     }

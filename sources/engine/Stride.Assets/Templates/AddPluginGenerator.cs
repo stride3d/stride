@@ -24,7 +24,7 @@ public sealed class AddPluginGenerator : SessionTemplateGenerator
 {
     /// <summary>Short name of the empty plugin dotnet new template this generator dispatches.</summary>
     public const string PluginTemplateShortName = "stride-plugin";
-    /// <summary>Short name of the plugin template dotnet new template this generator dispatches.</summary>
+    /// <summary>Short name of the plugin example dotnet new template this generator dispatches.</summary>
     public const string PluginExampleTemplateShortName = "stride-plugin-example";
 
     private readonly IAddPluginParameterPrompt? prompt;
