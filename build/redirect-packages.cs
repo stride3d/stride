@@ -72,6 +72,13 @@ if (string.IsNullOrEmpty(version))
     var patchMatch = Regex.Match(plainText, @"\bPatch\s*=\s*""([^""]+)""");
     var suffixMatch = Regex.Match(generatedText, @"NuGetVersionSuffix\s*=\s*""([^""]*)""");
     if (!mmMatch.Success || !patchMatch.Success) throw new Exception("Could not determine version from SharedAssemblyInfo");
+    // A package build (StrideGitVersion) leaves its release overlay, with build metadata, until the next dev build
+    // rewrites it: its suffix (-beta) is no dev version.
+    if (Regex.Match(generatedText, @"BuildMetadata\s*=\s*""([^""]*)""").Groups[1].Value is { Length: > 0 } metadata)
+    {
+        Console.Error.WriteLine($"ERROR: {generatedFile} is the version of a package build ({metadata}), not a dev build's: build the checkout once, then run this again.");
+        return 1;
+    }
     version = mmMatch.Groups[1].Value + "." + patchMatch.Groups[1].Value + (suffixMatch.Success ? suffixMatch.Groups[1].Value : "");
     checkoutSuffix = Regex.Match(generatedText, @"\bCheckoutSuffix\s*=\s*""([^""]*)""").Groups[1].Value;
 }
@@ -773,7 +780,10 @@ static HashSet<string> WindowsOnlyProjects(IEnumerable<string> csprojPaths)
 static void ProcessPackage(string pkgPath, string pkgId, ProjectInfo projInfo, Dictionary<string, ProjectInfo> projectMap,
     string nugetDevDir, string nugetPackagesDir, string version, string strideRoot, string configuration)
 {
-    using var zip = ZipFile.Open(pkgPath, ZipArchiveMode.Update);
+    // FileMode.Open: ZipFile.Open would create an empty package for a missing file
+    using var zip = new ZipArchive(File.Open(pkgPath, FileMode.Open, FileAccess.ReadWrite), ZipArchiveMode.Update);
+    if (!zip.Entries.Any(e => !e.FullName.Contains('/') && e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase)))
+        throw new InvalidDataException($"{Path.GetFileName(pkgPath)} has no .nuspec");
 
     // Keep lib/<own>.dll and runtimes/ intact — NuGet's normal asset resolution (compile/runtime, plus
     // IncludeAssets/PrivateAssets filtering) needs an actual entry to operate on. Stripping
