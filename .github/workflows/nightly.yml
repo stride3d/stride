@@ -31,7 +31,7 @@ on:
 env:
   # Branches the scheduled run starts besides master (each needs this workflow and the nightly environment)
   NIGHTLY_BRANCHES: master-4.4
-  # Nightlies kept per package and major.minor
+  # Newest nightlies kept per major.minor (the newest of each major.minor.patch is kept besides, until nuget.org has that number)
   NIGHTLY_KEEP: 14
 
 permissions:
@@ -293,32 +293,69 @@ jobs:
           EOF
           sleet_run push packages
 
-          # Retention: the NIGHTLY_KEEP newest nightlies of each package and major.minor (Sleet's own retention
-          # counts per package only, so a busy line would push out the nightlies of a quiet one)
+          # Retention, by nightly: per major.minor, the NIGHTLY_KEEP newest, plus the newest of each major.minor.patch
+          # until nuget.org has a build of that number (stable or beta), so that a project made with any nightly finds a
+          # build of its own patch: upgrades compare only the number. Nightlies are chosen from
+          # Stride.Core's versions and pruned by their label (nightly.D.N), so a kept nightly keeps all its packages,
+          # Stride.CrashReporter included, which has a version of its own. Sleet's own retention is off: it counts
+          # per package only.
           python3 - packages > prune.txt <<'EOF'
           import gzip, json, os, re, sys, urllib.error, urllib.request
           keep = int(os.environ["NIGHTLY_KEEP"])
           # X.Y.Z-nightly.D.N, X.Y.Z-<prerelease>.nightly.D.N for packages with their own version, or
           # X.Y.Z-<distribution>.<counter>.nightly.D.N in a fork
-          nightly = re.compile(r"^(\d+)\.(\d+)\.(\d+)-(?:[0-9A-Za-z-]+\.)*nightly\.(\d{8})\.(\d+)$")
+          nightly = re.compile(r"^(\d+)\.(\d+)\.(\d+)-(?:[0-9A-Za-z-]+\.)*(nightly\.(\d{8})\.(\d+))$")
+
+          def read(url):
+              with urllib.request.urlopen(url) as r:
+                  data = r.read()
+                  if r.headers.get("Content-Encoding") == "gzip":
+                      data = gzip.decompress(data)
+              return json.loads(data)["versions"]
+
+          def versions(id):
+              return read(f"https://stridenightly.blob.core.windows.net/nightly/flatcontainer/{id.lower()}/index.json")
+
+          try:
+              engine = versions("Stride.Core")
+          except Exception as e:
+              print(f"::warning::Nothing pruned: the versions of Stride.Core can't be read ({e})", file=sys.stderr)
+              sys.exit(0)
+          # The numbers on nuget.org, X.Y.Z (X.Y.Z-<distribution>.<counter> in a fork), without their stage
+          try:
+              published = read("https://api.nuget.org/v3-flatcontainer/stride.core/index.json")
+              released = {re.sub(r"[-.](alpha|beta|rc|preview)\d*$", "", v) for v in published}
+          except Exception as e:
+              print(f"::warning::Each patch keeps its newest nightly: the versions of Stride.Core on nuget.org can't be read ({e})", file=sys.stderr)
+              released = set()
+          lines = {}
+          for v in engine:
+              m = nightly.match(v)
+              if m:
+                  major, minor, patch, label, date, n = m.groups()
+                  number = re.sub(r"[-.]nightly\.\d{8}\.\d+$", "", v)
+                  lines.setdefault((major, minor), []).append(((int(patch), int(date), int(n)), label, number))
+          kept = set()
+          for nightlies in lines.values():
+              nightlies.sort(reverse=True)
+              newest_of_patch = {}
+              for (patch, _, _), label, number in nightlies:
+                  newest_of_patch.setdefault(patch, (label, number))
+              kept |= {label for _, label, _ in nightlies[:keep]} | {label for label, number in newest_of_patch.values() if number not in released}
+          # An empty list is a wrong read: pruning against it would delete every nightly
+          if not kept:
+              print("::warning::Nothing pruned: Stride.Core has no nightly", file=sys.stderr)
+              sys.exit(0)
+
           ids = sorted({re.sub(r"\.\d+\.\d+\.\d+-.*\.nupkg$", "", f) for f in os.listdir(sys.argv[1]) if f.endswith(".nupkg")})
           for id in ids:
-              url = f"https://stridenightly.blob.core.windows.net/nightly/flatcontainer/{id.lower()}/index.json"
               try:
-                  with urllib.request.urlopen(url) as r:
-                      data = r.read()
-                      if r.headers.get("Content-Encoding") == "gzip":
-                          data = gzip.decompress(data)
+                  for v in versions(id):
+                      m = nightly.match(v)
+                      if m and m.group(4) not in kept:
+                          print(id, v)
               except urllib.error.HTTPError:
                   continue
-              lines = {}
-              for v in json.loads(data)["versions"]:
-                  m = nightly.match(v)
-                  if m:
-                      lines.setdefault(m.group(1, 2), []).append((tuple(int(x) for x in m.groups()), v))
-              for versions in lines.values():
-                  for _, v in sorted(versions, reverse=True)[keep:]:
-                      print(id, v)
           EOF
           while read -r id version <&3; do
             echo "Pruning $id $version"
