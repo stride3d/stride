@@ -732,11 +732,11 @@ namespace Stride.Graphics
                 return;
 
             Uploader.SubmitAll();
-            if (CopyQueue != GraphicsQueue && !CopyQueue.Signal().Wait(GpuIdleTimeoutMs))
+            if (CopyQueue != GraphicsQueue && !CopyQueue.Signal().WaitUntracked(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] Copy queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown.");
-            if (UrgentCopyQueue != CopyQueue && !UrgentCopyQueue.Signal().Wait(GpuIdleTimeoutMs))
+            if (UrgentCopyQueue != CopyQueue && !UrgentCopyQueue.Signal().WaitUntracked(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] Urgent copy queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown.");
-            if (!GraphicsQueue.Signal().Wait(GpuIdleTimeoutMs))
+            if (!GraphicsQueue.Signal().WaitUntracked(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] GPU queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown. A pending Present whose window was already destroyed can never complete.");
         }
 

@@ -524,7 +524,7 @@ namespace Stride.Graphics
 
             IsProfilingSupported = IsDebugMode || deviceCreationFlags.HasFlag(DeviceCreationFlags.GpuMarkers);
 
-            GraphicsFence = FenceHelper.TryCreate(nativeDevice);
+            GraphicsFence = FenceHelper.TryCreate(this, nativeDevice);
             if (GraphicsFence is not null)
             {
                 HResult result = nativeDeviceContext->QueryInterface(out ComPtr<ID3D11DeviceContext4> context4);

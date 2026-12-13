@@ -525,7 +525,7 @@ namespace Stride.Graphics
 #if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
             if (Volatile.Read(ref UpdatingRecording) != 0)
                 throw new InvalidOperationException("A Command List that copies into the Buffer has not been submitted.");
-            WriteSyncPoint.Wait();
+            WriteSyncPoint.WaitUntracked();
 #endif
         }
 

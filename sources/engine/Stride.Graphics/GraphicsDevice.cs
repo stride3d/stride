@@ -727,12 +727,19 @@ namespace Stride.Graphics
         internal const int MaxFramesOfUploads = 60;
 
         private long frameNumber;
+        private volatile bool isInFrame;
         private ReadbackPool readbackPool;
 
         /// <summary>
         ///   Gets the number of frames <c>Begin</c> started.
         /// </summary>
         internal long FrameNumber => Interlocked.Read(ref frameNumber);
+
+        /// <summary>
+        ///   Gets a value indicating whether a frame is running, between <c>Begin</c> and <c>End</c>: a wait for the GPU then
+        ///   is a stall (see <see cref="GpuStalls"/>).
+        /// </summary>
+        internal bool IsInFrame => isInFrame;
 
         /// <summary>
         ///   Gets the pool of the read-backs of <see cref="Buffer.ReadBack{T}(CommandList)"/> and <see cref="Texture.ReadBack{T}"/>.
@@ -754,13 +761,15 @@ namespace Stride.Graphics
         private void BeginFrame()
         {
             Interlocked.Increment(ref frameNumber);
+            isInFrame = true;
         }
 
         /// <summary>
-        ///   Ends a frame, at the start of the <c>End</c> of each graphics API.
+        ///   Ends a frame, at the start of the <c>End</c> of each graphics API: the waits of its frame pacing are no stalls.
         /// </summary>
         private void EndFrame()
         {
+            isInFrame = false;
             readbackPool?.EndFrame(FrameNumber);
         }
     }

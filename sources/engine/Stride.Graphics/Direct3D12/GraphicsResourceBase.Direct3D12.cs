@@ -175,7 +175,7 @@ namespace Stride.Graphics
                     // NOTE: This is a huge perf-hit in realtime, so it should be only used in rare cases
                     //       (i.e., Back-Buffer resize or application exit).
                     //       Also, we currently do that one by one but we might want to batch them if it proves too slow.
-                    GraphicsDevice.Uploader.TakeOverAndSignal().Wait();
+                    GraphicsDevice.Uploader.TakeOverAndSignal().WaitUntracked();
 
                     nativeDeviceChild->Release();
                 }

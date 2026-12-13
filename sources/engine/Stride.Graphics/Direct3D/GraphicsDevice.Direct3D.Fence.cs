@@ -46,8 +46,9 @@ public unsafe partial class GraphicsDevice
 
 
 #if STRIDE_GRAPHICS_API_DIRECT3D11
-        private FenceHelper(NativeFence* fence)
+        private FenceHelper(GraphicsDevice device, NativeFence* fence)
         {
+            Device = device;
             this.fence = fence;
         }
 
@@ -55,7 +56,7 @@ public unsafe partial class GraphicsDevice
         ///   Creates a fence that starts at 0, or returns <see langword="null"/> when the driver has no <c>ID3D11Fence</c>
         ///   (it needs Direct3D 11.4).
         /// </summary>
-        public static FenceHelper TryCreate(ID3D11Device* device)
+        public static FenceHelper TryCreate(GraphicsDevice graphicsDevice, ID3D11Device* device)
         {
             HResult result = device->QueryInterface(out ComPtr<ID3D11Device5> device5);
             if (result.IsFailure)
@@ -64,7 +65,7 @@ public unsafe partial class GraphicsDevice
             try
             {
                 result = device5.CreateFence(InitialValue: 0, FenceFlag.None, out ComPtr<NativeFence> nativeFence);
-                return result.IsSuccess ? new FenceHelper(nativeFence.Handle) : null;
+                return result.IsSuccess ? new FenceHelper(graphicsDevice, nativeFence.Handle) : null;
             }
             finally
             {
@@ -82,6 +83,8 @@ public unsafe partial class GraphicsDevice
         /// <remarks>The fence is initialized with a value of 0.</remarks>
         public FenceHelper(GraphicsDevice graphicsDevice)
         {
+            Device = graphicsDevice;
+
             // Fences for next frame and resource cleaning
             HResult result = graphicsDevice.nativeDevice->CreateFence(InitialValue: 0, FenceFlags.None, out ComPtr<NativeFence> gfxFence);
 
@@ -92,6 +95,11 @@ public unsafe partial class GraphicsDevice
         }
 #endif
 
+
+        /// <summary>
+        ///   Gets the Graphics Device of the fence.
+        /// </summary>
+        public GraphicsDevice Device { get; }
 
         /// <summary>
         ///   Gets the native fence, for a queue or a context that waits for one of its values.
