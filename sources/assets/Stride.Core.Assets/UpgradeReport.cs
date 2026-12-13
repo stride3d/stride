@@ -24,6 +24,9 @@ public enum UpgradeStepStatus
 
     /// <summary>The step failed, and changed nothing.</summary>
     Failed,
+
+    /// <summary>The step did not run, because the code of the project doesn't use what it changes.</summary>
+    NotNeeded,
 }
 
 /// <summary>
@@ -179,7 +182,7 @@ public sealed class UpgradeStepResult
     public Exception? Exception { get; set; }
 
     /// <summary>Whether the step left something to do by hand.</summary>
-    public bool IsLeftover => Status != UpgradeStepStatus.Done;
+    public bool IsLeftover => Status is not (UpgradeStepStatus.Done or UpgradeStepStatus.NotNeeded);
 
     /// <summary>Sets <see cref="Status"/> once the step ran: partial when it left files or changes, else done.</summary>
     public void SetRan() => Status = FailedUnits.Count > 0 || MissedChanges.Count > 0 ? UpgradeStepStatus.Partial : UpgradeStepStatus.Done;

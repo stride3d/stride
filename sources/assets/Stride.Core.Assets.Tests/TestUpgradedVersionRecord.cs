@@ -206,6 +206,23 @@ public class TestUpgradedVersionRecord : IDisposable
         }
     }
 
+    private const string Named = "UpgradeRecord.Named";
+
+    // A code step that renames Lib.Thing.Old, which only code that has the name Old needs, and a project step that sets a property
+    [PackageUpgrader([Named], "1.0.0", "2.0.0")]
+    public class NamedUpgrader : global::Stride.Assets.CodePackageUpgrader
+    {
+        public override void DeclareUpgrades(global::Stride.Assets.UpgradeRegistry registry)
+        {
+            registry.Code("2.0.0", [global::Stride.Assets.CodeUpgrades.Rewrite(global::Stride.Assets.CodeUpgrades.MemberRename("Lib.Thing", "Old", "New"))]);
+            registry.Project("2.0.0", "Two", context =>
+            {
+                context.Project.SetProperty("Two", "true");
+                context.IsDirty = true;
+            });
+        }
+    }
+
     private const string PutBack = "UpgradeRecord.PutBack";
 
     // Its source migrations, from below 2.0.0 (see CodeRunner), need the packages of the version it starts from: it puts back the
@@ -524,6 +541,35 @@ public class TestUpgradedVersionRecord : IDisposable
         AssertError(result, "The upgrade of [Game] is stopped: [Game] names UpgradeRecord.CodeRules 1.0.0, which no feed has: NuGet restored 2.0.0 instead");
         Assert.Equal(new Dictionary<string, UpgradeStepStatus> { ["Continue the upgrade"] = UpgradeStepStatus.Failed },
             StepStatuses(report, game, "UpgradeRecord.CodeRules"));
+    }
+
+    [Theory]
+    // A name in a comment or a string is not a use
+    [InlineData("// Old\nclass Script { string name = \"Old\"; }\n", false)]
+    [InlineData("class Script { void Run(Lib.Thing thing) => thing.Old(); }\n", true)]
+    public void AProjectRestoredOnANewerPackageStopsOnlyWhenItsCodeUsesWhatACodeStepChanges(string code, bool stops)
+    {
+        var game = WriteProject("Game", $"""<PackageReference Include="{Named}" Version="1.0.0" />""", sdk: true);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(game)!, "Script.cs"), code);
+        // No feed has 1.0.0: NuGet restores 2.0.0 with only a warning
+        WriteLocalFeed((Named, "2.0.0"));
+
+        var result = LoadAndSave(WriteSolution(game), out var report, parameters => parameters.AutoCompileProjects = true);
+
+        if (stops)
+        {
+            AssertError(result, "The upgrade of [Game] is stopped");
+            Assert.Empty(ReadRecords(game));
+            return;
+        }
+        Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
+        Assert.Equal(new Dictionary<string, string> { [Named] = "2.0.0" }, ReadRecords(game));
+        Assert.Contains(XDocument.Load(game).Descendants("Two"), x => x.Value == "true");
+        Assert.Equal(new Dictionary<string, UpgradeStepStatus>
+        {
+            [$"{Named}-2.0.0-C1"] = UpgradeStepStatus.NotNeeded,
+            [$"{Named}-2.0.0-P1"] = UpgradeStepStatus.Done,
+        }, StepStatuses(report, game, Named));
     }
 
     [Fact]

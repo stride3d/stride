@@ -34,6 +34,12 @@ public sealed record SymbolRewrite(
 {
     /// <summary>What the rewrite changes, in one line of Markdown: the title of a step made of this rewrite alone.</summary>
     public string Description { get; init; }
+
+    /// <summary>
+    /// The identifiers one of which every reference the rewrite changes has, or <c>null</c> when it can't name them (see
+    /// <see cref="CodeStep.Names"/>).
+    /// </summary>
+    public IReadOnlyList<string> Names { get; init; }
 }
 
 /// <summary>
@@ -64,7 +70,10 @@ public static partial class CodeUpgrades
     public static CodeStep Rewrite(string title, params SymbolRewrite[] rewrites)
     {
         ArgumentNullException.ThrowIfNull(rewrites);
-        return new CodeStep(title, (solution, targets, cancellationToken) => SymbolRewriteEngine.ApplyAsync(solution, targets, rewrites, cancellationToken));
+        return new CodeStep(title, (solution, targets, cancellationToken) => SymbolRewriteEngine.ApplyAsync(solution, targets, rewrites, cancellationToken))
+        {
+            Names = NamesOfAll(rewrites.Select(x => x.Names)),
+        };
     }
 
     /// <summary>
@@ -88,7 +97,30 @@ public static partial class CodeUpgrades
                 solution = await step.Upgrade(solution, targets, cancellationToken);
             return solution;
         })
-        { MayChangeBehaviour = steps.Any(x => x.MayChangeBehaviour) };
+        { MayChangeBehaviour = steps.Any(x => x.MayChangeBehaviour), Names = NamesOfAll(steps.Select(x => x.Names)) };
+    }
+
+    // The names of a step made of parts: those of every part, or null when a part can't name its own
+    private static IReadOnlyList<string> NamesOfAll(IEnumerable<IReadOnlyList<string>> names)
+    {
+        var all = names.ToList();
+        return all.Any(x => x is null) ? null : all.SelectMany(x => x).Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    // The name every reference to a member has, or null for a member whose references don't name it: a constructor, an
+    // operator, a conversion or an indexer
+    private static IReadOnlyList<string> MemberNames(string memberName)
+        => SyntaxFacts.IsValidIdentifier(memberName) && !memberName.StartsWith("op_", StringComparison.Ordinal) ? [memberName] : null;
+
+    // The names a reference to a type has: its simple name, and that name without its suffix for an attribute ([Foo] for
+    // FooAttribute)
+    private static IReadOnlyList<string> TypeNames(string metadataName)
+    {
+        var name = metadataName[(metadataName.LastIndexOfAny(['.', '+']) + 1)..];
+        if (name.IndexOf('`') is var arity and >= 0)
+            name = name[..arity];
+        const string Suffix = "Attribute";
+        return name.Length > Suffix.Length && name.EndsWith(Suffix, StringComparison.Ordinal) ? [name, name[..^Suffix.Length]] : [name];
     }
 
     /// <summary>
@@ -96,7 +128,7 @@ public static partial class CodeUpgrades
     /// nothing. A step is never deleted from a gate; only a whole gate may go.
     /// </summary>
     /// <param name="title">The title of the removed step.</param>
-    public static CodeStep Retired(string title) => new(title, static (solution, _, _) => Task.FromResult(solution)) { IsRetired = true };
+    public static CodeStep Retired(string title) => new(title, static (solution, _, _) => Task.FromResult(solution)) { IsRetired = true, Names = [] };
 
     /// <summary>
     /// Migrates a property that became a (parameterless) method: <c>x.Foo</c> → <c>x.Foo()</c>.
@@ -135,7 +167,7 @@ public static partial class CodeUpgrades
                     .WithLeadingTrivia(expression.GetLeadingTrivia())
                     .WithTrailingTrivia(expression.GetTrailingTrivia());
                 editor.ReplaceNode(target, rewritten);
-            }) { Description = $"Call `{TypeName(declaringType)}.{propertyName}` as a method" };
+            }) { Description = $"Call `{TypeName(declaringType)}.{propertyName}` as a method", Names = MemberNames(propertyName) };
     }
 
     /// <summary>
@@ -181,7 +213,7 @@ public static partial class CodeUpgrades
                     .WithLeadingTrivia(invocation.GetLeadingTrivia())
                     .WithTrailingTrivia(invocation.GetTrailingTrivia());
                 editor.ReplaceNode(invocation, rewritten);
-            }) { Description = $"Read `{TypeName(declaringType)}.{methodName}` as a property" };
+            }) { Description = $"Read `{TypeName(declaringType)}.{methodName}` as a property", Names = MemberNames(methodName) };
     }
 
     /// <summary>
@@ -210,7 +242,12 @@ public static partial class CodeUpgrades
                         continue;
                     editor.ReplaceNode(nameColon.Name, SyntaxFactory.IdentifierName(newParameterName).WithTriviaFrom(nameColon.Name));
                 }
-            }) { Description = methodName == ".ctor" ? $"Rename the parameter `{oldParameterName}` of the `{TypeName(declaringType)}` constructor to `{newParameterName}`" : $"Rename the parameter `{oldParameterName}` of `{TypeName(declaringType)}.{methodName}` to `{newParameterName}`" };
+            })
+            {
+                Description = methodName == ".ctor" ? $"Rename the parameter `{oldParameterName}` of the `{TypeName(declaringType)}` constructor to `{newParameterName}`" : $"Rename the parameter `{oldParameterName}` of `{TypeName(declaringType)}.{methodName}` to `{newParameterName}`",
+                // The named argument the rewrite renames
+                Names = [oldParameterName],
+            };
     }
 
     /// <summary>
@@ -272,7 +309,7 @@ public static partial class CodeUpgrades
                 {
                     editor.ReplaceNode(name, newName);
                 }
-            }) { Description = $"Move `{oldTypeName}.{memberName}` to `{newTypeName}.{newMemberName}`" };
+            }) { Description = $"Move `{oldTypeName}.{memberName}` to `{newTypeName}.{newMemberName}`", Names = MemberNames(memberName) };
 
         // The new type in place of the old one: written the same way in the same namespace (Utilities → MemoryUtilities,
         // TestNs.Utilities → TestNs.MemoryUtilities), else as its full name
@@ -310,7 +347,7 @@ public static partial class CodeUpgrades
 
                 // WithIdentifier keeps the type argument list of a generic name
                 editor.ReplaceNode(name, name.WithIdentifier(SyntaxFactory.Identifier(name.Identifier.LeadingTrivia, newMemberName, name.Identifier.TrailingTrivia)));
-            }) { Description = $"Rename `{TypeName(declaringType)}.{memberName}` to `{newMemberName}`" };
+            }) { Description = $"Rename `{TypeName(declaringType)}.{memberName}` to `{newMemberName}`", Names = MemberNames(memberName) };
     }
 
     /// <summary>
@@ -356,7 +393,7 @@ public static partial class CodeUpgrades
                 // Import the namespace once per file (the callback sees the root as edited so far)
                 if (!sameNamespace)
                     editor.ReplaceNode(editor.OriginalRoot, (root, _) => root is CompilationUnitSyntax unit ? AddUsing(unit, newNamespace) : root);
-            }) { Description = sameNamespace ? $"Rename `{oldName}` to `{newName}`" : $"Rename `{oldName}` to `{newTypeName}`" };
+            }) { Description = sameNamespace ? $"Rename `{oldName}` to `{newName}`" : $"Rename `{oldName}` to `{newTypeName}`", Names = TypeNames(typeName) };
 
         // A reference through global:: keeps it
         string FullName(SyntaxNode qualified) => qualified.ToString().StartsWith("global::", StringComparison.Ordinal) ? "global::" + newTypeName : newTypeName;
@@ -389,7 +426,7 @@ public static partial class CodeUpgrades
                 {
                     ReplaceByReceiver(editor, conditionalAccess, conditionalAccess.Expression);
                 }
-            }) { Description = $"Remove the calls of `{TypeName(declaringType)}.{methodName}`" };
+            }) { Description = $"Remove the calls of `{TypeName(declaringType)}.{methodName}`", Names = MemberNames(methodName) };
 
         // Where the value of the call is discarded, the receiver stays only if it is a statement itself (x.Foo(a); goes,
         // New().Foo(a); becomes New();)
@@ -476,7 +513,7 @@ public static partial class CodeUpgrades
                     // An entry of an object initializer or a with expression: the entry goes, the rest stays.
                     editor.RemoveNode(assignment, SyntaxRemoveOptions.KeepNoTrivia);
                 }
-            }) { Description = $"Remove the assignments and subscriptions of `{TypeName(declaringType)}.{memberName}`" };
+            }) { Description = $"Remove the assignments and subscriptions of `{TypeName(declaringType)}.{memberName}`", Names = MemberNames(memberName) };
     }
 
     /// <summary>
@@ -608,7 +645,11 @@ public static partial class CodeUpgrades
 
                 // Import the namespace once per file (the callback sees the root as edited so far)
                 editor.ReplaceNode(editor.OriginalRoot, (root, _) => root is CompilationUnitSyntax unit ? AddUsing(unit, extensionNamespace) : root);
-            }) { Description = throughMember is null ? $"Use `{TypeName(declaringType)}.{memberName}` as an extension member of `{extensionNamespace}`" : $"Use `{TypeName(declaringType)}.{memberName}` through `{throughMember}`, as an extension member of `{extensionNamespace}`" };
+            })
+            {
+                Description = throughMember is null ? $"Use `{TypeName(declaringType)}.{memberName}` as an extension member of `{extensionNamespace}`" : $"Use `{TypeName(declaringType)}.{memberName}` through `{throughMember}`, as an extension member of `{extensionNamespace}`",
+                Names = MemberNames(memberName),
+            };
     }
 
     private static MemberAccessExpressionSyntax Access(ExpressionSyntax receiver, SimpleNameSyntax member)
@@ -824,7 +865,8 @@ public static partial class CodeUpgrades
                 }
             }
             return solution;
-        });
+        })
+        { Names = [memberName] };
 
         bool Overrides(ISymbol member, ImmutableArray<ISymbol> overridden)
         {
@@ -889,7 +931,11 @@ public static partial class CodeUpgrades
                 }
             }
             return solution;
-        });
+        })
+        {
+            // The last part of the namespace, which a directive of it or of one inside it has
+            Names = namespaces.Select(x => x[(x.LastIndexOf('.') + 1)..]).Distinct(StringComparer.Ordinal).ToArray(),
+        };
     }
 
     /// <summary>

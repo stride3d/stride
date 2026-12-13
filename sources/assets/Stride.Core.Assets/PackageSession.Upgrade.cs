@@ -672,7 +672,7 @@ partial class PackageSession
             var report = UpgradeReport.AddRetry(projectPath, upgrader, version, record.Steps);
             upgrader.RetrySteps(this, project, report, log);
             changedProject |= report.Steps.Any(x => x.ChangedFiles.Count > 0);
-            var recordLeft = report.Steps.Where(x => x.Status != UpgradeStepStatus.Done).Select(x => x.Id ?? x.Title).ToList();
+            var recordLeft = report.Steps.Where(x => x.IsLeftover).Select(x => x.Id ?? x.Title).ToList();
             left.AddRange(DescribeSteps(upgrader, recordLeft));
             try
             {

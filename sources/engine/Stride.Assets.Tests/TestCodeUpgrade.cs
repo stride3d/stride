@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -14,6 +15,7 @@ using Stride.Assets;
 using Stride.Core;
 using Stride.Core.Assets;
 using Stride.Core.Diagnostics;
+using Stride.Core.IO;
 using Xunit;
 using static Stride.Assets.CodeUpgrades;
 
@@ -2020,5 +2022,103 @@ public class TestCodeUpgrade
         // The second migration runs on the code the first one changed
         Assert.Contains("protected override bool IsRawPressed(int button) => Trigger > 0;", result);
         AssertCompiles(result.Replace(OldBase, NewBase));
+    }
+
+    [Fact]
+    public void EachFactoryNamesWhatItsReferencesHave()
+    {
+        Assert.Equal(["Old"], Rewrite(MemberRename("TestNs.Target", "Old", "New")).Names);
+        Assert.Equal(["IsSRgb"], Rewrite(MethodToProperty("TestNs.Target", "IsSRgb")).Names);
+        Assert.Equal(["Free"], Rewrite(StaticMemberMove("TestNs.Utilities", "Free", "TestNs.MemoryUtilities")).Names);
+        // A constructor isn't named where it is called, the parameter of a named argument is
+        Assert.Equal(["count"], Rewrite(ParameterRename("TestNs.Target", ".ctor", "count", "indexCount")).Names);
+        Assert.Null(Rewrite(MemberRename("TestNs.Target", "op_Addition", "op_Subtraction")).Names);
+        // An attribute is written with or without its suffix; a generic type without its arity
+        Assert.Equal(["ThingAttribute", "Thing"], Rewrite(TypeRename("TestNs.ThingAttribute", "TestNs.OtherAttribute")).Names);
+        Assert.Equal(["Box"], Rewrite(TypeRename("TestNs.Box`1", "TestNs.Crate`1")).Names);
+        Assert.Equal(["SharpDX", "Shaders"], RemoveUnusedUsings("SharpDX", "Stride.Core.Shaders").Names);
+        Assert.Equal(["State"], PropertyOverrideRename("TestNs.Device", "State", "RawState", SyntaxKind.ProtectedKeyword).Names);
+        Assert.Equal(["For", "ForEach", "ForBatched"], DispatcherCallbacksToStaticLambdas().Names);
+
+        // A step made of parts has the names of all of them, unless one can't name its own
+        Assert.Equal(["Old", "Other"], Rewrite(MemberRename("TestNs.Target", "Old", "New"), MemberRename("TestNs.Target", "Other", "Next")).Names);
+        Assert.Equal(["Old", "State"], Combine("Both", Rewrite(MemberRename("TestNs.Target", "Old", "New")), PropertyOverrideRename("TestNs.Device", "State", "RawState", SyntaxKind.ProtectedKeyword)).Names);
+        var unnamed = new SymbolRewrite(_ => [], (_, _, _) => { }) { Description = "Change the code" };
+        Assert.Null(Rewrite(MemberRename("TestNs.Target", "Old", "New"), unnamed).Names);
+        Assert.Null(Combine("Both", Rewrite(MemberRename("TestNs.Target", "Old", "New")), Custom("Change the code", (solution, _, _) => Task.FromResult(solution))).Names);
+        Assert.Equal(["Old"], (Rewrite(MemberRename("TestNs.Target", "Old", "New")) with { MayChangeBehaviour = true }).Names);
+
+        // Their matches are found through the types: a derived type, an implementation, needs no name of them
+        Assert.Null(InterfaceMemberAdd("TestNs.IDevice", "public int Count { get; }", "TestNs").Names);
+        Assert.Null(AddAttributeToStaticFieldHolders("TestNs.Key", "TestNs.KeysAttribute").Names);
+        Assert.Null(Custom("Change the code", (solution, _, _) => Task.FromResult(solution)).Names);
+    }
+
+    [Fact]
+    public void TheScanFindsIdentifiersNotCommentsOrStrings()
+    {
+        var file = Path.Combine(Directory.CreateTempSubdirectory("stride-code-scan-").FullName, "Script.cs");
+        try
+        {
+            File.WriteAllText(file, """
+                // Old, in a comment
+                /// <summary>Calls <see cref="Target.Old"/>.</summary>
+                [Thing]
+                class Script
+                {
+                    string name = "Old";
+                    string Text(Target target) => $"{target.Old()}";
+                #if NOT_DEFINED_HERE
+                    void Hidden() => Gone();
+                #endif
+                }
+                """);
+
+            var places = CodeNameScan.Find([file, file + ".missing"], new HashSet<string> { "Old", "Thing", "ThingAttribute", "Gone", "Missing" });
+
+            // The cref and the interpolation; then the attribute as written, and the code a #if leaves out
+            Assert.Equal([2, 7], places["Old"].Select(x => x.Line));
+            Assert.Equal([3], places["Thing"].Select(x => x.Line));
+            Assert.Equal([9], places["Gone"].Select(x => x.Line));
+            Assert.Equal(file, places["Old"][0].Path);
+            Assert.False(places.ContainsKey("ThingAttribute"));
+            Assert.False(places.ContainsKey("Missing"));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OnlyTheStepsWhoseNamesTheCodeHasRun()
+    {
+        RuntimeHelpers.RunModuleConstructor(typeof(StridePackageUpgrader).Module.ModuleHandle);
+        var upgrader = AssetRegistry.GetPackageUpgrader("Stride.Engine");
+        var from = new PackageVersion("4.5.4");
+        var file = Path.Combine(Directory.CreateTempSubdirectory("stride-code-plan-").FullName, "Script.cs");
+        try
+        {
+            File.WriteAllText(file, "class Script { Stride.VirtualReality.VRApi Api => Stride.VirtualReality.VRApi.Oculus; }\n");
+            var report = new UpgraderReport(upgrader.Attribute.Name, from, upgrader.Attribute.UpdatedVersionRange.MinVersion, upgrader.GetUpgradeSteps(from));
+            var item = new PendingCodeUpgrade(upgrader, new UFile(Path.ChangeExtension(file, ".csproj")), from) { Report = report, SourceFiles = [file] };
+
+            var plan = RoslynCodeUpgradeRunner.CreatePlan(item);
+
+            // The step of VRApi.Oculus runs; the one of the VR compositing types, which the code doesn't name, is not needed
+            Assert.Contains("Stride-4.5.10-C3", plan.Steps.Select(x => x.Id));
+            Assert.DoesNotContain("Stride-4.5.10-C2", plan.Steps.Select(x => x.Id));
+            Assert.Equal(UpgradeStepStatus.NotRun, report.Find("Stride-4.5.10-C3")!.Status);
+            Assert.Equal(UpgradeStepStatus.NotNeeded, report.Find("Stride-4.5.10-C2")!.Status);
+            Assert.Equal([1], plan.Places["Oculus"].Select(x => x.Line));
+
+            // Without the files, every step runs
+            var unknown = RoslynCodeUpgradeRunner.CreatePlan(new PendingCodeUpgrade(upgrader, item.ProjectFullPath, from));
+            Assert.Contains("Stride-4.5.10-C2", unknown.Steps.Select(x => x.Id));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+        }
     }
 }

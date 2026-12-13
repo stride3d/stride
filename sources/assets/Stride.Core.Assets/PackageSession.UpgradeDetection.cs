@@ -56,6 +56,7 @@ partial class PackageSession
                 log.Verbose($"Code upgrade detection: could not load [{project.FullPath.GetFileName()}]: {e.Message}");
                 return upgrades;
             }
+            var sourceFiles = SourceFilesOf(msProject);
 
             foreach (var projectReference in msProject.GetItems("ProjectReference").ToList())
             {
@@ -69,7 +70,7 @@ partial class PackageSession
                 foreach (var (code, package) in referencedUpgrades)
                 {
                     if (!upgrades.Any(x => x.Code.Upgrader == code.Upgrader))
-                        upgrades.Add((code with { ProjectFullPath = project.FullPath }, package));
+                        upgrades.Add((code with { ProjectFullPath = project.FullPath, SourceFiles = sourceFiles }, package));
                 }
             }
 
@@ -93,7 +94,7 @@ partial class PackageSession
 
                 // The code rules bind against the packages the project references: those of the steps between its record and
                 // its references don't run, and the report lists them as not run
-                upgrades.Add((new PendingCodeUpgrade(upgrader, project.FullPath, range.MinVersion),
+                upgrades.Add((new PendingCodeUpgrade(upgrader, project.FullPath, range.MinVersion) { SourceFiles = sourceFiles },
                     new PendingPackageUpgrade(upgrader, new PackageDependency(packageReference.EvaluatedInclude, raisedByHandFrom is not null ? new PackageVersionRange(raisedByHandFrom) : range), null)
                     {
                         RaisedByHandTo = raisedByHandFrom is not null ? range.MinVersion : null,
@@ -117,6 +118,10 @@ partial class PackageSession
             return upgrades;
         }
     }
+
+    // The C# files of a project, as its evaluation lists them: the code steps whose names they don't have don't run
+    private static List<string> SourceFilesOf(Microsoft.Build.Evaluation.Project msProject)
+        => msProject.GetItems("Compile").Select(x => x.GetMetadataValue("FullPath")).ToList();
 
     // The version the upgrade of the project starts from, when the project's references were raised by hand above it (a NuGet
     // update) up to at most the upgrader's target: its UpgradeFromVersions entry, else the version its record names. Null
@@ -163,7 +168,7 @@ partial class PackageSession
                     || !PackageVersionRange.TryParse(packageReference.GetMetadataValue("Version"), out var range) || range.MinVersion is null
                     || FindRaisedByHandFrom(project.Package, msProject, upgrader, range.MinVersion, loadParameters) is not { } from
                     || referencesPutBack.ContainsKey(project)
-                    || !codeUpgradeRunner.HasSourceMigrations([new PendingCodeUpgrade(upgrader, project.FullPath, from)]))
+                    || !codeUpgradeRunner.HasSourceMigrations([new PendingCodeUpgrade(upgrader, project.FullPath, from) { SourceFiles = SourceFilesOf(msProject) }]))
                     continue;
 
                 var pending = new PendingPackageUpgrade(upgrader, new PackageDependency(packageReference.EvaluatedInclude, new PackageVersionRange(from)), null) { RaisedByHandTo = range.MinVersion };

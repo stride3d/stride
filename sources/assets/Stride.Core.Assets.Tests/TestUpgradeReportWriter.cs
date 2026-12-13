@@ -345,6 +345,32 @@ public class TestUpgradeReportWriter
         Assert.Equal(existing.Replace("\n## ", "\n## 2026-11-21 15:32 · Last upgrade marked as finished\n\nIts items below are done by hand:\n\n- Game: `Stride-4.5.0-P2`, Put the files back as they were\n\n## ", StringComparison.Ordinal), text);
     }
 
+    [Fact]
+    public void AStepTheCodeDoesntNeedIsNoItemLeft()
+    {
+        var project = CleanReport();
+        project.Upgraders[0].Steps.Add(new UpgradeStepResult("Stride-4.5.7-C2", "Rename `E` to `F`", null) { Status = UpgradeStepStatus.NotNeeded });
+
+        var text = UpgradeReportWriter.FormatUpgrade([project], ProjectFile, Time);
+
+        Assert.False(project.HasLeftovers);
+        Assert.Contains("## 2026-11-21 14:32 · Stride 4.5.0 → 4.5.7 · 1 step done, 1 not needed\n", text, StringComparison.Ordinal);
+        Assert.Contains("\n2 steps: 1 done, 1 not needed.\n", text, StringComparison.Ordinal);
+        Assert.EndsWith(Lf("""
+            <details>
+            <summary>Not needed (1)</summary>
+
+            The code doesn't use what these steps change.
+
+            - `Stride-4.5.7-C2` Rename `E` to `F`
+
+            </details>
+
+            """), text, StringComparison.Ordinal);
+        Assert.Equal("  not needed Stride-4.5.7-C2 Rename `E` to `F`", UpgradeReportWriter.FormatStepLines(project).Last());
+        Assert.Equal("", UpgradeReportWriter.FormatStepsLeftList(project));
+    }
+
     private static ProjectUpgradeReport LeftoversReport()
     {
         var project = new ProjectUpgradeReport(new UFile(Path.Combine(ProjectDirectory, "Game.csproj")));

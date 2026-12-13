@@ -21,6 +21,10 @@ The log and `upgrade-report.md` link each step to its section below. A section s
 
 ![Game Studio asks to revert or keep the files of a failed upgrade](media/upgrade-failed.webp)
 
+## Code steps and the packages of your version
+
+Code steps read your code with the Stride packages it was written for, the version your project names: the API they change is only in those. Before they run, the upgrade looks in your C# files for the names each code step changes, such as the name of a renamed member. Names in comments and strings don't count. A step whose names your code doesn't have doesn't run: `upgrade-report.md` lists it as not needed. A code step that can't name what it changes always runs, such as a custom step, or one that changes a constructor, an operator, a conversion or an indexer, whose uses don't spell its name. When no code step is needed, the upgrade doesn't need the packages of your version.
+
 ## Finish an unfinished upgrade
 
 A project with an unfinished upgrade opens as it is. While the upgrade is unfinished, Game Studio shows a banner:

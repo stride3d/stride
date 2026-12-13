@@ -211,7 +211,7 @@ public static class UpgradeReportWriter
     public static string FormatStepsLeftList(ProjectUpgradeReport project)
     {
         ArgumentNullException.ThrowIfNull(project);
-        return string.Join("\n", project.Upgraders.SelectMany(x => x.Steps).Where(x => x.Status != UpgradeStepStatus.Done).Select(step =>
+        return string.Join("\n", project.Upgraders.SelectMany(x => x.Steps).Where(x => x.IsLeftover).Select(step =>
         {
             var line = $"- {StatusName(step.Status)} {(step.Id is null ? "" : FormatIdLink(step.Id, step.HelpLink) + " ")}{step.Title}";
             // A part of the upgrade that is not a step says why it failed: the projects it references, for example
@@ -260,7 +260,7 @@ public static class UpgradeReportWriter
     private static void AppendProject(StringBuilder builder, ProjectUpgradeReport project, string directory)
     {
         var steps = project.Upgraders.SelectMany(x => x.Steps).ToList();
-        var counts = string.Join(", ", new[] { UpgradeStepStatus.Done, UpgradeStepStatus.Failed, UpgradeStepStatus.Partial, UpgradeStepStatus.NotRun }
+        var counts = string.Join(", ", new[] { UpgradeStepStatus.Done, UpgradeStepStatus.Failed, UpgradeStepStatus.Partial, UpgradeStepStatus.NotRun, UpgradeStepStatus.NotNeeded }
             .Select(status => (Status: status, Count: steps.Count(x => x.Status == status)))
             .Where(x => x.Count > 0)
             .Select(x => $"{x.Count} {StatusName(x.Status)}"));
@@ -290,6 +290,15 @@ public static class UpgradeReportWriter
                     builder.Append("  - ").Append(Code(Relative(directory, file))).Append('\n');
                 builder.Append("\n  </details>\n");
             }
+            builder.Append("\n</details>\n");
+        }
+
+        var notNeeded = steps.Where(x => x.Status == UpgradeStepStatus.NotNeeded).ToList();
+        if (notNeeded.Count > 0)
+        {
+            builder.Append($"\n<details>\n<summary>Not needed ({notNeeded.Count})</summary>\n\nThe code doesn't use what these steps change.\n\n");
+            foreach (var step in notNeeded)
+                builder.Append("- ").Append(FormatStep(step)).Append('\n');
             builder.Append("\n</details>\n");
         }
 
@@ -403,11 +412,15 @@ public static class UpgradeReportWriter
         };
         if (left > 0)
             return $"{outcome}{Plural(left, "item")} left";
-        return steps.Count switch
+        var done = steps.Count(x => x.Status == UpgradeStepStatus.Done);
+        var notNeeded = steps.Count - done;
+        return (done, notNeeded) switch
         {
-            0 => "done",
-            1 => "1 step done",
-            _ => $"all {steps.Count} steps done",
+            (0, 0) => "done",
+            (1, 0) => "1 step done",
+            (_, 0) => $"all {done} steps done",
+            (0, _) => $"{Plural(notNeeded, "step")} not needed",
+            _ => $"{Plural(done, "step")} done, {notNeeded} not needed",
         };
     }
 
@@ -430,6 +443,7 @@ public static class UpgradeReportWriter
         UpgradeStepStatus.Done => "done",
         UpgradeStepStatus.Partial => "partial",
         UpgradeStepStatus.Failed => "failed",
+        UpgradeStepStatus.NotNeeded => "not needed",
         _ => "not run",
     };
 

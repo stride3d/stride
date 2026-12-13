@@ -106,6 +106,12 @@ public sealed record CodeStep(string Title, CodeUpgrade Upgrade)
     /// the report lists what the step left first.
     /// </summary>
     public bool MayChangeBehaviour { get; init; }
+
+    /// <summary>
+    /// The identifiers one of which every change of the step has, such as a renamed member, or <c>null</c> when the step can't name them.
+    /// </summary>
+    /// <remarks>A step whose names the code of a project doesn't have doesn't run on it; a step with <c>null</c> always runs.</remarks>
+    public IReadOnlyList<string> Names { get; init; }
 }
 
 /// <summary>

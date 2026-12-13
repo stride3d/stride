@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,6 +26,9 @@ namespace Stride.Assets;
 /// </summary>
 internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
 {
+    // The steps of each pending upgrade, planned once: the session asks about the same upgrades several times before it runs them
+    private readonly ConditionalWeakTable<PendingCodeUpgrade, Plan> planned = new();
+
     public bool HasSourceMigrations(IReadOnlyList<PendingCodeUpgrade> pending) => GetPlans(pending).Count > 0;
 
     public bool Run(UFile? solutionPath, IReadOnlyList<PendingCodeUpgrade> pending, UpgradeBackup? backup, ILogger log)
@@ -38,6 +42,15 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
         }
 
         log.Info($"Code upgrade: applying source migrations to {plans.Count} project(s)...");
+        foreach (var (item, steps) in plans)
+        {
+            var places = GetPlan(item).Places;
+            foreach (var (step, id) in steps.Where(x => x.Step.Names is not null))
+            {
+                var found = step.Names.SelectMany(name => places.GetValueOrDefault(name) ?? []).ToList();
+                log.Verbose($"{id}: [{item.ProjectFullPath.GetFileName()}] has what the step changes at {found.Count} place(s): {string.Join(", ", found.Take(5).Select(x => $"{Path.GetFileName(x.Path)}({x.Line})"))}");
+            }
+        }
 
         try
         {
@@ -57,28 +70,47 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
         }
     }
 
-    // Each pending upgrader's code steps that apply to the version its project is upgraded from, with their IDs
-    private static List<(PendingCodeUpgrade Pending, List<(CodeStep Step, string Id)> Steps)> GetPlans(IReadOnlyList<PendingCodeUpgrade> pending)
+    // The pending upgrades that have code steps to run, with these steps
+    private List<(PendingCodeUpgrade Pending, List<(CodeStep Step, string Id)> Steps)> GetPlans(IReadOnlyList<PendingCodeUpgrade> pending)
+        => pending.Select(item => (Pending: item, GetPlan(item).Steps)).Where(x => x.Steps.Count > 0).ToList();
+
+    private Plan GetPlan(PendingCodeUpgrade item) => planned.GetValue(item, static item => CreatePlan(item));
+
+    /// <summary>
+    /// The code steps of the upgrader of <paramref name="item"/> that apply to the version its project is upgraded from, with
+    /// their IDs, except those whose names its source files don't have: the report of the project lists them as not needed.
+    /// </summary>
+    internal static Plan CreatePlan(PendingCodeUpgrade item)
     {
-        var plans = new List<(PendingCodeUpgrade Pending, List<(CodeStep Step, string Id)> Steps)>();
-        foreach (var item in pending)
+        if (item.Upgrader is not ICodeUpgradeProvider provider)
+            return new Plan([], []);
+
+        var registry = new UpgradeRegistry();
+        provider.DeclareUpgrades(registry);
+
+        // Gate: the change landed at GateVersion, so migrate any project coming from below it.
+        var applicable = registry.GetSteps(item.Upgrader.Attribute.Name)
+            .Where(step => step.Declaration is CodeStep && item.FromVersion.Version < step.GateVersion.Version)
+            .Select(step => (Step: (CodeStep)step.Declaration, step.Id))
+            .ToList();
+        if (item.SourceFiles is null || applicable.All(x => x.Step.Names is null))
+            return new Plan(applicable, []);
+
+        var files = item.SourceFiles.Where(x => x.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !SymbolRewriteEngine.IsShaderCode(x));
+        var places = CodeNameScan.Find(files, applicable.SelectMany(x => x.Step.Names ?? []).ToHashSet(StringComparer.Ordinal));
+        var needed = new List<(CodeStep Step, string Id)>();
+        foreach (var (step, id) in applicable)
         {
-            if (item.Upgrader is not ICodeUpgradeProvider provider)
-                continue;
-
-            var registry = new UpgradeRegistry();
-            provider.DeclareUpgrades(registry);
-
-            // Gate: the change landed at GateVersion, so migrate any project coming from below it.
-            var applicable = registry.GetSteps(item.Upgrader.Attribute.Name)
-                .Where(step => step.Declaration is CodeStep && item.FromVersion.Version < step.GateVersion.Version)
-                .Select(step => ((CodeStep)step.Declaration, step.Id))
-                .ToList();
-            if (applicable.Count > 0)
-                plans.Add((item, applicable));
+            if (step.Names is null || step.Names.Any(places.ContainsKey))
+                needed.Add((step, id));
+            else if (item.Report?.Find(id) is { Status: UpgradeStepStatus.NotRun } result)
+                result.Status = UpgradeStepStatus.NotNeeded;
         }
-        return plans;
+        return new Plan(needed, places);
     }
+
+    /// <summary>The code steps of a pending upgrade that run, and where its code has the names of these steps.</summary>
+    internal sealed record Plan(List<(CodeStep Step, string Id)> Steps, Dictionary<string, List<CodePlace>> Places);
 
     /// <summary>
     /// Folds <paramref name="steps"/> over the project <paramref name="projectId"/>, each on the solution the previous one
