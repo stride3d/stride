@@ -1427,7 +1427,7 @@ public partial class NugetStore : INugetDownloadProgress
     {
         return version < new PackageVersion(3, 1, 0, 0)
             ? File.Exists(GetRedirectFile(packagePath, packageId))
-            : (version.SpecialVersion?.StartsWith("dev", StringComparison.Ordinal) == true && !version.SpecialVersion.Contains('.'));
+            : IsDevVersion(version);
     }
 
     /// <summary>
@@ -1450,17 +1450,15 @@ public partial class NugetStore : INugetDownloadProgress
 
     /// <summary>
     /// Gets whether <paramref name="version"/> is the version of a local build: its label has a dev part, as in
-    /// 4.5.0-dev, 4.5.0-dev3 or 4.5.0-beta8-dev3. A local build can be built again under the same version.
+    /// 4.5.0-dev, 4.5.0-dev3, 4.5.0-beta8-dev3 or a fork's 4.5.0-mystudio-dev3. A local build can be built again under the
+    /// same version.
     /// </summary>
     public static bool IsDevVersion(PackageVersion version)
     {
         return version.SpecialVersion?.Split('-').Any(x => x.StartsWith("dev", StringComparison.Ordinal) && x.Skip(3).All(char.IsAsciiDigit)) == true;
     }
 
-    public bool IsDevRedirectPackage(NugetServerPackage package)
-    {
-        return package.Version.SpecialVersion?.StartsWith("dev", StringComparison.Ordinal) == true && !package.Version.SpecialVersion.Contains('.');
-    }
+    public bool IsDevRedirectPackage(NugetServerPackage package) => IsDevVersion(package.Version);
 
     void INugetDownloadProgress.DownloadStarted(long length)
     {

@@ -20,6 +20,16 @@ public sealed class VersionCaptionTests
         Assert.True(caption.IsNightly);
     }
 
+    [Fact]
+    public void AForksNightlyIsNamedByItsVersionAndItsDateGoesApart()
+    {
+        var caption = VersionCaption.Create("Start {0}", "", "4.5.11-mystudio.7.nightly.20261114.3", PackageVersion.Parse("4.5.11-mystudio.7.nightly.20261114.3"));
+
+        Assert.Equal("Start 4.5.11", caption.Text);
+        Assert.Equal(new DateTime(2026, 11, 14), caption.BuildDate);
+        Assert.True(caption.IsNightly);
+    }
+
     [Theory]
     [InlineData("4.5.3-mystudio.20261114.3", "4.5.3")]
     [InlineData("4.4.3-nightly-x.20261114.60", "4.4.3")]

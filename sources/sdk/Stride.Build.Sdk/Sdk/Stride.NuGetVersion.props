@@ -14,9 +14,11 @@
     <_StridePackageMajorMinor>$([System.Text.RegularExpressions.Regex]::Match($(_StrideSharedAssemblyInfoLines), `.*MajorMinor = \"(.*)\";.*`).Groups[1].Value)</_StridePackageMajorMinor>
     <_StridePackagePatch>$([System.Text.RegularExpressions.Regex]::Match($(_StrideSharedAssemblyInfoLines), `.*[^a-zA-Z]Patch = \"(.*)\";.*`).Groups[1].Value)</_StridePackagePatch>
     <_StridePackagePublicVersion>$(_StridePackageMajorMinor).$(_StridePackagePatch)</_StridePackagePublicVersion>
-    <!-- The committed prerelease suffix (-beta) is for package builds only, which carry it in the overlay: dev and
-         CI builds stay at MajorMinor.Patch, matching the dev overlay (ResolveStrideWorktreeVersion). -->
+    <!-- The release suffix (-beta, -mystudio.7.beta in a fork) is for package builds only, which carry it in the
+         overlay: dev and CI builds stay at MajorMinor.Patch, matching the dev overlay (ResolveStrideWorktreeVersion). -->
     <StrideNuGetVersionSuffix Condition="'$(StridePackageBuild)' == 'true'">$([System.Text.RegularExpressions.Regex]::Match($(_StrideSharedAssemblyInfoLines), `.*NuGetVersionSuffix = \"(.*)\";.*`).Groups[1].Value)</StrideNuGetVersionSuffix>
+    <!-- The name of a fork's builds, empty in Stride: its dev versions are MajorMinor.Patch-<Distribution>-devN -->
+    <StrideDistribution>$([System.Text.RegularExpressions.Regex]::Match($(_StrideSharedAssemblyInfoLines), `[^a-zA-Z]Distribution = "([^"]*)";`).Groups[1].Value)</StrideDistribution>
     <StrideBuildMetadata>$([System.Text.RegularExpressions.Regex]::Match($(_StrideSharedAssemblyInfoLines), `.*BuildMetadata = \"(.*)\";.*`).Groups[1].Value)</StrideBuildMetadata>
     <!-- WithoutMetadata is the version consumers reference (feeds normalize the +metadata away); the full
          version (with the git hash on package builds) is only for the produced packages themselves. -->

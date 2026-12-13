@@ -78,7 +78,17 @@ jobs:
           FILE=sources/shared/SharedAssemblyInfo.cs
           LINE=$(sed -n 's/.*public const string MajorMinor = "\([0-9.]*\)".*/\1/p' "$FILE")
           PATCH=$(sed -n 's/.*public const string Patch = "\([0-9][0-9]*\)".*/\1/p' "$FILE")
-          SUFFIX=$(sed -n 's/.*public const string NuGetVersionSuffix = "\([^"]*\)".*/\1/p' "$FILE")
+          field() { sed -n "s/.*public const string $1 = \"\([^\"]*\)\".*/\1/p" "$FILE"; }
+          # The release suffix, as SharedAssemblyInfo.cs composes NuGetVersionSuffix: -mystudio.7[.beta] in a fork, else -beta or none
+          DIST=$(field Distribution)
+          if [ -n "$DIST" ]; then
+            SUFFIX="-$DIST.$(field DistributionCounter)"
+            STAGE=$(field DistributionStage)
+            [ -n "$STAGE" ] && SUFFIX="$SUFFIX.$STAGE"
+          else
+            STAGE=$(field Stage)
+            SUFFIX=${STAGE:+-$STAGE}
+          fi
           VERSION="$LINE.$PATCH$SUFFIX"
           # Only the samples: the build leaves other files around, and the upgrade's backup folders are ignored.
           git add samples

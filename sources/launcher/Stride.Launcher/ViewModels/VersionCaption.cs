@@ -80,8 +80,9 @@ public sealed partial record VersionCaption(string Text, DateTime? BuildDate)
     }
 
     /// <summary>
-    /// Splits a dated build, a nightly of the nightly workflow (X.Y.Z-nightly.YYYYMMDD.N) or a custom build numbered the
-    /// same way (X.Y.Z-mystudio.YYYYMMDD.N), into its X.Y.Z and its date.
+    /// Splits a dated build, a nightly of the nightly workflow (X.Y.Z-nightly.YYYYMMDD.N, a fork's
+    /// X.Y.Z-mystudio.7.nightly.YYYYMMDD.N) or a custom build numbered the same way (X.Y.Z-mystudio.YYYYMMDD.N), into its X.Y.Z
+    /// and its date.
     /// </summary>
     private static bool TryParseDated(PackageVersion? version, [NotNullWhen(true)] out string? number, out DateTime date, out bool isNightly)
     {
@@ -104,8 +105,8 @@ public sealed partial record VersionCaption(string Text, DateTime? BuildDate)
     private static string LongDateWithoutWeekday()
         => WeekdayPattern().Replace(CultureInfo.CurrentCulture.DateTimeFormat.LongDatePattern, " ").Trim();
 
-    // The tag, then the date and the number of the build of that day
-    [GeneratedRegex(@"^([0-9A-Za-z-]+)\.(\d{8})\.\d+$")]
+    // The tag, then the date and the number of the build of that day; a fork's nightly has its tag and counter first
+    [GeneratedRegex(@"^(?:[0-9A-Za-z-]+\.(?:\d+\.)?)?([0-9A-Za-z-]+)\.(\d{8})\.\d+$")]
     private static partial Regex DatedLabel();
 
     [GeneratedRegex(@"\s*dddd[,.]?\s*")]

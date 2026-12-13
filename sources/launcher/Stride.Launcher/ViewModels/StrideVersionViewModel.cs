@@ -167,15 +167,29 @@ public abstract class StrideVersionViewModel : PackageVersionViewModel, ICompara
 
     /// <summary>
     /// Gets the builds of its major.minor this version holds (<see cref="ChannelOf"/>): an empty string for the releases and
-    /// prereleases, <see cref="NightlyChannel"/> for the nightlies, or the tag of custom builds (mystudio), each a row of its own.
+    /// prereleases, <see cref="NightlyChannel"/> for the nightlies, the tag of custom builds (mystudio), or the tag and
+    /// <see cref="NightlyChannel"/> for the nightlies of a fork (mystudio.nightly), each a row of its own.
     /// </summary>
     public string Channel { get; }
 
     /// <summary>
-    /// Gets whether this version holds the nightly builds of its major.minor (4.5.0-nightly.20261014.3), a row of their own
-    /// next to the releases and prereleases of the same major.minor.
+    /// Gets whether this version holds the nightly builds of its major.minor (4.5.0-nightly.20261014.3), or of a fork's
+    /// (4.5.0-mystudio.7.nightly.20261014.3), a row of their own next to the other builds of the same major.minor.
     /// </summary>
-    public bool IsNightly => Channel == NightlyChannel;
+    public bool IsNightly => IsNightlyChannel(Channel);
+
+    /// <summary>
+    /// Gets the tag of the custom builds this version holds (mystudio), its releases or its nightlies; null for Stride's own.
+    /// </summary>
+    public string? ChannelTag => TagOf(Channel);
+
+    private static bool IsNightlyChannel(string channel)
+        => channel == NightlyChannel || channel.EndsWith("." + NightlyChannel, StringComparison.Ordinal);
+
+    private static string? TagOf(string channel)
+        => channel == NightlyChannel || channel.Length == 0 ? null
+            : IsNightlyChannel(channel) ? channel[..^(NightlyChannel.Length + 1)]
+            : channel;
 
     /// <summary>
     /// Gets whether this version holds the releases and prereleases of its major.minor, rather than its nightlies or custom builds.
@@ -185,7 +199,7 @@ public abstract class StrideVersionViewModel : PackageVersionViewModel, ICompara
     /// <summary>
     /// Gets the badge of the custom builds this version holds (MYSTUDIO), or null for the other versions.
     /// </summary>
-    public string? TagBadge => IsReleaseChannel || IsNightly ? null : TagBadgeOf(Channel);
+    public string? TagBadge => ChannelTag is { } tag ? TagBadgeOf(tag) : null;
 
     /// <summary>
     /// The most characters of a tag in its badge: a longer one is cut, its whole name stays in the version shown on hover.
@@ -205,16 +219,19 @@ public abstract class StrideVersionViewModel : PackageVersionViewModel, ICompara
     /// <summary>
     /// Gets the name of this version.
     /// </summary>
-    public override string Name => IsNightly ? $"{GetName(PackageSimpleName, Major, Minor)} Nightly"
-        : IsReleaseChannel ? GetName(PackageSimpleName, Major, Minor)
-        : $"{GetName(PackageSimpleName, Major, Minor)} {Channel}";
+    public override string Name => $"{GetName(PackageSimpleName, Major, Minor)}{(ChannelTag is { } tag ? $" {tag}" : "")}{(IsNightly ? " Nightly" : "")}";
 
     /// <summary>
     /// Gets the display name of this version.
     /// </summary>
-    public virtual string DisplayName => IsNightly ? string.Format(Strings.VersionNightly, ListName)
-        : IsReleaseChannel ? ListName
-        : $"{ListName} ({Channel})";
+    public virtual string DisplayName
+    {
+        get
+        {
+            var name = ChannelTag is { } tag ? $"{ListName} ({tag})" : ListName;
+            return IsNightly ? string.Format(Strings.VersionNightly, name) : name;
+        }
+    }
 
     /// <summary>
     /// Gets the name of this version in the version list, where a badge next to it tells a nightly or a local build.
@@ -263,12 +280,16 @@ public abstract class StrideVersionViewModel : PackageVersionViewModel, ICompara
     internal static bool IsReleaseVersion(PackageVersion? version) => version is not null && version.SpecialVersion.Length == 0;
 
     /// <summary>
-    /// Gets the <see cref="Channel"/> of <paramref name="version"/>: <see cref="NightlyChannel"/> for a nightly; for a custom
-    /// build its tag (<see cref="PackageVersion.CustomTag"/>: mystudio for 4.5.3-mystudio.32 and 4.5.3-mystudio.beta); else
-    /// an empty string, with the releases: a prerelease (beta06, beta, rc1), or a local build, which has rows of its own.
+    /// Gets the <see cref="Channel"/> of <paramref name="version"/>: for a custom build its tag (<see cref="PackageVersion.CustomTag"/>:
+    /// mystudio for 4.5.3-mystudio.32 and 4.5.11-mystudio.7.beta), followed by .nightly for its nightlies (mystudio.nightly for
+    /// 4.5.11-mystudio.7.nightly.20261114.3); <see cref="NightlyChannel"/> for another nightly; else an empty string, with the
+    /// releases: a prerelease (beta06, beta, rc1), or a local build, which has rows of its own.
     /// </summary>
     internal static string ChannelOf(PackageVersion? version)
-        => version is null ? "" : version.IsNightly ? NightlyChannel : version.CustomTag ?? "";
+        => version is null ? ""
+            : version.CustomTag is { } tag ? version.IsNightly ? $"{tag}.{NightlyChannel}" : tag
+            : version.IsNightly ? NightlyChannel
+            : "";
 
     /// <summary>
     /// Gets the full name of a dated build (Stride 4.5.3-nightly.20261114.60), shown when hovering Start or Install, whose
@@ -425,8 +446,8 @@ public abstract class StrideVersionViewModel : PackageVersionViewModel, ICompara
 
     /// <summary>
     /// Orders the rows, newest first: newest major.minor first, then within a major.minor its rows of custom builds by tag
-    /// (a studio's own builds, the ones it starts most), its nightly row (its nightlies are newer than its releases and
-    /// prereleases), and its release row.
+    /// (a studio's own builds, the ones it starts most), then Stride's own; of each tag, and of Stride, the nightly row first
+    /// (its nightlies are newer than its releases and prereleases), then the release row.
     /// </summary>
     internal static int Compare((int Major, int Minor, string Channel) x, (int Major, int Minor, string Channel) y)
     {
@@ -436,9 +457,11 @@ public abstract class StrideVersionViewModel : PackageVersionViewModel, ICompara
         r = x.Minor.CompareTo(y.Minor);
         if (r != 0)
             return -r;
-        r = Rank(x.Channel).CompareTo(Rank(y.Channel));
-        return r != 0 ? r : string.CompareOrdinal(x.Channel, y.Channel);
-
-        static int Rank(string channel) => channel.Length == 0 ? 2 : channel == NightlyChannel ? 1 : 0;
+        string? xTag = TagOf(x.Channel), yTag = TagOf(y.Channel);
+        r = (xTag is null).CompareTo(yTag is null);
+        if (r != 0)
+            return r;
+        r = string.CompareOrdinal(xTag, yTag);
+        return r != 0 ? r : IsNightlyChannel(y.Channel).CompareTo(IsNightlyChannel(x.Channel));
     }
 }

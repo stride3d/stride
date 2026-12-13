@@ -9,26 +9,36 @@ namespace Stride.Cli.Core;
 internal static class VersionRules
 {
     // Whether the newest version or the newest of a line may be this one. With a tag, only the builds of that tag: the
-    // custom builds of a studio (PackageVersion.CustomTag, mystudio), or the local builds of a checkout
-    // (PackageVersion.LocalBuildTag, dev8). Without one, a release, a nightly and a prerelease (alpha, beta, preview, rc)
-    // each only when opted in, and never a custom or a local build, which are only taken by their version or their tag.
+    // custom builds of a studio (PackageVersion.CustomTag, mystudio), whose nightlies and prereleases (a fork's
+    // mystudio.7.nightly.*, mystudio.7.beta) each only when opted in, or every local build of a checkout
+    // (PackageVersion.LocalBuildTag, dev8). Without one, a release, and a nightly and a prerelease (alpha, beta, preview,
+    // rc) each only when opted in, but never a custom or a local build, which are only taken by their version or their tag.
     public static bool IsEligible(PackageVersion version, bool includePrerelease, bool includeNightly, string? tag = null)
-        => tag is not null ? string.Equals(version.CustomTag ?? version.LocalBuildTag, tag, StringComparison.OrdinalIgnoreCase)
-            : version.IsNightly ? includeNightly
-            : version.IsPrerelease ? includePrerelease
-            : version.CustomTag is null && !version.IsLocalBuild;
+        => tag is not null
+            ? version.CustomTag is not null
+                ? HasTag(version, tag) && IsOptedIn(version, includePrerelease, includeNightly)
+                : string.Equals(version.LocalBuildTag, tag, StringComparison.OrdinalIgnoreCase)
+            : version.CustomTag is null && !version.IsLocalBuild && IsOptedIn(version, includePrerelease, includeNightly);
+
+    private static bool IsOptedIn(PackageVersion version, bool includePrerelease, bool includeNightly)
+        => version.IsNightly ? includeNightly : !version.IsPrerelease || includePrerelease;
+
+    // Whether a version is a custom build of this tag, or a version of Stride itself for no tag
+    private static bool HasTag(PackageVersion version, string? tag)
+        => string.Equals(version.CustomTag, tag, StringComparison.OrdinalIgnoreCase);
 
     // Whether 'sdk available' lists this version: when IsEligible takes it, and a local build of any checkout when asked for.
     public static bool IsListed(PackageVersion version, bool includePrerelease, bool includeNightly, bool includeLocalBuilds, string? tag = null)
         => (includeLocalBuilds && version.IsLocalBuild) || IsEligible(version, includePrerelease, includeNightly, tag);
 
     // The newest version that the newest version or the newest of a line takes (IsEligible); null for any line. A line with
-    // no such version, such as a Major.Minor that only has betas so far, takes its newest prerelease, as the launcher does.
+    // no such version, such as a Major.Minor that only has betas so far, takes its newest prerelease of the same tag (of
+    // Stride itself without one), as the launcher does.
     public static PackageVersion? ChooseNewest(IEnumerable<PackageVersion> versions, string? line, bool includePrerelease, bool includeNightly, string? tag = null)
     {
         var ofLine = versions.Where(version => line is null || LineOf(version) == line).ToList();
         return ofLine.Where(version => IsEligible(version, includePrerelease, includeNightly, tag)).Max()
-            ?? (tag is null ? ofLine.Where(version => version.IsPrerelease).Max() : null);
+            ?? ofLine.Where(version => version.IsPrerelease && HasTag(version, tag)).Max();
     }
 
     // The version that a version text names among the candidates, as install and the tools take it: the newest one
@@ -62,10 +72,10 @@ internal static class VersionRules
     }
 
     // Whether update takes the prereleases of a line without --prerelease: when the newest release or prerelease installed in
-    // it is a prerelease, which then follows the prereleases until the next release, as in the launcher. Nightlies, custom
-    // builds and local builds don't count.
-    public static bool FollowsPrereleases(IEnumerable<PackageVersion> installed, string line)
-        => installed.Where(version => LineOf(version) == line && (version.IsPrerelease || string.IsNullOrEmpty(version.SpecialVersion))).Max()?.IsPrerelease == true;
+    // it, of the given tag (of Stride itself without one), is a prerelease, which then follows the prereleases until the
+    // next release, as in the launcher. Nightlies, the builds of other tags and local builds don't count.
+    public static bool FollowsPrereleases(IEnumerable<PackageVersion> installed, string line, string? tag = null)
+        => installed.Where(version => LineOf(version) == line && !version.IsNightly && !version.IsLocalBuild && HasTag(version, tag)).Max()?.IsPrerelease == true;
 
     public static string LineOf(PackageVersion version) => $"{version.Version.Major}.{version.Version.Minor}";
 
