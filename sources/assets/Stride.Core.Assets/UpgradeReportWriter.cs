@@ -22,6 +22,9 @@ public static class UpgradeReportWriter
     // The number of frames of an exception the report shows: the log has the whole stack
     private const int StackFrameCount = 3;
 
+    // The outcome of the upgrade of a project that stopped before a step ran
+    private const string Stopped = "stopped before changing anything";
+
     /// <summary>
     /// The file whose folder holds the <see cref="FileName"/> of the project: the solution nearest to the project that lists it
     /// (see <see cref="Solution.FindContaining"/>), else the project.
@@ -206,11 +209,13 @@ public static class UpgradeReportWriter
 
     /// <summary>
     /// The steps of the upgrade of the project that aren't done, as a Markdown list with their status, each ID linked to its
-    /// section of the upgrade guide.
+    /// section of the upgrade guide; or why the upgrade stopped, when it stopped before it changed anything.
     /// </summary>
     public static string FormatStepsLeftList(ProjectUpgradeReport project)
     {
         ArgumentNullException.ThrowIfNull(project);
+        if (project.Stop is { } stop)
+            return $"- {Stopped}: {stop}";
         return string.Join("\n", project.Upgraders.SelectMany(x => x.Steps).Where(x => x.IsLeftover).Select(step =>
         {
             var line = $"- {StatusName(step.Status)} {(step.Id is null ? "" : FormatIdLink(step.Id, step.HelpLink) + " ")}{step.Title}";
@@ -247,6 +252,15 @@ public static class UpgradeReportWriter
         if (paragraph.Count > 0)
             builder.Append('\n').Append(string.Join(' ', paragraph)).Append('\n');
 
+        // Why the upgrade of some projects stopped comes first, once for the projects that stopped for the same reason
+        var stops = projects.Where(x => x.Stop is not null).GroupBy(x => x.Stop!).ToList();
+        if (stops.Count > 0)
+        {
+            builder.Append("\n### Stopped: nothing was changed\n");
+            foreach (var stop in stops)
+                builder.Append($"\nThe upgrade of {string.Join(", ", stop.Select(x => Code(x.ProjectFullPath.GetFileNameWithoutExtension())))} {Stopped}: {stop.Key}\n");
+        }
+
         foreach (var project in projects)
         {
             var projectVersions = FormatVersions(project, " → ");
@@ -260,6 +274,22 @@ public static class UpgradeReportWriter
     private static void AppendProject(StringBuilder builder, ProjectUpgradeReport project, string directory)
     {
         var steps = project.Upgraders.SelectMany(x => x.Steps).ToList();
+        if (project.Stop is not null)
+        {
+            // No step ran, so none is to do by hand: they are what the next upgrade runs
+            var next = steps.Where(x => x.Status != UpgradeStepStatus.NotNeeded).ToList();
+            builder.Append(next.Count switch
+            {
+                0 => "No step ran.\n",
+                1 => "No step ran. The next upgrade runs this step:\n\n",
+                _ => $"No step ran. The next upgrade runs these {next.Count} steps:\n\n",
+            });
+            foreach (var step in next)
+                builder.Append("- ").Append(FormatStep(step)).Append('\n');
+            AppendNotNeeded();
+            return;
+        }
+
         var counts = string.Join(", ", new[] { UpgradeStepStatus.Done, UpgradeStepStatus.Failed, UpgradeStepStatus.Partial, UpgradeStepStatus.NotRun, UpgradeStepStatus.NotNeeded }
             .Select(status => (Status: status, Count: steps.Count(x => x.Status == status)))
             .Where(x => x.Count > 0)
@@ -293,9 +323,14 @@ public static class UpgradeReportWriter
             builder.Append("\n</details>\n");
         }
 
-        var notNeeded = steps.Where(x => x.Status == UpgradeStepStatus.NotNeeded).ToList();
-        if (notNeeded.Count > 0)
+        AppendNotNeeded();
+
+        void AppendNotNeeded()
         {
+            var notNeeded = steps.Where(x => x.Status == UpgradeStepStatus.NotNeeded).ToList();
+            if (notNeeded.Count == 0)
+                return;
+
             builder.Append($"\n<details>\n<summary>Not needed ({notNeeded.Count})</summary>\n\nThe code doesn't use what these steps change.\n\n");
             foreach (var step in notNeeded)
                 builder.Append("- ").Append(FormatStep(step)).Append('\n');
@@ -394,17 +429,26 @@ public static class UpgradeReportWriter
     // The ID of a step, as a link to its section of the upgrade guide when it has one
     private static string FormatIdLink(string id, string? helpLink) => helpLink is null ? Code(id) : $"[{id}]({helpLink})";
 
-    // The outcome of the upgrade, then the items left or the steps done; withEnd: false leaves out how a failed upgrade ended,
-    // which the heading of a project shares with the heading of its upgrade
+    // The outcome of the upgrade, then the items left or the steps done, then the projects whose upgrade stopped; withEnd: false
+    // leaves out how a failed upgrade ended, which the heading of a project shares with the heading of its upgrade
     private static string FormatOutcome(IReadOnlyCollection<ProjectUpgradeReport> projects, bool withEnd = true)
     {
-        var steps = projects.SelectMany(x => x.Upgraders).SelectMany(x => x.Steps).ToList();
         // A reverted upgrade leaves nothing to do by hand: its next upgrade runs the steps again
         if (Outcome(projects) == UpgradeOutcome.Reverted)
             return "reverted";
 
+        var stopped = projects.Count(x => x.Stop is not null);
+        if (stopped == projects.Count)
+            return Stopped;
+        var ran = FormatRan(projects.Where(x => x.Stop is null).SelectMany(x => x.Upgraders).SelectMany(x => x.Steps).ToList(), withEnd ? Outcome(projects) : UpgradeOutcome.Completed);
+        return stopped == 0 ? ran : $"{ran}, {Plural(stopped, "project")} stopped";
+    }
+
+    // What the steps that ran did, after the outcome of an upgrade that failed and kept its files
+    private static string FormatRan(List<UpgradeStepResult> steps, UpgradeOutcome end)
+    {
         var left = steps.Count(x => x.IsLeftover);
-        var outcome = !withEnd ? "" : Outcome(projects) switch
+        var outcome = end switch
         {
             UpgradeOutcome.Kept => "kept, ",
             UpgradeOutcome.PartlyReverted => "partly reverted, ",

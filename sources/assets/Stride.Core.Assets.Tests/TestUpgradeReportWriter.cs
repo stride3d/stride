@@ -371,6 +371,82 @@ public class TestUpgradeReportWriter
         Assert.Equal("", UpgradeReportWriter.FormatStepsLeftList(project));
     }
 
+    [Fact]
+    public void AStoppedUpgradeSaysWhyOnceAndLeavesNoItem()
+    {
+        var stop = new UpgradeStop("no feed has Stride.Engine 4.5.4-dev14", "Set its references to a release, then upgrade again.");
+        var game = StoppedReport(ProjectFile, stop);
+        var windows = StoppedReport(Path.Combine(Path.GetTempPath(), "Game.Windows", "Game.Windows.csproj"), stop);
+
+        var text = UpgradeReportWriter.FormatUpgrade([game, windows], SolutionFile, Time);
+
+        Assert.False(game.HasLeftovers);
+        Assert.Equal(Lf("""
+            # Upgrade report: Game.slnx
+
+            ## 2026-11-21 14:32 · Stride 4.5.4 → 4.5.11 · stopped before changing anything
+
+            ### Stopped: nothing was changed
+
+            The upgrade of `Game`, `Game.Windows` stopped before changing anything: no feed has Stride.Engine 4.5.4-dev14. Set its references to a release, then upgrade again.
+
+            ### Game · stopped before changing anything
+
+            No step ran. The next upgrade runs this step:
+
+            - `Stride-4.5.11-P1` Change the runtime
+
+            <details>
+            <summary>Not needed (1)</summary>
+
+            The code doesn't use what these steps change.
+
+            - `Stride-4.5.11-C1` Rename `A` to `B`
+
+            </details>
+
+            ### Game.Windows · stopped before changing anything
+
+            No step ran. The next upgrade runs this step:
+
+            - `Stride-4.5.11-P1` Change the runtime
+
+            <details>
+            <summary>Not needed (1)</summary>
+
+            The code doesn't use what these steps change.
+
+            - `Stride-4.5.11-C1` Rename `A` to `B`
+
+            </details>
+
+            """), text);
+        Assert.Equal("Stride 4.5.4 to 4.5.11: stopped before changing anything", UpgradeReportWriter.FormatSummary(game));
+        Assert.Equal("- stopped before changing anything: no feed has Stride.Engine 4.5.4-dev14. Set its references to a release, then upgrade again.", UpgradeReportWriter.FormatStepsLeftList(game));
+    }
+
+    [Fact]
+    public void AnUpgradeWhereOneProjectStoppedCountsItApart()
+    {
+        var windows = StoppedReport(Path.Combine(Path.GetTempPath(), "Game.Windows", "Game.Windows.csproj"), new UpgradeStop("the project it references, Game, could not be upgraded"));
+
+        var text = UpgradeReportWriter.FormatUpgrade([CleanReport(), windows], SolutionFile, Time);
+
+        Assert.Contains("## 2026-11-21 14:32 · Stride 4.5.0 → 4.5.7 · 1 step done, 1 project stopped\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nThe upgrade of `Game.Windows` stopped before changing anything: the project it references, Game, could not be upgraded.\n", text, StringComparison.Ordinal);
+        Assert.Contains("\n### Game · 1 step done\n", text, StringComparison.Ordinal);
+    }
+
+    private static ProjectUpgradeReport StoppedReport(string projectFile, UpgradeStop stop)
+    {
+        var project = new ProjectUpgradeReport(new UFile(projectFile)) { Stop = stop };
+        var stride = new UpgraderReport("Stride", new PackageVersion("4.5.4"), new PackageVersion("4.5.11"),
+            [new UpgradeStepInfo("Stride-4.5.11-C1", "Rename `A` to `B`", null), new UpgradeStepInfo("Stride-4.5.11-P1", "Change the runtime", null)]);
+        stride.Steps[0].Status = UpgradeStepStatus.NotNeeded;
+        project.Upgraders.Add(stride);
+        return project;
+    }
+
     private static ProjectUpgradeReport LeftoversReport()
     {
         var project = new ProjectUpgradeReport(new UFile(Path.Combine(ProjectDirectory, "Game.csproj")));

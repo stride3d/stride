@@ -13,7 +13,7 @@ public sealed class UpgradeFailureQuestionTests
         var line = UpgradeFailureQuestion.Write(
         [
             new("Game", [new("Failed", "Stride-4.5.0-P2", "Add the plugin packages", null), new("NotRun", "Stride-4.5.5-P1", "Change the runtime", null)]),
-            new("Game.Windows", [new("Failed", null, "Continue the upgrade", "the project it references, [Game], could not be upgraded")]),
+            new("Game.Windows", [UpgradeFailureQuestion.Stopped("the project it references, Game, could not be upgraded.")]),
         ]);
 
         var projects = UpgradeFailureQuestion.TryRead(line);
@@ -21,7 +21,7 @@ public sealed class UpgradeFailureQuestionTests
         Assert.NotNull(projects);
         Assert.Equal(["Game", "Game.Windows"], projects.Select(project => project.Name));
         Assert.Equal(new UpgradeFailureQuestion.Step("NotRun", "Stride-4.5.5-P1", "Change the runtime", null), projects[0].StepsLeft[1]);
-        Assert.Equal("the project it references, [Game], could not be upgraded", projects[1].StepsLeft[0].Error);
+        Assert.Equal(UpgradeFailureQuestion.Stopped("the project it references, Game, could not be upgraded."), projects[1].StepsLeft[0]);
     }
 
     [Theory]

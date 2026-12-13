@@ -1279,7 +1279,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                     unrestoredProjects.Remove(project);
                     RestoreUpFront(project);
                     var reason = unrestoredProjects.Contains(project) ? "its packages at that version can't be restored"
-                        : FindSubstitutedRestore(project, referencesPutBack[project].Upgrader, loadParameters);
+                        : FindSubstitutedRestore(project, referencesPutBack[project].Upgrader, loadParameters)?.Reason;
                     if (reason is null)
                         continue;
                     var from = UndoReferencesPutBack(project);
@@ -1296,7 +1296,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
             if (CodeUpgradeRunner.Instance is { } codeUpgradeRunner)
             {
                 List<PendingCodeUpgrade>? pendingCodeUpgrades = null;
-                string? stopReason = null;
+                UpgradeStop? stop = null;
                 try
                 {
                     // The detection reads the project files: it needs no restore
@@ -1311,12 +1311,12 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                     {
                         if (Projects.OfType<SolutionProject>().FirstOrDefault(x => x.FullPath == pending.ProjectFullPath) is not { } project)
                             continue;
-                        var reason = unrestoredProjects.Contains(project)
-                            ? $"[{project.Name}] isn't restored, so its source code can't be migrated: restore it and upgrade again"
+                        var projectStop = unrestoredProjects.Contains(project)
+                            ? new UpgradeStop("it isn't restored, so its code steps can't run", "Restore it, then upgrade again.")
                             : FindSubstitutedRestore(project, pending.Upgrader, loadParameters);
-                        if (reason is not null)
+                        if (projectStop is not null)
                         {
-                            stoppedUpgrades[project] = reason;
+                            stoppedUpgrades[project] = projectStop;
                             pendingCodeUpgrades.Remove(pending);
                         }
                     }
@@ -1324,9 +1324,9 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                     if (pendingCodeUpgrades.Count > 0 && codeUpgradeRunner.HasSourceMigrations(pendingCodeUpgrades))
                     {
                         if (solutionOnDisk && !dependenciesRestoredUpFront)
-                            stopReason = $"the solution [{SolutionPath.GetFileName()}] isn't restored, so its source code can't be migrated: restore it and upgrade again";
+                            stop = new UpgradeStop($"the solution {SolutionPath.GetFileName()} isn't restored, so the code steps can't run", "Restore it, then upgrade again.");
                         else if (!codeUpgradeRunner.Run(solutionOnDisk ? SolutionPath : null, pendingCodeUpgrades, UpgradeBackup, log))
-                            stopReason = "its source code could not be migrated (see the errors above): fix them and upgrade again";
+                            stop = new UpgradeStop("the code steps failed (see the errors in the log)", "Fix the errors, then upgrade again.");
                     }
                 }
                 catch (NotImplementedException)
@@ -1338,20 +1338,20 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 catch (Exception ex)
                 {
                     log.Error("Source-code migration pre-pass failed.", ex);
-                    stopReason = $"the source-code migration failed ({ex.Message}): fix the error and upgrade again";
+                    stop = new UpgradeStop($"the code steps failed: {ex.Message.TrimEnd('.')}", "Fix the error, then upgrade again.");
                 }
 
-                if (stopReason is not null && pendingCodeUpgrades is null)
+                if (stop is not null && pendingCodeUpgrades is null)
                 {
                     // Which projects needed a migration is not known
-                    stoppedSessionUpgrade = stopReason;
+                    stoppedSessionUpgrade = stop;
                 }
-                else if (stopReason is not null)
+                else if (stop is not null)
                 {
                     foreach (var pending in pendingCodeUpgrades!)
                     {
                         if (Projects.OfType<SolutionProject>().FirstOrDefault(x => x.FullPath == pending.ProjectFullPath) is { } project)
-                            stoppedUpgrades[project] = stopReason;
+                            stoppedUpgrades[project] = stop;
                     }
                 }
             }

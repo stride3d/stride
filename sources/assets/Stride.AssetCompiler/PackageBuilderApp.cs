@@ -594,9 +594,10 @@ namespace Stride.AssetCompiler
         {
             var projects = reports.Select(report => new UpgradeFailureQuestion.Project(
                 report.ProjectFullPath.GetFileNameWithoutExtension(),
-                report.Upgraders.SelectMany(upgrader => upgrader.Steps).Where(step => step.IsLeftover)
-                    .Select(step => new UpgradeFailureQuestion.Step(step.Status.ToString(), step.Id, step.Title, step.Error))
-                    .ToList())).ToList();
+                report.Stop is { } stop ? [UpgradeFailureQuestion.Stopped(stop.ToString())]
+                    : report.Upgraders.SelectMany(upgrader => upgrader.Steps).Where(step => step.IsLeftover)
+                        .Select(step => new UpgradeFailureQuestion.Step(step.Status.ToString(), step.Id, step.Title, step.Error))
+                        .ToList())).ToList();
             Console.Out.WriteLine(UpgradeFailureQuestion.Write(projects));
             Console.Out.Flush();
             return Console.In.ReadLine()?.Trim() switch

@@ -127,6 +127,17 @@ public sealed record UnfinishedUpgradeRetry(IReadOnlyList<UpgradeStepInfo> Steps
 public sealed record UpgradeUnitFailure(string Path, string? Error = null, Exception? Exception = null);
 
 /// <summary>
+/// Why the upgrade of a project stopped before it changed anything, and what lets its next upgrade go on.
+/// </summary>
+/// <param name="Reason">Why, as a clause without its final period, e.g. <c>Stride.Engine 4.5.4-dev14 is on no feed</c>.</param>
+/// <param name="Fix">What the user can do so that the next upgrade goes on, in whole sentences, or <c>null</c>.</param>
+public sealed record UpgradeStop(string Reason, string? Fix = null)
+{
+    /// <summary>The reason and the fix, as one text.</summary>
+    public override string ToString() => Fix is null ? $"{Reason}." : $"{Reason}. {Fix}";
+}
+
+/// <summary>
 /// A change an upgrade step found in the code, but did not make.
 /// </summary>
 /// <param name="Path">The full path of the file.</param>
@@ -258,14 +269,20 @@ public sealed class ProjectUpgradeReport
     /// <summary>The upgraders that upgraded the project, in the order they ran.</summary>
     public List<UpgraderReport> Upgraders { get; } = [];
 
-    /// <summary>Whether the upgrade left something to do by hand: a step that failed, was partial or did not run.</summary>
-    public bool HasLeftovers => Upgraders.SelectMany(x => x.Steps).Any(x => x.IsLeftover);
+    /// <summary>
+    /// Whether the upgrade left something to do by hand: a step that failed, was partial or did not run. The steps of an upgrade
+    /// that stopped are not left: the next upgrade runs them.
+    /// </summary>
+    public bool HasLeftovers => Stop is null && Upgraders.SelectMany(x => x.Steps).Any(x => x.IsLeftover);
 
     /// <summary>Whether a step of the whole project failed: the steps after it did not run.</summary>
     public bool HasFailed => Upgraders.SelectMany(x => x.Steps).Any(x => x.Status == UpgradeStepStatus.Failed);
 
     /// <summary>How the upgrade ended.</summary>
     public UpgradeOutcome Outcome { get; set; }
+
+    /// <summary>Why the upgrade of the project stopped before it changed anything, or <c>null</c>: then none of its steps ran.</summary>
+    public UpgradeStop? Stop { get; set; }
 
     /// <summary>The full path of the backup folder of the files the upgrade changed, or <c>null</c> without one.</summary>
     public string? BackupFolder { get; set; }
@@ -340,6 +357,13 @@ public sealed class UpgradeReport
             project.Upgraders.Add(report);
             return report;
         }
+    }
+
+    /// <summary>The report of the project <paramref name="projectFullPath"/>, or <c>null</c>.</summary>
+    public ProjectUpgradeReport? FindProject(UFile projectFullPath)
+    {
+        lock (gate)
+            return Projects.FirstOrDefault(x => x.ProjectFullPath == projectFullPath);
     }
 
     /// <summary>The report of the upgrade of the project by the upgrader named <paramref name="upgraderName"/>, not of a retry, or <c>null</c>.</summary>

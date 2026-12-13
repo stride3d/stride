@@ -216,7 +216,7 @@ partial class PackageSession
     // Why the restore of a project can't serve the source migration of an upgrader, or null when it can: no feed has the
     // version of one of the upgrader's packages that the project names, and NuGet restored a newer one with only a warning
     // (NU1603). The code rules would run against the new packages, where the old symbols they look for are gone.
-    private string? FindSubstitutedRestore(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
+    private UpgradeStop? FindSubstitutedRestore(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
     {
         LockFile lockFile;
         try
@@ -240,6 +240,7 @@ partial class PackageSession
         var named = (lockFile.PackageSpec?.TargetFrameworks.SelectMany(x => x.Dependencies).Where(x => IsPackage(x.Name)).Select(x => x.LibraryRange.VersionRange?.MinVersion) ?? [])
             .Concat(lockFile.Targets.SelectMany(x => x.Libraries).SelectMany(x => x.Dependencies).Where(x => IsPackage(x.Id)).Select(x => x.VersionRange?.MinVersion))
             .FirstOrDefault(x => x is not null && x != resolved);
-        return $"[{project.Name}] names {package} {named}, which no feed has: NuGet restored {resolved} instead, so its source code can't be migrated: add a feed that has {package} {named} and upgrade again";
+        return new UpgradeStop($"no feed has {package} {named}, the version its code was written for (NuGet restored {resolved} instead)",
+            $"Set its {package} references to a version that a feed has{(named is null ? "" : $", such as a release or a nightly build of {named.Major}.{named.Minor}.{named.Patch}")}, then upgrade again.");
     }
 }

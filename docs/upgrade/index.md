@@ -25,6 +25,8 @@ The log and `upgrade-report.md` link each step to its section below. A section s
 
 Code steps read your code with the Stride packages it was written for, the version your project names: the API they change is only in those. Before they run, the upgrade looks in your C# files for the names each code step changes, such as the name of a renamed member. Names in comments and strings don't count. A step whose names your code doesn't have doesn't run: `upgrade-report.md` lists it as not needed. A code step that can't name what it changes always runs, such as a custom step, or one that changes a constructor, an operator, a conversion or an indexer, whose uses don't spell its name. When no code step is needed, the upgrade doesn't need the packages of your version.
 
+When a code step is needed but can't run, the upgrade of the project stops before it changes anything, and says why: for example, the project isn't restored, or no feed has the version of the Stride packages it names. `upgrade-report.md` starts with a section **Stopped: nothing was changed**, with the reason and what to do, then lists the steps that the next upgrade runs. Nothing there is to do by hand: fix the reason, then upgrade again.
+
 ## Finish an unfinished upgrade
 
 A project with an unfinished upgrade opens as it is. While the upgrade is unfinished, Game Studio shows a banner:

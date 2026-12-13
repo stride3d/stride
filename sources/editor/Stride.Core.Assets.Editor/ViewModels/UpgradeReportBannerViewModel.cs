@@ -15,8 +15,8 @@ namespace Stride.Core.Assets.Editor.ViewModels;
 
 /// <summary>
 /// The banner of the main window while the last upgrade of a project of the session is unfinished (see
-/// <see cref="PackageUpgrader.UnfinishedMetadata"/>), left items to check by hand in its <see cref="UpgradeReportWriter.FileName"/>,
-/// or keeps the backup its records name.
+/// <see cref="PackageUpgrader.UnfinishedMetadata"/>), left items to check by hand in its <see cref="UpgradeReportWriter.FileName"/>
+/// or said there why it stopped, or keeps the backup its records name.
 /// It opens the reports, runs again the steps an unfinished upgrade left or marks it as finished, puts back the files the last
 /// upgrade changed while its records name its backup, and removes the reports and the backups once their items are handled.
 /// </summary>
@@ -200,12 +200,15 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
             (false, true) => Tr._p("Button", "Remove the backup"),
             _ => Tr._p("Button", "Remove the report"),
         };
+        // The upgrade of this load that stopped wrote why in its report
+        var stopped = session?.PackageSession.UpgradeReport.Projects.Where(x => x.Stop is not null).Select(x => (x.ProjectFullPath.GetFileNameWithoutExtension(), x.Stop!)).ToList() ?? [];
         Message = (unfinished.Count, Reports.Count, CanRetry) switch
         {
             (1, _, true) => string.Format(Tr._p("Message", "The last upgrade of {0} is unfinished, with {1} step(s) left: retry them, or do them by hand and mark the upgrade as finished."), unfinished[0].Name, unfinished[0].Steps.Count),
             (1, _, false) => string.Format(Tr._p("Message", "The last upgrade of {0} is unfinished, with {1} step(s) left that don't run again: do them by hand, then mark the upgrade as finished."), unfinished[0].Name, unfinished[0].Steps.Count),
             (> 1, _, true) => string.Format(Tr._p("Message", "The last upgrades of {0} projects are unfinished: retry their steps left, or do them by hand and mark the upgrades as finished."), unfinished.Count),
             (> 1, _, false) => string.Format(Tr._p("Message", "The last upgrades of {0} projects are unfinished, with steps left that don't run again: do them by hand, then mark the upgrades as finished."), unfinished.Count),
+            (_, > 0, _) when stopped.Count > 0 => FormatStopped(stopped),
             (_, 0, _) => hasBackup ? Tr._p("Message", "The last upgrade keeps a backup of the files it changed: revert the upgrade, or remove the backup once you checked it.") : string.Empty,
             (_, 1, _) => string.Format(Tr._p("Message", "The last upgrade of {0} left items to check by hand: see {1}, then remove it."), reportNames.GetValueOrDefault(Reports[0]), UpgradeReportWriter.FileName),
             _ => string.Format(Tr._p("Message", "The last upgrades of {0} left items to check by hand: see their {1}, then remove them."), string.Join(", ", Reports.Select(x => reportNames.GetValueOrDefault(x))), UpgradeReportWriter.FileName),
@@ -263,6 +266,19 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
 
     // The backup folders on this computer that the records of the projects name
     private List<string> ExistingBackupFolders() => backups.SelectMany(x => x.ExistingFolders).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>
+    /// What the banner says of the projects whose upgrade stopped before it changed anything: why, when they share the reason.
+    /// </summary>
+    /// <param name="stopped">The name of each of these projects, with why its upgrade stopped.</param>
+    public static string FormatStopped(IReadOnlyCollection<(string Project, UpgradeStop Stop)> stopped)
+    {
+        var names = string.Join(", ", stopped.Select(x => x.Project));
+        var stops = stopped.Select(x => x.Stop).Distinct().ToList();
+        return stops.Count == 1
+            ? string.Format(Tr._p("Message", "The upgrade of {0} stopped before changing anything: {1}"), names, stops[0])
+            : string.Format(Tr._p("Message", "The upgrade of {0} stopped before changing anything: see why in {1}."), names, UpgradeReportWriter.FileName);
+    }
 
     /// <summary>
     /// What a revert of the last upgrade does, for the question that offers it, with the files changed since the upgrade.

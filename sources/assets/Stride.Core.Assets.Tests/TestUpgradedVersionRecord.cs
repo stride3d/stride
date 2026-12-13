@@ -448,7 +448,7 @@ public class TestUpgradedVersionRecord : IDisposable
         session.AddExistingProject(new UFile(extra), result, parameters);
         session.Save(result);
 
-        Assert.DoesNotContain(result.Messages, x => x.Type == LogMessageType.Error && x.Text.Contains("is stopped", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Messages, x => x.Type == LogMessageType.Error && x.Text.Contains("stopped before changing anything", StringComparison.Ordinal));
         Assert.Contains(new UFile(extra), CodeRunner.MigratedProjects);
         Assert.Equal(new Dictionary<string, string> { ["UpgradeRecord.CodeRules"] = "2.0.0" }, ReadRecords(extra));
         Assert.Contains(result.Messages, x => x.Text.StartsWith("Extra.csproj: UpgradeRecord.CodeRules 1.0.0 to 2.0.0", StringComparison.Ordinal));
@@ -476,7 +476,7 @@ public class TestUpgradedVersionRecord : IDisposable
 
         var result = LoadAndSave(solution, parameters => parameters.AutoCompileProjects = true);
 
-        Assert.DoesNotContain(result.Messages, x => x.Type == LogMessageType.Error && x.Text.Contains("is stopped", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Messages, x => x.Type == LogMessageType.Error && x.Text.Contains("stopped before changing anything", StringComparison.Ordinal));
         Assert.Contains(new UFile(game), CodeRunner.RestoredMigratedProjects);
     }
 
@@ -513,17 +513,19 @@ public class TestUpgradedVersionRecord : IDisposable
         // The executable is migrated with its game library, so it stops for the same reason
         foreach (var (project, name) in new[] { (game, "Game"), (windows, "Game.Windows") })
         {
-            AssertError(result, $"The upgrade of [{name}] is stopped: the solution [Game.slnx] isn't restored");
-            Assert.Equal(new Dictionary<string, UpgradeStepStatus> { ["Continue the upgrade"] = UpgradeStepStatus.Failed },
-                StepStatuses(report, project, "UpgradeRecord.CodeRules"));
+            AssertError(result, $"The upgrade of [{name}] stopped before changing anything: the solution Game.slnx isn't restored");
+            Assert.Equal(new UpgradeStop("the solution Game.slnx isn't restored, so the code steps can't run", "Restore it, then upgrade again."),
+                report.FindProject(new UFile(project))!.Stop);
             Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(project)!, UpgradeReportWriter.FileName)));
         }
         // One report next to the solution, with a section of the upgrade and a subsection per project
         var text = File.ReadAllText(Path.Combine(Path.GetDirectoryName(solution)!, UpgradeReportWriter.FileName));
         Assert.StartsWith("# Upgrade report: Game.slnx\n\nUpgrades of this solution left", text, StringComparison.Ordinal);
         Assert.Single(text.Split('\n'), x => x.StartsWith("## ", StringComparison.Ordinal));
-        Assert.Contains("\n### Game · 1 item left\n", text, StringComparison.Ordinal);
-        Assert.Contains("\n### Game.Windows · 1 item left\n", text, StringComparison.Ordinal);
+        Assert.Contains(" · stopped before changing anything\n\n### Stopped: nothing was changed\n\nThe upgrade of `Game`, `Game.Windows` stopped before changing anything: the solution Game.slnx isn't restored, so the code steps can't run. Restore it, then upgrade again.\n", text, StringComparison.Ordinal);
+        Assert.Contains("\n### Game · stopped before changing anything\n", text, StringComparison.Ordinal);
+        Assert.Contains("\n### Game.Windows · stopped before changing anything\n", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("- [ ]", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -538,9 +540,9 @@ public class TestUpgradedVersionRecord : IDisposable
 
         Assert.Equal(before, ReadFiles(game));
         Assert.DoesNotContain(new UFile(game), CodeRunner.MigratedProjects);
-        AssertError(result, "The upgrade of [Game] is stopped: [Game] names UpgradeRecord.CodeRules 1.0.0, which no feed has: NuGet restored 2.0.0 instead");
-        Assert.Equal(new Dictionary<string, UpgradeStepStatus> { ["Continue the upgrade"] = UpgradeStepStatus.Failed },
-            StepStatuses(report, game, "UpgradeRecord.CodeRules"));
+        AssertError(result, "The upgrade of [Game] stopped before changing anything: no feed has UpgradeRecord.CodeRules 1.0.0, the version its code was written for (NuGet restored 2.0.0 instead). Set its UpgradeRecord.CodeRules references to a version that a feed has, such as a release or a nightly build of 1.0.0, then upgrade again.");
+        // Why it stopped is no failed step
+        Assert.DoesNotContain(report.FindProject(new UFile(game))!.Upgraders.SelectMany(x => x.Steps), x => x.Status == UpgradeStepStatus.Failed);
     }
 
     [Theory]
@@ -558,7 +560,7 @@ public class TestUpgradedVersionRecord : IDisposable
 
         if (stops)
         {
-            AssertError(result, "The upgrade of [Game] is stopped");
+            AssertError(result, "The upgrade of [Game] stopped before changing anything: no feed has");
             Assert.Empty(ReadRecords(game));
             return;
         }
@@ -632,8 +634,8 @@ public class TestUpgradedVersionRecord : IDisposable
     }
 
     [Theory]
-    [InlineData("UpgradeRecord.CodeNotRun", "The upgrade of [Game] is stopped: its source code could not be migrated")]
-    [InlineData("UpgradeRecord.CodeThrows", "The upgrade of [Game] is stopped: the source-code migration failed")]
+    [InlineData("UpgradeRecord.CodeNotRun", "The upgrade of [Game] stopped before changing anything: the code steps failed (see the errors in the log)")]
+    [InlineData("UpgradeRecord.CodeThrows", "The upgrade of [Game] stopped before changing anything: the code steps failed: ")]
     public void ASourceMigrationThatCantRunStopsTheUpgrade(string packageName, string error)
     {
         var game = WriteProject("Game", $"""<PackageReference Include="{packageName}" Version="1.0.0" />""");
@@ -662,7 +664,7 @@ public class TestUpgradedVersionRecord : IDisposable
         AssertError(result, "Unable to upgrade project [Game.csproj]");
         // The project that references it is not upgraded at all
         Assert.Equal(windowsBefore, ReadFiles(windows));
-        AssertError(result, "The upgrade of [Game.Windows] is stopped: the project it references, [Game], could not be upgraded");
+        AssertError(result, "The upgrade of [Game.Windows] stopped before changing anything: the project it references, Game, could not be upgraded.");
     }
 
     [Fact]
@@ -1896,7 +1898,7 @@ public class TestUpgradedVersionRecord : IDisposable
 
         Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
         Assert.False(CodeRunner.MigratedPutBackReferences.ContainsKey(new UFile(game)));
-        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Warning && x.Text.Contains("[Game] keeps its references raised by hand: [Game] names UpgradeRecord.PutBack 1.0.0, which no feed has", StringComparison.Ordinal));
+        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Warning && x.Text.Contains("[Game] keeps its references raised by hand: no feed has UpgradeRecord.PutBack 1.0.0, the version its code was written for (NuGet restored 3.0.0 instead).", StringComparison.Ordinal));
         Assert.Equal("3.0.0", ReadPackageVersion(game, PutBack));
         Assert.Equal(new Dictionary<string, string> { [PutBack] = "3.0.0" }, ReadRecords(game));
     }

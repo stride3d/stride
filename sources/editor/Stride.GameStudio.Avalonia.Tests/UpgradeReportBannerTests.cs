@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Stride.Core.Assets;
+using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Presentation.Commands;
 using Stride.GameStudio.Avalonia.Tests.Helpers;
 using Stride.GameStudio.Avalonia.Views;
@@ -46,6 +47,17 @@ public sealed class UpgradeReportBannerTests
         {
             window.Close();
         }
+    }
+
+    [Fact]
+    public void TheBannerSaysWhyAnUpgradeStoppedOnceForTheProjectsThatShareTheReason()
+    {
+        var noFeed = new UpgradeStop("no feed has Stride.Engine 4.5.4-dev14", "Set its references to a release, then upgrade again.");
+
+        Assert.Equal("The upgrade of MoCapTest, MoCapTest.Windows stopped before changing anything: no feed has Stride.Engine 4.5.4-dev14. Set its references to a release, then upgrade again.",
+            UpgradeReportBannerViewModel.FormatStopped([("MoCapTest", noFeed), ("MoCapTest.Windows", noFeed)]));
+        Assert.Equal($"The upgrade of Game, Tools stopped before changing anything: see why in {UpgradeReportWriter.FileName}.",
+            UpgradeReportBannerViewModel.FormatStopped([("Game", noFeed), ("Tools", new UpgradeStop("it isn't restored, so its code steps can't run"))]));
     }
 
     [AvaloniaFact]
