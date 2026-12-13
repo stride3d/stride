@@ -16,13 +16,13 @@ internal sealed class EditorAccent(Window owner) : IDisposable
 {
     internal Window Owner => owner;
     internal static readonly object TreeTemplateKey = new();
-    internal static readonly Color3 Default = new(0, 122f / 255, 204f / 255);
+    private static readonly MediaColor NativeThemeAccent = MediaColor.FromRgb(0, 122, 204);
 
-    /// <userdoc>Pick an RGB colour for selections, active tabs and focus highlights. Highlighted labels use black or white for contrast. Reset to the default blue to use the current theme's own accents.</userdoc>
-    internal static readonly SettingsKey<Color3> Colour = new("Preview/Appearance/AccentColour", EditorSettings.SettingsContainer, Default)
+    /// <userdoc>Pick an RGB colour for selections, active tabs and focus highlights. Highlighted labels use black or white for contrast. The default is #D3253B. Select #007ACC to use the current theme's original accents.</userdoc>
+    internal static readonly SettingsKey<Color3> Colour = new("Preview/Appearance/AccentColour", EditorSettings.SettingsContainer, new Color3(0xD3 / 255f, 0x25 / 255f, 0x3B / 255f))
     {
-        DisplayName = "Preview/Appearance/Accent colour",
-        Description = "Choose the RGB colour used for editor selections, active tabs and focus highlights. Highlighted labels use black or white for contrast. The default blue (#007ACC) uses the current GameStudio theme's original colours."
+        DisplayName = $"{ThemesSettings.Themes}/Accent colour",
+        Description = "Choose the RGB colour used for editor selections, active tabs and focus highlights. Highlighted labels use black or white for contrast. The default accent is #D3253B. Selecting #007ACC uses the current GameStudio theme's original colours."
     };
 
     // Named accent roles from the GameStudio theme. Axis colours, status messages and asset colours have separate brushes.
@@ -39,7 +39,7 @@ internal sealed class EditorAccent(Window owner) : IDisposable
         var rgb = colour.ToSystemColor();
         var selection = (Colour: rgb, Theme: ThemeController.CurrentTheme);
         if (applied == selection) return;
-        bool customColour = rgb != Default.ToSystemColor();
+        bool customColour = rgb != NativeThemeAccent;
         if (customColour)
         {
             accentSource.Color = rgb;

@@ -20,8 +20,12 @@ internal static class EditorAccentChecks
     {
         EditorSettings.Initialize();
         var key = EditorAccent.Colour;
-        if (!key.Container.GetAllSettingsKeys().Contains(key) || key.DisplayName.ToString() != "Preview/Appearance/Accent colour")
+        if (!key.Container.GetAllSettingsKeys().Contains(key) || key.DisplayName.ToString() != $"{ThemesSettings.Themes}/Accent colour" ||
+            key.Name.ToString() != "Preview/Appearance/AccentColour")
             throw new Exception("The native Appearance preference is missing.");
+        var previewRed = System.Windows.Media.Color.FromRgb(0xD3, 0x25, 0x3B);
+        if (key.DefaultValue.ToSystemColor() != previewRed) throw new Exception("Incorrect default accent.");
+        var nativeBlue = new Color3(0, 122f / 255, 204f / 255);
         var chosen = new Color3(1, 0, 1);
         string file = Path.Combine(Path.GetTempPath(), $"stride-accent-{Guid.NewGuid():N}.yaml");
         try
@@ -88,7 +92,7 @@ internal static class EditorAccentChecks
         panel.Children.Add(logs);
         tree.ItemContainerStyle = new Style(typeof(TreeItem), (Style)window.FindResource(typeof(TreeItem)));
         using var accent = new EditorAccent(window);
-        accent.Apply(EditorAccent.Default);
+        accent.Apply(nativeBlue);
         window.Show();
         using var clicks = new PropertyGridClicks(window);
         var original = window.FindResource("SelectedBackgroundBrush");
@@ -132,6 +136,12 @@ internal static class EditorAccentChecks
                 throw new Exception($"Transform header colour or depth shading is incorrect: {border.Background}, opacity {border.Opacity}.");
         }
         CheckPanelBrushes(((SolidColorBrush)original).Color, nativeHeader);
+        accent.Apply(key.DefaultValue);
+        window.Dispatcher.Invoke(() => {}, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if (CountPixels(previewRed) < 100 || CountPixels(previewRed, dock) < 100 ||
+            ((SolidColorBrush)window.FindResource("SelectedTextBrush")).Color != Colors.White)
+            throw new Exception("Default accent or its selection text did not render.");
+        CheckPanelBrushes(previewRed, previewRed);
         accent.Apply(chosen);
         tree.Dispatcher.Invoke(() => {}, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         if (CountPixels(chosen.ToSystemColor()) < 100) throw new Exception($"Selected native tree row did not take the accent. Key {tree.TryFindResource("SelectedBackgroundBrush")}, row template matches {item.Template == window.TryFindResource(EditorAccent.TreeTemplateKey)}.");
@@ -198,7 +208,9 @@ internal static class EditorAccentChecks
             throw new Exception("An unselected tool retained the selection background.");
         references.IsChecked = true;
         sceneTools.SelectedIndex = 0;
-        accent.Apply(EditorAccent.Default);
+        accent.Apply(key.DefaultValue);
+        CheckPanelBrushes(previewRed, previewRed);
+        accent.Apply(nativeBlue);
         if (window.FindResource("SelectedBackgroundBrush") != original || CountPixels(((SolidColorBrush)original).Color) < 100)
             throw new Exception("Reset lost the original theme.");
         CheckPanelBrushes(((SolidColorBrush)original).Color, nativeHeader);

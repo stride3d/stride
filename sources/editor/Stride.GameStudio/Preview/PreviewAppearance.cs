@@ -1,5 +1,6 @@
 using System.Windows.Threading;
 using Stride.Core.Assets.Editor.Settings;
+using Stride.Core.Presentation.Themes;
 using Stride.Core.Settings;
 using Stride.GameStudio.View;
 
@@ -9,8 +10,8 @@ internal sealed class PreviewAppearance : IDisposable
 {
     internal static readonly SettingsKey<EditorStatusBarMode> StatusBarMode = new("Preview/Appearance/StatusBar", EditorSettings.SettingsContainer, EditorStatusBarMode.Compact)
     {
-        DisplayName = "Preview/Appearance/Status bar",
-        Description = "Compact keeps progress and selection counts in a smaller row. Hidden removes that row. Original restores the release theme."
+        DisplayName = $"{ThemesSettings.Themes}/Status bar",
+        Description = "Theme shows progress and selection counts in a compact row using the current theme. Hidden removes that row. Accent uses the editor accent colour with the original row layout."
     };
 
     private readonly GameStudioWindow window;

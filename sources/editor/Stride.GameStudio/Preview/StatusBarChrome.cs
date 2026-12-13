@@ -3,10 +3,18 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
+using Stride.Core;
 
 namespace Stride.GameStudio.Preview;
 
-public enum EditorStatusBarMode { Compact, Hidden, Original }
+public enum EditorStatusBarMode
+{
+    [Display("Theme")]
+    Compact,
+    Hidden,
+    [Display("Accent")]
+    Original,
+}
 
 /// <summary>Scoped, reversible presentation of the main editor status bar. Native items and jobs remain owned by Stride.</summary>
 internal sealed class StatusBarChrome : IDisposable

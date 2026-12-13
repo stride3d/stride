@@ -6,6 +6,8 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Stride.Core.Presentation.Themes;
+using Stride.Core.Presentation.ValueConverters;
 using Stride.GameStudio.Preview;
 
 internal static class StatusBarChecks
@@ -21,6 +23,13 @@ internal static class StatusBarChecks
     {
         var key=PreviewAppearance.StatusBarMode;
         if(!key.Container.GetAllSettingsKeys().Contains(key)||string.IsNullOrWhiteSpace(key.Description))throw new Exception("Status-bar setting/help missing.");
+        if (key.DisplayName.ToString() != $"{ThemesSettings.Themes}/Status bar" || key.Name.ToString() != "Preview/Appearance/StatusBar")
+            throw new Exception("Status bar preference moved out of Themes or changed its saved key.");
+        var savedCompact = Enum.Parse<EditorStatusBarMode>("Compact");
+        var savedOriginal = Enum.Parse<EditorStatusBarMode>("Original");
+        static object Label(EditorStatusBarMode mode) => new EnumToDisplayName().Convert(mode, typeof(string), null, System.Globalization.CultureInfo.InvariantCulture);
+        if (!Equals(Label(savedCompact), "Theme") || !Equals(Label(savedOriginal), "Accent") || key.DefaultValue != savedCompact)
+            throw new Exception("Saved status modes must display as Theme and Accent, with Theme as the default.");
         var previous=key.GetValue();
         foreach(var mode in Enum.GetValues<EditorStatusBarMode>()){key.SetValue(mode);if(key.GetValue()!=mode)throw new Exception("Native appearance setting did not update.");}
         key.SetValue(previous);
@@ -68,6 +77,11 @@ internal static class StatusBarChecks
             chrome.Apply(EditorStatusBarMode.Hidden);Layout(grid,1000,600);
             if(bar.Visibility!=Visibility.Collapsed||grid.RowDefinitions[2].ActualHeight!=0)throw new Exception("Hidden status row still consumes space.");
             Render(grid,"hidden",1);
+            var accent = new SolidColorBrush(Color.FromRgb(0xD3, 0x25, 0x3B));
+            window.Resources["StatusBarBackgroundBrush"] = accent;
+            chrome.Apply(savedOriginal, customAccent: true);
+            Layout(grid,1000,600);
+            if (bar.Background != accent) throw new Exception("Accent mode did not use the editor accent colour.");
             chrome.Apply(EditorStatusBarMode.Original);Layout(grid,1000,600);
             if(bar.Background!=originalBackground||BindingOperations.GetBindingBase(bar,UIElement.VisibilityProperty)!=visibilityBinding||bar.Resources[typeof(TextBlock)]!=originalStyle)
                 throw new Exception("Original native values/styles/bindings were not restored.");
