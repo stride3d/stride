@@ -235,9 +235,10 @@ namespace Stride.Graphics
             WaitForGPUIdle();
 
 #if !STRIDE_GRAPHICS_API_NULL
-            // Before the Resources below: the pool destroys its own Buffers
+            // Before the Resources below: the pools destroy their own Buffers
             TransientBuffers.Dispose();
 #endif
+            readbackPool?.Dispose();
 
             SamplerStates.Dispose();
             SamplerStates = null;
@@ -704,5 +705,43 @@ namespace Stride.Graphics
 
         /// <summary>Maximum frames the CPU is allowed to be ahead of the uploads of the copy queues.</summary>
         internal const int MaxFramesOfUploads = 60;
+
+        private long frameNumber;
+        private ReadbackPool readbackPool;
+
+        /// <summary>
+        ///   Gets the number of frames <c>Begin</c> started.
+        /// </summary>
+        internal long FrameNumber => Interlocked.Read(ref frameNumber);
+
+        /// <summary>
+        ///   Gets the pool of the read-backs of <see cref="Buffer.ReadBack{T}(CommandList)"/> and <see cref="Texture.ReadBack{T}"/>.
+        /// </summary>
+        internal ReadbackPool Readbacks
+        {
+            get
+            {
+                if (readbackPool is { } pool)
+                    return pool;
+                var created = new ReadbackPool(this);
+                return Interlocked.CompareExchange(ref readbackPool, created, null) ?? created;
+            }
+        }
+
+        /// <summary>
+        ///   Starts a frame, at the start of the <c>Begin</c> of each graphics API.
+        /// </summary>
+        private void BeginFrame()
+        {
+            Interlocked.Increment(ref frameNumber);
+        }
+
+        /// <summary>
+        ///   Ends a frame, at the start of the <c>End</c> of each graphics API.
+        /// </summary>
+        private void EndFrame()
+        {
+            readbackPool?.EndFrame(FrameNumber);
+        }
     }
 }

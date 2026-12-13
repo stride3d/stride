@@ -163,6 +163,7 @@ namespace Stride.Graphics
         {
             const int S_FALSE = 1;
 
+            BeginFrame();
             Volatile.Write(ref renderThreadId, Environment.CurrentManagedThreadId);
             MapCompletedReadbacks();
 
@@ -236,6 +237,8 @@ namespace Stride.Graphics
         /// </summary>
         public void End()
         {
+            EndFrame();
+
             // If this fails, it means Begin() / End() don't match, something is very wrong
             var currentDisjointQuery = currentDisjointQueries.Pop();
             nativeDeviceContext->End(currentDisjointQuery);
