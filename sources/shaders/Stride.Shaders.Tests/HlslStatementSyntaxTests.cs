@@ -14,6 +14,22 @@ namespace Stride.Shaders.Parsers.Tests;
 /// </summary>
 public class HlslStatementSyntaxTests
 {
+    [Theory]
+    [InlineData("inline float", "float", false)]
+    [InlineData("static inline float", "float", true)]
+    [InlineData("inline static float", "float", true)]
+    [InlineData("inlineResult", "inlineResult", false)]
+    public void InlineIsIgnoredOnlyAsAFunctionModifier(string declaration, string returnType, bool isStatic)
+    {
+        var result = SDSLParser.Parse($"shader S {{ {declaration} F({returnType} x) {{ return x; }} }};");
+        Assert.True(result.Errors.Count == 0, string.Join("\n", result.Errors.Select(x => x.ToString())));
+
+        var shader = Assert.IsType<ShaderClass>(Assert.Single(((ShaderFile)result.AST!).RootDeclarations));
+        var method = Assert.Single(shader.Elements.OfType<ShaderMethod>());
+        Assert.Equal(returnType, method.ReturnTypeName.Name);
+        Assert.Equal(isStatic, method.IsStatic);
+    }
+
     // `do` starts `double` and `done`: only the whole word starts a do-while
     [Fact]
     public void NamesStartingWithDoAreNotLoops()
