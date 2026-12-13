@@ -26,10 +26,26 @@ public sealed class VersionRowTests
     [InlineData("4.5.3-MyStudio.beta", "mystudio")]
     [InlineData("4.5.3-my-studio2.5", "my-studio")]
     [InlineData("4.5.3-betamax.3", "betamax")]
+    // A fork's releases and prereleases share the row of its tag, its nightlies have one of their own
+    [InlineData("4.5.11-mystudio.7", "mystudio")]
+    [InlineData("4.5.11-mystudio.7.rtm", "mystudio")]
+    [InlineData("4.5.11-mystudio.7.beta", "mystudio")]
+    [InlineData("4.5.11-mystudio.7.nightly.20261114.3", "mystudio.nightly")]
+    // A package with its own version appends the nightly label to its prerelease: still a nightly of Stride
+    [InlineData("5.0.1-beta1.nightly.20261114.3", StrideVersionViewModel.NightlyChannel)]
     // A local build has rows of its own
     [InlineData("4.5.4-dev4", "")]
+    [InlineData("4.5.11-mystudio-dev4", "")]
     public void TheChannelOfAVersionIsItsRow(string version, string channel)
         => Assert.Equal(channel, StrideVersionViewModel.ChannelOf(PackageVersion.Parse(version)));
+
+    [Fact]
+    public void TheRowsOfAMajorMinorAreItsTagsThenStride_EachNightlyFirst()
+    {
+        string[] channels = ["", StrideVersionViewModel.NightlyChannel, "otherstudio", "mystudio", "mystudio.nightly"];
+        var sorted = channels.OrderBy(channel => (4, 5, channel), Comparer<(int, int, string)>.Create(StrideVersionViewModel.Compare)).ToArray();
+        Assert.Equal(["mystudio.nightly", "mystudio", "otherstudio", StrideVersionViewModel.NightlyChannel, ""], sorted);
+    }
 
     [Theory]
     [InlineData("mystudio", "MYSTUDIO")]
@@ -38,9 +54,16 @@ public sealed class VersionRowTests
     public void ALongTagIsCutInItsBadge(string tag, string badge)
         => Assert.Equal(badge, StrideVersionViewModel.TagBadgeOf(tag));
 
-    [Fact]
-    public void ACustomBuildIsNotABeta()
-        => Assert.False(StrideVersionViewModel.IsBetaVersion(PackageVersion.Parse("4.5.3-mystudio.beta")));
+    [Theory]
+    [InlineData("4.5.3-mystudio.32", false)]
+    [InlineData("4.5.11-mystudio.7", false)]
+    [InlineData("4.5.11-mystudio.7.rtm", false)]
+    [InlineData("4.5.11-mystudio.7.nightly.20261114.3", false)]
+    [InlineData("4.5.11-mystudio.7.beta", true)]
+    [InlineData("4.5.11-mystudio.7.rc2", true)]
+    [InlineData("4.5.3-mystudio.beta", true)]
+    public void ACustomBuildIsABetaByItsStage(string version, bool beta)
+        => Assert.Equal(beta, StrideVersionViewModel.IsBetaVersion(PackageVersion.Parse(version)));
 
     [Theory]
     [InlineData("dev", 1)]

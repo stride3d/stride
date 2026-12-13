@@ -285,7 +285,7 @@ public sealed class StrideVersionManager
         var failures = new List<string>();
         foreach (var (targetLine, targetTag) in targets)
         {
-            var followsPrereleases = includePrerelease || VersionRules.FollowsPrereleases(installed, targetLine);
+            var followsPrereleases = includePrerelease || VersionRules.FollowsPrereleases(installed, targetLine, targetTag);
             if (VersionRules.ChooseNewest(available.Select(package => package.Version), targetLine, followsPrereleases, includeNightly, targetTag) is not { } newestVersion)
                 continue;
             var newest = available.First(package => package.Version == newestVersion);

@@ -3,12 +3,13 @@
 //
 // Build version generators, used by Stride.WorktreeVersion.targets and Stride.GitVersion.targets.
 //
-// The version is the committed value in SharedAssemblyInfo.cs (MajorMinor.Patch + NuGetVersionSuffix); it is
-// bumped per release rather than derived from git tags. Both generators
-// overlay that value into a generated copy; they differ only in their wrapper concerns:
-//   ResolveStrideWorktreeVersion - dev and CI builds: MajorMinor.Patch without the committed suffix (so the betas of
-//                                  one version share one dev version), per-checkout ledger -> -devN, cached, no metadata.
-//   StrideGitVersion             - release/package builds: committed suffix + "+g<sha>" build metadata, no ledger.
+// The version is the committed value in SharedAssemblyInfo.cs (MajorMinor.Patch + the suffix its Stage or its
+// Distribution fields give); it is bumped per release rather than derived from git tags. Both generators overlay that
+// value into a generated copy; they differ only in their wrapper concerns:
+//   ResolveStrideWorktreeVersion - dev and CI builds: MajorMinor.Patch without the release suffix (so the betas of
+//                                  one version share one dev version), per-checkout ledger -> -devN (-<Distribution>-devN
+//                                  in a fork), cached, no metadata.
+//   StrideGitVersion             - release/package builds: release or nightly suffix + "+g<sha>" build metadata, no ledger.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -20,28 +21,116 @@ using Microsoft.Build.Utilities;
 
 namespace Stride.Build.Tasks;
 
+/// <summary>
+/// A version field of SharedAssemblyInfo.cs that is missing or breaks a rule: the build fails on it.
+/// </summary>
+public class StrideVersionException(string message) : Exception(message);
+
+/// <summary>
+/// The editable inputs of SharedAssemblyInfo.cs, checked, and the suffixes they give.
+/// </summary>
+public sealed class StrideVersionInputs
+{
+    // Words that name other kinds of builds: a distribution or a stage starting with one would be read as that kind
+    // (PackageVersion.IsLocalBuild takes a label starting with dev, IsNightly one starting with nightly).
+    private static readonly string[] ReservedDistributionWords = ["dev", "nightly", "alpha", "beta", "preview", "rc"];
+    private static readonly string[] ReservedStageWords = ["dev", "nightly"];
+
+    public string MajorMinor { get; private set; }
+    public string Patch { get; private set; }
+    public string Stage { get; private set; }
+    public string Distribution { get; private set; }
+    public string DistributionCounter { get; private set; }
+    public string DistributionStage { get; private set; }
+
+    /// <summary>The version number, MajorMinor.Patch.</summary>
+    public string Version => MajorMinor + "." + Patch;
+
+    /// <summary>The suffix of a release build: -beta or empty, -mystudio.7[.beta] in a fork. Keep in step with the NuGetVersionSuffix const.</summary>
+    public string ReleaseSuffix
+        => Distribution.Length != 0 ? DistributionPrefix + (DistributionStage.Length != 0 ? "." + DistributionStage : "")
+            : Stage.Length != 0 ? "-" + Stage
+            : "";
+
+    /// <summary>The suffix of a nightly build, which takes the place of the stage: -nightly.D.N, -mystudio.7.nightly.D.N in a fork.</summary>
+    public string NightlySuffix(string nightlyLabel)
+        => Distribution.Length != 0 ? DistributionPrefix + "." + nightlyLabel : "-" + nightlyLabel;
+
+    /// <summary>
+    /// The suffix of a dev build of a checkout: its checkout suffix (-dev6), after the distribution in a fork (-mystudio-dev6),
+    /// without the release counter or the stage, so that a fork's release changes no dev version. Empty for a clean build.
+    /// </summary>
+    public string DevSuffix(string checkoutSuffix)
+        => checkoutSuffix.Length == 0 ? "" : Distribution.Length != 0 ? "-" + Distribution + checkoutSuffix : checkoutSuffix;
+
+    private string DistributionPrefix => "-" + Distribution + "." + DistributionCounter;
+
+    /// <summary>Reads the inputs from the text of SharedAssemblyInfo.cs, and checks them.</summary>
+    /// <exception cref="StrideVersionException">A field is missing or breaks a rule.</exception>
+    public static StrideVersionInputs Parse(string text, string sourceName)
+    {
+        var inputs = new StrideVersionInputs
+        {
+            MajorMinor = Field(text, "MajorMinor"),
+            Patch = Field(text, "Patch"),
+            Stage = Field(text, "Stage"),
+            Distribution = Field(text, "Distribution"),
+            DistributionCounter = Field(text, "DistributionCounter"),
+            DistributionStage = Field(text, "DistributionStage"),
+        };
+        // Fail loudly rather than emit a malformed version (e.g. "." or "4.4.") that would ship a weird package or
+        // compile a garbage const. Field returns null when a line's shape changed.
+        if (inputs.MajorMinor is null || !Regex.IsMatch(inputs.MajorMinor, @"^[0-9]+\.[0-9]+$")
+            || inputs.Patch is null || !Regex.IsMatch(inputs.Patch, @"^[0-9]+$"))
+            throw new StrideVersionException("Could not parse a valid version from " + sourceName + " (MajorMinor='" + inputs.MajorMinor +
+                "', Patch='" + inputs.Patch + "'). Check the 'MajorMinor = \"x.y\";' and 'Patch = \"n\";' lines.");
+        foreach (var (name, value) in new[] { ("Stage", inputs.Stage), ("Distribution", inputs.Distribution), ("DistributionCounter", inputs.DistributionCounter), ("DistributionStage", inputs.DistributionStage) })
+        {
+            if (value is null)
+                throw new StrideVersionException("Could not find the '" + name + " = \"...\";' line in " + sourceName + ".");
+        }
+
+        CheckWord(inputs.Stage, "Stage", ReservedStageWords, sourceName);
+        CheckWord(inputs.Distribution, "Distribution", ReservedDistributionWords, sourceName);
+        CheckWord(inputs.DistributionStage, "DistributionStage", ReservedStageWords, sourceName);
+        if (inputs.Distribution.Length == 0)
+        {
+            if (inputs.DistributionCounter.Length != 0 || inputs.DistributionStage.Length != 0)
+                throw new StrideVersionException("DistributionCounter and DistributionStage in " + sourceName + " are for a fork: set Distribution too, or leave them empty.");
+        }
+        else if (!Regex.IsMatch(inputs.DistributionCounter, "^[1-9][0-9]*$"))
+        {
+            throw new StrideVersionException("DistributionCounter in " + sourceName + " is '" + inputs.DistributionCounter +
+                "': a fork (Distribution = \"" + inputs.Distribution + "\") needs its release counter, a number without leading zeros such as \"1\".");
+        }
+        return inputs;
+    }
+
+    // Empty, or lowercase letters and digits starting with a letter, and not starting with a reserved word
+    private static void CheckWord(string value, string name, string[] reserved, string sourceName)
+    {
+        if (value.Length == 0)
+            return;
+        if (!Regex.IsMatch(value, "^[a-z][a-z0-9]*$"))
+            throw new StrideVersionException(name + " in " + sourceName + " is '" + value + "': use lowercase letters and digits, starting with a letter.");
+        foreach (var word in reserved)
+        {
+            if (value.StartsWith(word, StringComparison.Ordinal))
+                throw new StrideVersionException(name + " in " + sourceName + " is '" + value + "': it can't start with '" + word + "', which names another kind of build.");
+        }
+    }
+
+    // The value of a 'Name = "value";' line, or null without one. \b keeps Stage from matching DistributionStage.
+    private static string Field(string data, string name)
+    {
+        var match = Regex.Match(data, @"\b" + name + " = \"([^\"]*)\";");
+        return match.Success ? match.Groups[1].Value : null;
+    }
+}
+
 // Shared version logic for both the dev and release generators.
 internal static class StrideVersionUtil
 {
-    // Reads the editable inputs from SharedAssemblyInfo.cs. The version is composed MajorMinor.Patch (Patch is the
-    // only patch source; MajorMinor the only major.minor source — no duplication to drift).
-    public static void ReadInputs(string sourceFile, out string majorMinor, out string version, out string suffix)
-    {
-        string data = File.ReadAllText(sourceFile);
-        majorMinor = Field(data, "MajorMinor");
-        string patch = Field(data, "Patch");
-        suffix = Field(data, "NuGetVersionSuffix");
-        // Fail loudly on an unparseable version rather than emit a malformed one (e.g. "." or "4.4.") that would
-        // ship a weird package or compile a garbage const. Field returns "" when a line's shape changed.
-        if (!Regex.IsMatch(majorMinor, @"^[0-9]+\.[0-9]+$") || !Regex.IsMatch(patch, @"^[0-9]+$"))
-            throw new Exception("Could not parse a valid version from " + sourceFile + " (MajorMinor='" + majorMinor +
-                "', Patch='" + patch + "'). Check the 'MajorMinor = \"x.y\";' and 'Patch = \"n\";' lines.");
-        version = majorMinor + "." + patch;
-    }
-
-    private static string Field(string data, string name)
-        => Regex.Match(data, name + " = \"([^\"]*)\";").Groups[1].Value;
-
     public static string Git(string workingDir, string args)
     {
         var psi = new ProcessStartInfo("git", args)
@@ -60,19 +149,27 @@ internal static class StrideVersionUtil
     }
 
     // Overlay the version + suffix (+ optional build metadata) into a copy of the source version file. Rewrites
-    // Patch (read back by the package producers) and PublicVersion (the sentinel in the template -> the real
-    // version, read by the compiled consts).
-    public static string Overlay(string source, string majorMinor, string version, string suffix, string buildMetadata)
+    // PublicVersion (the sentinel in the template -> the real version, read by the compiled consts) and
+    // NuGetVersionSuffix (an expression in the template -> its value, read by the scripts and by the package producers).
+    public static string Overlay(string source, string version, string suffix, string buildMetadata)
     {
-        string patch = version.StartsWith(majorMinor + ".", StringComparison.Ordinal)
-            ? version.Substring(majorMinor.Length + 1)
-            : version;
-        string patched = Regex.Replace(source, "Patch = \"[^\"]*\";", "Patch = \"" + patch + "\";");
-        patched = Regex.Replace(patched, "const string PublicVersion = [^;]*;", "const string PublicVersion = \"" + version + "\";");
-        patched = Regex.Replace(patched, "NuGetVersionSuffix = \"[^\"]*\";", "NuGetVersionSuffix = \"" + suffix + "\";");
+        string patched = Replace(source, "const string PublicVersion = [^;]*;", "const string PublicVersion = \"" + version + "\";");
+        patched = Replace(patched, "const string NuGetVersionSuffix =[^;]*;", "const string NuGetVersionSuffix = \"" + suffix + "\";");
         if (buildMetadata != null)
-            patched = Regex.Replace(patched, "BuildMetadata = \"[^\"]*\";", "BuildMetadata = \"" + buildMetadata + "\";");
+            patched = Replace(patched, "\\bBuildMetadata = \"[^\"]*\";", "BuildMetadata = \"" + buildMetadata + "\";");
         return patched;
+    }
+
+    // Sets the value of a 'Name = "value";' line
+    public static string SetField(string source, string name, string value)
+        => Replace(source, "\\b" + name + " = \"[^\"]*\";", name + " = \"" + value + "\";");
+
+    private static string Replace(string source, string pattern, string replacement)
+    {
+        // A line that lost its shape would silently keep the template's value
+        if (!Regex.IsMatch(source, pattern))
+            throw new StrideVersionException("The version file has no line matching '" + pattern + "'.");
+        return Regex.Replace(source, pattern, replacement.Replace("$", "$$"));
     }
 }
 
@@ -98,12 +195,18 @@ public class ResolveStrideWorktreeVersion : Task
     [Required] public string SourceVersionFile { get; set; }
     [Required] public string GeneratedVersionFile { get; set; }
 
+    // The suffix of this checkout's dev versions: -devN, -<Distribution>-devN in a fork; empty on CI.
     [Output] public string WorktreeSuffix { get; set; }
+
+    // The suffix that names this checkout (-devN), the end of WorktreeSuffix: the same in Stride and in a fork, so that
+    // a checkout switching between the two finds its own packages to prune.
+    [Output] public string CheckoutSuffix { get; set; }
     [Output] public bool Generated { get; set; }
 
     public override bool Execute()
     {
         WorktreeSuffix = string.Empty;
+        CheckoutSuffix = string.Empty;
         try
         {
             string root = NormalizePath(StrideRoot);
@@ -131,8 +234,8 @@ public class ResolveStrideWorktreeVersion : Task
                                 ? "(empty)"
                                 : ResolveOrRegister(ledgerPath, root);
 
-                        WorktreeSuffix = TokenToSuffix(token);
-                        WriteGeneratedFile(WorktreeSuffix, stamp);
+                        CheckoutSuffix = TokenToSuffix(token);
+                        WorktreeSuffix = WriteGeneratedFile(CheckoutSuffix, stamp);
                     }
                     return true;
                 }
@@ -143,10 +246,16 @@ public class ResolveStrideWorktreeVersion : Task
             }
             throw new IOException("Timed out acquiring the Stride worktree ledger lock at " + ledgerPath);
         }
+        catch (StrideVersionException e)
+        {
+            Log.LogError(e.Message);
+            return false;
+        }
         catch (Exception e)
         {
             Log.LogWarning("Stride worktree version resolution skipped: " + e.Message);
             WorktreeSuffix = string.Empty;
+            CheckoutSuffix = string.Empty;
             return true;
         }
     }
@@ -217,21 +326,28 @@ public class ResolveStrideWorktreeVersion : Task
         return newToken;
     }
 
-    private void WriteGeneratedFile(string suffix, string stamp)
+    // Returns the suffix of the dev version: the checkout suffix, after the distribution in a fork.
+    private string WriteGeneratedFile(string checkoutSuffix, string stamp)
     {
-        string majorMinor, version;
-        StrideVersionUtil.ReadInputs(SourceVersionFile, out majorMinor, out version, out _);
+        string source = File.ReadAllText(SourceVersionFile);
+        var inputs = StrideVersionInputs.Parse(source, SourceVersionFile);
+        string suffix = inputs.DevSuffix(checkoutSuffix);
 
-        // The committed suffix (-beta) is for release builds only: here the suffix is the worktree one alone, as on
-        // the producer side (Stride.NuGetVersion.props), so the const matches the package. Always emit the overlay
-        // (even when it equals the committed version): the base file's PublicVersion is a sentinel, so leaving the
-        // base to compile would ship it.
-        string patched = StrideVersionUtil.Overlay(File.ReadAllText(SourceVersionFile), majorMinor, version, suffix, null);
-        // Cache key = stamp + resolved worktree suffix; TryFastPath reuses the file while the stamp matches.
-        patched += "\n// version-stamp: " + stamp + "|" + suffix + "\n";
+        // The release suffix (-beta, -mystudio.7.beta) is for release builds only: here the suffix is the dev one, as on
+        // the producer side (Stride.NuGetVersion.props), so the const matches the package. The stage and the release
+        // counter of a fork are blanked, so that changing them changes no dev build. Always emit the overlay (even when
+        // it equals the committed version): the base file's PublicVersion is a sentinel, so leaving the base to compile
+        // would ship it.
+        string patched = StrideVersionUtil.Overlay(source, inputs.Version, suffix, null);
+        foreach (var field in new[] { "Stage", "DistributionCounter", "DistributionStage" })
+            patched = StrideVersionUtil.SetField(patched, field, "");
+        patched = StrideVersionUtil.SetField(patched, "CheckoutSuffix", checkoutSuffix);
+        // Cache key = stamp, then the resolved suffixes; TryFastPath reuses the file while the stamp matches.
+        patched += "\n// version-stamp: " + stamp + "|" + checkoutSuffix + "|" + suffix + "\n";
         if (!File.Exists(GeneratedVersionFile) || File.ReadAllText(GeneratedVersionFile) != patched)
             File.WriteAllText(GeneratedVersionFile, patched);
         Generated = true;
+        return suffix;
     }
 
     // Hash of the whole source file; "" if unreadable. Part of the cache stamp so any edit to it (version, suffix)
@@ -253,7 +369,7 @@ public class ResolveStrideWorktreeVersion : Task
     private bool TryFastPath(string stamp)
     {
         // Reuse the generated file when the stamp (ledger mtime, source file hash) is unchanged; the file
-        // marker is "stamp|suffix", so it must start with stamp + "|".
+        // marker is "stamp|checkoutSuffix|worktreeSuffix", so it must start with stamp + "|".
         // Read outside the lock, while another project may be rewriting the file: missing or unreadable is a miss,
         // and Execute then resolves under the lock.
         string generated;
@@ -271,7 +387,11 @@ public class ResolveStrideWorktreeVersion : Task
         string key = m.Groups[1].Value;
         if (!key.StartsWith(stamp + "|", StringComparison.Ordinal))
             return false;
-        WorktreeSuffix = key.Substring(stamp.Length + 1).Trim();
+        string[] suffixes = key.Substring(stamp.Length + 1).Trim().Split('|');
+        if (suffixes.Length != 2)
+            return false;
+        CheckoutSuffix = suffixes[0];
+        WorktreeSuffix = suffixes[1];
         Generated = true;
         return true;
     }
@@ -333,7 +453,8 @@ public class StrideGitVersion : Task
     [Required] public string VersionFile { get; set; }
     [Required] public string GeneratedVersionFile { get; set; }
 
-    // A nightly build replaces the committed suffix with -nightly.YYYYMMDD.N (MajorMinor.Patch unchanged)
+    // A nightly build replaces the stage with nightly.YYYYMMDD.N (MajorMinor.Patch unchanged): -nightly.YYYYMMDD.N, or
+    // -mystudio.7.nightly.YYYYMMDD.N in a fork
     public string NightlyLabel { get; set; }
 
     [Output] public string NuGetVersion { get; set; }
@@ -346,22 +467,23 @@ public class StrideGitVersion : Task
             GeneratedVersionFile = GeneratedVersionFile.Replace('\\', '/');
             string sourcePath = Path.Combine(RootDirectory, VersionFile);
 
-            string majorMinor, version, suffix;
-            StrideVersionUtil.ReadInputs(sourcePath, out majorMinor, out version, out suffix);
+            string source = File.ReadAllText(sourcePath);
+            var inputs = StrideVersionInputs.Parse(source, sourcePath);
+            string suffix = inputs.ReleaseSuffix;
 
             if (!string.IsNullOrEmpty(NightlyLabel))
             {
                 if (!Regex.IsMatch(NightlyLabel, @"^nightly\.[0-9]{8}\.[0-9]+$"))
                     throw new Exception("NightlyLabel '" + NightlyLabel + "' is not of the form nightly.YYYYMMDD.N");
-                suffix = "-" + NightlyLabel;
+                suffix = inputs.NightlySuffix(NightlyLabel);
             }
 
             string sha = StrideVersionUtil.Git(RootDirectory, "rev-parse HEAD").Substring(0, 8);
 
-            string patched = StrideVersionUtil.Overlay(File.ReadAllText(sourcePath), majorMinor, version, suffix, "+g" + sha);
+            string patched = StrideVersionUtil.Overlay(source, inputs.Version, suffix, "+g" + sha);
             File.WriteAllText(Path.Combine(RootDirectory, GeneratedVersionFile), patched);
 
-            NuGetVersion = version + suffix;
+            NuGetVersion = inputs.Version + suffix;
             return true;
         }
         catch (Exception e)

@@ -12,9 +12,10 @@
      the same version and clobber each other in the shared %LocalAppData%/stride/nugetdev feed and the global NuGet
      cache. A per-machine ledger at <LocalApplicationData>/stride/worktree-ids.txt maps each checkout to a token —
      first is "dev" (the "-dev" suffix), the rest "dev2", "dev3", ... Use the token "(empty)" for a checkout that
-     should build the clean version. The suffix feeds NuGetVersionSuffix on both ends: the .nupkg version (producer,
-     via StrideAppendWorktreeVersion in Stride.PackageInfo.targets) and the StrideVersion.NuGetVersion const baked
-     into the assemblies (consumer, via the overlay).
+     should build the clean version. A fork puts its Distribution before it (-mystudio-dev3). That suffix,
+     StrideWorktreeSuffix, feeds NuGetVersionSuffix on both ends: the .nupkg version (producer, via
+     StrideAppendWorktreeVersion in Stride.PackageInfo.targets) and the StrideVersion.NuGetVersion const baked into the
+     assemblies (consumer, via the overlay). StrideCheckoutSuffix is the -devN part alone, which names the checkout.
 
      On CI (and when StrideSkipWorktreeVersion is set) NoLedgerSuffix gives the clean unsuffixed version with no
      ledger touch, while still generating the overlay and keeping the fast path. -->
@@ -46,6 +47,7 @@
         SourceVersionFile="$(StrideRoot)sources\shared\SharedAssemblyInfo.cs"
         GeneratedVersionFile="$(StrideRoot)sources\shared\SharedAssemblyInfo.Generated.cs">
       <Output TaskParameter="WorktreeSuffix" PropertyName="StrideWorktreeSuffix" />
+      <Output TaskParameter="CheckoutSuffix" PropertyName="StrideCheckoutSuffix" />
     </ResolveStrideWorktreeVersion>
   </Target>
 

@@ -214,8 +214,9 @@ jobs:
             exit 1
           }
           $version = $pkg.Name -replace 'Stride\.Core\.(.*?)\.nupkg','$1'
-          if ($version -notmatch '^\d+\.\d+\.\d+-nightly\.\d{8}\.\d+$') {
-            echo "::error::Version '$version' is not a nightly version (X.Y.Z-nightly.YYYYMMDD.N)"
+          # A fork's nightly keeps its name and counter: X.Y.Z-<distribution>.<counter>.nightly.YYYYMMDD.N
+          if ($version -notmatch '^\d+\.\d+\.\d+-([a-z][a-z0-9]*\.[1-9]\d*\.)?nightly\.\d{8}\.\d+$') {
+            echo "::error::Version '$version' is not a nightly version (X.Y.Z-nightly.YYYYMMDD.N, or X.Y.Z-<distribution>.<counter>.nightly.YYYYMMDD.N in a fork)"
             exit 1
           }
           echo "version=$version" >> $env:GITHUB_OUTPUT
@@ -297,8 +298,9 @@ jobs:
           python3 - packages > prune.txt <<'EOF'
           import gzip, json, os, re, sys, urllib.error, urllib.request
           keep = int(os.environ["NIGHTLY_KEEP"])
-          # X.Y.Z-nightly.D.N, or X.Y.Z-<prerelease>.nightly.D.N for packages with their own version
-          nightly = re.compile(r"^(\d+)\.(\d+)\.(\d+)-(?:[0-9A-Za-z-]+\.)?nightly\.(\d{8})\.(\d+)$")
+          # X.Y.Z-nightly.D.N, X.Y.Z-<prerelease>.nightly.D.N for packages with their own version, or
+          # X.Y.Z-<distribution>.<counter>.nightly.D.N in a fork
+          nightly = re.compile(r"^(\d+)\.(\d+)\.(\d+)-(?:[0-9A-Za-z-]+\.)*nightly\.(\d{8})\.(\d+)$")
           ids = sorted({re.sub(r"\.\d+\.\d+\.\d+-.*\.nupkg$", "", f) for f in os.listdir(sys.argv[1]) if f.endswith(".nupkg")})
           for id in ids:
               url = f"https://stridenightly.blob.core.windows.net/nightly/flatcontainer/{id.lower()}/index.json"
