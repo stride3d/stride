@@ -293,6 +293,7 @@ namespace Stride.Graphics
         /// </summary>
         public void Begin()
         {
+            BeginFrame();
             FrameTriangleCount = 0;
             FrameDrawCalls = 0;
         }
@@ -308,6 +309,8 @@ namespace Stride.Graphics
         /// </summary>
         public void End()
         {
+            EndFrame();
+
             // The frame ends after the uploads recorded in it, and after the graphics queue took over the ones of the
             // resources released in it: their native resources are released once the frame is completed
             ulong frame;

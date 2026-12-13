@@ -1028,6 +1028,80 @@ namespace Stride.Graphics
 
         #endregion
 
+        /// <summary>
+        ///   Records a copy of a subresource of the Texture for the CPU to read once the GPU has run it. It never waits.
+        /// </summary>
+        /// <typeparam name="T">The type of the texel data.</typeparam>
+        /// <param name="commandList">The Command List that records the copy.</param>
+        /// <param name="arrayIndex">The array slice to read; 0 for a three-dimensional Texture.</param>
+        /// <param name="mipLevel">The mip-level to read; 0, the default, is the most detailed one.</param>
+        /// <returns>
+        ///   The texels on their way, row after row without padding. Read them in a later frame with
+        ///   <see cref="PendingReadback{T}.TryGetData"/>, or block until the GPU has run the copy with
+        ///   <see cref="PendingReadback{T}.Wait()"/>.
+        /// </returns>
+        /// <remarks>
+        ///   The copy goes into a read-back Buffer of the pool of the device. To read the same Texture each frame, use a
+        ///   <see cref="TextureReadback"/>.
+        /// </remarks>
+        /// <exception cref="NotSupportedException">The Texture is multi-sampled, or a depth-stencil Texture with a stencil.</exception>
+        public unsafe PendingReadback<T> ReadBack<T>(CommandList commandList, int arrayIndex = 0, int mipLevel = 0) where T : unmanaged
+        {
+            ArgumentNullException.ThrowIfNull(commandList);
+            var root = RootTexture;
+            var subresource = GetSubResourceIndex(arrayIndex, mipLevel);
+            var footprint = root.GetCopyableFootprint(subresource);
+
+            var pool = GraphicsDevice.Readbacks;
+            var slot = pool.Acquire(footprint.Size, commandList);
+            try
+            {
+                // Throws NotSupportedException for a multi-sampled Texture or a depth-stencil one with a stencil
+                footprint = commandList.CopyTextureToBuffer(root, subresource, slot.Buffer, bufferOffset: 0);
+            }
+            catch
+            {
+                pool.Abandon(slot);
+                throw;
+            }
+            var length = checked((int) ((footprint.TightSize + sizeof(T) - 1) / sizeof(T)));
+            return new PendingReadback<T>(pool, slot.Index, pool.Recorded(slot, footprint, IsFlipped()), length);
+        }
+
+        /// <summary>
+        ///   Records copies of every subresource of the whole Texture (the parent of a View) for the CPU to read as an
+        ///   <see cref="Image"/> once the GPU has run them. It never waits.
+        /// </summary>
+        /// <param name="commandList">The Command List that records the copies.</param>
+        /// <returns>
+        ///   The Image on its way. Block until the GPU has run the copies with <see cref="PendingImageReadback.Wait"/>, or
+        ///   check <see cref="PendingImageReadback.IsCompleted"/> in a later frame first.
+        /// </returns>
+        /// <exception cref="NotSupportedException">The Texture is multi-sampled, or a depth-stencil Texture with a stencil.</exception>
+        public PendingImageReadback ReadBackImage(CommandList commandList)
+        {
+            ArgumentNullException.ThrowIfNull(commandList);
+            var texture = RootTexture;
+            var count = texture.MipLevelCount * texture.ArraySize;
+            Span<TextureFootprint> footprints = count <= 64 ? stackalloc TextureFootprint[count] : new TextureFootprint[count];
+            var size = texture.GetCopyableFootprints(0, footprints);
+
+            var pool = GraphicsDevice.Readbacks;
+            var slot = pool.Acquire(size, commandList);
+            try
+            {
+                // Throws NotSupportedException for a multi-sampled Texture or a depth-stencil one with a stencil
+                for (int i = 0; i < footprints.Length; i++)
+                    commandList.CopyTextureToBuffer(texture, i, slot.Buffer, footprints[i].Offset);
+            }
+            catch
+            {
+                pool.Abandon(slot);
+                throw;
+            }
+            return new PendingImageReadback(pool, slot.Index, pool.RecordedImage(slot, texture.Description, footprints, texture.IsFlipped()));
+        }
+
         #region GetData: Reading data from the Texture
 
         // TODO: Some methods are marked as main-thread only. This is true for some platforms, but for all?

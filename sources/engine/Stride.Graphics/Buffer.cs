@@ -239,6 +239,73 @@ namespace Stride.Graphics
 
         #endregion
 
+        /// <summary>
+        ///   Records a copy of the Buffer for the CPU to read once the GPU has run it. It never waits.
+        /// </summary>
+        /// <typeparam name="T">The type of the elements to read.</typeparam>
+        /// <param name="commandList">The Command List that records the copy.</param>
+        /// <returns>
+        ///   The data on its way: as many elements of <typeparamref name="T"/> as the Buffer holds whole. Read it in a later
+        ///   frame with <see cref="PendingReadback{T}.TryGetData"/>, or block until the GPU has run the copy with
+        ///   <see cref="PendingReadback{T}.Wait()"/>.
+        /// </returns>
+        /// <remarks>
+        ///   A <see cref="CpuAccess.Read"/> Buffer is read in place, once the GPU has run the copies into it; any other one is
+        ///   copied into a read-back Buffer of the pool of the device. To read the same Buffer each frame, use a
+        ///   <see cref="BufferReadback"/>.
+        /// </remarks>
+        public unsafe PendingReadback<T> ReadBack<T>(CommandList commandList) where T : unmanaged
+            => ReadBack<T>(commandList, offset: 0, count: SizeInBytes / sizeof(T));
+
+        /// <summary>
+        ///   Records a copy of a range of the Buffer for the CPU to read once the GPU has run it. It never waits.
+        /// </summary>
+        /// <typeparam name="T">The type of the elements to read.</typeparam>
+        /// <param name="commandList">The Command List that records the copy.</param>
+        /// <param name="offset">The index of the first element to read, in elements of <typeparamref name="T"/>.</param>
+        /// <param name="count">The number of elements to read.</param>
+        /// <returns>
+        ///   The data on its way. Read it in a later frame with <see cref="PendingReadback{T}.TryGetData"/>, or block until
+        ///   the GPU has run the copy with <see cref="PendingReadback{T}.Wait()"/>.
+        /// </returns>
+        /// <remarks>
+        ///   A <see cref="CpuAccess.Read"/> Buffer is read in place, once the GPU has run the copies into it; any other one is
+        ///   copied into a read-back Buffer of the pool of the device. To read the same Buffer each frame, use a
+        ///   <see cref="BufferReadback"/>.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The range is not all in the Buffer.</exception>
+        public unsafe PendingReadback<T> ReadBack<T>(CommandList commandList, int offset, int count) where T : unmanaged
+        {
+            ArgumentNullException.ThrowIfNull(commandList);
+            ArgumentOutOfRangeException.ThrowIfNegative(offset);
+            ArgumentOutOfRangeException.ThrowIfNegative(count);
+            var byteOffset = (long) offset * sizeof(T);
+            var size = (long) count * sizeof(T);
+            if (byteOffset + size > SizeInBytes)
+                throw new ArgumentOutOfRangeException(nameof(count), $"Bytes {byteOffset} to {byteOffset + size} are not all in the Buffer ({SizeInBytes} bytes).");
+
+            var footprint = new TextureFootprint(byteOffset, RowPitch: (int) size, RowCount: 1, RowSize: (int) size, Width: (int) size, Height: 1, Depth: 1, PixelFormat.None);
+            var pool = GraphicsDevice.Readbacks;
+            if (CpuAccess == CpuAccess.Read)
+            {
+                var borrowed = pool.Borrow(this, commandList);
+                return new PendingReadback<T>(pool, borrowed.Index, pool.Recorded(borrowed, footprint), count);
+            }
+
+            var slot = pool.Acquire(size, commandList);
+            try
+            {
+                if (size > 0)
+                    commandList.CopyBuffer(this, byteOffset, slot.Buffer, destinationOffset: 0, size);
+            }
+            catch
+            {
+                pool.Abandon(slot);
+                throw;
+            }
+            return new PendingReadback<T>(pool, slot.Index, pool.Recorded(slot, footprint with { Offset = 0 }), count);
+        }
+
         #region GetData: Reading data from the Buffer
 
         /// <summary>
