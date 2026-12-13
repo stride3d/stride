@@ -9,7 +9,7 @@ using NuGet.Packaging.Core;
 using NuGet.Packaging.Signing;
 using NuGet.Versioning;
 using Xunit;
-using static Stride.Launcher.Tests.Helpers.TemplatePackageFixtures;
+using static Stride.Assets.Tests.TemplatePackageFixtures;
 
 namespace Stride.Launcher.Tests;
 

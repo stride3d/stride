@@ -1,12 +1,12 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
-
+#nullable enable
 using System.IO.Compression;
 using System.Security;
 using Stride.Assets.Templates;
 using Stride.Core;
 
-namespace Stride.Launcher.Tests.Helpers;
+namespace Stride.Assets.Tests;
 
 /// <summary>
 /// The packages of the template package tests: store entries, and .nupkg files written as zip archives with a nuspec
