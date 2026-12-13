@@ -68,7 +68,7 @@ namespace Stride.Rendering.Images
 
             readback.SetInput(downTexture);
             readback.Draw(context);
-            IsResultAvailable = readback.IsResultAvailable;
+            IsResultAvailable = readback.IsReady;
             if (IsResultAvailable)
             {
                 float min = float.MaxValue;

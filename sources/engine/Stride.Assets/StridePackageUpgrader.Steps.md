@@ -41,3 +41,4 @@ Written by `TestUpgradeSteps.StrideStepsMatchTheirList`: run it with `STRIDE_UPD
 | `Stride-4.6.3-C3` | Remove the `allocator` argument of the `ResourceGroupAllocator` constructor |
 | `Stride-4.6.3-C4` | Remove the calls of `ResourceGroupAllocator.Flush` |
 | `Stride-4.6.3-C5` | Read back with `ReadBack` and `Wait` instead of the blocking `GetData`, `GetDataAsImage` and `Save` of `Buffer` and `Texture` |
+| `Stride-4.6.3-C6` | Rename `ImageReadback.IsResultAvailable` to `IsReady`, and remove the assignments of `ImageReadback.ForceGetLatestBlocking` (may change behaviour silently) |

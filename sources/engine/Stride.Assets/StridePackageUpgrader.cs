@@ -341,6 +341,12 @@ namespace Stride.Assets
                     GetDataToReadBack("Stride.Graphics.Buffer`1"),
                     GetDataToReadBack("Stride.Graphics.Texture"),
                     ImageReadsToReadBackImage("Stride.Graphics.Texture")),
+
+                // 4.6.3: ImageReadback no longer blocks to give the latest result. Without ForceGetLatestBlocking, a result
+                // that code got at once arrives some frames later.
+                Rewrite("Rename `ImageReadback.IsResultAvailable` to `IsReady`, and remove the assignments of `ImageReadback.ForceGetLatestBlocking`",
+                    MemberRename("Stride.Rendering.Images.ImageReadback`1", "IsResultAvailable", "IsReady"),
+                    AssignmentRemove("Stride.Rendering.Images.ImageReadback`1", "ForceGetLatestBlocking")) with { MayChangeBehaviour = true },
             ]);
 
             // Structural csproj migrations, gated by the version each change landed at. Run against the

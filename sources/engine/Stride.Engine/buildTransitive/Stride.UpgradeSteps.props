@@ -38,5 +38,6 @@
     <StrideUpgradeStep Include="Stride-4.6.3-C3" Upgrader="Stride" Package="Stride.Engine" Gate="4.6.3" Title="Remove the `allocator` argument of the `ResourceGroupAllocator` constructor" HelpLink="https://doc.stride3d.net/en/upgrade/4.6.html#stride-4.6.3-c3" />
     <StrideUpgradeStep Include="Stride-4.6.3-C4" Upgrader="Stride" Package="Stride.Engine" Gate="4.6.3" Title="Remove the calls of `ResourceGroupAllocator.Flush`" HelpLink="https://doc.stride3d.net/en/upgrade/4.6.html#stride-4.6.3-c4" />
     <StrideUpgradeStep Include="Stride-4.6.3-C5" Upgrader="Stride" Package="Stride.Engine" Gate="4.6.3" Title="Read back with `ReadBack` and `Wait` instead of the blocking `GetData`, `GetDataAsImage` and `Save` of `Buffer` and `Texture`" HelpLink="https://doc.stride3d.net/en/upgrade/4.6.html#stride-4.6.3-c5" />
+    <StrideUpgradeStep Include="Stride-4.6.3-C6" Upgrader="Stride" Package="Stride.Engine" Gate="4.6.3" Title="Rename `ImageReadback.IsResultAvailable` to `IsReady`, and remove the assignments of `ImageReadback.ForceGetLatestBlocking`" HelpLink="https://doc.stride3d.net/en/upgrade/4.6.html#stride-4.6.3-c6" />
   </ItemGroup>
 </Project>
