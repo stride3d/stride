@@ -60,24 +60,16 @@ namespace Stride.Rendering.Images
         }
 
         /// <summary>
-        /// Gets a boolean indicating whether a result is available from <see cref="Result"/>.
+        /// Gets a value indicating whether the last draw or <see cref="Wait"/> read a copy of the input into <see cref="Result"/>.
         /// </summary>
-        /// <value>A result available.</value>
-        public bool IsResultAvailable { get; private set; }
+        public bool IsReady { get; private set; }
 
         /// <summary>
         /// Gets a boolean indicating whether the readback is slow: the GPU has run none of the last <see cref="FrameDelayCount"/>
-        /// copies, or <see cref="ForceGetLatestBlocking"/> waited for the GPU.
+        /// copies.
         /// </summary>
         /// <value>The readback is slow.</value>
         public bool IsSlow { get; private set; }
-
-        /// <summary>
-        /// Gets or sets a value indicating whether each frame reads its own copy of the input back, flushing the Command List
-        /// and waiting for the GPU. For tools and tests: it stalls the frame.
-        /// </summary>
-        /// <value><c>true</c> to wait for the copy of the frame; otherwise, <c>false</c>.</value>
-        public bool ForceGetLatestBlocking { get; set; }
 
         /// <summary>
         /// Gets the elapsed time to query the result.
@@ -92,7 +84,7 @@ namespace Stride.Rendering.Images
         }
 
         /// <summary>
-        /// Gets the result pixels, only valid if <see cref="IsResultAvailable"/>
+        /// Gets the pixels of the newest copy read, valid once <see cref="IsReady"/> was <see langword="true"/>.
         /// </summary>
         /// <value>The result.</value>
         public T[] Result
@@ -101,6 +93,27 @@ namespace Stride.Rendering.Images
             {
                 return result;
             }
+        }
+
+        /// <summary>
+        /// Copies the pixels of the newest copy of the input the GPU has run into CPU memory. It never waits.
+        /// </summary>
+        /// <param name="destination">Receives the pixels; it holds the whole input.</param>
+        /// <returns><see langword="true"/> if the pixels were copied; <see langword="false"/> if the GPU has run no copy yet.</returns>
+        public bool TryGetData(Span<T> destination) => readback is not null && readback.TryGetData(destination);
+
+        /// <summary>
+        /// Blocks until the GPU has run the last copy of the input, then reads it into <see cref="Result"/>. To go on without
+        /// waiting, check <see cref="IsReady"/> after a later draw.
+        /// </summary>
+        /// <param name="commandList">The Command List that recorded the last draw: a copy it still records is submitted first.</param>
+        /// <exception cref="InvalidOperationException">Nothing was drawn yet.</exception>
+        public void Wait(CommandList commandList)
+        {
+            if (readback is null)
+                throw new InvalidOperationException("Nothing was drawn yet.");
+            readback.Wait(commandList);
+            IsReady = readback.TryGetData<T>(result);
         }
 
         public override void Reset()
@@ -120,24 +133,11 @@ namespace Stride.Rendering.Images
             // Make sure that we have all staging prepared
             EnsureStaging(input);
 
-            IsResultAvailable = false;
-            IsSlow = false;
-
-            if (ForceGetLatestBlocking)
-            {
-                readback.Copy(context.CommandList, input);
-                readback.Wait(context.CommandList);
-                IsResultAvailable = readback.TryGetData<T>(result);
-                IsSlow = true;
-            }
-            else
-            {
-                // The newest copy the GPU is done with, of an earlier frame
-                IsResultAvailable = readback.TryGetData<T>(result);
-                copiesWithoutResult = IsResultAvailable ? 0 : copiesWithoutResult + 1;
-                IsSlow = copiesWithoutResult > FrameDelayCount;
-                readback.Copy(context.CommandList, input);
-            }
+            // The newest copy the GPU is done with, of an earlier frame
+            IsReady = readback.TryGetData<T>(result);
+            copiesWithoutResult = IsReady ? 0 : copiesWithoutResult + 1;
+            IsSlow = copiesWithoutResult > FrameDelayCount;
+            readback.Copy(context.CommandList, input);
 
             // Stop the clock.
             clock.Stop();

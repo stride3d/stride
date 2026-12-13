@@ -702,6 +702,49 @@ public class TestCodeUpgrade
     }
 
     [Fact]
+    public async Task ImageReadbackLosesItsBlockingMembers()
+    {
+        // The 4.6.3 shape: ImageReadback no longer blocks, IsResultAvailable became IsReady
+        var source = """
+            namespace TestNs
+            {
+                public class ImageReadback<T>
+                {
+                    public bool IsResultAvailable { get; }
+                    public bool IsReady => true;
+                    public bool ForceGetLatestBlocking { get; set; }
+                    public T[] Result => null;
+                }
+            }
+
+            namespace UserNs
+            {
+                using TestNs;
+
+                class Usage
+                {
+                    bool A(ImageReadback<float> r) => r.IsResultAvailable;
+                    void B(ImageReadback<float> r) { r.ForceGetLatestBlocking = true; }
+                    ImageReadback<float> C() => new ImageReadback<float> { ForceGetLatestBlocking = true };
+                    float[] D(ImageReadback<float> r) => r.Result;
+                    bool E(ImageReadback<float> r) => r.ForceGetLatestBlocking;
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, Rewrite("ImageReadback",
+            MemberRename("TestNs.ImageReadback`1", "IsResultAvailable", "IsReady"),
+            AssignmentRemove("TestNs.ImageReadback`1", "ForceGetLatestBlocking")));
+
+        Assert.Contains("bool A(ImageReadback<float> r) => r.IsReady;", result);
+        Assert.DoesNotContain("ForceGetLatestBlocking = true", result);
+        Assert.Contains("float[] D(ImageReadback<float> r) => r.Result;", result);
+        // A read stays, for the compile error
+        Assert.Contains("bool E(ImageReadback<float> r) => r.ForceGetLatestBlocking;", result);
+        AssertCompiles(result);
+    }
+
+    [Fact]
     public async Task ArgumentRemoveDropsTheArgumentOfAConstructor()
     {
         // The 4.6.3 shape: the ResourceGroupAllocator constructor lost its allocator.

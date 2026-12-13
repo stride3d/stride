@@ -392,7 +392,7 @@ namespace Stride.Rendering.Images
 
                 depthReadBack.SetInput(depthCenter1x1);
                 depthReadBack.Draw(context, "Center_Depth_Readback");
-                if (depthReadBack.IsResultAvailable)
+                if (depthReadBack.IsReady)
                     autoFocusDistanceTarget = (float)depthReadBack.Result[0];
             }
 
