@@ -70,7 +70,7 @@ public sealed class ThirdPartyTemplatePackages(
                 ? await registry.GetTemplatesOfAsync(candidate.InstallSource, cancellationToken).ConfigureAwait(false)
                 : [];
             var assetPacks = templates.Count(template => template.TagsCollection.TryGetValue("type", out var type) && string.Equals(type, "item", StringComparison.OrdinalIgnoreCase));
-            var conflictPackage = install.ConflictSource is { } source ? PackageIdOf(source, selected) : null;
+            var conflictPackage = install.ConflictSource is { } source ? PackageIdOf(source, selected, pinnedIds) : null;
             result.Add(new ThirdPartyTemplatePackage(
                 candidate, install.Installed, install.ConflictIdentity, conflictPackage, templates.Select(template => template.Identity).ToList(), install.Diagnostics,
                 templates.Count - assetPacks, assetPacks));
@@ -82,14 +82,17 @@ public sealed class ThirdPartyTemplatePackages(
 
     /// <summary>
     /// The id of the package mounted at <paramref name="mountPointUri"/>: a selected candidate's, else the id folder of
-    /// NuGet's global packages folder layout (<c>&lt;id&gt;/&lt;version&gt;</c>, ids in lower case there).
+    /// NuGet's global packages folder layout (<c>&lt;id&gt;/&lt;version&gt;</c>), spelled as the host pins it when it is
+    /// one of the host's own (NuGet writes the folder in lower case).
     /// </summary>
-    private static string PackageIdOf(string mountPointUri, IReadOnlyList<TemplatePackageCandidate> candidates)
+    private static string PackageIdOf(string mountPointUri, IReadOnlyList<TemplatePackageCandidate> candidates, IReadOnlySet<string> pinnedIds)
     {
         var candidate = candidates.FirstOrDefault(candidate => DotNetNewTemplateRegistry.MountPointMatches(mountPointUri, candidate.InstallSource));
         if (candidate is not null)
             return candidate.Id;
         var trimmed = mountPointUri.TrimEnd('\\', '/');
-        return Path.GetFileName(Path.GetDirectoryName(trimmed)) is { Length: > 0 } id ? id : trimmed;
+        if (Path.GetFileName(Path.GetDirectoryName(trimmed)) is not { Length: > 0 } folder)
+            return trimmed;
+        return pinnedIds.FirstOrDefault(pinned => string.Equals(pinned, folder, StringComparison.OrdinalIgnoreCase)) ?? folder;
     }
 }
