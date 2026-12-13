@@ -20,7 +20,7 @@ public sealed class TestThirdPartyTemplatePackages : IDisposable
     public TestThirdPartyTemplatePackages()
     {
         registry = new DotNetNewTemplateRegistry("4.5.6", Path.Combine(root, "profile"));
-        packages = new ThirdPartyTemplatePackages(registry, Engine, new HashSet<string>(["Stride.Templates.Games"], StringComparer.OrdinalIgnoreCase), () => builtIn);
+        packages = new ThirdPartyTemplatePackages(registry, Engine, new HashSet<string>(["Stride.Templates.Games", "Stride.Templates.Games.Starters"], StringComparer.OrdinalIgnoreCase), () => builtIn);
     }
 
     public void Dispose()
@@ -100,7 +100,7 @@ public sealed class TestThirdPartyTemplatePackages : IDisposable
         var package = Assert.Single(result);
         Assert.False(package.Installed);
         Assert.Equal("Stride.Game", package.ConflictIdentity);
-        Assert.Equal("stride.templates.games", package.ConflictPackage);
+        Assert.Equal("Stride.Templates.Games", package.ConflictPackage);
         Assert.Empty(package.TemplateIdentities);
         Assert.Equal(["Stride.Game"], await Identities());
     }
@@ -151,7 +151,7 @@ public sealed class TestThirdPartyTemplatePackages : IDisposable
 
         Assert.False(package.Installed);
         Assert.Equal("Stride.Starter", package.ConflictIdentity);
-        Assert.Equal("stride.templates.games.starters", package.ConflictPackage);
+        Assert.Equal("Stride.Templates.Games.Starters", package.ConflictPackage);
         Assert.Equal(["Stride.Starter"], await Identities());
     }
 
