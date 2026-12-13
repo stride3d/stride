@@ -136,6 +136,9 @@ public interface IUndoRedoService
     /// </summary>
     void Undo();
 
+    /// <summary>Revert operations in the current open transaction while preserving both history branches.</summary>
+    void RevertPending(ITransaction transaction) => throw new NotSupportedException();
+
     /// <summary>
     /// Redoes the last currently undone transaction.
     /// </summary>

@@ -770,6 +770,7 @@ namespace Stride.Graphics
                 SafeRelease(ref nativeInfoQueue);
             }
 
+            SafeRelease(ref nativeDeviceContext);
             SafeRelease(ref nativeDevice);
         }
 

@@ -181,6 +181,7 @@
     <ItemGroup>
       <!-- We need to manually include Microsoft.CodeAnalysis.Workspaces.MSBuild.dll, buildhost and analyzer dlls because it expects those to be side-by-side (which is not the case in the nuget folder with contentFiles folder) -->
       <!-- As a future improvement, two possible fixes: (1) we might want to copy all dll and contents in a folder during NuGetResolver so that it behaves similar to a normal build, or (2) PR MSBuild to have this configurable -->
+      <BuildOutputInPackage Include="$(TargetDir)Stride.SceneSync.Player.dll" />
       <BuildOutputInPackage Include="$(TargetDir)Microsoft.CodeAnalysis.dll" />
       <BuildOutputInPackage Include="$(TargetDir)Microsoft.CodeAnalysis.CSharp.dll" />
       <BuildOutputInPackage Include="$(TargetDir)Microsoft.CodeAnalysis.Features.dll" />
@@ -197,6 +198,18 @@
   <Target Name="_StrideGameStudioCopyPackageInstall" BeforeTargets="_GetPackageFiles">
     <ItemGroup>
       <None Include="..\..\tools\Stride.PackageInstall\bin\$(Configuration)\*.*" PackagePath="tools\" Pack="true" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <Compile Include="../Stride.SceneSync.Player/PlaySyncValues.cs" Link="Preview/PlaySyncValues.cs" />
+    <ProjectReference Include="../Stride.SceneSync.Player/Stride.SceneSync.Player.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="IncludeSceneSyncPlayer" BeforeTargets="AssignTargetPaths">
+    <MSBuild Projects="../Stride.SceneSync.Player/Stride.SceneSync.Player.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration);TargetFramework=net10.0" RemoveProperties="RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="_SceneSyncPlayer" />
+    </MSBuild>
+    <ItemGroup>
+      <Content Include="@(_SceneSyncPlayer)" Link="Stride.SceneSync.Player.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" />
     </ItemGroup>
   </Target>
   <Import Project="$(StrideRoot)sources/sdk/Stride.Build.Sdk.Editor/Sdk/Sdk.targets" />

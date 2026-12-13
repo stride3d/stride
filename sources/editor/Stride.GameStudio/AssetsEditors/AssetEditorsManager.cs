@@ -27,10 +27,21 @@ using Stride.GameStudio.Layout;
 
 namespace Stride.GameStudio.AssetsEditors
 {
-    internal sealed class AssetEditorsManager : IAssetEditorsManager, IDestroyable
+    internal sealed partial class AssetEditorsManager : IAssetEditorsManager, IDestroyable
     {
         private readonly ConditionalWeakTable<IMultipleAssetEditorViewModel, NotifyCollectionChangedEventHandler> registeredHandlers = [];
         private readonly Dictionary<IAssetEditorViewModel, LayoutAnchorable> assetEditors = [];
+
+        internal Stride.Assets.Presentation.ViewModel.SceneViewModel SelectedScene
+        {
+            get
+            {
+                var selected = assetEditors.Where(pair => pair.Value.IsSelected)
+                    .Select(pair => pair.Key.Asset).OfType<Stride.Assets.Presentation.ViewModel.SceneViewModel>()
+                    .Distinct().Take(2).ToList();
+                return selected.Count == 1 ? selected[0] : null;
+            }
+        }
 
         internal IEnumerable<IAssetEditorViewModel> EditorViewModels => assetEditors.Keys;
         private readonly Dictionary<AssetViewModel, IAssetEditorViewModel> openedAssets = [];

@@ -1190,6 +1190,7 @@ extern "C" {
 				result = res->x_audio2_->CreateMasteringVoice(&res->mastering_voice_, AUDIO_CHANNELS, 0, 0, deviceName);
 				if (FAILED(result))
 				{
+					res->x_audio2_->Release();
 					delete res;
 					return NULL;
 				}
@@ -1198,6 +1199,8 @@ extern "C" {
 				result = res->x_audio2_->StartEngine();
 				if (FAILED(result))
 				{
+					res->mastering_voice_->DestroyVoice();
+					res->x_audio2_->Release();
 					delete res;
 					return NULL;
 				}		
@@ -1207,6 +1210,9 @@ extern "C" {
 			result = X3DAudioInitializeFunc(SPEAKER_STEREO, SPEED_OF_SOUND, res->x3_audio_);
 			if (FAILED(result))
 			{
+				res->x_audio2_->StopEngine();
+				res->mastering_voice_->DestroyVoice();
+				res->x_audio2_->Release();
 				delete res;
 				return NULL;
 			}
@@ -1219,6 +1225,7 @@ extern "C" {
 			device->x_audio2_->StopEngine();
 
 			device->mastering_voice_->DestroyVoice();
+			device->x_audio2_->Release();
 			
 			delete device;
 		}

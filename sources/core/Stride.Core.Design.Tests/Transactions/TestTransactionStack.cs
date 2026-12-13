@@ -8,6 +8,31 @@ namespace Stride.Core.Design.Tests.Transactions;
 public class TestTransactionStack
 {
     [Fact]
+    public void RevertingAnOpenTransactionPreservesRedoAtCapacity()
+    {
+        var stack = TransactionStackFactory.Create(1);
+        var accepted = new SimpleOperation();
+        using (stack.CreateTransaction()) stack.PushOperation(accepted);
+        var acceptedId = stack.RetrieveAllTransactions().Single().Id;
+        stack.Rollback();
+        var rejected = new SimpleOperation();
+        using (var pending = stack.CreateTransaction())
+        {
+            using (stack.CreateTransaction()) stack.PushOperation(rejected);
+            stack.RevertPending(pending);
+            Assert.True(pending.IsEmpty);
+        }
+        Assert.True(rejected.IsFrozen);
+        Assert.False(rejected.IsDone);
+        Assert.False(accepted.IsFrozen);
+        Assert.Equal(acceptedId, stack.RetrieveAllTransactions().Single().Id);
+        Assert.False(stack.CanRollback);
+        Assert.True(stack.CanRollforward);
+        stack.Rollforward();
+        Assert.True(accepted.IsDone);
+    }
+
+    [Fact]
     public void TestConstruction()
     {
         var stack = TransactionStackFactory.Create(5);

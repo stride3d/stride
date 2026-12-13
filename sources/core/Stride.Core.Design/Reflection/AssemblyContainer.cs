@@ -28,6 +28,12 @@ public class LoadedAssembly
 }
 public class AssemblyContainer
 {
+    /// <summary>
+    /// Optional per-container loader for managed images. Return null to use normal
+    /// loading. The container registers dependencies and runs module initializers.
+    /// </summary>
+    public Func<string, byte[], byte[]?, Assembly?>? ManagedImageLoader { get; set; }
+
     private readonly List<LoadedAssembly> loadedAssemblies = [];
     private readonly Dictionary<string, LoadedAssembly> loadedAssembliesByName = new(StringComparer.InvariantCultureIgnoreCase);
     private readonly HashSet<string> dependencies = new(StringComparer.InvariantCultureIgnoreCase);
@@ -361,20 +367,27 @@ public class AssemblyContainer
 
                     // TODO: Is using AppDomain would provide more opportunities for unloading?
                     const uint unverifiableExecutableWithFixups = 0x80131019;
-                    try
+                    if (ManagedImageLoader?.Invoke(assemblyFullPath, assemblyBytes, pdbBytes) is { } supplied)
                     {
-                        assembly = pdbBytes != null ? Assembly.Load(assemblyBytes, pdbBytes) : Assembly.Load(assemblyBytes);
+                        assembly = supplied;
                     }
-                    catch (FileLoadException fileLoadException)
-                    when ((uint)fileLoadException.HResult == unverifiableExecutableWithFixups)
+                    else
                     {
-                        // No way to load from byte array (see https://stackoverflow.com/questions/5005409/exception-with-resolving-assemblies-attempt-to-load-an-unverifiable-executable)
-                        assembly = Assembly.LoadFrom(assemblyFullPath);
-                    }
-                    catch (BadImageFormatException)
-                    {
-                        // It could be a mixed mode assembly (see https://stackoverflow.com/questions/2945080/how-do-i-dynamically-load-raw-assemblies-that-contains-unmanaged-codebypassing)
-                        assembly = Assembly.LoadFrom(assemblyFullPath);
+                        try
+                        {
+                            assembly = pdbBytes != null ? Assembly.Load(assemblyBytes, pdbBytes) : Assembly.Load(assemblyBytes);
+                        }
+                        catch (FileLoadException fileLoadException)
+                        when ((uint)fileLoadException.HResult == unverifiableExecutableWithFixups)
+                        {
+                            // No way to load from byte array (see https://stackoverflow.com/questions/5005409/exception-with-resolving-assemblies-attempt-to-load-an-unverifiable-executable)
+                            assembly = Assembly.LoadFrom(assemblyFullPath);
+                        }
+                        catch (BadImageFormatException)
+                        {
+                            // It could be a mixed mode assembly (see https://stackoverflow.com/questions/2945080/how-do-i-dynamically-load-raw-assemblies-that-contains-unmanaged-codebypassing)
+                            assembly = Assembly.LoadFrom(assemblyFullPath);
+                        }
                     }
                     loadedAssembly = new LoadedAssembly(this, assemblyFullPath, assembly, dependenciesMapping);
                     loadedAssemblies.Add(loadedAssembly);
@@ -392,7 +405,8 @@ public class AssemblyContainer
                         currentContainer = this;
                         currentSearchDirectory = Path.GetDirectoryName(assemblyFullPath);
 
-                        Assembly.Load(assembly.FullName);
+                        if (!assembly.IsCollectible)
+                            Assembly.Load(assembly.FullName);
                     }
                     finally
                     {
@@ -406,10 +420,22 @@ public class AssemblyContainer
                 // Add to mapping
                 assemblyToContainers.GetValue(assembly, _ => loadedAssembly);
 
-                // Make sure that Module initializer are called
-                foreach (var module in assembly.Modules)
+                try
                 {
-                    RuntimeHelpers.RunModuleConstructor(module.ModuleHandle);
+                    foreach (var module in assembly.Modules)
+                        RuntimeHelpers.RunModuleConstructor(module.ModuleHandle);
+                }
+                catch when (assembly.IsCollectible && ManagedImageLoader != null)
+                {
+                    // The candidate can have registered a subset of its generated metadata.
+                    // Leave the path free for restoration of the previous container entry.
+                    try { AssemblyRegistry.Unregister(assembly); }
+                    finally
+                    {
+                        try { Stride.Core.Serialization.DataSerializerFactory.UnregisterSerializationAssembly(assembly); }
+                        finally { RemoveAssembly(assembly); }
+                    }
+                    throw;
                 }
                 return assembly;
             }

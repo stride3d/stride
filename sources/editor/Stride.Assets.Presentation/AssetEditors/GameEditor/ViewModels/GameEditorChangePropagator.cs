@@ -29,7 +29,8 @@ namespace Stride.Assets.Presentation.AssetEditors.GameEditor.ViewModels
         private readonly BufferBlock<INodeChangeEventArgs> propagatorQueue = new BufferBlock<INodeChangeEventArgs>();
         private readonly TaskCompletionSource<int> gameSideReady = new TaskCompletionSource<int>();
         private readonly TaskCompletionSource<int> initialized = new TaskCompletionSource<int>();
-        private bool running = true;
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IAssetNode, IGraphNode> gameLinks = new();
+        private volatile bool running = true;
 
         public GameEditorChangePropagator([NotNull] AssetCompositeEditorViewModel editor, [NotNull] TItemViewModel owner, [NotNull] TAssetPart assetSidePart)
         {
@@ -58,8 +59,16 @@ namespace Stride.Assets.Presentation.AssetEditors.GameEditor.ViewModels
         {
             listener.ValueChanged -= AssetSideNodeChanged;
             listener.ItemChanged -= AssetSideNodeChanged;
+            listener.Dispose();
 
-            running = false;
+            lock (gameLinks)
+            {
+                running = false;
+                foreach (var (asset, game) in gameLinks)
+                    if (ReferenceEquals(asset.GetContent(GameSideContentKey), game))
+                        asset.SetContent(GameSideContentKey, null);
+                gameLinks.Clear();
+            }
             // This will resume the propagator task if it's awaiting, and allow it to complete.
             propagatorQueue.Post(null);
         }
@@ -85,10 +94,16 @@ namespace Stride.Assets.Presentation.AssetEditors.GameEditor.ViewModels
             }
         }
 
-        private static void LinkNode(IGraphNode assetNode, IGraphNode gameNode)
+        private void LinkNode(IGraphNode assetNode, IGraphNode gameNode)
         {
             var node = (IAssetNode)assetNode;
-            node.SetContent(GameSideContentKey, gameNode);
+            lock (gameLinks)
+            {
+                if (!running) return;
+                node.SetContent(GameSideContentKey, gameNode);
+                gameLinks.Remove(node);
+                if (gameNode != null) gameLinks.Add(node, gameNode);
+            }
         }
 
         private void AssetSideNodeChanged(object sender, INodeChangeEventArgs e)

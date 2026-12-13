@@ -37,8 +37,12 @@ using Stride.Assets.Presentation.ViewModel;
 
 namespace Stride.GameStudio.ViewModels
 {
-    public class DebuggingViewModel : DispatcherViewModel, IDisposable
+    public partial class DebuggingViewModel : DispatcherViewModel, IDisposable
     {
+        private Preview.SceneSyncSession sceneSync;
+        private Preview.SceneReloadSession sceneReload;
+        public bool SceneSyncEnabled { get; set; }
+
         private readonly IDebugService debugService;
         private readonly GameStudioViewModel editor;
         private readonly Dictionary<PackageLoadedAssembly, ModifiedAssembly> modifiedAssemblies;
@@ -49,7 +53,8 @@ namespace Stride.GameStudio.ViewModels
         private readonly CancellationTokenSource assemblyTrackingCancellation;
         private readonly LoggerResult assemblyReloadLogger = new LoggerResult();
         private bool assemblyChangesPending;
-        private bool trackAssemblyChanges;
+        private long sourceChangeRevision;
+        private bool deferredSourceReload;
         private string outputTitle;
         private readonly string outputTitleBase = Tr._p("Title", "Output");
         private ICancellableAsyncBuild currentBuild;
@@ -74,12 +79,11 @@ namespace Stride.GameStudio.ViewModels
             GlobalLogBuffer.Instance.ForwardTo(editorLogger);
             BuildProjectCommand = new AnonymousTaskCommand(ServiceProvider, () => BuildProject(false));
             StartProjectCommand = new AnonymousTaskCommand(ServiceProvider, () => BuildProject(true));
-            CancelBuildCommand = new AnonymousCommand(ServiceProvider, () => { currentBuild?.Cancel(); });
+            CancelBuildCommand = new AnonymousCommand(ServiceProvider, () => { currentBuild?.Cancel(); StopSceneSync(); });
             LivePlayProjectCommand = new AnonymousTaskCommand(ServiceProvider, LivePlayProject);
             ReloadAssembliesCommand = new AnonymousTaskCommand(ServiceProvider, ReloadAssemblies) { IsEnabled = false };
             ResetOutputTitleCommand = new AnonymousCommand(ServiceProvider, () => OutputTitle = outputTitleBase);
             modifiedAssemblies = new Dictionary<PackageLoadedAssembly, ModifiedAssembly>();
-            trackAssemblyChanges = true;
 
             assemblyTrackingCancellation = new CancellationTokenSource();
 
@@ -174,13 +178,33 @@ namespace Stride.GameStudio.ViewModels
             Cleanup();
         }
 
+        internal void StopSceneSync()
+        {
+            var active = sceneSync;
+            sceneSync = null;
+            if (active == null) return;
+            active.Dispose();
+            UpdateCommands();
+            ResumeDeferredSourceReload();
+        }
+
+        private async Task ObserveSceneSync(Preview.SceneSyncSession active, LoggerResult log)
+        {
+            try { await active.RunAsync(); }
+            catch (OperationCanceledException) when (sceneSync != active) { }
+            catch (Exception) when (sceneSync != active) { }
+            catch (Exception ex) { log.Error("Scene Sync ended: " + ex.Message); }
+            finally { if (sceneSync == active) StopSceneSync(); }
+        }
+
         private void Cleanup()
         {
+            sceneReload?.Close();
+            StopSceneSync();
             BuildLog.Destroy();
             EditorLog.Destroy();
             debugService?.Dispose();
 
-            trackAssemblyChanges = false;
             assemblyTrackingCancellation.Cancel();
         }
 
@@ -189,36 +213,43 @@ namespace Stride.GameStudio.ViewModels
             this.projectWatcher = projectWatcher;
             await foreach (var events in projectWatcher.AssemblyChange)
             {
-                foreach (var assemblyChange in events)
+                await Dispatcher.InvokeAsync(() =>
                 {
-                    // A loadability flip means the project's assembly must be loaded (null Assembly) or unloaded.
-                    if (assemblyChange is { ChangeType: AssemblyChangeType.Loadability, Package: not null })
+                    if (assemblyTrackingCancellation.IsCancellationRequested) return;
+                    bool changed = false;
+                    foreach (var assemblyChange in events)
                     {
-                        modifiedLoadabilities[assemblyChange.Package] = new ModifiedAssembly
+                        // A loadability flip means the project's assembly must be loaded (null Assembly) or unloaded.
+                        if (assemblyChange is { ChangeType: AssemblyChangeType.Loadability, Package: not null })
+                        {
+                            changed = true;
+                            modifiedLoadabilities[assemblyChange.Package] = new ModifiedAssembly
+                            {
+                                LoadedAssembly = assemblyChange.Assembly,
+                                ChangeType = assemblyChange.ChangeType,
+                                Project = assemblyChange.Project,
+                                Package = assemblyChange.Package
+                            };
+                            continue;
+                        }
+                        // Skip Binary changes, and changes from projects the editor doesn't load (null Assembly,
+                        // e.g. executable heads): those have no loaded assembly to reload, and their source is
+                        // handled by the Roslyn/CodeViewModel path instead.
+                        if (assemblyChange?.Assembly == null || assemblyChange.ChangeType == AssemblyChangeType.Binary)
+                            continue;
+                        changed = true;
+                        modifiedAssemblies[assemblyChange.Assembly] = new ModifiedAssembly
                         {
                             LoadedAssembly = assemblyChange.Assembly,
                             ChangeType = assemblyChange.ChangeType,
-                            Project = assemblyChange.Project,
-                            Package = assemblyChange.Package
+                            Project = assemblyChange.Project
                         };
-                        continue;
                     }
-                    // Skip Binary changes, and changes from projects the editor doesn't load (null Assembly,
-                    // e.g. executable heads): those have no loaded assembly to reload, and their source is
-                    // handled by the Roslyn/CodeViewModel path instead.
-                    if (assemblyChange?.Assembly == null || assemblyChange.ChangeType == AssemblyChangeType.Binary)
-                        continue;
-                    modifiedAssemblies[assemblyChange.Assembly] = new ModifiedAssembly
-                    {
-                        LoadedAssembly = assemblyChange.Assembly,
-                        ChangeType = assemblyChange.ChangeType,
-                        Project = assemblyChange.Project
-                    };
-                }
 
-                var shouldNotify = !assemblyChangesPending;
-                if ((modifiedAssemblies.Count > 0 || modifiedLoadabilities.Count > 0) && shouldNotify)
-                    RunNotifier(true);
+                    if (!changed) return;
+                    sourceChangeRevision++;
+                    RunNotifier(!assemblyChangesPending || !EditorSettings.AskBeforeReloadingAssemblies.GetValue());
+                });
             }
         }
 
@@ -230,34 +261,53 @@ namespace Stride.GameStudio.ViewModels
 
                 if (shouldNotify)
                 {
+                    if (!EditorSettings.AskBeforeReloadingAssemblies.GetValue())
+                    {
+                        if (EditorSettings.AutoReloadAssemblies.GetValue()) _ = ReloadWhenIdle();
+                        return;
+                    }
                     var message = Tr._p("Message", "Some game code files have been modified. Do you want to reload the assemblies?");
                     ServiceProvider.Get<IEditorDialogService>().AddDelayedNotification(EditorSettings.AskBeforeReloadingAssemblies, message,
                         Tr._p("Button", "Reload"), Tr._p("Button", "Don't reload"),
-                        yesAction: async () =>
-                        {
-                            var undoRedoService = ServiceProvider.Get<IUndoRedoService>();
-                            // Wait for current transactions, undo/redo or save to complete before continuing.
-                            await Task.WhenAll(undoRedoService.TransactionCompletion, undoRedoService.UndoRedoCompletion, Session.SaveCompletion);
-                            // Reload assembly, if possible
-                            if (ReloadAssembliesCommand.IsEnabled)
-                                ReloadAssembliesCommand.Execute();
-                        },
+                        yesAction: () => _ = ReloadWhenIdle(),
                         yesNoSettingsKey: EditorSettings.AutoReloadAssemblies);
                 }
             });
 
         }
 
+        private async Task ReloadWhenIdle()
+        {
+            var history = Session.UndoRedoService;
+            await Task.WhenAll(history.TransactionCompletion, history.UndoRedoCompletion, Session.SaveCompletion);
+            if (assemblyTrackingCancellation.IsCancellationRequested) return;
+            if (reloadingScripts || BuildInProgress || sceneSync != null)
+            {
+                deferredSourceReload = true;
+                return;
+            }
+            if (ReloadAssembliesCommand.IsEnabled) ReloadAssembliesCommand.Execute();
+        }
+
+        private void ResumeDeferredSourceReload()
+        {
+            if (!deferredSourceReload || reloadingScripts || BuildInProgress || sceneSync != null) return;
+            deferredSourceReload = false;
+            _ = ReloadWhenIdle();
+        }
+
+        internal bool ScriptWatcherReady => projectWatcher != null;
+
         private void UpdateCommands()
         {
             assemblyChangesPending = modifiedAssemblies.Count > 0 || modifiedLoadabilities.Count > 0;
             var hasCurrentProject = editor.Session.CurrentProject != null;
 
-            BuildProjectCommand.IsEnabled = !BuildInProgress;
-            StartProjectCommand.IsEnabled = hasCurrentProject && !BuildInProgress;
-            CancelBuildCommand.IsEnabled = BuildInProgress;
-            LivePlayProjectCommand.IsEnabled = hasCurrentProject && !BuildInProgress;
-            ReloadAssembliesCommand.IsEnabled = assemblyChangesPending && !BuildInProgress;
+            BuildProjectCommand.IsEnabled = !BuildInProgress && !reloadingScripts && sceneSync == null;
+            StartProjectCommand.IsEnabled = hasCurrentProject && !BuildInProgress && !reloadingScripts && sceneSync == null;
+            CancelBuildCommand.IsEnabled = BuildInProgress || sceneSync != null;
+            LivePlayProjectCommand.IsEnabled = hasCurrentProject && !BuildInProgress && !reloadingScripts && sceneSync == null;
+            ReloadAssembliesCommand.IsEnabled = assemblyChangesPending && !reloadingScripts && !BuildInProgress && sceneSync == null;
         }
 
         private struct ModifiedAssembly
@@ -273,9 +323,49 @@ namespace Stride.GameStudio.ViewModels
             public PackageViewModel Package;
         }
 
+        private bool reloadingScripts;
+
         private async Task ReloadAssemblies()
         {
-            trackAssemblyChanges = false;
+            if (reloadingScripts || sceneSync != null || BuildInProgress) return;
+            reloadingScripts = true;
+            UpdateCommands();
+            try
+            {
+                // Loadability changes use the native registration path.
+                if (modifiedLoadabilities.Count > 0)
+                {
+                    await ReloadPreparedAssemblies();
+                    return;
+                }
+                var revision = sourceChangeRevision;
+                var batch = Preview.CollectibleScriptLoader.Begin(Session);
+                if (await PrepareReloadBatch(Session, assemblyReloadLogger, () => sourceChangeRevision, batch))
+                {
+                    var manager = (AssetsEditors.AssetEditorsManager)ServiceProvider.Get<IAssetEditorsManager>();
+                    sceneReload ??= new Preview.SceneReloadSession(Session, manager, assemblyReloadLogger);
+                    await sceneReload.InstallAsync(() =>
+                    {
+                        if (revision == sourceChangeRevision) return batch.RunAsync(ReloadPreparedAssemblies);
+                        deferredSourceReload = true;
+                        return Task.CompletedTask;
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                assemblyReloadLogger.Error("Could not install the updated project assemblies.", ex);
+            }
+            finally
+            {
+                reloadingScripts = false;
+                UpdateCommands();
+                ResumeDeferredSourceReload();
+            }
+        }
+
+        private async Task ReloadPreparedAssemblies()
+        {
 
             var modifiedAssembliesCopy = new Dictionary<PackageLoadedAssembly, ModifiedAssembly>(modifiedAssemblies);
             var assembliesToReload = new List<ModifiedAssembly>();
@@ -376,7 +466,6 @@ namespace Stride.GameStudio.ViewModels
             BuildLog.EnsureLoggerWithPast(loadabilityLog);
 
             UpdateCommands();
-            trackAssemblyChanges = true;
 
             // If any assemblies are built successfully, reload them
             if (assembliesToReload.Count > 0)
@@ -457,25 +546,34 @@ namespace Stride.GameStudio.ViewModels
                 editor.Status.NotifyBackgroundJobFinished(jobToken);
                 editor.Status.PushDiscardableStatus(result ? "Build successful" : "Build failed");
                 BuildInProgress = false;
+                ResumeDeferredSourceReload();
             }
         }
 
         private async Task<(bool Success, Process Process)> BuildProject(bool startProject)
         {
-            if (BuildInProgress)
+            if (BuildInProgress || sceneSync != null)
                 return (false, null);
 
             try
             {
                 BuildInProgress = true;
-                if (!await PrepareBuild())
+                if (sceneReload != null) await sceneReload.ReplayCompletion;
+                var playScene = startProject && SceneSyncEnabled && Session.CurrentProject?.Platform == PlatformType.Windows
+                    ? (ServiceProvider.Get<IAssetEditorsManager>() as AssetsEditors.AssetEditorsManager)?.SelectedScene : null;
+                if (startProject && SceneSyncEnabled && Session.CurrentProject?.Platform == PlatformType.Windows && playScene == null)
+                {
+                    await ServiceProvider.Get<IDialogService>().MessageBoxAsync("Select one open Scene tab to start Scene Sync.", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return (false, null);
+                }
+                if (!await PrepareBuild(playScene == null))
                     return (false, null);
 
                 var jobToken = editor.Status.NotifyBackgroundJobStarted("Building...", JobPriority.Compile);
                 var result = (Success: false, Process: (Process)null);
                 try
                 {
-                    return result = await BuildProjectCore(startProject);
+                    return result = await BuildProjectCore(startProject, playScene);
                 }
                 finally
                 {
@@ -486,6 +584,7 @@ namespace Stride.GameStudio.ViewModels
             finally
             {
                 BuildInProgress = false;
+                ResumeDeferredSourceReload();
             }
         }
 
@@ -495,7 +594,7 @@ namespace Stride.GameStudio.ViewModels
             logger.MessageLogged += (sender, e) => Dispatcher.InvokeAsync(() => OutputTitle = outputTitleBase + '*');
         }
 
-        private async Task<(bool Success, Process Process)> BuildProjectCore(bool startProject)
+        private async Task<(bool Success, Process Process)> BuildProjectCore(bool startProject, SceneViewModel playScene = null)
         {
             Process startedProcess = null;
             var logger = new LoggerResult();
@@ -614,6 +713,13 @@ namespace Stride.GameStudio.ViewModels
                                     logger.Error(string.Format(Tr._p("Message", "Unable to reach to output executable: {0}"), assemblyPath));
                                     return (false, null);
                                 }
+                                if (playScene != null)
+                                {
+                                    sceneSync = new Preview.SceneSyncSession(editor, playScene, assemblyPath);
+                                    startedProcess = sceneSync.Player;
+                                    _ = ObserveSceneSync(sceneSync, logger);
+                                    break;
+                                }
                                 var process = new Process
                                 {
                                     StartInfo = new ProcessStartInfo(assemblyPath)
@@ -700,7 +806,7 @@ namespace Stride.GameStudio.ViewModels
             return (!currentBuild.IsCanceled && !logger.HasErrors, startedProcess);
         }
 
-        private async Task<bool> PrepareBuild()
+        private async Task<bool> PrepareBuild(bool save = true)
         {
             if (Session.CurrentProject == null)
             {
@@ -708,7 +814,7 @@ namespace Stride.GameStudio.ViewModels
                 return false;
             }
 
-            var saved = await Session.SaveSession();
+            var saved = !save || await Session.SaveSession();
 
             if (!saved)
             {
@@ -774,6 +880,7 @@ namespace Stride.GameStudio.ViewModels
                 editor.Status.NotifyBackgroundJobFinished(jobToken);
                 editor.Status.PushDiscardableStatus(!logger.HasErrors ? "Build succeeded" : "Build failed");
                 BuildInProgress = false;
+                ResumeDeferredSourceReload();
             }
 
             var result = new BuildProjectResult(!logger.HasErrors, currentBuild?.AssemblyPath);

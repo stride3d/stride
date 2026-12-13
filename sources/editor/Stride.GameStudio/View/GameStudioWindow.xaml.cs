@@ -42,6 +42,7 @@ namespace Stride.GameStudio.View
     /// </summary>
     public partial class GameStudioWindow : IAsyncClosableWindow
     {
+        private Preview.PreviewAppearance appearance;
         private DebugWindow debugWindow;
         private bool forceClose;
         private bool isSavingAndClosing;
@@ -76,6 +77,8 @@ namespace Stride.GameStudio.View
             // A question raised while a progress window was up waits for that window to close.
             WindowManager.MainWindowUnblocked += (s, e) => editor.ServiceProvider.Get<IEditorDialogService>().ShowDelayedNotifications();
             Loaded += GameStudioLoaded;
+            Loaded += (_, _) => appearance ??= new Preview.PreviewAppearance(this);
+
         }
 
         private async Task ResetAllLayouts()
@@ -106,6 +109,7 @@ namespace Stride.GameStudio.View
 
         protected override void OnClosed(EventArgs e)
         {
+            appearance?.Dispose();
             base.OnClosed(e);
         }
 
@@ -145,6 +149,7 @@ namespace Stride.GameStudio.View
 
         protected override void OnClosing(CancelEventArgs e)
         {
+            (DataContext as GameStudioViewModel)?.Debugging.StopSceneSync();
             base.OnClosing(e);
             if (forceClose)
             {

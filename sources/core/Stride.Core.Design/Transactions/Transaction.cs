@@ -36,6 +36,16 @@ internal sealed class Transaction : Operation, ITransaction, IReadOnlyTransactio
     /// <inheritdoc/>
     public TransactionFlags Flags { get; }
 
+    internal void RevertPending()
+    {
+        if (referenceCount != 1)
+            throw new TransactionException("The transaction still has unfinished work.");
+        Interface.Rollback();
+        foreach (var operation in operations)
+            operation.Interface.Freeze();
+        operations.Clear();
+    }
+
     /// <summary>
     /// Disposes the transaction by completing it and registering it to the transaction stack.
     /// </summary>

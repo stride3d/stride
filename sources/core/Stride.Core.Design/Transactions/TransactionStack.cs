@@ -281,6 +281,18 @@ internal class TransactionStack : ITransactionStack
     /// Purges the stack from the given index (included) to the top of the stack.
     /// </summary>
     /// <param name="index">The index from which to purge the stack.</param>
+    public void RevertPending(ITransaction transaction)
+    {
+        lock (lockObject)
+        {
+            if (RollInProgress || !transactionsInProgress.TryPeek(out var pending) || pending != transaction)
+                throw new TransactionException("Only the current open transaction can be reverted.");
+            RollInProgress = true;
+            try { pending.RevertPending(); }
+            finally { RollInProgress = false; }
+        }
+    }
+
     private void PurgeFromIndex(int index)
     {
         if (index < 0 || index > transactions.Count) throw new ArgumentOutOfRangeException(nameof(index));
