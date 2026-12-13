@@ -16,15 +16,97 @@ flowchart TD
     SSV --> SSA
 ```
 
-Each entry in `MainViewModel.StrideVersions` is a row of the version list. A `Major.Minor` has a row for its releases and prereleases, one for its nightly builds (`IsNightly`, "Stride 4.5 Nightly") and one for each tag of custom builds; within a `Major.Minor` the tag rows come first, by tag, then the nightly row, as its builds are newer, then the release row (`StrideVersionViewModel.Compare`). The rows are keyed by `(Major, Minor, Channel)` (`StrideVersionViewModel.ChannelOf`: an empty channel for the releases and prereleases, `nightly`, or the tag). A checkout of the engine has one row of its own (below). A `StrideStoreVersionViewModel` holds both the latest `NugetLocalPackage` installed and the latest `NugetServerPackage` from the feed — that's how the UI knows whether a version is installed, outdated, or download-only.
+### Rows
 
-Nightly builds (`PackageVersion.IsNightly`, `X.Y.Z-nightly.YYYYMMDD.N`, see [versioning.md](../build/versioning.md#nightly-builds)) are kept in their own row so that a release row's default build, "Install latest", the first install and the default active version never move to a nightly. A recent project on a nightly opens with the nightly row, one on a release or prerelease with the release row; the nightlies are listed among its "open with" builds, but the upgrade arrow only suggests them to a project already on a nightly. The rows come from the nightly feed: "Show nightly builds" in the launcher settings adds it to or removes it from the user's NuGet.config (`NugetStore.SetPackageSource`) and refreshes the list (`MainViewModel.ShowNightlyBuilds`); turning it on asks first (unsigned builds, project upgrades not fully tested); installed nightlies stay listed when it's off.
+Each entry in `MainViewModel.StrideVersions` is a row of the version list. A `Major.Minor` has:
 
-Prereleases (`PackageVersion.IsPrerelease`: a label starting with alpha, beta, preview or rc, as `4.5.0-beta06`, `4.5.3-beta` or `4.5.0-rc.1`) are in the release row, with a BETA badge. The row offers the newest release (`StrideStoreVersionViewModel.ChooseOfferedVersion`): a release is never offered a newer beta as an update, someone on a beta is offered the newest build, beta or not, and a line with only betas offers its newest. As in the CLI, a release is a version without a label (`StrideVersionViewModel.IsReleaseVersion`): a local build packed to the dev feed (`4.5.4-dev4`, with `StrideDevPackages=false`) lands in the release row but is never offered as one. A beta is otherwise reached by picking it in the alternate-versions popup.
+- one row for its releases and prereleases;
+- one row for its nightly builds (`IsNightly`, "Stride 4.5 Nightly");
+- one row for each tag of custom builds.
 
-Any other label is a custom build, such as a studio's own build of the engine. Its tag (`PackageVersion.CustomTag`) is the word the label starts with, lowercase, without the number after it: `mystudio` for `4.5.3-mystudio.32` and `4.5.3-mystudio32`. A fork's label is `<tag>.<counter>[.<stage>]` (see [Maintaining a fork](../build/versioning.md#maintaining-a-fork)): a stage of alpha, beta, preview or rc makes the build a prerelease of the tag (`4.5.11-mystudio.7.beta`, with the BETA badge), `nightly.YYYYMMDD.N` a nightly of the tag (`4.5.11-mystudio.7.nightly.20261114.3`), and any other stage (`rtm`), or none, a release of the tag. Each tag has a row of its own in each `Major.Minor`, with the tag as its badge (cut after 12 characters), and its nightlies a second one (`StrideVersionViewModel.ChannelOf`, `mystudio.nightly`); its builds are never offered in another row. A custom build numbered like a nightly (`4.5.3-mystudio.20261114.3`) shows its date on Start and Install, without the NIGHTLY badge. The CLI follows the same rules: `stride sdk install`, `update` and `available` take a custom build only by its version or with `--tag mystudio`, never with `--prerelease` alone; with the tag, its prereleases and nightlies need `--prerelease` and `--nightly` as Stride's do, and `update` keeps a line on custom builds on their tag, following its betas as below. `--prerelease` takes only alpha, beta, preview and rc versions (`PackageVersion.IsPrerelease`), never a local build (`IsLocalBuild`, `-devN`), which is only taken by its version or by the tag of its checkout, `--tag dev8` (`PackageVersion.LocalBuildTag`, `VersionRules.IsEligible`). `stride sdk available --local-builds` also lists the local builds of every checkout (`VersionRules.IsListed`), for the Update Stride dialog of the Visual Studio extension. The commands that use an installed version (`stride studio`, `asset`, `new`, `upgrade`) read their `--version` and these options as `install` does, among the installed versions (`VersionRules.Resolve`, `CliVersion.Options`): `stride studio --version 4.5 --nightly` opens the newest installed 4.5, nightlies included. As in the launcher, a line with no release yet takes its newest prerelease without `--prerelease`: `stride sdk install 4.5` installs the newest 4.5 beta until 4.5.0 is out, and `update` follows the betas of that line until then (`VersionRules.ChooseNewest`). Like a row with a beta installed, `update` also follows the betas of a line whose newest installed release or prerelease is a beta (`4.5.1-beta01` after `4.5.0`, installed with `--prerelease` or by its version), until its next release (`VersionRules.FollowsPrereleases`).
+The rows are keyed by `(Major, Minor, Channel)`. `StrideVersionViewModel.ChannelOf` gives the channel: empty for the releases and prereleases, `nightly`, or the tag.
 
-A nightly row has no release notes: its notes button is "What's new" (`StrideStoreVersionViewModel.WhatsNewCommand`), a GitHub compare page to the newest nightly, from the newest installed nightly when older, else from the newest release or prerelease before it (of any line, never a local build: 4.4.0 for the 4.5.0 nightlies until the first 4.5 prerelease), else from the previous nightly (`ChooseWhatsNewRange`). The commits are read from the packages' nuspec (`<repository commit>`): an installed package's own, or one download of the nuspec from its feed's package base address (`NugetStore.GetRepositoryCommitAsync`). The tooltip names both builds, refreshed after each listing.
+Within a `Major.Minor`, the rows come in this order (`StrideVersionViewModel.Compare`):
+
+1. the tag rows, by tag;
+2. the nightly row, as its builds are newer;
+3. the release row.
+
+A checkout of the engine has one row of its own (see [Version discovery](#version-discovery)).
+
+A `StrideStoreVersionViewModel` holds both the latest `NugetLocalPackage` installed and the latest `NugetServerPackage` from the feed. That's how the UI knows whether a version is installed, outdated, or download-only.
+
+### Nightly builds
+
+Nightly builds (`PackageVersion.IsNightly`, `X.Y.Z-nightly.YYYYMMDD.N`, see [versioning.md](../build/versioning.md#nightly-builds)) are kept in their own row. So a release row's default build, "Install latest", the first install and the default active version never move to a nightly.
+
+- A recent project on a nightly opens with the nightly row. One on a release or prerelease opens with the release row.
+- The "open with" builds of a recent project list the nightlies, but the upgrade arrow only suggests them to a project already on a nightly.
+
+The rows come from the nightly feed. "Show nightly builds" in the launcher settings:
+
+- adds the feed to the user's NuGet.config, or removes it (`NugetStore.SetPackageSource`), then refreshes the list (`MainViewModel.ShowNightlyBuilds`);
+- asks first when it is turned on (unsigned builds, project upgrades not fully tested);
+- keeps the installed nightlies listed when it's off.
+
+### Prereleases
+
+A prerelease (`PackageVersion.IsPrerelease`) has a label starting with alpha, beta, preview or rc, as `4.5.0-beta06`, `4.5.3-beta` or `4.5.0-rc.1`. Prereleases are in the release row, with a BETA badge.
+
+The row offers the newest release (`StrideStoreVersionViewModel.ChooseOfferedVersion`):
+
+- A release is never offered a newer beta as an update.
+- Someone on a beta is offered the newest build, beta or not.
+- A line with only betas offers its newest.
+- Otherwise, a beta is reached by picking it in the alternate-versions popup.
+
+As in the CLI, a release is a version without a label (`StrideVersionViewModel.IsReleaseVersion`). A local build packed to the dev feed (`4.5.4-dev4`, with `StrideDevPackages=false`) lands in the release row, but is never offered as a release.
+
+### Custom builds
+
+Any other label is a custom build, such as a studio's own build of the engine.
+
+- **Tag.** The tag of a custom build (`PackageVersion.CustomTag`) is the word its label starts with, lowercase, without the number after it: `mystudio` for `4.5.3-mystudio.32` and `4.5.3-mystudio32`.
+- **Fork label.** A fork's label is `<tag>.<counter>[.<stage>]` (see [Maintaining a fork](../build/versioning.md#maintaining-a-fork)). The stage gives the kind of build:
+  - alpha, beta, preview or rc: a prerelease of the tag, with the BETA badge (`4.5.11-mystudio.7.beta`);
+  - `nightly.YYYYMMDD.N`: a nightly of the tag (`4.5.11-mystudio.7.nightly.20261114.3`);
+  - any other stage (`rtm`), or none: a release of the tag.
+- **Rows.** Each tag has a row of its own in each `Major.Minor`, and its nightlies a second one (`StrideVersionViewModel.ChannelOf`, `mystudio.nightly`). The badge of the row is the tag, cut after 12 characters.
+- **No other row.** The builds of a tag are never offered in another row.
+- **Numbered like a nightly.** A custom build numbered like a nightly (`4.5.3-mystudio.20261114.3`) shows its date on Start and Install, without the NIGHTLY badge.
+
+### Version rules of the CLI
+
+The CLI follows the same rules as the launcher.
+
+- `stride sdk install`, `update` and `available` take a custom build only by its version or with `--tag mystudio`, never with `--prerelease` alone.
+- With `--tag`, the prereleases and nightlies of the tag need `--prerelease` and `--nightly`, as Stride's do.
+- `update` keeps a line on custom builds on their tag. It follows the betas of the tag as the last two rules describe.
+- `--prerelease` takes only alpha, beta, preview and rc versions (`PackageVersion.IsPrerelease`), never a local build.
+- A local build (`IsLocalBuild`, `-devN`) is only taken by its version, or by the tag of its checkout: `--tag dev8` (`PackageVersion.LocalBuildTag`, `VersionRules.IsEligible`).
+- `stride sdk available --local-builds` also lists the local builds of every checkout (`VersionRules.IsListed`), for the Update Stride dialog of the Visual Studio extension.
+- The commands that use an installed version (`stride studio`, `asset`, `new`, `upgrade`) read `--version` and these options as `install` does, among the installed versions (`VersionRules.Resolve`, `CliVersion.Options`). For example, `stride studio --version 4.5 --nightly` opens the newest installed 4.5, nightlies included.
+- As in the launcher, a line with no release yet takes its newest prerelease without `--prerelease` (`VersionRules.ChooseNewest`). `stride sdk install 4.5` installs the newest 4.5 beta until 4.5.0 is out, and `update` follows the betas of that line until then.
+- Like a row with a beta installed, `update` also follows the betas of a line whose newest installed release or prerelease is a beta, until its next release (`VersionRules.FollowsPrereleases`). An example is `4.5.1-beta01` after `4.5.0`, installed with `--prerelease` or by its version.
+
+### What's new
+
+A nightly row has no release notes. Its notes button is "What's new" (`StrideStoreVersionViewModel.WhatsNewCommand`), a GitHub compare page to the newest nightly.
+
+The compare page starts from the first of these builds that applies (`ChooseWhatsNewRange`):
+
+1. the newest installed nightly, when it is older;
+2. the newest release or prerelease before it, of any line, never a local build: 4.4.0 for the 4.5.0 nightlies until the first 4.5 prerelease;
+3. the previous nightly.
+
+The commits come from the nuspec of the packages (`<repository commit>`, `NugetStore.GetRepositoryCommitAsync`):
+
+- an installed package gives its own nuspec;
+- otherwise, the nuspec is downloaded once from the package base address of its feed.
+
+The tooltip names both builds. It is refreshed after each listing.
+
+### Refresh
 
 The icon before "Switch/update version" lists the versions again (`MainViewModel.RefreshCommand`), installed and on the feeds, so that a version published since the start shows without a restart. It skips the rest of the start: no launcher update check, news, first install, or cleanup of unused packages.
 
@@ -34,9 +116,12 @@ The icon before "Switch/update version" lists the versions again (`MainViewModel
 
 1. **Local.** `RetrieveLocalStrideVersions` calls `NugetStore.GetPackagesInstalled(MainPackageIds)` and filters with `FilterStrideMainPackages()` ([PackageFilterExtensions.cs](../../sources/launcher/Stride.Launcher/PackageFilterExtensions.cs)). Packages are grouped by `{Major}.{Minor}` and channel.
 2. **Server.** `RetrieveServerStrideVersions` calls `NugetStore.FindSourcePackages(MainPackageIds, …)`. If the call returns nothing, `IsOffline` flips on and the UI shows an error with the accumulated log.
-3. **Dev.** Dev-redirect packages (detected via `NugetStore.IsDevRedirectPackage`) are added as `StrideDevVersionViewModel` with their real on-disk path from `NugetStore.GetRealPath`: one row per checkout (its `-devN` suffix), in checkout order, with its WPF and Avalonia Game Studios. A checkout builds one version at a time, and the stubs of its older versions only point to its project, so its row shows the version it builds (`StrideDevVersionViewModel.ChooseCheckoutVersion`); the other stubs are hidden, and removed with the row. Additionally, every entry in `LauncherSettings.DeveloperVersions` is added up front.
+3. **Dev.** Dev-redirect packages (detected via `NugetStore.IsDevRedirectPackage`) are added as `StrideDevVersionViewModel`, with their real on-disk path from `NugetStore.GetRealPath`.
+   - There is one row per checkout (its `-devN` suffix), in checkout order, with its WPF and Avalonia Game Studios.
+   - A checkout builds one version at a time, and the stubs of its older versions only point to its project. So its row shows the version it builds (`StrideDevVersionViewModel.ChooseCheckoutVersion`). The other stubs are hidden, and removed with the row.
+   - Every entry in `LauncherSettings.DeveloperVersions` is also added up front.
 
-The same `(Major, Minor, Channel)` key is looked up with `SortedObservableCollection.BinarySearch` to merge local and server state into a single view model. The server listing only adds and updates rows: turning the nightlies off removes the nightly rows that aren't installed first.
+The same `(Major, Minor, Channel)` key is looked up with `SortedObservableCollection.BinarySearch` to merge local and server state into a single view model. The server listing only adds and updates rows. So turning the nightlies off first removes the nightly rows that aren't installed.
 
 ## NuGet store
 
@@ -73,7 +158,16 @@ Two entry points:
   3. Asks whether to also remove the installed Stride versions, with their size. **Keep** is the default: someone reinstalling the launcher wants them back. **Remove** uninstalls the versions and the Stride packages that only they use (`StridePackageReferences.FindRemovable`, the same walk of `Dependencies` as the cleanup after an uninstall in the UI). Local builds and what they use are never removed. The processes running from those packages (Game Studio) are checked first, through `NugetStore.UninstallGuard`. A Game Studio run by the `dotnet` muxer (on macOS and Linux, or re-executed on another .NET major) runs outside the package, so the check finds it by the marker it holds (`HostInstanceMutex`).
   4. Cancels the app's `CancellationTokenSource` so the main loop exits.
 
-  With `/quiet` (the setup passes it when the MSI shows no dialog: `msiexec /x … /qn`, or `/qr` as in `winget uninstall`), or when the process has no desktop (`Environment.UserInteractive` is false: SYSTEM or session 0, e.g. Intune), nothing is shown, not even an app, and the versions are kept. A dialog there would be invisible, or would block the setup. Step 1 then asks nobody: `UninstallHelper.EndProcessesInPaths` asks each running launcher to close its window and kills it after 5 seconds, since a running launcher keeps the tool's files in use and the `dotnet tool uninstall` that follows would fail. Step 2 runs as usual. Removing the versions in a script belongs to the CLI (`stride sdk uninstall <version>`).
+  With `/quiet`, or when the process has no desktop, nothing is shown, not even an app: a dialog there would be invisible, or would block the setup.
+
+  - The setup passes `/quiet` when the MSI shows no dialog: `msiexec /x … /qn`, or `/qr` as in `winget uninstall`.
+  - The process has no desktop when `Environment.UserInteractive` is false: SYSTEM or session 0, e.g. Intune.
+
+  In that mode:
+
+  - Step 1 asks nobody: `UninstallHelper.EndProcessesInPaths` asks each running launcher to close its window, and kills it after 5 seconds. A running launcher keeps the tool's files in use, and the `dotnet tool uninstall` that follows would fail.
+  - Step 2 runs as usual.
+  - Step 3 keeps the versions. Removing the versions in a script belongs to the CLI (`stride sdk uninstall <version>`).
 
 `UninstallHelper` also sets `NugetStore.UninstallGuard`, so that the store closes lingering processes before it removes packages: this is why it lives as a disposable member on `MainViewModel` (`uninstallHelper`).
 
@@ -92,7 +186,18 @@ On Windows, `Stride.GameStudio.exe` is also considered. The first folder holding
 
 ## Runtime choice
 
-`MainViewModel.AvailableRuntimes` lists ".NET N or newer (default)" for the active version's editor's own runtimeconfig major, then ".NET M or newer" for each .NET major above it, restricted to majors with both a runtime and an SDK installed (`DotNetInstall.Detect`). A choice is a minimum: a project that needs a newer major still gets it, and a `global.json` SDK pin wins over the choice. The list is only shown when the editor takes the choice (`DotNetHostSelector.SupportsHostSelection`, a type-reference scan of the editor assembly), so older editors never receive `--framework`. An explicit choice starts the editor through `dotnet exec --runtimeconfig <generated>`; the default entry passes no choice, starts the apphost and lets the editor re-execute itself when the project needs a newer major.
+`MainViewModel.AvailableRuntimes` lists the .NET runtimes the editor can start on:
+
+- ".NET N or newer (default)", where N is the major of the runtimeconfig of the active version's editor;
+- ".NET M or newer", for each .NET major M above it.
+
+Only the majors with both a runtime and an SDK installed are listed (`DotNetInstall.Detect`).
+
+- A choice is a minimum: a project that needs a newer major still gets it.
+- A `global.json` SDK pin wins over the choice.
+- The list is only shown when the editor takes the choice (`DotNetHostSelector.SupportsHostSelection`, a type-reference scan of the editor assembly). So older editors never receive `--framework`.
+- An explicit choice starts the editor through `dotnet exec --runtimeconfig <generated>`.
+- The default entry passes no choice. It starts the apphost, and the editor re-executes itself when the project needs a newer major.
 
 ## VSIX
 
@@ -101,7 +206,14 @@ On Windows, `Stride.GameStudio.exe` is also considered. The first folder holding
 - `VsixPackage2026` (`VS2026`, packages 4.4 and later): the out-of-process extension, for Visual Studio 18.11 and later (`VisualStudioVersions.StrideExtensionMinimumVersion`). Its button always shows; without such a Visual Studio it is disabled, and the tile links to the Visual Studio download page. It is the only extension offered after the first install of Stride.
 - `VsixPackage2022` (`VS2022`, packages 4.1 to 4.3.x): the legacy in-process extension, for Stride 4.3 and older. Its button has a LEGACY badge, and shows only when Visual Studio 2022 is installed.
 
-A pre-release belongs to the line of its version: 4.4.0-beta1 is a package for Visual Studio 2026 (`VsixVersionViewModel.IsFor`). An update first runs the installed package's own `packageinstall /uninstall`, then installs the new one: that is why each Visual Studio has a row of its own, which never offers a package its Visual Studio can't take. The `packageinstall` of 4.4 and later names the Visual Studio 18.11+ instances in each `VSIXInstaller` call (`/instanceIds:`), so that it removes the legacy extension from them only and leaves Visual Studio 2022 as it is, and it refuses to install when there is none.
+A pre-release belongs to the line of its version: 4.4.0-beta1 is a package for Visual Studio 2026 (`VsixVersionViewModel.IsFor`).
+
+An update first runs the installed package's own `packageinstall /uninstall`, then installs the new one. That is why each Visual Studio has a row of its own, which never offers a package its Visual Studio can't take.
+
+The `packageinstall` of 4.4 and later:
+
+- names the Visual Studio 18.11+ instances in each `VSIXInstaller` call (`/instanceIds:`), so that it removes the legacy extension from them only and leaves Visual Studio 2022 as it is;
+- refuses to install when there is no such instance.
 
 ## Adding a new version kind
 
