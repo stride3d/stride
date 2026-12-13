@@ -1238,6 +1238,11 @@ namespace Stride.Graphics
             }
 
             /// <summary>
+            ///   Gets the Graphics Device of the semaphore.
+            /// </summary>
+            public GraphicsDevice Device => graphicsDevice;
+
+            /// <summary>
             ///   Gets the value the next submission signals.
             /// </summary>
             public ulong NextFenceValue => Volatile.Read(ref nextFenceValue);

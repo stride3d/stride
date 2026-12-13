@@ -133,7 +133,7 @@ public sealed class TextureReadback : IDisposable
     public void Wait(CommandList commandList)
     {
         ArgumentNullException.ThrowIfNull(commandList);
-        ring.WaitForLast(commandList);
+        ring.WaitForLast(commandList, "TextureReadback.Wait");
     }
 
     /// <summary>

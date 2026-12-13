@@ -318,7 +318,8 @@ internal sealed unsafe class ReadbackPool : IDisposable
 
         try
         {
-            WaitForCopy(slot);
+            using (GpuStalls.Begin(device, "PendingReadback.Wait", "Check IsCompleted in a later frame, or read each frame with a BufferReadback or a TextureReadback."))
+                WaitForCopy(slot);
         }
         finally
         {

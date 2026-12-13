@@ -2,12 +2,14 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Xunit;
 
+using Stride.Core.Diagnostics;
 using Stride.Graphics.Regression;
 
 namespace Stride.Graphics.Tests;
@@ -154,6 +156,52 @@ public class TestPendingReadback : GraphicTestGameBase
             commandList.CopyBuffer(source, 0, readbackBuffer, 0, 32 * sizeof(int));
             Assert.Equal(values, readbackBuffer.ReadBack<int>(commandList).Wait());
             Assert.Equal(values[4..8], readbackBuffer.ReadBack<int>(commandList, offset: 4, count: 4).Wait());
+        });
+    }
+
+    [Fact]
+    public void AWaitInARunningFrameWarnsOncePerCallSite()
+    {
+        PerformTest(game =>
+        {
+            var device = game.GraphicsDevice;
+            var commandList = game.GraphicsContext.CommandList;
+            using var source = Buffer.New(device, Enumerable.Range(0, 1024).ToArray(), BufferFlags.VertexBuffer, CpuAccess.None);
+
+            // Past the first frames, which fill the frames in flight
+            while (device.FrameNumber <= GraphicsDevice.MaxFramesInFlight)
+            {
+                device.End();
+                device.Begin();
+            }
+
+            var warnings = new List<string>();
+            void OnMessage(ILogMessage message)
+            {
+                if (message.Module == "Graphics" && message.Type == LogMessageType.Warning && message.Text.Contains("for the GPU"))
+                {
+                    lock (warnings)
+                        warnings.Add(message.Text);
+                }
+            }
+
+            GpuStalls.ResetReportedSites();
+            GlobalLogger.GlobalMessageLogged += OnMessage;
+            try
+            {
+                // The copy is not submitted yet: each Wait waits
+                for (int i = 0; i < 3; i++)
+                    source.ReadBack<int>(commandList).Wait();
+            }
+            finally
+            {
+                GlobalLogger.GlobalMessageLogged -= OnMessage;
+            }
+
+            var warning = Assert.Single(warnings);
+            Assert.Contains("PendingReadback.Wait waited", warning);
+            // The file and the line, or the type and the method without debug information
+            Assert.Contains(nameof(TestPendingReadback), warning);
         });
     }
 }

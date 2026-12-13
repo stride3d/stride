@@ -533,7 +533,7 @@ namespace Stride.Graphics
             if (!IsMapped)
                 WaitUntilReadable(doNotWait: false);
 #elif STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
-            WriteSyncPoint.Wait();
+            WriteSyncPoint.WaitUntracked();
 #endif
         }
 
