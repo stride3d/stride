@@ -90,14 +90,14 @@ public sealed class TemplateCommandEndToEndTests : IDisposable
 
         var add = await RunAsync(work, environment, "template", "add", package, "--yes");
         Assert.True(add.ExitCode == 0, add.ToString());
-        Assert.Contains("Installed E2e.Templates 1.0.0.", add.Output);
+        Assert.Contains("Installed E2e.Templates 1.0.0: ", add.Output);
 
         var again = await RunAsync(work, environment, "template", "add", package, "--yes");
         Assert.True(again.ExitCode == 0, again.ToString());
 
         var byId = await RunAsync(work, environment, "template", "add", "E2e.More.Templates", "--yes");
         Assert.True(byId.ExitCode == 0, byId.ToString());
-        Assert.Contains("Installed E2e.More.Templates 2.0.0.", byId.Output);
+        Assert.Contains("Installed E2e.More.Templates 2.0.0: ", byId.Output);
         Assert.False(Directory.Exists(Path.Combine(packages, "stride.core")), "The marker dependency was restored.");
 
         var list = await RunAsync(work, environment, "template", "list");
