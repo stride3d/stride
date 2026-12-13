@@ -1,13 +1,13 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
-
+#nullable enable
 using Stride.Assets.Templates;
 using Stride.Core;
 using Xunit;
 
-namespace Stride.Launcher.Tests;
+namespace Stride.Assets.Tests;
 
-public sealed class TemplatePackageRuleTests
+public sealed class TestTemplatePackageRule
 {
     private static readonly PackageVersion Engine = new("4.5.6");
     private static readonly IReadOnlySet<string> NoPins = new HashSet<string>();

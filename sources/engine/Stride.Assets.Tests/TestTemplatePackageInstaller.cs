@@ -1,15 +1,14 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
-
+#nullable enable
 using Stride.Assets.Templates;
 using Stride.Core;
-using Stride.Launcher.Tests.Helpers;
 using Xunit;
-using static Stride.Launcher.Tests.Helpers.TemplatePackageFixtures;
+using static Stride.Assets.Tests.TemplatePackageFixtures;
 
-namespace Stride.Launcher.Tests;
+namespace Stride.Assets.Tests;
 
-public sealed class TemplatePackageInstallerTests : IDisposable
+public sealed class TestTemplatePackageInstaller : IDisposable
 {
     private static readonly PackageVersion Engine = new("4.5.6");
     private static readonly IReadOnlySet<string> BuiltIn = new HashSet<string>(["Stride.Templates.Games", "Stride.Templates.AssetPacks"], StringComparer.OrdinalIgnoreCase);
@@ -18,7 +17,7 @@ public sealed class TemplatePackageInstallerTests : IDisposable
     private readonly FakeTemplatePackageStore store = new();
     private readonly TemplatePackageInstaller installer;
 
-    public TemplatePackageInstallerTests()
+    public TestTemplatePackageInstaller()
     {
         installer = new TemplatePackageInstaller(store, Engine, BuiltIn);
     }
@@ -169,6 +168,38 @@ public sealed class TemplatePackageInstallerTests : IDisposable
         Assert.Contains("package type Template", error.Message);
         Assert.Empty(store.Installs);
         TemplatePackageInstaller.Discard(info);
+    }
+
+    [Fact]
+    public void AFileThatIsNotAPackageCannotBeRead()
+    {
+        var path = Path.Combine(folder, "notes.nupkg");
+        File.WriteAllText(path, "not a zip archive");
+
+        var error = Assert.Throws<InvalidOperationException>(() => installer.InspectFile(path));
+
+        Assert.StartsWith($"{Path.GetFullPath(path)} cannot be read as a NuGet package: ", error.Message);
+    }
+
+    [Fact]
+    public async Task AFailedDownloadIsAnErrorAndAddsNothing()
+    {
+        // Listed by the source, but the download fails
+        store.Sources["Foo.Templates"] = [Info("Foo.Templates", "1.0.0", "4.5.0")];
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => installer.FindByIdAsync("Foo.Templates", null));
+
+        Assert.Equal("Foo.Templates 1.0.0 could not be downloaded from https://feed.example/v3/index.json.", error.Message);
+        Assert.Empty(store.Installs);
+    }
+
+    [Fact]
+    public async Task APackageThatWasNotDownloadedCannotBeAdded()
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => installer.AddAsync(Info("Foo.Templates", "1.0.0", "4.5.0")));
+
+        Assert.Equal("Foo.Templates 1.0.0 was not downloaded.", error.Message);
+        Assert.Empty(store.Installs);
     }
 
     [Fact]

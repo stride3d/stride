@@ -4,9 +4,9 @@
 using Stride.Assets.Templates;
 using Stride.Cli.Core;
 using Stride.Core;
-using Stride.Launcher.Tests.Helpers;
+using Stride.Assets.Tests;
 using Xunit;
-using static Stride.Launcher.Tests.Helpers.TemplatePackageFixtures;
+using static Stride.Assets.Tests.TemplatePackageFixtures;
 
 namespace Stride.Launcher.Tests;
 

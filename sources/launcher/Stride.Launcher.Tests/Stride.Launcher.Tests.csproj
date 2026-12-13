@@ -32,5 +32,7 @@
     <Compile Include="..\Stride.Launcher.Bootstrapper\StartRules.cs" Link="Bootstrapper\StartRules.cs" />
     <Compile Include="..\..\engine\Stride.Assets\Templates\TemplatePackageRule.cs" Link="Cli\TemplatePackageRule.cs" />
     <Compile Include="..\..\engine\Stride.Assets\Templates\TemplatePackageInstaller.cs" Link="Cli\TemplatePackageInstaller.cs" />
+    <!-- The packages and the store of the template package tests, shared with Stride.Assets.Tests -->
+    <Compile Include="..\..\engine\Stride.Assets.Tests\TemplatePackageFixtures.cs" Link="Helpers\TemplatePackageFixtures.cs" />
   </ItemGroup>
 </Project>
