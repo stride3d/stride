@@ -53,6 +53,12 @@ public static unsafe class GraphicsMarshal
     /// <returns>
     ///   A COM pointer to a <see cref="ID3D11DeviceContext"/> instance representing the native Direct3D 11 command queue.
     /// </returns>
+    /// <remarks>
+    ///   The Command List remembers the constant buffers, samplers, Shader Resource Views and Unordered Access Views
+    ///   it set on this context, and skips setting one again when it is unchanged. Code that changes these bindings
+    ///   directly on the native context should call <see cref="CommandList.ClearState"/> afterwards, so that
+    ///   Stride sets its state again.
+    /// </remarks>
     public static ComPtr<ID3D11DeviceContext> GetNativeDeviceContext(GraphicsDevice device) => device.NativeDeviceContext;
 
     /// <summary>
