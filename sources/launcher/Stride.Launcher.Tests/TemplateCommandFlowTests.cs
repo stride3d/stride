@@ -70,9 +70,23 @@ public sealed class TemplateCommandFlowTests : IDisposable
         Assert.Contains("Install the template package Foo.Templates 1.0.0?", text);
         Assert.Contains("Install only packages you trust.", text);
         Assert.Contains("Install? [y/N] ", text);
-        Assert.Contains("Installed Foo.Templates 1.0.0.", text);
+        Assert.Contains("Installed Foo.Templates 1.0.0: 1 game template, 0 asset packs. 'stride new list' lists them.", text);
         Assert.Equal([("Foo.Templates", new PackageVersion("1.0.0"), Path.GetFullPath(path))], store.Installs);
         Assert.Empty(error.ToString());
+    }
+
+    [Fact]
+    public async Task AddingSaysWhatThePackageHoldsWithoutPromisingWhereItShows()
+    {
+        // A package of asset packs only: its packs are not on the start screen of Game Studio
+        var path = WriteNupkg(folder, "Foo.Templates", "1.0.0", templates: [("pack", "item")]);
+
+        var exit = await Create().AddAsync(path, packageVersion: null, yes: true, CancellationToken.None);
+
+        Assert.Equal(0, exit);
+        var text = output.ToString();
+        Assert.Contains("Installed Foo.Templates 1.0.0: 0 game templates, 1 asset pack. 'stride new list' lists them.", text);
+        Assert.DoesNotContain("start screen", text);
     }
 
     [Fact]

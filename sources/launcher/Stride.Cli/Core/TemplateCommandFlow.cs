@@ -104,7 +104,11 @@ internal sealed class TemplateCommandFlow(TemplatePackageInstaller installer, Te
             return 1;
         }
 
-        output.WriteLine($"Installed {package.Id} {package.Version}. Its templates show in 'stride new list' and on the start screen of Game Studio.");
+        // What the package holds, not where it shows: a template can be left out by the clash check, and Game Studio lists
+        // each kind of template in a window of its own
+        output.WriteLine(package.GameTemplates is { } games && package.AssetPacks is { } packs
+            ? $"Installed {package.Id} {package.Version}: {TemplatePackageInstaller.DescribeContents(games, packs)}. 'stride new list' lists them."
+            : $"Installed {package.Id} {package.Version}. 'stride new list' lists its templates.");
         return 0;
     }
 
