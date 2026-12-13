@@ -254,10 +254,14 @@ public class TestUpgradedVersionRecord : IDisposable
         public static readonly ConcurrentBag<UFile> RestoredMigratedProjects = [];
         // The version of the PutBack reference of each project it ran on, when it ran
         public static readonly ConcurrentDictionary<UFile, string?> MigratedPutBackReferences = [];
+        // The version of the CodeRules reference of each project it ran on, when it ran
+        public static readonly ConcurrentDictionary<UFile, string?> MigratedCodeRulesReferences = [];
 
         public bool HasSourceMigrations(IReadOnlyList<PendingCodeUpgrade> pending)
             => pending.Any(x => x.Upgrader is CodeRulesUpgrader or CodeNotRunUpgrader or CodeThrowingUpgrader || (x.Upgrader is PutBackUpgrader && x.FromVersion < new PackageVersion("2.0.0")))
                 || (inner?.HasSourceMigrations(pending) ?? false);
+
+        public PackageVersion? FindFirstGate(PendingCodeUpgrade pending) => inner?.FindFirstGate(pending);
 
         public bool Run(UFile? solutionPath, IReadOnlyList<PendingCodeUpgrade> pending, UpgradeBackup? backup, ILogger log)
         {
@@ -269,6 +273,9 @@ public class TestUpgradedVersionRecord : IDisposable
             {
                 if (item.Upgrader is PutBackUpgrader && item.FromVersion < new PackageVersion("2.0.0"))
                     MigratedPutBackReferences[item.ProjectFullPath] = ReadPackageVersion(item.ProjectFullPath.ToOSPath(), PutBack);
+                // An executable gets the package through its game library
+                if (item.Upgrader is CodeRulesUpgrader && XDocument.Load(item.ProjectFullPath.ToOSPath()).Descendants("PackageReference").Any(x => (string?)x.Attribute("Include") == "UpgradeRecord.CodeRules"))
+                    MigratedCodeRulesReferences[item.ProjectFullPath] = ReadPackageVersion(item.ProjectFullPath.ToOSPath(), "UpgradeRecord.CodeRules");
                 MigratedProjects.Add(item.ProjectFullPath);
                 if (File.Exists(Path.Combine(item.ProjectFullPath.GetFullDirectory().ToOSPath(), "obj", "project.assets.json")))
                     RestoredMigratedProjects.Add(item.ProjectFullPath);
@@ -540,9 +547,62 @@ public class TestUpgradedVersionRecord : IDisposable
 
         Assert.Equal(before, ReadFiles(game));
         Assert.DoesNotContain(new UFile(game), CodeRunner.MigratedProjects);
-        AssertError(result, "The upgrade of [Game] stopped before changing anything: no feed has UpgradeRecord.CodeRules 1.0.0, the version its code was written for (NuGet restored 2.0.0 instead). Set its UpgradeRecord.CodeRules references to a version that a feed has, such as a release or a nightly build of 1.0.0, then upgrade again.");
+        AssertError(result, "The upgrade of [Game] stopped before changing anything: no feed has UpgradeRecord.CodeRules 1.0.0, the version its code was written for, nor a published build from 1.0.0 to below 2.0.0 (NuGet restored 2.0.0 instead). Set its UpgradeRecord.CodeRules references to a version that a feed has, such as a release or a nightly build of 1.0.0, then upgrade again.");
         // Why it stopped is no failed step
         Assert.DoesNotContain(report.FindProject(new UFile(game))!.Upgraders.SelectMany(x => x.Steps), x => x.Status == UpgradeStepStatus.Failed);
+    }
+
+    [Fact]
+    public void AProjectOnABuildNoFeedHasRunsItsCodeStepsAgainstAPublishedBuildOfItsNumber()
+    {
+        var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.CodeRules" Version="1.1.0-dev14" />""", sdk: true);
+        // NuGet restores the local build of another checkout: it is never taken
+        WriteLocalFeed(("UpgradeRecord.CodeRules", "1.1.0-dev8"), ("UpgradeRecord.CodeRules", "1.1.0-nightly.20261117.80"),
+            ("UpgradeRecord.CodeRules", "1.1.0-nightly.20261118.81"), ("UpgradeRecord.CodeRules", "2.0.0"));
+
+        var result = LoadAndSave(WriteSolution(game), out var report, parameters => parameters.AutoCompileProjects = true);
+
+        Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
+        Assert.Equal("1.1.0-nightly.20261118.81", CodeRunner.MigratedCodeRulesReferences[new UFile(game)]);
+        // The upgrade is from the version the project names
+        var upgrader = report.Find(new UFile(game), "UpgradeRecord.CodeRules")!;
+        Assert.Equal(new PackageVersion("1.1.0-dev14"), upgrader.FromVersion);
+        Assert.Equal(new PackageVersion("1.1.0-nightly.20261118.81"), upgrader.CodeBuild);
+        Assert.Contains(result.Messages, x => x.Text.StartsWith("Game.csproj: UpgradeRecord.CodeRules 1.1.0-dev14 to 2.0.0, code steps run against 1.1.0-nightly.20261118.81:", StringComparison.Ordinal));
+        Assert.Equal("2.0.0", ReadPackageVersion(game, "UpgradeRecord.CodeRules"));
+        Assert.Equal(new Dictionary<string, string> { ["UpgradeRecord.CodeRules"] = "2.0.0" }, ReadRecords(game));
+    }
+
+    [Theory]
+    // A fork's local build: the builds of the fork first, then Stride's, never those of another fork
+    [InlineData("1.1.0-mystudio-dev3", new[] { "1.1.0-other.2", "1.1.0-mystudio.1", "1.1.0" }, "1.1.0-mystudio.1")]
+    [InlineData("1.1.0-mystudio-dev3", new[] { "1.1.0-other.2", "1.1.0" }, "1.1.0")]
+    // Above the version, below the first gate of the code steps
+    [InlineData("1.1.0-dev14", new[] { "1.5.0", "1.6.0" }, "1.5.0")]
+    public void AProjectOnABuildNoFeedHasRunsItsCodeStepsAgainstTheNearestPublishedBuild(string named, string[] published, string bound)
+    {
+        var game = WriteProject("Game", $"""<PackageReference Include="UpgradeRecord.CodeRules" Version="{named}" />""", sdk: true);
+        WriteLocalFeed([.. published.Append("2.0.0").Select(x => ("UpgradeRecord.CodeRules", x))]);
+
+        var result = LoadAndSave(WriteSolution(game), parameters => parameters.AutoCompileProjects = true);
+
+        Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
+        Assert.Equal(bound, CodeRunner.MigratedCodeRulesReferences[new UFile(game)]);
+        Assert.Equal("2.0.0", ReadPackageVersion(game, "UpgradeRecord.CodeRules"));
+    }
+
+    [Fact]
+    public void ABuildAtTheFirstGateOfTheCodeStepsIsNeverTaken()
+    {
+        // The code step of 2.0.0 runs; 2.0.0 no longer has what it looks for
+        var game = WriteProject("Game", $"""<PackageReference Include="{Gated}" Version="1.1.0-dev14" />""", sdk: true);
+        WriteLocalFeed((Gated, "2.0.0"), (Gated, "3.0.0"));
+        var before = ReadFiles(game);
+
+        var result = LoadAndSave(WriteSolution(game), parameters => parameters.AutoCompileProjects = true);
+
+        Assert.Equal(before, ReadFiles(game));
+        AssertError(result, "The upgrade of [Game] stopped before changing anything: no feed has UpgradeRecord.Gated 1.1.0-dev14, the version its code was written for, nor a published build from 1.1.0 to below 2.0.0 (NuGet restored 2.0.0 instead).");
     }
 
     [Theory]
@@ -1898,7 +1958,7 @@ public class TestUpgradedVersionRecord : IDisposable
 
         Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
         Assert.False(CodeRunner.MigratedPutBackReferences.ContainsKey(new UFile(game)));
-        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Warning && x.Text.Contains("[Game] keeps its references raised by hand: no feed has UpgradeRecord.PutBack 1.0.0, the version its code was written for (NuGet restored 3.0.0 instead).", StringComparison.Ordinal));
+        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Warning && x.Text.Contains("[Game] keeps its references raised by hand: no feed has UpgradeRecord.PutBack 1.0.0, the version its code was written for, nor a published build from 1.0.0 to below 3.0.0 (NuGet restored 3.0.0 instead).", StringComparison.Ordinal));
         Assert.Equal("3.0.0", ReadPackageVersion(game, PutBack));
         Assert.Equal(new Dictionary<string, string> { [PutBack] = "3.0.0" }, ReadRecords(game));
     }

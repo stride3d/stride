@@ -77,8 +77,8 @@ partial class PackageSession
             foreach (var packageReference in msProject.GetItems("PackageReference"))
             {
                 if (!packageReference.HasMetadata("Version")
-                    || !PackageVersionRange.TryParse(packageReference.GetMetadataValue("Version"), out var range)
-                    || range.MinVersion is null)
+                    || !PackageVersionRange.TryParse(packageReference.GetMetadataValue("Version"), out var referenceRange)
+                    || UpgradeRangeOf(project, referenceRange) is not { MinVersion: not null } range)
                     continue;
 
                 var upgrader = AssetRegistry.GetPackageUpgrader(packageReference.EvaluatedInclude);
@@ -167,7 +167,7 @@ partial class PackageSession
                 if (AssetRegistry.GetPackageUpgrader(packageReference.EvaluatedInclude) is not { } upgrader
                     || !PackageVersionRange.TryParse(packageReference.GetMetadataValue("Version"), out var range) || range.MinVersion is null
                     || FindRaisedByHandFrom(project.Package, msProject, upgrader, range.MinVersion, loadParameters) is not { } from
-                    || referencesPutBack.ContainsKey(project)
+                    || referencesMoved.ContainsKey(project)
                     || !codeUpgradeRunner.HasSourceMigrations([new PendingCodeUpgrade(upgrader, project.FullPath, from) { SourceFiles = SourceFilesOf(msProject) }]))
                     continue;
 
@@ -181,7 +181,7 @@ partial class PackageSession
                     log.Warning($"The package references of [{project.Name}] to [{packageReference.EvaluatedInclude}] were raised by hand to [{range.MinVersion}], and can't be put back to [{from}], the version its upgrade starts from: its upgrade runs on them, without its code steps between the two versions.");
                     break;
                 }
-                referencesPutBack[project] = (upgrader, from, projectText);
+                referencesMoved[project] = new MovedReferences(upgrader, from, projectText);
                 putBack.Add(project);
                 log.Info($"The package references of [{project.Name}] to [{packageReference.EvaluatedInclude}] were raised by hand to [{range.MinVersion}]: they are put back to [{from}], the version its upgrade starts from, so that the upgrade from there migrates its code.");
                 break;
@@ -190,16 +190,16 @@ partial class PackageSession
         return putBack;
     }
 
-    // Writes back the project file of a project whose references were put back to the version of its record, as it was with the
-    // references raised by hand; returns that version, or null when they weren't put back
-    private PackageVersion? UndoReferencesPutBack(SolutionProject project)
+    // Writes back the project file of a project whose references this load moved, as it was before; returns the version its
+    // upgrade started from, or null when they weren't moved
+    private PackageVersion? UndoReferencesMoved(SolutionProject project)
     {
-        if (!referencesPutBack.Remove(project, out var putBack))
+        if (!referencesMoved.Remove(project, out var moved))
             return null;
         var projectPath = project.FullPath.ToOSPath();
-        File.WriteAllText(projectPath, putBack.ProjectText);
+        File.WriteAllText(projectPath, moved.ProjectText);
         ClearCachedProject(projectPath);
-        return putBack.From;
+        return moved.From;
     }
 
     // Upgraded from its references raised by hand: the steps between its record and them count as done by hand, and the record
@@ -216,7 +216,7 @@ partial class PackageSession
     // Why the restore of a project can't serve the source migration of an upgrader, or null when it can: no feed has the
     // version of one of the upgrader's packages that the project names, and NuGet restored a newer one with only a warning
     // (NU1603). The code rules would run against the new packages, where the old symbols they look for are gone.
-    private UpgradeStop? FindSubstitutedRestore(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
+    private SubstitutedRestore? FindSubstitutedRestore(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
     {
         LockFile lockFile;
         try
@@ -240,7 +240,6 @@ partial class PackageSession
         var named = (lockFile.PackageSpec?.TargetFrameworks.SelectMany(x => x.Dependencies).Where(x => IsPackage(x.Name)).Select(x => x.LibraryRange.VersionRange?.MinVersion) ?? [])
             .Concat(lockFile.Targets.SelectMany(x => x.Libraries).SelectMany(x => x.Dependencies).Where(x => IsPackage(x.Id)).Select(x => x.VersionRange?.MinVersion))
             .FirstOrDefault(x => x is not null && x != resolved);
-        return new UpgradeStop($"no feed has {package} {named}, the version its code was written for (NuGet restored {resolved} instead)",
-            $"Set its {package} references to a version that a feed has{(named is null ? "" : $", such as a release or a nightly build of {named.Major}.{named.Minor}.{named.Patch}")}, then upgrade again.");
+        return new SubstitutedRestore(package, named, resolved, lockFile.PackageSpec?.RestoreMetadata?.Sources.ToList() ?? []);
     }
 }

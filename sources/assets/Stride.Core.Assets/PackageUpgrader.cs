@@ -79,6 +79,58 @@ public abstract class PackageUpgrader
     public virtual bool DowngradeProjectReferences(UFile projectFullPath, string fromVersion, UpgradeBackup? backup, ILogger log) => false;
 
     /// <summary>
+    /// Sets to <paramref name="version"/> the references of a project to the upgrader's packages that name
+    /// <paramref name="fromVersion"/>, which no feed has, so that the code steps of its upgrade run against a published build.
+    /// </summary>
+    /// <param name="projectFullPath">The project file.</param>
+    /// <param name="fromVersion">The version the references name, suffix included, e.g. <c>4.5.4-dev14</c>.</param>
+    /// <param name="version">The published build, e.g. <c>4.5.4-nightly.20261117.80</c>.</param>
+    /// <param name="backup">The upgrade backup, which gets the project file before it is written; <c>null</c> for none.</param>
+    /// <param name="log">The log.</param>
+    /// <returns>Whether references were set; false when the project file names none, or one is set in an imported file.</returns>
+    public virtual bool PinProjectReferences(UFile projectFullPath, string fromVersion, string version, UpgradeBackup? backup, ILogger log)
+        => SetPackageReferences(projectFullPath, x => Attribute.PackageNames.Contains(x, StringComparer.OrdinalIgnoreCase), fromVersion, version, backup, log);
+
+    /// <summary>
+    /// Sets to <paramref name="version"/> the references of a project to the packages <paramref name="isPackage"/> takes that
+    /// name <paramref name="fromVersion"/>, as <see cref="PinProjectReferences"/> does.
+    /// </summary>
+    protected static bool SetPackageReferences(UFile projectFullPath, Func<string, bool> isPackage, string fromVersion, string version, UpgradeBackup? backup, ILogger log)
+    {
+        var from = new PackageVersion(fromVersion);
+        var projectPath = projectFullPath.ToOSPath();
+        try
+        {
+            var project = VSProjectHelper.LoadProject(projectPath);
+            try
+            {
+                var references = project.GetItems("PackageReference")
+                    .Where(x => isPackage(x.EvaluatedInclude) && PackageVersion.TryParse(x.GetMetadataValue("Version"), out var referenceVersion) && referenceVersion == from)
+                    .ToList();
+                // A reference set in an imported file (Directory.Build.props) is shared with other projects
+                if (references.Count == 0 || references.Any(x => x.IsImported || x.GetMetadata("Version").IsImported))
+                    return false;
+
+                foreach (var reference in references)
+                    reference.SetMetadataValue("Version", version).Xml.ExpressedAsAttribute = true;
+                backup?.Snapshot(projectPath);
+                VSProjectHelper.Save(project);
+                return true;
+            }
+            finally
+            {
+                project.ProjectCollection.UnloadAllProjects();
+                project.ProjectCollection.Dispose();
+            }
+        }
+        catch (Exception e)
+        {
+            log.Error($"Unable to set the package references of [{Path.GetFileName(projectPath)}] from version [{fromVersion}] to [{version}]", e);
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Performs a preprocessing step of package migration, before assembly references are loaded.
     /// </summary>
     /// <param name="loadParameters">The load parameters.</param>

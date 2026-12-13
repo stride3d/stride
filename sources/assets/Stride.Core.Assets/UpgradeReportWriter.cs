@@ -475,7 +475,7 @@ public static class UpgradeReportWriter
     private static string FormatVersions(UpgraderReport upgrader, string arrow)
         => upgrader.IsRetry ? $"{upgrader.Name} {upgrader.ToVersion}, steps left run again"
             : upgrader.ToVersion is null ? $"{upgrader.Name} from {upgrader.FromVersion}"
-            : $"{upgrader.Name} {upgrader.FromVersion}{arrow}{upgrader.ToVersion}";
+            : $"{upgrader.Name} {upgrader.FromVersion}{arrow}{upgrader.ToVersion}{(upgrader.CodeBuild is null ? "" : $", code steps run against {upgrader.CodeBuild}")}";
 
     private static string FormatVersions(RevertedVersion version)
         => version.To is null ? $"{version.Upgrader} {version.From}" : $"{version.Upgrader} {version.From} → {version.To}";

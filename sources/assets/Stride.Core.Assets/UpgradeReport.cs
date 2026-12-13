@@ -231,6 +231,12 @@ public sealed class UpgraderReport
     public PackageVersion? ToVersion { get; }
 
     /// <summary>
+    /// The published build the code steps ran against, as no feed had <see cref="FromVersion"/>; <c>null</c> when they ran
+    /// against <see cref="FromVersion"/>.
+    /// </summary>
+    public PackageVersion? CodeBuild { get; set; }
+
+    /// <summary>
     /// Whether the report is of the steps an upgrade kept unfinished, run again (see <see cref="PackageUpgrader.RetrySteps"/>):
     /// the project stays on <see cref="ToVersion"/>.
     /// </summary>

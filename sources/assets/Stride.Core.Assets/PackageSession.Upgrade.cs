@@ -44,9 +44,8 @@ partial class PackageSession
     private readonly HashSet<Package> failedUpgrades = [];
     private readonly HashSet<Package> refusedUpgrades = [];
 
-    // The projects whose references raised by hand were put back to the version of their record during this load, with that
-    // version and the project file as it was (see PutBackReferencesRaisedByHand)
-    private readonly Dictionary<SolutionProject, (PackageUpgrader Upgrader, PackageVersion From, string ProjectText)> referencesPutBack = [];
+    // The projects whose references this load moved before the code pass (see MovedReferences)
+    private readonly Dictionary<SolutionProject, MovedReferences> referencesMoved = [];
 
     // Returns true when the upgrade of a project can't go on. When it was stopped by the source-code migration pre-pass, or a
     // project it references failed its upgrade, the package fails its upgrade too, and the report of the project says why. When

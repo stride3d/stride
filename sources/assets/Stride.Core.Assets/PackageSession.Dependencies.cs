@@ -204,7 +204,7 @@ partial class PackageSession
                 foreach (var packageReference in msProject.GetItems("PackageReference").ToList())
                 {
                     if (packageReference.HasMetadata("Version") && PackageVersionRange.TryParse(packageReference.GetMetadataValue("Version"), out var packageRange))
-                        packageReferences[packageReference.EvaluatedInclude] = packageRange;
+                        packageReferences[packageReference.EvaluatedInclude] = UpgradeRangeOf(project, packageRange);
                 }
 
                 // Process project references recursively (must be sequential due to MSBuild limitations)

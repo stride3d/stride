@@ -1269,23 +1269,38 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 }
             }
 
+            // Restores a project alone again; false when its restore failed
+            bool RestoreAgain(SolutionProject project)
+            {
+                unrestoredProjects.Remove(project);
+                RestoreUpFront(project);
+                return !unrestoredProjects.Contains(project);
+            }
+
             // References raised by hand go back to the version of the record, and restore there, so that the code pass below migrates
-            // their code against the packages it was written for. Where these packages can't be restored, the project goes back to
-            // its references raised by hand, and its upgrade runs without these code steps.
+            // their code against the packages it was written for, or against a published build of that version when no feed has it.
+            // Where neither can be restored, the project goes back to its references raised by hand, and its upgrade runs without
+            // these code steps.
             if (dependenciesRestoredUpFront)
             {
                 foreach (var project in PutBackReferencesRaisedByHand(projectsToLoad, loadParameters, log))
                 {
-                    unrestoredProjects.Remove(project);
-                    RestoreUpFront(project);
-                    var reason = unrestoredProjects.Contains(project) ? "its packages at that version can't be restored"
-                        : FindSubstitutedRestore(project, referencesPutBack[project].Upgrader, loadParameters)?.Reason;
+                    var moved = referencesMoved[project];
+                    string? reason = null;
+                    if (!RestoreAgain(project))
+                        reason = "its packages at that version can't be restored";
+                    else if (FindSubstitutedRestore(project, moved.Upgrader, loadParameters) is { } substituted)
+                    {
+                        var pending = new PendingCodeUpgrade(moved.Upgrader, project.FullPath, moved.From) { SourceFiles = SourceFilesOf(LoadOrGetCachedProject(project.FullPath.ToOSPath(), loadParameters)) };
+                        var below = FirstGateOf(pending);
+                        if (BindPublishedBuild(project, pending, substituted, below, RestoreAgain, loadParameters, log) is null)
+                            reason = substituted.ToStop(below).Reason;
+                    }
                     if (reason is null)
                         continue;
-                    var from = UndoReferencesPutBack(project);
+                    var from = UndoReferencesMoved(project);
                     log.Warning($"[{project.Name}] keeps its references raised by hand: {reason}. Its upgrade from [{from}] runs without the code steps between that version and its references, and the upgrade report lists them: fix the code from the build errors.");
-                    unrestoredProjects.Remove(project);
-                    RestoreUpFront(project);
+                    RestoreAgain(project);
                 }
             }
 
@@ -1305,20 +1320,37 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                     if (cancelToken is { IsCancellationRequested: true })
                         return;
 
-                    // A project that isn't restored, or is restored on newer packages than it names, can't have its source code
-                    // migrated: its references don't resolve, or don't have the old symbols the rules look for
+                    // A project that isn't restored can't have its source code migrated: its references don't resolve. One restored on
+                    // newer packages than it names, as no feed has them, doesn't have the old symbols the rules look for: its references
+                    // are pinned to a published build that has them, or its upgrade stops.
+                    var notBound = new List<(PendingCodeUpgrade Pending, SolutionProject Project, SubstitutedRestore Substituted, PackageVersion Below)>();
+                    var anyBound = false;
                     foreach (var pending in pendingCodeUpgrades.Where(x => codeUpgradeRunner.HasSourceMigrations([x])).ToList())
                     {
                         if (Projects.OfType<SolutionProject>().FirstOrDefault(x => x.FullPath == pending.ProjectFullPath) is not { } project)
                             continue;
-                        var projectStop = unrestoredProjects.Contains(project)
-                            ? new UpgradeStop("it isn't restored, so its code steps can't run", "Restore it, then upgrade again.")
-                            : FindSubstitutedRestore(project, pending.Upgrader, loadParameters);
-                        if (projectStop is not null)
+                        if (unrestoredProjects.Contains(project))
                         {
-                            stoppedUpgrades[project] = projectStop;
+                            stoppedUpgrades[project] = new UpgradeStop("it isn't restored, so its code steps can't run", "Restore it, then upgrade again.");
                             pendingCodeUpgrades.Remove(pending);
                         }
+                        else if (FindSubstitutedRestore(project, pending.Upgrader, loadParameters) is { } substituted)
+                        {
+                            var below = FirstGateOf(pending);
+                            if (BindPublishedBuild(project, pending, substituted, below, RestoreAgain, loadParameters, log) is not null)
+                                anyBound = true;
+                            else
+                                notBound.Add((pending, project, substituted, below));
+                        }
+                    }
+                    // A project that names no build of its own, such as an executable that gets Stride through its game library, is
+                    // restored again once a project it references is pinned
+                    foreach (var (pending, project, substituted, below) in notBound)
+                    {
+                        if (anyBound && RestoreAgain(project) && FindSubstitutedRestore(project, pending.Upgrader, loadParameters) is null)
+                            continue;
+                        stoppedUpgrades[project] = substituted.ToStop(below);
+                        pendingCodeUpgrades.Remove(pending);
                     }
 
                     if (pendingCodeUpgrades.Count > 0 && codeUpgradeRunner.HasSourceMigrations(pendingCodeUpgrades))
@@ -1327,6 +1359,13 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                             stop = new UpgradeStop($"the solution {SolutionPath.GetFileName()} isn't restored, so the code steps can't run", "Restore it, then upgrade again.");
                         else if (!codeUpgradeRunner.Run(solutionOnDisk ? SolutionPath : null, pendingCodeUpgrades, UpgradeBackup, log))
                             stop = new UpgradeStop("the code steps failed (see the errors in the log)", "Fix the errors, then upgrade again.");
+                    }
+
+                    // The report names the build the code steps ran against, when it isn't the one the project names
+                    foreach (var pending in stop is null ? pendingCodeUpgrades : [])
+                    {
+                        if (pending.Report is { } report && referencesMoved.FirstOrDefault(x => x.Key.FullPath == pending.ProjectFullPath && x.Value.Upgrader == pending.Upgrader).Value?.Build is { } build)
+                            report.CodeBuild = build;
                     }
                 }
                 catch (NotImplementedException)
@@ -1356,10 +1395,10 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 }
             }
 
-            // A project whose upgrade stopped is left as it was: with its references raised by hand, restored again when it loads
-            foreach (var project in referencesPutBack.Keys.Where(x => stoppedSessionUpgrade is not null || stoppedUpgrades.ContainsKey(x)).ToList())
+            // A project whose upgrade stopped is left as it was: with its references as they were, restored again when it loads
+            foreach (var project in referencesMoved.Keys.Where(x => stoppedSessionUpgrade is not null || stoppedUpgrades.ContainsKey(x)).ToList())
             {
-                UndoReferencesPutBack(project);
+                UndoReferencesMoved(project);
                 unrestoredProjects.Add(project);
             }
 
@@ -1387,13 +1426,13 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
         }
         finally
         {
-            // A cancelled load upgrades nothing: the references put back are raised again
+            // A cancelled load upgrades nothing: the references it moved are as they were again
             if (cancelToken is { IsCancellationRequested: true })
             {
-                foreach (var project in referencesPutBack.Keys.ToList())
-                    UndoReferencesPutBack(project);
+                foreach (var project in referencesMoved.Keys.ToList())
+                    UndoReferencesMoved(project);
             }
-            referencesPutBack.Clear();
+            referencesMoved.Clear();
             dependenciesRestoredUpFront = false;
             unrestoredProjects.Clear();
             // Clean up all cached MSBuild projects

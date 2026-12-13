@@ -25,6 +25,13 @@ The log and `upgrade-report.md` link each step to its section below. A section s
 
 Code steps read your code with the Stride packages it was written for, the version your project names: the API they change is only in those. Before they run, the upgrade looks in your C# files for the names each code step changes, such as the name of a renamed member. Names in comments and strings don't count. A step whose names your code doesn't have doesn't run: `upgrade-report.md` lists it as not needed. A code step that can't name what it changes always runs, such as a custom step, or one that changes a constructor, an operator, a conversion or an indexer, whose uses don't spell its name. When no code step is needed, the upgrade doesn't need the packages of your version.
 
+When no feed has your version, such as a local build (`4.5.4-dev14`) that only your computer had, code steps run against another published build, from nuget.org or the nightly feed, as your project's NuGet sources see them:
+
+1. A build of the same number, such as a nightly of 4.5.4. Every build of a number has the API of that number.
+2. Else the lowest build of a later number that is below the first code step your code needs. From that step on, the API it changes is gone.
+
+A local build of another checkout is never taken. A fork's build (`4.5.10-mystudio.7`) takes the fork's builds first, and Stride's own only when the fork has none: the fork's number is the one of the Stride branch it merged. The upgrade still starts from your version. Its project steps, its record and `upgrade-report.md` use that version, and the report names the build the code steps ran against.
+
 When a code step is needed but can't run, the upgrade of the project stops before it changes anything, and says why: for example, the project isn't restored, or no feed has the version of the Stride packages it names. `upgrade-report.md` starts with a section **Stopped: nothing was changed**, with the reason and what to do, then lists the steps that the next upgrade runs. Nothing there is to do by hand: fix the reason, then upgrade again.
 
 ## Finish an unfinished upgrade

@@ -13,6 +13,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.MSBuild;
 using Microsoft.CodeAnalysis.Text;
+using Stride.Core;
 using Stride.Core.Assets;
 using Stride.Core.Diagnostics;
 using Stride.Core.IO;
@@ -30,6 +31,8 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
     private readonly ConditionalWeakTable<PendingCodeUpgrade, Plan> planned = new();
 
     public bool HasSourceMigrations(IReadOnlyList<PendingCodeUpgrade> pending) => GetPlans(pending).Count > 0;
+
+    public PackageVersion? FindFirstGate(PendingCodeUpgrade pending) => GetPlan(pending).FirstGate;
 
     public bool Run(UFile? solutionPath, IReadOnlyList<PendingCodeUpgrade> pending, UpgradeBackup? backup, ILogger log)
     {
@@ -83,7 +86,7 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
     internal static Plan CreatePlan(PendingCodeUpgrade item)
     {
         if (item.Upgrader is not ICodeUpgradeProvider provider)
-            return new Plan([], []);
+            return new Plan([], [], null);
 
         var registry = new UpgradeRegistry();
         provider.DeclareUpgrades(registry);
@@ -91,26 +94,33 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
         // Gate: the change landed at GateVersion, so migrate any project coming from below it.
         var applicable = registry.GetSteps(item.Upgrader.Attribute.Name)
             .Where(step => step.Declaration is CodeStep && item.FromVersion.Version < step.GateVersion.Version)
-            .Select(step => (Step: (CodeStep)step.Declaration, step.Id))
+            .Select(step => (Step: (CodeStep)step.Declaration, step.Id, Gate: step.GateVersion))
             .ToList();
         if (item.SourceFiles is null || applicable.All(x => x.Step.Names is null))
-            return new Plan(applicable, []);
+            return new Plan([.. applicable.Select(x => (x.Step, x.Id))], [], applicable.Select(x => x.Gate).Min());
 
         var files = item.SourceFiles.Where(x => x.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !SymbolRewriteEngine.IsShaderCode(x));
         var places = CodeNameScan.Find(files, applicable.SelectMany(x => x.Step.Names ?? []).ToHashSet(StringComparer.Ordinal));
         var needed = new List<(CodeStep Step, string Id)>();
-        foreach (var (step, id) in applicable)
+        PackageVersion? firstGate = null;
+        foreach (var (step, id, gate) in applicable)
         {
             if (step.Names is null || step.Names.Any(places.ContainsKey))
+            {
                 needed.Add((step, id));
+                firstGate = firstGate is null || gate < firstGate ? gate : firstGate;
+            }
             else if (item.Report?.Find(id) is { Status: UpgradeStepStatus.NotRun } result)
                 result.Status = UpgradeStepStatus.NotNeeded;
         }
-        return new Plan(needed, places);
+        return new Plan(needed, places, firstGate);
     }
 
-    /// <summary>The code steps of a pending upgrade that run, and where its code has the names of these steps.</summary>
-    internal sealed record Plan(List<(CodeStep Step, string Id)> Steps, Dictionary<string, List<CodePlace>> Places);
+    /// <summary>
+    /// The code steps of a pending upgrade that run, where its code has the names of these steps, and the lowest gate of these
+    /// steps (null when none runs).
+    /// </summary>
+    internal sealed record Plan(List<(CodeStep Step, string Id)> Steps, Dictionary<string, List<CodePlace>> Places, PackageVersion? FirstGate);
 
     /// <summary>
     /// Folds <paramref name="steps"/> over the project <paramref name="projectId"/>, each on the solution the previous one

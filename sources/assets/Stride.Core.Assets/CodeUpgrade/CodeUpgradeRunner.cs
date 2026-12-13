@@ -35,6 +35,12 @@ public interface ICodeUpgradeRunner
     bool HasSourceMigrations(IReadOnlyList<PendingCodeUpgrade> pending);
 
     /// <summary>
+    /// The lowest gate of the source migrations that run for <paramref name="pending"/>, or <c>null</c> when none runs or the
+    /// runner can't tell: a build at or above it no longer has what the migration looks for.
+    /// </summary>
+    PackageVersion? FindFirstGate(PendingCodeUpgrade pending);
+
+    /// <summary>
     /// Runs the source migrations of <paramref name="pending"/>.
     /// </summary>
     /// <param name="solutionPath">The solution to open (already restored at the old versions), or <c>null</c> for a standalone project.</param>
