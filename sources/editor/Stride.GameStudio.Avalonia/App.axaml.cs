@@ -13,6 +13,7 @@ using MarkView.Avalonia;
 using MarkView.Avalonia.Rendering;
 using Stride.Assets;
 using Stride.Assets.Editor;
+using Stride.Assets.Editor.Avalonia.Templates;
 using Stride.Assets.Templates;
 using Stride.Core.Assets.Editor;
 using Stride.Core.Assets.Editor.Components.Build;
@@ -442,7 +443,7 @@ public partial class App : Application
         serviceProvider.RegisterService(new NotificationsViewModel(serviceProvider));
         serviceProvider.RegisterService(new EditorDialogService(serviceProvider));
         // The Template packages window of the start screen
-        serviceProvider.RegisterService(new Stride.Assets.Editor.Avalonia.Templates.AvaloniaTemplatePackagesService(serviceProvider));
+        serviceProvider.RegisterService(new AvaloniaTemplatePackagesService(serviceProvider));
         return serviceProvider;
     }
 }
