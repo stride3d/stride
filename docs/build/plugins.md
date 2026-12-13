@@ -77,7 +77,7 @@ The game's executable project builds the `Assets` companions declared along its 
 
 ## Creating a plugin
 
-- **Game Studio**: can be created in an existing solution or as a new Stride project. For former, the runtime plugin (C# project without the `StridePackageKind` property) gets added as a reference to the package containing the Game Settings asset (a user can pick which one if there are multiple).
+- **Game Studio**: can be created in an existing solution or as a new Stride project. For the former, the runtime plugin (C# project without the `StridePackageKind` property) gets added as a reference to the package containing the Game Settings asset (a user can pick which one if there are multiple).
 - **Command line**: with the [`stride` CLI](../../sources/launcher/README.md) or a `dotnet new` install of `Stride.Templates.Games`:
   ```bash
   dotnet new stride-plugin -n MyPlugin -o MyPlugin
