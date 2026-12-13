@@ -93,8 +93,7 @@ public static class Parsers
         isOverride = false;
         isAbstract = false;
         isClone = false;
-        bool matched = false;
-        // legacy
+        var modifiersEnd = position;
         while (
             Tokens.AnyOf(
                 [
@@ -102,14 +101,15 @@ public static class Parsers
                     "override",
                     "clone",
                     "abstract",
-                    "static"
+                    "static",
+                    "inline" // HLSL functions are inline by default.
                 ],
                 ref scanner,
                 out string? match,
                 advance: true)
             && Spaces1(ref scanner, result, out _))
         {
-            matched = true;
+            modifiersEnd = scanner.Position;
             if (match == "stage")
                 isStaged = true;
             else if (match == "override")
@@ -120,11 +120,10 @@ public static class Parsers
                 isAbstract = true;
             else if (match == "static")
                 isStatic = true;
-            else break;
         }
-        if (!advance)
-            scanner.Position = position;
-        return matched;
+        // AnyOf can consume the start of a return type such as inlineResult.
+        scanner.Position = advance ? modifiersEnd : position;
+        return modifiersEnd != position;
     }
 
     public static bool VariableModifiers<TScanner>(ref TScanner scanner, ParseResult result, out bool isStaged, out bool isCompose, out StreamKind streamKind, out InterpolationModifier interpolation, out TypeModifier typeModifier, out StorageClass storageClass, bool advance = true)
