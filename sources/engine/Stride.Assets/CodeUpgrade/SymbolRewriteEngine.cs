@@ -147,11 +147,15 @@ internal static class SymbolRewriteEngine
         if (document.FilePath is null || !document.SupportsSyntaxTree)
             return false;
 
-        if (document.FilePath.EndsWith(".sdsl.cs", StringComparison.OrdinalIgnoreCase) || document.FilePath.EndsWith(".sdfx.cs", StringComparison.OrdinalIgnoreCase))
+        if (IsShaderCode(document.FilePath))
             return false;
 
         return !IsUnderOutputDirectory(document);
     }
+
+    /// <summary>Whether the file is the C# of a shader or an effect (<c>.sdsl.cs</c>, <c>.sdfx.cs</c>), which no step changes.</summary>
+    internal static bool IsShaderCode(string path)
+        => path.EndsWith(".sdsl.cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".sdfx.cs", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// <see cref="IsUpgradableSource(Document)"/> for the document holding <paramref name="tree"/>; false for a tree of no

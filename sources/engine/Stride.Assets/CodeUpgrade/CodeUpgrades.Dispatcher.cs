@@ -95,7 +95,8 @@ public static partial class CodeUpgrades
                 }
             }
             return solution;
-        });
+        })
+        { Names = ["For", "ForEach", "ForBatched"] };
     }
 
     /// <param name="Invocation">The call.</param>

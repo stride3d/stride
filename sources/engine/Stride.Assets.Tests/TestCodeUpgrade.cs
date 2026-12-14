@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -14,6 +15,7 @@ using Stride.Assets;
 using Stride.Core;
 using Stride.Core.Assets;
 using Stride.Core.Diagnostics;
+using Stride.Core.IO;
 using Xunit;
 using static Stride.Assets.CodeUpgrades;
 
@@ -902,6 +904,82 @@ public class TestCodeUpgrade
         Assert.Equal((6, "Old → Other"), (missed.Line, missed.Change));
         var line = (await solution.GetDocument(documentId)!.GetTextAsync()).Lines[missed.Line - 1].ToString();
         Assert.StartsWith("New()", line[(missed.Column - 1)..], StringComparison.Ordinal);
+    }
+
+    // Against an older build than the code was written for, each change a step makes is to review, placed in the upgraded code
+    [Fact]
+    public async Task ChangesMadeAgainstAnOlderBuildAreToReview()
+    {
+        var source = """
+            namespace TestNs
+            {
+                class Target { public void Old() { } }
+                class Usage { void A(Target t) => t.Old(); }
+            }
+            """;
+        var (workspace, solution, projectId, documentId) = CreateSolution(source, DocumentationMode.Parse);
+        using var _ = workspace;
+        List<(CodeStep Step, string Id)> steps =
+        [
+            (Rewrite(MemberRename("TestNs.Target", "Old", "New")), "My-1.0.0-C1"),
+            (Custom("Adds a line", async (input, targets, cancellationToken)
+                => input.WithDocumentText(documentId, SourceText.From("// Two\n" + await input.GetDocument(documentId)!.GetTextAsync(cancellationToken)))), "My-1.0.0-C2"),
+        ];
+        var report = new UpgraderReport("My", new PackageVersion("0.9.0"), new PackageVersion("1.0.0"), steps.Select(x => new UpgradeStepInfo(x.Id, x.Step.Title, null)))
+        {
+            CodeBuild = new PackageVersion("0.8.0"),
+        };
+
+        solution = await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, steps, report, "Test.csproj", new LoggerResult(), CancellationToken.None);
+
+        Assert.Equal([UpgradeStepStatus.Done, UpgradeStepStatus.Done], report.Steps.Select(x => x.Status));
+        Assert.All(report.Steps, x => Assert.True(x.IsLeftover));
+        var renamed = Assert.Single(report.Steps[0].ChangesToReview);
+        Assert.Equal((5, "Old → New"), (renamed.Line, renamed.Change));
+        var line = (await solution.GetDocument(documentId)!.GetTextAsync()).Lines[renamed.Line - 1].ToString();
+        Assert.StartsWith("New()", line[(renamed.Column - 1)..], StringComparison.Ordinal);
+        Assert.Equal((1, "add // Two"), (report.Steps[1].ChangesToReview.Single().Line, report.Steps[1].ChangesToReview.Single().Change));
+    }
+
+    // Against a build that may lack API the code uses, or without packages the restore lacks, a name a step changes whose code
+    // doesn't bind there, and that the upgrade left, is a place not checked. One bound to a member of the user's own is not what
+    // the step changes.
+    [Fact]
+    public async Task ANameThatDoesNotBindWhereTheStepsRanIsAPlaceNotChecked()
+    {
+        var source = """
+            namespace TestNs
+            {
+                class Target { }
+                class Base { }
+                class Usage { void A(Target t) => t.Old(); }
+                class Derived : Base { public override void Old() { } }
+                class Own { public void Old() { } void B() => Old(); }
+            }
+            """;
+        var (workspace, solution, projectId, _) = CreateSolution(source, DocumentationMode.Parse);
+        using var _ = workspace;
+        List<(CodeStep Step, string Id)> steps = [(Rewrite(MemberRename("TestNs.Target", "Old", "New")), "My-1.0.0-C1")];
+        UpgraderReport Report(string? build) => new("My", new PackageVersion("0.9.0"), new PackageVersion("1.0.0"), steps.Select(x => new UpgradeStepInfo(x.Id, x.Step.Title, null)))
+        {
+            CodeBuild = build is null ? null : new PackageVersion(build),
+        };
+
+        var older = Report("0.8.0");
+        await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, steps, older, "Test.csproj", new LoggerResult(), CancellationToken.None);
+        var exact = Report(null);
+        await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, steps, exact, "Test.csproj", new LoggerResult(), CancellationToken.None);
+        var leftOut = Report(null);
+        leftOut.PackagesLeftOut = ["Some.Lib"];
+        var leftOutLog = new LoggerResult();
+        await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, steps, leftOut, "Test.csproj", leftOutLog, CancellationToken.None);
+
+        Assert.Equal([(5, 41, "Old"), (6, 49, "Old")], older.Steps[0].PlacesNotChecked.Select(x => (x.Line, x.Column, x.Name)));
+        Assert.True(older.Steps[0].IsLeftover);
+        Assert.Equal([(5, 41, "Old"), (6, 49, "Old")], leftOut.Steps[0].PlacesNotChecked.Select(x => (x.Line, x.Column, x.Name)));
+        Assert.Contains(leftOutLog.Messages, x => x.Text.Contains("place(s) whose code doesn't bind without [Some.Lib], which its restore lacks: check them by hand.", StringComparison.Ordinal));
+        // Against the version the code was written for, code that doesn't bind is a build error
+        Assert.Empty(exact.Steps[0].PlacesNotChecked);
     }
 
     // A change a step makes on the code as the user wrote it, in code an earlier step deleted, is not a change left to make
@@ -2020,5 +2098,108 @@ public class TestCodeUpgrade
         // The second migration runs on the code the first one changed
         Assert.Contains("protected override bool IsRawPressed(int button) => Trigger > 0;", result);
         AssertCompiles(result.Replace(OldBase, NewBase));
+    }
+
+    [Fact]
+    public void EachFactoryNamesWhatItsReferencesHave()
+    {
+        Assert.Equal(["Old"], Rewrite(MemberRename("TestNs.Target", "Old", "New")).Names);
+        Assert.Equal(["IsSRgb"], Rewrite(MethodToProperty("TestNs.Target", "IsSRgb")).Names);
+        Assert.Equal(["Free"], Rewrite(StaticMemberMove("TestNs.Utilities", "Free", "TestNs.MemoryUtilities")).Names);
+        // A constructor isn't named where it is called, the parameter of a named argument is
+        Assert.Equal(["count"], Rewrite(ParameterRename("TestNs.Target", ".ctor", "count", "indexCount")).Names);
+        Assert.Null(Rewrite(MemberRename("TestNs.Target", "op_Addition", "op_Subtraction")).Names);
+        // An attribute is written with or without its suffix; a generic type without its arity
+        Assert.Equal(["ThingAttribute", "Thing"], Rewrite(TypeRename("TestNs.ThingAttribute", "TestNs.OtherAttribute")).Names);
+        Assert.Equal(["Box"], Rewrite(TypeRename("TestNs.Box`1", "TestNs.Crate`1")).Names);
+        Assert.Equal(["SharpDX", "Shaders"], RemoveUnusedUsings("SharpDX", "Stride.Core.Shaders").Names);
+        Assert.Equal(["State"], PropertyOverrideRename("TestNs.Device", "State", "RawState", SyntaxKind.ProtectedKeyword).Names);
+        Assert.Equal(["For", "ForEach", "ForBatched"], DispatcherCallbacksToStaticLambdas().Names);
+
+        // A step made of parts has the names of all of them, unless one can't name its own
+        Assert.Equal(["Old", "Other"], Rewrite(MemberRename("TestNs.Target", "Old", "New"), MemberRename("TestNs.Target", "Other", "Next")).Names);
+        Assert.Equal(["Old", "State"], Combine("Both", Rewrite(MemberRename("TestNs.Target", "Old", "New")), PropertyOverrideRename("TestNs.Device", "State", "RawState", SyntaxKind.ProtectedKeyword)).Names);
+        var unnamed = new SymbolRewrite(_ => [], (_, _, _) => { }) { Description = "Change the code" };
+        Assert.Null(Rewrite(MemberRename("TestNs.Target", "Old", "New"), unnamed).Names);
+        Assert.Null(Combine("Both", Rewrite(MemberRename("TestNs.Target", "Old", "New")), Custom("Change the code", (solution, _, _) => Task.FromResult(solution))).Names);
+        Assert.Equal(["Old"], (Rewrite(MemberRename("TestNs.Target", "Old", "New")) with { MayChangeBehaviour = true }).Names);
+
+        // Their matches are found through the types: a derived type, an implementation, needs no name of them
+        Assert.Null(InterfaceMemberAdd("TestNs.IDevice", "public int Count { get; }", "TestNs").Names);
+        Assert.Null(AddAttributeToStaticFieldHolders("TestNs.Key", "TestNs.KeysAttribute").Names);
+        Assert.Null(Custom("Change the code", (solution, _, _) => Task.FromResult(solution)).Names);
+    }
+
+    [Fact]
+    public void TheScanFindsIdentifiersNotCommentsOrStrings()
+    {
+        var file = Path.Combine(Directory.CreateTempSubdirectory("stride-code-scan-").FullName, "Script.cs");
+        try
+        {
+            File.WriteAllText(file, """
+                // Old, in a comment
+                /// <summary>Calls <see cref="Target.Old"/>.</summary>
+                [Thing]
+                class Script
+                {
+                    string name = "Old";
+                    string Text(Target target) => $"{target.Old()}";
+                #if NOT_DEFINED_HERE
+                    void Hidden() => Gone();
+                #endif
+                }
+                """);
+
+            var places = CodeNameScan.Find([file, file + ".missing"], new HashSet<string> { "Old", "Thing", "ThingAttribute", "Gone", "Missing" });
+
+            // The cref and the interpolation; then the attribute as written, and the code a #if leaves out
+            Assert.Equal([2, 7], places["Old"].Select(x => x.Line));
+            Assert.Equal([3], places["Thing"].Select(x => x.Line));
+            Assert.Equal([9], places["Gone"].Select(x => x.Line));
+            Assert.Equal(file, places["Old"][0].Path);
+            Assert.False(places.ContainsKey("ThingAttribute"));
+            Assert.False(places.ContainsKey("Missing"));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OnlyTheStepsWhoseNamesTheCodeHasRun()
+    {
+        RuntimeHelpers.RunModuleConstructor(typeof(StridePackageUpgrader).Module.ModuleHandle);
+        var upgrader = AssetRegistry.GetPackageUpgrader("Stride.Engine");
+        var from = new PackageVersion("4.5.4");
+        var file = Path.Combine(Directory.CreateTempSubdirectory("stride-code-plan-").FullName, "Script.cs");
+        try
+        {
+            File.WriteAllText(file, "class Script { Stride.VirtualReality.VRApi Api => Stride.VirtualReality.VRApi.Oculus; }\n");
+            var report = new UpgraderReport(upgrader.Attribute.Name, from, upgrader.Attribute.UpdatedVersionRange.MinVersion, upgrader.GetUpgradeSteps(from));
+            var item = new PendingCodeUpgrade(upgrader, new UFile(Path.ChangeExtension(file, ".csproj")), from) { Report = report, SourceFiles = [file] };
+
+            var plan = RoslynCodeUpgradeRunner.CreatePlan(item);
+
+            // The step of VRApi.Oculus runs; the one of the VR compositing types, which the code doesn't name, is not needed
+            Assert.Contains("Stride-4.5.10-C3", plan.Steps.Select(x => x.Id));
+            Assert.DoesNotContain("Stride-4.5.10-C2", plan.Steps.Select(x => x.Id));
+            Assert.Equal(UpgradeStepStatus.NotRun, report.Find("Stride-4.5.10-C3")!.Status);
+            Assert.Equal(UpgradeStepStatus.NotNeeded, report.Find("Stride-4.5.10-C2")!.Status);
+            Assert.Equal([1], plan.Places["Oculus"].Select(x => x.Line));
+
+            // Without the files, every step runs
+            var unknown = RoslynCodeUpgradeRunner.CreatePlan(new PendingCodeUpgrade(upgrader, item.ProjectFullPath, from));
+            Assert.Contains("Stride-4.5.10-C2", unknown.Steps.Select(x => x.Id));
+
+            // Upgraded without its code steps: each lists the places of its names
+            new RoslynCodeUpgradeRunner().ReportPlaces(item, new LoggerResult());
+            Assert.Contains((1, 79, "Oculus"), report.Find("Stride-4.5.10-C3")!.PlacesNotChecked.Select(x => (x.Line, x.Column, x.Name)));
+            Assert.Empty(report.Find("Stride-4.5.10-C2")!.PlacesNotChecked);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+        }
     }
 }

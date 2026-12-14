@@ -21,6 +21,49 @@ The log and `upgrade-report.md` link each step to its section below. A section s
 
 ![Game Studio asks to revert or keep the files of a failed upgrade](media/upgrade-failed.webp)
 
+## Code steps and the packages of your version
+
+Code steps read your code with the Stride packages it was written for, the version your project names: the API they change is only in those. Before they run, the upgrade looks in your C# files for the names each code step changes, such as the name of a renamed member. Names in comments and strings don't count. A step whose names your code doesn't have doesn't run: `upgrade-report.md` lists it as not needed. A code step that can't name what it changes always runs, such as a custom step, or one that changes a constructor, an operator, a conversion or an indexer, whose uses don't spell its name. When no code step is needed, the upgrade doesn't need the packages of your version.
+
+When no feed has your version, such as a local build (`4.5.4-dev14`) that only your computer had, code steps run against another published build. The builds are those of your project's NuGet sources, such as nuget.org or the nightly feed, and those in the NuGet packages of your computer (`%UserProfile%\.nuget\packages`), which has every build it restored. That also works offline: when a feed can't be read and your version isn't in these packages, the upgrade takes a build from them. A build of the same or a later number counts only when every Stride package your project references has it: your NuGet packages may have a nightly of `Stride.Engine` but not of `Stride.Audio`. The log names the build, in a warning when its number isn't the one of your version. The build is chosen in this order:
+
+1. A build of the same number, such as a nightly of 4.5.4. Every build of a number has the API of that number.
+2. Else the lowest build of a later number that is below the first code step your code needs. From that step on, the API it changes is gone.
+3. Else the newest older build, such as 4.4.4 for 4.5.1. It lacks the API that came after it, so `upgrade-report.md` lists each change of the code steps as one to review, and says why above them. While the code steps run, a reference to a package that this build doesn't have is left out of the project.
+
+```mermaid
+flowchart TD
+  A{Does your code use a name that a code step changes?} -->|no| N[No packages of your version needed]
+  A -->|yes, or a step can't name what it changes| B{Does a feed have your version?}
+  B -->|yes| V[Code steps run against your version]
+  B -->|no| C{A published build of the same number?}
+  C -->|yes| P[Code steps run against that build]
+  C -->|no| D{A published build of a later number, below the first code step your code needs?}
+  D -->|yes| P
+  D -->|no| E{An older published build?}
+  E -->|yes| R[Code steps run against it, and each change is to review]
+  E -->|no| Q{{You choose: upgrade without migrating code?}}
+  Q -->|Stop, the default| S[The upgrade stops before changing anything]
+  Q -->|Upgrade without migrating code| W[Project steps run, code steps are listed as not run]
+  classDef choice stroke-width:3px,stroke-dasharray:6 3
+  class Q choice
+```
+
+A local build of another checkout is never taken. A fork's build (`4.5.10-mystudio.7`) takes the fork's builds first, older ones included, and Stride's own only when the fork has none: the fork's number is the one of the Stride branch it merged.
+
+An older build, or Stride's own build for a fork, lacks some API that your code uses, so that code doesn't compile against it. A code step can't tell whether such code is what it changes. `upgrade-report.md` lists these places under **Needs your review**: each place with a name the step changes that the step left as it was, and whose code doesn't compile against that build. Check them by hand.
+
+A package that neither a feed nor the NuGet packages of your computer has, such as a library of your game when you are offline, doesn't stop the code steps: they run without it. A package of Stride, or of the plugin whose code steps run, or a package they depend on, is needed: without it, those code steps can't run. Code that uses a package they ran without doesn't compile there either, so `upgrade-report.md` lists those places under **Needs your review** too, and names the packages.
+
+The upgrade still starts from your version. Its project steps, its record and `upgrade-report.md` use that version, and the report names the build the code steps ran against.
+
+When a code step is needed but can't run, as the project isn't restored or no build fits, Game Studio asks first:
+
+- **Stop**, the default: the upgrade of the project stops before it changes anything, and says why. `upgrade-report.md` starts with a section **Stopped: nothing was changed**, with the reason and what to do, then lists the steps that the next upgrade runs. Nothing there is to do by hand: fix the reason, then upgrade again.
+- **Upgrade without migrating code**: the project steps run, and the project moves to the new version. `upgrade-report.md` lists the code steps under **Not run**, with why, and with each place of your code that has a name a step changes. Fix that code by hand: the build errors point to most of it.
+
+`stride upgrade` stops unless you pass `--without-code-steps`. A tool that runs the upgrade, such as the Visual Studio extension, asks the question with `--ask-without-code-steps`.
+
 ## Finish an unfinished upgrade
 
 A project with an unfinished upgrade opens as it is. While the upgrade is unfinished, Game Studio shows a banner:

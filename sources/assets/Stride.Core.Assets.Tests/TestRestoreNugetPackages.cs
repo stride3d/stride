@@ -52,6 +52,22 @@ public class TestRestoreNugetPackages : IDisposable
     }
 
     [Fact]
+    public async Task ASourceThatCantBeReadIsAWarningWhenAskedAndEachMissingPackageAnError()
+    {
+        var project = WriteProject("Stride.Restore.Test.Missing");
+        Directory.Delete(Path.Combine(directory, "feed"));
+        var log = new LoggerResult();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => VSProjectHelper.RestoreNugetPackages(log, project, ignoreFailedSources: true));
+
+        Assert.Contains("NU1101", exception.Message);
+        Assert.Contains("Stride.Restore.Test.Missing", exception.Message);
+        Assert.DoesNotContain("NU1301", exception.Message);
+        // The upgrade reads why from the assets file
+        Assert.Contains("NU1801", File.ReadAllText(Path.Combine(directory, "obj", "project.assets.json")));
+    }
+
+    [Fact]
     public async Task AProjectReferencingALibraryOnAWorkloadOutOfSupportRestores()
     {
         // As the Android and iOS workloads declare a net6.0 library: its out-of-support warning is an error

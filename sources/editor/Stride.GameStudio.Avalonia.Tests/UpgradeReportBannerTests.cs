@@ -5,7 +5,9 @@ using System.Xml.Linq;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
+using Stride.Core;
 using Stride.Core.Assets;
+using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Presentation.Commands;
 using Stride.GameStudio.Avalonia.Tests.Helpers;
 using Stride.GameStudio.Avalonia.Views;
@@ -46,6 +48,39 @@ public sealed class UpgradeReportBannerTests
         {
             window.Close();
         }
+    }
+
+    [Fact]
+    public void TheBannerSaysWhyAnUpgradeStoppedOnceForTheProjectsThatShareTheReason()
+    {
+        var noFeed = new UpgradeStop("no feed has Stride.Engine 4.5.4-dev14", "Set its references to a release, then upgrade again.");
+
+        Assert.Equal("The upgrade of MoCapTest, MoCapTest.Windows stopped before changing anything: no feed has Stride.Engine 4.5.4-dev14. Set its references to a release, then upgrade again.",
+            UpgradeReportBannerViewModel.FormatStopped([("MoCapTest", noFeed), ("MoCapTest.Windows", noFeed)]));
+        Assert.Equal($"The upgrade of Game, Tools stopped before changing anything: see why in {UpgradeReportWriter.FileName}.",
+            UpgradeReportBannerViewModel.FormatStopped([("Game", noFeed), ("Tools", new UpgradeStop("it isn't restored, so its code steps can't run"))]));
+    }
+
+    [Fact]
+    public void TheBannerSaysWhyTheCodeWasNotMigrated()
+    {
+        var notRestored = new UpgradeStop("it isn't restored, so its code steps can't run", "Restore it, then upgrade again.");
+
+        Assert.Equal($"The code of Game, Game.Windows wasn't migrated, as it isn't restored, so its code steps can't run: fix it by hand, from the build errors and the places listed in {UpgradeReportWriter.FileName}, then remove it.",
+            UpgradeReportBannerViewModel.FormatWithoutCodeSteps([("Game", notRestored), ("Game.Windows", notRestored)]));
+        Assert.Equal($"The code of Game, Tools wasn't migrated: fix it by hand, from the build errors and the places listed in {UpgradeReportWriter.FileName}, then remove it.",
+            UpgradeReportBannerViewModel.FormatWithoutCodeSteps([("Game", notRestored), ("Tools", new UpgradeStop("no feed has Stride.Engine 4.5.4-dev14"))]));
+    }
+
+    [Fact]
+    public void TheBannerNamesTheOlderBuildTheCodeWasMigratedAgainst()
+    {
+        static UpgraderReport Migrated(string from, string build) => new("Stride", new PackageVersion(from), new PackageVersion("4.5.11"), []) { CodeBuild = new PackageVersion(build) };
+
+        Assert.Equal($"The code of MoCapTest, MoCapTest.Windows was migrated against Stride 4.4.4, older than its 4.5.1, which no feed has: check the changes listed in {UpgradeReportWriter.FileName}, then remove it.",
+            UpgradeReportBannerViewModel.FormatOlderBuilds([("MoCapTest", Migrated("4.5.1", "4.4.4")), ("MoCapTest.Windows", Migrated("4.5.1", "4.4.4"))]));
+        Assert.Equal($"The code of Game, Tools was migrated against older builds than it was written for, as no feed has those versions: check the changes listed in {UpgradeReportWriter.FileName}, then remove it.",
+            UpgradeReportBannerViewModel.FormatOlderBuilds([("Game", Migrated("4.5.1", "4.4.4")), ("Tools", Migrated("4.5.2", "4.4.4"))]));
     }
 
     [AvaloniaFact]

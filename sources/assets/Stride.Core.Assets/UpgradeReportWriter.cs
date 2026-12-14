@@ -22,6 +22,12 @@ public static class UpgradeReportWriter
     // The number of frames of an exception the report shows: the log has the whole stack
     private const int StackFrameCount = 3;
 
+    // The number of places not checked the report shows for a step: the log has them all
+    private const int PlacesNotCheckedListed = 5;
+
+    // The outcome of the upgrade of a project that stopped before a step ran
+    private const string Stopped = "stopped before changing anything";
+
     /// <summary>
     /// The file whose folder holds the <see cref="FileName"/> of the project: the solution nearest to the project that lists it
     /// (see <see cref="Solution.FindContaining"/>), else the project.
@@ -198,7 +204,7 @@ public static class UpgradeReportWriter
         foreach (var step in project.Upgraders.SelectMany(x => x.Steps))
         {
             var line = $"  {StatusName(step.Status),-8} {(step.Id is null ? "" : step.Id + " ")}{step.Title}";
-            if (step.Status == UpgradeStepStatus.Partial)
+            if (LeftParts(step).Any())
                 line += $" ({string.Join(", ", LeftParts(step))})";
             yield return line;
         }
@@ -206,18 +212,20 @@ public static class UpgradeReportWriter
 
     /// <summary>
     /// The steps of the upgrade of the project that aren't done, as a Markdown list with their status, each ID linked to its
-    /// section of the upgrade guide.
+    /// section of the upgrade guide; or why the upgrade stopped, when it stopped before it changed anything.
     /// </summary>
     public static string FormatStepsLeftList(ProjectUpgradeReport project)
     {
         ArgumentNullException.ThrowIfNull(project);
-        return string.Join("\n", project.Upgraders.SelectMany(x => x.Steps).Where(x => x.Status != UpgradeStepStatus.Done).Select(step =>
+        if (project.Stop is { } stop)
+            return $"- {Stopped}: {stop}";
+        return string.Join("\n", project.Upgraders.SelectMany(x => x.Steps).Where(x => x.IsLeftover).Select(step =>
         {
             var line = $"- {StatusName(step.Status)} {(step.Id is null ? "" : FormatIdLink(step.Id, step.HelpLink) + " ")}{step.Title}";
             // A part of the upgrade that is not a step says why it failed: the projects it references, for example
             if (step.Id is null && step.Error is not null)
                 return $"{line}: {step.Error.ReplaceLineEndings(" ")}";
-            return step.Status == UpgradeStepStatus.Partial ? $"{line} ({string.Join(", ", LeftParts(step))})" : line;
+            return LeftParts(step).Any() ? $"{line} ({string.Join(", ", LeftParts(step))})" : line;
         }));
     }
 
@@ -247,6 +255,15 @@ public static class UpgradeReportWriter
         if (paragraph.Count > 0)
             builder.Append('\n').Append(string.Join(' ', paragraph)).Append('\n');
 
+        // Why the upgrade of some projects stopped comes first, once for the projects that stopped for the same reason
+        var stops = projects.Where(x => x.Stop is not null).GroupBy(x => x.Stop!).ToList();
+        if (stops.Count > 0)
+        {
+            builder.Append("\n### Stopped: nothing was changed\n");
+            foreach (var stop in stops)
+                builder.Append($"\nThe upgrade of {string.Join(", ", stop.Select(x => Code(x.ProjectFullPath.GetFileNameWithoutExtension())))} {Stopped}: {stop.Key}\n");
+        }
+
         foreach (var project in projects)
         {
             var projectVersions = FormatVersions(project, " → ");
@@ -260,7 +277,23 @@ public static class UpgradeReportWriter
     private static void AppendProject(StringBuilder builder, ProjectUpgradeReport project, string directory)
     {
         var steps = project.Upgraders.SelectMany(x => x.Steps).ToList();
-        var counts = string.Join(", ", new[] { UpgradeStepStatus.Done, UpgradeStepStatus.Failed, UpgradeStepStatus.Partial, UpgradeStepStatus.NotRun }
+        if (project.Stop is not null)
+        {
+            // No step ran, so none is to do by hand: they are what the next upgrade runs
+            var next = steps.Where(x => x.Status != UpgradeStepStatus.NotNeeded).ToList();
+            builder.Append(next.Count switch
+            {
+                0 => "No step ran.\n",
+                1 => "No step ran. The next upgrade runs this step:\n\n",
+                _ => $"No step ran. The next upgrade runs these {next.Count} steps:\n\n",
+            });
+            foreach (var step in next)
+                builder.Append("- ").Append(FormatStep(step)).Append('\n');
+            AppendNotNeeded();
+            return;
+        }
+
+        var counts = string.Join(", ", new[] { UpgradeStepStatus.Done, UpgradeStepStatus.Failed, UpgradeStepStatus.Partial, UpgradeStepStatus.NotRun, UpgradeStepStatus.NotNeeded }
             .Select(status => (Status: status, Count: steps.Count(x => x.Status == status)))
             .Where(x => x.Count > 0)
             .Select(x => $"{x.Count} {StatusName(x.Status)}"));
@@ -269,13 +302,35 @@ public static class UpgradeReportWriter
             builder.Append(" Also upgraded: ").Append(string.Join(", ", project.Upgraders.Skip(1).Select(x => FormatVersions(x, " → ")))).Append('.');
         builder.Append('\n');
 
-        // The leftovers of a step that may change behaviour silently come first: the build doesn't point to them
+        // Why the changes and places of the steps that ran are to review, once above every group that lists them: the code steps
+        // ran against a build that may lack API the code uses, or without some of its packages
+        var toReview = steps.Where(x => x.Status != UpgradeStepStatus.NotRun && (x.ChangesToReview.Count > 0 || x.PlacesNotChecked.Count > 0)).ToList();
+        var buildNote = project.Upgraders.FirstOrDefault(x => x.CodeBuildMayLackApi) is { } build
+            ? build.IsCodeBuildOlder
+                ? $"The code steps ran against {build.Name} {build.CodeBuild}, older than {build.FromVersion}, which no feed has. That build lacks the API of the versions between them: check each change, and each place not checked."
+                : $"The code steps ran against {build.Name} {build.CodeBuild}, as no feed has {build.FromVersion}. That build lacks the API of your fork: check each place not checked."
+            : null;
+        var leftOutNote = project.Upgraders.FirstOrDefault(x => x.PackagesLeftOut.Count > 0) is { } leftOut
+            ? $"The code steps ran without {string.Join(", ", leftOut.PackagesLeftOut)}, which neither a feed nor the NuGet packages of this computer has. The code that uses them doesn't bind: check each place not checked."
+            : null;
+        if (toReview.Count > 0 && (buildNote ?? leftOutNote) is not null)
+            builder.Append('\n').Append(string.Join(" ", new[] { buildNote, leftOutNote }.OfType<string>())).Append('\n');
+
+        // The leftovers of a step that may change behaviour silently come first: the build doesn't point to them. Then the other
+        // changes and places to review, which may be wrong where the API changed.
         var silent = steps.Where(x => x.IsLeftover && x.MayChangeBehaviour).ToList();
         AppendGroup("May change behaviour silently", silent);
+        var review = toReview.Where(x => !silent.Contains(x)).ToList();
+        AppendGroup("Needs your review", review);
         foreach (var (status, heading) in new[] { (UpgradeStepStatus.Failed, "Failed"), (UpgradeStepStatus.Partial, "Partial"), (UpgradeStepStatus.NotRun, "Not run") })
-            AppendGroup(heading, steps.Where(x => x.Status == status && !silent.Contains(x)).ToList());
+        {
+            AppendGroup(heading, steps.Where(x => x.Status == status && !silent.Contains(x) && !review.Contains(x)).ToList(),
+                status == UpgradeStepStatus.NotRun && project.Upgraders.FirstOrDefault(x => x.CodeStepsSkipped is not null) is { } skipped
+                    ? $"The project was upgraded without its code steps: {skipped.CodeStepsSkipped!.Reason}. Fix its code by hand: the build errors point to it, and the places listed have a name that a step changes."
+                    : null);
+        }
 
-        var done = steps.Where(x => x.Status == UpgradeStepStatus.Done).ToList();
+        var done = steps.Where(x => x.Status == UpgradeStepStatus.Done && !x.IsLeftover).ToList();
         if (done.Count > 0)
         {
             builder.Append($"\n<details>\n<summary>Done ({done.Count})</summary>\n\n");
@@ -293,16 +348,32 @@ public static class UpgradeReportWriter
             builder.Append("\n</details>\n");
         }
 
-        void AppendGroup(string heading, List<UpgradeStepResult> group)
+        AppendNotNeeded();
+
+        void AppendNotNeeded()
+        {
+            var notNeeded = steps.Where(x => x.Status == UpgradeStepStatus.NotNeeded).ToList();
+            if (notNeeded.Count == 0)
+                return;
+
+            builder.Append($"\n<details>\n<summary>Not needed ({notNeeded.Count})</summary>\n\nThe code doesn't use what these steps change.\n\n");
+            foreach (var step in notNeeded)
+                builder.Append("- ").Append(FormatStep(step)).Append('\n');
+            builder.Append("\n</details>\n");
+        }
+
+        void AppendGroup(string heading, List<UpgradeStepResult> group, string? intro = null)
         {
             if (group.Count == 0)
                 return;
 
             builder.Append($"\n#### {heading}\n\n");
+            if (intro is not null)
+                builder.Append(intro).Append("\n\n");
             foreach (var step in group)
             {
                 builder.Append(project.Outcome == UpgradeOutcome.Reverted ? "- " : "- [ ] ").Append(FormatStep(step));
-                if (heading != StatusHeading(step.Status))
+                if (heading != StatusHeading(step.Status) && step.Status != UpgradeStepStatus.Done)
                     builder.Append(" (").Append(StatusName(step.Status)).Append(')');
                 builder.Append('\n');
                 if (step.Error is not null)
@@ -320,6 +391,14 @@ public static class UpgradeReportWriter
                 }
                 foreach (var change in step.MissedChanges)
                     builder.Append("  - ").Append(Code($"{Relative(directory, change.Path)}({change.Line},{change.Column})")).Append(": ").Append(Code(change.Change)).Append(", not applied\n");
+                foreach (var change in step.ChangesToReview)
+                    builder.Append("  - ").Append(Code($"{Relative(directory, change.Path)}({change.Line},{change.Column})")).Append(": ").Append(Code(change.Change)).Append(", to review\n");
+                // Every place of a step that may change behaviour silently: the build doesn't point to them
+                var places = step.MayChangeBehaviour ? step.PlacesNotChecked : step.PlacesNotChecked.Take(PlacesNotCheckedListed).ToList();
+                foreach (var place in places)
+                    builder.Append("  - ").Append(Code($"{Relative(directory, place.Path)}({place.Line},{place.Column})")).Append(": ").Append(Code(place.Name)).Append(", not checked\n");
+                if (places.Count < step.PlacesNotChecked.Count)
+                    builder.Append("  - ").Append(Plural(step.PlacesNotChecked.Count - places.Count, "more place")).Append(" not checked: see the log\n");
             }
         }
     }
@@ -366,13 +445,17 @@ public static class UpgradeReportWriter
             : $" ({Plural(step.ChangedFiles.Count, "file")})";
     }
 
-    // What a partial step left: "1 file left unchanged, 2 changes not made"
+    // What a step left: "1 file left unchanged, 2 changes not made, 3 changes to review"
     private static IEnumerable<string> LeftParts(UpgradeStepResult step)
     {
         if (step.FailedUnits.Count > 0)
             yield return $"{Plural(step.FailedUnits.Count, "file")} left unchanged";
         if (step.MissedChanges.Count > 0)
             yield return $"{Plural(step.MissedChanges.Count, "change")} not made";
+        if (step.ChangesToReview.Count > 0)
+            yield return $"{Plural(step.ChangesToReview.Count, "change")} to review";
+        if (step.PlacesNotChecked.Count > 0)
+            yield return $"{Plural(step.PlacesNotChecked.Count, "place")} not checked";
     }
 
     // The ID of the step, its title and the link to its section of the upgrade guide
@@ -385,17 +468,26 @@ public static class UpgradeReportWriter
     // The ID of a step, as a link to its section of the upgrade guide when it has one
     private static string FormatIdLink(string id, string? helpLink) => helpLink is null ? Code(id) : $"[{id}]({helpLink})";
 
-    // The outcome of the upgrade, then the items left or the steps done; withEnd: false leaves out how a failed upgrade ended,
-    // which the heading of a project shares with the heading of its upgrade
+    // The outcome of the upgrade, then the items left or the steps done, then the projects whose upgrade stopped; withEnd: false
+    // leaves out how a failed upgrade ended, which the heading of a project shares with the heading of its upgrade
     private static string FormatOutcome(IReadOnlyCollection<ProjectUpgradeReport> projects, bool withEnd = true)
     {
-        var steps = projects.SelectMany(x => x.Upgraders).SelectMany(x => x.Steps).ToList();
         // A reverted upgrade leaves nothing to do by hand: its next upgrade runs the steps again
         if (Outcome(projects) == UpgradeOutcome.Reverted)
             return "reverted";
 
+        var stopped = projects.Count(x => x.Stop is not null);
+        if (stopped == projects.Count)
+            return Stopped;
+        var ran = FormatRan(projects.Where(x => x.Stop is null).SelectMany(x => x.Upgraders).SelectMany(x => x.Steps).ToList(), withEnd ? Outcome(projects) : UpgradeOutcome.Completed);
+        return stopped == 0 ? ran : $"{ran}, {Plural(stopped, "project")} stopped";
+    }
+
+    // What the steps that ran did, after the outcome of an upgrade that failed and kept its files
+    private static string FormatRan(List<UpgradeStepResult> steps, UpgradeOutcome end)
+    {
         var left = steps.Count(x => x.IsLeftover);
-        var outcome = !withEnd ? "" : Outcome(projects) switch
+        var outcome = end switch
         {
             UpgradeOutcome.Kept => "kept, ",
             UpgradeOutcome.PartlyReverted => "partly reverted, ",
@@ -403,11 +495,15 @@ public static class UpgradeReportWriter
         };
         if (left > 0)
             return $"{outcome}{Plural(left, "item")} left";
-        return steps.Count switch
+        var done = steps.Count(x => x.Status == UpgradeStepStatus.Done);
+        var notNeeded = steps.Count - done;
+        return (done, notNeeded) switch
         {
-            0 => "done",
-            1 => "1 step done",
-            _ => $"all {steps.Count} steps done",
+            (0, 0) => "done",
+            (1, 0) => "1 step done",
+            (_, 0) => $"all {done} steps done",
+            (0, _) => $"{Plural(notNeeded, "step")} not needed",
+            _ => $"{Plural(done, "step")} done, {notNeeded} not needed",
         };
     }
 
@@ -418,7 +514,16 @@ public static class UpgradeReportWriter
     private static string FormatVersions(UpgraderReport upgrader, string arrow)
         => upgrader.IsRetry ? $"{upgrader.Name} {upgrader.ToVersion}, steps left run again"
             : upgrader.ToVersion is null ? $"{upgrader.Name} from {upgrader.FromVersion}"
-            : $"{upgrader.Name} {upgrader.FromVersion}{arrow}{upgrader.ToVersion}";
+            : $"{upgrader.Name} {upgrader.FromVersion}{arrow}{upgrader.ToVersion}{(upgrader.CodeStepsSkipped is not null ? ", without its code steps" : FormatCodeBuild(upgrader))}";
+
+    // Where the code steps ran, when not on the packages the project names: ", code steps run against 4.4.4, without Lib"
+    private static string FormatCodeBuild(UpgraderReport upgrader)
+    {
+        if (upgrader.CodeBuild is null && upgrader.PackagesLeftOut.Count == 0)
+            return "";
+        var without = upgrader.PackagesLeftOut.Count == 0 ? "" : $"without {string.Join(", ", upgrader.PackagesLeftOut)}";
+        return upgrader.CodeBuild is { } build ? $", code steps run against {build}{(without.Length > 0 ? $", {without}" : "")}" : $", code steps run {without}";
+    }
 
     private static string FormatVersions(RevertedVersion version)
         => version.To is null ? $"{version.Upgrader} {version.From}" : $"{version.Upgrader} {version.From} → {version.To}";
@@ -430,6 +535,7 @@ public static class UpgradeReportWriter
         UpgradeStepStatus.Done => "done",
         UpgradeStepStatus.Partial => "partial",
         UpgradeStepStatus.Failed => "failed",
+        UpgradeStepStatus.NotNeeded => "not needed",
         _ => "not run",
     };
 

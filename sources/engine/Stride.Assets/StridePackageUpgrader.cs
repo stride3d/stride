@@ -151,6 +151,11 @@ namespace Stride.Assets
             }
         }
 
+        /// <inheritdoc/>
+        /// <remarks>Every <c>Stride.*</c> reference, as a game references the packages of one build.</remarks>
+        public override bool PinProjectReferences(UFile projectFullPath, string fromVersion, string version, UpgradeBackup backup, ILogger log)
+            => SetPackageReferences(projectFullPath, x => x.StartsWith("Stride.", StringComparison.Ordinal) && !IsSkippedPackage(x), fromVersion, version, backup, log);
+
         /// <summary>
         /// Declares the Roslyn-driven source-code migrations. Names are literal strings frozen at
         /// authoring time (never <c>nameof</c>) so a later engine refactor can't retarget an old gate.

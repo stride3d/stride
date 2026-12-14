@@ -397,7 +397,7 @@ partial class SessionViewModel
         // A retry asked when the project opened, which still leaves steps: say which, as the banner does after its retry
         var retryLeft = loadedSession.UpgradeReport.Projects
             .Select(project => (project.ProjectFullPath.GetFileNameWithoutExtension(), Steps: (IReadOnlyList<UpgradeStepInfo>)project.Upgraders.Where(x => x.IsRetry)
-                .SelectMany(x => x.Steps).Where(x => x.Status != UpgradeStepStatus.Done)
+                .SelectMany(x => x.Steps).Where(x => x.IsLeftover)
                 .Select(x => x.Id is null ? new UpgradeStepInfo("", x.Title, null) : new UpgradeStepInfo(x.Id, x.Title, x.HelpLink)).ToList()))
             .Where(x => x.Steps.Count > 0)
             .ToList();
@@ -560,6 +560,22 @@ partial class SessionViewModel
                 new DialogButtonInfo { Content = Tr._p("Button", "Keep"), Result = (int)PackageUpgradeFailedAnswer.Keep },
             };
             return (PackageUpgradeFailedAnswer)serviceProvider.Get<IDialogService>().MessageBoxAsync(message.ToString(), buttons, MessageBoxImage.Warning).Result;
+        };
+        loadParameters.CodeStepsUnavailable = projects =>
+        {
+            var message = new StringBuilder();
+            message.AppendLine(Tr._p("Message", "The code steps of the upgrade can't run:"));
+            message.AppendLine();
+            foreach (var (project, reason) in projects)
+                message.AppendLine($"- **{project.GetFileNameWithoutExtension()}**: {reason.Reason}.");
+            message.AppendLine();
+            message.AppendLine(Tr._p("Message", "**Stop** leaves the projects as they are, and opens them: upgrade them again once the code steps can run. **Upgrade without migrating code** upgrades them now: then fix their code by hand, from the build errors and the places upgrade-report.md lists."));
+            var buttons = new[]
+            {
+                new DialogButtonInfo { Content = Tr._p("Button", "Stop"), Result = (int)CodeStepsUnavailableAnswer.Stop, IsDefault = true },
+                new DialogButtonInfo { Content = Tr._p("Button", "Upgrade without migrating code"), Result = (int)CodeStepsUnavailableAnswer.UpgradeWithoutCodeSteps },
+            };
+            return (CodeStepsUnavailableAnswer)serviceProvider.Get<IDialogService>().MessageBoxAsync(message.ToString(), buttons, MessageBoxImage.Warning).Result;
         };
         loadParameters.UnfinishedUpgradeFound = (package, steps, backup) =>
         {

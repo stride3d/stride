@@ -27,12 +27,21 @@ internal static class UpgradeFailureQuestion
 
     private const string Prefix = "stride-upgrade-failed: ";
 
-    /// <summary>A step the upgrade of a project left.</summary>
-    /// <param name="Status">How it ended: Failed, Partial or NotRun (<c>UpgradeStepStatus</c> of Stride.Core.Assets).</param>
+    /// <summary>A step the upgrade of a project left, or why it stopped (see <see cref="Stopped"/>).</summary>
+    /// <param name="Status">
+    /// How it ended: Failed, Partial or NotRun (<c>UpgradeStepStatus</c> of Stride.Core.Assets), or Stopped.
+    /// </param>
     /// <param name="Id">Its ID, such as <c>Stride-4.5.0-P2</c>, or <c>null</c> for a part of the upgrade that isn't a step.</param>
     /// <param name="Title">What it does.</param>
     /// <param name="Error">Why a part of the upgrade that isn't a step failed, or <c>null</c>.</param>
     public sealed record Step(string Status, string? Id, string Title, string? Error);
+
+    /// <summary>
+    /// The only item of a project whose upgrade stopped before it changed anything. Read as a part of the upgrade that is not a
+    /// step, it says "stopped before changing anything: reason".
+    /// </summary>
+    /// <param name="reason">Why it stopped, and what lets the next upgrade go on.</param>
+    public static Step Stopped(string reason) => new("Stopped", null, "before changing anything", reason);
 
     /// <summary>A project whose upgrade failed, with the steps it left.</summary>
     public sealed record Project(string Name, IReadOnlyList<Step> StepsLeft);
