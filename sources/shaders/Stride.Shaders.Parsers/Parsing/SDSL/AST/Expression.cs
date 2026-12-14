@@ -659,9 +659,13 @@ public partial class PrefixExpression(Operator op, Expression expression, TextLo
         {
             case Operator.Inc:
             case Operator.Dec:
-            case Operator.Not:
                 Expression.ProcessSymbol(table, expectedType);
                 Type = Expression.ValueType;
+                break;
+            case Operator.Not:
+                // As in C++, !x is x == 0: a bool for each component
+                Expression.ProcessSymbol(table);
+                Type = Expression.ValueType!.WithElementType(ScalarType.Boolean);
                 break;
             case Operator.BitwiseNot:
             case Operator.Plus:
@@ -749,10 +753,10 @@ public partial class PrefixExpression(Operator op, Expression expression, TextLo
                     }
                 case Operator.Not:
                     {
+                        Type = valueType.WithElementType(ScalarType.Boolean);
                         if (valueType.GetElementType() is not ScalarType { Type: Scalar.Boolean })
-                            throw new InvalidOperationException();
+                            return builder.BinaryOperation(table, context, valueExpression, Operator.Equals, context.CreateDefaultConstantComposite(valueType), Info);
                         var result = builder.Insert(new OpLogicalNot(valueExpression.TypeId, context.Bound++, valueExpression.Id));
-                        Type = valueType;
                         return new(result.ResultId, result.ResultType);
                     }
                 case Operator.Plus:

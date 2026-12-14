@@ -1,0 +1,32 @@
+// PSMain(ExpectedResult=#336699FF)
+
+namespace Stride.Shaders.Tests;
+
+// ! on a number is its comparison with 0, of a bool type with the same number of components. Each group of checks lights one channel
+shader LogicalNotNumeric
+{
+    stream float4 ColorTarget : SV_Target0;
+
+    void PSMain()
+    {
+        int zero = 0;
+        int three = 3;
+        uint two = 2u;
+        float none = 0.0;
+        float negative = -0.5;
+        bool scalars = !0 && !zero && !three == false && !two == false && !none && !negative == false && !three + !zero == 1;
+
+        int3 v = int3(0, 5, 0);
+        bool3 notV = !v;
+        float2 f = float2(0.0, 1.5);
+        uint2 u = uint2(7u, 0u);
+        bool vectors = all(notV == bool3(true, false, true)) && all(!f == bool2(true, false)) && all(!u == bool2(false, true));
+
+        float frame = 2.25;
+        if (!zero)
+            frame = round(frame);
+        bool statement = frame == 2.0 && !(three > 5);
+
+        streams.ColorTarget = float4(scalars ? 0.2 : 0, vectors ? 0.4 : 0, statement ? 0.6 : 0, 1);
+    }
+};
