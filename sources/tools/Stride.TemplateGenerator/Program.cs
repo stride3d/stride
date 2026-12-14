@@ -74,6 +74,7 @@ internal static class Program
             { "engine-version=", "Stamps this engine version into produced .csproj files: $EngineVersion$ literals plus concrete engine-family Stride.* PackageReference versions of the same number (versions of another number and community Stride.*-prefixed packages pass through).", v => preprocessor.EngineVersion = v },
             { "skip-prune", "Skip the asset prune step. Templates ship larger but pack runs faster; diagnostic escape hatch.", _ => preprocessor.SkipPrune = true },
             { "platform-template-path=", "Reference template (typically NewGame) whose MyTemplate.{Linux,macOS,iOS,Android,Windows} folders are copied into the staged output when the input sample doesn't ship its own. Sibling-dir csproj/sdpkg references are rewritten to match the sample's library name. Omit to disable injection.", v => preprocessor.PlatformTemplatePath = v },
+            { "exclude=", "A folder of the input to leave out, relative to it (repeatable). It must exist inside the input; a project the template keeps must not reference a project in it.", preprocessor.ExcludeFolders.Add },
         };
 
         var extra = options.Parse(args);

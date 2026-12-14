@@ -158,6 +158,11 @@ Cache/
     public string? PlatformTemplatePath { get; set; }
 
     /// <summary>
+    /// Folders of the sample that the template leaves out, relative to <see cref="InputPath"/>, with either separator.
+    /// </summary>
+    public List<string> ExcludeFolders { get; } = [];
+
+    /// <summary>
     /// Map of original GUID → placeholder index (1-based). Populated by the GUID scan pass,
     /// consumed by the placeholder substitution pass and template.json emission.
     /// </summary>
@@ -180,6 +185,8 @@ Cache/
             logger.Error($"Input path does not exist: {InputPath}");
             return false;
         }
+        if (!ResolveExcludeFolders(logger))
+            return false;
 
         // Parse the sample's .sdtpl if present. Drives template.json metadata + per-template
         // parameter opt-in. Absent .sdtpl is fine — defaults apply.
@@ -199,7 +206,7 @@ Cache/
         // from prior runs polluting the staged tree.
         if (Directory.Exists(OutputDirectory))
             Directory.Delete(OutputDirectory, recursive: true);
-        CopyDirectory(InputPath, OutputDirectory);
+        CopyDirectory(InputPath, OutputDirectory, ExcludedPaths);
         logger.Info($"Staged {InputPath} → {OutputDirectory}");
 
         // .sdtpl is metadata for the package, not content for the user. Strip from the staged
@@ -323,6 +330,7 @@ Cache/
     {
         // The top-level folders are what the pack contains. The input is a real project, so its build output is not content.
         var unknownFolders = Directory.EnumerateDirectories(InputPath!)
+            .Where(path => !ExcludedPaths.Contains(Path.GetFullPath(path)))
             .Select(path => Path.GetFileName(path))
             .Where(name => name is not ("Assets" or "Resources") && !name.StartsWith('.')
                 && !name.Equals("bin", StringComparison.OrdinalIgnoreCase) && !name.Equals("obj", StringComparison.OrdinalIgnoreCase))
@@ -343,7 +351,7 @@ Cache/
             var source = Path.Combine(InputPath!, subdir);
             if (!Directory.Exists(source))
                 continue;
-            CopyDirectory(source, Path.Combine(OutputDirectory!, subdir));
+            CopyDirectory(source, Path.Combine(OutputDirectory!, subdir), ExcludedPaths);
             staged++;
         }
         if (staged == 0)
@@ -757,6 +765,12 @@ Cache/
 
                 if (resolvedDir.StartsWith(inputRoot, StringComparison.OrdinalIgnoreCase))
                 {
+                    if (ExcludedPaths.FirstOrDefault(folder => IsInFolder(resolved, folder)) is { } excludedFolder)
+                    {
+                        logger.Error($"'{Path.GetFileName(csprojPath)}' references '{include}' ({resolved}), which is in the folder '{Path.GetRelativePath(inputRoot, excludedFolder)}' that the template leaves out. Remove the reference, or keep the folder.");
+                        return false;
+                    }
+
                     // Intra-template reference — keep. The pre-collapse input tree may contain
                     // multiple csprojs that ref each other (e.g. Foo.Windows → Foo.Game); those
                     // are part of the template, not external packs.
@@ -1255,6 +1269,52 @@ Cache/
     }
 
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private static readonly StringComparison PathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>True when <paramref name="path"/> is <paramref name="folder"/> or is under it (full paths).</summary>
+    private static bool IsInFolder(string path, string folder)
+        => path.StartsWith(folder, PathComparison)
+            && (path.Length == folder.Length || path[folder.Length] == Path.DirectorySeparatorChar || path[folder.Length] == Path.AltDirectorySeparatorChar);
+
+    /// <summary>Full paths of the folders of <see cref="ExcludeFolders"/>, filled by <see cref="ResolveExcludeFolders"/>.</summary>
+    private readonly HashSet<string> ExcludedPaths = new(PathComparer);
+
+    /// <summary>
+    /// Checks each entry of <see cref="ExcludeFolders"/>: a folder that exists inside the sample, given by a relative path.
+    /// A typo would otherwise ship the folder it meant to leave out.
+    /// </summary>
+    /// <returns>False when an entry is not such a folder; each one is logged.</returns>
+    private bool ResolveExcludeFolders(ILogger logger)
+    {
+        var inputRoot = Path.GetFullPath(InputPath!).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var valid = true;
+        foreach (var entry in ExcludeFolders)
+        {
+            var relative = entry.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar).TrimEnd(Path.DirectorySeparatorChar);
+            if (relative.Length == 0 || Path.IsPathRooted(relative))
+            {
+                logger.Error($"The folder to leave out '{entry}' must be a path relative to the sample folder {inputRoot}.");
+                valid = false;
+                continue;
+            }
+            var folder = Path.GetFullPath(Path.Combine(inputRoot, relative));
+            if (folder.Length == inputRoot.Length || !IsInFolder(folder, inputRoot))
+            {
+                logger.Error($"The folder to leave out '{entry}' is not inside the sample folder {inputRoot}.");
+                valid = false;
+            }
+            else if (!Directory.Exists(folder))
+            {
+                logger.Error($"The folder to leave out '{entry}' does not exist in the sample folder {inputRoot}.");
+                valid = false;
+            }
+            else
+            {
+                ExcludedPaths.Add(folder);
+            }
+        }
+        return valid;
+    }
 
     /// <summary>Full paths of the pack resources <see cref="InlinePack"/> wrote.</summary>
     private readonly HashSet<string> InlinedResources = new(PathComparer);
@@ -1933,7 +1993,11 @@ Cache/
     /// <summary>Prefix of the timestamped folders an upgrade leaves next to a project, also never staged.</summary>
     private const string UpgradeBackupDirPrefix = ".stride-backup-";
 
-    public static void CopyDirectory(string source, string dest)
+    /// <summary>
+    /// Copies a folder and its subfolders, without build outputs, editor state and the folders of <paramref name="skip"/>
+    /// (full paths).
+    /// </summary>
+    public static void CopyDirectory(string source, string dest, IReadOnlySet<string>? skip = null)
     {
         Directory.CreateDirectory(dest);
         foreach (var file in Directory.EnumerateFiles(source))
@@ -1947,7 +2011,9 @@ Cache/
             var name = Path.GetFileName(subdir);
             if (ExcludedCopyDirs.Contains(name) || name.StartsWith(UpgradeBackupDirPrefix, StringComparison.OrdinalIgnoreCase))
                 continue;
-            CopyDirectory(subdir, Path.Combine(dest, name));
+            if (skip is { Count: > 0 } && skip.Contains(Path.GetFullPath(subdir)))
+                continue;
+            CopyDirectory(subdir, Path.Combine(dest, name), skip);
         }
     }
 }
