@@ -62,6 +62,7 @@ internal static class Program
     private static int RunPreprocess(string[] args, ILogger logger)
     {
         var preprocessor = new TemplatePreprocessor();
+        var packageProjects = new System.Collections.Generic.List<string>();
         var showHelp = false;
         var options = new OptionSet
         {
@@ -75,11 +76,22 @@ internal static class Program
             { "skip-prune", "Skip the asset prune step. Templates ship larger but pack runs faster; diagnostic escape hatch.", _ => preprocessor.SkipPrune = true },
             { "platform-template-path=", "Reference template (typically NewGame) whose MyTemplate.{Linux,macOS,iOS,Android,Windows} folders are copied into the staged output when the input sample doesn't ship its own. Sibling-dir csproj/sdpkg references are rewritten to match the sample's library name. Omit to disable injection.", v => preprocessor.PlatformTemplatePath = v },
             { "exclude=", "A folder of the input to leave out, relative to it (repeatable). It must exist inside the input; a project the template keeps must not reference a project in it.", preprocessor.ExcludeFolders.Add },
+            { "package-project=", "A project outside the input that ships as a package, as <project path>|<package id>|<version> (repeatable): a reference to it becomes a reference to the package.", packageProjects.Add },
         };
 
         var extra = options.Parse(args);
         if (showHelp) { options.WriteOptionDescriptions(Console.Out); return 0; }
         if (extra.Count > 0) { logger.Error($"Unexpected args: {string.Join(", ", extra)}"); return 1; }
+        foreach (var packageProject in packageProjects)
+        {
+            var parts = packageProject.Split('|');
+            if (parts.Length != 3 || parts.Any(string.IsNullOrWhiteSpace))
+            {
+                logger.Error($"--package-project takes <project path>|<package id>|<version>; got '{packageProject}'");
+                return 1;
+            }
+            preprocessor.PackageProjects.Add(new TemplatePackageProject(parts[0].Trim(), parts[1].Trim(), parts[2].Trim()));
+        }
 
         return preprocessor.Run(logger) ? 0 : 1;
     }

@@ -20,6 +20,9 @@ using Stride.Core.Yaml.Serialization;
 
 namespace Stride.TemplateGenerator;
 
+/// <summary>A project that a template references as a package: its path, and the id and version of its package.</summary>
+public sealed record TemplatePackageProject(string ProjectPath, string PackageId, string Version);
+
 /// <summary>
 /// Transforms a raw sample dir into a staged tree that the dotnet new template engine can pack.
 /// See <see cref="Run"/> for the inline-documented step sequence.
@@ -163,6 +166,12 @@ Cache/
     public List<string> ExcludeFolders { get; } = [];
 
     /// <summary>
+    /// Projects outside the sample that ship as packages of their own: a staged project's reference to one becomes a
+    /// reference to its package.
+    /// </summary>
+    public List<TemplatePackageProject> PackageProjects { get; } = [];
+
+    /// <summary>
     /// Map of original GUID → placeholder index (1-based). Populated by the GUID scan pass,
     /// consumed by the placeholder substitution pass and template.json emission.
     /// </summary>
@@ -225,8 +234,8 @@ Cache/
 
         // Dep collapse: for sample templates whose .csproj references shared external asset packs
         // (e.g. Templates/Packs/PrototypingBlocks), inline those packs' Assets/ and Resources/
-        // content into the folders of the referencing package and strip the ProjectReference.
-        // Intra-template refs (e.g. MyTemplate.Windows → MyTemplate) are preserved. No-op when no
+        // content into the folders of the referencing package and strip the ProjectReference; a
+        // project listed in PackageProjects becomes a PackageReference to its package. Intra-template refs (e.g. MyTemplate.Windows → MyTemplate) are preserved. No-op when no
         // .csproj contains an external ProjectReference (e.g. the NewGame scaffold).
         if (!CollapseProjectReferences(logger))
             return false;
@@ -715,18 +724,21 @@ Cache/
     }
 
     /// <summary>
-    /// Walks all <c>.csproj</c> files under the staged output, removes any
-    /// <c>&lt;ProjectReference&gt;</c> whose target resolves outside the staging dir, and inlines
-    /// the referenced pack into the package of that <c>.csproj</c> (see <see cref="InlinePack"/>).
-    /// Intra-template references (e.g. exec → game library, same staging tree) are left untouched.
+    /// Walks all <c>.csproj</c> files under the staged output and resolves each
+    /// <c>&lt;ProjectReference&gt;</c> whose target is outside the sample: a project of
+    /// <see cref="PackageProjects"/> becomes a reference to its package, an asset pack is inlined into
+    /// the package of that <c>.csproj</c> (see <see cref="InlinePack"/>), and a project that does not exist is
+    /// dropped with a warning. Intra-template references (e.g. exec → game library, same staging tree) are left
+    /// untouched, unless their target is in a folder the template leaves out.
     /// </summary>
-    /// <returns>False when a pack can't be inlined, as the template would not compile.</returns>
+    /// <returns>False when a reference can't be resolved, as the template would not compile.</returns>
     private bool CollapseProjectReferences(ILogger logger)
     {
         var stagedRoot = new DirectoryInfo(OutputDirectory!).FullName;
         var inputRoot = new DirectoryInfo(InputPath!).FullName;
         var totalCopied = 0;
         var totalRefsRemoved = 0;
+        var totalPackageReferences = 0;
 
         foreach (var csprojPath in Directory.EnumerateFiles(OutputDirectory!, "*.csproj", SearchOption.AllDirectories))
         {
@@ -744,7 +756,8 @@ Cache/
             // ProjectReference is always under the default namespace (i.e. no xmlns prefix on SDK
             // csprojs). Match by local name to be robust against either form.
             var refsToRemove = new List<XElement>();
-            foreach (var refElem in doc.Descendants().Where(e => e.Name.LocalName == "ProjectReference"))
+            var changed = false;
+            foreach (var refElem in doc.Descendants().Where(e => e.Name.LocalName == "ProjectReference").ToList())
             {
                 var include = refElem.Attribute("Include")?.Value;
                 if (string.IsNullOrEmpty(include))
@@ -784,6 +797,21 @@ Cache/
                     continue;
                 }
 
+                if (PackageProjects.FirstOrDefault(project => PathComparer.Equals(Path.GetFullPath(project.ProjectPath.Replace('\\', Path.DirectorySeparatorChar)), resolved)) is { } packageProject)
+                {
+                    ReplaceWithPackageReference(doc, refElem, packageProject);
+                    totalPackageReferences++;
+                    changed = true;
+                    logger.Info($"Replaced ProjectReference '{include}' with the package {packageProject.PackageId} {packageProject.Version}");
+                    continue;
+                }
+
+                if (!IsPack(resolved))
+                {
+                    logger.Error($"'{Path.GetFileName(csprojPath)}' references '{include}' ({resolved}), a project that is neither an asset pack (it has no Assets or Resources folder) nor listed as a StrideTemplatePackageProject. List it, so that the template references its package, or remove the reference.");
+                    return false;
+                }
+
                 int copiedCount;
                 try
                 {
@@ -799,7 +827,7 @@ Cache/
                 refsToRemove.Add(refElem);
             }
 
-            if (refsToRemove.Count == 0)
+            if (refsToRemove.Count == 0 && !changed)
                 continue;
 
             // Remove the ProjectReference nodes (and their immediate trailing whitespace, if any,
@@ -816,7 +844,42 @@ Cache/
 
         if (totalRefsRemoved > 0)
             logger.Info($"Dep-collapse: removed {totalRefsRemoved} external ProjectReference(s), inlined {totalCopied} files");
+        if (totalPackageReferences > 0)
+            logger.Info($"Dep-collapse: replaced {totalPackageReferences} ProjectReference(s) with package references");
         return true;
+    }
+
+    /// <summary>
+    /// Puts a reference to the package of <paramref name="packageProject"/> in the place of a project reference to it,
+    /// or only removes the project reference when the project already references the package.
+    /// </summary>
+    private void ReplaceWithPackageReference(XDocument doc, XElement projectReference, TemplatePackageProject packageProject)
+    {
+        PackageReferenceIds.Add(packageProject.PackageId);
+        var hasPackage = doc.Descendants().Any(e => e.Name.LocalName == "PackageReference"
+            && string.Equals((string?)e.Attribute("Include"), packageProject.PackageId, StringComparison.OrdinalIgnoreCase));
+        if (hasPackage)
+        {
+            if (projectReference.NextNode is XText whitespace && string.IsNullOrWhiteSpace(whitespace.Value))
+                whitespace.Remove();
+            projectReference.Remove();
+            return;
+        }
+        projectReference.ReplaceWith(new XElement(projectReference.Name.Namespace + "PackageReference",
+            new XAttribute("Include", packageProject.PackageId),
+            new XAttribute("Version", packageProject.Version)));
+    }
+
+    /// <summary>The package ids that <see cref="ReplaceWithPackageReference"/> wrote: their versions are the packages' own.</summary>
+    private readonly HashSet<string> PackageReferenceIds = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>True when a project is an asset pack: its folder has an <c>Assets</c> folder, or resource files.</summary>
+    private static bool IsPack(string projectPath)
+    {
+        var directory = Path.GetDirectoryName(projectPath)!;
+        var resources = Path.Combine(directory, "Resources");
+        return Directory.Exists(Path.Combine(directory, "Assets"))
+            || (Directory.Exists(resources) && Directory.EnumerateFiles(resources, "*", SearchOption.AllDirectories).Any());
     }
 
     /// <summary>
@@ -833,8 +896,6 @@ Cache/
         var resources = Directory.Exists(packResources)
             ? Directory.EnumerateFiles(packResources, "*", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(packResources, file)).ToList()
             : [];
-        if (!Directory.Exists(Path.Combine(packDirectory, "Assets")) && resources.Count == 0)
-            return 0;
 
         var folders = AssetPackPlacement.GetFolders(new AssetPackPlacement.PackageProject(stagedProjectPath, IsHead: false));
         var upgrade = $"Run 'Stride.AssetCompiler upgrade \"{Path.ChangeExtension(packProjectPath, ".sdpkg")}\" --resave-all' on the pack";
