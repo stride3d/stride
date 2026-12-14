@@ -99,7 +99,7 @@ internal sealed class TemplateCommandFlow(TemplatePackageInstaller installer, Te
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // The installer's refusals, and the restore's own failures (an unreachable source, a broken package)
+            // The installer's refusals, and NuGet's own exception types when it adds the file (a broken package)
             error.WriteLine(exception is InvalidOperationException ? exception.Message : $"Could not install {package.Id} {package.Version}: {exception.Message}");
             return 1;
         }

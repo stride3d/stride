@@ -218,17 +218,14 @@ public sealed class TemplatePackagesViewModel : DispatcherViewModel
         IsBusy = true;
         try
         {
-            await change();
-            var found = await rescan();
+            // Off the UI thread: the package store and the scan wait for locks that a content download can hold
+            await Task.Run(change);
+            var found = await Task.Run(rescan);
             await Dispatcher.InvokeAsync(() => ShowPackages(found));
-        }
-        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or OperationCanceledException)
-        {
-            Error = e.Message;
         }
         catch (Exception e)
         {
-            // NuGet reports a failed restore with its own exception types
+            // The installer's errors, and NuGet's own exception types when it adds or removes a package
             Error = e.Message;
         }
         finally
