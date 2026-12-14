@@ -966,8 +966,16 @@ namespace Stride.Graphics
         /// <param name="instanceCount">The number of instances to draw.</param>
         /// <param name="startVertexLocation">The index of the first vertex in the Vertex Buffer.</param>
         /// <param name="startInstanceLocation">A value added to each index before reading per-instance data from a Vertex Buffer.</param>
+        /// <exception cref="NotSupportedException">
+        ///   The device runs at a feature level below <see cref="GraphicsProfile.Level_10_0"/>, which has no non-indexed instanced draw.
+        ///   Use <see cref="DrawIndexedInstanced(int, int, int, int, int)"/> there.
+        /// </exception>
         public void DrawInstanced(int vertexCountPerInstance, int instanceCount, int startVertexLocation = 0, int startInstanceLocation = 0)
         {
+            // Some drivers remove the device on this draw at 9_x, and the debug layer does not report it
+            if (GraphicsDevice.Features.CurrentProfile < GraphicsProfile.Level_10_0)
+                throw new NotSupportedException($"This device has no non-indexed instanced draw. {nameof(DrawInstanced)} needs {GraphicsProfile.Level_10_0} or later; the device runs {GraphicsDevice.Features.CurrentProfile}. Use {nameof(DrawIndexedInstanced)} instead.");
+
             PrepareDraw();
 
             nativeDeviceContext->DrawInstanced((uint) vertexCountPerInstance, (uint) instanceCount, (uint) startVertexLocation, (uint) startInstanceLocation);
