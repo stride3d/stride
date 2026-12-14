@@ -24,7 +24,7 @@
     <!-- Add by package id -->
     <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0" ColumnDefinitions="Auto,*,Auto,120,Auto">
       <TextBlock Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0" Text="{sd:LocalizeString Package id:}"/>
-      <TextBox x:Name="PackageIdBox" Grid.Column="1" Text="{Binding PackageId}" Watermark="ColorRise.Tessera.Templates"/>
+      <TextBox x:Name="PackageIdBox" Grid.Column="1" Text="{Binding PackageId}" Watermark="Acme.Templates"/>
       <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="10,0,6,0" Text="{sd:LocalizeString Version:}"/>
       <TextBox x:Name="PackageVersionBox" Grid.Column="3" Text="{Binding PackageVersion}" Watermark="{sd:LocalizeString newest}"/>
       <Button x:Name="AddByIdButton" Grid.Column="4" Margin="10,0,0,0" Padding="14,6"
