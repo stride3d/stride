@@ -219,7 +219,7 @@ partial class SpirvBuilder
     }
 
     // The byte offset of every scalar of a value laid out with these rules, as the decorations place it
-    // (struct members as ShaderMixer.EmitStructDecorations, arrays at StorageBufferArrayStride)
+    // (struct members as ShaderMixer.StructLayout, arrays at StorageBufferArrayStride)
     static void ComponentOffsets(SymbolType type, TypeModifier typeModifier, AlignmentRules alignmentRules, int offset, List<int> offsets)
     {
         switch (type)

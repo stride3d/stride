@@ -41,6 +41,7 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
         usedHashSources = default;
         entryPoints = default;
         Explanation = null;
+        layoutTypes = new();
 
         // Create new buffer for the merged result
         using var temp = new SpirvBuffer();
@@ -187,6 +188,8 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
             temp.Add(inst.Data);
 
         CleanupUnnecessaryInstructions(globalContext, context, temp, options);
+
+        UseLayoutTypes(context, temp);
 
         temp.Sort();
 

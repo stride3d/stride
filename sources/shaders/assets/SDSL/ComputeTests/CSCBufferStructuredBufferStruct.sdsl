@@ -1,0 +1,38 @@
+// CSMain(cbuffer.Test=(Holder=(Values=(1,2))), structuredbuffer.Input="8: 100 200", structuredbuffer.Data="8: 0 0", structuredbuffer.Output="16: 0 0 0 0 0 0 0 0", expectedfloat.Data="1 2", expectedfloat.Output="1 100 0 0 2 200 0 0")
+
+namespace Stride.Shaders.Tests;
+
+// A struct with an array member, in a cbuffer (16-byte element stride) and in structured buffers (4-byte element stride):
+// read from both, and copied from one to the other.
+// (The cbuffer is in a parent class: the keys generator writes keys for the class named like the file only, and it can't
+// write a key of a struct type.)
+shader CSCBufferStructuredBufferStructBase
+{
+    struct ArrayHolder
+    {
+        float Values[2];
+    };
+
+    cbuffer Test
+    {
+        ArrayHolder Holder;
+    };
+};
+
+shader CSCBufferStructuredBufferStruct : CSCBufferStructuredBufferStructBase
+{
+    stage stream uint3 GroupThreadId : SV_GroupThreadID;
+
+    StructuredBuffer<ArrayHolder> Input;
+    RWStructuredBuffer<ArrayHolder> Data;
+    RWStructuredBuffer<float4> Output;
+
+    [numthreads(2, 1, 1)]
+    void CSMain()
+    {
+        uint i = streams.GroupThreadId.x;
+        if (i == 0)
+            Data[0] = Holder;
+        Output[i] = float4(Holder.Values[i], Input[0].Values[i], 0, 0);
+    }
+};
