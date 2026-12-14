@@ -652,6 +652,10 @@ public abstract partial class IdentifierBase(string name, TextLocation info) : L
         if (ResolvedSymbol is null)
             throw new InvalidOperationException($"{this} could not resolve symbol");
 
+        // Before the import: a member of the shader being compiled may not be compiled yet
+        if (constantOnly && ResolvedSymbol.Id.Kind == SymbolKind.Variable)
+            throw new NotConstantExpressionException($"'{Name}' is not a compile-time constant");
+
         var symbol = ShaderDefinition.ImportSymbol(table, context, ResolvedSymbol);
 
         // A shader name used as qualifier (LuminanceUtils.Luma(x)) reads no instance state; the member it qualifies is tracked by the accessor.

@@ -653,6 +653,21 @@ public partial class ShaderClass(Identifier name, TextLocation info) : ShaderDec
 
         if (!hasUnresolvableGenerics)
         {
+            var members = Elements.OfType<ShaderMember>().ToList();
+            for (var index = 0; index < members.Count; index++)
+            {
+                var errorCount = table.Errors.Count;
+                try
+                {
+                    members[index].ProcessSymbolInitializer(table, members.Skip(index));
+                }
+                catch (Exception) when (table.Errors.Count > errorCount)
+                {
+                    // As for the method bodies below: the failure comes from the reported error
+                    return;
+                }
+            }
+
             foreach (var member in Elements.OfType<ShaderMethod>())
             {
                 var errorCount = table.Errors.Count;
@@ -696,6 +711,9 @@ public partial class ShaderClass(Identifier name, TextLocation info) : ShaderDec
                 builder.EmitLine(fid3, member.Info.Line, member.Info.Column);
             member.Compile(table, this, compiler);
         }
+        // After the cbuffers, whose members the initial values read
+        foreach (var member in Elements.OfType<ShaderMember>())
+            member.CompileInitializer(table, compiler, hasUnresolvableGenerics);
         foreach (var method in Elements.OfType<ShaderMethod>())
         {
             if (compiler.SourceFileId is int fid4)

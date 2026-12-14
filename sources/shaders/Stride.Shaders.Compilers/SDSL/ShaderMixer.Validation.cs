@@ -1,4 +1,5 @@
 using Stride.Core.Diagnostics;
+using Stride.Shaders.Core;
 using Stride.Shaders.Parsing;
 using Stride.Shaders.Spirv.Building;
 using Stride.Shaders.Spirv.Core;
@@ -20,15 +21,7 @@ public partial class ShaderMixer
     /// </summary>
     private static bool ValidateDerivativeUsage(SpirvContext context, SpirvBuffer buffer, List<InterfaceProcessor.EntryPointInfo> entryPoints, ILogger log)
     {
-        var sourceFiles = new Dictionary<int, string>();
-        foreach (var i in context)
-        {
-            if (i.Op == Op.OpString)
-            {
-                OpString sourceFile = i;
-                sourceFiles[sourceFile.ResultId] = sourceFile.Value;
-            }
-        }
+        var sourceFiles = CollectSourceFiles(context);
 
         var callees = new Dictionary<int, List<int>>();
         // The OpLine of each site, formatted only for an error
@@ -56,20 +49,7 @@ public partial class ShaderMixer
                     calls.Add(((OpFunctionCall)i).Function);
                     break;
 
-                case Op.OpImageSampleImplicitLod:
-                case Op.OpImageSampleDrefImplicitLod:
-                case Op.OpImageSampleProjImplicitLod:
-                case Op.OpImageSampleProjDrefImplicitLod:
-                case Op.OpImageQueryLod:
-                case Op.OpDPdx:
-                case Op.OpDPdy:
-                case Op.OpFwidth:
-                case Op.OpDPdxFine:
-                case Op.OpDPdyFine:
-                case Op.OpFwidthFine:
-                case Op.OpDPdxCoarse:
-                case Op.OpDPdyCoarse:
-                case Op.OpFwidthCoarse:
+                case var op when NeedsDerivatives(op):
                     if (!derivativeSites.TryGetValue(currentFunction, out var sites))
                         derivativeSites.Add(currentFunction, sites = []);
                     sites.Add((currentLocation, i.Op));
@@ -99,10 +79,7 @@ public partial class ShaderMixer
                 {
                     foreach (var (site, op) in sites)
                     {
-                        var location = site is { } s && sourceFiles.TryGetValue(s.File, out var fileName)
-                            ? $"{MessageFileName.Of(fileName)}({s.Line},{s.Column}): "
-                            : string.Empty;
-                        reported.Add($"{location}{DescribeDerivativeUse(op)} A {entryPoint.Stage} shader reaches this code.");
+                        reported.Add($"{FormatLocation(sourceFiles, site)}{DescribeDerivativeUse(op)} A {entryPoint.Stage} shader reaches this code.");
                     }
                 }
 
@@ -129,4 +106,164 @@ public partial class ShaderMixer
             => "A screen-space derivative (ddx, ddy or fwidth) needs a pixel or compute shader.",
         _ => "A texture sample with an implicit level of detail needs a pixel or compute shader. Use SampleLevel, SampleGrad or SampleCmpLevelZero to give an explicit level of detail.",
     };
+
+    // The instructions that compute screen-space derivatives, or need them
+    private static bool NeedsDerivatives(Op op) => op is Op.OpImageSampleImplicitLod or Op.OpImageSampleDrefImplicitLod
+        or Op.OpImageSampleProjImplicitLod or Op.OpImageSampleProjDrefImplicitLod or Op.OpImageQueryLod
+        or Op.OpDPdx or Op.OpDPdy or Op.OpFwidth or Op.OpDPdxFine or Op.OpDPdyFine or Op.OpFwidthFine
+        or Op.OpDPdxCoarse or Op.OpDPdyCoarse or Op.OpFwidthCoarse;
+
+    /// <summary>
+    /// Reports the initial values of statics that write a member, a static or a buffer, read streams, or do what only a pixel shader
+    /// does, themselves or in a method they call (SDSL0322). Every stage that uses a static computes its initial value.
+    /// </summary>
+    private static bool ValidateStaticInitializers(SpirvContext context, SpirvBuffer buffer, ILogger log)
+    {
+        var initializers = new List<(int Variable, int Initializer)>();
+        foreach (var i in buffer)
+        {
+            // A uniform's initializer is a constant, its default value
+            if (i.Op == Op.OpVariableSDSL && (OpVariableSDSL)i is { StorageClass: not StorageClass.Uniform, MethodOrConstantInitializer: int initializer } variable)
+                initializers.Add((variable.ResultId, initializer));
+        }
+
+        if (initializers.Count == 0)
+            return true;
+
+        // The type of each result, and the pointer each access chain or load starts from, to find the variable a write reaches
+        var resultTypes = new Dictionary<int, int>();
+        var pointerBases = new Dictionary<int, int>();
+        var callees = new Dictionary<int, List<int>>();
+        var sites = new Dictionary<int, List<((int File, int Line, int Column)? Location, string Reason)>>();
+        var currentFunction = 0;
+        (int File, int Line, int Column)? currentLocation = null;
+        foreach (var i in buffer)
+        {
+            if (i.Data.IdResult is int resultId && i.Data.IdResultType is int resultType)
+                resultTypes[resultId] = resultType;
+
+            string? reason = null;
+            switch (i.Op)
+            {
+                case Op.OpFunction:
+                    currentFunction = ((OpFunction)i).ResultId;
+                    currentLocation = null;
+                    break;
+                case Op.OpLine:
+                    OpLine line = i;
+                    currentLocation = (line.File, line.Line, line.Column);
+                    break;
+                case Op.OpFunctionCall:
+                    if (!callees.TryGetValue(currentFunction, out var calls))
+                        callees.Add(currentFunction, calls = []);
+                    calls.Add(((OpFunctionCall)i).Function);
+                    break;
+                // The base of an access chain, the pointer of a load
+                case Op.OpAccessChain or Op.OpInBoundsAccessChain or Op.OpPtrAccessChain or Op.OpLoad:
+                    pointerBases[i.Words[2]] = i.Words[3];
+                    break;
+                case Op.OpStore:
+                    reason = DescribeWrite(((OpStore)i).Pointer);
+                    break;
+                case Op.OpAtomicStore:
+                    reason = DescribeWrite(i.Words[1]);
+                    break;
+                case Op.OpAtomicExchange or Op.OpAtomicCompareExchange or Op.OpAtomicIIncrement or Op.OpAtomicIDecrement
+                    or Op.OpAtomicIAdd or Op.OpAtomicISub or Op.OpAtomicSMin or Op.OpAtomicUMin or Op.OpAtomicSMax or Op.OpAtomicUMax
+                    or Op.OpAtomicAnd or Op.OpAtomicOr or Op.OpAtomicXor or Op.OpAtomicFAddEXT or Op.OpAtomicFMinEXT or Op.OpAtomicFMaxEXT:
+                    reason = DescribeWrite(i.Words[3]);
+                    break;
+                case Op.OpImageWrite:
+                    reason = $"writes {VariableName(i.Words[1])}";
+                    break;
+                case Op.OpStreamsSDSL:
+                    reason = "reads streams";
+                    break;
+                case Op.OpKill or Op.OpTerminateInvocation or Op.OpDemoteToHelperInvocation:
+                    reason = "discards the pixel";
+                    break;
+                case var op when NeedsDerivatives(op):
+                    reason = op switch
+                    {
+                        Op.OpImageQueryLod => "calls CalculateLevelOfDetail",
+                        Op.OpImageSampleImplicitLod or Op.OpImageSampleDrefImplicitLod or Op.OpImageSampleProjImplicitLod or Op.OpImageSampleProjDrefImplicitLod
+                            => "samples a texture at an implicit level of detail (use SampleLevel)",
+                        _ => "computes a screen-space derivative (ddx, ddy or fwidth)",
+                    };
+                    break;
+            }
+
+            if (reason != null)
+            {
+                if (!sites.TryGetValue(currentFunction, out var functionSites))
+                    sites.Add(currentFunction, functionSites = []);
+                functionSites.Add((currentLocation, reason));
+            }
+        }
+
+        var sourceFiles = CollectSourceFiles(context);
+        var messages = new List<string>();
+        var reported = new HashSet<string>();
+        foreach (var (variable, initializer) in initializers)
+        {
+            var variableName = context.Names.GetValueOrDefault(variable, $"_{variable}");
+
+            // Each method the initializer reaches, with the method it calls to reach it (none for the initializer itself)
+            var visited = new HashSet<int>();
+            var pending = new Stack<(int Function, int? Callee)>();
+            pending.Push((initializer, null));
+            while (pending.TryPop(out var item))
+            {
+                if (!visited.Add(item.Function))
+                    continue;
+
+                foreach (var (location, reason) in sites.GetValueOrDefault(item.Function) ?? [])
+                {
+                    var what = item.Callee is int callee ? $"calls {context.Names.GetValueOrDefault(callee, $"_{callee}")}, which {reason}" : reason;
+                    var message = FormatLocation(sourceFiles, location) + string.Format(SDSLErrorMessages.SDSL0322, variableName, what);
+                    if (reported.Add(message))
+                        messages.Add(message);
+                }
+
+                foreach (var callee in callees.GetValueOrDefault(item.Function) ?? [])
+                    pending.Push((callee, item.Callee ?? callee));
+            }
+        }
+
+        foreach (var message in messages)
+            log.Error(message);
+
+        return messages.Count == 0;
+
+        // A write to a local variable or a parameter changes nothing outside the method
+        string? DescribeWrite(int pointer)
+            => resultTypes.TryGetValue(pointer, out var type) && context.ReverseTypes[type] is PointerType { StorageClass: StorageClass.Function }
+                ? null
+                : $"writes {VariableName(pointer)}";
+
+        string VariableName(int id)
+        {
+            while (pointerBases.TryGetValue(id, out var pointerBase))
+                id = pointerBase;
+            return context.Names.GetValueOrDefault(id, $"_{id}");
+        }
+    }
+
+    private static Dictionary<int, string> CollectSourceFiles(SpirvContext context)
+    {
+        var sourceFiles = new Dictionary<int, string>();
+        foreach (var i in context)
+        {
+            if (i.Op == Op.OpString)
+            {
+                OpString sourceFile = i;
+                sourceFiles[sourceFile.ResultId] = sourceFile.Value;
+            }
+        }
+        return sourceFiles;
+    }
+
+    // "file(line,column): ", or nothing when the instruction has no source location
+    private static string FormatLocation(Dictionary<int, string> sourceFiles, (int File, int Line, int Column)? location)
+        => location is { } l && sourceFiles.TryGetValue(l.File, out var fileName) ? $"{MessageFileName.Of(fileName)}({l.Line},{l.Column}): " : string.Empty;
 }
