@@ -44,7 +44,7 @@ public sealed class TemplateDescriptionTests
             Assert.Same(TestTemplatePackage.Game, game.GetTemplate());
             // Plugin template is available when creating a new project or package
             // Code library and asset templates are only available in the package creation dialogue
-            Assert.Contains(templates.NewProjectGroup.GetTemplatesRecursively(), x => x.Id == TestTemplatePackage.PluginId);
+            Assert.Contains(templates.NewProjectGroup.GetTemplatesRecursively(), x => x.Id == TestTemplatePackage.PluginExampleId);
             Assert.DoesNotContain(templates.NewProjectGroup.GetTemplatesRecursively(), x => x.Id == TestTemplatePackage.LibraryId);
             Assert.DoesNotContain(templates.NewProjectGroup.GetTemplatesRecursively(), x => x.Id == TestTemplatePackage.AssetId);
 
@@ -235,7 +235,7 @@ public sealed class TemplateDescriptionTests
 
             // The code library and the plugin templates, not the game (a session of its own) nor the asset template
             Assert.Contains(templates.Templates, x => x.Id == TestTemplatePackage.LibraryId);
-            Assert.Contains(templates.Templates, x => x.Id == TestTemplatePackage.PluginId);
+            Assert.Contains(templates.Templates, x => x.Id == TestTemplatePackage.PluginExampleId);
             Assert.DoesNotContain(templates.Templates, x => x.Id == TestTemplatePackage.GameId);
             Assert.DoesNotContain(templates.Templates, x => x.Id == TestTemplatePackage.AssetId);
             Assert.Null(templates.GetNewPackageParameters());

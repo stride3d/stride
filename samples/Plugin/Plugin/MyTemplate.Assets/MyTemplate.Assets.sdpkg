@@ -7,9 +7,7 @@ Meta:
     Owners: []
     Dependencies: null
 AssetFolders:
-    -   Path: !dir Assets
+    - Path: !dir Assets
 TemplateFolders:
     - Path: !dir Templates/Assets
       Group: Assets
-      Files:
-        - !file Templates/Assets/MyTemplate.sdtpl
