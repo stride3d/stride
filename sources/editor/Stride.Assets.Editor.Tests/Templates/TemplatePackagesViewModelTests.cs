@@ -24,6 +24,7 @@ public sealed class TemplatePackagesViewModelTests : IDisposable
     private readonly FakeStore store = new();
     private readonly List<ThirdPartyTemplatePackage> scanned = [];
     private int rescans;
+    private int? rescanThread;
 
     public void Dispose() => Directory.Delete(folder, recursive: true);
 
@@ -37,6 +38,7 @@ public sealed class TemplatePackagesViewModelTests : IDisposable
             () =>
             {
                 rescans++;
+                rescanThread = Environment.CurrentManagedThreadId;
                 // The scan finds what the store holds now
                 scanned.Clear();
                 scanned.AddRange(store.Installed.Select(candidate => new ThirdPartyTemplatePackage(candidate, true, null, null, ["x"], [], 1, 2)));
@@ -89,6 +91,22 @@ public sealed class TemplatePackagesViewModelTests : IDisposable
         Assert.Equal(1, rescans);
         Assert.Equal(["Foo.Templates"], viewModel.Packages.Select(row => row.Id));
         Assert.False(viewModel.IsBusy);
+    }
+
+    [Fact]
+    public async Task TheScanAfterAnAddRunsOffTheCallingThread()
+    {
+        // The scan waits for the bridge's lock, which a content download can hold for its whole run
+        var path = WriteNupkg("Foo.Templates", "1.0.0");
+        dialogs.PickFile = _ => new UFile(path);
+        dialogs.Answer = MessageBoxResult.Yes;
+        var viewModel = Create();
+        var caller = Environment.CurrentManagedThreadId;
+
+        await viewModel.AddFromFileAsync();
+
+        Assert.Equal(1, rescans);
+        Assert.NotEqual(caller, rescanThread);
     }
 
     [Fact]
