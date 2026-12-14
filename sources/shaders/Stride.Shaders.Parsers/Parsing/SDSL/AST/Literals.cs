@@ -1029,6 +1029,11 @@ public partial class TypeName(string name, TextLocation info) : Literal(info)
         var countedElement = symbolType switch { AppendStructuredBufferType a => a.BaseType, ConsumeStructuredBufferType c => c.BaseType, _ => null };
         if (countedElement != null)
             table.AddError(new(Info, string.Format(SDSLErrorMessages.SDSL0180, symbolType, countedElement)));
+        if (symbolType is BufferType { BaseType: ScalarType { Type: Scalar.Boolean } or VectorType { BaseType.Type: Scalar.Boolean } } typedBuffer)
+        {
+            SymbolType uintElement = typedBuffer.BaseType is VectorType v ? new VectorType(ScalarType.UInt, v.Size) : ScalarType.UInt;
+            table.AddError(new(Info, string.Format(SDSLErrorMessages.SDSL0320, symbolType, typedBuffer with { BaseType = uintElement })));
+        }
 
         if (IsArray)
         {
