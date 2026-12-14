@@ -31,6 +31,6 @@ The package holds the Stride template generator and the build targets that turn 
 - `StrideTemplatePackageProject`: a project of yours that ships as a package. A sample's reference to it becomes a reference to its package, at the version the project packs.
 - The reference to `Stride.Core` names the Stride version of the templates. Give it the version of `Stride.Templates.Build`: the build checks it.
 
-`dotnet pack` makes the package.
+`dotnet pack` makes the package. `dotnet pack -p:StrideVerifyTemplates=true` also creates a game from each game template, in a folder that nothing above configures, and builds it.
 
 What a sample must be, and every setting: [Stride template packages](https://github.com/stride3d/stride/blob/master/sources/templates/README.md).

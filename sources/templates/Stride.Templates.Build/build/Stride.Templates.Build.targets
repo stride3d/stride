@@ -15,6 +15,9 @@
       StrideTemplatesSkipPrune                true: keep the assets no root uses (faster, larger)
       TemplateContentRoot                     where the content is made
       StrideGenerateTemplateContentDependsOn  targets to run first
+      StrideVerifyTemplates                   true: create a project from each game template and build it
+      StrideVerifyTemplatesPath               where (default: obj/template-verify/), one folder per template
+      StrideVerifyTemplatesBuildArguments     arguments of those builds, separated by ';' (a restore source, say)
 
     Items:
       StrideSampleTemplate          Include: the short name. SamplePath: the sample folder. ExcludeFolders: folders of
@@ -30,6 +33,7 @@
     <StrideTemplatesEngineVersion Condition="'$(StrideTemplatesEngineVersion)' == ''">$(StrideTemplatesBuildVersion)</StrideTemplatesEngineVersion>
     <StrideTemplatesSkipPrune Condition="'$(StrideTemplatesSkipPrune)' == ''">false</StrideTemplatesSkipPrune>
     <StrideTemplateMarkerCheck Condition="'$(StrideTemplateMarkerCheck)' == ''">true</StrideTemplateMarkerCheck>
+    <StrideVerifyTemplatesPath Condition="'$(StrideVerifyTemplatesPath)' == ''">$(MSBuildProjectDirectory)/obj/template-verify/</StrideVerifyTemplatesPath>
     <TemplateContentRoot Condition="'$(TemplateContentRoot)' == ''">$(MSBuildProjectDirectory)/obj/template-content</TemplateContentRoot>
     <!-- The dotnet that runs this build, else the one on the PATH (Visual Studio's MSBuild) -->
     <StrideTemplateDotnet Condition="'$(StrideTemplateDotnet)' == ''">$(DOTNET_HOST_PATH)</StrideTemplateDotnet>
@@ -143,5 +147,19 @@
       </None>
     </ItemGroup>
     <Message Text="StrideTemplates [$(PackageId)]: collected @(_StrideTemplateFiles->Count()) files for packing" Importance="high" />
+  </Target>
+
+  <!-- Opt-in: a project made from each game template, in a folder that nothing above configures, must build. It finds a
+       template that only builds next to the files of its sample's repository. -->
+  <Target Name="StrideVerifyTemplateContent" AfterTargets="StrideGenerateTemplateContent" Condition="'$(StrideVerifyTemplates)' == 'true' And '$(IsPackable)' == 'true'">
+    <ItemGroup>
+      <_StrideVerifyBuildArgument Include="$(StrideVerifyTemplatesBuildArguments)" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_StrideVerifyBuildArgs>@(_StrideVerifyBuildArgument->'--build-argument=&quot;%(Identity)&quot;', ' ')</_StrideVerifyBuildArgs>
+    </PropertyGroup>
+    <Exec Command="&quot;$(StrideTemplateDotnet)&quot; &quot;$(StrideTemplateGeneratorDll)&quot; verify-template --content-path=&quot;$(TemplateContentRoot)/%(StrideSampleTemplate.Identity)&quot; --short-name=%(StrideSampleTemplate.Identity) --work-path=&quot;$(StrideVerifyTemplatesPath)%(StrideSampleTemplate.Identity)&quot; $(_StrideVerifyBuildArgs)"
+          StandardOutputImportance="high"
+          CustomErrorRegularExpression="\]: Error: " />
   </Target>
 </Project>

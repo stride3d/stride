@@ -181,6 +181,33 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
         Assert.Contains("StrideSampleTemplate", log);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StrideVerifyTemplatesBuildsAGameFromEachTemplate(bool verify)
+    {
+        // A game library that builds without Stride's packages
+        Game(gameProject: """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+              </PropertyGroup>
+            </Project>
+            """);
+        Pack();
+        Project("""
+            <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo" />
+            <StrideSampleTemplate Include="acme-pack-rocks" SamplePath="../Rocks" />
+            """);
+
+        var (exitCode, log) = MSBuild("StrideGenerateTemplateContent", $"-p:StrideVerifyTemplates={verify}");
+
+        Assert.True(exitCode == 0, log);
+        Assert.Equal(verify, log.Contains("Template 'acme-demo': built TemplateCheck.Game", StringComparison.Ordinal));
+        Assert.Equal(verify, log.Contains("Template 'acme-pack-rocks' is an asset pack", StringComparison.Ordinal));
+        Assert.False(Directory.Exists(workspace.FullPath("My Templates/obj/template-verify/acme-demo")));
+    }
+
     private void AssertPluginPackage(string packageId, string version)
     {
         var project = XDocument.Load(Content("acme-demo/MyTemplate.Game/MyTemplate.Game.csproj"));
@@ -190,7 +217,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
     }
 
     // A game sample: a package and its project, with a reference to the plugin's project when asked.
-    private void Game(bool pluginReference = false)
+    private void Game(bool pluginReference = false, string? gameProject = null)
     {
         workspace.Write("Demo/Demo.sdtpl", """
             !TemplateSample
@@ -198,7 +225,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
             Scope: Session
             DefaultOutputName: Demo
             """);
-        workspace.Write("Demo/Demo.Game/Demo.Game.csproj", $"""
+        workspace.Write("Demo/Demo.Game/Demo.Game.csproj", gameProject ?? $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <ItemGroup>
                 <PackageReference Include="Stride.Engine" Version="$(AcmeStrideVersion)" />
@@ -253,8 +280,8 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
             """);
     }
 
-    private (int ExitCode, string Log) MSBuild(string target)
-        => DotnetCommand.Run(output, workspace.FullPath("My Templates"), "msbuild", "Acme.Templates.csproj", $"-t:{target}", "-nologo", "-v:m");
+    private (int ExitCode, string Log) MSBuild(string target, params string[] arguments)
+        => DotnetCommand.Run(output, workspace.FullPath("My Templates"), ["msbuild", "Acme.Templates.csproj", $"-t:{target}", "-nologo", "-v:m", .. arguments]);
 
     private string Content(string path) => workspace.FullPath(Path.Combine("My Templates", "obj", "template-content", path));
 }

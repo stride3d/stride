@@ -41,6 +41,7 @@ internal static class Program
             {
                 "preprocess-template" => RunPreprocess(rest, logger),
                 "aggregate-sdtpls"    => RunAggregateSdtpls(rest, logger),
+                "verify-template"     => RunVerify(rest, logger),
                 "-h" or "--help" or "help" => HelpAndZero(),
                 _ => UnknownSubcommand(subcommand),
             };
@@ -146,6 +147,37 @@ internal static class Program
         return 0;
     }
 
+    /// <summary>
+    /// Creates a project from a generated template in a work folder and builds it (<see cref="TemplateVerifier"/>).
+    /// </summary>
+    private static int RunVerify(string[] args, ILogger logger)
+    {
+        string? contentPath = null, shortName = null, workPath = null;
+        var buildArguments = new System.Collections.Generic.List<string>();
+        var showHelp = false;
+        var options = new OptionSet
+        {
+            "Usage: Stride.TemplateGenerator verify-template --content-path=<dir> --short-name=<name> --work-path=<dir> [--build-argument=<arg> ...]",
+            { "h|help", "Show this message", v => showHelp = v != null },
+            { "content-path=", "The generated template folder, with its .template.config", v => contentPath = v },
+            { "short-name=", "The dotnet new short name of the template", v => shortName = v },
+            { "work-path=", "The folder where the project is made; emptied first, removed when it builds", v => workPath = v },
+            { "build-argument=", "An argument added to each dotnet build (repeatable)", buildArguments.Add },
+        };
+
+        var extra = options.Parse(args);
+        if (showHelp) { options.WriteOptionDescriptions(Console.Out); return 0; }
+        if (extra.Count > 0) { logger.Error($"Unexpected args: {string.Join(", ", extra)}"); return 1; }
+        if (string.IsNullOrEmpty(contentPath) || string.IsNullOrEmpty(shortName) || string.IsNullOrEmpty(workPath))
+        {
+            logger.Error("--content-path, --short-name and --work-path are required");
+            return 1;
+        }
+
+        var verifier = new TemplateVerifier { ContentPath = contentPath, ShortName = shortName, WorkPath = workPath, BuildArguments = buildArguments };
+        return verifier.Run(logger) ? 0 : 1;
+    }
+
     private static void PrintUsage()
     {
         Console.WriteLine("Usage: Stride.TemplateGenerator <subcommand> [options]");
@@ -153,6 +185,7 @@ internal static class Program
         Console.WriteLine("Subcommands:");
         Console.WriteLine("  preprocess-template      Turn raw template input into dotnet new template content");
         Console.WriteLine("  aggregate-sdtpls         Concatenate per-template .sdtpl files into a single multi-document YAML");
+        Console.WriteLine("  verify-template          Create a project from a generated template and build it");
         Console.WriteLine();
         Console.WriteLine("Run 'Stride.TemplateGenerator <subcommand> --help' for subcommand-specific options.");
     }
