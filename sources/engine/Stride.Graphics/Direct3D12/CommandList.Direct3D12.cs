@@ -296,7 +296,7 @@ namespace Stride.Graphics
         ///   with the same state bound. If <paramref name="wait"/> is <see langword="true"/>,
         ///   the method will block until the Command List execution is finished.
         /// </remarks>
-        private void FlushInternal(bool wait)
+        internal void FlushInternal(bool wait)
         {
             // The new native Command List starts with nothing bound: keep the state of the old one, so recording goes on as without a flush
             var pipelineState = boundPipelineState;
@@ -1810,6 +1810,61 @@ namespace Stride.Graphics
                     destinationBuffer.UpdatingCommandList = this;
                     OpenCommandList.StagingResources.Add(destinationBuffer);
                 }
+            }
+        }
+
+        /// <summary>
+        ///   Copies a Texture to a Direct3D 12 resource that Stride doesn't track, such as an OpenXR swapchain image.
+        /// </summary>
+        /// <param name="source">The Texture to copy.</param>
+        /// <param name="destination">The resource to copy to, of the same size and format family as <paramref name="source"/>.</param>
+        /// <param name="destinationState">The legacy resource state <paramref name="destination"/> is in, before and after the copy.</param>
+        internal void CopyToExternalResource(Texture source, ID3D12Resource* destination, ResourceStates destinationState)
+            => CopyWithExternalResource(source, destination, destinationState, toExternal: true);
+
+        /// <summary>
+        ///   Copies a Direct3D 12 resource that Stride doesn't track, such as an OpenXR swapchain image, to a Texture.
+        /// </summary>
+        /// <param name="source">The resource to copy, of the same size and format family as <paramref name="destination"/>.</param>
+        /// <param name="sourceState">The legacy resource state <paramref name="source"/> is in, before and after the copy.</param>
+        /// <param name="destination">The Texture to copy to.</param>
+        internal void CopyFromExternalResource(ID3D12Resource* source, ResourceStates sourceState, Texture destination)
+            => CopyWithExternalResource(destination, source, sourceState, toExternal: false);
+
+        /// <summary>
+        ///   Copies between a Texture and a resource that Stride doesn't track. The Texture moves with enhanced barriers; the
+        ///   resource with legacy ones, as interop with enhanced barriers needs it in the common state, and others (OpenXR)
+        ///   keep it in another one.
+        /// </summary>
+        private void CopyWithExternalResource(Texture texture, ID3D12Resource* externalResource, ResourceStates externalState, bool toExternal)
+        {
+            RecordDebugCounter(DebugCounterKind.Copy);
+
+            var transitions = toExternal ? sourceTransferTransitions : destinationTransferTransitions;
+            BeginTransfer(texture, toExternal ? BarrierLayout.CopySource : BarrierLayout.CopyDest, transitions);
+            FlushResourceBarriers();
+
+            var copyState = toExternal ? ResourceStates.CopyDest : ResourceStates.CopySource;
+            ExternalResourceBarrier(externalResource, externalState, copyState);
+            if (toExternal)
+                NativeCommandList.CopyResource(externalResource, texture.NativeResource.Handle);
+            else
+                NativeCommandList.CopyResource(texture.NativeResource.Handle, externalResource);
+            ExternalResourceBarrier(externalResource, copyState, externalState);
+
+            RestoreAfterTransfer(texture, transitions);
+
+            void ExternalResourceBarrier(ID3D12Resource* resource, ResourceStates before, ResourceStates after)
+            {
+                if (before == after)
+                    return;
+
+                var barrier = new ResourceBarrier { Type = ResourceBarrierType.Transition };
+                barrier.Transition.PResource = resource;
+                barrier.Transition.Subresource = uint.MaxValue; // All subresources
+                barrier.Transition.StateBefore = before;
+                barrier.Transition.StateAfter = after;
+                NativeCommandList.ResourceBarrier(1, in barrier);
             }
         }
 
