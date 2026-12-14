@@ -15,6 +15,8 @@ public partial class ShaderMixer
     /// </summary>
     private void UseLayoutTypes(SpirvContext context, SpirvBuffer buffer)
     {
+        DeclareBoolStorageTypesFirst(buffer);
+
         var structs = new Dictionary<int, int[]>();
         var arrays = new Dictionary<int, (int Element, int Length)>();
         var constants = new Dictionary<int, int>();
@@ -105,11 +107,24 @@ public partial class ShaderMixer
             throw new InvalidOperationException("A type laid out for a buffer was then used without layout");
         buffer.RemoveAll(i => i.Op == Op.OpMemberDecorate && IsMatrixLayout((Decoration)i.Words[3]) && withoutLayout.Contains(i.Words[1]));
 
-        // Copies a value of a struct or array type to the other type of the pair, member by member
+        // Copies a value of a struct or array type to the other type of the pair, member by member, and converts a bool from and to the uint that stores it
         int Copy(int value, int fromType, int toType, int? resultId, ref int insertAt)
         {
             if (fromType == toType)
                 return value;
+
+            if (layoutTypes.BoolStorage.TryGetValue(fromType, out var stored))
+            {
+                var converted = resultId ?? context.Bound++;
+                buffer.Insert(insertAt++, new OpINotEqual(toType, converted, value, stored.Zero));
+                return converted;
+            }
+            if (layoutTypes.BoolStorage.TryGetValue(toType, out stored))
+            {
+                var converted = resultId ?? context.Bound++;
+                buffer.Insert(insertAt++, new OpSelect(toType, converted, value, stored.One, stored.Zero));
+                return converted;
+            }
 
             int[] fromMembers, toMembers;
             if (structs.TryGetValue(fromType, out var from))
@@ -136,6 +151,35 @@ public partial class ShaderMixer
             buffer.Insert(insertAt++, new OpCompositeConstruct(toType, result, [.. copied]));
             return result;
         }
+    }
+
+    /// <summary>
+    /// Moves the uint types that store bools to the start of the module's types: they can be declared after a struct or array
+    /// that is laid out with them. The order of the types is kept when the buffer is sorted.
+    /// </summary>
+    private void DeclareBoolStorageTypesFirst(SpirvBuffer buffer)
+    {
+        if (layoutTypes.BoolStorage.Count == 0)
+            return;
+
+        // uint first, then the uint vectors, which are declared with it
+        bool IsStorageType(Span<int> words) => (Op)(words[0] & 0xFFFF) switch
+        {
+            Op.OpTypeInt => words[2] == 32 && words[3] == 0,
+            Op.OpTypeVector => layoutTypes.BoolStorage.ContainsKey(words[1]),
+            _ => false,
+        };
+        var declarations = new List<int[]>();
+        for (var index = 0; index < buffer.Count; index++)
+        {
+            var words = buffer.GetWords(index);
+            if (IsStorageType(words))
+                declarations.Add(words.ToArray());
+        }
+        buffer.RemoveAll(i => IsStorageType(i.Words));
+        declarations = [.. declarations.OrderBy(x => (Op)(x[0] & 0xFFFF) == Op.OpTypeInt ? 0 : 1)];
+        for (var i = 0; i < declarations.Count; i++)
+            buffer.Insert(i, new OpData(declarations[i].AsMemory()));
     }
 
     private static bool IsMatrixLayout(Decoration decoration)

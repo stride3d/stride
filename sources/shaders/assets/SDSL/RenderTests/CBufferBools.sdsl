@@ -1,0 +1,26 @@
+// PSMain(ExpectedResult=#FF00FFFF, cbuffer.Test=(Single=1, Pair=(0,1), Flags=(0,0,1,1)))
+
+namespace Stride.Shaders.Tests;
+
+shader CBufferBools
+{
+    stream float4 ColorTarget : SV_Target0;
+
+    cbuffer Test
+    {
+        bool Single;
+        bool2 Pair;
+        bool Flags[4];
+    }
+
+    void PSMain()
+    {
+        bool2 pair = Pair;
+        bool flags[4] = Flags;
+        streams.ColorTarget = float4(
+            Single && Flags[3] ? 1.0 : 0.0,
+            pair.x || flags[1] ? 1.0 : 0.0,
+            pair.y && flags[2] ? 1.0 : 0.0,
+            Pair.y ? 1.0 : 0.0);
+    }
+}

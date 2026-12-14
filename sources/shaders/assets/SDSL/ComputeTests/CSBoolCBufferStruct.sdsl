@@ -1,0 +1,46 @@
+// CSMain(cbuffer.Test=(Data=(Id=3, Items=((On=2, Value=5), (On=0, Value=6)), Mask=(0,7)), Before=1), structuredbuffer.Results="4: 9u 9u 9u 9u 9u 9u 9u 9u", expected.Results="3 1 0 20 1 0 1 6")
+
+namespace Stride.Shaders.Tests;
+
+// A bool in a struct of a cbuffer, also in an array of structs, is stored as a uint: any value other than 0 reads as true.
+// Reads members, and whole structs copied to locals.
+shader CSBoolCBufferStruct
+{
+    struct Inner
+    {
+        bool On;
+        float Value;
+    };
+
+    struct Outer
+    {
+        uint Id;
+        bool2 Mask;
+        Inner Items[2];
+    };
+
+    cbuffer Test
+    {
+        bool Before;
+        Outer Data;
+    }
+
+    RWStructuredBuffer<uint> Results;
+
+    [numthreads(1, 1, 1)]
+    void CSMain()
+    {
+        Results[0] = Data.Id;
+        Results[1] = Data.Items[0].On ? 1 : 0;
+        Results[2] = Data.Items[1].On ? 1 : 0;
+
+        Inner inner = Data.Items[1];
+        Results[3] = inner.On ? 10 : 20;
+
+        Outer outer = Data;
+        Results[4] = outer.Mask.y ? 1 : 0;
+        Results[5] = all(outer.Mask) ? 1 : 0;
+        Results[6] = Before ? 1 : 0;
+        Results[7] = (uint)outer.Items[1].Value;
+    }
+};
