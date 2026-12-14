@@ -27,6 +27,9 @@ public partial class ShaderMixer
         /// <summary>The types added for a layout, with the type they lay out.</summary>
         public readonly Dictionary<int, int> Added = new();
 
+        /// <summary>The uint types that store bool types in buffers (<see cref="BoolStorageType"/>), with their constants 0 and 1.</summary>
+        public readonly Dictionary<int, (int Zero, int One)> BoolStorage = new();
+
         public HashSet<int>? WithoutLayout;
     }
 
@@ -51,6 +54,9 @@ public partial class ShaderMixer
                 declaredMembers = s.Members.Select(member => context.Types[member.Type]).ToArray();
                 (size, offsets) = StructLayout(s, alignmentRules);
                 break;
+            case ScalarType { Type: Scalar.Boolean }:
+            case VectorType { BaseType.Type: Scalar.Boolean }:
+                return BoolStorageType(context, symbolType, alignmentRules);
             case VectorType:
             case MatrixType:
             case ScalarType:
@@ -99,13 +105,40 @@ public partial class ShaderMixer
             variants.Add((size, offsets, members, laidOutId));
         }
 
-        var storageClass = alignmentRules == SpirvBuilder.AlignmentRules.CBuffer ? StorageClass.Uniform : StorageClass.StorageBuffer;
+        var storageClass = StorageClassOf(alignmentRules);
         if (layoutTypes.ByStorageClass.TryGetValue((storageClass, typeId), out var other) && other != laidOutId)
             throw new InvalidOperationException($"Using type {symbolType.ToId()} with two layouts in storage class {storageClass}");
         layoutTypes.ByStorageClass[(storageClass, typeId)] = laidOutId;
 
         return laidOutId;
     }
+
+    /// <summary>
+    /// Returns the id of the uint type that stores a bool or bool vector type in buffers: SPIR-V gives a bool no size in memory,
+    /// so each component takes 32 bits there, 1 for true and 0 for false, as in HLSL. <see cref="UseLayoutTypes"/> converts the values.
+    /// </summary>
+    private int BoolStorageType(SpirvContext context, SymbolType boolType, SpirvBuilder.AlignmentRules alignmentRules)
+    {
+        // An access chain to a component of a vector gives a pointer to the component type
+        if (boolType is VectorType { BaseType: var component })
+            BoolStorageType(context, component, alignmentRules);
+
+        SymbolType uintType = boolType is VectorType v ? new VectorType(ScalarType.UInt, v.Size) : ScalarType.UInt;
+        var uintTypeId = context.GetOrRegister(uintType);
+        if (!layoutTypes.BoolStorage.ContainsKey(uintTypeId))
+        {
+            // Declared now: the module's types and constants are complete when UseLayoutTypes converts the values
+            var (zero, one) = (context.CompileConstant(0u), context.CompileConstant(1u));
+            if (uintType is VectorType vector)
+                (zero, one) = (context.CreateConstantCompositeRepeat(vector, zero, vector.Size), context.CreateConstantCompositeRepeat(vector, one, vector.Size));
+            layoutTypes.BoolStorage.Add(uintTypeId, (zero.Id, one.Id));
+        }
+        layoutTypes.ByStorageClass[(StorageClassOf(alignmentRules), context.GetOrRegister(boolType))] = uintTypeId;
+        return uintTypeId;
+    }
+
+    private static StorageClass StorageClassOf(SpirvBuilder.AlignmentRules alignmentRules)
+        => alignmentRules == SpirvBuilder.AlignmentRules.CBuffer ? StorageClass.Uniform : StorageClass.StorageBuffer;
 
     private static int ArrayLength(SpirvContext context, int arrayTypeId)
     {

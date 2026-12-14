@@ -42,6 +42,7 @@ The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.
 - [SDSL0317](SDSL0317.md): a `[Link]` name without quotes that is not a generic parameter
 - [SDSL0318](SDSL0318.md): an `[unroll]` count that is not a constant integer greater than 0
 - [SDSL0319](SDSL0319.md): `sampler` or `Sampler` as a type, in place of `SamplerState`
+- [SDSL0320](SDSL0320.md): a `bool` in a typed buffer, such as `Buffer<bool>`
 
 ## References
 

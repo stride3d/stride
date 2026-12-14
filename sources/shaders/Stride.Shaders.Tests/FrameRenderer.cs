@@ -54,14 +54,19 @@ public abstract class FrameRenderer(uint width = 800, uint height = 600)
     }
 
     /// <summary>
-    /// The contents of a "structuredbuffer.X" test parameter: <c>"stride: f0 f1 ..."</c>, the element stride in bytes, then floats in memory order.
+    /// The contents of a "structuredbuffer.X" test parameter: <c>"stride: w0 w1 ..."</c>, the element stride in bytes, then 32-bit words
+    /// in memory order: floats, or uints written with a <c>u</c> suffix (<c>7u</c>).
     /// </summary>
     protected static (int Stride, byte[] Data) ParseStructuredBufferData(string value)
     {
         var colon = value.IndexOf(':');
         var stride = int.Parse(value[..colon], CultureInfo.InvariantCulture);
-        var floats = value[(colon + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => float.Parse(x, NumberStyles.Float, CultureInfo.InvariantCulture)).ToArray();
-        return (stride, MemoryMarshal.AsBytes(floats.AsSpan()).ToArray());
+        var words = value[(colon + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => x.EndsWith('u')
+                ? uint.Parse(x[..^1], NumberStyles.Integer, CultureInfo.InvariantCulture)
+                : BitConverter.SingleToUInt32Bits(float.Parse(x, NumberStyles.Float, CultureInfo.InvariantCulture)))
+            .ToArray();
+        return (stride, MemoryMarshal.AsBytes(words.AsSpan()).ToArray());
     }
 
     /// <summary>
@@ -122,12 +127,13 @@ public abstract class FrameRenderer(uint width = 800, uint height = 600)
                 {
                     if (type.Type == EffectParameterType.Float)
                         *((float*)&cbufferDataPtr[offset + compIndex * sizeof(float)]) = float.Parse(comp, NumberStyles.Float, CultureInfo.InvariantCulture);
-                    else if (type.Type == EffectParameterType.Int)
+                    else if (type.Type is EffectParameterType.Int or EffectParameterType.Bool)
                         *((int*)&cbufferDataPtr[offset + compIndex * sizeof(int)]) = int.Parse(comp, NumberStyles.Integer, CultureInfo.InvariantCulture);
                     compIndex++;
                 }
                 break;
-            case { Type: EffectParameterType.Int }:
+            // A bool takes 4 bytes in a cbuffer: 0 or 1
+            case { Type: EffectParameterType.Int or EffectParameterType.Bool }:
                 *((int*)&cbufferDataPtr[offset]) = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
                 break;
             case { Type: EffectParameterType.UInt }:

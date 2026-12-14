@@ -196,7 +196,8 @@ public class EffectCodeWriter : ShaderWriter
         // half cbuffer members are unsupported (reflection rejects them); key as float so the generated C# stays valid.
         VectorType { BaseType.Type: Scalar.Float or Scalar.Half, Size: var n } => isProcessingColor && n is 3 or 4 ? $"Color{n}" : $"Vector{n}",
         VectorType { BaseType.Type: Scalar.Double, Size: var n } => $"Double{n}",
-        VectorType { BaseType.Type: Scalar.Int or Scalar.UInt, Size: var n } => $"Int{n}",
+        // A bool of a cbuffer takes 4 bytes, as an int
+        VectorType { BaseType.Type: Scalar.Int or Scalar.UInt or Scalar.Boolean, Size: var n } => $"Int{n}",
         MatrixType { Rows: 4, Columns: 4, BaseType.Type: Scalar.Float } => "Matrix",
         ArrayType a => $"{ToCSharpType(a.BaseType)}[]",
         BufferType or StructuredBufferType or AppendStructuredBufferType or ConsumeStructuredBufferType or ByteAddressBufferType => "Buffer",
@@ -222,6 +223,9 @@ public class EffectCodeWriter : ShaderWriter
     {
         switch (value)
         {
+            case BoolLiteral b when type is ScalarType { Type: Scalar.Int }:
+                Write(b.Value ? "1" : "0");
+                break;
             case BoolLiteral b:
                 Write(b.Value ? "true" : "false");
                 break;
@@ -233,7 +237,7 @@ public class EffectCodeWriter : ShaderWriter
                 break;
             case VectorLiteral vector when type is VectorType { BaseType: var element }:
                 Write("new ").Write(ToCSharpType(type)).Write("(");
-                WriteInitialValueList(vector.Values, element);
+                WriteInitialValueList(vector.Values, KeyComponentType(element));
                 Write(")");
                 break;
             case MatrixLiteral matrix when type is MatrixType { BaseType: var element }:
@@ -247,7 +251,7 @@ public class EffectCodeWriter : ShaderWriter
                 if (FlattenLiterals(list, values) && values.Count == (type is VectorType v ? v.Size : 16))
                 {
                     Write("new ").Write(ToCSharpType(type)).Write("(");
-                    WriteInitialValueList(values, type is VectorType vector ? vector.BaseType : ((MatrixType)type).BaseType);
+                    WriteInitialValueList(values, type is VectorType vector ? KeyComponentType(vector.BaseType) : ((MatrixType)type).BaseType);
                     Write(")");
                 }
                 break;
@@ -278,6 +282,9 @@ public class EffectCodeWriter : ShaderWriter
         }
         return true;
     }
+
+    // The key of a bool vector is an IntN, whose components are 1 or 0
+    private static ScalarType KeyComponentType(ScalarType component) => component.Type == Scalar.Boolean ? ScalarType.Int : component;
 
     private void WriteInitialValueList(List<Expression> values, SymbolType elementType)
     {
