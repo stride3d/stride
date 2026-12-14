@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.MSBuild;
 using Microsoft.CodeAnalysis.Text;
 using Stride.Core;
@@ -130,7 +131,10 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
     /// <remarks>
     /// To report the changes a step did not make, each step also runs alone on the original solution, once an earlier step
     /// changed it: a change it makes there is made when its own edits in the fold touch that place. The code a step reports
-    /// with <see cref="CodeUpgradeUnits.LeftUnchanged"/> in the fold is a change not made too.
+    /// with <see cref="CodeUpgradeUnits.LeftUnchanged"/> in the fold is a change not made too. Against an older build than the
+    /// code was written for (see <see cref="UpgraderReport.IsCodeBuildOlder"/>), each change a step makes is reported too, to
+    /// review. Against a build that may lack API the code uses (see <see cref="UpgraderReport.CodeBuildMayLackApi"/>), the
+    /// places with a name a step changes that the upgrade left as they were, and whose code doesn't bind there, are reported.
     /// </remarks>
     internal static async Task<Solution> ApplyStepsAsync(Solution solution, ProjectId projectId, IReadOnlyList<(CodeStep Step, string Id)> steps,
         UpgraderReport? report, string projectName, ILogger log, CancellationToken cancellationToken)
@@ -139,8 +143,9 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
         var original = solution;
         var frozen = new HashSet<DocumentId>();
         var foldChanged = false;
-        // Each change not made, with its document and its place in the code it was found in, until the fold ends
-        var missedPlaces = new List<(UpgradeStepResult Result, int Index, DocumentId Document, int Start, Solution Found)>();
+        var reviewChanges = report?.IsCodeBuildOlder == true;
+        // Each change reported, with its list, its document and its place in the code it was found in, until the fold ends
+        var places = new List<(List<UpgradeCodeChange> Changes, int Index, DocumentId Document, int Start, Solution Found)>();
         foreach (var (step, id) in steps)
         {
             var result = report?.Find(id);
@@ -175,24 +180,26 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
                 result.Edits = changes.Sum(x => x.Value.Count);
                 result.ChangedFiles.AddRange(changes.Keys.Select(x => upgraded.GetDocument(x)?.FilePath).OfType<string>());
                 if (foldChanged)
-                    await AddMissedChangesAsync(result, step, id, original, solution, changes, frozen, targets, missedPlaces, projectName, log, cancellationToken);
+                    await AddMissedChangesAsync(result, step, id, original, solution, changes, frozen, targets, places, projectName, log, cancellationToken);
                 foreach (var (documentId, span, change) in leftUnchanged)
                 {
                     if (frozen.Contains(documentId) || solution.GetDocument(documentId) is not { FilePath: { } path } document)
                         continue;
                     var position = (await document.GetTextAsync(cancellationToken)).Lines.GetLinePosition(span.Start);
-                    missedPlaces.Add((result, result.MissedChanges.Count, documentId, span.Start, solution));
-                    result.MissedChanges.Add(new UpgradeMissedChange(path, position.Line + 1, position.Character + 1, change));
+                    places.Add((result.MissedChanges, result.MissedChanges.Count, documentId, span.Start, solution));
+                    result.MissedChanges.Add(new UpgradeCodeChange(path, position.Line + 1, position.Character + 1, change));
                 }
+                if (reviewChanges)
+                    await AddChangesToReviewAsync(result, solution, changes, places, cancellationToken);
                 result.SetRan();
             }
             foldChanged |= changes.Count > 0;
             solution = upgraded;
         }
 
-        // The place of each change not made, in the code the upgrade writes: the steps before and after it moved it
+        // The place of each change reported, in the code the upgrade writes: the steps before and after it moved it
         var finalChanges = new Dictionary<Solution, Dictionary<DocumentId, List<TextChange>>>();
-        foreach (var (result, index, documentId, start, found) in missedPlaces)
+        foreach (var (list, index, documentId, start, found) in places)
         {
             if (solution.GetDocument(documentId) is not { } document)
                 continue;
@@ -200,16 +207,109 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
                 finalChanges[found] = changes = await GetTextChangesAsync(solution, found, cancellationToken);
             var place = MapSpan(new TextSpan(start, 0), changes.GetValueOrDefault(documentId) ?? []);
             var position = (await document.GetTextAsync(cancellationToken)).Lines.GetLinePosition(place.Start);
-            result.MissedChanges[index] = result.MissedChanges[index] with { Line = position.Line + 1, Column = position.Character + 1 };
+            list[index] = list[index] with { Line = position.Line + 1, Column = position.Character + 1 };
         }
+
+        if (report?.CodeBuildMayLackApi == true)
+            await AddPlacesNotCheckedAsync(original, solution, projectId, steps, report, projectName, log, cancellationToken);
         return solution;
     }
 
+    // The most places not checked that the log lists in one line of a step
+    private const int MaxPlacesInLog = 100;
+
+    // Reports, per step, the places of the code of the project with a name it changes that the upgrade left as they were, and
+    // whose code doesn't bind with the build the steps ran against. A place bound to another symbol, such as a member of the
+    // user's own, is not what the step changes.
+    private static async Task AddPlacesNotCheckedAsync(Solution original, Solution upgraded, ProjectId projectId, IReadOnlyList<(CodeStep Step, string Id)> steps,
+        UpgraderReport report, string projectName, ILogger log, CancellationToken cancellationToken)
+    {
+        var named = steps.Where(x => x.Step.Names is not null && report.Find(x.Id) is not null).ToList();
+        if (named.Count == 0 || original.GetProject(projectId) is not { } project)
+            return;
+        var names = named.SelectMany(x => x.Step.Names!).ToHashSet(StringComparer.Ordinal);
+        var changes = await GetTextChangesAsync(upgraded, original, cancellationToken);
+        var places = new Dictionary<string, List<UpgradeCodePlace>>(StringComparer.Ordinal);
+        foreach (var document in project.Documents)
+        {
+            if (document.FilePath is null || await document.GetSyntaxRootAsync(cancellationToken) is not { } root || upgraded.GetDocument(document.Id) is not { } upgradedDocument)
+                continue;
+            var changed = changes.GetValueOrDefault(document.Id) ?? [];
+            SemanticModel? model = null;
+            SourceText? upgradedText = null;
+            // Tokens only: the names in comments and documentation comments are not code
+            foreach (var token in root.DescendantTokens())
+            {
+                if (!token.IsKind(SyntaxKind.IdentifierToken) || !names.Contains(token.ValueText) || changed.Any(x => x.Span.IntersectsWith(token.Span)))
+                    continue;
+                model ??= await document.GetSemanticModelAsync(cancellationToken);
+                if (model is null || Binds(model, token, cancellationToken))
+                    continue;
+                upgradedText ??= await upgradedDocument.GetTextAsync(cancellationToken);
+                var position = upgradedText.Lines.GetLinePosition(MapSpan(new TextSpan(token.SpanStart, 0), changed).Start);
+                if (!places.TryGetValue(token.ValueText, out var list))
+                    places[token.ValueText] = list = [];
+                list.Add(new UpgradeCodePlace(document.FilePath, position.Line + 1, position.Character + 1, token.ValueText));
+            }
+        }
+
+        foreach (var (step, id) in named)
+        {
+            var result = report.Find(id)!;
+            result.PlacesNotChecked.AddRange(step.Names!.SelectMany(x => places.GetValueOrDefault(x) ?? []).OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Line).ThenBy(x => x.Column));
+            if (result.PlacesNotChecked.Count == 0)
+                continue;
+            var listed = string.Join(", ", result.PlacesNotChecked.Take(MaxPlacesInLog).Select(x => $"{Path.GetFileName(x.Path)}({x.Line},{x.Column}) {x.Name}"));
+            log.Warning($"{id}: Code upgrade: [{projectName}] has what the step \"{step.Title}\" changes at {result.PlacesNotChecked.Count} place(s) whose code doesn't bind with [{report.CodeBuild}], the build its code steps ran against: check them by hand. {listed}{(result.PlacesNotChecked.Count > MaxPlacesInLog ? ", …" : "")}");
+        }
+    }
+
+    // Whether the name of a token binds: a reference to a symbol, or the declaration of a member that overrides one. A name the
+    // code declares otherwise is its own.
+    private static bool Binds(SemanticModel model, SyntaxToken token, CancellationToken cancellationToken)
+    {
+        switch (token.Parent)
+        {
+            case SimpleNameSyntax name:
+                var info = model.GetSymbolInfo(name, cancellationToken);
+                return info.Symbol is not null || !info.CandidateSymbols.IsEmpty;
+            case { } declaration when model.GetDeclaredSymbol(declaration, cancellationToken) is { IsOverride: true } symbol:
+                return symbol switch
+                {
+                    IMethodSymbol method => method.OverriddenMethod is not null,
+                    IPropertySymbol property => property.OverriddenProperty is not null,
+                    IEventSymbol @event => @event.OverriddenEvent is not null,
+                    _ => true,
+                };
+            default:
+                return true;
+        }
+    }
+
+    // Reports each change of a step, made on the code of input, to review; places gets their places in that code
+    private static async Task AddChangesToReviewAsync(UpgradeStepResult result, Solution input, Dictionary<DocumentId, List<TextChange>> changes,
+        List<(List<UpgradeCodeChange> Changes, int Index, DocumentId Document, int Start, Solution Found)> places, CancellationToken cancellationToken)
+    {
+        foreach (var (documentId, documentChanges) in changes)
+        {
+            if (input.GetDocument(documentId) is not { FilePath: { } path } document)
+                continue;
+            var text = await document.GetTextAsync(cancellationToken);
+            foreach (var change in documentChanges)
+            {
+                var start = ToWords(text, change).Span.Start;
+                var position = text.Lines.GetLinePosition(start);
+                places.Add((result.ChangesToReview, result.ChangesToReview.Count, documentId, start, input));
+                result.ChangesToReview.Add(new UpgradeCodeChange(path, position.Line + 1, position.Character + 1, DescribeChange(text, change)));
+            }
+        }
+    }
+
     // Runs the step alone on the original solution, and reports each change it makes there whose place, after the edits of the
-    // earlier steps, none of its own edits in the fold touches; missedPlaces gets their places in the original code
+    // earlier steps, none of its own edits in the fold touches; places gets their places in the original code
     private static async Task AddMissedChangesAsync(UpgradeStepResult result, CodeStep step, string id, Solution original, Solution input,
         Dictionary<DocumentId, List<TextChange>> foldChanges, HashSet<DocumentId> frozen, IReadOnlyList<ProjectId> targets,
-        List<(UpgradeStepResult Result, int Index, DocumentId Document, int Start, Solution Found)> missedPlaces, string projectName, ILogger log, CancellationToken cancellationToken)
+        List<(List<UpgradeCodeChange> Changes, int Index, DocumentId Document, int Start, Solution Found)> places, string projectName, ILogger log, CancellationToken cancellationToken)
     {
         Dictionary<DocumentId, List<TextChange>> intended;
         try
@@ -243,8 +343,8 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
                     continue;
                 var start = ToWords(text, change).Span.Start;
                 var position = text.Lines.GetLinePosition(start);
-                missedPlaces.Add((result, result.MissedChanges.Count, documentId, start, original));
-                result.MissedChanges.Add(new UpgradeMissedChange(path, position.Line + 1, position.Character + 1, DescribeChange(text, change)));
+                places.Add((result.MissedChanges, result.MissedChanges.Count, documentId, start, original));
+                result.MissedChanges.Add(new UpgradeCodeChange(path, position.Line + 1, position.Character + 1, DescribeChange(text, change)));
             }
         }
     }
@@ -328,15 +428,24 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
         }
     }
 
-    // The change of whole words: the diff keeps what an identifier shares with the new one (Old → Other is ld → ther)
+    // The change of whole words: the diff keeps what an identifier shares with the new one (Old → Other is ld → ther). A side of
+    // the change that is no part of a word, such as the end of an added line, takes no word of the code.
     private static TextChange ToWords(SourceText text, TextChange change)
     {
+        var removed = text.ToString(change.Span);
+        var added = change.NewText ?? "";
         var start = change.Span.Start;
-        while (start > 0 && IsWordPart(text[start - 1]))
-            start--;
+        if ((removed.Length > 0 && IsWordPart(removed[0])) || (added.Length > 0 && IsWordPart(added[0])))
+        {
+            while (start > 0 && IsWordPart(text[start - 1]))
+                start--;
+        }
         var end = change.Span.End;
-        while (end < text.Length && IsWordPart(text[end]))
-            end++;
+        if ((removed.Length > 0 && IsWordPart(removed[^1])) || (added.Length > 0 && IsWordPart(added[^1])))
+        {
+            while (end < text.Length && IsWordPart(text[end]))
+                end++;
+        }
         return new TextChange(TextSpan.FromBounds(start, end), text.ToString(TextSpan.FromBounds(start, change.Span.Start)) + change.NewText + text.ToString(TextSpan.FromBounds(change.Span.End, end)));
 
         static bool IsWordPart(char c) => char.IsLetterOrDigit(c) || c == '_';

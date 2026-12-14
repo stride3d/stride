@@ -906,6 +906,75 @@ public class TestCodeUpgrade
         Assert.StartsWith("New()", line[(missed.Column - 1)..], StringComparison.Ordinal);
     }
 
+    // Against an older build than the code was written for, each change a step makes is to review, placed in the upgraded code
+    [Fact]
+    public async Task ChangesMadeAgainstAnOlderBuildAreToReview()
+    {
+        var source = """
+            namespace TestNs
+            {
+                class Target { public void Old() { } }
+                class Usage { void A(Target t) => t.Old(); }
+            }
+            """;
+        var (workspace, solution, projectId, documentId) = CreateSolution(source, DocumentationMode.Parse);
+        using var _ = workspace;
+        List<(CodeStep Step, string Id)> steps =
+        [
+            (Rewrite(MemberRename("TestNs.Target", "Old", "New")), "My-1.0.0-C1"),
+            (Custom("Adds a line", async (input, targets, cancellationToken)
+                => input.WithDocumentText(documentId, SourceText.From("// Two\n" + await input.GetDocument(documentId)!.GetTextAsync(cancellationToken)))), "My-1.0.0-C2"),
+        ];
+        var report = new UpgraderReport("My", new PackageVersion("0.9.0"), new PackageVersion("1.0.0"), steps.Select(x => new UpgradeStepInfo(x.Id, x.Step.Title, null)))
+        {
+            CodeBuild = new PackageVersion("0.8.0"),
+        };
+
+        solution = await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, steps, report, "Test.csproj", new LoggerResult(), CancellationToken.None);
+
+        Assert.Equal([UpgradeStepStatus.Done, UpgradeStepStatus.Done], report.Steps.Select(x => x.Status));
+        Assert.All(report.Steps, x => Assert.True(x.IsLeftover));
+        var renamed = Assert.Single(report.Steps[0].ChangesToReview);
+        Assert.Equal((5, "Old → New"), (renamed.Line, renamed.Change));
+        var line = (await solution.GetDocument(documentId)!.GetTextAsync()).Lines[renamed.Line - 1].ToString();
+        Assert.StartsWith("New()", line[(renamed.Column - 1)..], StringComparison.Ordinal);
+        Assert.Equal((1, "add // Two"), (report.Steps[1].ChangesToReview.Single().Line, report.Steps[1].ChangesToReview.Single().Change));
+    }
+
+    // Against a build that may lack API the code uses, a name a step changes whose code doesn't bind there, and that the upgrade
+    // left, is a place not checked. One bound to a member of the user's own is not what the step changes.
+    [Fact]
+    public async Task ANameThatDoesNotBindWithTheBuildIsAPlaceNotChecked()
+    {
+        var source = """
+            namespace TestNs
+            {
+                class Target { }
+                class Base { }
+                class Usage { void A(Target t) => t.Old(); }
+                class Derived : Base { public override void Old() { } }
+                class Own { public void Old() { } void B() => Old(); }
+            }
+            """;
+        var (workspace, solution, projectId, _) = CreateSolution(source, DocumentationMode.Parse);
+        using var _ = workspace;
+        List<(CodeStep Step, string Id)> steps = [(Rewrite(MemberRename("TestNs.Target", "Old", "New")), "My-1.0.0-C1")];
+        UpgraderReport Report(string? build) => new("My", new PackageVersion("0.9.0"), new PackageVersion("1.0.0"), steps.Select(x => new UpgradeStepInfo(x.Id, x.Step.Title, null)))
+        {
+            CodeBuild = build is null ? null : new PackageVersion(build),
+        };
+
+        var older = Report("0.8.0");
+        await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, steps, older, "Test.csproj", new LoggerResult(), CancellationToken.None);
+        var exact = Report(null);
+        await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, steps, exact, "Test.csproj", new LoggerResult(), CancellationToken.None);
+
+        Assert.Equal([(5, 41, "Old"), (6, 49, "Old")], older.Steps[0].PlacesNotChecked.Select(x => (x.Line, x.Column, x.Name)));
+        Assert.True(older.Steps[0].IsLeftover);
+        // Against the version the code was written for, code that doesn't bind is a build error
+        Assert.Empty(exact.Steps[0].PlacesNotChecked);
+    }
+
     // A change a step makes on the code as the user wrote it, in code an earlier step deleted, is not a change left to make
     [Fact]
     public async Task AChangeInCodeAnEarlierStepDeletedIsNotReported()

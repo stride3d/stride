@@ -138,13 +138,22 @@ public sealed record UpgradeStop(string Reason, string? Fix = null)
 }
 
 /// <summary>
-/// A change an upgrade step found in the code, but did not make.
+/// A change of the code that an upgrade step made, or found but did not make.
 /// </summary>
 /// <param name="Path">The full path of the file.</param>
 /// <param name="Line">The line of the change in the code the upgrade wrote, from 1.</param>
 /// <param name="Column">The column of the change, from 1.</param>
 /// <param name="Change">The change, e.g. <c>fmt.IsSRgb() → fmt.IsSRgb</c>.</param>
-public sealed record UpgradeMissedChange(string Path, int Line, int Column, string Change);
+public sealed record UpgradeCodeChange(string Path, int Line, int Column, string Change);
+
+/// <summary>
+/// A place of the code with a name that an upgrade step changes.
+/// </summary>
+/// <param name="Path">The full path of the file.</param>
+/// <param name="Line">The line of the name in the code the upgrade wrote, from 1.</param>
+/// <param name="Column">The column of the name, from 1.</param>
+/// <param name="Name">The name, e.g. <c>Trigger</c>.</param>
+public sealed record UpgradeCodePlace(string Path, int Line, int Column, string Name);
 
 /// <summary>
 /// What an upgrade step did to a project.
@@ -184,7 +193,20 @@ public sealed class UpgradeStepResult
     public List<UpgradeUnitFailure> FailedUnits { get; } = [];
 
     /// <summary>The changes the step found in the code, but did not make.</summary>
-    public List<UpgradeMissedChange> MissedChanges { get; } = [];
+    public List<UpgradeCodeChange> MissedChanges { get; } = [];
+
+    /// <summary>
+    /// The changes the step made against an older build than the code was written for (see
+    /// <see cref="UpgraderReport.IsCodeBuildOlder"/>): that build lacks the API of the versions between, so each is to review.
+    /// </summary>
+    public List<UpgradeCodeChange> ChangesToReview { get; } = [];
+
+    /// <summary>
+    /// The places of the code with a name the step changes that it left as they were, and whose code doesn't bind with the build
+    /// the code steps ran against (see <see cref="UpgraderReport.CodeBuildMayLackApi"/>): the step couldn't tell whether they
+    /// are what it changes.
+    /// </summary>
+    public List<UpgradeCodePlace> PlacesNotChecked { get; } = [];
 
     /// <summary>Why the step failed, or <c>null</c>.</summary>
     public string? Error { get; set; }
@@ -192,8 +214,8 @@ public sealed class UpgradeStepResult
     /// <summary>The exception that failed the step, or <c>null</c>.</summary>
     public Exception? Exception { get; set; }
 
-    /// <summary>Whether the step left something to do by hand.</summary>
-    public bool IsLeftover => Status is not (UpgradeStepStatus.Done or UpgradeStepStatus.NotNeeded);
+    /// <summary>Whether the step left something to do by hand: changes to make, changes to review, or places to check.</summary>
+    public bool IsLeftover => Status is not (UpgradeStepStatus.Done or UpgradeStepStatus.NotNeeded) || ChangesToReview.Count > 0 || PlacesNotChecked.Count > 0;
 
     /// <summary>Sets <see cref="Status"/> once the step ran: partial when it left files or changes, else done.</summary>
     public void SetRan() => Status = FailedUnits.Count > 0 || MissedChanges.Count > 0 ? UpgradeStepStatus.Partial : UpgradeStepStatus.Done;
@@ -235,6 +257,19 @@ public sealed class UpgraderReport
     /// against <see cref="FromVersion"/>.
     /// </summary>
     public PackageVersion? CodeBuild { get; set; }
+
+    /// <summary>
+    /// Whether <see cref="CodeBuild"/> is of an older number than <see cref="FromVersion"/>: each change of the code steps is to
+    /// review (see <see cref="UpgradeStepResult.ChangesToReview"/>).
+    /// </summary>
+    public bool IsCodeBuildOlder => CodeBuild is { } build && PublishedBuilds.IsOlder(build, FromVersion);
+
+    /// <summary>
+    /// Whether <see cref="CodeBuild"/> may lack API that the code uses: it is older than <see cref="FromVersion"/>, or it is
+    /// Stride's own build of the version of a fork, which lacks the fork's own API (see
+    /// <see cref="UpgradeStepResult.PlacesNotChecked"/>).
+    /// </summary>
+    public bool CodeBuildMayLackApi => CodeBuild is { } build && (PublishedBuilds.IsOlder(build, FromVersion) || PublishedBuilds.TagOf(build) != PublishedBuilds.TagOf(FromVersion));
 
     /// <summary>
     /// Whether the report is of the steps an upgrade kept unfinished, run again (see <see cref="PackageUpgrader.RetrySteps"/>):

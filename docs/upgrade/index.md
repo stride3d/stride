@@ -29,8 +29,27 @@ When no feed has your version, such as a local build (`4.5.4-dev14`) that only y
 
 1. A build of the same number, such as a nightly of 4.5.4. Every build of a number has the API of that number.
 2. Else the lowest build of a later number that is below the first code step your code needs. From that step on, the API it changes is gone.
+3. Else the newest older build, such as 4.4.4 for 4.5.1. It lacks the API that came after it, so `upgrade-report.md` lists each change of the code steps under **Needs your review**. While the code steps run, a reference to a package that this build doesn't have is left out of the project.
 
-A local build of another checkout is never taken. A fork's build (`4.5.10-mystudio.7`) takes the fork's builds first, and Stride's own only when the fork has none: the fork's number is the one of the Stride branch it merged. The upgrade still starts from your version. Its project steps, its record and `upgrade-report.md` use that version, and the report names the build the code steps ran against.
+```mermaid
+flowchart TD
+  A{Does your code use a name that a code step changes?} -->|no| N[No packages of your version needed]
+  A -->|yes, or a step can't name what it changes| B{Does a feed have your version?}
+  B -->|yes| V[Code steps run against your version]
+  B -->|no| C{A published build of the same number?}
+  C -->|yes| P[Code steps run against that build]
+  C -->|no| D{A published build of a later number, below the first code step your code needs?}
+  D -->|yes| P
+  D -->|no| E{An older published build?}
+  E -->|yes| R[Code steps run against it, and each change is to review]
+  E -->|no| S[The upgrade stops before changing anything]
+```
+
+A local build of another checkout is never taken. A fork's build (`4.5.10-mystudio.7`) takes the fork's builds first, older ones included, and Stride's own only when the fork has none: the fork's number is the one of the Stride branch it merged.
+
+An older build, or Stride's own build for a fork, lacks some API that your code uses, so that code doesn't compile against it. A code step can't tell whether such code is what it changes. `upgrade-report.md` lists these places under **Needs your review**: each place with a name the step changes that the step left as it was, and whose code doesn't compile against that build. Check them by hand.
+
+The upgrade still starts from your version. Its project steps, its record and `upgrade-report.md` use that version, and the report names the build the code steps ran against.
 
 When a code step is needed but can't run, the upgrade of the project stops before it changes anything, and says why: for example, the project isn't restored, or no feed has the version of the Stride packages it names. `upgrade-report.md` starts with a section **Stopped: nothing was changed**, with the reason and what to do, then lists the steps that the next upgrade runs. Nothing there is to do by hand: fix the reason, then upgrade again.
 

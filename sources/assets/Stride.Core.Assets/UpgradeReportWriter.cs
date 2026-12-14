@@ -22,6 +22,9 @@ public static class UpgradeReportWriter
     // The number of frames of an exception the report shows: the log has the whole stack
     private const int StackFrameCount = 3;
 
+    // The number of places not checked the report shows for a step: the log has them all
+    private const int PlacesNotCheckedListed = 5;
+
     // The outcome of the upgrade of a project that stopped before a step ran
     private const string Stopped = "stopped before changing anything";
 
@@ -201,7 +204,7 @@ public static class UpgradeReportWriter
         foreach (var step in project.Upgraders.SelectMany(x => x.Steps))
         {
             var line = $"  {StatusName(step.Status),-8} {(step.Id is null ? "" : step.Id + " ")}{step.Title}";
-            if (step.Status == UpgradeStepStatus.Partial)
+            if (LeftParts(step).Any())
                 line += $" ({string.Join(", ", LeftParts(step))})";
             yield return line;
         }
@@ -222,7 +225,7 @@ public static class UpgradeReportWriter
             // A part of the upgrade that is not a step says why it failed: the projects it references, for example
             if (step.Id is null && step.Error is not null)
                 return $"{line}: {step.Error.ReplaceLineEndings(" ")}";
-            return step.Status == UpgradeStepStatus.Partial ? $"{line} ({string.Join(", ", LeftParts(step))})" : line;
+            return LeftParts(step).Any() ? $"{line} ({string.Join(", ", LeftParts(step))})" : line;
         }));
     }
 
@@ -299,13 +302,20 @@ public static class UpgradeReportWriter
             builder.Append(" Also upgraded: ").Append(string.Join(", ", project.Upgraders.Skip(1).Select(x => FormatVersions(x, " → ")))).Append('.');
         builder.Append('\n');
 
-        // The leftovers of a step that may change behaviour silently come first: the build doesn't point to them
+        // The leftovers of a step that may change behaviour silently come first: the build doesn't point to them. Then the changes
+        // made against an older build than the code was written for, which may be wrong where the API changed between them.
         var silent = steps.Where(x => x.IsLeftover && x.MayChangeBehaviour).ToList();
         AppendGroup("May change behaviour silently", silent);
+        var review = steps.Where(x => (x.ChangesToReview.Count > 0 || x.PlacesNotChecked.Count > 0) && !silent.Contains(x)).ToList();
+        AppendGroup("Needs your review", review, project.Upgraders.FirstOrDefault(x => x.CodeBuildMayLackApi) is { } build
+            ? build.IsCodeBuildOlder
+                ? $"The code steps ran against {build.Name} {build.CodeBuild}, older than {build.FromVersion}, which no feed has. That build lacks the API of the versions between them: check each change, and each place not checked."
+                : $"The code steps ran against {build.Name} {build.CodeBuild}, as no feed has {build.FromVersion}. That build lacks the API of your fork: check each place not checked."
+            : null);
         foreach (var (status, heading) in new[] { (UpgradeStepStatus.Failed, "Failed"), (UpgradeStepStatus.Partial, "Partial"), (UpgradeStepStatus.NotRun, "Not run") })
-            AppendGroup(heading, steps.Where(x => x.Status == status && !silent.Contains(x)).ToList());
+            AppendGroup(heading, steps.Where(x => x.Status == status && !silent.Contains(x) && !review.Contains(x)).ToList());
 
-        var done = steps.Where(x => x.Status == UpgradeStepStatus.Done).ToList();
+        var done = steps.Where(x => x.Status == UpgradeStepStatus.Done && !x.IsLeftover).ToList();
         if (done.Count > 0)
         {
             builder.Append($"\n<details>\n<summary>Done ({done.Count})</summary>\n\n");
@@ -337,16 +347,18 @@ public static class UpgradeReportWriter
             builder.Append("\n</details>\n");
         }
 
-        void AppendGroup(string heading, List<UpgradeStepResult> group)
+        void AppendGroup(string heading, List<UpgradeStepResult> group, string? intro = null)
         {
             if (group.Count == 0)
                 return;
 
             builder.Append($"\n#### {heading}\n\n");
+            if (intro is not null)
+                builder.Append(intro).Append("\n\n");
             foreach (var step in group)
             {
                 builder.Append(project.Outcome == UpgradeOutcome.Reverted ? "- " : "- [ ] ").Append(FormatStep(step));
-                if (heading != StatusHeading(step.Status))
+                if (heading != StatusHeading(step.Status) && step.Status != UpgradeStepStatus.Done)
                     builder.Append(" (").Append(StatusName(step.Status)).Append(')');
                 builder.Append('\n');
                 if (step.Error is not null)
@@ -364,6 +376,14 @@ public static class UpgradeReportWriter
                 }
                 foreach (var change in step.MissedChanges)
                     builder.Append("  - ").Append(Code($"{Relative(directory, change.Path)}({change.Line},{change.Column})")).Append(": ").Append(Code(change.Change)).Append(", not applied\n");
+                foreach (var change in step.ChangesToReview)
+                    builder.Append("  - ").Append(Code($"{Relative(directory, change.Path)}({change.Line},{change.Column})")).Append(": ").Append(Code(change.Change)).Append(", to review\n");
+                // Every place of a step that may change behaviour silently: the build doesn't point to them
+                var places = step.MayChangeBehaviour ? step.PlacesNotChecked : step.PlacesNotChecked.Take(PlacesNotCheckedListed).ToList();
+                foreach (var place in places)
+                    builder.Append("  - ").Append(Code($"{Relative(directory, place.Path)}({place.Line},{place.Column})")).Append(": ").Append(Code(place.Name)).Append(", not checked\n");
+                if (places.Count < step.PlacesNotChecked.Count)
+                    builder.Append("  - ").Append(Plural(step.PlacesNotChecked.Count - places.Count, "more place")).Append(" not checked: see the log\n");
             }
         }
     }
@@ -410,13 +430,17 @@ public static class UpgradeReportWriter
             : $" ({Plural(step.ChangedFiles.Count, "file")})";
     }
 
-    // What a partial step left: "1 file left unchanged, 2 changes not made"
+    // What a step left: "1 file left unchanged, 2 changes not made, 3 changes to review"
     private static IEnumerable<string> LeftParts(UpgradeStepResult step)
     {
         if (step.FailedUnits.Count > 0)
             yield return $"{Plural(step.FailedUnits.Count, "file")} left unchanged";
         if (step.MissedChanges.Count > 0)
             yield return $"{Plural(step.MissedChanges.Count, "change")} not made";
+        if (step.ChangesToReview.Count > 0)
+            yield return $"{Plural(step.ChangesToReview.Count, "change")} to review";
+        if (step.PlacesNotChecked.Count > 0)
+            yield return $"{Plural(step.PlacesNotChecked.Count, "place")} not checked";
     }
 
     // The ID of the step, its title and the link to its section of the upgrade guide

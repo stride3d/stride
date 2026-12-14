@@ -1213,9 +1213,17 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                     log.Warning($"Unable to restore NuGet packages for solution [{SolutionPath}]", ex);
                 }
 
+                // One project whose restore fails fails the restore of the solution: each project is restored alone, so that the
+                // code steps of the others run, and the version a failed project names can be looked for on the feeds
+                if (!dependenciesRestoredUpFront)
+                {
+                    dependenciesRestoredUpFront = true;
+                    foreach (var project in projectsToLoad)
+                        RestoreUpFront(project);
+                }
                 // A project added to the session since the solution file was saved, or one the solution restore skipped (a
                 // solution without build configurations, as Game Studio 4.0 to 4.4 wrote them, restores none): restore it alone
-                if (dependenciesRestoredUpFront)
+                else
                 {
                     var listedProjects = ReadSolutionProjects(SolutionPath.ToOSPath(), log);
                     foreach (var project in projectsToLoad.Where(x => x.FullPath is not null && (!listedProjects.Contains(x.FullPath.ToOSPath()) || IsRestoreOutputMissing(x))))
@@ -1287,15 +1295,16 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 {
                     var moved = referencesMoved[project];
                     string? reason = null;
-                    if (!RestoreAgain(project))
-                        reason = "its packages at that version can't be restored";
-                    else if (FindSubstitutedRestore(project, moved.Upgrader, loadParameters) is { } substituted)
+                    var restored = RestoreAgain(project);
+                    if (FindMissingVersion(project, moved.Upgrader, loadParameters) is { } missing)
                     {
                         var pending = new PendingCodeUpgrade(moved.Upgrader, project.FullPath, moved.From) { SourceFiles = SourceFilesOf(LoadOrGetCachedProject(project.FullPath.ToOSPath(), loadParameters)) };
                         var below = FirstGateOf(pending);
-                        if (BindPublishedBuild(project, pending, substituted, below, RestoreAgain, loadParameters, log) is null)
-                            reason = substituted.ToStop(below).Reason;
+                        if (BindPublishedBuild(project, pending, missing, below, RestoreAgain, loadParameters, log) is null)
+                            reason = ToStop(missing, pending, below).Reason;
                     }
+                    else if (!restored)
+                        reason = "its packages at that version can't be restored";
                     if (reason is null)
                         continue;
                     var from = UndoReferencesMoved(project);
@@ -1320,37 +1329,49 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                     if (cancelToken is { IsCancellationRequested: true })
                         return;
 
-                    // A project that isn't restored can't have its source code migrated: its references don't resolve. One restored on
-                    // newer packages than it names, as no feed has them, doesn't have the old symbols the rules look for: its references
-                    // are pinned to a published build that has them, or its upgrade stops.
-                    var notBound = new List<(PendingCodeUpgrade Pending, SolutionProject Project, SubstitutedRestore Substituted, PackageVersion Below)>();
+                    // A project whose restore didn't find the version it names, as no feed has it, doesn't have the old symbols the rules
+                    // look for: its references are pinned to a published build that has them, or its upgrade stops. Another project that
+                    // isn't restored can't have its source code migrated: its references don't resolve.
+                    var notBound = new List<(PendingCodeUpgrade Pending, SolutionProject Project, MissingVersion Missing, PackageVersion Below)>();
                     var anyBound = false;
                     foreach (var pending in pendingCodeUpgrades.Where(x => codeUpgradeRunner.HasSourceMigrations([x])).ToList())
                     {
                         if (Projects.OfType<SolutionProject>().FirstOrDefault(x => x.FullPath == pending.ProjectFullPath) is not { } project)
                             continue;
-                        if (unrestoredProjects.Contains(project))
+                        if (FindMissingVersion(project, pending.Upgrader, loadParameters) is { } missing)
+                        {
+                            var below = FirstGateOf(pending);
+                            if (BindPublishedBuild(project, pending, missing, below, RestoreAgain, loadParameters, log) is not null)
+                                anyBound = true;
+                            else
+                                notBound.Add((pending, project, missing, below));
+                        }
+                        else if (unrestoredProjects.Contains(project))
                         {
                             stoppedUpgrades[project] = new UpgradeStop("it isn't restored, so its code steps can't run", "Restore it, then upgrade again.");
                             pendingCodeUpgrades.Remove(pending);
                         }
-                        else if (FindSubstitutedRestore(project, pending.Upgrader, loadParameters) is { } substituted)
-                        {
-                            var below = FirstGateOf(pending);
-                            if (BindPublishedBuild(project, pending, substituted, below, RestoreAgain, loadParameters, log) is not null)
-                                anyBound = true;
-                            else
-                                notBound.Add((pending, project, substituted, below));
-                        }
                     }
                     // A project that names no build of its own, such as an executable that gets Stride through its game library, is
-                    // restored again once a project it references is pinned
-                    foreach (var (pending, project, substituted, below) in notBound)
+                    // restored again once a project it references is pinned, and its code steps run against the build it gets from it
+                    foreach (var (pending, project, missing, below) in notBound)
                     {
-                        if (anyBound && RestoreAgain(project) && FindSubstitutedRestore(project, pending.Upgrader, loadParameters) is null)
+                        if (anyBound && RestoreAgain(project) && FindMissingVersion(project, pending.Upgrader, loadParameters) is null)
+                        {
+                            if (pending.Report is { } report)
+                                report.CodeBuild = RestoredVersionOf(project, missing.Package, loadParameters);
                             continue;
-                        stoppedUpgrades[project] = substituted.ToStop(below);
+                        }
+                        stoppedUpgrades[project] = ToStop(missing, pending, below);
                         pendingCodeUpgrades.Remove(pending);
+                    }
+
+                    // The report names the build the code steps run against, when it isn't the one the project names: against an older
+                    // one, it lists each of their changes to review
+                    foreach (var pending in pendingCodeUpgrades)
+                    {
+                        if (pending.Report is { } report && referencesMoved.FirstOrDefault(x => x.Key.FullPath == pending.ProjectFullPath && x.Value.Upgrader == pending.Upgrader).Value?.Build is { } build)
+                            report.CodeBuild = build;
                     }
 
                     if (pendingCodeUpgrades.Count > 0 && codeUpgradeRunner.HasSourceMigrations(pendingCodeUpgrades))
@@ -1359,13 +1380,6 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                             stop = new UpgradeStop($"the solution {SolutionPath.GetFileName()} isn't restored, so the code steps can't run", "Restore it, then upgrade again.");
                         else if (!codeUpgradeRunner.Run(solutionOnDisk ? SolutionPath : null, pendingCodeUpgrades, UpgradeBackup, log))
                             stop = new UpgradeStop("the code steps failed (see the errors in the log)", "Fix the errors, then upgrade again.");
-                    }
-
-                    // The report names the build the code steps ran against, when it isn't the one the project names
-                    foreach (var pending in stop is null ? pendingCodeUpgrades : [])
-                    {
-                        if (pending.Report is { } report && referencesMoved.FirstOrDefault(x => x.Key.FullPath == pending.ProjectFullPath && x.Value.Upgrader == pending.Upgrader).Value?.Build is { } build)
-                            report.CodeBuild = build;
                     }
                 }
                 catch (NotImplementedException)
@@ -1391,9 +1405,15 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                     {
                         if (Projects.OfType<SolutionProject>().FirstOrDefault(x => x.FullPath == pending.ProjectFullPath) is { } project)
                             stoppedUpgrades[project] = stop;
+                        if (pending.Report is { } report)
+                            report.CodeBuild = null;
                     }
                 }
             }
+
+            // A project whose code steps ran against an older build gets back the references that build didn't have
+            foreach (var project in referencesMoved.Keys.Where(x => stoppedSessionUpgrade is null && !stoppedUpgrades.ContainsKey(x)).ToList())
+                PutBackLeftOutReferences(project, log);
 
             // A project whose upgrade stopped is left as it was: with its references as they were, restored again when it loads
             foreach (var project in referencesMoved.Keys.Where(x => stoppedSessionUpgrade is not null || stoppedUpgrades.ContainsKey(x)).ToList())

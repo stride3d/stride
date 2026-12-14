@@ -202,6 +202,9 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
         };
         // The upgrade of this load that stopped wrote why in its report
         var stopped = session?.PackageSession.UpgradeReport.Projects.Where(x => x.Stop is not null).Select(x => (x.ProjectFullPath.GetFileNameWithoutExtension(), x.Stop!)).ToList() ?? [];
+        // The code of a project of this load that was migrated against an older build has each change listed to review
+        var olderBuilds = session?.PackageSession.UpgradeReport.Projects.Where(x => x.Stop is null)
+            .SelectMany(x => x.Upgraders.Where(upgrader => upgrader.IsCodeBuildOlder).Select(upgrader => (x.ProjectFullPath.GetFileNameWithoutExtension(), upgrader))).ToList() ?? [];
         Message = (unfinished.Count, Reports.Count, CanRetry) switch
         {
             (1, _, true) => string.Format(Tr._p("Message", "The last upgrade of {0} is unfinished, with {1} step(s) left: retry them, or do them by hand and mark the upgrade as finished."), unfinished[0].Name, unfinished[0].Steps.Count),
@@ -209,6 +212,7 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
             (> 1, _, true) => string.Format(Tr._p("Message", "The last upgrades of {0} projects are unfinished: retry their steps left, or do them by hand and mark the upgrades as finished."), unfinished.Count),
             (> 1, _, false) => string.Format(Tr._p("Message", "The last upgrades of {0} projects are unfinished, with steps left that don't run again: do them by hand, then mark the upgrades as finished."), unfinished.Count),
             (_, > 0, _) when stopped.Count > 0 => FormatStopped(stopped),
+            (_, > 0, _) when olderBuilds.Count > 0 => FormatOlderBuilds(olderBuilds),
             (_, 0, _) => hasBackup ? Tr._p("Message", "The last upgrade keeps a backup of the files it changed: revert the upgrade, or remove the backup once you checked it.") : string.Empty,
             (_, 1, _) => string.Format(Tr._p("Message", "The last upgrade of {0} left items to check by hand: see {1}, then remove it."), reportNames.GetValueOrDefault(Reports[0]), UpgradeReportWriter.FileName),
             _ => string.Format(Tr._p("Message", "The last upgrades of {0} left items to check by hand: see their {1}, then remove them."), string.Join(", ", Reports.Select(x => reportNames.GetValueOrDefault(x))), UpgradeReportWriter.FileName),
@@ -278,6 +282,20 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
         return stops.Count == 1
             ? string.Format(Tr._p("Message", "The upgrade of {0} stopped before changing anything: {1}"), names, stops[0])
             : string.Format(Tr._p("Message", "The upgrade of {0} stopped before changing anything: see why in {1}."), names, UpgradeReportWriter.FileName);
+    }
+
+    /// <summary>
+    /// What the banner says of the projects whose code was migrated against an older build than it was written for, as no feed
+    /// has that version: the build, when they share it.
+    /// </summary>
+    /// <param name="projects">The name of each of these projects, with the report of the upgrader whose code steps ran against that build.</param>
+    public static string FormatOlderBuilds(IReadOnlyCollection<(string Project, UpgraderReport Upgrader)> projects)
+    {
+        var names = string.Join(", ", projects.Select(x => x.Project).Distinct());
+        var builds = projects.Select(x => (x.Upgrader.Name, Build: x.Upgrader.CodeBuild, From: x.Upgrader.FromVersion)).Distinct().ToList();
+        return builds.Count == 1
+            ? string.Format(Tr._p("Message", "The code of {0} was migrated against {1} {2}, older than its {3}, which no feed has: check the changes listed in {4}, then remove it."), names, builds[0].Name, builds[0].Build, builds[0].From, UpgradeReportWriter.FileName)
+            : string.Format(Tr._p("Message", "The code of {0} was migrated against older builds than it was written for, as no feed has those versions: check the changes listed in {1}, then remove it."), names, UpgradeReportWriter.FileName);
     }
 
     /// <summary>

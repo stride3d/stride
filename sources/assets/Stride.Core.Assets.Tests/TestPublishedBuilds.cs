@@ -9,12 +9,18 @@ namespace Stride.Core.Assets.Tests;
 public class TestPublishedBuilds
 {
     [Fact]
-    public void TheSameNumberComesFirstThenTheNumbersBelowTheFirstGate()
+    public void TheSameNumberComesFirstThenTheNumbersBelowTheFirstGateThenTheOlderOnes()
     {
         var builds = Order("4.5.4-dev14", "4.5.8", "4.5.8", "4.5.3", "4.5.5", "4.5.4-nightly.20261117.80", "4.5.4-nightly.20261118.81", "4.5.4-dev8", "4.5.7", "4.5.9");
 
-        // Newest first for the same number, lowest first above it; never a local build, a build below, or one at the gate
-        Assert.Equal(["4.5.4-nightly.20261118.81", "4.5.4-nightly.20261117.80", "4.5.5", "4.5.7"], builds);
+        // Newest first for the same number, lowest first above it, then newest first below it; never a local build, or one at the gate
+        Assert.Equal(["4.5.4-nightly.20261118.81", "4.5.4-nightly.20261117.80", "4.5.5", "4.5.7", "4.5.3"], builds);
+    }
+
+    [Fact]
+    public void OlderBuildsGoDownToTheMinimumVersionOfTheUpgrader()
+    {
+        Assert.Equal(["4.5.3", "4.5.0-nightly.20261017.4", "4.4.4"], Order("4.5.4-dev14", "4.5.5", "4.4.4", "3.9.0", "4.5.3", "4.5.2-dev3", "4.5.0-nightly.20261017.4"));
     }
 
     [Fact]
@@ -26,10 +32,10 @@ public class TestPublishedBuilds
     [Fact]
     public void AForkTakesStridesBuildOfItsNumberWhenItHasNoneOfItsOwn()
     {
-        // Stride's 4.5.10 has every name the steps up to 4.5.10 gave the code; 4.5.7 has none of them
-        Assert.Equal(["4.5.10"], Order("4.5.10-mystudio.7", "4.5.12", "4.5.7", "4.5.10", "4.5.10-other.2"));
+        // Stride's 4.5.10 has every name the steps up to 4.5.10 gave the code; 4.5.7 has none of them, and comes last
+        Assert.Equal(["4.5.10", "4.5.7"], Order("4.5.10-mystudio.7", "4.5.12", "4.5.7", "4.5.10", "4.5.10-other.2"));
         // A fork's local build too
-        Assert.Equal(["4.5.10"], Order("4.5.10-mystudio-dev3", "4.5.12", "4.5.7", "4.5.10"));
+        Assert.Equal(["4.5.10", "4.5.7"], Order("4.5.10-mystudio-dev3", "4.5.12", "4.5.7", "4.5.10"));
     }
 
     [Fact]
@@ -37,7 +43,7 @@ public class TestPublishedBuilds
     {
         Assert.Equal(["4.5.10-mystudio.9", "4.5.11-mystudio.10"], Order("4.5.10-mystudio.7", "4.5.12", "4.5.10", "4.5.10-mystudio.9", "4.5.11-mystudio.10", "4.5.12-mystudio.11"));
         // Stride's builds only when the fork has none: an older build of the fork comes before them
-        Assert.Empty(Order("4.5.10-mystudio.7", "4.5.12", "4.5.10", "4.5.8-mystudio.3"));
+        Assert.Equal(["4.5.8-mystudio.3"], Order("4.5.10-mystudio.7", "4.5.12", "4.5.10", "4.5.8-mystudio.3"));
     }
 
     [Theory]
@@ -53,7 +59,7 @@ public class TestPublishedBuilds
         Assert.Equal(tag, PublishedBuilds.TagOf(new PackageVersion(version)));
     }
 
-    // The builds to try in place of a version, when the first gate of its code steps is below
+    // The builds to try in place of a version, when the first gate of its code steps is below, for an upgrader from 4.0.0
     private static string[] Order(string from, string below, params string[] available)
-        => [.. PublishedBuilds.Order(available.Select(x => new PackageVersion(x)), new PackageVersion(from), new PackageVersion(below)).Select(x => x.ToString())];
+        => [.. PublishedBuilds.Order(available.Select(x => new PackageVersion(x)), new PackageVersion(from), new PackageVersion(below), new PackageVersion("4.0.0")).Select(x => x.ToString())];
 }

@@ -5,6 +5,7 @@ using System.Xml.Linq;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
+using Stride.Core;
 using Stride.Core.Assets;
 using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Presentation.Commands;
@@ -58,6 +59,17 @@ public sealed class UpgradeReportBannerTests
             UpgradeReportBannerViewModel.FormatStopped([("MoCapTest", noFeed), ("MoCapTest.Windows", noFeed)]));
         Assert.Equal($"The upgrade of Game, Tools stopped before changing anything: see why in {UpgradeReportWriter.FileName}.",
             UpgradeReportBannerViewModel.FormatStopped([("Game", noFeed), ("Tools", new UpgradeStop("it isn't restored, so its code steps can't run"))]));
+    }
+
+    [Fact]
+    public void TheBannerNamesTheOlderBuildTheCodeWasMigratedAgainst()
+    {
+        static UpgraderReport Migrated(string from, string build) => new("Stride", new PackageVersion(from), new PackageVersion("4.5.11"), []) { CodeBuild = new PackageVersion(build) };
+
+        Assert.Equal($"The code of MoCapTest, MoCapTest.Windows was migrated against Stride 4.4.4, older than its 4.5.1, which no feed has: check the changes listed in {UpgradeReportWriter.FileName}, then remove it.",
+            UpgradeReportBannerViewModel.FormatOlderBuilds([("MoCapTest", Migrated("4.5.1", "4.4.4")), ("MoCapTest.Windows", Migrated("4.5.1", "4.4.4"))]));
+        Assert.Equal($"The code of Game, Tools was migrated against older builds than it was written for, as no feed has those versions: check the changes listed in {UpgradeReportWriter.FileName}, then remove it.",
+            UpgradeReportBannerViewModel.FormatOlderBuilds([("Game", Migrated("4.5.1", "4.4.4")), ("Tools", Migrated("4.5.2", "4.4.4"))]));
     }
 
     [AvaloniaFact]

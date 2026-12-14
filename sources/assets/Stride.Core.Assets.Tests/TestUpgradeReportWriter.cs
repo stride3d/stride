@@ -426,6 +426,89 @@ public class TestUpgradeReportWriter
     }
 
     [Fact]
+    public void ChangesMadeAgainstAnOlderBuildAreItemsToReview()
+    {
+        var project = new ProjectUpgradeReport(new UFile(ProjectFile));
+        var stride = new UpgraderReport("Stride", new PackageVersion("4.5.1"), new PackageVersion("4.5.11"),
+            [new UpgradeStepInfo("Stride-4.5.10-C3", "Use `VRApi.OpenXR`", null), new UpgradeStepInfo("Stride-4.5.11-P1", "Change the runtime", null)])
+        {
+            CodeBuild = new PackageVersion("4.4.4"),
+        };
+        stride.Steps[0].ChangedFiles.Add(Path.Combine(ProjectDirectory, "Player.cs"));
+        stride.Steps[0].Edits = 1;
+        stride.Steps[0].ChangesToReview.Add(new UpgradeCodeChange(Path.Combine(ProjectDirectory, "Player.cs"), 18, 19, "VRApi.Oculus → VRApi.OpenXR"));
+        stride.Steps[0].SetRan();
+        stride.Steps[1].SetRan();
+        project.Upgraders.Add(stride);
+
+        var text = UpgradeReportWriter.FormatUpgrade([project], ProjectFile, Time);
+
+        Assert.True(project.HasLeftovers);
+        Assert.Equal(Lf("""
+            # Upgrade report: Game.csproj
+
+            ## 2026-11-21 14:32 · Stride 4.5.1 → 4.5.11, code steps run against 4.4.4 · 1 item left
+
+            ### Game · 1 item left
+
+            2 steps: 2 done.
+
+            #### Needs your review
+
+            The code steps ran against Stride 4.4.4, older than 4.5.1, which no feed has. That build lacks the API of the versions between them: check each change, and each place not checked.
+
+            - [ ] `Stride-4.5.10-C3` Use `VRApi.OpenXR`
+              - `Player.cs(18,19)`: `VRApi.Oculus → VRApi.OpenXR`, to review
+
+            <details>
+            <summary>Done (1)</summary>
+
+            - `Stride-4.5.11-P1` Change the runtime
+
+            </details>
+
+            """), text);
+        Assert.Equal("  done     Stride-4.5.10-C3 Use `VRApi.OpenXR` (1 change to review)", UpgradeReportWriter.FormatStepLines(project).First());
+    }
+
+    [Fact]
+    public void ThePlacesNotCheckedAgainstTheBuildOfStrideOfAForkAreItemsToReview()
+    {
+        var project = new ProjectUpgradeReport(new UFile(ProjectFile));
+        var stride = new UpgraderReport("Stride", new PackageVersion("4.5.10-mystudio.7"), new PackageVersion("4.5.11"),
+            [new UpgradeStepInfo("Stride-4.5.11-C1", "Rename `A` to `B`", null), new UpgradeStepInfo("Stride-4.5.11-C2", "Rename `C` to `D`", null, MayChangeBehaviour: true)])
+        {
+            CodeBuild = new PackageVersion("4.5.10"),
+        };
+        stride.Steps[0].PlacesNotChecked.AddRange(Enumerable.Range(1, 7).Select(line => new UpgradeCodePlace(Path.Combine(ProjectDirectory, "Player.cs"), line, 5, "A")));
+        stride.Steps[0].SetRan();
+        stride.Steps[1].PlacesNotChecked.AddRange(Enumerable.Range(1, 6).Select(line => new UpgradeCodePlace(Path.Combine(ProjectDirectory, "Enemy.cs"), line, 9, "C")));
+        stride.Steps[1].SetRan();
+        project.Upgraders.Add(stride);
+
+        var text = UpgradeReportWriter.FormatUpgrade([project], ProjectFile, Time);
+
+        Assert.False(stride.IsCodeBuildOlder);
+        Assert.Contains(Lf("""
+            #### Needs your review
+
+            The code steps ran against Stride 4.5.10, as no feed has 4.5.10-mystudio.7. That build lacks the API of your fork: check each place not checked.
+
+            - [ ] `Stride-4.5.11-C1` Rename `A` to `B`
+              - `Player.cs(1,5)`: `A`, not checked
+              - `Player.cs(2,5)`: `A`, not checked
+              - `Player.cs(3,5)`: `A`, not checked
+              - `Player.cs(4,5)`: `A`, not checked
+              - `Player.cs(5,5)`: `A`, not checked
+              - 2 more places not checked: see the log
+
+            """), text, StringComparison.Ordinal);
+        // Every place of a step that may change behaviour silently
+        Assert.Contains("  - `Enemy.cs(6,9)`: `C`, not checked\n", text, StringComparison.Ordinal);
+        Assert.Equal("  done     Stride-4.5.11-C1 Rename `A` to `B` (7 places not checked)", UpgradeReportWriter.FormatStepLines(project).First());
+    }
+
+    [Fact]
     public void AnUpgradeWhereOneProjectStoppedCountsItApart()
     {
         var windows = StoppedReport(Path.Combine(Path.GetTempPath(), "Game.Windows", "Game.Windows.csproj"), new UpgradeStop("the project it references, Game, could not be upgraded"));
@@ -463,10 +546,10 @@ public class TestUpgradeReportWriter
         stride.Steps[0].SetRan();
         stride.Steps[1].Status = UpgradeStepStatus.Failed;
         stride.Steps[1].Error = "The rule\nthrew.";
-        stride.Steps[2].MissedChanges.Add(new UpgradeMissedChange(Path.Combine(ProjectDirectory, "Keys.cs"), 42, 13, "add [EffectKeys]"));
+        stride.Steps[2].MissedChanges.Add(new UpgradeCodeChange(Path.Combine(ProjectDirectory, "Keys.cs"), 42, 13, "add [EffectKeys]"));
         stride.Steps[2].SetRan();
         stride.Steps[3].FailedUnits.Add(new UpgradeUnitFailure(Path.Combine(ProjectDirectory, "Effects", "Main.sdfx"), "The file can't be read"));
-        stride.Steps[3].MissedChanges.Add(new UpgradeMissedChange(Path.Combine(ProjectDirectory, "Player.cs"), 7, 5, "fmt.IsSRgb() → fmt.IsSRgb"));
+        stride.Steps[3].MissedChanges.Add(new UpgradeCodeChange(Path.Combine(ProjectDirectory, "Player.cs"), 7, 5, "fmt.IsSRgb() → fmt.IsSRgb"));
         stride.Steps[3].SetRan();
         project.Upgraders.Add(stride);
 
