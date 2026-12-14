@@ -6,12 +6,22 @@
     package gets it under content/.
 
     Inputs, each settable by the project:
-      StrideTemplateGeneratorDll              the template generator
+      StrideTemplateAuthor                    the author written in each template (default: Authors, else PackageId)
+    StrideTemplateIdentityPrefix            the identity of a template is <prefix>.<short name> (default: PackageId)
+    StrideTemplateMarkerCheck               false: no check of the Stride.Core marker reference
+    StrideTemplateGeneratorDll              the template generator
       StrideTemplatePlatformsPath             the folder with the MyTemplate.<Platform> projects a game gets
       StrideTemplatesEngineVersion            the Stride version stamped into the templates
       StrideTemplatesSkipPrune                true: keep the assets no root uses (faster, larger)
       TemplateContentRoot                     where the content is made
       StrideGenerateTemplateContentDependsOn  targets to run first
+
+    Items:
+      StrideSampleTemplate          Include: the short name. SamplePath: the sample folder. ExcludeFolders: folders of
+                                    the sample to leave out, relative to it, separated by ';'.
+      StrideTemplatePackageProject  Include: a project outside the samples that ships as a package; a sample's
+                                    reference to it becomes a reference to its package. PackageId and Version: the
+                                    package, when the project is not read for them.
   -->
 
   <PropertyGroup>
@@ -19,6 +29,7 @@
     <StrideTemplatePlatformsPath Condition="'$(StrideTemplatePlatformsPath)' == ''">$(MSBuildThisFileDirectory)../platforms</StrideTemplatePlatformsPath>
     <StrideTemplatesEngineVersion Condition="'$(StrideTemplatesEngineVersion)' == ''">$(StrideTemplatesBuildVersion)</StrideTemplatesEngineVersion>
     <StrideTemplatesSkipPrune Condition="'$(StrideTemplatesSkipPrune)' == ''">false</StrideTemplatesSkipPrune>
+    <StrideTemplateMarkerCheck Condition="'$(StrideTemplateMarkerCheck)' == ''">true</StrideTemplateMarkerCheck>
     <TemplateContentRoot Condition="'$(TemplateContentRoot)' == ''">$(MSBuildProjectDirectory)/obj/template-content</TemplateContentRoot>
     <!-- The dotnet that runs this build, else the one on the PATH (Visual Studio's MSBuild) -->
     <StrideTemplateDotnet Condition="'$(StrideTemplateDotnet)' == ''">$(DOTNET_HOST_PATH)</StrideTemplateDotnet>
@@ -34,10 +45,69 @@
     <BeforePack>$(BeforePack);StrideGenerateTemplateContent</BeforePack>
   </PropertyGroup>
 
-  <Target Name="StrideGenerateTemplateContent" DependsOnTargets="$(StrideGenerateTemplateContentDependsOn)" Condition="'$(IsPackable)' == 'true'">
+  <!-- The Stride.Core reference that names the engine version of the templates: Game Studio and the stride CLI read it
+       from the package's dependencies. A package cannot add it to the project that references it, so the project
+       writes it, and this checks it. -->
+  <Target Name="StrideCheckTemplateMarker" Condition="'$(StrideTemplateMarkerCheck)' == 'true'">
+    <PropertyGroup>
+      <_StrideTemplateMarkerLine>&lt;PackageReference Include="Stride.Core" Version="$(StrideTemplatesEngineVersion)" IncludeAssets="contentfiles" /&gt;</_StrideTemplateMarkerLine>
+    </PropertyGroup>
+    <ItemGroup>
+      <_StrideTemplateMarker Include="@(PackageReference)" Condition="'%(Identity)' == 'Stride.Core'" />
+    </ItemGroup>
+    <Error Condition="'@(_StrideTemplateMarker)' == ''"
+           Text="[$(PackageId)] A Stride template package names the Stride version of its templates with a reference to Stride.Core. Add this line next to the reference to Stride.Templates.Build: $(_StrideTemplateMarkerLine)" />
+    <Error Condition="'@(_StrideTemplateMarker)' != '' And '%(_StrideTemplateMarker.Version)' != '$(StrideTemplatesEngineVersion)'"
+           Text="[$(PackageId)] The reference to Stride.Core is at version '%(_StrideTemplateMarker.Version)', and Stride.Templates.Build at version '$(StrideTemplatesEngineVersion)'. Give both references the same version: the templates are made for that Stride version." />
+  </Target>
+
+  <!-- The id and version of the package of each StrideTemplatePackageProject: its PackageId and Version metadata when
+       both are given, else read from the project, with the targets that set its version. -->
+  <Target Name="_StrideResolveTemplatePackageProjects" Condition="'@(StrideTemplatePackageProject)' != ''">
+    <ItemGroup>
+      <_StrideTemplatePackageProjectGiven Include="@(StrideTemplatePackageProject->'%(FullPath)')" Condition="'%(StrideTemplatePackageProject.PackageId)' != '' And '%(StrideTemplatePackageProject.Version)' != ''" />
+      <_StrideTemplatePackageProjectToRead Include="@(StrideTemplatePackageProject->'%(FullPath)')" Condition="'%(StrideTemplatePackageProject.PackageId)' == '' Or '%(StrideTemplatePackageProject.Version)' == ''" />
+    </ItemGroup>
+    <Error Condition="'@(_StrideTemplatePackageProjectToRead)' != '' And !Exists('%(_StrideTemplatePackageProjectToRead.Identity)')"
+           Text="[$(PackageId)] The StrideTemplatePackageProject '%(_StrideTemplatePackageProjectToRead.Identity)' does not exist." />
+    <MSBuild Projects="@(_StrideTemplatePackageProjectToRead)"
+             Targets="StrideGetTemplatePackageIdentity"
+             Properties="CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileDirectory)Stride.Templates.Build.PackageIdentity.targets;CustomAfterMicrosoftCommonCrossTargetingTargets=$(MSBuildThisFileDirectory)Stride.Templates.Build.PackageIdentity.targets"
+             Condition="'@(_StrideTemplatePackageProjectToRead)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_StrideTemplatePackageProjectRead" />
+    </MSBuild>
+    <Error Condition="'@(_StrideTemplatePackageProjectRead)' != '' And ('%(_StrideTemplatePackageProjectRead.PackageId)' == '' Or '%(_StrideTemplatePackageProjectRead.PackageVersion)' == '')"
+           Text="[$(PackageId)] The StrideTemplatePackageProject '%(_StrideTemplatePackageProjectRead.Identity)' gives no package id or version. Set PackageId and Version on the item." />
+    <ItemGroup>
+      <_StrideTemplatePackageProject Include="@(_StrideTemplatePackageProjectGiven)" />
+      <_StrideTemplatePackageProject Include="@(_StrideTemplatePackageProjectRead)" Version="%(_StrideTemplatePackageProjectRead.PackageVersion)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_StrideCheckTemplateItems">
+    <Error Condition="'@(StrideSampleTemplate)' == ''"
+           Text="[$(PackageId)] The project has no StrideSampleTemplate item, so the package would hold no template. Add one per template: &lt;StrideSampleTemplate Include=&quot;short-name&quot; SamplePath=&quot;path to the sample&quot; /&gt;" />
+    <!-- stride- short names are Stride's own: another package's template with one may clash with a later one of Stride -->
+    <Warning Condition="'@(StrideSampleTemplate)' != '' And $([System.String]::Copy('%(StrideSampleTemplate.Identity)').StartsWith('stride-')) And !$(PackageId.StartsWith('Stride.'))"
+             Text="[$(PackageId)] The template short name '%(StrideSampleTemplate.Identity)' starts with 'stride-', which Stride's own templates use. Start it with a prefix of your own instead." />
+  </Target>
+
+  <Target Name="StrideGenerateTemplateContent" DependsOnTargets="$(StrideGenerateTemplateContentDependsOn);_StrideCheckTemplateItems;StrideCheckTemplateMarker;_StrideResolveTemplatePackageProjects" Condition="'$(IsPackable)' == 'true'">
     <PropertyGroup>
       <_StrideTemplatesSkipPruneFlag Condition="'$(StrideTemplatesSkipPrune)' == 'true'">--skip-prune</_StrideTemplatesSkipPruneFlag>
+      <_StrideTemplateAuthor>$(StrideTemplateAuthor)</_StrideTemplateAuthor>
+      <_StrideTemplateAuthor Condition="'$(_StrideTemplateAuthor)' == ''">$(Authors)</_StrideTemplateAuthor>
+      <_StrideTemplateAuthor Condition="'$(_StrideTemplateAuthor)' == ''">$(PackageId)</_StrideTemplateAuthor>
+      <_StrideTemplateIdentityPrefix>$(StrideTemplateIdentityPrefix)</_StrideTemplateIdentityPrefix>
+      <_StrideTemplateIdentityPrefix Condition="'$(_StrideTemplateIdentityPrefix)' == ''">$(PackageId)</_StrideTemplateIdentityPrefix>
+      <_StrideTemplatePackageProjectArgs>@(_StrideTemplatePackageProject->'--package-project=&quot;%(Identity)|%(PackageId)|%(Version)&quot;', ' ')</_StrideTemplatePackageProjectArgs>
     </PropertyGroup>
+    <ItemGroup>
+      <!-- '/' in the folders to leave out: a '\' before the closing quote would escape it -->
+      <_StrideTemplateRun Include="@(StrideSampleTemplate)">
+        <ExcludeArgument>$([System.String]::Copy('%(StrideSampleTemplate.ExcludeFolders)').Replace('\', '/'))</ExcludeArgument>
+      </_StrideTemplateRun>
+    </ItemGroup>
 
     <RemoveDir Directories="$(TemplateContentRoot)" Condition="Exists('$(TemplateContentRoot)')" />
 
@@ -52,7 +122,8 @@
          platform-template-path points the preprocessor at the NewGame
          scaffold so samples that ship only Windows (most of them) gain Linux/macOS/iOS/Android
          exec projects in the packed output. -->
-    <Exec Command="&quot;$(StrideTemplateDotnet)&quot; &quot;$(StrideTemplateGeneratorDll)&quot; preprocess-template --input-path=&quot;%(StrideSampleTemplate.SamplePath)&quot; --output-path=&quot;$(TemplateContentRoot)/%(StrideSampleTemplate.Identity)&quot; --template-name=%(StrideSampleTemplate.Identity) --engine-version=&quot;$(StrideTemplatesEngineVersion)&quot; --platform-template-path=&quot;$(StrideTemplatePlatformsPath)&quot; $(_StrideTemplatesSkipPruneFlag)" />
+    <Exec Command="&quot;$(StrideTemplateDotnet)&quot; &quot;$(StrideTemplateGeneratorDll)&quot; preprocess-template --input-path=&quot;%(_StrideTemplateRun.SamplePath)&quot; --output-path=&quot;$(TemplateContentRoot)/%(_StrideTemplateRun.Identity)&quot; --template-name=%(_StrideTemplateRun.Identity) --engine-version=&quot;$(StrideTemplatesEngineVersion)&quot; --platform-template-path=&quot;$(StrideTemplatePlatformsPath)&quot; --exclude=&quot;%(_StrideTemplateRun.ExcludeArgument)&quot; --author=&quot;$(_StrideTemplateAuthor.Replace('&quot;', '\&quot;'))&quot; --identity-prefix=&quot;$(_StrideTemplateIdentityPrefix)&quot; $(_StrideTemplatePackageProjectArgs) $(_StrideTemplatesSkipPruneFlag)"
+          CustomErrorRegularExpression="\]: Error: " />
 
     <!-- Aggregate every wrapped template's .sdtpl into a single multi-doc YAML at the package
          root. GameStudio's bridge reads this one file for display metadata. -->

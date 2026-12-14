@@ -238,6 +238,10 @@
     <StrideTemplateGeneratorDll>$(StrideTemplatesDll)</StrideTemplateGeneratorDll>
     <StrideTemplatePlatformsPath>$(StrideRoot)samples/NewGame/NewGame</StrideTemplatePlatformsPath>
     <StrideGenerateTemplateContentDependsOn Condition="'$(NoBuild)' != 'true'">Build</StrideGenerateTemplateContentDependsOn>
+    <StrideTemplateAuthor>Stride</StrideTemplateAuthor>
+    <StrideTemplateIdentityPrefix>Stride.Templates</StrideTemplateIdentityPrefix>
+    <!-- The engine's marker is the ProjectReference to Stride.Core above -->
+    <StrideTemplateMarkerCheck>false</StrideTemplateMarkerCheck>
   </PropertyGroup>
   <Import Project="$(MSBuildThisFileDirectory)Stride.Templates.Build\build\Stride.Templates.Build.targets" />
 </Project>
