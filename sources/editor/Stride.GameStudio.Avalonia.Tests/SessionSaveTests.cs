@@ -165,7 +165,7 @@ public sealed class SessionSaveTests
 
             await window.CloseAsync();
             if (closes)
-                await WindowTestHelper.WaitUntilAsync(() => closed, "the close of the window");
+                await WindowTestHelper.WaitUntilClosedAsync(() => closed, dialogs);
 
             Assert.Equal(["Save", "Don't save", "Cancel"], buttons);
             Assert.Equal("The project has unsaved changes. Do you want to save it?", Assert.Single(dialogs.Messages));
@@ -199,7 +199,7 @@ public sealed class SessionSaveTests
         try
         {
             await window.CloseAsync();
-            await WindowTestHelper.WaitUntilAsync(() => closed, "the close of the window");
+            await WindowTestHelper.WaitUntilClosedAsync(() => closed, dialogs);
 
             Assert.Empty(dialogs.Messages);
         }
