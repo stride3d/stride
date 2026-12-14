@@ -4,6 +4,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Stride.Core.Assets;
 using Stride.Core;
 using Stride.Core.Assets.Serializers;
@@ -373,6 +374,37 @@ namespace Stride.Assets
 
             if (renamedCount > 0)
                 log.Info($"Renamed {renamedCount} legacy generated shader file(s) to .bak. The Roslyn source generator now produces these into obj/. Delete the .bak files when you've verified the upgrade.");
+        }
+
+        // Gives each file of the project that matches searchPattern, out of its build output, to upgrade, which returns the new
+        // text and what changed, or null to leave the file as it is. The file keeps its encoding and its BOM.
+        private static void UpgradeTextFiles(ProjectUpgradeContext context, string searchPattern, Func<string, (string Text, string Change)?> upgrade)
+        {
+            var projectDir = context.ProjectFullPath.GetFullDirectory().ToOSPath();
+            foreach (var file in Directory.EnumerateFiles(projectDir, searchPattern, SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(projectDir, file).Replace('\\', '/');
+                if (IsBuildOutput(relative))
+                    continue;
+
+                try
+                {
+                    var bytes = File.ReadAllBytes(file);
+                    var hasBom = bytes is [0xEF, 0xBB, 0xBF, ..];
+                    var encoding = new UTF8Encoding(hasBom);
+                    var text = encoding.GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0));
+                    if (upgrade(text) is not { } upgraded)
+                        continue;
+
+                    context.Backup?.Snapshot(file);
+                    File.WriteAllText(file, upgraded.Text, encoding);
+                    context.Log.Info($"[{relative}]: {upgraded.Change}");
+                }
+                catch (Exception e)
+                {
+                    context.Log.Warning($"Could not upgrade the file [{relative}]", e);
+                }
+            }
         }
 
         private static bool IsBuildOutput(string relativePath)

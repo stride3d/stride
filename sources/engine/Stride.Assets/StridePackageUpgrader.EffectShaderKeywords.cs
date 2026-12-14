@@ -2,12 +2,8 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
-using System.IO;
 using System.Linq;
 using System.Text;
-using Stride.Core.Assets;
-using Stride.Core.Diagnostics;
-using Stride.Core.IO;
 
 namespace Stride.Assets
 {
@@ -16,33 +12,9 @@ namespace Stride.Assets
         // 4.4.2: the .sdfx files of Stride 4.3 and older could declare an effect with `shader`, which 4.4 and later reject
         // (SDSL0313): `effect` takes its place.
         internal static void UpgradeEffectShaderKeywords(ProjectUpgradeContext context)
-        {
-            var projectDir = context.ProjectFullPath.GetFullDirectory().ToOSPath();
-            foreach (var file in Directory.EnumerateFiles(projectDir, "*.sdfx", SearchOption.AllDirectories))
-            {
-                var relative = Path.GetRelativePath(projectDir, file).Replace('\\', '/');
-                if (IsBuildOutput(relative))
-                    continue;
-
-                try
-                {
-                    var bytes = File.ReadAllBytes(file);
-                    var hasBom = bytes is [0xEF, 0xBB, 0xBF, ..];
-                    var encoding = new UTF8Encoding(hasBom);
-                    var text = encoding.GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0));
-                    if (UpgradeEffectShaderKeywords(text, out var count) is not { } upgraded)
-                        continue;
-
-                    context.Backup?.Snapshot(file);
-                    File.WriteAllText(file, upgraded, encoding);
-                    context.Log.Info($"[{relative}]: {count} effect(s) declared with 'shader' are now declared with 'effect'.");
-                }
-                catch (Exception e)
-                {
-                    context.Log.Warning($"Could not upgrade the effect file [{relative}]", e);
-                }
-            }
-        }
+            => UpgradeTextFiles(context, "*.sdfx", text => UpgradeEffectShaderKeywords(text, out var count) is { } upgraded
+                ? (upgraded, $"{count} effect(s) declared with 'shader' are now declared with 'effect'.")
+                : null);
 
         /// <summary>
         /// The text of an .sdfx file with <c>effect</c> in place of the <c>shader</c> keyword of each effect declared with it, or
