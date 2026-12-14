@@ -193,7 +193,7 @@ namespace Stride.Graphics
             GraphicsDevice.ExecuteCommandList(Close());
         }
 
-        private unsafe void FlushInternal(bool wait)
+        internal unsafe void FlushInternal(bool wait)
         {
             // The new command buffer starts with nothing bound: keep the state of the old one, so recording goes on as without a flush
             var pipelineState = activePipeline;
@@ -921,6 +921,64 @@ namespace Stride.Graphics
                 EndBufferTransfer(destination.NativeBuffer, destination.NativePipelineStageMask, destination.NativeAccessMask, VkAccessFlags.TransferWrite);
             else
                 RestoreAfterTransfer(destination, destinationTransferTransitions, BarrierLayout.CopyDest);
+        }
+
+        /// <summary>
+        ///   Copies a Texture to a Vulkan image that Stride doesn't track, such as an OpenXR swapchain image.
+        /// </summary>
+        /// <param name="source">The Texture to copy: its first mip level and array slice.</param>
+        /// <param name="destination">The color image to copy to, of the same size and format class as <paramref name="source"/>, with one mip level and one array slice.</param>
+        /// <param name="destinationLayout">The layout <paramref name="destination"/> is in, before and after the copy.</param>
+        internal void CopyToExternalImage(Texture source, VkImage destination, VkImageLayout destinationLayout)
+            => CopyWithExternalImage(source, destination, destinationLayout, toExternal: true);
+
+        /// <summary>
+        ///   Copies a Vulkan image that Stride doesn't track, such as an OpenXR swapchain image, to a Texture.
+        /// </summary>
+        /// <param name="source">The color image to copy, of the same size and format class as <paramref name="destination"/>, with one mip level and one array slice.</param>
+        /// <param name="sourceLayout">The layout <paramref name="source"/> is in, before and after the copy.</param>
+        /// <param name="destination">The Texture to copy to: its first mip level and array slice.</param>
+        internal void CopyFromExternalImage(VkImage source, VkImageLayout sourceLayout, Texture destination)
+            => CopyWithExternalImage(destination, source, sourceLayout, toExternal: false);
+
+        private void CopyWithExternalImage(Texture texture, VkImage externalImage, VkImageLayout externalLayout, bool toExternal)
+        {
+            RecordDebugCounter(DebugCounterKind.Copy);
+            CleanupRenderPass();
+
+            var transferLayout = toExternal ? BarrierLayout.CopySource : BarrierLayout.CopyDest;
+            var transitions = toExternal ? sourceTransferTransitions : destinationTransferTransitions;
+            TransitionTexture(texture, range: null, subresource: 0, transferLayout, transitions);
+
+            // Stride doesn't know what used the image before or uses it after: every command and access
+            var externalRange = new VkImageSubresourceRange(VkImageAspectFlags.Color, baseMipLevel: 0, levelCount: 1, baseArrayLayer: 0, layerCount: 1);
+            var externalAccess = VkAccessFlags.MemoryRead | VkAccessFlags.MemoryWrite;
+            var (copyLayout, copyAccess) = toExternal
+                ? (VkImageLayout.TransferDstOptimal, VkAccessFlags.TransferWrite)
+                : (VkImageLayout.TransferSrcOptimal, VkAccessFlags.TransferRead);
+            AddPendingBarrier(PipelineBarriers.ImageBarrier(externalImage, externalRange,
+                                                            VkPipelineStageFlags.AllCommands, externalAccess, externalLayout,
+                                                            VkPipelineStageFlags.Transfer, copyAccess, copyLayout));
+            BeginCommandOutsideRenderPass();
+
+            var copy = new VkImageCopy
+            {
+                srcSubresource = new VkImageSubresourceLayers(toExternal ? texture.NativeImageAspect : VkImageAspectFlags.Color, mipLevel: 0, baseArrayLayer: 0, layerCount: 1),
+                dstSubresource = new VkImageSubresourceLayers(toExternal ? VkImageAspectFlags.Color : texture.NativeImageAspect, mipLevel: 0, baseArrayLayer: 0, layerCount: 1),
+                extent = new VkExtent3D(texture.Width, texture.Height, 1),
+            };
+            unsafe
+            {
+                if (toExternal)
+                    GraphicsDevice.NativeDeviceApi.vkCmdCopyImage(NativeCommandBuffer, texture.NativeImage, VkImageLayout.TransferSrcOptimal, externalImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
+                else
+                    GraphicsDevice.NativeDeviceApi.vkCmdCopyImage(NativeCommandBuffer, externalImage, VkImageLayout.TransferSrcOptimal, texture.NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
+            }
+
+            AddPendingBarrier(PipelineBarriers.ImageBarrier(externalImage, externalRange,
+                                                            VkPipelineStageFlags.Transfer, copyAccess, copyLayout,
+                                                            VkPipelineStageFlags.AllCommands, externalAccess, externalLayout));
+            RestoreAfterTransfer(texture, transitions, transferLayout);
         }
 
         /// <summary>
