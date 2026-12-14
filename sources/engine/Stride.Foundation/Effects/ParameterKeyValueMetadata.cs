@@ -4,7 +4,6 @@
 
 using System;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using Stride.Core;
 
 namespace Stride.Rendering
@@ -47,8 +46,7 @@ namespace Stride.Rendering
             // We only support structs (not sure how to deal with arrays yet
             if (typeof(T).IsValueType)
             {
-                // Struct copy
-                Unsafe.AsRef<T>((void*)dest) = DefaultValue;
+                ValueParameterStorage.Write((void*)dest, DefaultValue);
                 return true;
             }
 

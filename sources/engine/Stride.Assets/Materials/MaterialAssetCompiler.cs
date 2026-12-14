@@ -131,6 +131,8 @@ namespace Stride.Assets.Materials
             protected override void ComputeParameterHash(BinarySerializationWriter writer)
             {
                 base.ComputeParameterHash(writer);
+                // The output holds ParameterCollections, written in their binary format
+                writer.Write(ParameterCollection.BinaryFormatVersion);
 
                 writer.Serialize(ref assetUrl, ArchiveMode.Serialize);
 
