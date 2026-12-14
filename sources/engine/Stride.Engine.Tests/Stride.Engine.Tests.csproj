@@ -32,6 +32,8 @@
     <Compile Include="ForwardRendererTransparentTargetsTest.cs" />
     <Compile Include="ForwardRendererMsaaTransparentDepthTest.cs" />
     <Compile Include="ForwardRendererStereoLightingTest.cs" />
+    <Compile Include="ForwardRendererStereoShadowTest.cs" />
+    <Compile Include="SideBySideViews.cs" />
     <Compile Include="ShadowAtlasOverflowTest.cs" />
     <Compile Include="ParameterCollectionAttachedReferenceTest.cs" />
     <Compile Include="ParameterCollectionBoolTest.cs" />

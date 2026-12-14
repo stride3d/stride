@@ -1,7 +1,6 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
-using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
@@ -113,40 +112,5 @@ public class ForwardRendererStereoLightingTest : EngineTestBase
             }
         }
         return (float)sum / count;
-    }
-
-    /// <summary>
-    /// Two views of the camera, a few centimeters apart, side by side in a frame of the size of the back buffer.
-    /// </summary>
-    private sealed class SideBySideViews : VirtualRealityProvider
-    {
-        private const float HalfEyeDistance = 0.03f;
-
-        private Size2 frameSize;
-
-        public override int ViewCount => 2;
-
-        public override Size2 FrameSize => frameSize;
-
-        protected internal override void Initialize(RenderContext context, CameraComponent camera)
-        {
-            var backBuffer = context.GraphicsDevice.Presenter.BackBuffer;
-            frameSize = new Size2(backBuffer.Width, backBuffer.Height);
-        }
-
-        protected internal override void ComputeViews(RenderContext context, CameraComponent camera, Span<Matrix> viewMatrices, Span<Matrix> projectionMatrices)
-        {
-            var projection = Matrix.PerspectiveFovRH(MathUtil.PiOverTwo, frameSize.Width / 2.0f / frameSize.Height, camera.NearClipPlane, camera.FarClipPlane);
-            for (var i = 0; i < 2; i++)
-            {
-                // The camera is at the origin, looking down -Z
-                viewMatrices[i] = Matrix.Translation(i == 0 ? HalfEyeDistance : -HalfEyeDistance, 0, 0);
-                projectionMatrices[i] = projection;
-            }
-        }
-
-        protected internal override void Submit(RenderDrawContext drawContext, Texture frame)
-        {
-        }
     }
 }
