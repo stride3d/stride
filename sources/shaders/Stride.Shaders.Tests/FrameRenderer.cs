@@ -10,6 +10,11 @@ public abstract class FrameRenderer(uint width = 800, uint height = 600)
 
     public Dictionary<string, string> Parameters { get; } = new();
 
+    /// <summary>
+    /// The bytes of cbuffers, by name, that a test gives in place of "cbuffer.X" test parameters.
+    /// </summary>
+    public Dictionary<string, byte[]> CBufferContents { get; } = new();
+
     public EffectReflection EffectReflection { get; set; }
 
     public abstract void SetupTest();
@@ -31,6 +36,9 @@ public abstract class FrameRenderer(uint width = 800, uint height = 600)
     /// </summary>
     protected unsafe byte[] BuildCBufferData(string resourceName, string value)
     {
+        if (CBufferContents.TryGetValue(resourceName, out var contents))
+            return contents;
+
         var cbReflection = FindCBuffer(resourceName);
         var cbufferData = new byte[cbReflection.Size];
         foreach (var cbufferParameter in TestHeaderParser.ParseParameters(value))
@@ -85,6 +93,8 @@ public abstract class FrameRenderer(uint width = 800, uint height = 600)
             var resourceName = parameter.Key.Substring(dotIndex + 1);
             yield return (FindResourceBinding(resourceName), resourceType, parameter.Value);
         }
+        foreach (var cbufferName in CBufferContents.Keys)
+            yield return (FindResourceBinding(cbufferName), "cbuffer", string.Empty);
     }
 
     protected EffectResourceBindingDescription FindResourceBinding(string resourceName)

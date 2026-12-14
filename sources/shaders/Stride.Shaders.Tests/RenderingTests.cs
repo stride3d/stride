@@ -16,7 +16,10 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using Stride.Core.Mathematics;
 using Stride.Core.Storage;
+using Stride.Graphics;
+using Stride.Rendering;
 using Spv = Stride.Shaders.Spirv.Tools.Spv;
 
 namespace Stride.Shaders.Parsers.Tests;
@@ -267,6 +270,31 @@ public partial class RenderingTests
     {
         SkipUnlessBackendAvailable(backend);
 
+        var renderer = CreateRenderer(shaderName, backend);
+
+        var code = File.ReadAllLines($"./assets/SDSL/RenderTests/{shaderName}.sdsl");
+        foreach (var test in TestHeaderParser.ParseHeaders(code))
+        {
+            var parameters = TestHeaderParser.ParseParameters(test.Parameters);
+            SetupTestParameters(renderer, parameters);
+
+            using var frameBuffer = MemoryOwner<byte>.Allocate(width * height * 4);
+            renderer.SetupTest();
+            renderer.RenderFrame(frameBuffer.Span);
+            CheckExpectedBuffers(renderer, parameters);
+            // Present is useful for RenderDoc and other graphics capture programs
+            renderer.PresentAndFinish();
+            // Check output color value against expected result
+            var expectedColor = StringToRgba(parameters["ExpectedResult"]);
+            var pixel = BinaryPrimitives.ReadUInt32BigEndian(frameBuffer.Span);
+
+            Assert.Equal(expectedColor.ToString("X8"), pixel.ToString("X8"));
+        }
+    }
+
+    // Compiles the shader of a file of RenderTests, validates its SPIR-V and creates the renderer of the backend for it
+    private static FrameRenderer CreateRenderer(string shaderName, RendererBackend backend)
+    {
         // Compiler shader
         var shaderMixer = new ShaderMixer(new ShaderLoader("./assets/SDSL/RenderTests"));
         var shaderSource = ShaderMixinManager.Contains(shaderName)
@@ -323,26 +351,52 @@ public partial class RenderingTests
             renderer = new VulkanFrameRenderer((uint)width, (uint)height, bytecode.ToArray(), quadVsSpirv.Value);
         }
         renderer.EffectReflection = effectReflection;
-
-        var code = File.ReadAllLines($"./assets/SDSL/RenderTests/{shaderName}.sdsl");
-        foreach (var test in TestHeaderParser.ParseHeaders(code))
-        {
-            var parameters = TestHeaderParser.ParseParameters(test.Parameters);
-            SetupTestParameters(renderer, parameters);
-
-            using var frameBuffer = MemoryOwner<byte>.Allocate(width * height * 4);
-            renderer.SetupTest();
-            renderer.RenderFrame(frameBuffer.Span);
-            CheckExpectedBuffers(renderer, parameters);
-            // Present is useful for RenderDoc and other graphics capture programs
-            renderer.PresentAndFinish();
-            // Check output color value against expected result
-            var expectedColor = StringToRgba(parameters["ExpectedResult"]);
-            var pixel = BinaryPrimitives.ReadUInt32BigEndian(frameBuffer.Span);
-
-            Assert.Equal(expectedColor.ToString("X8"), pixel.ToString("X8"));
-        }
+        return renderer;
     }
+
+    // A bool key of a ParameterCollection fills its whole 4-byte slot of the cbuffer: the other bytes start as 0xFF here
+    [Theory]
+    [MemberData(nameof(GetBackends))]
+    public void CBufferBoolKeysFromParameterCollection(RendererBackend backend)
+    {
+        SkipUnlessBackendAvailable(backend);
+        var renderer = CreateRenderer("CBufferBools", backend);
+
+        var cbuffer = renderer.EffectReflection.ConstantBuffers.Single(x => x.Name == "Test");
+        var single = new ValueParameterKey<bool>("CBufferBools.Single");
+        var pair = new ValueParameterKey<Int2>("CBufferBools.Pair");
+        var flags = new ValueParameterKey<bool>("CBufferBools.Flags", 4);
+        for (int i = 0; i < cbuffer.Members.Length; i++)
+        {
+            cbuffer.Members[i].KeyInfo.Key = cbuffer.Members[i].RawName switch
+            {
+                "Single" => single,
+                "Pair" => pair,
+                "Flags" => flags,
+                var name => throw new InvalidOperationException($"Unexpected member {name}"),
+            };
+        }
+        var layout = new ParameterCollectionLayout();
+        layout.ProcessConstantBuffer(cbuffer);
+        var parameters = new ParameterCollection();
+        parameters.UpdateLayout(layout);
+        parameters.DataValues.AsSpan().Fill(0xFF);
+
+        parameters.Set(single, true);
+        parameters.Set(pair, new Int2(0, 1));
+        parameters.Set(flags, new[] { false, false, true, true });
+        Assert.True(parameters.Get(single));
+        Assert.Equal(new[] { false, false, true, true }, parameters.GetValues(flags));
+
+        renderer.CBufferContents["Test"] = parameters.DataValues;
+        using var frameBuffer = MemoryOwner<byte>.Allocate(width * height * 4);
+        renderer.SetupTest();
+        renderer.RenderFrame(frameBuffer.Span);
+        renderer.PresentAndFinish();
+        Assert.Equal("FF00FFFF", BinaryPrimitives.ReadUInt32BigEndian(frameBuffer.Span).ToString("X8"));
+    }
+
+    public static IEnumerable<object[]> GetBackends() => SupportedBackends.Select(backend => new object[] { backend });
 
     [Theory]
     [MemberData(nameof(GetStreamOutTestFiles))]
