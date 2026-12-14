@@ -337,16 +337,28 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.Package.outputs.version }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
         run: |
           {
-            echo "### Test Stride $VERSION"
-            echo
-            echo "To test the packages locally (for example in the launcher's local feed), unsigned:"
-            echo
-            echo '```'
-            echo "gh run download ${{ github.run_id }} -R ${{ github.repository }} -n stride-packages-$VERSION"
-            echo '```'
-            echo
+            # Quoted, so that the Markdown backticks stay: envsubst replaces the variables.
+            envsubst '$VERSION $RUN_ID $REPO' <<'EOF'
+          ### Test Stride $VERSION
+
+          To test the packages, install them with the `stride` CLI. The first command installs the CLI, or updates it. The install downloads the packages of this run, which needs a GitHub token: the login of `gh`, or `GH_TOKEN`. Game Studio, the launcher and `stride` then use this version like any installed one.
+
+          ```
+          dotnet tool update -g Stride.Cli
+          stride sdk install --run $RUN_ID --repo $REPO
+          ```
+
+          When the tests are done, uninstall it. Its packages have the release's version, so they would otherwise be used in place of the published packages:
+
+          ```
+          stride sdk uninstall $VERSION
+          ```
+
+          EOF
             if [ "${{ inputs.deploy }}" = "true" ]; then
               echo "Deploy waits for a release manager's approval in the \`production\` environment: it signs and publishes these packages."
             else
