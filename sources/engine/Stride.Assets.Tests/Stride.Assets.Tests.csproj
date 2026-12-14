@@ -74,6 +74,7 @@
     <Compile Include="AssetImportTests.cs" />
     <Compile Include="TestModelImport.cs" />
     <Compile Include="TestModelMaterialSlots.cs" />
+    <Compile Include="TestMeshParameterComparison.cs" />
     <Compile Include="TestModelBones.cs" />
     <Compile Include="TestHumanoidAutoMap.cs" />
     <Compile Include="TestHumanoidRetarget.cs" />
