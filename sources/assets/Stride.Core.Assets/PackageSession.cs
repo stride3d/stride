@@ -1316,7 +1316,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
             // Source-code migration pre-pass: rewrite user .cs against the old closure before refs are bumped. When source
             // migrations apply, it needs a restored solution, or projects without a solution file. When it can't run, the upgrade
             // of the projects it covers, and of the projects that reference them, stops before anything is written (see
-            // IsUpgradeStopped).
+            // IsUpgradeStopped), unless the front-end upgrades them without their code steps (see CodeStepsUnavailable).
             if (CodeUpgradeRunner.Instance is { } codeUpgradeRunner)
             {
                 List<PendingCodeUpgrade>? pendingCodeUpgrades = null;
@@ -1329,10 +1329,10 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                     if (cancelToken is { IsCancellationRequested: true })
                         return;
 
-                    // A project whose restore didn't find the version it names, as no feed has it, doesn't have the old symbols the rules
-                    // look for: its references are pinned to a published build that has them, or its upgrade stops. Another project that
-                    // isn't restored can't have its source code migrated: its references don't resolve.
-                    var notBound = new List<(PendingCodeUpgrade Pending, SolutionProject Project, MissingVersion Missing, PackageVersion Below)>();
+                    // A project whose restore didn't find the version it names doesn't have the old symbols the rules look for: its
+                    // references are pinned to a published build that has them. Another project that isn't restored can't have its
+                    // source code migrated: its references don't resolve.
+                    var notBound = new List<(PendingCodeUpgrade Pending, SolutionProject Project, UpgradeStop Stop)>();
                     var anyBound = false;
                     foreach (var pending in pendingCodeUpgrades.Where(x => codeUpgradeRunner.HasSourceMigrations([x])).ToList())
                     {
@@ -1344,26 +1344,39 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                             if (BindPublishedBuild(project, pending, missing, below, RestoreAgain, loadParameters, log) is not null)
                                 anyBound = true;
                             else
-                                notBound.Add((pending, project, missing, below));
+                                notBound.Add((pending, project, ToStop(missing, pending, below)));
                         }
                         else if (unrestoredProjects.Contains(project))
-                        {
-                            stoppedUpgrades[project] = new UpgradeStop("it isn't restored, so its code steps can't run", "Restore it, then upgrade again.");
-                            pendingCodeUpgrades.Remove(pending);
-                        }
+                            notBound.Add((pending, project, new UpgradeStop("it isn't restored, so its code steps can't run", "Restore it, then upgrade again.")));
                     }
                     // A project that names no build of its own, such as an executable that gets Stride through its game library, is
                     // restored again once a project it references is pinned, and its code steps run against the build it gets from it
-                    foreach (var (pending, project, missing, below) in notBound)
+                    notBound.RemoveAll(x =>
                     {
-                        if (anyBound && RestoreAgain(project) && FindMissingVersion(project, pending.Upgrader, loadParameters) is null)
+                        if (!anyBound || !RestoreAgain(x.Project) || FindMissingVersion(x.Project, x.Pending.Upgrader, loadParameters) is not null)
+                            return false;
+                        if (x.Pending.Report is { } report && RestoredBuildOf(x.Project, x.Pending.Upgrader, loadParameters) is { } build && build != x.Pending.FromVersion)
+                            report.CodeBuild = build;
+                        return true;
+                    });
+
+                    // The front-end may upgrade the others without their code steps, before anything is written; else their upgrade stops
+                    var answer = notBound.Count == 0 ? CodeStepsUnavailableAnswer.Stop
+                        : loadParameters.CodeStepsUnavailable?.Invoke(notBound.Select(x => (x.Project.FullPath, x.Stop)).DistinctBy(x => x.FullPath).ToList()) ?? CodeStepsUnavailableAnswer.Stop;
+                    foreach (var (pending, project, projectStop) in notBound)
+                    {
+                        pendingCodeUpgrades.Remove(pending);
+                        if (answer == CodeStepsUnavailableAnswer.Stop)
                         {
-                            if (pending.Report is { } report)
-                                report.CodeBuild = RestoredVersionOf(project, missing.Package, loadParameters);
+                            stoppedUpgrades[project] = projectStop;
                             continue;
                         }
-                        stoppedUpgrades[project] = ToStop(missing, pending, below);
-                        pendingCodeUpgrades.Remove(pending);
+                        log.Warning($"[{project.Name}] is upgraded without its code steps: {projectStop.Reason}. The upgrade report lists the places of its code that have a name they change: fix them by hand.");
+                        if (pending.Report is { } report)
+                        {
+                            report.CodeStepsSkipped = projectStop;
+                            codeUpgradeRunner.ReportPlaces(pending, log);
+                        }
                     }
 
                     // The report names the build the code steps run against, when it isn't the one the project names: against an older

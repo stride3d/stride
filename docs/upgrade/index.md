@@ -42,7 +42,11 @@ flowchart TD
   D -->|yes| P
   D -->|no| E{An older published build?}
   E -->|yes| R[Code steps run against it, and each change is to review]
-  E -->|no| S[The upgrade stops before changing anything]
+  E -->|no| Q{{You choose: upgrade without migrating code?}}
+  Q -->|Stop, the default| S[The upgrade stops before changing anything]
+  Q -->|Upgrade without migrating code| W[Project steps run, code steps are listed as not run]
+  classDef choice stroke-width:3px,stroke-dasharray:6 3
+  class Q choice
 ```
 
 A local build of another checkout is never taken. A fork's build (`4.5.10-mystudio.7`) takes the fork's builds first, older ones included, and Stride's own only when the fork has none: the fork's number is the one of the Stride branch it merged.
@@ -51,7 +55,12 @@ An older build, or Stride's own build for a fork, lacks some API that your code 
 
 The upgrade still starts from your version. Its project steps, its record and `upgrade-report.md` use that version, and the report names the build the code steps ran against.
 
-When a code step is needed but can't run, the upgrade of the project stops before it changes anything, and says why: for example, the project isn't restored, or no feed has the version of the Stride packages it names. `upgrade-report.md` starts with a section **Stopped: nothing was changed**, with the reason and what to do, then lists the steps that the next upgrade runs. Nothing there is to do by hand: fix the reason, then upgrade again.
+When a code step is needed but can't run, as the project isn't restored or no build fits, Game Studio asks first:
+
+- **Stop**, the default: the upgrade of the project stops before it changes anything, and says why. `upgrade-report.md` starts with a section **Stopped: nothing was changed**, with the reason and what to do, then lists the steps that the next upgrade runs. Nothing there is to do by hand: fix the reason, then upgrade again.
+- **Upgrade without migrating code**: the project steps run, and the project moves to the new version. `upgrade-report.md` lists the code steps under **Not run**, with why, and with each place of your code that has a name a step changes. Fix that code by hand: the build errors point to most of it.
+
+`stride upgrade` stops unless you pass `--without-code-steps`. A tool that runs the upgrade, such as the Visual Studio extension, asks the question with `--ask-without-code-steps`.
 
 ## Finish an unfinished upgrade
 

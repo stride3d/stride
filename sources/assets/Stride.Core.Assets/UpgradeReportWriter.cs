@@ -306,14 +306,19 @@ public static class UpgradeReportWriter
         // made against an older build than the code was written for, which may be wrong where the API changed between them.
         var silent = steps.Where(x => x.IsLeftover && x.MayChangeBehaviour).ToList();
         AppendGroup("May change behaviour silently", silent);
-        var review = steps.Where(x => (x.ChangesToReview.Count > 0 || x.PlacesNotChecked.Count > 0) && !silent.Contains(x)).ToList();
+        var review = steps.Where(x => x.Status != UpgradeStepStatus.NotRun && (x.ChangesToReview.Count > 0 || x.PlacesNotChecked.Count > 0) && !silent.Contains(x)).ToList();
         AppendGroup("Needs your review", review, project.Upgraders.FirstOrDefault(x => x.CodeBuildMayLackApi) is { } build
             ? build.IsCodeBuildOlder
                 ? $"The code steps ran against {build.Name} {build.CodeBuild}, older than {build.FromVersion}, which no feed has. That build lacks the API of the versions between them: check each change, and each place not checked."
                 : $"The code steps ran against {build.Name} {build.CodeBuild}, as no feed has {build.FromVersion}. That build lacks the API of your fork: check each place not checked."
             : null);
         foreach (var (status, heading) in new[] { (UpgradeStepStatus.Failed, "Failed"), (UpgradeStepStatus.Partial, "Partial"), (UpgradeStepStatus.NotRun, "Not run") })
-            AppendGroup(heading, steps.Where(x => x.Status == status && !silent.Contains(x) && !review.Contains(x)).ToList());
+        {
+            AppendGroup(heading, steps.Where(x => x.Status == status && !silent.Contains(x) && !review.Contains(x)).ToList(),
+                status == UpgradeStepStatus.NotRun && project.Upgraders.FirstOrDefault(x => x.CodeStepsSkipped is not null) is { } skipped
+                    ? $"The project was upgraded without its code steps: {skipped.CodeStepsSkipped!.Reason}. Fix its code by hand: the build errors point to it, and the places listed have a name that a step changes."
+                    : null);
+        }
 
         var done = steps.Where(x => x.Status == UpgradeStepStatus.Done && !x.IsLeftover).ToList();
         if (done.Count > 0)
@@ -499,7 +504,7 @@ public static class UpgradeReportWriter
     private static string FormatVersions(UpgraderReport upgrader, string arrow)
         => upgrader.IsRetry ? $"{upgrader.Name} {upgrader.ToVersion}, steps left run again"
             : upgrader.ToVersion is null ? $"{upgrader.Name} from {upgrader.FromVersion}"
-            : $"{upgrader.Name} {upgrader.FromVersion}{arrow}{upgrader.ToVersion}{(upgrader.CodeBuild is null ? "" : $", code steps run against {upgrader.CodeBuild}")}";
+            : $"{upgrader.Name} {upgrader.FromVersion}{arrow}{upgrader.ToVersion}{(upgrader.CodeStepsSkipped is not null ? ", without its code steps" : upgrader.CodeBuild is null ? "" : $", code steps run against {upgrader.CodeBuild}")}";
 
     private static string FormatVersions(RevertedVersion version)
         => version.To is null ? $"{version.Upgrader} {version.From}" : $"{version.Upgrader} {version.From} → {version.To}";

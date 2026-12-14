@@ -24,6 +24,7 @@ internal static class UpgradeCommand
         // Its own option, not one passed on: a tool such as the Visual Studio extension passes it whatever the version, and
         // only an Asset Compiler that has it gets it
         var askOnFailure = new Option<bool>(UpgradeFailureQuestion.Option) { Description = "After a failed step, ask on the output whether to keep the files or put them back, and read the answer on the input, keep or revert, when the Asset Compiler of the version can: see its option of that name. With an older one, the files are put back, or kept with --keep-partial." };
+        var askWithoutCodeSteps = new Option<bool>(CodeStepsQuestion.Option) { Description = "When the code steps of a project can't run, ask on the output whether to upgrade it without them, and read the answer on the input, upgrade or stop, when the Asset Compiler of the version can: see its option of that name. With an older one, the upgrade of the project stops." };
 
         // The path argument is asked for the completions of the word being typed, also of an option: those of the Asset
         // Compiler it would run.
@@ -42,6 +43,7 @@ internal static class UpgradeCommand
         versionOptions.AddTo(command);
         command.Options.Add(revert);
         command.Options.Add(askOnFailure);
+        command.Options.Add(askWithoutCodeSteps);
         command.TreatUnmatchedTokensAsErrors = false;
         command.SetAction(async (parseResult, cancellationToken) =>
         {
@@ -152,8 +154,10 @@ internal static class UpgradeCommand
                     args.Add("--revert");
                 if (onTarget)
                     args.Add("--unfinished-only");
-                if (AsksOnFailure(parseResult.GetValue(askOnFailure), compilerOptions))
+                if (Asks(UpgradeFailureQuestion.Option, parseResult.GetValue(askOnFailure), compilerOptions))
                     args.Add(UpgradeFailureQuestion.Option);
+                if (Asks(CodeStepsQuestion.Option, parseResult.GetValue(askWithoutCodeSteps), compilerOptions))
+                    args.Add(CodeStepsQuestion.Option);
                 args.AddRange(passedOn);
             }
             else
@@ -186,10 +190,10 @@ internal static class UpgradeCommand
         return command;
     }
 
-    // Whether the Asset Compiler gets --ask-on-failure: asked for, and listed among its options, which are read for an upgrade
-    // only (a revert asks nothing)
-    internal static bool AsksOnFailure(bool asked, IReadOnlyList<UpgradeOption>? compilerOptions)
-        => asked && compilerOptions?.Any(option => option.Names.Contains(UpgradeFailureQuestion.Option)) == true;
+    // Whether the Asset Compiler gets the option that asks a question: asked for, and listed among its options, which are read for
+    // an upgrade only (a revert asks nothing)
+    internal static bool Asks(string question, bool asked, IReadOnlyList<UpgradeOption>? compilerOptions)
+        => asked && compilerOptions?.Any(option => option.Names.Contains(question)) == true;
 
     // The path among the tokens left over: the first that is neither an option nor the value of one (--report out.md). The
     // others are passed on in their order. Without the options of the compiler, a value is after = only.

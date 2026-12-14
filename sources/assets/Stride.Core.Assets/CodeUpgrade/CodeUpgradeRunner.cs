@@ -41,6 +41,12 @@ public interface ICodeUpgradeRunner
     PackageVersion? FindFirstGate(PendingCodeUpgrade pending);
 
     /// <summary>
+    /// Lists, for each source migration of <paramref name="pending"/>, the places of the code of its project with a name it
+    /// changes (see <see cref="UpgradeStepResult.PlacesNotChecked"/>): the project is upgraded without them.
+    /// </summary>
+    void ReportPlaces(PendingCodeUpgrade pending, ILogger log);
+
+    /// <summary>
     /// Runs the source migrations of <paramref name="pending"/>.
     /// </summary>
     /// <param name="solutionPath">The solution to open (already restored at the old versions), or <c>null</c> for a standalone project.</param>

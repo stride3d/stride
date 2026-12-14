@@ -59,7 +59,8 @@ internal static class CodeNameScan
                     return;
                 if (!places.TryGetValue(token.ValueText, out var list))
                     places[token.ValueText] = list = [];
-                list.Add(new CodePlace(file, text.Lines.GetLineFromPosition(token.SpanStart).LineNumber + 1));
+                var position = text.Lines.GetLinePosition(token.SpanStart);
+                list.Add(new CodePlace(file, position.Line + 1, position.Character + 1));
             }
         }
         return places;
@@ -67,8 +68,9 @@ internal static class CodeNameScan
 }
 
 /// <summary>
-/// A line of a source file.
+/// A place of a source file.
 /// </summary>
 /// <param name="Path">The full path of the file.</param>
 /// <param name="Line">The line, from 1.</param>
-internal readonly record struct CodePlace(string Path, int Line);
+/// <param name="Column">The column, from 1.</param>
+internal readonly record struct CodePlace(string Path, int Line, int Column);

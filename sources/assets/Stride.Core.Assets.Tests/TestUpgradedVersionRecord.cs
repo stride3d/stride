@@ -276,6 +276,15 @@ public class TestUpgradedVersionRecord : IDisposable
 
         public PackageVersion? FindFirstGate(PendingCodeUpgrade pending) => inner?.FindFirstGate(pending);
 
+        // The projects upgraded without their code steps
+        public static readonly ConcurrentBag<UFile> ProjectsWithoutCodeSteps = [];
+
+        public void ReportPlaces(PendingCodeUpgrade pending, ILogger log)
+        {
+            ProjectsWithoutCodeSteps.Add(pending.ProjectFullPath);
+            inner?.ReportPlaces(pending, log);
+        }
+
         public bool Run(UFile? solutionPath, IReadOnlyList<PendingCodeUpgrade> pending, UpgradeBackup? backup, ILogger log)
         {
             if (pending.Any(x => x.Upgrader is CodeThrowingUpgrader))
@@ -564,6 +573,35 @@ public class TestUpgradedVersionRecord : IDisposable
         AssertError(result, "The upgrade of [Game] stopped before changing anything: no feed has UpgradeRecord.CodeRules 1.0.0, the version its code was written for, nor a published build from 1.0.0 to below 2.0.0 (NuGet restored 2.0.0 instead). Set its UpgradeRecord.CodeRules references to a version that a feed has, such as a release or a nightly build of 1.0.0, then upgrade again.");
         // Why it stopped is no failed step
         Assert.DoesNotContain(report.FindProject(new UFile(game))!.Upgraders.SelectMany(x => x.Steps), x => x.Status == UpgradeStepStatus.Failed);
+    }
+
+    [Fact]
+    public void AProjectWhoseCodeStepsCantRunIsUpgradedWithoutThemWhenTheFrontEndSaysSo()
+    {
+        var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.0" />""", sdk: true);
+        // No feed has 1.0.0, nor a build before 2.0.0
+        WriteLocalFeed(("UpgradeRecord.CodeRules", "2.0.0"));
+        IReadOnlyList<(UFile Project, UpgradeStop Reason)>? asked = null;
+
+        var result = LoadAndSave(WriteSolution(game), out var report, parameters =>
+        {
+            parameters.AutoCompileProjects = true;
+            parameters.CodeStepsUnavailable = projects =>
+            {
+                asked = projects;
+                return CodeStepsUnavailableAnswer.UpgradeWithoutCodeSteps;
+            };
+        });
+
+        Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
+        var reason = "no feed has UpgradeRecord.CodeRules 1.0.0, the version its code was written for, nor a published build from 1.0.0 to below 2.0.0 (NuGet restored 2.0.0 instead)";
+        Assert.Equal([(new UFile(game), reason)], asked!.Select(x => (x.Project, x.Reason.Reason)));
+        Assert.DoesNotContain(new UFile(game), CodeRunner.MigratedProjects);
+        Assert.Contains(new UFile(game), CodeRunner.ProjectsWithoutCodeSteps);
+        Assert.Equal(reason, report.Find(new UFile(game), "UpgradeRecord.CodeRules")!.CodeStepsSkipped?.Reason);
+        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Warning && x.Text == $"[Game] is upgraded without its code steps: {reason}. The upgrade report lists the places of its code that have a name they change: fix them by hand.");
+        Assert.Equal("2.0.0", ReadPackageVersion(game, "UpgradeRecord.CodeRules"));
+        Assert.Equal(new Dictionary<string, string> { ["UpgradeRecord.CodeRules"] = "2.0.0" }, ReadRecords(game));
     }
 
     [Fact]

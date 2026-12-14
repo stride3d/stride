@@ -561,6 +561,22 @@ partial class SessionViewModel
             };
             return (PackageUpgradeFailedAnswer)serviceProvider.Get<IDialogService>().MessageBoxAsync(message.ToString(), buttons, MessageBoxImage.Warning).Result;
         };
+        loadParameters.CodeStepsUnavailable = projects =>
+        {
+            var message = new StringBuilder();
+            message.AppendLine(Tr._p("Message", "The code steps of the upgrade can't run:"));
+            message.AppendLine();
+            foreach (var (project, reason) in projects)
+                message.AppendLine($"- **{project.GetFileNameWithoutExtension()}**: {reason.Reason}.");
+            message.AppendLine();
+            message.AppendLine(Tr._p("Message", "**Stop** leaves the projects as they are, and opens them: upgrade them again once the code steps can run. **Upgrade without migrating code** upgrades them now: then fix their code by hand, from the build errors and the places upgrade-report.md lists."));
+            var buttons = new[]
+            {
+                new DialogButtonInfo { Content = Tr._p("Button", "Stop"), Result = (int)CodeStepsUnavailableAnswer.Stop, IsDefault = true },
+                new DialogButtonInfo { Content = Tr._p("Button", "Upgrade without migrating code"), Result = (int)CodeStepsUnavailableAnswer.UpgradeWithoutCodeSteps },
+            };
+            return (CodeStepsUnavailableAnswer)serviceProvider.Get<IDialogService>().MessageBoxAsync(message.ToString(), buttons, MessageBoxImage.Warning).Result;
+        };
         loadParameters.UnfinishedUpgradeFound = (package, steps, backup) =>
         {
             var message = new StringBuilder();

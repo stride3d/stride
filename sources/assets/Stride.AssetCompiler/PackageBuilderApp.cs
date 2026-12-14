@@ -93,6 +93,8 @@ namespace Stride.AssetCompiler
                 { "report=", "Write what the upgrade did to each project, in Markdown, to this file. It doesn't change the upgrade-report.md next to the solution.", v => options.UpgradeReportPath = v },
                 { "keep-partial", "After a failed step, keep the files as the upgrade left them, and record the steps to finish by hand. By default, every file it changed is put back, in every project. Without a backup, the files are always kept.", v => options.KeepPartialUpgrade = v != null },
                 { "ask-on-failure", "After a failed step, ask whether to keep the files or put them back, for a tool that runs the upgrade, such as the Visual Studio extension: the question is a line of the output that starts with 'stride-upgrade-failed: ', the answer a line of the input, keep or revert. Without an answer, as --keep-partial says.", v => options.AskOnUpgradeFailure = v != null },
+                { "without-code-steps", "When the code steps of a project can't run, as no feed has a build of Stride that its code binds with, or it can't be restored: upgrade it without them, and fix its code by hand, from the build errors and the places the upgrade report lists. By default, its upgrade stops before changing anything.", v => options.UpgradeWithoutCodeSteps = v != null },
+                { "ask-without-code-steps", "When the code steps of a project can't run, ask whether to upgrade it without them, for a tool that runs the upgrade, such as the Visual Studio extension: the question is a line of the output that starts with 'stride-upgrade-code-steps-unavailable: ', the answer a line of the input, upgrade or stop. Without an answer, as --without-code-steps says.", v => options.AskWithoutCodeSteps = v != null },
                 { "mark-finished", "Mark the upgrades kept unfinished as finished once their steps are done by hand, and upgrade.", v => options.MarkUpgradeFinished = v != null },
                 { "from=", "The Stride version the upgrade starts from, for projects whose Stride references were raised by hand (a NuGet update): it overrides the version of their Stride upgrade record (StrideUpgradeRecord), or stands in for a missing one, as for a Stride 4.4 project updated to 4.5 packages. Give the version of the references to count the steps up to them as done by hand.", v => options.UpgradeFromVersion = v },
                 { "retry", "Run again the project steps the upgrades kept unfinished left, and upgrade once none is left. Code steps don't run again: do them by hand.", v => options.RetryUnfinishedUpgrade = v != null },
@@ -521,6 +523,8 @@ namespace Stride.AssetCompiler
                 RecordUpgradedVersions = !options.NoUpgradeRecord,
                 PackageUpgradeFailed = reports => (options.AskOnUpgradeFailure ? AskUpgradeFailed(reports) : null)
                     ?? (options.KeepPartialUpgrade ? PackageUpgradeFailedAnswer.Keep : PackageUpgradeFailedAnswer.Revert),
+                CodeStepsUnavailable = projects => (options.AskWithoutCodeSteps ? AskCodeStepsUnavailable(projects) : null)
+                    ?? (options.UpgradeWithoutCodeSteps ? CodeStepsUnavailableAnswer.UpgradeWithoutCodeSteps : CodeStepsUnavailableAnswer.Stop),
                 RetryUnfinishedUpgrades = options.RetryUnfinishedUpgrade,
                 // A Stride version: plugin upgraders keep their own records
                 UpgradeFromVersions = options.UpgradeFromVersion is { } from ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [Stride.Assets.StridePackageUpgrader.UpgraderName] = from } : null,
@@ -604,6 +608,20 @@ namespace Stride.AssetCompiler
             {
                 UpgradeFailureQuestion.Keep => PackageUpgradeFailedAnswer.Keep,
                 UpgradeFailureQuestion.Revert => PackageUpgradeFailedAnswer.Revert,
+                _ => null,
+            };
+        }
+
+        // Asks the tool that runs the upgrade, as Game Studio asks the user, whether to upgrade without their code steps the projects
+        // whose code steps can't run: the question on the output, the answer on the input. Null without an answer, the input closed.
+        private static CodeStepsUnavailableAnswer? AskCodeStepsUnavailable(IReadOnlyList<(UFile Project, UpgradeStop Reason)> projects)
+        {
+            Console.Out.WriteLine(CodeStepsQuestion.Write(projects.Select(x => new CodeStepsQuestion.Project(x.Project.GetFileNameWithoutExtension(), x.Reason.Reason)).ToList()));
+            Console.Out.Flush();
+            return Console.In.ReadLine()?.Trim() switch
+            {
+                CodeStepsQuestion.Upgrade => CodeStepsUnavailableAnswer.UpgradeWithoutCodeSteps,
+                CodeStepsQuestion.Stop => CodeStepsUnavailableAnswer.Stop,
                 _ => null,
             };
         }

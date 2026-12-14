@@ -232,9 +232,9 @@ partial class PackageSession
         return new MissingVersion(package, named, resolved, lockFile.PackageSpec?.RestoreMetadata?.Sources.ToList() ?? []);
     }
 
-    // The version of a package that the last restore of a project resolved, or null
-    private PackageVersion? RestoredVersionOf(SolutionProject project, string package, PackageLoadParameters loadParameters)
-        => ReadAssetsFile(project, loadParameters)?.Targets.SelectMany(x => x.Libraries).FirstOrDefault(x => string.Equals(x.Name, package, StringComparison.OrdinalIgnoreCase))?.Version?.ToPackageVersion();
+    // The version of a package of an upgrader that the last restore of a project resolved, or null
+    private PackageVersion? RestoredBuildOf(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
+        => ReadAssetsFile(project, loadParameters)?.Targets.SelectMany(x => x.Libraries).FirstOrDefault(x => AssetRegistry.GetPackageUpgrader(x.Name) == upgrader)?.Version?.ToPackageVersion();
 
     // The assets file of the last restore of a project, or null without one; a project that can't be evaluated is left to its
     // load to report

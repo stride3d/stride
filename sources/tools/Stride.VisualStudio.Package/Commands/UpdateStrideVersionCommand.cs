@@ -170,9 +170,10 @@ internal sealed class UpdateStrideVersionCommand : Command
             _ => throw new ArgumentOutOfRangeException(nameof(action)),
         };
 
-        // Every action but a revert may upgrade, and so fail: the user is asked then whether to keep the files, as Game Studio asks
-        // it, when the Asset Compiler of the version can ask. An older one puts them back.
-        var arguments = action == UpgradeAction.Revert ? run.Arguments : [.. run.Arguments, UpgradeFailureQuestion.Option];
+        // Every action but a revert may upgrade, and so fail, or find code steps that can't run: the user is asked then whether to
+        // keep the files, or to upgrade without these steps, as Game Studio asks it, when the Asset Compiler of the version can
+        // ask. An older one puts the files back, or stops.
+        var arguments = action == UpgradeAction.Revert ? run.Arguments : [.. run.Arguments, UpgradeFailureQuestion.Option, CodeStepsQuestion.Option];
 
         var workingDirectory = Path.GetDirectoryName(solutionPath)!;
         await ForwardAsync(run.Title);
@@ -201,6 +202,14 @@ internal sealed class UpdateStrideVersionCommand : Command
 
         async Task<string?> AnswerAsync(string line)
         {
+            if (CodeStepsQuestion.TryRead(line) is { } withoutCodeSteps)
+            {
+                // Closed without a choice, it stops, as Game Studio does
+                var codeChoices = new ChoiceResultCollection<bool> { { "Stop", false }, { "Upgrade without migrating code", true } };
+                var upgrade = await this.Extensibility.Shell().ShowPromptAsync(CodeStepsUnavailableMessage(withoutCodeSteps), new PromptOptions<bool>(codeChoices, 0, false), cancellationToken);
+                await ForwardAsync(upgrade ? "Upgrading without the code steps." : "Stopping the upgrade of these projects.");
+                return upgrade ? CodeStepsQuestion.Upgrade : CodeStepsQuestion.Stop;
+            }
             if (UpgradeFailureQuestion.TryRead(line) is not { } projects)
                 return null;
             // Closed without a choice, it reverts, as Game Studio does
@@ -209,6 +218,17 @@ internal sealed class UpdateStrideVersionCommand : Command
             await ForwardAsync(keep ? "Keeping the files as the upgrade left them." : "Putting back the files the upgrade changed.");
             return keep ? UpgradeFailureQuestion.Keep : UpgradeFailureQuestion.Revert;
         }
+    }
+
+    // The question Game Studio asks when the code steps of projects can't run, with why
+    private static string CodeStepsUnavailableMessage(IReadOnlyList<CodeStepsQuestion.Project> projects)
+    {
+        var message = new StringBuilder().AppendLine("The code steps of the upgrade can't run:").AppendLine();
+        foreach (var project in projects)
+            message.AppendLine($"- {project.Name}: {project.Reason}.");
+        message.AppendLine().Append("Stop leaves the projects as they are: update again once the code steps can run. ")
+            .Append($"Upgrade without migrating code upgrades them now: then fix their code by hand, from the build errors and the places {SolutionUpgradeState.ReportFileName} lists.");
+        return message.ToString();
     }
 
     // The question Game Studio asks when a step of an upgrade failed, with the steps each project left

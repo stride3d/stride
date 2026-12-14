@@ -62,6 +62,17 @@ public sealed class UpgradeReportBannerTests
     }
 
     [Fact]
+    public void TheBannerSaysWhyTheCodeWasNotMigrated()
+    {
+        var notRestored = new UpgradeStop("it isn't restored, so its code steps can't run", "Restore it, then upgrade again.");
+
+        Assert.Equal($"The code of Game, Game.Windows wasn't migrated, as it isn't restored, so its code steps can't run: fix it by hand, from the build errors and the places listed in {UpgradeReportWriter.FileName}, then remove it.",
+            UpgradeReportBannerViewModel.FormatWithoutCodeSteps([("Game", notRestored), ("Game.Windows", notRestored)]));
+        Assert.Equal($"The code of Game, Tools wasn't migrated: fix it by hand, from the build errors and the places listed in {UpgradeReportWriter.FileName}, then remove it.",
+            UpgradeReportBannerViewModel.FormatWithoutCodeSteps([("Game", notRestored), ("Tools", new UpgradeStop("no feed has Stride.Engine 4.5.4-dev14"))]));
+    }
+
+    [Fact]
     public void TheBannerNamesTheOlderBuildTheCodeWasMigratedAgainst()
     {
         static UpgraderReport Migrated(string from, string build) => new("Stride", new PackageVersion(from), new PackageVersion("4.5.11"), []) { CodeBuild = new PackageVersion(build) };

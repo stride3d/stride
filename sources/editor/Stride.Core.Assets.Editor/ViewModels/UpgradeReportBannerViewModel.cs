@@ -202,6 +202,9 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
         };
         // The upgrade of this load that stopped wrote why in its report
         var stopped = session?.PackageSession.UpgradeReport.Projects.Where(x => x.Stop is not null).Select(x => (x.ProjectFullPath.GetFileNameWithoutExtension(), x.Stop!)).ToList() ?? [];
+        // The code of a project of this load upgraded without its code steps is to fix by hand
+        var withoutCodeSteps = session?.PackageSession.UpgradeReport.Projects.Where(x => x.Stop is null)
+            .SelectMany(x => x.Upgraders.Where(upgrader => upgrader.CodeStepsSkipped is not null).Select(upgrader => (x.ProjectFullPath.GetFileNameWithoutExtension(), upgrader.CodeStepsSkipped!))).ToList() ?? [];
         // The code of a project of this load that was migrated against an older build has each change listed to review
         var olderBuilds = session?.PackageSession.UpgradeReport.Projects.Where(x => x.Stop is null)
             .SelectMany(x => x.Upgraders.Where(upgrader => upgrader.IsCodeBuildOlder).Select(upgrader => (x.ProjectFullPath.GetFileNameWithoutExtension(), upgrader))).ToList() ?? [];
@@ -212,6 +215,7 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
             (> 1, _, true) => string.Format(Tr._p("Message", "The last upgrades of {0} projects are unfinished: retry their steps left, or do them by hand and mark the upgrades as finished."), unfinished.Count),
             (> 1, _, false) => string.Format(Tr._p("Message", "The last upgrades of {0} projects are unfinished, with steps left that don't run again: do them by hand, then mark the upgrades as finished."), unfinished.Count),
             (_, > 0, _) when stopped.Count > 0 => FormatStopped(stopped),
+            (_, > 0, _) when withoutCodeSteps.Count > 0 => FormatWithoutCodeSteps(withoutCodeSteps),
             (_, > 0, _) when olderBuilds.Count > 0 => FormatOlderBuilds(olderBuilds),
             (_, 0, _) => hasBackup ? Tr._p("Message", "The last upgrade keeps a backup of the files it changed: revert the upgrade, or remove the backup once you checked it.") : string.Empty,
             (_, 1, _) => string.Format(Tr._p("Message", "The last upgrade of {0} left items to check by hand: see {1}, then remove it."), reportNames.GetValueOrDefault(Reports[0]), UpgradeReportWriter.FileName),
@@ -282,6 +286,19 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
         return stops.Count == 1
             ? string.Format(Tr._p("Message", "The upgrade of {0} stopped before changing anything: {1}"), names, stops[0])
             : string.Format(Tr._p("Message", "The upgrade of {0} stopped before changing anything: see why in {1}."), names, UpgradeReportWriter.FileName);
+    }
+
+    /// <summary>
+    /// What the banner says of the projects upgraded without their code steps: why, when they share the reason.
+    /// </summary>
+    /// <param name="projects">The name of each of these projects, with why its code steps couldn't run.</param>
+    public static string FormatWithoutCodeSteps(IReadOnlyCollection<(string Project, UpgradeStop Reason)> projects)
+    {
+        var names = string.Join(", ", projects.Select(x => x.Project).Distinct());
+        var reasons = projects.Select(x => x.Reason.Reason).Distinct().ToList();
+        return reasons.Count == 1
+            ? string.Format(Tr._p("Message", "The code of {0} wasn't migrated, as {1}: fix it by hand, from the build errors and the places listed in {2}, then remove it."), names, reasons[0], UpgradeReportWriter.FileName)
+            : string.Format(Tr._p("Message", "The code of {0} wasn't migrated: fix it by hand, from the build errors and the places listed in {1}, then remove it."), names, UpgradeReportWriter.FileName);
     }
 
     /// <summary>

@@ -520,6 +520,34 @@ public class TestUpgradeReportWriter
         Assert.Contains("\n### Game · 1 step done\n", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AnUpgradeWithoutItsCodeStepsListsThemAsNotRunWithWhyAndTheirPlaces()
+    {
+        var project = new ProjectUpgradeReport(new UFile(ProjectFile));
+        var stride = new UpgraderReport("Stride", new PackageVersion("4.5.4"), new PackageVersion("4.5.11"),
+            [new UpgradeStepInfo("Stride-4.5.11-C1", "Rename `A` to `B`", null), new UpgradeStepInfo("Stride-4.5.11-P1", "Change the runtime", null)])
+        {
+            CodeStepsSkipped = new UpgradeStop("it isn't restored, so its code steps can't run", "Restore it, then upgrade again."),
+        };
+        stride.Steps[0].PlacesNotChecked.Add(new UpgradeCodePlace(Path.Combine(ProjectDirectory, "Player.cs"), 3, 5, "A"));
+        stride.Steps[1].SetRan();
+        project.Upgraders.Add(stride);
+
+        var text = UpgradeReportWriter.FormatUpgrade([project], ProjectFile, Time);
+
+        Assert.Contains("## 2026-11-21 14:32 · Stride 4.5.4 → 4.5.11, without its code steps · ", text, StringComparison.Ordinal);
+        Assert.Contains(Lf("""
+            #### Not run
+
+            The project was upgraded without its code steps: it isn't restored, so its code steps can't run. Fix its code by hand: the build errors point to it, and the places listed have a name that a step changes.
+
+            - [ ] `Stride-4.5.11-C1` Rename `A` to `B`
+              - `Player.cs(3,5)`: `A`, not checked
+
+            """), text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Needs your review", text, StringComparison.Ordinal);
+    }
+
     private static ProjectUpgradeReport StoppedReport(string projectFile, UpgradeStop stop)
     {
         var project = new ProjectUpgradeReport(new UFile(projectFile)) { Stop = stop };

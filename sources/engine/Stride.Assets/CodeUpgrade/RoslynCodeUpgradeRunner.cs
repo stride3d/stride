@@ -35,6 +35,22 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
 
     public PackageVersion? FindFirstGate(PendingCodeUpgrade pending) => GetPlan(pending).FirstGate;
 
+    public void ReportPlaces(PendingCodeUpgrade pending, ILogger log)
+    {
+        if (pending.Report is not { } report)
+            return;
+        var plan = GetPlan(pending);
+        foreach (var (step, id) in plan.Steps)
+        {
+            if (step.Names is null || report.Find(id) is not { } result)
+                continue;
+            result.PlacesNotChecked.AddRange(step.Names.SelectMany(name => (plan.Places.GetValueOrDefault(name) ?? []).Select(x => new UpgradeCodePlace(x.Path, x.Line, x.Column, name)))
+                .OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Line).ThenBy(x => x.Column));
+            if (result.PlacesNotChecked.Count > 0)
+                log.Warning($"{id}: Code upgrade: [{pending.ProjectFullPath.GetFileName()}] has what the step \"{step.Title}\" changes at {result.PlacesNotChecked.Count} place(s), which it didn't migrate: fix them by hand. {FormatPlaces(result.PlacesNotChecked)}");
+        }
+    }
+
     public bool Run(UFile? solutionPath, IReadOnlyList<PendingCodeUpgrade> pending, UpgradeBackup? backup, ILogger log)
     {
         // If nothing applies, never open the (expensive) workspace — this keeps project-only upgrades at exactly today's cost.
@@ -259,10 +275,13 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
             result.PlacesNotChecked.AddRange(step.Names!.SelectMany(x => places.GetValueOrDefault(x) ?? []).OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Line).ThenBy(x => x.Column));
             if (result.PlacesNotChecked.Count == 0)
                 continue;
-            var listed = string.Join(", ", result.PlacesNotChecked.Take(MaxPlacesInLog).Select(x => $"{Path.GetFileName(x.Path)}({x.Line},{x.Column}) {x.Name}"));
-            log.Warning($"{id}: Code upgrade: [{projectName}] has what the step \"{step.Title}\" changes at {result.PlacesNotChecked.Count} place(s) whose code doesn't bind with [{report.CodeBuild}], the build its code steps ran against: check them by hand. {listed}{(result.PlacesNotChecked.Count > MaxPlacesInLog ? ", …" : "")}");
+            log.Warning($"{id}: Code upgrade: [{projectName}] has what the step \"{step.Title}\" changes at {result.PlacesNotChecked.Count} place(s) whose code doesn't bind with [{report.CodeBuild}], the build its code steps ran against: check them by hand. {FormatPlaces(result.PlacesNotChecked)}");
         }
     }
+
+    // The places of a line of the log: the first MaxPlacesInLog of them
+    private static string FormatPlaces(List<UpgradeCodePlace> places)
+        => string.Join(", ", places.Take(MaxPlacesInLog).Select(x => $"{Path.GetFileName(x.Path)}({x.Line},{x.Column}) {x.Name}")) + (places.Count > MaxPlacesInLog ? ", …" : "");
 
     // Whether the name of a token binds: a reference to a symbol, or the declaration of a member that overrides one. A name the
     // code declares otherwise is its own.

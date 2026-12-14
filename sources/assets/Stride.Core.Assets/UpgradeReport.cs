@@ -204,7 +204,8 @@ public sealed class UpgradeStepResult
     /// <summary>
     /// The places of the code with a name the step changes that it left as they were, and whose code doesn't bind with the build
     /// the code steps ran against (see <see cref="UpgraderReport.CodeBuildMayLackApi"/>): the step couldn't tell whether they
-    /// are what it changes.
+    /// are what it changes. For a code step that didn't run (see <see cref="UpgraderReport.CodeStepsSkipped"/>), every place
+    /// with such a name.
     /// </summary>
     public List<UpgradeCodePlace> PlacesNotChecked { get; } = [];
 
@@ -270,6 +271,12 @@ public sealed class UpgraderReport
     /// <see cref="UpgradeStepResult.PlacesNotChecked"/>).
     /// </summary>
     public bool CodeBuildMayLackApi => CodeBuild is { } build && (PublishedBuilds.IsOlder(build, FromVersion) || PublishedBuilds.TagOf(build) != PublishedBuilds.TagOf(FromVersion));
+
+    /// <summary>
+    /// Why the code steps didn't run, when the project was upgraded without them (see
+    /// <see cref="CodeStepsUnavailableAnswer.UpgradeWithoutCodeSteps"/>); <c>null</c> otherwise.
+    /// </summary>
+    public UpgradeStop? CodeStepsSkipped { get; set; }
 
     /// <summary>
     /// Whether the report is of the steps an upgrade kept unfinished, run again (see <see cref="PackageUpgrader.RetrySteps"/>):

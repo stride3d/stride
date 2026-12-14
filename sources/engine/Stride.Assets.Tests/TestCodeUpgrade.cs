@@ -2184,6 +2184,11 @@ public class TestCodeUpgrade
             // Without the files, every step runs
             var unknown = RoslynCodeUpgradeRunner.CreatePlan(new PendingCodeUpgrade(upgrader, item.ProjectFullPath, from));
             Assert.Contains("Stride-4.5.10-C2", unknown.Steps.Select(x => x.Id));
+
+            // Upgraded without its code steps: each lists the places of its names
+            new RoslynCodeUpgradeRunner().ReportPlaces(item, new LoggerResult());
+            Assert.Contains((1, 79, "Oculus"), report.Find("Stride-4.5.10-C3")!.PlacesNotChecked.Select(x => (x.Line, x.Column, x.Name)));
+            Assert.Empty(report.Find("Stride-4.5.10-C2")!.PlacesNotChecked);
         }
         finally
         {
