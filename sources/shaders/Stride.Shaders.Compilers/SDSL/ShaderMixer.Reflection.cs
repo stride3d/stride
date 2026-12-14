@@ -413,8 +413,7 @@ public partial class ShaderMixer
                                 UseTightLayout(context, structuredBufferType);
                                 tightStructuredBuffers.Add(name);
                             }
-                            // This will add array stride and offsets decorations
-                            EmitTypeDecorationsRecursively(context, baseType, layout);
+                            LayoutType(context, baseType, TypeModifier.None, layout);
                         }
                         else if (variableType is ByteAddressBufferType byteAddressBufferType)
                         {

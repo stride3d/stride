@@ -375,9 +375,9 @@ namespace Stride.Shaders.Compilers.SDSL
             SpirvBuilder.RemapIds(context.GetBuffer(), 0, context.GetBuffer().Count, idRemapping);
         }
 
-        EffectTypeDescription ConvertStructType(SpirvContext context, StructType s, SpirvBuilder.AlignmentRules alignmentRules)
+        EffectTypeDescription ConvertStructType(StructType s, SpirvBuilder.AlignmentRules alignmentRules)
         {
-            EmitStructDecorations(context, s, alignmentRules, out int size, out var offsets);
+            var (size, offsets) = StructLayout(s, alignmentRules);
 
             var members = new EffectTypeMemberDescription[s.Members.Count];
             for (int i = 0; i < s.Members.Count; ++i)
@@ -385,24 +385,22 @@ namespace Stride.Shaders.Compilers.SDSL
                 members[i] = new EffectTypeMemberDescription
                 {
                     Name = s.Members[i].Name,
-                    Type = ConvertType(context, s.Members[i].Type, s.Members[i].TypeModifier, alignmentRules),
+                    Type = ConvertType(s.Members[i].Type, s.Members[i].TypeModifier, alignmentRules),
                     Offset = offsets[i],
                 };
             }
             return new EffectTypeDescription { Class = EffectParameterClass.Struct, RowCount = 1, ColumnCount = 1, Name = s.Name, Members = members, ElementSize = size };
         }
 
-        EffectTypeDescription ConvertArrayType(SpirvContext context, ArrayType a, TypeModifier typeModifier, SpirvBuilder.AlignmentRules alignmentRules)
+        EffectTypeDescription ConvertArrayType(ArrayType a, TypeModifier typeModifier, SpirvBuilder.AlignmentRules alignmentRules)
         {
-            EmitArrayStrideDecorations(context, a, typeModifier, alignmentRules, out var arrayStride);
-
-            var elementType = ConvertType(context, a.BaseType, typeModifier, alignmentRules);
+            var elementType = ConvertType(a.BaseType, typeModifier, alignmentRules);
             // EffectTypeDescription has a single flat Elements count, and both fxc reflection and the
             // runtime treat multidimensional arrays as flattened, so nested dimensions multiply.
             return elementType with { Elements = elementType.Elements > 0 ? elementType.Elements * a.Size : a.Size };
         }
 
-        EffectTypeDescription ConvertType(SpirvContext context, SymbolType symbolType, TypeModifier typeModifier, SpirvBuilder.AlignmentRules alignmentRules)
+        EffectTypeDescription ConvertType(SymbolType symbolType, TypeModifier typeModifier, SpirvBuilder.AlignmentRules alignmentRules)
         {
             return symbolType switch
             {
@@ -411,16 +409,16 @@ namespace Stride.Shaders.Compilers.SDSL
                 ScalarType { Type: Scalar.Int } => new EffectTypeDescription { Class = EffectParameterClass.Scalar, Type = EffectParameterType.Int, RowCount = 1, ColumnCount = 1, ElementSize = 4 },
                 ScalarType { Type: Scalar.Float } => new EffectTypeDescription { Class = EffectParameterClass.Scalar, Type = EffectParameterType.Float, RowCount = 1, ColumnCount = 1, ElementSize = 4 },
                 ScalarType { Type: Scalar.Double } => new EffectTypeDescription { Class = EffectParameterClass.Scalar, Type = EffectParameterType.Double, RowCount = 1, ColumnCount = 1, ElementSize = 8 },
-                ArrayType a => ConvertArrayType(context, a, typeModifier, alignmentRules),
-                StructType s => ConvertStructType(context, s, alignmentRules),
+                ArrayType a => ConvertArrayType(a, typeModifier, alignmentRules),
+                StructType s => ConvertStructType(s, alignmentRules),
                 // TODO: should we use RowCount instead? (need to update Stride)
-                VectorType v => ConvertType(context, v.BaseType, typeModifier, alignmentRules) with { Class = EffectParameterClass.Vector, RowCount = 1, ColumnCount = v.Size },
+                VectorType v => ConvertType(v.BaseType, typeModifier, alignmentRules) with { Class = EffectParameterClass.Vector, RowCount = 1, ColumnCount = v.Size },
                 // Note: this is HLSL-style so Rows/Columns meaning is swapped
                 //       however, for type/class, both TypeModifier and EffectParameterType are following HLSL
                 MatrixType m when typeModifier == TypeModifier.ColumnMajor || typeModifier == TypeModifier.None
-                    => ConvertType(context, m.BaseType, typeModifier, alignmentRules) with { Class = EffectParameterClass.MatrixColumns, RowCount = m.Columns, ColumnCount = m.Rows },
+                    => ConvertType(m.BaseType, typeModifier, alignmentRules) with { Class = EffectParameterClass.MatrixColumns, RowCount = m.Columns, ColumnCount = m.Rows },
                 MatrixType m when typeModifier == TypeModifier.RowMajor
-                    => ConvertType(context, m.BaseType, typeModifier, alignmentRules) with { Class = EffectParameterClass.MatrixRows, RowCount = m.Columns, ColumnCount = m.Rows },
+                    => ConvertType(m.BaseType, typeModifier, alignmentRules) with { Class = EffectParameterClass.MatrixRows, RowCount = m.Columns, ColumnCount = m.Rows },
                 _ => throw new NotSupportedException($"Unsupported symbol type: {symbolType}"),
             };
         }
@@ -446,6 +444,7 @@ namespace Stride.Shaders.Compilers.SDSL
                 var structTypeId = context.Types[cb];
 
                 var memberInfos = new EffectValueDescription[cb.Members.Count];
+                var memberTypes = new int[cb.Members.Count];
                 if (!cbufferMemberMetadata.TryGetValue(cbuffer.VariableId, out var cbufferMetadata))
                     throw new InvalidOperationException($"Could not find cbuffer member link info for {context.Names[cbuffer.VariableId]}; it should have been generated during {nameof(MergeCBuffers)}");
 
@@ -455,13 +454,14 @@ namespace Stride.Shaders.Compilers.SDSL
                     var member = cb.Members[index];
                     var memberSize = SpirvBuilder.ComputeBufferOffset(member.Type, member.TypeModifier, ref constantBufferOffset, SpirvBuilder.AlignmentRules.CBuffer).Size;
 
-                    DecorateMember(context, structTypeId, index, constantBufferOffset, member.Type, member.TypeModifier, SpirvBuilder.AlignmentRules.CBuffer);
+                    DecorateMember(context, structTypeId, index, constantBufferOffset, member.Type, member.TypeModifier, SpirvBuilder.AlignmentRules.CBuffer, declaredMatrixLayout: true);
+                    memberTypes[index] = LayoutType(context, member.Type, member.TypeModifier, SpirvBuilder.AlignmentRules.CBuffer);
 
                     var metadata = cbufferMetadata[index];
 
                     memberInfos[index] = new EffectValueDescription
                     {
-                        Type = ConvertType(context, member.Type, member.TypeModifier, SpirvBuilder.AlignmentRules.CBuffer),
+                        Type = ConvertType(member.Type, member.TypeModifier, SpirvBuilder.AlignmentRules.CBuffer),
                         RawName = member.Name,
                         KeyInfo = new EffectParameterKeyInfo { KeyName = metadata.Link },
                         Offset = constantBufferOffset,
@@ -484,6 +484,12 @@ namespace Stride.Shaders.Compilers.SDSL
                     SpirvBuilder.PadOffsetAfterArray(member.Type, member.TypeModifier, memberInfos[index].Offset, ref constantBufferOffset, SpirvBuilder.AlignmentRules.CBuffer);
                 }
 
+                foreach (var i in context)
+                {
+                    if (i.Op == Op.OpTypeStruct && i.Words[1] == structTypeId)
+                        memberTypes.CopyTo(i.Words[2..]);
+                }
+
                 var cbufferDesc = new EffectConstantBufferDescription
                 {
                     Name = context.Names[cbuffer.VariableId],
@@ -498,7 +504,8 @@ namespace Stride.Shaders.Compilers.SDSL
             }
         }
 
-        private static void DecorateMember(SpirvContext context, int structTypeId, int index, int offset, SymbolType memberType, TypeModifier memberTypeModifier, SpirvBuilder.AlignmentRules alignmentRules)
+        /// <param name="declaredMatrixLayout">The struct was declared with the explicit matrix layouts of its members (<c>SpirvContext.DeclareStructuredType</c>).</param>
+        private static void DecorateMember(SpirvContext context, int structTypeId, int index, int offset, SymbolType memberType, TypeModifier memberTypeModifier, SpirvBuilder.AlignmentRules alignmentRules, bool declaredMatrixLayout)
         {
             context.Add(new OpMemberDecorate(structTypeId, index, Decoration.Offset, [offset]));
             var matrixType = memberType switch { MatrixType m => m, ArrayType { BaseType: MatrixType m } => m, _ => null };
@@ -507,9 +514,8 @@ namespace Stride.Shaders.Compilers.SDSL
                 // HLSL row_major    => SPIR-V ColMajor
                 // HLSL column_major => SPIR-V RowMajor
                 // HLSL nothing      => SPIR-V RowMajor
-                // An explicit layout is already on the type (SpirvContext.DeclareStructuredType)
-                if (memberTypeModifier == TypeModifier.None)
-                    context.Add(new OpMemberDecorate(structTypeId, index, Decoration.RowMajor, []));
+                if (memberTypeModifier == TypeModifier.None || !declaredMatrixLayout)
+                    context.Add(new OpMemberDecorate(structTypeId, index, memberTypeModifier == TypeModifier.RowMajor ? Decoration.ColMajor : Decoration.RowMajor, []));
                 // The stride the buffer size was computed with (SpirvBuilder.TypeSizeInBuffer)
                 context.Add(new OpMemberDecorate(structTypeId, index, Decoration.MatrixStride, [SpirvBuilder.MatrixStride(matrixType, memberTypeModifier, alignmentRules)]));
             }

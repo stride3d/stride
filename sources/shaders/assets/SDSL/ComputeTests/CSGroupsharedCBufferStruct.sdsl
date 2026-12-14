@@ -1,0 +1,40 @@
+// CSMain(cbuffer.Test=(Holder=(Matrix=(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16), Bias=(100,200,300,400))), structuredbuffer.Output="16: 0 0 0 0 0 0 0 0", expectedfloat.Output="101 202 303 404 105 206 307 408")
+
+namespace Stride.Shaders.Tests;
+
+// A struct with a row_major matrix, in a cbuffer (with a layout) and in groupshared memory (without one).
+// (The cbuffer is in a parent class: the keys generator writes keys for the class named like the file only, and it can't
+// write a key of a struct type.)
+shader CSGroupsharedCBufferStructBase
+{
+    struct MatrixHolder
+    {
+        row_major float4x4 Matrix;
+        float4 Bias;
+    };
+
+    cbuffer Test
+    {
+        MatrixHolder Holder;
+    };
+};
+
+shader CSGroupsharedCBufferStruct : CSGroupsharedCBufferStructBase
+{
+    stage stream uint3 GroupThreadId : SV_GroupThreadID;
+
+    RWStructuredBuffer<float4> Output;
+
+    groupshared MatrixHolder Shared;
+
+    [numthreads(2, 1, 1)]
+    void CSMain()
+    {
+        uint i = streams.GroupThreadId.x;
+        if (i == 0)
+            Shared = Holder;
+        GroupMemoryBarrierWithGroupSync();
+
+        Output[i] = Shared.Matrix[i] + Shared.Bias;
+    }
+};

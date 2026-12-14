@@ -1,0 +1,41 @@
+// CSMain(structuredbuffer.Input="48: 1 2 3 4 5 6 7 8 9 10 11 12 21 22 23 24 25 26 27 28 29 30 31 32", structuredbuffer.Data="48: 1 2 3 4 5 6 7 8 9 10 11 12 21 22 23 24 25 26 27 28 29 30 31 32", structuredbuffer.Output="48: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0", expectedfloat.Data="1 2 3 4 25 26 27 28 29 30 31 32 21 22 23 24 5 6 7 8 9 10 11 12", expectedfloat.Output="21 22 23 24 25 26 27 28 29 30 31 32 1 2 3 4 5 6 7 8 9 10 11 12")
+
+namespace Stride.Shaders.Tests;
+
+// A struct, an array of structs and an array of vectors that are in structured buffers (with a layout) and also in
+// groupshared memory, a local and a static variable (without one). Every group of the dispatch writes the same values.
+shader CSGroupsharedBufferStruct
+{
+    stage stream uint3 GroupThreadId : SV_GroupThreadID;
+
+    struct Inner
+    {
+        float2 Values[2];
+    };
+
+    struct Particle
+    {
+        float4 Position;
+        Inner History[2];
+    };
+
+    StructuredBuffer<Particle> Input;
+    RWStructuredBuffer<Particle> Data;
+    RWStructuredBuffer<Particle> Output;
+
+    groupshared Particle Shared[2];
+    static Particle Saved;
+
+    [numthreads(2, 1, 1)]
+    void CSMain()
+    {
+        uint i = streams.GroupThreadId.x;
+        Shared[i] = Input[i];
+        GroupMemoryBarrierWithGroupSync();
+
+        Particle other = Shared[1 - i];
+        Data[i].History = other.History;
+        Saved = other;
+        Output[i] = Saved;
+    }
+};
