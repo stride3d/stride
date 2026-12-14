@@ -772,6 +772,26 @@ public class TestUpgradedVersionRecord : IDisposable
         Assert.Equal(new Dictionary<string, string> { ["UpgradeRecord.CodeRules"] = "2.0.0" }, ReadRecords(game));
     }
 
+    [Fact]
+    public void ABuildThatAPinnedPackageDoesNotHaveIsPassedOver()
+    {
+        // Only the first package has the nightly of the number, as when a project restored it alone: the code steps run against a
+        // build that each package has, not against a restore of the nightly and of 1.5.0, which can fail (NU1605)
+        WriteLocalFeed((CodePair, "1.1.0-nightly.20261117.80"), (CodePair, "1.5.0"), (CodePair, "2.0.0"), ($"{CodePair}.Added", "1.5.0"), ($"{CodePair}.Added", "2.0.0"));
+        var game = WriteProject("Game", $"""
+            <PackageReference Include="{CodePair}" Version="1.1.0-dev14" />
+            <PackageReference Include="{CodePair}.Added" Version="1.1.0-dev14" />
+            """, sdk: true);
+
+        var result = LoadAndSave(WriteSolution(game), parameters => parameters.AutoCompileProjects = true);
+
+        Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
+        Assert.Contains(result.Messages, x => x.Text == $"[1.1.0-nightly.20261117.80] isn't restored for the code steps of [Game]: [{CodePair}.Added] doesn't have it.");
+        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Info && x.Text.Contains("its references are restored at [1.5.0], a published build of a later number that its code steps still apply to, for its code steps.", StringComparison.Ordinal));
+        var migrated = XDocument.Parse(CodeRunner.MigratedProjectFiles[new UFile(game)]).Descendants("PackageReference").ToDictionary(x => (string)x.Attribute("Include")!, x => (string?)x.Attribute("Version"));
+        Assert.Equal(new Dictionary<string, string?> { [CodePair] = "1.5.0", [$"{CodePair}.Added"] = "1.5.0" }, migrated);
+    }
+
     [Theory]
     // A fork's local build: the builds of the fork first, then Stride's, never those of another fork
     [InlineData("1.1.0-mystudio-dev3", new[] { "1.1.0-other.2", "1.1.0-mystudio.1", "1.1.0" }, "1.1.0-mystudio.1")]
@@ -818,7 +838,7 @@ public class TestUpgradedVersionRecord : IDisposable
         var upgrader = report.Find(new UFile(game), "UpgradeRecord.CodeRules")!;
         Assert.Equal(new PackageVersion("1.1.0-dev14"), upgrader.FromVersion);
         Assert.True(upgrader.IsCodeBuildOlder);
-        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Warning && x.Text.Contains("its code steps run against [1.0.5], an older build, and the upgrade report lists every change they make, to review.", StringComparison.Ordinal));
+        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Warning && x.Text.Contains("its references are restored at [1.0.5], an older build, for its code steps, and the upgrade report lists every change they make, to review.", StringComparison.Ordinal));
         Assert.Equal("2.0.0", ReadPackageVersion(game, "UpgradeRecord.CodeRules"));
     }
 

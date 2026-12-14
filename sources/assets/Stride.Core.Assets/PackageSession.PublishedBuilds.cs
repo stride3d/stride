@@ -61,7 +61,7 @@ internal static class PublishedBuilds
 
 partial class PackageSession
 {
-    // Each build tried is a restore: after these, the project is left as it was
+    // Each build tried is a restore: after these, the project is left as it was. A build that a pinned package doesn't have isn't tried.
     private const int MaxBuildsTried = 3;
 
     // A project's references that the load moved before the code pass, with the version the upgrade starts from and the
@@ -126,7 +126,8 @@ partial class PackageSession
 
     // Pins the references of a project whose restore didn't find the version they name to the nearest published build that the
     // code steps of its upgrade can run against (see PublishedBuilds.Order), restores it and checks that NuGet took that build.
-    // Returns the build, or null when none fits: the project file is then as it was, and restored again.
+    // A build of the number or above it that one of the pinned packages doesn't have is passed over without a restore, which would
+    // only fail. Returns the build, or null when none fits: the project file is then as it was, and restored again.
     private PackageVersion? BindPublishedBuild(SolutionProject project, PendingCodeUpgrade pending, MissingVersion missing, PackageVersion below,
         Func<SolutionProject, bool> restore, PackageLoadParameters loadParameters, ILogger log)
     {
@@ -138,13 +139,25 @@ partial class PackageSession
             return null;
 
         var projectText = File.ReadAllText(projectPath);
-        foreach (var build in builds.Take(MaxBuildsTried))
+        var versions = new Dictionary<string, List<PackageVersion>>(StringComparer.OrdinalIgnoreCase);
+        List<PackageVersion> VersionsOf(string packageId)
+            => versions.TryGetValue(packageId, out var found) ? found : versions[packageId] = ListVersions(projectPath, missing, packageId, log);
+        var tried = 0;
+        foreach (var build in builds)
         {
+            if (tried == MaxBuildsTried)
+                break;
             WriteProjectText(projectPath, projectText);
             if (!pending.Upgrader.PinProjectReferences(project.FullPath, missing.Named.ToString(), build.ToString(), UpgradeBackup, log))
                 break;
             var older = PublishedBuilds.IsOlder(build, pending.FromVersion);
-            var leftOut = older ? LeaveOutReferencesWithoutBuild(projectPath, missing, build, log) : new Dictionary<string, string>();
+            var leftOut = ReferencesWithoutBuild(projectPath, missing, build, leaveOut: older, VersionsOf, log);
+            if (!older && leftOut.Count > 0)
+            {
+                log.Verbose($"[{build}] isn't restored for the code steps of [{project.Name}]: {string.Join(", ", leftOut.Keys.Select(x => $"[{x}]"))} {(leftOut.Count == 1 ? "doesn't" : "don't")} have it.");
+                continue;
+            }
+            tried++;
             var restored = restore(project);
             if (FindMissingVersion(project, pending.Upgrader, loadParameters) is not null || !restored && FindPackagesLeftOut(project, pending.Upgrader, loadParameters) is null)
                 continue;
@@ -152,9 +165,9 @@ partial class PackageSession
             referencesMoved[project] = (referencesMoved.TryGetValue(project, out var moved) ? moved : new MovedReferences(pending.Upgrader, pending.FromVersion, projectText))
                 with { Build = build, LeftOut = leftOut };
             if (older)
-                log.Warning($"No feed has [{missing.Package}] [{missing.Named}], the version the code of [{project.Name}] was written for, nor a published build of that number or of a later one that its code steps still apply to: its code steps run against [{build}], an older build, and the upgrade report lists every change they make, to review.{(leftOut.Count > 0 ? $" Its references to {string.Join(", ", leftOut.Keys.Select(x => $"[{x}]"))}, which that build doesn't have, are left out of that restore." : "")}");
+                log.Warning($"No feed has [{missing.Package}] [{missing.Named}], the version the code of [{project.Name}] was written for, nor a published build of that number or of a later one that its code steps still apply to: its references are restored at [{build}], an older build, for its code steps, and the upgrade report lists every change they make, to review.{(leftOut.Count > 0 ? $" Its references to {string.Join(", ", leftOut.Keys.Select(x => $"[{x}]"))}, which that build doesn't have, are left out of that restore." : "")}");
             else
-                log.Info($"No feed has [{missing.Package}] [{missing.Named}], the version the code of [{project.Name}] was written for: its code steps run against [{build}], a published build {(build.Version == pending.FromVersion.Version ? "of the same number" : "of a later number that its code steps still apply to")}.");
+                log.Info($"No feed has [{missing.Package}] [{missing.Named}], the version the code of [{project.Name}] was written for: its references are restored at [{build}], a published build {(build.Version == pending.FromVersion.Version ? "of the same number" : "of a later number that its code steps still apply to")}, for its code steps.");
             return build;
         }
 
@@ -174,10 +187,11 @@ partial class PackageSession
         ClearCachedProject(projectPath);
     }
 
-    // Leaves out of the restore the references pinned to an older build whose packages don't have that build, such as a package
-    // that a later version added: each gets the condition false, and names the version it named again. Returns them, with the
-    // condition each had.
-    private static Dictionary<string, string> LeaveOutReferencesWithoutBuild(string projectPath, MissingVersion missing, PackageVersion build, ILogger log)
+    // The references pinned to a build whose packages don't have that build, such as a package that a later version added, with
+    // the condition each had. With leaveOut, they are left out of the restore: each gets the condition false, and names the
+    // version it named again.
+    private static Dictionary<string, string> ReferencesWithoutBuild(string projectPath, MissingVersion missing, PackageVersion build, bool leaveOut,
+        Func<string, List<PackageVersion>> versionsOf, ILogger log)
     {
         var leftOut = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var project = VSProjectHelper.LoadProject(projectPath);
@@ -186,18 +200,20 @@ partial class PackageSession
             foreach (var reference in project.GetItems("PackageReference").Where(x => !x.IsImported && !string.Equals(x.EvaluatedInclude, missing.Package, StringComparison.OrdinalIgnoreCase)))
             {
                 if (!PackageVersion.TryParse(reference.GetMetadataValue("Version"), out var version) || version != build
-                    || ListVersions(projectPath, missing, reference.EvaluatedInclude, log).Contains(build))
+                    || versionsOf(reference.EvaluatedInclude).Contains(build))
                     continue;
                 leftOut[reference.EvaluatedInclude] = reference.Xml.Condition;
+                if (!leaveOut)
+                    continue;
                 reference.SetMetadataValue("Version", missing.Named!.ToString());
                 reference.Xml.Condition = "false";
             }
-            if (leftOut.Count > 0)
+            if (leaveOut && leftOut.Count > 0)
                 VSProjectHelper.Save(project);
         }
         catch (Exception e)
         {
-            log.Error($"Unable to leave out of the restore of [{build}] the references of [{Path.GetFileName(projectPath)}] that it doesn't have", e);
+            log.Error($"Unable to find the references of [{Path.GetFileName(projectPath)}] whose packages don't have [{build}]{(leaveOut ? ", to leave them out of its restore" : "")}", e);
         }
         finally
         {
