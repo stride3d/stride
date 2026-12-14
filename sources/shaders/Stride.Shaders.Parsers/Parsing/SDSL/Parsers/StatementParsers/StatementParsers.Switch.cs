@@ -24,8 +24,10 @@ public record struct SwitchStatementParser : IParser<SwitchStatement>
             parsed = new(selector, scanner[position..scanner.Position]);
             Parsers.Spaces0(ref scanner, result, out _);
 
-            while (!scanner.IsEof && !Tokens.Char('}', ref scanner, advance: true))
+            while (!Tokens.Char('}', ref scanner, advance: true))
             {
+                if (scanner.IsEof)
+                    return Parsers.Exit(ref scanner, result, out parsed, position, Parsers.UnclosedBrace(ref scanner, $"the switch that starts on line {scanner[position].Line}"));
                 if (SwitchSection(ref scanner, result, out var section))
                 {
                     parsed.Sections.Add(section);

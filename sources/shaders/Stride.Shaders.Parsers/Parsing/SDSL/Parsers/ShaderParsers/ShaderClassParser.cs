@@ -23,41 +23,6 @@ public record struct ShaderClassParsers : IParser<ShaderClass>
         => new ShaderClassParser().Match(ref scanner, result, out parsed, in orError);
 }
 
-public record struct SimpleShaderClassParser : IParser<ShaderClass>
-{
-    public readonly bool Match<TScanner>(ref TScanner scanner, ParseResult result, [MaybeNullWhen(false)] out ShaderClass parsed, in ParseError? orError = null)
-        where TScanner : struct, IScanner
-    {
-        var position = scanner.Position;
-
-        if (
-            Tokens.Literal("shader", ref scanner, advance: true)
-            && Parsers.Spaces1(ref scanner, result, out _, new(SDSLErrorMessages.SDSL0016, scanner[scanner.Position], scanner.Memory))
-            && LiteralsParser.Identifier(ref scanner, result, out var className, new(SDSLErrorMessages.SDSL0017, scanner[scanner.Position], scanner.Memory))
-            && Parsers.Spaces0(ref scanner, result, out _)
-            && Tokens.Char('{', ref scanner, advance: true)
-            && Parsers.Spaces0(ref scanner, result, out _)
-
-        )
-        {
-            var c = new ShaderClass(className, scanner[position..scanner.Position]);
-            while (!scanner.IsEof && !Tokens.Char('}', ref scanner, advance: true))
-            {
-                if (ShaderElementParsers.ShaderElement(ref scanner, result, out var e))
-                {
-                    c.Elements.Add(e);
-                }
-                else
-                    break;
-                Parsers.Spaces0(ref scanner, result, out _);
-            }
-            parsed = c;
-            return true;
-        }
-        else return Parsers.Exit(ref scanner, result, out parsed, position, orError);
-    }
-}
-
 public record struct ShaderClassParser : IParser<ShaderClass>
 {
     public readonly bool Match<TScanner>(ref TScanner scanner, ParseResult result, [MaybeNullWhen(false)] out ShaderClass parsed, in ParseError? orError = null)
@@ -121,8 +86,11 @@ public record struct ShaderClassParser : IParser<ShaderClass>
                     && Parsers.Spaces0(ref scanner, result, out _)
                 )
                 {
-                    while (!scanner.IsEof && !Tokens.Char('}', ref scanner, advance: true))
+                    // An element that doesn't parse ends the class here: the enclosing parser reports the error at it
+                    while (!Tokens.Char('}', ref scanner, advance: true))
                     {
+                        if (scanner.IsEof)
+                            return Parsers.Exit(ref scanner, result, out parsed, position, Parsers.UnclosedBrace(ref scanner, $"shader {identifier.Name}"));
                         if (ShaderElementParsers.ShaderElement(ref scanner, result, out var e))
                         {
                             // Structs declared in the method go before it

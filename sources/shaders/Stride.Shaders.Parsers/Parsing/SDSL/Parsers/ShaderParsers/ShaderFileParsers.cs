@@ -186,8 +186,10 @@ public record struct NamespaceParsers : IParser<ShaderNamespace>
             else if (Tokens.Char('{', ref scanner, advance: true))
             {
                 Parsers.Spaces0(ref scanner, result, out _);
-                while (!scanner.IsEof && !Tokens.Char('}', ref scanner, advance: true))
+                while (!Tokens.Char('}', ref scanner, advance: true))
                 {
+                    if (scanner.IsEof)
+                        return Parsers.Exit(ref scanner, result, out parsed, position, Parsers.UnclosedBrace(ref scanner, $"namespace {ns.Namespace?.Name}"));
                     if (IsEffectFile && ShaderFileParser.ShaderKeywordEffect(ref scanner, out var oldEffect) && Parsers.Spaces0(ref scanner, result, out _))
                         ns.Declarations.Add(oldEffect);
                     else if (ShaderClassParsers.Class(ref scanner, result, out var shader) && Parsers.Spaces0(ref scanner, result, out _))
