@@ -267,7 +267,9 @@ jobs:
           summary() { printf '%s\n' "$@" >> "$GITHUB_STEP_SUMMARY"; }
           fail() {
             summary "" "### What to do" "" "$2"
-            echo "::error title=Shader output changed::$1 See the summary of the Shader output job."
+            local where="Shader corpus job summaries:"$'\n'"$corpus_urls"
+            [ -n "$corpus_urls" ] || where="The Shader corpus job summaries are on $run_url"
+            echo "::error title=Shader output changed::$1%0A${where//$'\n'/%0A}"
             exit 1
           }
           # At most 50 lines of ids, as code: they come from the PR's corpus.json
@@ -289,6 +291,11 @@ jobs:
           export LC_ALL=C
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           readme="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/sources/shaders/Stride.Shaders.Tests/Corpus/README.md"
+          # The URL of each Shader corpus job summary, for fail: main.yml has many long job summaries, which GitHub does not
+          # expand. The #summary-<job id> anchor is not documented. A run has about 30 jobs: one page of 100 holds them.
+          corpus_urls=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name | startswith("Shader-Corpus-")) | "\(.name | sub(".*\\("; "") | rtrimstr(")")) \(.id)"' \
+            | sort | while read -r platform job_id; do echo "$platform: $run_url#summary-$job_id"; done) || corpus_urls=
           # One line per change (see ShaderCorpusTests.Report): id, kind, base and new hashes
           cat corpus/*/changes.txt 2>/dev/null | sort -u > changes.txt
           if [ ! -s changes.txt ]; then
@@ -307,17 +314,7 @@ jobs:
               printf "|---|"; for (i = 1; i <= np; i++) printf "--:|"; print ""
               for (k = 1; k <= nk; k++) { printf "| %s |", kinds[k]; for (i = 1; i <= np; i++) printf " %d |", count[kinds[k], platforms[i]]; print "" }
             }' corpus/*/changes.txt >> "$GITHUB_STEP_SUMMARY"
-          # A link to the summary of each Shader corpus job: main.yml has many long job summaries, which GitHub does not
-          # expand. The #summary-<job id> anchor is not documented. A run has about 30 jobs: one page of 100 holds them.
-          corpus_links=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name | startswith("Shader-Corpus-")) | "\(.name | sub(".*\\("; "") | rtrimstr(")")) \(.id)"' \
-            | sort | while read -r platform job_id; do printf '[%s](%s#summary-%s), ' "$platform" "$run_url" "$job_id"; done) || corpus_links=
-          if [ -n "$corpus_links" ]; then
-            corpus_jobs="(${corpus_links%, })" artifacts_page="[this run's page]($run_url)"
-          else
-            corpus_jobs="on [this run's page]($run_url)" artifacts_page="that page"
-          fi
-          summary "" "To review: the summaries of the Shader corpus jobs $corpus_jobs list each change, with the source lines it comes from, and \`diff.txt\` in their \`shader-corpus-<platform>\` artifacts (at the bottom of $artifacts_page) has the whole diff. \`pwsh build/shader-corpus-diff.ps1\` shows the same on your machine ([README]($readme#workflow-for-a-change))."
+          summary "" "To review: the summaries of the Shader corpus jobs on [this run's page]($run_url) list each change, with the source lines it comes from, and \`diff.txt\` in their \`shader-corpus-<platform>\` artifacts (at the bottom of that page) has the whole diff. \`pwsh build/shader-corpus-diff.ps1\` shows the same on your machine ([README]($readme#workflow-for-a-change))."
           # A bug, or a permutation that is gone on purpose: then the PR removes it from corpus.json, where its diff shows it
           awk -F'\t' '$2 == "now fails" { print $1 }' changes.txt | sort -u > failing.txt
           if [ -s failing.txt ]; then
