@@ -1,0 +1,38 @@
+// PSMain(ExpectedResult=#0A050000, cbuffer.Test=(Test1=10, Test2=5))
+// PSMain(ExpectedResult=#03000000, cbuffer.Test=(Test1=3, Test2=0))
+
+namespace Stride.Shaders.Tests;
+
+shader ForWithoutCondition
+{
+    stream float4 ColorTarget : SV_Target0;
+
+    cbuffer Test
+    {
+        int Test1;
+        int Test2;
+    }
+
+    void PSMain()
+    {
+        streams.ColorTarget = float4(0.0, 0.0, 0.0, 0.0);
+
+        // Only the condition is missing
+        for (int i = 0; ; ++i)
+        {
+            if (i == Test1)
+                break;
+            streams.ColorTarget.r += 1.0 / 255.0;
+        }
+
+        // Nothing at all between the parentheses
+        int j = 0;
+        for (;;)
+        {
+            if (j == Test2)
+                break;
+            streams.ColorTarget.g += 1.0 / 255.0;
+            j++;
+        }
+    }
+}

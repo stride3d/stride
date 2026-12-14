@@ -282,10 +282,13 @@ public enum ForAnnotationKind
 }
 public record struct ForAnnotation(ForAnnotationKind Kind, int? Count = null);
 
-public partial class For(Statement initializer, Expression cond, List<Statement> update, Statement body, TextLocation info, ShaderAttribute? attribute = null) : Loop(info)
+public partial class For(Statement initializer, Expression? cond, List<Statement> update, Statement body, TextLocation info, ShaderAttribute? attribute = null) : Loop(info)
 {
     public Statement Initializer { get; set; } = initializer;
-    public Expression Condition { get; set; } = cond;
+    /// <summary>
+    /// The condition checked before each iteration, or <c>null</c> when the loop has none and only leaves through <c>break</c> or <c>return</c>.
+    /// </summary>
+    public Expression? Condition { get; set; } = cond;
     public List<Statement> Update { get; set; } = update;
     public Statement Body { get; set; } = body;
     public ShaderAttribute? Attribute = attribute;
@@ -296,7 +299,7 @@ public partial class For(Statement initializer, Expression cond, List<Statement>
     {
         table.Push();
         Initializer.ProcessSymbol(table);
-        Condition.ProcessSymbol(table);
+        Condition?.ProcessSymbol(table);
         Body.ProcessSymbol(table);
         foreach (var update in Update)
             update.ProcessSymbol(table);
@@ -322,15 +325,22 @@ public partial class For(Statement initializer, Expression cond, List<Statement>
         // Check block
         builder.CreateBlock(context, forCheckBlock, $"for_check_{builder.ForBlockCount}");
 
-        var conditionValue = Condition.CompileAsValue(table, compiler);
-        if (Condition.ValueType is not ScalarType)
-            table.AddError(new(Condition.Info, "for statement condition expression must evaluate to a scalar"));
+        SpirvValue? conditionValue = null;
+        if (Condition != null)
+        {
+            conditionValue = Condition.CompileAsValue(table, compiler);
+            if (Condition.ValueType is not ScalarType)
+                table.AddError(new(Condition.Info, "for statement condition expression must evaluate to a scalar"));
 
-        // Might need implicit conversion from float/int to bool
-        conditionValue = builder.Convert(context, conditionValue, ScalarType.Boolean);
+            // Might need implicit conversion from float/int to bool
+            conditionValue = builder.Convert(context, conditionValue.Value, ScalarType.Boolean);
+        }
 
         InsertLoopMerge(table, compiler, currentEscapeBlocks, Attribute);
-        builder.Insert(new OpBranchConditional(conditionValue.Id, forBodyBlock, currentEscapeBlocks.MergeBlock, []));
+        if (conditionValue is { } condition)
+            builder.Insert(new OpBranchConditional(condition.Id, forBodyBlock, currentEscapeBlocks.MergeBlock, []));
+        else
+            builder.Insert(new OpBranch(forBodyBlock));
 
         // Body block
         builder.CreateBlock(context, forBodyBlock, $"for_body_{builder.ForBlockCount}");
