@@ -2123,6 +2123,9 @@ Cache/
         Directory.CreateDirectory(dest);
         foreach (var file in Directory.EnumerateFiles(source))
         {
+            // A sample's nuget.config names feeds of its own repository, which a project made from the template doesn't have.
+            if (string.Equals(Path.GetFileName(file), "nuget.config", StringComparison.OrdinalIgnoreCase))
+                continue;
             File.Copy(file, Path.Combine(dest, Path.GetFileName(file)), overwrite: true);
         }
         foreach (var subdir in Directory.EnumerateDirectories(source))

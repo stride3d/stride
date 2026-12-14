@@ -39,6 +39,22 @@ public sealed class TemplatePreprocessorExcludeTests : IDisposable
         Assert.DoesNotContain("Tests", File.ReadAllText(Output("MyTemplate.slnx")));
     }
 
+    [Fact]
+    public void TheNugetConfigsOfTheSampleAreNotStaged()
+    {
+        // The package leaves them out, so the content that the verify step builds has none either.
+        Sample();
+        workspace.Write("Sample/nuget.config", "<configuration />");
+        workspace.Write("Sample/Shipped.Game/NuGet.Config", "<configuration />");
+
+        var (succeeded, log) = Run();
+
+        Assert.True(succeeded, log.ToText());
+        Assert.Empty(Directory.EnumerateFiles(workspace.FullPath("out"), "*", SearchOption.AllDirectories)
+            .Where(file => string.Equals(Path.GetFileName(file), "nuget.config", StringComparison.OrdinalIgnoreCase)));
+        Assert.True(File.Exists(Output("MyTemplate.Game/MyTemplate.Game.csproj")));
+    }
+
     [Theory]
     [InlineData("Shipped.Game/Editor")]
     [InlineData("Shipped.Game\\Editor")]
