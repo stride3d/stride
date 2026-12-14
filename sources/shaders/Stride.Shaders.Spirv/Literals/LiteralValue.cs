@@ -81,12 +81,13 @@ public struct LiteralValue<T> : ISpirvElement, IFromSpirv<LiteralValue<T>>
             Unsafe.As<T, int>(ref value) = words[0];
         else if (value is float)
             Unsafe.As<T, float>(ref value) = BitConverter.Int32BitsToSingle(words[0]);
+        // A 64-bit number has its low-order word first
         else if (value is long)
-            Unsafe.As<T, long>(ref value) = ((long)words[0] << 32) | (uint)words[1];
+            Unsafe.As<T, long>(ref value) = ((long)words[1] << 32) | (uint)words[0];
         else if (value is ulong)
-            Unsafe.As<T, ulong>(ref value) = ((ulong)words[0] << 32) | (uint)words[1];
+            Unsafe.As<T, ulong>(ref value) = ((ulong)words[1] << 32) | (uint)words[0];
         else if (value is double)
-            Unsafe.As<T, double>(ref value) = BitConverter.Int64BitsToDouble(((long)words[0] << 32) | (uint)words[1]);
+            Unsafe.As<T, double>(ref value) = BitConverter.Int64BitsToDouble(((long)words[1] << 32) | (uint)words[0]);
         else if (value is ValueTuple<int, int>)
             Unsafe.As<T, (int, int)>(ref value) = (words[0], words[1]);
         else if (value is null && typeof(T) != typeof(string))
@@ -156,22 +157,22 @@ public struct LiteralValue<T> : ISpirvElement, IFromSpirv<LiteralValue<T>>
                 _ => throw new NotImplementedException()
             };
         }
-        else if (Value is long or double or ValueTuple<int, int>)
+        else if (Value is long or ulong or double)
         {
-            MemoryOwner.Span[0] = Value switch
+            var bits = Value switch
             {
-                long l => (int)(l >> 16),
-                double d => (int)BitConverter.DoubleToInt64Bits(d) >> 16,
-                ValueTuple<int, int> vt => vt.Item1,
+                long l => l,
+                ulong u => (long)u,
+                double d => BitConverter.DoubleToInt64Bits(d),
                 _ => throw new NotImplementedException()
             };
-            MemoryOwner.Span[1] = Value switch
-            {
-                long l => (int)(l & 0xFFFFFFFF),
-                double d => (int)(BitConverter.DoubleToInt64Bits(d) & 0xFFFFFFFF),
-                ValueTuple<int, int> vt => vt.Item2,
-                _ => throw new NotImplementedException()
-            };
+            MemoryOwner.Span[0] = (int)bits;
+            MemoryOwner.Span[1] = (int)(bits >> 32);
+        }
+        else if (Value is ValueTuple<int, int> pair)
+        {
+            MemoryOwner.Span[0] = pair.Item1;
+            MemoryOwner.Span[1] = pair.Item2;
         }
         else if (Value is string s)
         {
