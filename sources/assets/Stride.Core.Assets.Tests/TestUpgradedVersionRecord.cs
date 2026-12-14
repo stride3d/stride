@@ -604,6 +604,34 @@ public class TestUpgradedVersionRecord : IDisposable
         Assert.Equal(new Dictionary<string, string> { ["UpgradeRecord.CodeRules"] = "2.0.0" }, ReadRecords(game));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AProjectWhoseFeedCantBeReadRunsItsCodeStepsAgainstABuildOfTheNuGetPackagesOfThisComputer(bool restoredBefore)
+    {
+        WriteLocalFeed(("UpgradeRecord.CodeRules", "1.0.5"), ("UpgradeRecord.CodeRules", "2.0.0"));
+        // Builds that this computer restored before: they stay in its packages folder
+        if (restoredBefore)
+        {
+            foreach (var version in new[] { "1.0.5", "2.0.0" })
+                VSProjectHelper.RestoreNugetPackages(new LoggerResult(), WriteProject($"Restored{version}", $"""<PackageReference Include="UpgradeRecord.CodeRules" Version="{version}" />""", sdk: true)).GetAwaiter().GetResult();
+        }
+        // Offline: the feed can't be read (NU1301)
+        Directory.Delete(Path.Combine(directory, "feed"), recursive: true);
+        var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.6" />""", sdk: true);
+
+        var result = LoadAndSave(WriteSolution(game), out var report, parameters => parameters.AutoCompileProjects = true);
+
+        if (!restoredBefore)
+        {
+            AssertError(result, "The upgrade of [Game] stopped before changing anything: a feed it restores from can't be read, and the NuGet packages of this computer don't have UpgradeRecord.CodeRules 1.0.6, the version its code was written for, nor a published build from 1.0.0 to below 2.0.0. Upgrade again once the feeds can be read.");
+            return;
+        }
+        Assert.Equal("1.0.5", CodeRunner.MigratedCodeRulesReferences[new UFile(game)]);
+        Assert.Equal(new PackageVersion("1.0.5"), report.Find(new UFile(game), "UpgradeRecord.CodeRules")!.CodeBuild);
+        Assert.Equal("2.0.0", ReadPackageVersion(game, "UpgradeRecord.CodeRules"));
+    }
+
     [Fact]
     public void AProjectOnABuildNoFeedHasRunsItsCodeStepsAgainstAPublishedBuildOfItsNumber()
     {

@@ -76,14 +76,24 @@ partial class PackageSession
         public IReadOnlyDictionary<string, string> LeftOut { get; init; } = new Dictionary<string, string>();
     }
 
-    // A restore that didn't find the version of a package of an upgrader that the project names, as no feed has it: NuGet
-    // restored a newer one with only a warning (NU1603), or none (NU1102). With the sources the project restores from.
-    private sealed record MissingVersion(string Package, NuGetVersion? Named, NuGetVersion? Resolved, IReadOnlyList<PackageSource> Sources)
+    // A restore that didn't find the version of a package of an upgrader that the project names: no feed has it, and NuGet
+    // restored a newer one with only a warning (NU1603), or none (NU1102); or a feed can't be read, and the packages folders
+    // don't have it (NU1301). With the sources the project restores from, and its packages folders, which hold every build this
+    // computer restored.
+    private sealed record MissingVersion(string Package, NuGetVersion? Named, NuGetVersion? Resolved, IReadOnlyList<PackageSource> Sources, IReadOnlyList<string> PackagesFolders)
     {
+        // Whether the restore failed because a feed can't be read (NU1301), such as offline
+        public bool FeedUnreadable { get; init; }
+
         // Why the code steps can't run, after published builds from one version to below another were looked for when given
         public UpgradeStop ToStop(PackageVersion? searchedFrom, PackageVersion? searchedBelow)
         {
             var searched = searchedFrom is null || searchedBelow is null ? "" : $", nor a published build {FormatWindow(searchedFrom.Version, searchedBelow.Version)}";
+            if (FeedUnreadable)
+            {
+                return new UpgradeStop($"a feed it restores from can't be read, and the NuGet packages of this computer don't have {Package} {Named}, the version its code was written for{searched}",
+                    "Upgrade again once the feeds can be read.");
+            }
             var resolved = Resolved is null ? "" : $" (NuGet restored {Resolved} instead)";
             return new UpgradeStop($"no feed has {Package} {Named}, the version its code was written for{searched}{resolved}",
                 $"Set its {Package} references to a version that a feed has{(Named is null ? "" : $", such as a release or a nightly build of {Number(Named.Version)}")}, then upgrade again.");
@@ -124,7 +134,7 @@ partial class PackageSession
         if (missing.Named is null)
             return null;
         var projectPath = project.FullPath.ToOSPath();
-        var builds = PublishedBuilds.Order(ListVersions(projectPath, missing.Sources, missing.Package, log), pending.FromVersion, below, pending.Upgrader.Attribute.PackageMinimumVersion);
+        var builds = PublishedBuilds.Order(ListVersions(projectPath, missing, missing.Package, log), pending.FromVersion, below, pending.Upgrader.Attribute.PackageMinimumVersion);
         if (builds.Count == 0)
             return null;
 
@@ -176,7 +186,7 @@ partial class PackageSession
             foreach (var reference in project.GetItems("PackageReference").Where(x => !x.IsImported && !string.Equals(x.EvaluatedInclude, missing.Package, StringComparison.OrdinalIgnoreCase)))
             {
                 if (!PackageVersion.TryParse(reference.GetMetadataValue("Version"), out var version) || version != build
-                    || ListVersions(projectPath, missing.Sources, reference.EvaluatedInclude, log).Contains(build))
+                    || ListVersions(projectPath, missing, reference.EvaluatedInclude, log).Contains(build))
                     continue;
                 leftOut[reference.EvaluatedInclude] = reference.Xml.Condition;
                 reference.SetMetadataValue("Version", missing.Named!.ToString());
@@ -223,9 +233,11 @@ partial class PackageSession
         referencesMoved[project] = moved with { LeftOut = new Dictionary<string, string>() };
     }
 
-    // The versions of a package on the sources a project restores from; none from a source that can't be read
-    private static List<PackageVersion> ListVersions(string projectPath, IReadOnlyList<PackageSource> sources, string packageId, ILogger log)
+    // The versions of a package on the sources a project restores from, and in its packages folders: a restore takes a version
+    // there without reading the sources. None from a source that can't be read.
+    private static List<PackageVersion> ListVersions(string projectPath, MissingVersion missing, string packageId, ILogger log)
     {
+        var sources = missing.Sources;
         // The sources of the restore don't carry the credentials of the NuGet.config files
         var configured = new PackageSourceProvider(NuGet.Configuration.Settings.LoadDefaultSettings(Path.GetDirectoryName(projectPath))).LoadPackageSources().ToList();
         return Task.Run(async () =>
@@ -247,6 +259,7 @@ partial class PackageSession
                     log.Verbose($"The versions of [{packageId}] on [{source.Source}] can't be listed: {e.Message}");
                 }
             }
+            versions.AddRange(missing.PackagesFolders.SelectMany(folder => LocalFolderUtility.GetPackagesV3(folder, packageId, NuGet.Common.NullLogger.Instance)).Select(x => x.Identity.Version.ToPackageVersion()));
             return versions;
         }).GetAwaiter().GetResult();
     }

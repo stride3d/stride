@@ -173,8 +173,9 @@ public sealed class PackageLoadParameters
     public Func<IReadOnlyList<ProjectUpgradeReport>, PackageUpgradeFailedAnswer>? PackageUpgradeFailed { get; set; }
 
     /// <summary>
-    /// Occurs before the upgrade changes anything, when the code steps of some projects can't run: no feed has a build of their
-    /// packages that their code binds with, or they can't be restored. With each project and why. Without it, their upgrade stops.
+    /// Occurs before the upgrade changes anything, when the code steps of some projects can't run: no feed, nor the NuGet packages
+    /// of this computer, has a build of their packages that their code binds with, or they can't be restored. With each project
+    /// and why. Without it, their upgrade stops.
     /// </summary>
     public Func<IReadOnlyList<(UFile Project, UpgradeStop Reason)>, CodeStepsUnavailableAnswer>? CodeStepsUnavailable { get; set; }
 
