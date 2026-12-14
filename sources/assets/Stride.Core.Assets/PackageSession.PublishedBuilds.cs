@@ -164,10 +164,14 @@ partial class PackageSession
 
             referencesMoved[project] = (referencesMoved.TryGetValue(project, out var moved) ? moved : new MovedReferences(pending.Upgrader, pending.FromVersion, projectText))
                 with { Build = build, LeftOut = leftOut };
-            if (older)
-                log.Warning($"No feed has [{missing.Package}] [{missing.Named}], the version the code of [{project.Name}] was written for, nor a published build of that number or of a later one that its code steps still apply to: its references are restored at [{build}], an older build, for its code steps, and the upgrade report lists every change they make, to review.{(leftOut.Count > 0 ? $" Its references to {string.Join(", ", leftOut.Keys.Select(x => $"[{x}]"))}, which that build doesn't have, are left out of that restore." : "")}");
+            // The API of another number isn't the one the code was written for: a warning, which keeps the window of the load open
+            var message = older
+                ? $"No feed has [{missing.Package}] [{missing.Named}], the version the code of [{project.Name}] was written for, nor a published build of that number or of a later one that its code steps still apply to: its references are restored at [{build}], an older build, for its code steps, and the upgrade report lists every change they make, to review.{(leftOut.Count > 0 ? $" Its references to {string.Join(", ", leftOut.Keys.Select(x => $"[{x}]"))}, which that build doesn't have, are left out of that restore." : "")}"
+                : $"No feed has [{missing.Package}] [{missing.Named}], the version the code of [{project.Name}] was written for: its references are restored at [{build}], a published build {(build.Version == pending.FromVersion.Version ? "of the same number" : "of a later number that its code steps still apply to")}, for its code steps.";
+            if (build.Version == pending.FromVersion.Version)
+                log.Info(message);
             else
-                log.Info($"No feed has [{missing.Package}] [{missing.Named}], the version the code of [{project.Name}] was written for: its references are restored at [{build}], a published build {(build.Version == pending.FromVersion.Version ? "of the same number" : "of a later number that its code steps still apply to")}, for its code steps.");
+                log.Warning(message);
             return build;
         }
 

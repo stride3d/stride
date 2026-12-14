@@ -787,7 +787,7 @@ public class TestUpgradedVersionRecord : IDisposable
 
         Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
         Assert.Contains(result.Messages, x => x.Text == $"[1.1.0-nightly.20261117.80] isn't restored for the code steps of [Game]: [{CodePair}.Added] doesn't have it.");
-        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Info && x.Text.Contains("its references are restored at [1.5.0], a published build of a later number that its code steps still apply to, for its code steps.", StringComparison.Ordinal));
+        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Warning && x.Text.Contains("its references are restored at [1.5.0], a published build of a later number that its code steps still apply to, for its code steps.", StringComparison.Ordinal));
         var migrated = XDocument.Parse(CodeRunner.MigratedProjectFiles[new UFile(game)]).Descendants("PackageReference").ToDictionary(x => (string)x.Attribute("Include")!, x => (string?)x.Attribute("Version"));
         Assert.Equal(new Dictionary<string, string?> { [CodePair] = "1.5.0", [$"{CodePair}.Added"] = "1.5.0" }, migrated);
     }
