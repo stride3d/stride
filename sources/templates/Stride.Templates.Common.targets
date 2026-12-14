@@ -20,10 +20,12 @@
        has been built in this checkout. -->
   <Import Project="$(StrideRoot)build\Stride.Local.props" Condition="Exists('$(StrideRoot)build\Stride.Local.props')" />
 
+  <!-- What a template package is (Stride.Templates.Build is the package that gives these files to other projects) -->
+  <Import Project="$(MSBuildThisFileDirectory)Stride.Templates.Build\build\Stride.Templates.Build.props" />
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>true</IsPackable>
-    <PackageType>Template</PackageType>
     <Authors>Stride contributors;Silicon Studio Corp.</Authors>
     <Copyright>Copyright © Stride contributors and Silicon Studio Corp.</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -54,23 +56,9 @@
          published version whose extracted copy must stay. -->
     <StrideSkipAutoPack Condition="'$(_StrideContentPackEnabled)' != 'true'">true</StrideSkipAutoPack>
 
-    <IncludeBuildOutput>false</IncludeBuildOutput>
-    <NoDefaultExcludes>true</NoDefaultExcludes>
-    <!-- NU5128: content-only package (no lib/ref assemblies). NU5104: on dev builds the Stride.Core marker
-         dependency (see the ProjectReference below) is prerelease while the package version may read stable. -->
-    <NoWarn>$(NoWarn);NU5128;NU5104</NoWarn>
-
-    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-
     <!-- NoTargets disables FUTDC by default; re-enable it since we declare UpToDateCheckInput/Built below. -->
     <DisableFastUpToDateCheck>false</DisableFastUpToDateCheck>
 
-    <!-- No code = no symbols. Stop the build (and VS Build Acceleration) from declaring a pdb output
-         that NoTargets never produces, which otherwise fails FUTDC as a missing output every check. -->
-    <DebugType>none</DebugType>
-    <DebugSymbols>false</DebugSymbols>
-
-    <TemplateContentRoot>$(MSBuildProjectDirectory)/obj/template-content</TemplateContentRoot>
     <StrideTemplatesProject>$(StrideRoot)sources/tools/Stride.TemplateGenerator/Stride.TemplateGenerator.csproj</StrideTemplatesProject>
     <StrideTemplatesDll>$(StrideRoot)sources/tools/Stride.TemplateGenerator/bin/$(Configuration)/net10.0/Stride.TemplateGenerator.dll</StrideTemplatesDll>
 
@@ -80,7 +68,7 @@
          -p:StrideTemplatesPackMode=preprocessed for local testing of release-shaped output. -->
     <StrideTemplatesPackMode Condition="'$(StridePackageBuild)' == 'true'">preprocessed</StrideTemplatesPackMode>
     <StrideTemplatesPackMode Condition="'$(StrideTemplatesPackMode)' == ''">minimal</StrideTemplatesPackMode>
-    <_StrideTemplatesSkipPruneFlag Condition="'$(StrideTemplatesPackMode)' == 'minimal'">--skip-prune</_StrideTemplatesSkipPruneFlag>
+    <StrideTemplatesSkipPrune Condition="'$(StrideTemplatesPackMode)' == 'minimal'">true</StrideTemplatesSkipPrune>
   </PropertyGroup>
 
   <!-- Per-checkout NuGet version suffix; mirrors StrideAppendWorktreeVersion in
@@ -104,8 +92,8 @@
          from PackageVersion: content-versioned packages (Samples/Starters) follow StrideSamplesVersion,
          but the PackageReferences of a sample on this engine's number must name the build of it that exists. -->
     <PropertyGroup>
-      <_StrideTemplatesEngineVersion>$(StrideNuGetVersionWithoutMetadata)</_StrideTemplatesEngineVersion>
-      <_StrideTemplatesEngineVersion Condition="'$(StrideWorktreeSuffix)' != '' And !$(_StrideTemplatesEngineVersion.EndsWith('$(StrideWorktreeSuffix)'))">$(_StrideTemplatesEngineVersion)$(StrideWorktreeSuffix)</_StrideTemplatesEngineVersion>
+      <StrideTemplatesEngineVersion>$(StrideNuGetVersionWithoutMetadata)</StrideTemplatesEngineVersion>
+      <StrideTemplatesEngineVersion Condition="'$(StrideWorktreeSuffix)' != '' And !$(StrideTemplatesEngineVersion.EndsWith('$(StrideWorktreeSuffix)'))">$(StrideTemplatesEngineVersion)$(StrideWorktreeSuffix)</StrideTemplatesEngineVersion>
     </PropertyGroup>
   </Target>
 
@@ -243,45 +231,13 @@
     <UpToDateCheckBuilt Include="$(MSBuildProjectDirectory)\obj\content-pack-removed.never" Condition="'@(_StrideLeftoverContentPack)' != ''" />
   </ItemGroup>
 
-  <!-- This file is imported before NuGet's pack targets, which read BeforePack into PackDependsOn.
-       BeforePack runs before Build in a dotnet pack, so the target builds first (the template generator), as GenerateNuspec does. -->
+  <!-- The general part makes the content before the pack: the engine's inputs, then its targets. BeforePack runs
+       before Build in a dotnet pack, so the content target builds first (the template generator), as GenerateNuspec
+       does. -->
   <PropertyGroup>
-    <BeforePack>$(BeforePack);StrideGenerateTemplateContent</BeforePack>
-    <_StridePackBuildFirst Condition="'$(NoBuild)' != 'true'">Build</_StridePackBuildFirst>
+    <StrideTemplateGeneratorDll>$(StrideTemplatesDll)</StrideTemplateGeneratorDll>
+    <StrideTemplatePlatformsPath>$(StrideRoot)samples/NewGame/NewGame</StrideTemplatePlatformsPath>
+    <StrideGenerateTemplateContentDependsOn Condition="'$(NoBuild)' != 'true'">Build</StrideGenerateTemplateContentDependsOn>
   </PropertyGroup>
-  <Target Name="StrideGenerateTemplateContent" DependsOnTargets="$(_StridePackBuildFirst)" Condition="'$(IsPackable)' == 'true'">
-    <RemoveDir Directories="$(TemplateContentRoot)" Condition="Exists('$(TemplateContentRoot)')" />
-
-    <Message Text="StrideTemplates [$(PackageId)]: pack mode = $(StrideTemplatesPackMode), templates = @(StrideSampleTemplate->Count()), version = $(PackageVersion), engine = $(_StrideTemplatesEngineVersion)" Importance="high" />
-
-    <!-- Per-template preprocess. MSBuild's per-item Exec batching runs one command per item.
-         The engine-version flag stamps the engine version into template content ($EngineVersion$
-         literals + concrete Stride.* PackageReference versions of this engine's number), so that
-         content instantiates against the engine it shipped with — including via plain `dotnet new`,
-         which has no Stride-side rewrite hook. A sample on another number keeps it: that number records
-         the upgrader gates it had, and a project made from it goes through the upgrade.
-         platform-template-path points the preprocessor at the NewGame
-         scaffold so samples that ship only Windows (most of them) gain Linux/macOS/iOS/Android
-         exec projects in the packed output. -->
-    <Exec Command="dotnet &quot;$(StrideTemplatesDll)&quot; preprocess-template --input-path=&quot;%(StrideSampleTemplate.SamplePath)&quot; --output-path=&quot;$(TemplateContentRoot)/%(StrideSampleTemplate.Identity)&quot; --template-name=%(StrideSampleTemplate.Identity) --engine-version=&quot;$(_StrideTemplatesEngineVersion)&quot; --platform-template-path=&quot;$(StrideRoot)samples/NewGame/NewGame&quot; $(_StrideTemplatesSkipPruneFlag)" />
-
-    <!-- Aggregate every wrapped template's .sdtpl into a single multi-doc YAML at the package
-         root. GameStudio's bridge reads this one file for display metadata. -->
-    <ItemGroup>
-      <_StrideSampleSdtplArgs Include="--sample=&quot;%(StrideSampleTemplate.SamplePath)&quot;" />
-    </ItemGroup>
-    <Exec Command="dotnet &quot;$(StrideTemplatesDll)&quot; aggregate-sdtpls --output=&quot;$(TemplateContentRoot)/templates.sdtpls&quot; @(_StrideSampleSdtplArgs, ' ')" />
-
-    <ItemGroup>
-      <!-- nuget.config is preprocessor staging machinery for `dotnet restore` against sample
-           templates; sources/modifiers strips it on instantiation. -->
-      <_StrideTemplateFiles Include="$(TemplateContentRoot)/**/*" Exclude="$(TemplateContentRoot)/**/nuget.config;$(TemplateContentRoot)/**/bin/**;$(TemplateContentRoot)/**/obj/**" />
-      <None Include="@(_StrideTemplateFiles)">
-        <Pack>true</Pack>
-        <BuildAction>Content</BuildAction>
-        <PackagePath>content/%(RecursiveDir)%(Filename)%(Extension)</PackagePath>
-      </None>
-    </ItemGroup>
-    <Message Text="StrideTemplates [$(PackageId)]: collected @(_StrideTemplateFiles->Count()) files for packing" Importance="high" />
-  </Target>
+  <Import Project="$(MSBuildThisFileDirectory)Stride.Templates.Build\build\Stride.Templates.Build.targets" />
 </Project>

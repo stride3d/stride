@@ -1,0 +1,76 @@
+<Project>
+  <!--
+    The general part of a Stride template package project, shared by the engine's template packages and by any project
+    that references Stride.Templates.Build: before the pack, the template generator turns each StrideSampleTemplate item
+    (Include: the dotnet new short name; SamplePath: the sample folder) into dotnet new template content, and the
+    package gets it under content/.
+
+    Inputs, each settable by the project:
+      StrideTemplateGeneratorDll              the template generator
+      StrideTemplatePlatformsPath             the folder with the MyTemplate.<Platform> projects a game gets
+      StrideTemplatesEngineVersion            the Stride version stamped into the templates
+      StrideTemplatesSkipPrune                true: keep the assets no root uses (faster, larger)
+      TemplateContentRoot                     where the content is made
+      StrideGenerateTemplateContentDependsOn  targets to run first
+  -->
+
+  <PropertyGroup>
+    <StrideTemplateGeneratorDll Condition="'$(StrideTemplateGeneratorDll)' == ''">$(MSBuildThisFileDirectory)../tools/net10.0/Stride.TemplateGenerator.dll</StrideTemplateGeneratorDll>
+    <StrideTemplatePlatformsPath Condition="'$(StrideTemplatePlatformsPath)' == ''">$(MSBuildThisFileDirectory)../platforms</StrideTemplatePlatformsPath>
+    <StrideTemplatesEngineVersion Condition="'$(StrideTemplatesEngineVersion)' == ''">$(StrideTemplatesBuildVersion)</StrideTemplatesEngineVersion>
+    <StrideTemplatesSkipPrune Condition="'$(StrideTemplatesSkipPrune)' == ''">false</StrideTemplatesSkipPrune>
+    <TemplateContentRoot Condition="'$(TemplateContentRoot)' == ''">$(MSBuildProjectDirectory)/obj/template-content</TemplateContentRoot>
+    <!-- The dotnet that runs this build, else the one on the PATH (Visual Studio's MSBuild) -->
+    <StrideTemplateDotnet Condition="'$(StrideTemplateDotnet)' == ''">$(DOTNET_HOST_PATH)</StrideTemplateDotnet>
+    <StrideTemplateDotnet Condition="'$(StrideTemplateDotnet)' == ''">dotnet</StrideTemplateDotnet>
+
+    <!-- Game Studio and the stride CLI list a Template package with this tag -->
+    <PackageTags Condition="'$(PackageTags)' == ''">stride-template</PackageTags>
+    <PackageTags Condition="!$([System.String]::Copy(';$(PackageTags);').Contains(';stride-template;'))">$(PackageTags);stride-template</PackageTags>
+  </PropertyGroup>
+
+  <!-- This file is imported before NuGet's pack targets, which read BeforePack into PackDependsOn. -->
+  <PropertyGroup>
+    <BeforePack>$(BeforePack);StrideGenerateTemplateContent</BeforePack>
+  </PropertyGroup>
+
+  <Target Name="StrideGenerateTemplateContent" DependsOnTargets="$(StrideGenerateTemplateContentDependsOn)" Condition="'$(IsPackable)' == 'true'">
+    <PropertyGroup>
+      <_StrideTemplatesSkipPruneFlag Condition="'$(StrideTemplatesSkipPrune)' == 'true'">--skip-prune</_StrideTemplatesSkipPruneFlag>
+    </PropertyGroup>
+
+    <RemoveDir Directories="$(TemplateContentRoot)" Condition="Exists('$(TemplateContentRoot)')" />
+
+    <Message Text="StrideTemplates [$(PackageId)]: templates = @(StrideSampleTemplate->Count()), version = $(PackageVersion), engine = $(StrideTemplatesEngineVersion), skip prune = $(StrideTemplatesSkipPrune)" Importance="high" />
+
+    <!-- Per-template preprocess. MSBuild's per-item Exec batching runs one command per item.
+         The engine-version flag stamps the engine version into template content ($EngineVersion$
+         literals + concrete Stride.* PackageReference versions of this engine's number), so that
+         content instantiates against the engine it shipped with — including via plain `dotnet new`,
+         which has no Stride-side rewrite hook. A sample on another number keeps it: that number records
+         the upgrader gates it had, and a project made from it goes through the upgrade.
+         platform-template-path points the preprocessor at the NewGame
+         scaffold so samples that ship only Windows (most of them) gain Linux/macOS/iOS/Android
+         exec projects in the packed output. -->
+    <Exec Command="&quot;$(StrideTemplateDotnet)&quot; &quot;$(StrideTemplateGeneratorDll)&quot; preprocess-template --input-path=&quot;%(StrideSampleTemplate.SamplePath)&quot; --output-path=&quot;$(TemplateContentRoot)/%(StrideSampleTemplate.Identity)&quot; --template-name=%(StrideSampleTemplate.Identity) --engine-version=&quot;$(StrideTemplatesEngineVersion)&quot; --platform-template-path=&quot;$(StrideTemplatePlatformsPath)&quot; $(_StrideTemplatesSkipPruneFlag)" />
+
+    <!-- Aggregate every wrapped template's .sdtpl into a single multi-doc YAML at the package
+         root. GameStudio's bridge reads this one file for display metadata. -->
+    <ItemGroup>
+      <_StrideSampleSdtplArgs Include="--sample=&quot;%(StrideSampleTemplate.SamplePath)&quot;" />
+    </ItemGroup>
+    <Exec Command="&quot;$(StrideTemplateDotnet)&quot; &quot;$(StrideTemplateGeneratorDll)&quot; aggregate-sdtpls --output=&quot;$(TemplateContentRoot)/templates.sdtpls&quot; @(_StrideSampleSdtplArgs, ' ')" />
+
+    <ItemGroup>
+      <!-- nuget.config is preprocessor staging machinery for `dotnet restore` against sample
+           templates; sources/modifiers strips it on instantiation. -->
+      <_StrideTemplateFiles Include="$(TemplateContentRoot)/**/*" Exclude="$(TemplateContentRoot)/**/nuget.config;$(TemplateContentRoot)/**/bin/**;$(TemplateContentRoot)/**/obj/**" />
+      <None Include="@(_StrideTemplateFiles)">
+        <Pack>true</Pack>
+        <BuildAction>Content</BuildAction>
+        <PackagePath>content/%(RecursiveDir)%(Filename)%(Extension)</PackagePath>
+      </None>
+    </ItemGroup>
+    <Message Text="StrideTemplates [$(PackageId)]: collected @(_StrideTemplateFiles->Count()) files for packing" Importance="high" />
+  </Target>
+</Project>
