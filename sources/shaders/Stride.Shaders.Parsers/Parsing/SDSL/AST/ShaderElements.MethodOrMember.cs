@@ -802,9 +802,22 @@ public partial class ShaderMethod(
             builder.Insert(new OpUnreachable());
         }
 
-        // After compiling the body, check if this stage function referenced non-stage members
-        if (builder.CurrentFunction is { ReferencesNonStageMembers: true })
-            functionInfo.Flags |= Specification.FunctionFlagsMask.ReferencesNonStage;
+        // After compiling the body, check if this stage function referenced non-stage members.
+        // The body may insert instructions anywhere (local variables go to its first block), so the metadata is found again
+        // by the function's ID: it follows its OpFunction.
+        if (builder.CurrentFunction is { ReferencesNonStageMembers: true } currentFunction)
+        {
+            var buffer = builder.GetBuffer();
+            for (var index = buffer.Count - 1; index >= 0; index--)
+            {
+                if (buffer[index] is { Op: Specification.Op.OpFunction } instruction && instruction.Data.IdResult == currentFunction.Id)
+                {
+                    var insertedFunctionInfo = (OpFunctionMetadataSDSL)buffer[index + 1];
+                    insertedFunctionInfo.Flags |= Specification.FunctionFlagsMask.ReferencesNonStage;
+                    break;
+                }
+            }
+        }
 
         if (ftype.ReturnType != ScalarType.Void && !SpirvBuilder.IsBlockTermination(builder.GetLastInstructionType()))
         {

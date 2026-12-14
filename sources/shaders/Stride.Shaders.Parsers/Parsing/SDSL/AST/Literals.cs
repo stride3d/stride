@@ -655,7 +655,9 @@ public abstract partial class IdentifierBase(string name, TextLocation info) : L
         var symbol = ShaderDefinition.ImportSymbol(table, context, ResolvedSymbol);
 
         // A shader name used as qualifier (LuminanceUtils.Luma(x)) reads no instance state; the member it qualifies is tracked by the accessor.
-        if (symbol.MemberAccessWithImplicitThis != null && symbol.Id.Kind != SymbolKind.Shader)
+        // Parameters and locals also have the current shader as owner: only the variables it declares are members.
+        if (symbol.Id.Kind != SymbolKind.Shader
+            && (symbol.MemberAccessWithImplicitThis != null || table.CurrentShader?.Variables.Any(v => v.Symbol.IdRef == symbol.IdRef) == true))
             TrackNonStageVariableAccess(table, builder, context, symbol, Info);
 
         return EmitSymbol(builder, context, symbol, constantOnly);
@@ -670,8 +672,9 @@ public abstract partial class IdentifierBase(string name, TextLocation info) : L
         if (symbol.Id.IsStage || builder.CurrentFunction is not { IsStage: true })
             return;
 
-        // A constant holds no instance state, and a stage-only import keeps it
-        if (symbol.Id.Kind == SymbolKind.Constant)
+        // A constant holds no instance state, and a stage-only import keeps it.
+        // Nor does a stream: every instance reads and writes the same streams.
+        if (symbol.Id.Kind == SymbolKind.Constant || symbol.Id.Storage == Storage.Stream)
             return;
 
         var varOwner = symbol.OwnerType;
