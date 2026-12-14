@@ -27,6 +27,7 @@ The `Stride.Core.CompilerServices` is linked to `Stride.Core`, the diagnostic An
 
 The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.sdsl`) or builds an effect: in the asset build, in Game Studio and at run time.
 
+- [SDSL0051](SDSL0051.md): code that ends before the closing brace of a shader, namespace, `cbuffer`, `rgroup`, block or `switch`
 - [SDSL0101](SDSL0101.md): a local variable declared twice in the same block
 - [SDSL0119](SDSL0119.md): a generic value given as text that the type of its parameter can't take
 - [SDSL0151](SDSL0151.md): a texture index with more or fewer values than the texture has coordinates

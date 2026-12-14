@@ -48,11 +48,11 @@ public static class SDSLErrorMessages
     public const string SDSL0040 = "SDSL0040: Expected body declaration";
     public const string SDSL0041 = "SDSL0041: Expected expression or semi colon";
     public const string SDSL0042 = "SDSL0042: Expected prefix expression";
-    public const string SDSL0043 = "SDSL0043: Unexpected <EOF>";
     public const string SDSL0048 = "SDSL0048: '{0}' is a reserved word and can't be a name. Rename it";
     public const string SDSL0049 = "SDSL0049: Code after the end of shader {0}. Only shader, effect and params declarations can follow: remove it, or move it into the shader";
     public const string SDSL0313 = "SDSL0313: An .sdfx file declares an effect with 'effect', not 'shader': write '{0}'";
     public const string SDSL0050 = "SDSL0050: {0} {1} is declared inside {2} {3}, but it is not a member of a {2}. Move it out of the block";
+    public const string SDSL0051 = "SDSL0051: The code ends inside {0}, before its closing brace. Add the missing '}}'";
 
 
     // Semantic errors

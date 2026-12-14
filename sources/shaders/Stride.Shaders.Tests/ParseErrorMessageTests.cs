@@ -7,10 +7,37 @@ namespace Stride.Shaders.Parsers.Tests;
 
 /// <summary>
 /// Code that FXC and Stride 4.3 also reject, but where the parse error now says why:
-/// a reserved word as a name (SDSL0048) and code after the end of a shader (SDSL0049).
+/// a reserved word as a name (SDSL0048), code after the end of a shader (SDSL0049)
+/// and code that ends before a closing brace (SDSL0051).
 /// </summary>
 public class ParseErrorMessageTests
 {
+    [Theory]
+    [InlineData("shader S { SamplerState Linear;", "shader S")]
+    [InlineData("shader S { float4 F() { return 0; }", "shader S")]
+    [InlineData("shader S { cbuffer PerDraw { float a; }", "shader S")]
+    [InlineData("shader S { cbuffer PerDraw { float a;", "cbuffer PerDraw")]
+    [InlineData("shader S { rgroup PerDraw { Texture2D T;", "rgroup PerDraw")]
+    [InlineData("namespace N.M { shader S { };", "namespace N.M")]
+    [InlineData("shader S\n{\n    float4 F()\n    {\n        return 0;", "the block that starts on line 4")]
+    [InlineData("shader S { void F() { switch (1) { case 0: break;", "the switch that starts on line 1")]
+    public void CodeThatEndsBeforeAClosingBraceSaysSo(string code, string opened)
+    {
+        var error = SDSLParser.Parse(code).Errors[0];
+        Assert.Equal($"SDSL0051: The code ends inside {opened}, before its closing brace. Add the missing '}}'", error.Message);
+        Assert.Equal(code.Length, error.Location.Position);
+    }
+
+    [Theory]
+    [InlineData("shader S { cbuffer PerDraw { float a; } }")]
+    [InlineData("shader S { rgroup PerDraw { Texture2D T; } }")]
+    [InlineData("namespace N { shader S { void F() { switch (1) { case 0: break; } } } }")]
+    public void ClosingBracesAtTheEndOfTheCodeAreFine(string code)
+    {
+        var result = SDSLParser.Parse(code);
+        Assert.True(result.Errors.Count == 0, string.Join("\n", result.Errors.Select(x => x.ToString())));
+    }
+
     [Theory]
     // VL.Fuse's FuseMeshLibrarySampling: `triangle` is a geometry shader primitive type
     [InlineData("shader S { void F() { int triangle=1<2?3:4; } };", "triangle")]
