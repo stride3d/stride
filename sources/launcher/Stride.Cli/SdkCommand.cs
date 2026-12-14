@@ -199,9 +199,12 @@ internal static class SdkCommand
             manager.EnsureNotInstalled(artifact.Version);
             await RunPackages.Download(artifact, folder, cancellationToken);
             progress = new InstallProgressConsole();
-            var installed = await manager.InstallFrom(folder, artifact.Version, progress, cancellationToken);
+            var (installed, ownVersionPackages) = await manager.InstallFrom(folder, artifact.Version, progress, cancellationToken);
             progress.Dispose();
-            Console.WriteLine($"Installed Stride {installed.Version} from run {runId}. When the tests are done, run 'stride sdk uninstall {installed.Version}': while these packages are installed, they are used in place of the published packages of this version.");
+            Console.WriteLine(ownVersionPackages.Count == 0
+                ? $"Installed Stride {installed.Version} from run {runId}."
+                : $"Installed Stride {installed.Version} from run {runId}, with packages of their own version that aren't published yet: {string.Join(", ", ownVersionPackages.Select(name => $"{name.Id} {name.Version}"))}.");
+            Console.WriteLine($"When the tests are done, run 'stride sdk uninstall {installed.Version}' before installing the published packages: while these packages are installed, they are used in place of the published ones.");
             return 0;
         }
         catch (Exception exception)
