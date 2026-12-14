@@ -1406,12 +1406,35 @@ Cache/
                 logger.Error($"The folder to leave out '{entry}' does not exist in the sample folder {inputRoot}.");
                 valid = false;
             }
+            else if (Path.GetRelativePath(inputRoot, folder) is var written && OnDiskName(inputRoot, written) is var onDisk && !string.Equals(written, onDisk, StringComparison.Ordinal))
+            {
+                // A file system that ignores case finds the folder, but the copy compares full paths as written.
+                logger.Error($"The folder to leave out '{entry}' is written '{onDisk}' in the sample folder {inputRoot}: write it the same way.");
+                valid = false;
+            }
             else
             {
                 ExcludedPaths.Add(folder);
             }
         }
         return valid;
+    }
+
+    /// <summary>The path of an existing folder under <paramref name="root"/>, with the letter case of each folder on disk.</summary>
+    private static string OnDiskName(string root, string relative)
+    {
+        var current = root;
+        var names = new List<string>();
+        foreach (var segment in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            var children = Directory.EnumerateDirectories(current).Select(Path.GetFileName).ToList();
+            var name = children.FirstOrDefault(child => string.Equals(child, segment, StringComparison.Ordinal))
+                ?? children.FirstOrDefault(child => string.Equals(child, segment, StringComparison.OrdinalIgnoreCase))
+                ?? segment;
+            names.Add(name!);
+            current = Path.Combine(current, name!);
+        }
+        return string.Join(Path.DirectorySeparatorChar, names);
     }
 
     /// <summary>Full paths of the pack resources <see cref="InlinePack"/> wrote.</summary>

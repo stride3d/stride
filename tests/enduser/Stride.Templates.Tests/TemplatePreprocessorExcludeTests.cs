@@ -69,6 +69,20 @@ public sealed class TemplatePreprocessorExcludeTests : IDisposable
     }
 
     [Fact]
+    public void AnExcludedFolderInAnotherLetterCaseIsAnError()
+    {
+        Sample();
+        workspace.Write("Sample/Shipped.Tests/Shipped.Tests.csproj", """<Project Sdk="Microsoft.NET.Sdk" />""");
+
+        // A file system that ignores case (Windows, macOS) finds the folder; the error is then about the case.
+        var (succeeded, log) = Run("shipped.tests");
+
+        Assert.False(succeeded);
+        Assert.Contains("shipped.tests", Assert.Single(log.Messages, message => message.Type == LogMessageType.Error).Text);
+        Assert.False(Directory.Exists(Output("Shipped.Tests")));
+    }
+
+    [Fact]
     public void AnExcludedFolderOutsideTheSampleIsAnError()
     {
         Sample();
