@@ -136,12 +136,76 @@ public sealed class TemplatePreprocessorPackageProjectTests : IDisposable
         Assert.Empty(Elements(XDocument.Load(Output("MyTemplate.Game/MyTemplate.Game.csproj")), "ProjectReference"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFolderNextToTheSampleWhoseNameStartsLikeItIsOutsideIt(bool listed)
+    {
+        Sample(reference: @"..\..\Sample.Plugin\Acme.Plugin.csproj");
+        workspace.Write("Sample.Plugin/Acme.Plugin.csproj", """<Project Sdk="Microsoft.NET.Sdk" />""");
+
+        var (succeeded, log) = listed
+            ? Run(new TemplatePackageProject(workspace.FullPath("Sample.Plugin/Acme.Plugin.csproj"), "Acme.Plugin", "0.1.0-dev"))
+            : Run();
+
+        if (listed)
+        {
+            Assert.True(succeeded, log.ToText());
+            var project = XDocument.Load(Output("MyTemplate.Game/MyTemplate.Game.csproj"));
+            Assert.Empty(Elements(project, "ProjectReference"));
+            Assert.Single(Elements(project, "PackageReference"), e => (string?)e.Attribute("Include") == "Acme.Plugin");
+        }
+        else
+        {
+            Assert.False(succeeded);
+            var error = Assert.Single(log.Messages, message => message.Type == LogMessageType.Error).Text;
+            Assert.Contains("StrideTemplatePackageProject", error);
+        }
+    }
+
+    [Fact]
+    public void AListedProjectThatIsNotOnDiskBecomesAPackageReference()
+    {
+        Sample();
+
+        var (succeeded, log) = Run(Listed());
+
+        Assert.True(succeeded, log.ToText());
+        var project = XDocument.Load(Output("MyTemplate.Game/MyTemplate.Game.csproj"));
+        Assert.Empty(Elements(project, "ProjectReference"));
+        var reference = Assert.Single(Elements(project, "PackageReference"), e => (string?)e.Attribute("Include") == "Acme.Plugin");
+        Assert.Equal("0.1.0-dev", (string?)reference.Attribute("Version"));
+    }
+
+    [Fact]
+    public void ThePackageReferenceKeepsTheConditionAndTheAssetsOfTheProjectReference()
+    {
+        Sample(referenceElement: """
+            <ProjectReference Include="..\..\Plugin\Acme.Plugin.csproj" Condition="'$(UsePlugin)' == 'true'" ExcludeAssets="analyzers">
+              <PrivateAssets>all</PrivateAssets>
+              <ReferenceOutputAssembly>true</ReferenceOutputAssembly>
+            </ProjectReference>
+            """);
+        Plugin();
+
+        var (succeeded, log) = Run(Listed());
+
+        Assert.True(succeeded, log.ToText());
+        var project = XDocument.Load(Output("MyTemplate.Game/MyTemplate.Game.csproj"));
+        var reference = Assert.Single(Elements(project, "PackageReference"), e => (string?)e.Attribute("Include") == "Acme.Plugin");
+        Assert.Equal("'$(UsePlugin)' == 'true'", (string?)reference.Attribute("Condition"));
+        Assert.Equal("analyzers", (string?)reference.Attribute("ExcludeAssets"));
+        Assert.Equal("all", reference.Elements().Single(e => e.Name.LocalName == "PrivateAssets").Value);
+        // Metadata of project references only is left out
+        Assert.DoesNotContain(reference.Elements(), e => e.Name.LocalName == "ReferenceOutputAssembly");
+    }
+
     private TemplatePackageProject Listed() => new(workspace.FullPath("Plugin/Acme.Plugin.csproj"), "Acme.Plugin", "0.1.0-dev");
 
     private static IEnumerable<XElement> Elements(XDocument project, string name) => project.Descendants().Where(e => e.Name.LocalName == name);
 
     // A sample template whose game project references a project outside the sample.
-    private void Sample(string reference = @"..\..\Plugin\Acme.Plugin.csproj", string extraReference = "")
+    private void Sample(string reference = @"..\..\Plugin\Acme.Plugin.csproj", string extraReference = "", string? referenceElement = null)
     {
         workspace.Write("Sample/PackUser.sdtpl", """
             !TemplateSample
@@ -154,7 +218,7 @@ public sealed class TemplatePreprocessorPackageProjectTests : IDisposable
             <Project Sdk="Microsoft.NET.Sdk">
               <ItemGroup>
                 <PackageReference Include="Stride.Engine" Version="4.9.9" />
-                <ProjectReference Include="{reference}" />
+                {referenceElement ?? $"<ProjectReference Include=\"{reference}\" />"}
                 {extraReference}
               </ItemGroup>
             </Project>

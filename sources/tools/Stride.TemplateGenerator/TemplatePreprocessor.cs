@@ -795,7 +795,7 @@ Cache/
                 var resolved = Path.GetFullPath(Path.Combine(refDir, normalizedInclude));
                 var resolvedDir = Path.GetDirectoryName(resolved)!;
 
-                if (resolvedDir.StartsWith(inputRoot, StringComparison.OrdinalIgnoreCase))
+                if (IsInFolder(resolvedDir, inputRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))
                 {
                     if (ExcludedPaths.FirstOrDefault(folder => IsInFolder(resolved, folder)) is { } excludedFolder)
                     {
@@ -809,19 +809,20 @@ Cache/
                     continue;
                 }
 
-                if (!File.Exists(resolved))
-                {
-                    logger.Warning($"ProjectReference target does not exist on disk: {resolved} (in {csprojPath})");
-                    refsToRemove.Add(refElem);
-                    continue;
-                }
-
+                // Before the check on disk: a listed project needs only its package id and version.
                 if (PackageProjects.FirstOrDefault(project => PathComparer.Equals(Path.GetFullPath(project.ProjectPath.Replace('\\', Path.DirectorySeparatorChar)), resolved)) is { } packageProject)
                 {
                     ReplaceWithPackageReference(doc, refElem, packageProject);
                     totalPackageReferences++;
                     changed = true;
                     logger.Info($"Replaced ProjectReference '{include}' with the package {packageProject.PackageId} {packageProject.Version}");
+                    continue;
+                }
+
+                if (!File.Exists(resolved))
+                {
+                    logger.Warning($"ProjectReference target does not exist on disk: {resolved} (in {csprojPath})");
+                    refsToRemove.Add(refElem);
                     continue;
                 }
 
@@ -884,10 +885,27 @@ Cache/
             projectReference.Remove();
             return;
         }
-        projectReference.ReplaceWith(new XElement(projectReference.Name.Namespace + "PackageReference",
+        var packageReference = new XElement(projectReference.Name.Namespace + "PackageReference",
             new XAttribute("Include", packageProject.PackageId),
-            new XAttribute("Version", packageProject.Version)));
+            new XAttribute("Version", packageProject.Version));
+        foreach (var attribute in projectReference.Attributes())
+        {
+            if (attribute.Name.LocalName == "Condition" || PackageReferenceMetadata.Contains(attribute.Name.LocalName))
+                packageReference.Add(new XAttribute(attribute));
+        }
+        foreach (var metadata in projectReference.Elements())
+        {
+            if (PackageReferenceMetadata.Contains(metadata.Name.LocalName))
+                packageReference.Add(new XElement(metadata));
+        }
+        projectReference.ReplaceWith(packageReference);
     }
+
+    /// <summary>The metadata of a project reference that a package reference also takes.</summary>
+    private static readonly HashSet<string> PackageReferenceMetadata = new(StringComparer.Ordinal)
+    {
+        "PrivateAssets", "IncludeAssets", "ExcludeAssets", "Aliases", "NoWarn",
+    };
 
     /// <summary>The package ids that <see cref="ReplaceWithPackageReference"/> wrote: their versions are the packages' own.</summary>
     private readonly HashSet<string> PackageReferenceIds = new(StringComparer.OrdinalIgnoreCase);
