@@ -453,9 +453,9 @@ public class TestUpgradeReportWriter
 
             2 steps: 2 done.
 
-            #### Needs your review
-
             The code steps ran against Stride 4.4.4, older than 4.5.1, which no feed has. That build lacks the API of the versions between them: check each change, and each place not checked.
+
+            #### Needs your review
 
             - [ ] `Stride-4.5.10-C3` Use `VRApi.OpenXR`
               - `Player.cs(18,19)`: `VRApi.Oculus → VRApi.OpenXR`, to review
@@ -489,10 +489,17 @@ public class TestUpgradeReportWriter
         var text = UpgradeReportWriter.FormatUpgrade([project], ProjectFile, Time);
 
         Assert.False(stride.IsCodeBuildOlder);
+        // Once, above both groups: the places of the step that may change behaviour silently are to review for the same reason
         Assert.Contains(Lf("""
-            #### Needs your review
+            2 steps: 2 done.
 
             The code steps ran against Stride 4.5.10, as no feed has 4.5.10-mystudio.7. That build lacks the API of your fork: check each place not checked.
+
+            #### May change behaviour silently
+
+            """), text, StringComparison.Ordinal);
+        Assert.Contains(Lf("""
+            #### Needs your review
 
             - [ ] `Stride-4.5.11-C1` Rename `A` to `B`
               - `Player.cs(1,5)`: `A`, not checked
@@ -525,14 +532,33 @@ public class TestUpgradeReportWriter
 
         Assert.Contains("## 2026-11-21 14:32 · Stride 4.5.4 → 4.5.11, code steps run without Some.Lib, Other.Lib · 1 item left\n", text, StringComparison.Ordinal);
         Assert.Contains(Lf("""
-            #### Needs your review
+            1 step: 1 done.
 
             The code steps ran without Some.Lib, Other.Lib, which neither a feed nor the NuGet packages of this computer has. The code that uses them doesn't bind: check each place not checked.
+
+            #### Needs your review
 
             - [ ] `Stride-4.5.11-C1` Rename `A` to `B`
               - `Player.cs(3,5)`: `A`, not checked
 
             """), text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnOlderBuildIsNotExplainedWhenNothingIsToReview()
+    {
+        var project = new ProjectUpgradeReport(new UFile(ProjectFile));
+        var stride = new UpgraderReport("Stride", new PackageVersion("4.5.1"), new PackageVersion("4.5.11"),
+            [new UpgradeStepInfo("Stride-4.5.11-P1", "Change the runtime", null)])
+        {
+            CodeBuild = new PackageVersion("4.4.4"),
+        };
+        stride.Steps[0].SetRan();
+        project.Upgraders.Add(stride);
+
+        var text = UpgradeReportWriter.FormatUpgrade([project], ProjectFile, Time);
+
+        Assert.DoesNotContain("The code steps ran against", text, StringComparison.Ordinal);
     }
 
     [Fact]

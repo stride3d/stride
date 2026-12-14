@@ -29,7 +29,7 @@ When no feed has your version, such as a local build (`4.5.4-dev14`) that only y
 
 1. A build of the same number, such as a nightly of 4.5.4. Every build of a number has the API of that number.
 2. Else the lowest build of a later number that is below the first code step your code needs. From that step on, the API it changes is gone.
-3. Else the newest older build, such as 4.4.4 for 4.5.1. It lacks the API that came after it, so `upgrade-report.md` lists each change of the code steps under **Needs your review**. While the code steps run, a reference to a package that this build doesn't have is left out of the project.
+3. Else the newest older build, such as 4.4.4 for 4.5.1. It lacks the API that came after it, so `upgrade-report.md` lists each change of the code steps as one to review, and says why above them. While the code steps run, a reference to a package that this build doesn't have is left out of the project.
 
 ```mermaid
 flowchart TD

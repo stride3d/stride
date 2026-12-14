@@ -302,11 +302,9 @@ public static class UpgradeReportWriter
             builder.Append(" Also upgraded: ").Append(string.Join(", ", project.Upgraders.Skip(1).Select(x => FormatVersions(x, " → ")))).Append('.');
         builder.Append('\n');
 
-        // The leftovers of a step that may change behaviour silently come first: the build doesn't point to them. Then the changes
-        // made against an older build than the code was written for, which may be wrong where the API changed between them.
-        var silent = steps.Where(x => x.IsLeftover && x.MayChangeBehaviour).ToList();
-        AppendGroup("May change behaviour silently", silent);
-        var review = steps.Where(x => x.Status != UpgradeStepStatus.NotRun && (x.ChangesToReview.Count > 0 || x.PlacesNotChecked.Count > 0) && !silent.Contains(x)).ToList();
+        // Why the changes and places of the steps that ran are to review, once above every group that lists them: the code steps
+        // ran against a build that may lack API the code uses, or without some of its packages
+        var toReview = steps.Where(x => x.Status != UpgradeStepStatus.NotRun && (x.ChangesToReview.Count > 0 || x.PlacesNotChecked.Count > 0)).ToList();
         var buildNote = project.Upgraders.FirstOrDefault(x => x.CodeBuildMayLackApi) is { } build
             ? build.IsCodeBuildOlder
                 ? $"The code steps ran against {build.Name} {build.CodeBuild}, older than {build.FromVersion}, which no feed has. That build lacks the API of the versions between them: check each change, and each place not checked."
@@ -315,8 +313,15 @@ public static class UpgradeReportWriter
         var leftOutNote = project.Upgraders.FirstOrDefault(x => x.PackagesLeftOut.Count > 0) is { } leftOut
             ? $"The code steps ran without {string.Join(", ", leftOut.PackagesLeftOut)}, which neither a feed nor the NuGet packages of this computer has. The code that uses them doesn't bind: check each place not checked."
             : null;
-        var reviewNote = string.Join(" ", new[] { buildNote, leftOutNote }.OfType<string>());
-        AppendGroup("Needs your review", review, reviewNote.Length > 0 ? reviewNote : null);
+        if (toReview.Count > 0 && (buildNote ?? leftOutNote) is not null)
+            builder.Append('\n').Append(string.Join(" ", new[] { buildNote, leftOutNote }.OfType<string>())).Append('\n');
+
+        // The leftovers of a step that may change behaviour silently come first: the build doesn't point to them. Then the other
+        // changes and places to review, which may be wrong where the API changed.
+        var silent = steps.Where(x => x.IsLeftover && x.MayChangeBehaviour).ToList();
+        AppendGroup("May change behaviour silently", silent);
+        var review = toReview.Where(x => !silent.Contains(x)).ToList();
+        AppendGroup("Needs your review", review);
         foreach (var (status, heading) in new[] { (UpgradeStepStatus.Failed, "Failed"), (UpgradeStepStatus.Partial, "Partial"), (UpgradeStepStatus.NotRun, "Not run") })
         {
             AppendGroup(heading, steps.Where(x => x.Status == status && !silent.Contains(x) && !review.Contains(x)).ToList(),
