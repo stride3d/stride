@@ -1,0 +1,39 @@
+// PSMain(ExpectedResult=#06060606)
+
+namespace Stride.Shaders.Tests;
+
+shader StageCallsOwnProvider
+{
+    stage float Get(float x) { return x; }
+};
+
+// The stage method calls a non-stage method of its own shader, which is used in a composition.
+// Its local variable is inserted inside the function, before the end of the buffer.
+shader StageCallsOwnMethod : StageCallsOwnProvider
+{
+    float Twice(float x) { return x * 2.0; }
+
+    override stage float Get(float x)
+    {
+        float twice = Twice(x);
+        return twice;
+    }
+};
+
+shader StageCallsOwnHost
+{
+    stream float4 ColorTarget : SV_Target0;
+
+    compose StageCallsOwnProvider P;
+
+    void PSMain()
+    {
+        streams.ColorTarget = P.Get(3.0) / 255.0;
+    }
+};
+
+effect CompositionStageCallsOwnNonStageMethod
+{
+    mixin StageCallsOwnHost;
+    mixin compose P = StageCallsOwnMethod;
+}
