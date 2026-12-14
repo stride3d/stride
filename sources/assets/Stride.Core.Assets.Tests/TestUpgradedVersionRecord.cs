@@ -616,7 +616,7 @@ public class TestUpgradedVersionRecord : IDisposable
             foreach (var version in new[] { "1.0.5", "2.0.0" })
                 VSProjectHelper.RestoreNugetPackages(new LoggerResult(), WriteProject($"Restored{version}", $"""<PackageReference Include="UpgradeRecord.CodeRules" Version="{version}" />""", sdk: true)).GetAwaiter().GetResult();
         }
-        // Offline: the feed can't be read (NU1301)
+        // Offline: the feed can't be read
         Directory.Delete(Path.Combine(directory, "feed"), recursive: true);
         var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.6" />""", sdk: true);
 
@@ -630,6 +630,125 @@ public class TestUpgradedVersionRecord : IDisposable
         Assert.Equal("1.0.5", CodeRunner.MigratedCodeRulesReferences[new UFile(game)]);
         Assert.Equal(new PackageVersion("1.0.5"), report.Find(new UFile(game), "UpgradeRecord.CodeRules")!.CodeBuild);
         Assert.Equal("2.0.0", ReadPackageVersion(game, "UpgradeRecord.CodeRules"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnOfflineProjectRunsItsCodeStepsWithoutThePackagesThisComputerLacksUnlessTheUpgraderNeedsThem(bool upgraderNeedsIt)
+    {
+        WriteLocalFeed(("UpgradeRecord.ThirdParty", "1.0.0"), ("UpgradeRecord.Dependency", "1.0.0"), ("UpgradeRecord.CodeRules", "2.0.0"));
+        WriteFeedPackage("UpgradeRecord.CodeRules", "1.0.0", null, upgraderNeedsIt ? [("UpgradeRecord.Dependency", "1.0.0")] : []);
+        // This computer restored the packages of the upgrader before, but not what they depend on, nor the other package
+        foreach (var version in new[] { "1.0.0", "2.0.0" })
+            VSProjectHelper.RestoreNugetPackages(new LoggerResult(), WriteProject($"Restored{version}", $"""<PackageReference Include="UpgradeRecord.CodeRules" Version="{version}" />""", sdk: true)).GetAwaiter().GetResult();
+        if (Directory.Exists(Path.Combine(directory, "packages", "upgraderecord.dependency")))
+            Directory.Delete(Path.Combine(directory, "packages", "upgraderecord.dependency"), recursive: true);
+        Directory.Delete(Path.Combine(directory, "feed"), recursive: true);
+        var game = WriteProject("Game", """
+            <PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.0" />
+            <PackageReference Include="UpgradeRecord.ThirdParty" Version="1.0.0" />
+            """, sdk: true);
+
+        var result = LoadAndSave(WriteSolution(game), out var report, parameters => parameters.AutoCompileProjects = true);
+
+        if (upgraderNeedsIt)
+        {
+            AssertError(result, "The upgrade of [Game] stopped before changing anything: neither a feed nor the NuGet packages of this computer has UpgradeRecord.Dependency, which its code steps need. Upgrade again once a feed it restores from has it.");
+            Assert.DoesNotContain(new UFile(game), CodeRunner.MigratedProjects);
+            return;
+        }
+        Assert.Equal("1.0.0", CodeRunner.MigratedCodeRulesReferences[new UFile(game)]);
+        Assert.Equal(["UpgradeRecord.ThirdParty"], report.Find(new UFile(game), "UpgradeRecord.CodeRules")!.PackagesLeftOut);
+        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Warning
+            && x.Text.StartsWith("Neither a feed of [Game] nor the NuGet packages of this computer has [UpgradeRecord.ThirdParty]: its code steps run without them", StringComparison.Ordinal));
+        Assert.Equal("2.0.0", ReadPackageVersion(game, "UpgradeRecord.CodeRules"));
+    }
+
+    [Fact]
+    public void AnOfflineProjectRunsTheCodeStepsOfStrideWithoutAPluginThisComputerLacks()
+    {
+        WriteLocalFeed(("UpgradeRecord.CodeRules", "1.0.0"), ("UpgradeRecord.CodeRules", "2.0.0"), (CodePair, "1.0.0"));
+        foreach (var version in new[] { "1.0.0", "2.0.0" })
+            VSProjectHelper.RestoreNugetPackages(new LoggerResult(), WriteProject($"Restored{version}", $"""<PackageReference Include="UpgradeRecord.CodeRules" Version="{version}" />""", sdk: true)).GetAwaiter().GetResult();
+        Directory.Delete(Path.Combine(directory, "feed"), recursive: true);
+        var game = WriteProject("Game", $"""
+            <PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.0" />
+            <PackageReference Include="{CodePair}" Version="1.0.0" />
+            """, sdk: true);
+        IReadOnlyList<(UFile Project, UpgradeStop Reason)>? asked = null;
+
+        var result = LoadAndSave(WriteSolution(game), out var report, parameters =>
+        {
+            parameters.AutoCompileProjects = true;
+            parameters.CodeStepsUnavailable = projects =>
+            {
+                asked = projects;
+                return CodeStepsUnavailableAnswer.UpgradeWithoutCodeSteps;
+            };
+        });
+
+        // The steps of the plugin can't run; those of the upgrader it isn't a package of run without it
+        Assert.StartsWith($"a feed it restores from can't be read, and the NuGet packages of this computer don't have {CodePair} 1.0.0", Assert.Single(asked!).Reason.Reason, StringComparison.Ordinal);
+        Assert.NotNull(report.Find(new UFile(game), CodePair)!.CodeStepsSkipped);
+        Assert.Equal("1.0.0", CodeRunner.MigratedCodeRulesReferences[new UFile(game)]);
+        Assert.Equal([CodePair], report.Find(new UFile(game), "UpgradeRecord.CodeRules")!.PackagesLeftOut);
+    }
+
+    [Fact]
+    public void AProjectWithoutUpgradeDoesntRestoreWithoutAFeedThatCantBeRead()
+    {
+        // Another feed has a newer version of the package that the feed that can't be read has
+        WriteLocalFeed(("Restore.Other", "1.1.0"));
+        var other = Path.Combine(directory, "other");
+        Directory.Move(Path.Combine(directory, "feed"), other);
+        WriteLocalFeed();
+        var config = XDocument.Load(Path.Combine(directory, "nuget.config"));
+        config.Root!.Element("packageSources")!.Add(new XElement("add", new XAttribute("key", "other"), new XAttribute("value", other)));
+        config.Save(Path.Combine(directory, "nuget.config"));
+        Directory.Delete(Path.Combine(directory, "feed"), recursive: true);
+        var game = WriteProject("Game", """<PackageReference Include="Restore.Other" Version="1.0.0" />""", sdk: true);
+
+        var result = LoadAndSave(WriteSolution(game), parameters => parameters.AutoCompileProjects = true);
+
+        Assert.Contains(result.Messages, x => x.Type == LogMessageType.Warning && x.Text == $"Unable to restore NuGet packages for project [{new UFile(game)}]: see the errors above.");
+    }
+
+    [Fact]
+    public void AnOfflineProjectWhoseUpgradeStopsKeepsItsCodeAsItWas()
+    {
+        WriteLocalFeed(("UpgradeRecord.CodeRules", "1.0.0"), ("UpgradeRecord.CodeRules", "2.0.0"), (CodePair, "1.0.0"));
+        foreach (var version in new[] { "1.0.0", "2.0.0" })
+            VSProjectHelper.RestoreNugetPackages(new LoggerResult(), WriteProject($"Restored{version}", $"""<PackageReference Include="UpgradeRecord.CodeRules" Version="{version}" />""", sdk: true)).GetAwaiter().GetResult();
+        Directory.Delete(Path.Combine(directory, "feed"), recursive: true);
+        var game = WriteProject("Game", $"""
+            <PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.0" />
+            <PackageReference Include="{CodePair}" Version="1.0.0" />
+            """, sdk: true);
+
+        // The steps of the plugin can't run, and the user keeps the default answer: the steps of Stride don't run either
+        var result = LoadAndSave(WriteSolution(game), parameters => parameters.AutoCompileProjects = true);
+
+        AssertError(result, $"The upgrade of [Game] stopped before changing anything: a feed it restores from can't be read, and the NuGet packages of this computer don't have {CodePair} 1.0.0");
+        Assert.DoesNotContain(new UFile(game), CodeRunner.MigratedProjects);
+        Assert.Equal("1.0.0", ReadPackageVersion(game, "UpgradeRecord.CodeRules"));
+    }
+
+    [Fact]
+    public void AProjectThatReferencesAProjectWhoseUpgradeStopsKeepsItsCodeAsItWas()
+    {
+        // No published build of the version the library names: its upgrade stops. Its executable doesn't get its packages, so it
+        // restores, but it is upgraded with the library.
+        WriteLocalFeed(("UpgradeRecord.CodeRules", "2.0.0"));
+        var game = WriteProject("Game", """<PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.6" PrivateAssets="all" />""", sdk: true);
+        var windows = WriteProject("Game.Windows", """<ProjectReference Include="..\Game\Game.csproj" />""", sdk: true);
+
+        var result = LoadAndSave(WriteSolution(game, windows), parameters => parameters.AutoCompileProjects = true);
+
+        AssertError(result, "The upgrade of [Game] stopped before changing anything");
+        AssertError(result, "The upgrade of [Game.Windows] stopped before changing anything: the project it references, Game, could not be upgraded.");
+        Assert.DoesNotContain(new UFile(game), CodeRunner.MigratedProjects);
+        Assert.DoesNotContain(new UFile(windows), CodeRunner.MigratedProjects);
     }
 
     [Fact]

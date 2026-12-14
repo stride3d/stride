@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core.Diagnostics;
+using Stride.Core.IO;
 
 namespace Stride.Core.Assets;
 
@@ -54,7 +55,7 @@ partial class PackageSession
     {
         var stop = stoppedSessionUpgrade ?? stoppedUpgrades.GetValueOrDefault(project);
         if (stop is null && project.ReferencedProjects.FirstOrDefault(x => failedUpgrades.Contains(x.Package)) is { } failedReference)
-            stop = new UpgradeStop($"the project it references, {failedReference.Name}, could not be upgraded");
+            stop = StoppedByReference(failedReference);
         if (stop is null && project.ReferencedProjects.FirstOrDefault(x => refusedUpgrades.Contains(x.Package)) is { } refusedReference)
         {
             log.Warning($"[{project.Name}] is not upgraded: the project it references, [{refusedReference.Name}], is not upgraded.");
@@ -71,6 +72,46 @@ partial class PackageSession
             report.Stop = stop;
         failedUpgrades.Add(project.Package);
         return true;
+    }
+
+    private static UpgradeStop StoppedByReference(SolutionProject reference) => new($"the project it references, {reference.Name}, could not be upgraded");
+
+    // Stops the upgrade of the projects that reference a project whose upgrade the source-code migration pre-pass stopped, directly
+    // or not, before their code steps run: IsUpgradeStopped would stop them once their references load
+    private void StopUpgradesOfProjectsReferencingStopped(PackageLoadParameters loadParameters)
+    {
+        var projects = Projects.OfType<SolutionProject>().Where(x => x.FullPath is not null && File.Exists(x.FullPath.ToOSPath())).ToList();
+        for (var anyStopped = true; anyStopped;)
+        {
+            anyStopped = false;
+            foreach (var project in projects.Where(x => !stoppedUpgrades.ContainsKey(x)))
+            {
+                if (ReferencedProjectsOf(project).FirstOrDefault(stoppedUpgrades.ContainsKey) is not { } stopped)
+                    continue;
+                stoppedUpgrades[project] = StoppedByReference(stopped);
+                anyStopped = true;
+            }
+        }
+
+        IEnumerable<SolutionProject> ReferencedProjectsOf(SolutionProject project)
+        {
+            var projectPath = project.FullPath.ToOSPath();
+            Microsoft.Build.Evaluation.Project msProject;
+            try
+            {
+                msProject = LoadOrGetCachedProject(projectPath, loadParameters);
+            }
+            catch (Exception)
+            {
+                // Its load reports it
+                return [];
+            }
+            return msProject.GetItems("ProjectReference")
+                .Select(x => new UFile(Path.Combine(Path.GetDirectoryName(projectPath)!, x.EvaluatedInclude)))
+                .Select(file => projects.FirstOrDefault(x => x.FullPath == file))
+                .OfType<SolutionProject>()
+                .ToList();
+        }
     }
 
     // The report of an upgrader on the project of a package, added when its upgrade starts; null for a package without project

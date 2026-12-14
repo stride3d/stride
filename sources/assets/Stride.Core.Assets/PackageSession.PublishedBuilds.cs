@@ -77,12 +77,11 @@ partial class PackageSession
     }
 
     // A restore that didn't find the version of a package of an upgrader that the project names: no feed has it, and NuGet
-    // restored a newer one with only a warning (NU1603), or none (NU1102); or a feed can't be read, and the packages folders
-    // don't have it (NU1301). With the sources the project restores from, and its packages folders, which hold every build this
-    // computer restored.
+    // restored a newer one with only a warning (NU1603), or none (NU1102, NU1101). With the sources the project restores from,
+    // and its packages folders, which hold every build this computer restored.
     private sealed record MissingVersion(string Package, NuGetVersion? Named, NuGetVersion? Resolved, IReadOnlyList<PackageSource> Sources, IReadOnlyList<string> PackagesFolders)
     {
-        // Whether the restore failed because a feed can't be read (NU1301), such as offline
+        // Whether a feed of the restore can't be read (NU1801), such as offline
         public bool FeedUnreadable { get; init; }
 
         // Why the code steps can't run, after published builds from one version to below another were looked for when given
@@ -146,7 +145,8 @@ partial class PackageSession
                 break;
             var older = PublishedBuilds.IsOlder(build, pending.FromVersion);
             var leftOut = older ? LeaveOutReferencesWithoutBuild(projectPath, missing, build, log) : new Dictionary<string, string>();
-            if (!restore(project) || FindMissingVersion(project, pending.Upgrader, loadParameters) is not null)
+            var restored = restore(project);
+            if (FindMissingVersion(project, pending.Upgrader, loadParameters) is not null || !restored && FindPackagesLeftOut(project, pending.Upgrader, loadParameters) is null)
                 continue;
 
             referencesMoved[project] = (referencesMoved.TryGetValue(project, out var moved) ? moved : new MovedReferences(pending.Upgrader, pending.FromVersion, projectText))

@@ -149,8 +149,8 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
     /// changed it: a change it makes there is made when its own edits in the fold touch that place. The code a step reports
     /// with <see cref="CodeUpgradeUnits.LeftUnchanged"/> in the fold is a change not made too. Against an older build than the
     /// code was written for (see <see cref="UpgraderReport.IsCodeBuildOlder"/>), each change a step makes is reported too, to
-    /// review. Against a build that may lack API the code uses (see <see cref="UpgraderReport.CodeBuildMayLackApi"/>), the
-    /// places with a name a step changes that the upgrade left as they were, and whose code doesn't bind there, are reported.
+    /// review. Where the code may not bind (see <see cref="UpgraderReport.CodeMayNotBind"/>), the places with a name a step
+    /// changes that the upgrade left as they were, and whose code doesn't bind, are reported.
     /// </remarks>
     internal static async Task<Solution> ApplyStepsAsync(Solution solution, ProjectId projectId, IReadOnlyList<(CodeStep Step, string Id)> steps,
         UpgraderReport? report, string projectName, ILogger log, CancellationToken cancellationToken)
@@ -226,7 +226,7 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
             list[index] = list[index] with { Line = position.Line + 1, Column = position.Character + 1 };
         }
 
-        if (report?.CodeBuildMayLackApi == true)
+        if (report?.CodeMayNotBind == true)
             await AddPlacesNotCheckedAsync(original, solution, projectId, steps, report, projectName, log, cancellationToken);
         return solution;
     }
@@ -235,8 +235,8 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
     private const int MaxPlacesInLog = 100;
 
     // Reports, per step, the places of the code of the project with a name it changes that the upgrade left as they were, and
-    // whose code doesn't bind with the build the steps ran against. A place bound to another symbol, such as a member of the
-    // user's own, is not what the step changes.
+    // whose code doesn't bind with the build the steps ran against, or without the packages they ran without. A place bound to
+    // another symbol, such as a member of the user's own, is not what the step changes.
     private static async Task AddPlacesNotCheckedAsync(Solution original, Solution upgraded, ProjectId projectId, IReadOnlyList<(CodeStep Step, string Id)> steps,
         UpgraderReport report, string projectName, ILogger log, CancellationToken cancellationToken)
     {
@@ -244,6 +244,11 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
         if (named.Count == 0 || original.GetProject(projectId) is not { } project)
             return;
         var names = named.SelectMany(x => x.Step.Names!).ToHashSet(StringComparer.Ordinal);
+        var where = string.Join(" and ", new[]
+        {
+            report.CodeBuildMayLackApi ? $"with [{report.CodeBuild}], the build its code steps ran against" : null,
+            report.PackagesLeftOut.Count > 0 ? $"without {string.Join(", ", report.PackagesLeftOut.Select(x => $"[{x}]"))}, which its restore lacks" : null,
+        }.OfType<string>());
         var changes = await GetTextChangesAsync(upgraded, original, cancellationToken);
         var places = new Dictionary<string, List<UpgradeCodePlace>>(StringComparer.Ordinal);
         foreach (var document in project.Documents)
@@ -275,7 +280,7 @@ internal sealed class RoslynCodeUpgradeRunner : ICodeUpgradeRunner
             result.PlacesNotChecked.AddRange(step.Names!.SelectMany(x => places.GetValueOrDefault(x) ?? []).OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Line).ThenBy(x => x.Column));
             if (result.PlacesNotChecked.Count == 0)
                 continue;
-            log.Warning($"{id}: Code upgrade: [{projectName}] has what the step \"{step.Title}\" changes at {result.PlacesNotChecked.Count} place(s) whose code doesn't bind with [{report.CodeBuild}], the build its code steps ran against: check them by hand. {FormatPlaces(result.PlacesNotChecked)}");
+            log.Warning($"{id}: Code upgrade: [{projectName}] has what the step \"{step.Title}\" changes at {result.PlacesNotChecked.Count} place(s) whose code doesn't bind {where}: check them by hand. {FormatPlaces(result.PlacesNotChecked)}");
         }
     }
 

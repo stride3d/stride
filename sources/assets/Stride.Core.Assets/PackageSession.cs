@@ -1253,8 +1253,8 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 }
             }
 
-            // A project whose restore failed is restored again when its dependencies load, and its source code isn't migrated
-            void RestoreUpFront(SolutionProject project)
+            // A project whose restore failed is restored again when its dependencies load
+            void RestoreUpFront(SolutionProject project, bool ignoreFailedSources = false)
             {
                 if (project.FullPath is null || !File.Exists(project.FullPath.ToOSPath()))
                     return;
@@ -1263,7 +1263,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 try
                 {
                     log.Verbose($"Restore NuGet packages for {project.Name}...");
-                    VSProjectHelper.RestoreNugetPackages(log, project.FullPath.ToOSPath(), loadParameters.AllowUpgradeDowngradeRestore).GetAwaiter().GetResult();
+                    VSProjectHelper.RestoreNugetPackages(log, project.FullPath.ToOSPath(), loadParameters.AllowUpgradeDowngradeRestore, ignoreFailedSources).GetAwaiter().GetResult();
                 }
                 catch (InvalidOperationException)
                 {
@@ -1277,11 +1277,15 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                 }
             }
 
-            // Restores a project alone again; false when its restore failed
+            // Restores a project alone again for its upgrade; false when its restore failed. A feed that can't be read doesn't fail it:
+            // what the NuGet packages of this computer lack does, package by package, and the code steps run without the packages
+            // that no upgrader needs (see FindPackagesLeftOut). Its load restores it again, from every feed.
+            var restoredForUpgrade = new HashSet<SolutionProject>();
             bool RestoreAgain(SolutionProject project)
             {
                 unrestoredProjects.Remove(project);
-                RestoreUpFront(project);
+                RestoreUpFront(project, ignoreFailedSources: true);
+                restoredForUpgrade.Add(project);
                 return !unrestoredProjects.Contains(project);
             }
 
@@ -1303,7 +1307,7 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                         if (BindPublishedBuild(project, pending, missing, below, RestoreAgain, loadParameters, log) is null)
                             reason = ToStop(missing, pending, below).Reason;
                     }
-                    else if (!restored)
+                    else if (!restored && FindPackagesLeftOut(project, moved.Upgrader, loadParameters) is null)
                         reason = "its packages at that version can't be restored";
                     if (reason is null)
                         continue;
@@ -1331,13 +1335,16 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
 
                     // A project whose restore didn't find the version it names doesn't have the old symbols the rules look for: its
                     // references are pinned to a published build that has them. Another project that isn't restored can't have its
-                    // source code migrated: its references don't resolve.
+                    // source code migrated, unless it lacks only packages that the code steps run without.
                     var notBound = new List<(PendingCodeUpgrade Pending, SolutionProject Project, UpgradeStop Stop)>();
                     var anyBound = false;
                     foreach (var pending in pendingCodeUpgrades.Where(x => codeUpgradeRunner.HasSourceMigrations([x])).ToList())
                     {
                         if (Projects.OfType<SolutionProject>().FirstOrDefault(x => x.FullPath == pending.ProjectFullPath) is not { } project)
                             continue;
+                        // Its restore up front failed on a feed that can't be read, perhaps
+                        if (unrestoredProjects.Contains(project) && !restoredForUpgrade.Contains(project))
+                            RestoreAgain(project);
                         if (FindMissingVersion(project, pending.Upgrader, loadParameters) is { } missing)
                         {
                             var below = FirstGateOf(pending);
@@ -1346,14 +1353,21 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                             else
                                 notBound.Add((pending, project, ToStop(missing, pending, below)));
                         }
-                        else if (unrestoredProjects.Contains(project))
-                            notBound.Add((pending, project, new UpgradeStop("it isn't restored, so its code steps can't run", "Restore it, then upgrade again.")));
+                        else if (unrestoredProjects.Contains(project) && FindMissingPackages(project, pending.Upgrader, loadParameters) is var packages and not { Needed: [] })
+                        {
+                            notBound.Add((pending, project, packages is { Needed: var needed }
+                                ? new UpgradeStop($"neither a feed nor the NuGet packages of this computer has {string.Join(", ", needed)}, which its code steps need", $"Upgrade again once a feed it restores from has {(needed.Count == 1 ? "it" : "them")}.")
+                                : new UpgradeStop("it isn't restored, so its code steps can't run", "Restore it, then upgrade again.")));
+                        }
                     }
                     // A project that names no build of its own, such as an executable that gets Stride through its game library, is
                     // restored again once a project it references is pinned, and its code steps run against the build it gets from it
                     notBound.RemoveAll(x =>
                     {
-                        if (!anyBound || !RestoreAgain(x.Project) || FindMissingVersion(x.Project, x.Pending.Upgrader, loadParameters) is not null)
+                        if (!anyBound)
+                            return false;
+                        var restored = RestoreAgain(x.Project);
+                        if (FindMissingVersion(x.Project, x.Pending.Upgrader, loadParameters) is not null || !restored && FindPackagesLeftOut(x.Project, x.Pending.Upgrader, loadParameters) is null)
                             return false;
                         if (x.Pending.Report is { } report && RestoredBuildOf(x.Project, x.Pending.Upgrader, loadParameters) is { } build && build != x.Pending.FromVersion)
                             report.CodeBuild = build;
@@ -1378,13 +1392,33 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                             codeUpgradeRunner.ReportPlaces(pending, log);
                         }
                     }
+                    // A project whose upgrade stops is left as it was, with the projects that reference it: none of their code steps run
+                    if (stoppedUpgrades.Count > 0)
+                    {
+                        StopUpgradesOfProjectsReferencingStopped(loadParameters);
+                        foreach (var pending in pendingCodeUpgrades.Where(x => stoppedUpgrades.Keys.Any(project => project.FullPath == x.ProjectFullPath)).ToList())
+                        {
+                            pendingCodeUpgrades.Remove(pending);
+                            if (pending.Report is { } report)
+                                report.CodeBuild = null;
+                        }
+                    }
 
                     // The report names the build the code steps run against, when it isn't the one the project names: against an older
-                    // one, it lists each of their changes to review
+                    // one, it lists each of their changes to review. It names the packages they run without, which the restore lacks.
+                    var projectsWithPackagesLeftOut = new HashSet<SolutionProject>();
                     foreach (var pending in pendingCodeUpgrades)
                     {
                         if (pending.Report is { } report && referencesMoved.FirstOrDefault(x => x.Key.FullPath == pending.ProjectFullPath && x.Value.Upgrader == pending.Upgrader).Value?.Build is { } build)
                             report.CodeBuild = build;
+                        if (codeUpgradeRunner.HasSourceMigrations([pending]) && unrestoredProjects.FirstOrDefault(x => x.FullPath == pending.ProjectFullPath) is { } project
+                            && FindPackagesLeftOut(project, pending.Upgrader, loadParameters) is { } leftOut)
+                        {
+                            if (pending.Report is { } leftOutReport)
+                                leftOutReport.PackagesLeftOut = leftOut;
+                            if (projectsWithPackagesLeftOut.Add(project))
+                                log.Warning($"Neither a feed of [{project.Name}] nor the NuGet packages of this computer has {string.Join(", ", leftOut.Select(x => $"[{x}]"))}: its code steps run without them, and the upgrade report lists the places of its code that have a name they change and don't bind, to check.");
+                        }
                     }
 
                     if (pendingCodeUpgrades.Count > 0 && codeUpgradeRunner.HasSourceMigrations(pendingCodeUpgrades))
@@ -1419,7 +1453,10 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
                         if (Projects.OfType<SolutionProject>().FirstOrDefault(x => x.FullPath == pending.ProjectFullPath) is { } project)
                             stoppedUpgrades[project] = stop;
                         if (pending.Report is { } report)
+                        {
                             report.CodeBuild = null;
+                            report.PackagesLeftOut = [];
+                        }
                     }
                 }
             }
@@ -1428,6 +1465,8 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
             foreach (var project in referencesMoved.Keys.Where(x => stoppedSessionUpgrade is null && !stoppedUpgrades.ContainsKey(x)).ToList())
                 PutBackLeftOutReferences(project, log);
 
+            // The restores of the upgrade skipped the feeds that can't be read
+            unrestoredProjects.UnionWith(restoredForUpgrade);
             // A project whose upgrade stopped is left as it was: with its references as they were, restored again when it loads
             foreach (var project in referencesMoved.Keys.Where(x => stoppedSessionUpgrade is not null || stoppedUpgrades.ContainsKey(x)).ToList())
             {

@@ -509,6 +509,33 @@ public class TestUpgradeReportWriter
     }
 
     [Fact]
+    public void ThePlacesNotCheckedWithoutPackagesTheRestoreLacksAreItemsToReview()
+    {
+        var project = new ProjectUpgradeReport(new UFile(ProjectFile));
+        var stride = new UpgraderReport("Stride", new PackageVersion("4.5.4"), new PackageVersion("4.5.11"),
+            [new UpgradeStepInfo("Stride-4.5.11-C1", "Rename `A` to `B`", null)])
+        {
+            PackagesLeftOut = ["Some.Lib", "Other.Lib"],
+        };
+        stride.Steps[0].PlacesNotChecked.Add(new UpgradeCodePlace(Path.Combine(ProjectDirectory, "Player.cs"), 3, 5, "A"));
+        stride.Steps[0].SetRan();
+        project.Upgraders.Add(stride);
+
+        var text = UpgradeReportWriter.FormatUpgrade([project], ProjectFile, Time);
+
+        Assert.Contains("## 2026-11-21 14:32 · Stride 4.5.4 → 4.5.11, code steps run without Some.Lib, Other.Lib · 1 item left\n", text, StringComparison.Ordinal);
+        Assert.Contains(Lf("""
+            #### Needs your review
+
+            The code steps ran without Some.Lib, Other.Lib, which neither a feed nor the NuGet packages of this computer has. The code that uses them doesn't bind: check each place not checked.
+
+            - [ ] `Stride-4.5.11-C1` Rename `A` to `B`
+              - `Player.cs(3,5)`: `A`, not checked
+
+            """), text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnUpgradeWhereOneProjectStoppedCountsItApart()
     {
         var windows = StoppedReport(Path.Combine(Path.GetTempPath(), "Game.Windows", "Game.Windows.csproj"), new UpgradeStop("the project it references, Game, could not be upgraded"));

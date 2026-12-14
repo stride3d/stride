@@ -240,8 +240,10 @@ public static class VSProjectHelper
     /// <param name="projectPath">The path of the project to restore.</param>
     /// <param name="tolerateDowngrade">Suppress NU1605 (package downgrade) for this restore — used by the in-place
     /// upgrade flow, where the graph is transiently mixed. Off for normal loads so real downgrades fail.</param>
+    /// <param name="ignoreFailedSources">Make a source that can't be read a warning (NU1801): the restore then takes what the
+    /// NuGet packages of this computer have, and fails with an error per package they lack (NU1101), which names it.</param>
     /// <exception cref="InvalidOperationException">The restore failed; the message holds its errors, which <paramref name="logger"/> also gets.</exception>
-    public static async Task RestoreNugetPackages(ILogger logger, string projectPath, bool tolerateDowngrade = false)
+    public static async Task RestoreNugetPackages(ILogger logger, string projectPath, bool tolerateDowngrade = false, bool ignoreFailedSources = false)
     {
         await Task.Run(() =>
         {
@@ -268,6 +270,8 @@ public static class VSProjectHelper
                 // erroring (an empty WarningsAsErrors doesn't take effect via the MSBuild API, unlike the CLI).
                 if (tolerateDowngrade)
                     globalProperties["NoWarn"] = "NU1605";
+                if (ignoreFailedSources)
+                    globalProperties["RestoreIgnoreFailedSources"] = "true";
                 var request = new BuildRequestData(projectPath, globalProperties, null, ["Restore"], null, BuildRequestDataFlags.None);
 
                 var result = RunBuild(parameters, request);

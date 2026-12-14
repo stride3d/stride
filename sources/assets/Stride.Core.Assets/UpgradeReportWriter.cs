@@ -307,11 +307,16 @@ public static class UpgradeReportWriter
         var silent = steps.Where(x => x.IsLeftover && x.MayChangeBehaviour).ToList();
         AppendGroup("May change behaviour silently", silent);
         var review = steps.Where(x => x.Status != UpgradeStepStatus.NotRun && (x.ChangesToReview.Count > 0 || x.PlacesNotChecked.Count > 0) && !silent.Contains(x)).ToList();
-        AppendGroup("Needs your review", review, project.Upgraders.FirstOrDefault(x => x.CodeBuildMayLackApi) is { } build
+        var buildNote = project.Upgraders.FirstOrDefault(x => x.CodeBuildMayLackApi) is { } build
             ? build.IsCodeBuildOlder
                 ? $"The code steps ran against {build.Name} {build.CodeBuild}, older than {build.FromVersion}, which no feed has. That build lacks the API of the versions between them: check each change, and each place not checked."
                 : $"The code steps ran against {build.Name} {build.CodeBuild}, as no feed has {build.FromVersion}. That build lacks the API of your fork: check each place not checked."
-            : null);
+            : null;
+        var leftOutNote = project.Upgraders.FirstOrDefault(x => x.PackagesLeftOut.Count > 0) is { } leftOut
+            ? $"The code steps ran without {string.Join(", ", leftOut.PackagesLeftOut)}, which neither a feed nor the NuGet packages of this computer has. The code that uses them doesn't bind: check each place not checked."
+            : null;
+        var reviewNote = string.Join(" ", new[] { buildNote, leftOutNote }.OfType<string>());
+        AppendGroup("Needs your review", review, reviewNote.Length > 0 ? reviewNote : null);
         foreach (var (status, heading) in new[] { (UpgradeStepStatus.Failed, "Failed"), (UpgradeStepStatus.Partial, "Partial"), (UpgradeStepStatus.NotRun, "Not run") })
         {
             AppendGroup(heading, steps.Where(x => x.Status == status && !silent.Contains(x) && !review.Contains(x)).ToList(),
@@ -504,7 +509,16 @@ public static class UpgradeReportWriter
     private static string FormatVersions(UpgraderReport upgrader, string arrow)
         => upgrader.IsRetry ? $"{upgrader.Name} {upgrader.ToVersion}, steps left run again"
             : upgrader.ToVersion is null ? $"{upgrader.Name} from {upgrader.FromVersion}"
-            : $"{upgrader.Name} {upgrader.FromVersion}{arrow}{upgrader.ToVersion}{(upgrader.CodeStepsSkipped is not null ? ", without its code steps" : upgrader.CodeBuild is null ? "" : $", code steps run against {upgrader.CodeBuild}")}";
+            : $"{upgrader.Name} {upgrader.FromVersion}{arrow}{upgrader.ToVersion}{(upgrader.CodeStepsSkipped is not null ? ", without its code steps" : FormatCodeBuild(upgrader))}";
+
+    // Where the code steps ran, when not on the packages the project names: ", code steps run against 4.4.4, without Lib"
+    private static string FormatCodeBuild(UpgraderReport upgrader)
+    {
+        if (upgrader.CodeBuild is null && upgrader.PackagesLeftOut.Count == 0)
+            return "";
+        var without = upgrader.PackagesLeftOut.Count == 0 ? "" : $"without {string.Join(", ", upgrader.PackagesLeftOut)}";
+        return upgrader.CodeBuild is { } build ? $", code steps run against {build}{(without.Length > 0 ? $", {without}" : "")}" : $", code steps run {without}";
+    }
 
     private static string FormatVersions(RevertedVersion version)
         => version.To is null ? $"{version.Upgrader} {version.From}" : $"{version.Upgrader} {version.From} → {version.To}";

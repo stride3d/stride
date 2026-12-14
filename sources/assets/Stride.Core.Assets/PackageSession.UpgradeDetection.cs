@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using NuGet.ProjectModel;
-using NuGet.Protocol;
 using Stride.Core.Diagnostics;
 using Stride.Core.IO;
 using Stride.Core.Packages;
@@ -217,26 +216,16 @@ partial class PackageSession
 
     // Why the restore of a project can't serve the source migration of an upgrader, or null when it can: no feed has the
     // version of one of the upgrader's packages that the project names, and NuGet restored a newer one with only a warning
-    // (NU1603), where the old symbols the code rules look for are gone, or none (NU1102); or a feed can't be read, and the
-    // packages folders don't have that version (NU1301, which names no package).
+    // (NU1603), where the old symbols the code rules look for are gone, or none (NU1102, or NU1101 when no source that can be
+    // read has the package, and the NuGet packages of this computer don't have that version).
     private MissingVersion? FindMissingVersion(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
     {
         if (ReadAssetsFile(project, loadParameters) is not { } lockFile)
             return null;
-        var sources = lockFile.PackageSpec?.RestoreMetadata?.Sources.ToList() ?? [];
-        var packagesFolders = lockFile.PackageSpec?.RestoreMetadata is { } metadata
-            ? [.. new[] { metadata.PackagesPath }.Concat(metadata.FallbackFolders).Where(x => !string.IsNullOrEmpty(x))]
-            : new List<string>();
-        if (lockFile.LogMessages.FirstOrDefault(x => x.Code is (NuGet.Common.NuGetLogCode.NU1603 or NuGet.Common.NuGetLogCode.NU1102) && x.LibraryId is { } id && AssetRegistry.GetPackageUpgrader(id) == upgrader)?.LibraryId is not { } package)
+        if (lockFile.LogMessages.FirstOrDefault(x => x.Code is (NuGet.Common.NuGetLogCode.NU1603 or NuGet.Common.NuGetLogCode.NU1102 or NuGet.Common.NuGetLogCode.NU1101)
+            && x.LibraryId is { } id && AssetRegistry.GetPackageUpgrader(id) == upgrader)?.LibraryId is not { } package)
         {
-            if (!lockFile.LogMessages.Any(x => x.Code == NuGet.Common.NuGetLogCode.NU1301 && x.Level == NuGet.Common.LogLevel.Error))
-                return null;
-            return lockFile.PackageSpec?.TargetFrameworks.SelectMany(x => x.Dependencies)
-                .Where(x => AssetRegistry.GetPackageUpgrader(x.Name) == upgrader && x.LibraryRange.VersionRange?.MinVersion is not null)
-                .Select(x => (x.Name, Version: x.LibraryRange.VersionRange!.MinVersion!))
-                .Where(x => !packagesFolders.Any(folder => LocalFolderUtility.GetPackageV3(folder, x.Name, x.Version, NuGet.Common.NullLogger.Instance) is not null))
-                .Select(x => new MissingVersion(x.Name, x.Version, null, sources, packagesFolders) { FeedUnreadable = true })
-                .FirstOrDefault();
+            return null;
         }
         bool IsPackage(string name) => string.Equals(name, package, StringComparison.OrdinalIgnoreCase);
         var resolved = lockFile.Targets.SelectMany(x => x.Libraries).FirstOrDefault(x => IsPackage(x.Name))?.Version;
@@ -244,7 +233,44 @@ partial class PackageSession
         var named = (lockFile.PackageSpec?.TargetFrameworks.SelectMany(x => x.Dependencies).Where(x => IsPackage(x.Name)).Select(x => x.LibraryRange.VersionRange?.MinVersion) ?? [])
             .Concat(lockFile.Targets.SelectMany(x => x.Libraries).SelectMany(x => x.Dependencies).Where(x => IsPackage(x.Id)).Select(x => x.VersionRange?.MinVersion))
             .FirstOrDefault(x => x is not null && x != resolved);
-        return new MissingVersion(package, named, resolved, sources, packagesFolders);
+        var packagesFolders = lockFile.PackageSpec?.RestoreMetadata is { } metadata
+            ? [.. new[] { metadata.PackagesPath }.Concat(metadata.FallbackFolders).Where(x => !string.IsNullOrEmpty(x))]
+            : new List<string>();
+        return new MissingVersion(package, named, resolved, lockFile.PackageSpec?.RestoreMetadata?.Sources.ToList() ?? [], packagesFolders)
+        {
+            FeedUnreadable = lockFile.LogMessages.Any(x => x.Code is NuGet.Common.NuGetLogCode.NU1801 or NuGet.Common.NuGetLogCode.NU1301),
+        };
+    }
+
+    // The packages that the code steps of an upgrader run without, as the last restore of a project, which failed, couldn't find
+    // them; null when it failed for another reason, or lacks a package they need
+    private IReadOnlyList<string>? FindPackagesLeftOut(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
+        => FindMissingPackages(project, upgrader, loadParameters) is { Needed: [] } packages ? packages.LeftOut : null;
+
+    // The packages that the last restore of a project, which failed, couldn't find (NU1101, NU1102, NU1103): those the code steps
+    // of an upgrader need, its packages and those they depend on, such as Stride's packages for a plugin, and those they run
+    // without. Null when the restore failed for another reason.
+    private (IReadOnlyList<string> LeftOut, IReadOnlyList<string> Needed)? FindMissingPackages(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
+    {
+        if (ReadAssetsFile(project, loadParameters) is not { } lockFile)
+            return null;
+        var errors = lockFile.LogMessages.Where(x => x.Level == NuGet.Common.LogLevel.Error).ToList();
+        if (errors.Count == 0 || errors.Any(x => x.Code is not (NuGet.Common.NuGetLogCode.NU1101 or NuGet.Common.NuGetLogCode.NU1102 or NuGet.Common.NuGetLogCode.NU1103) || x.LibraryId is null))
+            return null;
+        var missing = errors.Select(x => x.LibraryId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // The packages of the upgrader, and all they depend on
+        var libraries = lockFile.Targets.SelectMany(x => x.Libraries).GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
+        var needed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var toVisit = new Stack<string>(libraries.Keys.Concat(missing).Where(x => AssetRegistry.GetPackageUpgrader(x) == upgrader));
+        while (toVisit.TryPop(out var name))
+        {
+            if (!needed.Add(name) || !libraries.TryGetValue(name, out var library))
+                continue;
+            foreach (var dependency in library.Dependencies)
+                toVisit.Push(dependency.Id);
+        }
+        return ([.. missing.Where(x => !needed.Contains(x))], [.. missing.Where(needed.Contains)]);
     }
 
     // The version of a package of an upgrader that the last restore of a project resolved, or null

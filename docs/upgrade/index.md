@@ -53,6 +53,8 @@ A local build of another checkout is never taken. A fork's build (`4.5.10-mystud
 
 An older build, or Stride's own build for a fork, lacks some API that your code uses, so that code doesn't compile against it. A code step can't tell whether such code is what it changes. `upgrade-report.md` lists these places under **Needs your review**: each place with a name the step changes that the step left as it was, and whose code doesn't compile against that build. Check them by hand.
 
+A package that neither a feed nor the NuGet packages of your computer has, such as a library of your game when you are offline, doesn't stop the code steps: they run without it. A package of Stride, or of the plugin whose code steps run, or a package they depend on, is needed: without it, those code steps can't run. Code that uses a package they ran without doesn't compile there either, so `upgrade-report.md` lists those places under **Needs your review** too, and names the packages.
+
 The upgrade still starts from your version. Its project steps, its record and `upgrade-report.md` use that version, and the report names the build the code steps ran against.
 
 When a code step is needed but can't run, as the project isn't restored or no build fits, Game Studio asks first:

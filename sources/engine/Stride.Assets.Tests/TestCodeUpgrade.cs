@@ -941,10 +941,11 @@ public class TestCodeUpgrade
         Assert.Equal((1, "add // Two"), (report.Steps[1].ChangesToReview.Single().Line, report.Steps[1].ChangesToReview.Single().Change));
     }
 
-    // Against a build that may lack API the code uses, a name a step changes whose code doesn't bind there, and that the upgrade
-    // left, is a place not checked. One bound to a member of the user's own is not what the step changes.
+    // Against a build that may lack API the code uses, or without packages the restore lacks, a name a step changes whose code
+    // doesn't bind there, and that the upgrade left, is a place not checked. One bound to a member of the user's own is not what
+    // the step changes.
     [Fact]
-    public async Task ANameThatDoesNotBindWithTheBuildIsAPlaceNotChecked()
+    public async Task ANameThatDoesNotBindWhereTheStepsRanIsAPlaceNotChecked()
     {
         var source = """
             namespace TestNs
@@ -968,9 +969,15 @@ public class TestCodeUpgrade
         await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, steps, older, "Test.csproj", new LoggerResult(), CancellationToken.None);
         var exact = Report(null);
         await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, steps, exact, "Test.csproj", new LoggerResult(), CancellationToken.None);
+        var leftOut = Report(null);
+        leftOut.PackagesLeftOut = ["Some.Lib"];
+        var leftOutLog = new LoggerResult();
+        await RoslynCodeUpgradeRunner.ApplyStepsAsync(solution, projectId, steps, leftOut, "Test.csproj", leftOutLog, CancellationToken.None);
 
         Assert.Equal([(5, 41, "Old"), (6, 49, "Old")], older.Steps[0].PlacesNotChecked.Select(x => (x.Line, x.Column, x.Name)));
         Assert.True(older.Steps[0].IsLeftover);
+        Assert.Equal([(5, 41, "Old"), (6, 49, "Old")], leftOut.Steps[0].PlacesNotChecked.Select(x => (x.Line, x.Column, x.Name)));
+        Assert.Contains(leftOutLog.Messages, x => x.Text.Contains("place(s) whose code doesn't bind without [Some.Lib], which its restore lacks: check them by hand.", StringComparison.Ordinal));
         // Against the version the code was written for, code that doesn't bind is a build error
         Assert.Empty(exact.Steps[0].PlacesNotChecked);
     }

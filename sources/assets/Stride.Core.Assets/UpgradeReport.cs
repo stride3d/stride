@@ -202,10 +202,9 @@ public sealed class UpgradeStepResult
     public List<UpgradeCodeChange> ChangesToReview { get; } = [];
 
     /// <summary>
-    /// The places of the code with a name the step changes that it left as they were, and whose code doesn't bind with the build
-    /// the code steps ran against (see <see cref="UpgraderReport.CodeBuildMayLackApi"/>): the step couldn't tell whether they
-    /// are what it changes. For a code step that didn't run (see <see cref="UpgraderReport.CodeStepsSkipped"/>), every place
-    /// with such a name.
+    /// The places of the code with a name the step changes that it left as they were, and whose code doesn't bind where the code
+    /// steps ran (see <see cref="UpgraderReport.CodeMayNotBind"/>): the step couldn't tell whether they are what it changes. For
+    /// a code step that didn't run (see <see cref="UpgraderReport.CodeStepsSkipped"/>), every place with such a name.
     /// </summary>
     public List<UpgradeCodePlace> PlacesNotChecked { get; } = [];
 
@@ -271,6 +270,18 @@ public sealed class UpgraderReport
     /// <see cref="UpgradeStepResult.PlacesNotChecked"/>).
     /// </summary>
     public bool CodeBuildMayLackApi => CodeBuild is { } build && (PublishedBuilds.IsOlder(build, FromVersion) || PublishedBuilds.TagOf(build) != PublishedBuilds.TagOf(FromVersion));
+
+    /// <summary>
+    /// The packages of the project that the code steps ran without, as neither a feed nor the NuGet packages of this computer
+    /// has them: the code that uses them doesn't bind (see <see cref="UpgradeStepResult.PlacesNotChecked"/>).
+    /// </summary>
+    public IReadOnlyList<string> PackagesLeftOut { get; set; } = [];
+
+    /// <summary>
+    /// Whether code the steps should change may not bind where they ran: <see cref="CodeBuildMayLackApi"/>, or they ran without
+    /// some packages (see <see cref="PackagesLeftOut"/>).
+    /// </summary>
+    public bool CodeMayNotBind => CodeBuildMayLackApi || PackagesLeftOut.Count > 0;
 
     /// <summary>
     /// Why the code steps didn't run, when the project was upgraded without them (see
