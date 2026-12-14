@@ -138,8 +138,72 @@ change, so the window and the CLI say to take it out of that folder.
 Templates contain project files and code that run when a project made from them is built: add only packages
 you trust.
 
-Authoring such a package outside this repository (a build package that packs and checks it) is a later step;
-until then a package is packed like the ones here, with the type, the tag and the marker above.
+To make such a package, see [Making a template package](#making-a-template-package).
+
+## Making a template package
+
+A project that references the `Stride.Templates.Build` package makes a template package with `dotnet pack`, from
+samples kept anywhere. The package brings the template generator and the targets the four packages above use,
+and gives the package the type, the tag and the checks of
+[Third-party template packages](#third-party-template-packages):
+
+```xml
+<Project Sdk="Microsoft.Build.NoTargets/3.7.134">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>ColorRise.Tessera.Templates</PackageId>
+    <Authors>Color-Rise</Authors>
+    <Description>A top-down town game and two packs of tiles for Tessera.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Stride.Templates.Build" Version="$(TesseraStrideVersion)" PrivateAssets="all" />
+    <!-- The engine version these templates are made for: Game Studio and the stride CLI read it -->
+    <PackageReference Include="Stride.Core" Version="$(TesseraStrideVersion)" IncludeAssets="contentfiles" />
+  </ItemGroup>
+  <ItemGroup>
+    <StrideSampleTemplate Include="tessera-topdown" SamplePath="..\..\sample\Thornwick" ExcludeFolders="Thornwick.Tests;tools" />
+    <StrideSampleTemplate Include="tessera-pack-town" SamplePath="packs\TinyTown" />
+    <StrideTemplatePackageProject Include="..\..\src\ColorRise.Tessera\ColorRise.Tessera.csproj" />
+  </ItemGroup>
+</Project>
+```
+
+`dotnet pack` gives the package; `dotnet pack -p:StrideVerifyTemplates=true` also builds a game made from each
+game template.
+
+The reference to `Stride.Core` is the marker: Game Studio and the CLI read the engine version of the templates
+from the package's dependencies. A package cannot add a reference to the project that uses it, so the project
+writes this line, and the build stops if it is missing or names another version than `Stride.Templates.Build`.
+`IncludeAssets="contentfiles"` keeps it in the package's dependencies without using anything of `Stride.Core`.
+
+| Item or property | What it does |
+|---|---|
+| `StrideSampleTemplate` | One template. `Include` is its short name, `SamplePath` its sample folder. |
+| `ExcludeFolders` (metadata of `StrideSampleTemplate`) | Folders of the sample to leave out (tests, tools), relative to it, separated by `;`. Each must exist in the sample; a project of the template that references one of them stops the build. |
+| `StrideTemplatePackageProject` | A project outside the samples that ships as a package. A sample's reference to it becomes a `PackageReference` to its package, at the id and version the project packs (read from the project; `PackageId` and `Version` metadata win). A reference to any other project outside the sample that is not an asset pack stops the build. |
+| `StrideTemplateAuthor`, `StrideTemplateIdentityPrefix` | The `author` written in each template (default: `Authors`, else `PackageId`) and the start of its identity, `<prefix>.<short name>` (default: `PackageId`). |
+| `StrideVerifyTemplates` | `true`: after the templates are made, install them in a private `dotnet new` registry, create a game from each game template in a folder where no `Directory.Build.*` file applies, and build it. Asset packs are not checked this way. |
+| `StrideVerifyTemplatesPath` | Where those games are made (default: `obj/template-verify/`). A game that does not build is left there. |
+| `StrideVerifyTemplatesBuildArguments` | Arguments of those builds, separated by `;`, such as `--source` with a folder of packages that are not on nuget.org yet. |
+
+What a sample must be:
+
+- **A game**: a folder with one game, its library and its platform projects (a platform the sample has no
+  project for gets the one of Stride's *New Game*), and a `!TemplateSample` `.sdtpl`. Its projects state their own
+  target framework and settings: nothing may come from a `Directory.Build.props` above the folder, because a game
+  made from the template has none, except the Stride version, which a project may give as a number or as one
+  property (`Version="$(TesseraStrideVersion)"`): the template gets the engine version of the package. It may
+  reference asset pack projects (they are copied in) and the projects listed as
+  `StrideTemplatePackageProject`.
+- **An asset pack**: a folder with `Assets/`, `Resources/` and a `!TemplateAssetPack` `.sdtpl`, as in
+  [Adding a new asset pack](#adding-a-new-asset-pack).
+- Short names and identities are the author's own: a short name starts with the author's or the plugin's prefix
+  (`tessera-...`), never with `stride-`. The build warns about a `stride-` short name in a package whose id does
+  not start with `Stride.`.
+
+To try the package: `stride new <short name> -p <the .nupkg>` creates a project from one of its templates without
+adding it; `stride template add <the .nupkg>` or *Add from a file...* in Game Studio's *Template packages*
+window adds it, and its templates show as described above.
 
 ## Developing locally
 
@@ -261,7 +325,8 @@ A pack has `Assets/` and `Resources/` at its top level and nothing else: the gen
 refuse anything other than these two folders. Its assets must find their resources through the
 folder they share, as in `Source: ../../Resources/...`, and `stride new` adapts these paths to the package.
 
-Authors outside this repository can't run the generator, so they write the template by hand: a template
+Outside this repository, a pack is made like a game template (see
+[Making a template package](#making-a-template-package)). It can also be written by hand: a template
 package with this file as `content/<name>/.template.config/template.json`, next to `Assets/` and
 `Resources/`. Try it with `stride new <short name> -p <path to the .nupkg>`.
 
@@ -285,7 +350,9 @@ copied into the user's project, where a `LICENSE.md` would collide with theirs.
 
 - **[`sources/tools/Stride.TemplateGenerator/TemplatePreprocessor.cs`](../tools/Stride.TemplateGenerator/TemplatePreprocessor.cs)** — the preprocess pipeline (sample → dotnet new template content). Pipeline steps inline-documented at the top of `Run`.
 - **[`sources/tools/Stride.TemplateGenerator/Program.cs`](../tools/Stride.TemplateGenerator/Program.cs)** — `preprocess-template` and `aggregate-sdtpls` subcommand dispatch.
-- **[`sources/templates/Stride.Templates.Common.targets`](Stride.Templates.Common.targets)** — shared MSBuild logic across the three packages (version derivation, content-versioning via `StrideSamplesVersion`, preprocess+aggregate Exec, auto-pack-deploy, CI safeguards, `StrideInstallTemplate` opt-in target).
+- **[`sources/templates/Stride.Templates.Common.targets`](Stride.Templates.Common.targets)** — shared MSBuild logic across the engine's packages (version derivation, content-versioning via `StrideSamplesVersion`, auto-pack-deploy, CI safeguards, `StrideInstallTemplate` opt-in target). It imports the general part from `Stride.Templates.Build/build/`.
+- **[`sources/templates/Stride.Templates.Build/`](Stride.Templates.Build/)** — the authoring package: [`build/Stride.Templates.Build.targets`](Stride.Templates.Build/build/Stride.Templates.Build.targets) (preprocess+aggregate Exec, the marker check, `StrideTemplatePackageProject` read through an injected target, `StrideVerifyTemplates`), its props (package type and pack settings), and the project that packs them with the generator and the *New Game* platform projects.
+- **[`sources/tools/Stride.TemplateGenerator/TemplateVerifier.cs`](../tools/Stride.TemplateGenerator/TemplateVerifier.cs)** — the `verify-template` command: a private `dotnet new` registry, a game made from the template, its build.
 - **[`../../build/samples.proj`](../../build/samples.proj)** — standalone sample version management: `SamplesToDevEngine` / `SamplesToReleaseEngine` (flip in-repo samples between local-dev and clean), `UpgradeSamples` (full release bump: dev → asset migration → clean) and `UpgradeNewGame` (the New Game template's HDR and LDR assets, see [versioning.md](../../docs/build/versioning.md#preparing-and-releasing-the-samples)). Uses [`StrideSamplesVersion.props`](StrideSamplesVersion.props) (the content-version authority) and [`../targets/Stride.GitVersion.targets`](../sdk/Stride.Build.Sdk/Sdk/Stride.GitVersion.targets) (the `StrideGitVersion` task, shared with `package.proj`).
 - **[`sources/engine/Stride.Assets/Templates/DotNetNewTemplateBridge.cs`](../engine/Stride.Assets/Templates/DotNetNewTemplateBridge.cs)** — GameStudio side: resolves the four packages (Games at the engine version, the content packages through [`ContentTemplateResolver`](../engine/Stride.Assets/Templates/ContentTemplateResolver.cs), shared by source with the CLI), installs into the editor's isolated TemplateEngine profile, registers each template as a `TemplateDotNetNewDescription` with `TemplateManager`.
 - **[`sources/engine/Stride.Assets/Templates/TemplatePackageRule.cs`](../engine/Stride.Assets/Templates/TemplatePackageRule.cs)** — which third-party template packages are found, shared by source with the CLI; [`ThirdPartyTemplatePackages.cs`](../engine/Stride.Assets/Templates/ThirdPartyTemplatePackages.cs) keeps a registry in line with it, [`TemplatePackageInstaller.cs`](../engine/Stride.Assets/Templates/TemplatePackageInstaller.cs) adds and removes a package for the *Template packages* window and `stride template`.
