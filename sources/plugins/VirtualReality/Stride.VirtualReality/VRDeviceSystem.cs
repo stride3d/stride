@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using Stride.Core;
 using Stride.Core.Diagnostics;
+using Stride.Engine.Design;
 using Stride.Games;
 using Stride.Graphics;
 using Stride.Input;
@@ -20,6 +21,9 @@ namespace Stride.VirtualReality
         private static readonly Logger Logger = GlobalLogger.GetLogger(nameof(VRDeviceSystem));
         private static bool physicalDeviceInUse;
         private VRInputSource inputSource;
+
+        // Started before the graphics device, until a device takes it
+        private OpenXRRuntime startedRuntime;
 
         public VRDeviceSystem(IServiceRegistry registry) : base(registry)
         {
@@ -44,6 +48,35 @@ namespace Stride.VirtualReality
         public bool RequestPassthrough;
 
         public float ResolutionScale;
+
+        /// <summary>
+        /// Whether the VR runtime starts before the graphics device, or <see langword="null"/> to use
+        /// <see cref="VirtualRealitySettings.Startup"/> of the game settings.
+        /// </summary>
+        /// <remarks>Set it before the game runs, for example from the player's own settings.</remarks>
+        public VRStartup? Startup { get; set; }
+
+        /// <inheritdoc/>
+        public override void Initialize()
+        {
+            base.Initialize();
+
+            var startup = Startup
+                ?? Services.GetService<IGameSettingsService>()?.Settings?.GetOrCreateConfiguration<VirtualRealitySettings>().Startup
+                ?? VRStartup.Off;
+            if (startup == VRStartup.Off)
+                return;
+
+            if (GraphicsDevice is not null)
+            {
+                Logger.Warning($"VR startup {startup} is ignored: the graphics device exists already");
+                return;
+            }
+
+            // Only OpenXR names the GPU of the headset before the device exists
+            startedRuntime = OpenXRRuntime.StartBeforeDevice(required: startup == VRStartup.Required,
+                                                            Services.GetService<IGraphicsDeviceManager>() as GraphicsDeviceManager);
+        }
 
         private void OnEnabledChanged(object sender, EventArgs eventArgs)
         {
@@ -112,15 +145,23 @@ postswitch:
             VRApi.Dummy => new DummyDevice(Services),
 #if STRIDE_GRAPHICS_API_DIRECT3D11
             VRApi.OpenVR => new OpenVRHmd(),
-            VRApi.OpenXR => OpenXRHmd.New(RequestPassthrough),
-#elif STRIDE_GRAPHICS_API_DIRECT3D12
+            VRApi.OpenXR => OpenXRHmd.New(RequestPassthrough, TakeStartedRuntime()),
+#elif STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
             VRApi.OpenVR => null,
-            VRApi.OpenXR => OpenXRHmd.New(RequestPassthrough),
+            VRApi.OpenXR => OpenXRHmd.New(RequestPassthrough, TakeStartedRuntime()),
 #else
             VRApi.OpenVR or VRApi.OpenXR => null,
 #endif
             _ => throw new ArgumentOutOfRangeException(nameof(api)),
         };
+
+        // The device that takes the runtime disposes it
+        private OpenXRRuntime TakeStartedRuntime()
+        {
+            var runtime = startedRuntime;
+            startedRuntime = null;
+            return runtime;
+        }
 
         // A native library that can't be found or loaded: DllNotFoundException from P/Invoke or a preload (wrapped by the
         // static constructor that preloads it), FileNotFoundException from the loader of Silk.NET
@@ -167,6 +208,9 @@ postswitch:
                 Device.Dispose();
                 Device = null;
             }
+
+            startedRuntime?.Dispose();
+            startedRuntime = null;
         }
     }
 }

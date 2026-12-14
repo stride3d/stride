@@ -21,6 +21,32 @@ namespace Stride.Graphics
         private static GraphicsAdapterFactoryInstance debugInstance;
 
         /// <summary>
+        ///   Gets the hook that creates the Vulkan instances and devices, or <see langword="null"/> when Stride creates them.
+        /// </summary>
+        internal static VulkanCreationHook CreationHook { get; private set; }
+
+        /// <summary>
+        ///   Sets the hook that creates the Vulkan instances and devices, or removes it with <see langword="null"/>.
+        /// </summary>
+        /// <remarks>
+        ///   Set it before a device is created. When the adapters were already listed, their instance was created without
+        ///   it: they are listed again. Removing it leaves the instances as they are: each keeps the hook that created it,
+        ///   which creates its devices.
+        /// </remarks>
+        internal static void SetVulkanCreationHook(VulkanCreationHook hook)
+        {
+            lock (StaticLock)
+            {
+                if (CreationHook == hook)
+                    return;
+
+                CreationHook = hook;
+                if (hook is not null && isInitialized)
+                    Dispose();
+            }
+        }
+
+        /// <summary>
         /// Initializes all adapters with the specified factory.
         /// </summary>
         internal static unsafe void InitializeInternal()
@@ -38,7 +64,7 @@ namespace Stride.Graphics
             result.CheckResult();
 
             // Create the default instance to enumerate physical devices
-            defaultInstance = new GraphicsAdapterFactoryInstance(false);
+            defaultInstance = new GraphicsAdapterFactoryInstance(false, CreationHook);
             uint physicalDevicesCount = 0;
             defaultInstance.NativeInstanceApi.vkEnumeratePhysicalDevices(defaultInstance.NativeInstance, &physicalDevicesCount, null).CheckResult();
 
@@ -138,7 +164,7 @@ namespace Stride.Graphics
 
                 if (enableValidation)
                 {
-                    return debugInstance ?? (debugInstance = new GraphicsAdapterFactoryInstance(true));
+                    return debugInstance ?? (debugInstance = new GraphicsAdapterFactoryInstance(true, CreationHook));
                 }
                 else
                 {
@@ -154,6 +180,11 @@ namespace Stride.Graphics
 
         internal VkInstance NativeInstance;
         internal VkInstanceApi NativeInstanceApi;
+
+        /// <summary>
+        ///   The hook that created this instance and creates its devices, or <see langword="null"/>.
+        /// </summary>
+        internal readonly VulkanCreationHook CreationHook;
         internal bool HasXlibSurfaceSupport;
         internal bool HasSurfaceSupport;
         internal bool HasDebugUtilsSupport;
@@ -176,6 +207,7 @@ namespace Stride.Graphics
         ///   Creates the Vulkan instance and, when requested, its validation layer and debug messenger.
         /// </summary>
         /// <param name="enableValidation">Enable the Khronos validation layer.</param>
+        /// <param name="creationHook">The hook that creates the instance and its devices, or <see langword="null"/> for Vulkan's functions.</param>
         /// <remarks>
         ///   <c>STRIDE_VULKAN_SYNC_VALIDATION=1</c> adds synchronization validation. The validation layer
         ///   provides its extension, so the ICD's instance extension list does not include it.
@@ -183,8 +215,10 @@ namespace Stride.Graphics
         ///   without it, synchronization validation ignores every buffer and image a shader reads or
         ///   writes through a descriptor.
         /// </remarks>
-        public unsafe GraphicsAdapterFactoryInstance(bool enableValidation)
+        public unsafe GraphicsAdapterFactoryInstance(bool enableValidation, VulkanCreationHook creationHook = null)
         {
+            CreationHook = creationHook;
+
             var pEngineName = new VkUtf8ReadOnlyString("Stride"u8);
             var applicationInfo = new VkApplicationInfo
             {
@@ -351,7 +385,9 @@ namespace Stride.Graphics
                 if (layerSettingCount > 0)
                     instanceCreateInfo.pNext = &layerSettings;
 
-                result = vkCreateInstance(&instanceCreateInfo, out NativeInstance);
+                result = creationHook is not null
+                    ? creationHook.CreateInstance(&instanceCreateInfo, out NativeInstance)
+                    : vkCreateInstance(&instanceCreateInfo, out NativeInstance);
             }
             if (result != VK_SUCCESS)
                 throw new InvalidOperationException($"Failed to create vulkan instance: {result}");

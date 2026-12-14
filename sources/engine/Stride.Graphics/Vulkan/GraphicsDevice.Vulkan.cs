@@ -718,7 +718,9 @@ namespace Stride.Graphics
                 pEnabledFeatures = &enabledFeature,
             };
 
-            CheckResult(NativeInstanceApi.vkCreateDevice(NativePhysicalDevice, in deviceCreateInfo, null, out nativeDevice));
+            CheckResult(GraphicsAdapterFactory.GetInstance(IsDebugMode).CreationHook is { } creationHook
+                ? creationHook.CreateDevice(NativeInstance, NativePhysicalDevice, &deviceCreateInfo, out nativeDevice)
+                : NativeInstanceApi.vkCreateDevice(NativePhysicalDevice, in deviceCreateInfo, null, out nativeDevice));
             EnabledFeatures = enabledFeature;
 
             // A barrier may not name the stage of a feature that is not enabled

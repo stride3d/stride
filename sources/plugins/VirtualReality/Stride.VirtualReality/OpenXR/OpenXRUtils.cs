@@ -21,6 +21,8 @@ namespace Stride.VirtualReality
         public const string GraphicsExtensionName = "XR_KHR_D3D11_enable";
 #elif STRIDE_GRAPHICS_API_DIRECT3D12
         public const string GraphicsExtensionName = "XR_KHR_D3D12_enable";
+#elif STRIDE_GRAPHICS_API_VULKAN
+        public const string GraphicsExtensionName = "XR_KHR_vulkan_enable2";
 #endif
         public const string XR_FB_PASSTHROUGH_EXTENSION_NAME = "XR_FB_passthrough";
 
@@ -51,7 +53,7 @@ namespace Stride.VirtualReality
             logger.Debug("Installing extensions");
 
             var openXrExtensions = new List<String>();
-#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12
+#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
             openXrExtensions.Add(GraphicsExtensionName);
 #endif
 #if DEBUG_OPENXR
@@ -101,7 +103,7 @@ namespace Stride.VirtualReality
                 logger.Debug(e);
             }
 
-#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12
+#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
             if (!availableExtensions.Contains(GraphicsExtensionName))
             {
                 logger.Error($"The OpenXR runtime doesn't have {GraphicsExtensionName}");

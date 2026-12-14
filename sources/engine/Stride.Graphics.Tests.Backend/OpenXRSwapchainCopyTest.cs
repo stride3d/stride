@@ -1,7 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
-#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12
+#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
 using System.Threading.Tasks;
 using Xunit;
 using Stride.Core;
@@ -13,6 +13,8 @@ using Stride.VirtualReality;
 using Silk.NET.Core.Native;
 using Silk.NET.Direct3D12;
 using Silk.NET.DXGI;
+#elif STRIDE_GRAPHICS_API_VULKAN
+using Vortice.Vulkan;
 #endif
 
 namespace Stride.Graphics.Tests
@@ -20,7 +22,8 @@ namespace Stride.Graphics.Tests
     /// <summary>
     /// Checks that the frame rendered for the headset reaches the OpenXR swapchain image. A swapchain image is created by
     /// the OpenXR runtime, so a texture stands in for it, and the screenshot shows what the headset would show.
-    /// On Direct3D12, it is a typeless resource in the render target state, as runtimes create them.
+    /// On Direct3D12, it is a typeless resource in the render target state, as runtimes create them. On Vulkan, it is the
+    /// image of a texture in the color attachment layout, which the copies use as an image Stride doesn't track.
     /// </summary>
     public class OpenXRSwapchainCopyTest : GameTestBase
     {
@@ -30,9 +33,13 @@ namespace Stride.Graphics.Tests
         private Texture renderFrame;
 #if STRIDE_GRAPHICS_API_DIRECT3D11
         private Texture swapchainImage;
-#else
+#elif STRIDE_GRAPHICS_API_DIRECT3D12
         // A native resource Stride doesn't track: it is shown through a copy
         private ComPtr<ID3D12Resource> swapchainImage;
+        private Texture shownImage;
+#else
+        // Its image is copied to and from as one Stride doesn't track: it is shown through a copy
+        private Texture swapchainImage;
         private Texture shownImage;
 #endif
 
@@ -59,8 +66,11 @@ namespace Stride.Graphics.Tests
             renderFrame = Texture.New2D(GraphicsDevice, Size, Size, PixelFormat.R8G8B8A8_UNorm, flags).DisposeBy(this);
 #if STRIDE_GRAPHICS_API_DIRECT3D11
             swapchainImage = Texture.New2D(GraphicsDevice, Size, Size, PixelFormat.R8G8B8A8_UNorm, flags).DisposeBy(this);
-#else
+#elif STRIDE_GRAPHICS_API_DIRECT3D12
             swapchainImage = CreateRuntimeSwapchainImage();
+            shownImage = Texture.New2D(GraphicsDevice, Size, Size, PixelFormat.R8G8B8A8_UNorm, flags).DisposeBy(this);
+#else
+            swapchainImage = Texture.New2D(GraphicsDevice, Size, Size, PixelFormat.R8G8B8A8_UNorm, flags).DisposeBy(this);
             shownImage = Texture.New2D(GraphicsDevice, Size, Size, PixelFormat.R8G8B8A8_UNorm, flags).DisposeBy(this);
 #endif
         }
@@ -118,10 +128,16 @@ namespace Stride.Graphics.Tests
 #if STRIDE_GRAPHICS_API_DIRECT3D11
             OpenXRHmd.CopyToSwapchainImage(commandList, renderFrame, swapchainImage.NativeResource.Handle);
             var shownImage = swapchainImage;
-#else
+#elif STRIDE_GRAPHICS_API_DIRECT3D12
             OpenXRHmd.CopyToSwapchainImage(commandList, renderFrame, swapchainImage.Handle);
             commandList.CopyFromExternalResource(swapchainImage.Handle, ResourceStates.RenderTarget, shownImage);
+#else
+            // In the layout OpenXR hands out a swapchain image in, which the copies keep
+            commandList.ResourceBarrierTransition(swapchainImage, BarrierLayout.RenderTarget);
+            OpenXRHmd.CopyToSwapchainImage(commandList, renderFrame, swapchainImage.NativeImage);
+            commandList.CopyFromExternalImage(swapchainImage.NativeImage, VkImageLayout.ColorAttachmentOptimal, shownImage);
 #endif
+            commandList.ResourceBarrierTransition(shownImage, BarrierLayout.ShaderResource);
 
             commandList.Clear(GraphicsDevice.Presenter.BackBuffer, Color.Gray);
             commandList.Clear(GraphicsDevice.Presenter.DepthStencilBuffer, DepthStencilClearOptions.DepthBuffer | DepthStencilClearOptions.Stencil);
