@@ -1,0 +1,38 @@
+// PSMain(ExpectedResult=#336699FF)
+
+namespace Stride.Shaders.Tests;
+
+// bool converts to uint (1u or 0u), implicitly and by a cast. Each group of checks lights one channel
+shader BoolToUInt
+{
+    stream float4 ColorTarget : SV_Target0;
+
+    uint IsPositive(float value)
+    {
+        return value >= 0.0;
+    }
+
+    uint Twice(uint value)
+    {
+        return value * 2u;
+    }
+
+    void PSMain()
+    {
+        float x = 0.75;
+
+        uint cast = (uint)(x > 0.5);
+        uint assigned = x < 0.5;
+        bool scalars = IsPositive(x) == 1u && IsPositive(-x) == 0u && cast == 1u && assigned == 0u && Twice(x > 0.5) == 2u;
+
+        bool2 b = bool2(x > 0.5, x < 0.5);
+        uint2 implicit = b;
+        uint2 casted = (uint2)b;
+        bool vectors = all(implicit == uint2(1u, 0u)) && all(casted == uint2(1u, 0u));
+
+        uint3 splat = x > 0.5;
+        bool splats = all(splat == uint3(1u, 1u, 1u));
+
+        streams.ColorTarget = float4(scalars ? 0.2 : 0, vectors ? 0.4 : 0, splats ? 0.6 : 0, 1);
+    }
+};
