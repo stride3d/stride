@@ -1014,6 +1014,12 @@ public partial class TypeName(string name, TextLocation info) : Literal(info)
             {
                 symbolType = new SamplerType();
             }
+            else if (Name == "sampler" || Name == "Sampler")
+            {
+                // Continue with a SamplerState, so the rest of the code doesn't fail on it
+                table.AddError(new(Info, string.Format(SDSLErrorMessages.SDSL0319, Name)));
+                symbolType = new SamplerType();
+            }
         }
 
         if (symbolType == null)
