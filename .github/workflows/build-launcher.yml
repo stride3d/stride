@@ -33,7 +33,8 @@ on:
         type: string
 
 concurrency:
-  group: build-launcher-${{ github.event.pull_request.number || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+  # A draft run has its own group, so a push run queued while the PR was a draft can't cancel the ready_for_review run.
+  group: build-launcher-${{ github.event.pull_request.number || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: true
 
 jobs:

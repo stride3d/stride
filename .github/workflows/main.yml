@@ -55,7 +55,9 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}${{ inputs.sdk && format('-sdk-{0}', inputs.sdk) || '' }}
+  # A draft run that skips CI has its own group, so a push run queued while the PR was a draft can't cancel the
+  # ready_for_review run. A draft with ci-run-on-draft builds, so the ready run still cancels it.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}${{ inputs.sdk && format('-sdk-{0}', inputs.sdk) || '' }}${{ github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft') && '-draft' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
