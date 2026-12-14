@@ -33,6 +33,15 @@ public static class Parsers
         return false;
     }
 
+    /// <summary>
+    /// The error of a <c>{</c> that the code ends before closing, at the end of the code.
+    /// </summary>
+    /// <param name="scanner">The scanner, at the end of the code.</param>
+    /// <param name="opened">What the brace opens, such as <c>shader S</c>.</param>
+    public static ParseError UnclosedBrace<TScanner>(ref TScanner scanner, string opened)
+        where TScanner : struct, IScanner
+        => new(string.Format(SDSLErrorMessages.SDSL0051, opened), scanner[scanner.Position], scanner.Memory);
+
     public static bool Spaces0<TScanner>(ref TScanner scanner, ParseResult result, [MaybeNullWhen(false)] out NoNode node, in ParseError? orError = null, bool onlyWhiteSpace = false)
         where TScanner : struct, IScanner
         => new Space0(onlyWhiteSpace).Match(ref scanner, result, out node, in orError);

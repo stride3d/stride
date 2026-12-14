@@ -71,8 +71,10 @@ public record struct BufferParsers : IParser<ShaderBuffer>
                 {
                     List<ShaderMember> members = [];
                     Parsers.Spaces0(ref scanner, result, out _);
-                    while (!scanner.IsEof && !Tokens.Char('}', ref scanner, advance: true))
+                    while (!Tokens.Char('}', ref scanner, advance: true))
                     {
+                        if (scanner.IsEof)
+                            return Parsers.Exit(ref scanner, result, out parsed, position, Parsers.UnclosedBrace(ref scanner, $"cbuffer {identifiers.Name}"));
                         if (
                             Member(ref scanner, result, out var member)
                             && Parsers.Spaces0(ref scanner, result, out _)
@@ -80,8 +82,6 @@ public record struct BufferParsers : IParser<ShaderBuffer>
                             members.Add(member);
                         else return Parsers.Exit(ref scanner, result, out parsed, position, MemberError(ref scanner, result, "cbuffer", identifiers));
                     }
-                    if (scanner.IsEof)
-                        return Parsers.Exit(ref scanner, result, out parsed, position, new(SDSLErrorMessages.SDSL0043, scanner[scanner.Position], scanner.Memory));
                     parsed = new CBuffer(identifiers, scanner[position..scanner.Position])
                     {
                         Members = members
@@ -110,8 +110,10 @@ public record struct BufferParsers : IParser<ShaderBuffer>
                 {
                     List<ShaderMember> members = [];
                     Parsers.Spaces0(ref scanner, result, out _);
-                    while (!scanner.IsEof && !Tokens.Char('}', ref scanner, advance: true))
+                    while (!Tokens.Char('}', ref scanner, advance: true))
                     {
+                        if (scanner.IsEof)
+                            return Parsers.Exit(ref scanner, result, out parsed, position, Parsers.UnclosedBrace(ref scanner, $"rgroup {identifiers.Name}"));
                         if (
                             Member(ref scanner, result, out var member)
                             && Parsers.Spaces0(ref scanner, result, out _)
@@ -119,8 +121,6 @@ public record struct BufferParsers : IParser<ShaderBuffer>
                             members.Add(member);
                         else return Parsers.Exit(ref scanner, result, out parsed, position, MemberError(ref scanner, result, "rgroup", identifiers));
                     }
-                    if (scanner.IsEof)
-                        return Parsers.Exit(ref scanner, result, out parsed, position, new(SDSLErrorMessages.SDSL0043, scanner[scanner.Position], scanner.Memory));
                     parsed = new RGroup(identifiers, scanner[position..scanner.Position])
                     {
                         Members = members

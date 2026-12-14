@@ -263,8 +263,10 @@ public record struct BlockStatementParser : IParser<Statement>
         {
             var block = new BlockStatement(new());
 
-            while (!scanner.IsEof && !Tokens.Char('}', ref scanner, advance: true))
+            while (!Tokens.Char('}', ref scanner, advance: true))
             {
+                if (scanner.IsEof)
+                    return Parsers.Exit(ref scanner, result, out parsed, position, Parsers.UnclosedBrace(ref scanner, $"the block that starts on line {scanner[position].Line}"));
                 if (statementParser(ref scanner, result, out var statement))
                 {
                     block.Statements.Add(statement);
