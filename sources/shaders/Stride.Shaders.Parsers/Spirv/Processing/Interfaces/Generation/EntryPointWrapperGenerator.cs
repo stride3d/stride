@@ -32,7 +32,8 @@ internal static class EntryPointWrapperGenerator
         var entryPointName = $"{entryPoint.Id.Name}_Wrapper";
         context.AddName(newEntryPointFunction, entryPointName);
 
-        // Variable initializers
+        // Variable initializers, in the order of the variables in the buffer: the statics of a shader after those of the shaders it
+        // inherits, each in declaration order. An initial value only reads the statics declared before it (SDSL0321).
         foreach (var variable in analysisResult.Variables)
         {
             // Note: we check UsedThisStage to make sure variable is actually used in the shader (otherwise it won't be emitted if not part of all used variables in OpEntryPoint)

@@ -1,0 +1,42 @@
+// PSMain(ExpectedResult=#04080E00, cbuffer.PerView=(Offset=3.0), cbuffer.PerDraw=(Scale=2.0))
+
+namespace Stride.Shaders.Tests;
+
+// The initial value of a static reads the members of cbuffers (its own shader's, declared after it, and those of the shaders it
+// inherits) and the statics declared before it, and calls the methods of a shader that it doesn't inherit
+
+shader StaticFromCBufferMath
+{
+    static float Twice(float value)
+    {
+        return value * 2;
+    }
+};
+
+shader StaticFromCBufferBase
+{
+    cbuffer PerView
+    {
+        stage float Offset;
+    };
+
+    static float BaseValue = Offset + 1;
+};
+
+shader StaticFromCBuffer : StaticFromCBufferBase
+{
+    stream float4 ColorTarget : SV_Target0;
+
+    static float Scaled = Scale * BaseValue;
+    static float Combined = Scaled + StaticFromCBufferMath.Twice(Offset);
+
+    cbuffer PerDraw
+    {
+        float Scale;
+    };
+
+    void PSMain()
+    {
+        streams.ColorTarget = float4(BaseValue, Scaled, Combined, 0) / 255.0;
+    }
+};
