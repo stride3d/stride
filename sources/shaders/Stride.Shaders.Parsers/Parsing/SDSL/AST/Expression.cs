@@ -217,6 +217,11 @@ public partial class MethodCall(Identifier name, ShaderExpressionList arguments,
 
     public Symbol? ResolvedFunctionSymbol { get; set; }
 
+    /// <summary>
+    /// The call is to an intrinsic (a function of HLSL, or a method of a texture or buffer), not to a method of a shader.
+    /// </summary>
+    internal bool IsIntrinsic => resolvedIntrinsicOverload != null;
+
     private IIntrinsicCompiler? resolvedIntrinsicCompiler;
     private string? resolvedIntrinsicNamespace;
     private IntrinsicTemplateExpander.IntrinsicOverload? resolvedIntrinsicOverload;

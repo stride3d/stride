@@ -17,7 +17,7 @@ internal static class StreamAnalyzer
         Dictionary<int, int> blockPointerTypes = [];
         Dictionary<int, CBufferInfo> cbuffers = [];
         Dictionary<int, ResourceInfo> resources = [];
-        Dictionary<int, VariableInfo> variables = [];
+        OrderedDictionary<int, VariableInfo> variables = [];
 
         // Build name table
         Dictionary<int, string> nameTable = [];

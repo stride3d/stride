@@ -122,6 +122,10 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
         if (!SpecializeBufferParameters(context, temp, rootMixin, log))
             return false;
 
+        // Before the interface processing, which turns the streams into variables
+        if (!ValidateStaticInitializers(context, temp, log))
+            return false;
+
         // Process streams and remove unused code/cbuffer/variable/resources
         var interfaceProcessor = new InterfaceProcessor
         {

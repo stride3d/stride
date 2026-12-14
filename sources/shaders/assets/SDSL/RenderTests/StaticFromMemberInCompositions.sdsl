@@ -1,0 +1,29 @@
+// PSMain(ExpectedResult=#06100000, cbuffer.Globals=(X.Comp0=3.0, X.Comp1=8.0))
+
+namespace Stride.Shaders.Tests;
+
+// Each instance of a composition has its own copy of a static, set from its own members
+
+shader StaticFromMemberComposed
+{
+    float X;
+    static float Twice = X * 2;
+
+    float Compute()
+    {
+        return Twice;
+    }
+};
+
+shader StaticFromMemberInCompositions
+{
+    stream float4 ColorTarget : SV_Target0;
+
+    compose StaticFromMemberComposed Comp0;
+    compose StaticFromMemberComposed Comp1;
+
+    void PSMain()
+    {
+        streams.ColorTarget = float4(Comp0.Compute(), Comp1.Compute(), 0, 0) / 255.0;
+    }
+};
