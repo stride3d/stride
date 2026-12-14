@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using Stride.Core.Assets;
 using Stride.Core;
 using Stride.Core.Assets.Diagnostics;
@@ -690,6 +691,35 @@ namespace Stride.Assets
 
         private static string GetPluginPackagesStepHelpLink()
             => typeof(StridePackageUpgrader).GetCustomAttribute<PackageUpgraderAttribute>()!.GetHelpLink(PluginPackagesStepId, new PackageVersion("4.5.0"));
+
+        // Gives each file of the project that matches searchPattern, out of its build output and backups, to upgrade, which returns
+        // the new text and what changed, or null to leave the file as it is. The file keeps its encoding and its BOM.
+        private static void UpgradeTextFiles(ProjectUpgradeContext context, string searchPattern, Func<string, (string Text, string Change)?> upgrade)
+        {
+            var projectDir = context.ProjectFullPath.GetFullDirectory().ToOSPath();
+            foreach (var file in Directory.EnumerateFiles(projectDir, searchPattern, SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(projectDir, file).Replace('\\', '/');
+                if (IsBuildOutputOrBackup(relative))
+                    continue;
+
+                try
+                {
+                    var bytes = File.ReadAllBytes(file);
+                    var hasBom = bytes is [0xEF, 0xBB, 0xBF, ..];
+                    var encoding = new UTF8Encoding(hasBom);
+                    var text = encoding.GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0));
+                    if (upgrade(text) is not { } upgraded)
+                        continue;
+
+                    context.WriteFile(file, upgraded.Text, encoding, $"[{relative}]: {upgraded.Change}");
+                }
+                catch (Exception e)
+                {
+                    context.UnitFailed(file, e);
+                }
+            }
+        }
 
         // The files under bin/ and obj/, and the copies of an upgrade backup, which is in the project folder when the solution is
         internal static bool IsBuildOutputOrBackup(string relativePath)
