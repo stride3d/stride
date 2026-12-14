@@ -1,0 +1,20 @@
+<!-- A template package made outside the repository, as the readme of Stride.Templates.Build shows it -->
+<Project Sdk="Microsoft.Build.NoTargets/3.7.134">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Acme.Templates</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Acme</Authors>
+    <Description>A demo game and a pack of rocks, for the tests of Stride.Templates.Build.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Stride.Templates.Build" Version="$(StrideEngineVersion)" PrivateAssets="all" />
+    <!-- The engine version these templates are made for: Game Studio and the stride CLI read it -->
+    <PackageReference Include="Stride.Core" Version="$(StrideEngineVersion)" IncludeAssets="contentfiles" />
+  </ItemGroup>
+  <ItemGroup>
+    <StrideSampleTemplate Include="acme-demo" SamplePath="..\Demo" ExcludeFolders="Demo.Tests" />
+    <StrideSampleTemplate Include="acme-pack-rocks" SamplePath="..\Rocks" />
+    <StrideTemplatePackageProject Include="..\..\Plugin\StrideAssetPlugin.csproj" />
+  </ItemGroup>
+</Project>
