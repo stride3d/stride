@@ -223,14 +223,19 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
 
     private static void AddRequiredCapabilities(SpirvContext context, SpirvBuffer temp)
     {
+        var (float16, float64) = (false, false);
         foreach (var i in context)
         {
-            if (i.Op == Op.OpTypeFloat && ((OpTypeFloat)i).Width == 16)
+            if (i.Op == Op.OpTypeFloat)
             {
-                context.Add(new OpCapability(Capability.Float16));
-                break;
+                float16 |= ((OpTypeFloat)i).Width == 16;
+                float64 |= ((OpTypeFloat)i).Width == 64;
             }
         }
+        if (float16)
+            context.Add(new OpCapability(Capability.Float16));
+        if (float64)
+            context.Add(new OpCapability(Capability.Float64));
         foreach (var i in context)
         {
             if (i.Op == Op.OpTypeImage && (OpTypeImage)i is { } typeImage && typeImage.Dim == Dim.Buffer && typeImage.Sampled is 0 or 1)

@@ -460,14 +460,18 @@ public partial class SpirvBuilder
             (ScalarType s1, ScalarType s2) when s1 == s2 => 0,
 
             // https://learn.microsoft.com/en-us/windows/win32/direct3d9/casting-and-conversion
-            (ScalarType { Type: Scalar.Float }, ScalarType { Type: Scalar.Int or Scalar.UInt }) => 7,
-            (ScalarType { Type: Scalar.Float or Scalar.Half or Scalar.Int or Scalar.UInt }, ScalarType { Type: Scalar.Boolean }) => 7,
+            (ScalarType { Type: Scalar.Float or Scalar.Double }, ScalarType { Type: Scalar.Int or Scalar.UInt }) => 7,
+            (ScalarType { Type: Scalar.Float or Scalar.Double or Scalar.Half or Scalar.Int or Scalar.UInt }, ScalarType { Type: Scalar.Boolean }) => 7,
             (ScalarType { Type: Scalar.Int or Scalar.UInt or Scalar.Boolean }, ScalarType { Type: Scalar.Float }) => 2,
-            // Convert() does it; intrinsics still prefer their float overload for a bool
+            (ScalarType { Type: Scalar.Int or Scalar.UInt or Scalar.Boolean }, ScalarType { Type: Scalar.Double }) => 3,
+            // Convert() does it; intrinsics still prefer their float overload for a bool, then int over uint
             (ScalarType { Type: Scalar.Boolean }, ScalarType { Type: Scalar.Int }) => 3,
+            (ScalarType { Type: Scalar.Boolean }, ScalarType { Type: Scalar.UInt }) => 4,
 
-            // Half conversions: half=>float (widening) is cheaper than float=>half (narrowing/lossy)
+            // Widening (half=>float=>double) is cheaper than narrowing (lossy)
             (ScalarType { Type: Scalar.Half }, ScalarType { Type: Scalar.Float or Scalar.Double }) => 1,
+            (ScalarType { Type: Scalar.Float }, ScalarType { Type: Scalar.Double }) => 1,
+            (ScalarType { Type: Scalar.Double }, ScalarType { Type: Scalar.Float }) => 2,
             (ScalarType { Type: Scalar.Float or Scalar.Double }, ScalarType { Type: Scalar.Half }) => 3,
             (ScalarType { Type: Scalar.Int or Scalar.UInt or Scalar.Boolean }, ScalarType { Type: Scalar.Half }) => 2,
             (ScalarType { Type: Scalar.Half }, ScalarType { Type: Scalar.Int or Scalar.UInt }) => 7,
@@ -620,28 +624,34 @@ public partial class SpirvBuilder
                 var typeCasting = (valueType.GetElementType(), castType.GetElementType()) switch
                 {
                     // https://learn.microsoft.com/en-us/windows/win32/direct3d9/casting-and-conversion
-                    (ScalarType { Type: Scalar.Float }, ScalarType { Type: Scalar.Int }) => InsertData(new OpConvertFToS(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
-                    (ScalarType { Type: Scalar.Float }, ScalarType { Type: Scalar.UInt }) => InsertData(new OpConvertFToU(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
+                    (ScalarType { Type: Scalar.Float or Scalar.Double }, ScalarType { Type: Scalar.Int }) => InsertData(new OpConvertFToS(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
+                    (ScalarType { Type: Scalar.Float or Scalar.Double }, ScalarType { Type: Scalar.UInt }) => InsertData(new OpConvertFToU(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
 
                     (ScalarType { Type: Scalar.Float }, ScalarType { Type: Scalar.Boolean }) => InsertData(new OpFOrdNotEqual(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue, context.CreateConstantCompositeVectorRepeat(new FloatLiteral(new(32, true, true), 0.0, new()), elementSize).Id)),
                     (ScalarType { Type: Scalar.Int }, ScalarType { Type: Scalar.Boolean }) => InsertData(new OpINotEqual(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue, context.CreateConstantCompositeVectorRepeat(new IntegerLiteral(new(32, false, true), 0, new()), elementSize).Id)),
                     (ScalarType { Type: Scalar.UInt }, ScalarType { Type: Scalar.Boolean }) => InsertData(new OpINotEqual(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue, context.CreateConstantCompositeVectorRepeat(new IntegerLiteral(new(32, false, false), 0, new()), elementSize).Id)),
+                    (ScalarType { Type: Scalar.Double }, ScalarType { Type: Scalar.Boolean }) => InsertData(new OpFOrdNotEqual(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue, context.CreateConstantCompositeVectorRepeat(new FloatLiteral(new(64, true, true), 0.0, new()), elementSize).Id)),
 
-                    (ScalarType { Type: Scalar.Int }, ScalarType { Type: Scalar.Float }) => InsertData(new OpConvertSToF(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
-                    (ScalarType { Type: Scalar.UInt }, ScalarType { Type: Scalar.Float }) => InsertData(new OpConvertUToF(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
+                    (ScalarType { Type: Scalar.Int }, ScalarType { Type: Scalar.Float or Scalar.Double }) => InsertData(new OpConvertSToF(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
+                    (ScalarType { Type: Scalar.UInt }, ScalarType { Type: Scalar.Float or Scalar.Double }) => InsertData(new OpConvertUToF(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
 
                     (ScalarType { Type: Scalar.Boolean }, ScalarType { Type: Scalar.Int }) => InsertData(new OpSelect(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue,
                                                                                                     context.CreateConstantCompositeVectorRepeat(new IntegerLiteral(new(32, false, true), 1, new()), elementSize).Id,
                                                                                                     context.CreateConstantCompositeVectorRepeat(new IntegerLiteral(new(32, false, true), 0, new()), elementSize).Id)),
+                    (ScalarType { Type: Scalar.Boolean }, ScalarType { Type: Scalar.UInt }) => InsertData(new OpSelect(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue,
+                                                                                                    context.CreateConstantCompositeVectorRepeat(new IntegerLiteral(new(32, false, false), 1, new()), elementSize).Id,
+                                                                                                    context.CreateConstantCompositeVectorRepeat(new IntegerLiteral(new(32, false, false), 0, new()), elementSize).Id)),
                     (ScalarType { Type: Scalar.Boolean }, ScalarType { Type: Scalar.Float }) => InsertData(new OpSelect(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue,
                                                                                                     context.CreateConstantCompositeVectorRepeat(new FloatLiteral(new(32, true, true), 1.0, new()), elementSize).Id,
                                                                                                     context.CreateConstantCompositeVectorRepeat(new FloatLiteral(new(32, true, true), 0.0, new()), elementSize).Id)),
+                    (ScalarType { Type: Scalar.Boolean }, ScalarType { Type: Scalar.Double }) => InsertData(new OpSelect(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue,
+                                                                                                    context.CreateConstantCompositeVectorRepeat(new FloatLiteral(new(64, true, true), 1.0, new()), elementSize).Id,
+                                                                                                    context.CreateConstantCompositeVectorRepeat(new FloatLiteral(new(64, true, true), 0.0, new()), elementSize).Id)),
 
-                    // Half conversions (OpFConvert for float<->half<->double, standard int conversions)
-                    (ScalarType { Type: Scalar.Half }, ScalarType { Type: Scalar.Float }) => InsertData(new OpFConvert(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
-                    (ScalarType { Type: Scalar.Half }, ScalarType { Type: Scalar.Double }) => InsertData(new OpFConvert(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
-                    (ScalarType { Type: Scalar.Float }, ScalarType { Type: Scalar.Half }) => InsertData(new OpFConvert(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
-                    (ScalarType { Type: Scalar.Double }, ScalarType { Type: Scalar.Half }) => InsertData(new OpFConvert(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
+                    // Between half, float and double
+                    (ScalarType { Type: Scalar.Half or Scalar.Float or Scalar.Double }, ScalarType { Type: Scalar.Half or Scalar.Float or Scalar.Double }) => InsertData(new OpFConvert(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
+
+                    // Half conversions
                     (ScalarType { Type: Scalar.Half }, ScalarType { Type: Scalar.Int }) => InsertData(new OpConvertFToS(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
                     (ScalarType { Type: Scalar.Half }, ScalarType { Type: Scalar.UInt }) => InsertData(new OpConvertFToU(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
                     (ScalarType { Type: Scalar.Int }, ScalarType { Type: Scalar.Half }) => InsertData(new OpConvertSToF(context.GetOrRegister(castTypeSameSize), context.Bound++, rowValue)),
