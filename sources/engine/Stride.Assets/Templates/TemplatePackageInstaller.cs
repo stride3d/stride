@@ -110,7 +110,7 @@ public sealed class TemplatePackageInstaller(ITemplatePackageStore store, Packag
 
     /// <summary>
     /// Reads a .nupkg file: its nuspec, and the number of game templates and asset packs it holds (by the <c>type</c> tag
-    /// of each <c>content/&lt;template&gt;/.template.config/template.json</c>; <c>item</c> is an asset pack).
+    /// of each template's <c>template.json</c>, see <see cref="TemplatePackageRule.IsTemplateConfigFile"/>; <c>item</c> is an asset pack).
     /// </summary>
     /// <exception cref="InvalidOperationException">The file cannot be read as a package.</exception>
     public TemplatePackageInfo InspectFile(string nupkgPath)
@@ -124,9 +124,7 @@ public sealed class TemplatePackageInstaller(ITemplatePackageStore store, Packag
             var assetPacks = 0;
             foreach (var file in reader.GetFiles())
             {
-                var parts = file.Split('/', '\\');
-                if (parts.Length != 4 || !parts[0].Equals("content", StringComparison.OrdinalIgnoreCase)
-                    || parts[2] != ".template.config" || !parts[3].Equals("template.json", StringComparison.OrdinalIgnoreCase))
+                if (!TemplatePackageRule.IsTemplateConfigFile(file))
                     continue;
                 using var stream = reader.GetStream(file);
                 if (IsItemTemplate(stream))
