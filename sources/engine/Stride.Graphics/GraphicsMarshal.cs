@@ -176,12 +176,14 @@ public static unsafe class GraphicsMarshal
     {
         var texture = new Texture(device);
 
+        texture.InitializeFromImpl(dxTexture2D, isSRgb);
+
         if (takeOwnership)
         {
-            dxTexture2D->AddRef();
+            // Texture.InitializeFromImpl already AddRef()s when it stores the COM pointer;
+            // Release() the reference the caller gives to the Texture
+            dxTexture2D->Release();
         }
-
-        texture.InitializeFromImpl(dxTexture2D, isSRgb);
 
         return texture;
     }
