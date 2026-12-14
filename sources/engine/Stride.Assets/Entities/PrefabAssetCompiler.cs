@@ -4,8 +4,10 @@ using System.Threading.Tasks;
 using Stride.Core.Assets;
 using Stride.Core.Assets.Compiler;
 using Stride.Core.BuildEngine;
+using Stride.Core.Serialization;
 using Stride.Core.Serialization.Contents;
 using Stride.Engine;
+using Stride.Rendering;
 
 namespace Stride.Assets.Entities
 {
@@ -21,6 +23,13 @@ namespace Stride.Assets.Entities
         {
             public PrefabCommand(string url, PrefabAsset parameters, IAssetFinder assetFinder) : base(url, parameters, assetFinder)
             {
+            }
+
+            protected override void ComputeParameterHash(BinarySerializationWriter writer)
+            {
+                base.ComputeParameterHash(writer);
+                // A component can hold a ParameterCollection, written in its binary format
+                writer.Write(ParameterCollection.BinaryFormatVersion);
             }
 
             protected override Task<ResultStatus> DoCommandOverride(ICommandContext commandContext)

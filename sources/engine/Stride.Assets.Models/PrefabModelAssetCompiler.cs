@@ -90,6 +90,8 @@ namespace Stride.Assets.Models
             protected override void ComputeParameterHash(BinarySerializationWriter writer)
             {
                 base.ComputeParameterHash(writer);
+                // The output holds ParameterCollections, written in their binary format
+                writer.Write(ParameterCollection.BinaryFormatVersion);
 
                 var prefabAsset = AssetFinder.FindAssetFromProxyObject(Parameters.Prefab);
                 if (prefabAsset != null)

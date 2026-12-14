@@ -33,6 +33,7 @@
     <Compile Include="ForwardRendererStereoLightingTest.cs" />
     <Compile Include="ShadowAtlasOverflowTest.cs" />
     <Compile Include="ParameterCollectionAttachedReferenceTest.cs" />
+    <Compile Include="ParameterCollectionBoolTest.cs" />
     <Compile Include="ParameterCollectionUpdateEngineTest.cs" />
     <Compile Include="RenderFeatureTestBase.cs" />
     <Compile Include="RenderFeatureTests.cs" />

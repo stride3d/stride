@@ -292,8 +292,10 @@ namespace Stride.Rendering
         {
         }
 
+        public override int Size => ValueParameterStorage.SizeOf<T>();
+
         internal override unsafe object ReadValue(nint data)
-            => Unsafe.ReadUnaligned<T>((void*)data);
+            => ValueParameterStorage.Read<T>((void*)data);
 
         internal override ParameterKey CreateSubkey(string name)
             => new ValueParameterKey<T>(name, Length, CreateSubkeyMetadata());

@@ -144,6 +144,10 @@ namespace Stride.Assets.Models
             //this serialized the parameters of the command
             writer.SerializeExtended(this, ArchiveMode.Serialize);
 
+            // A model holds ParameterCollections, written in their binary format
+            if (Mode == ExportMode.Model)
+                writer.Write(ParameterCollection.BinaryFormatVersion);
+
             // Serialize model modifiers
             if (ModelModifiers != null)
             {

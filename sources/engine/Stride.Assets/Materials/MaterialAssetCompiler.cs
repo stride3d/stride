@@ -13,6 +13,7 @@ using Stride.Core.Serialization;
 using Stride.Core.Serialization.Contents;
 using Stride.Assets.Textures;
 using Stride.Graphics;
+using Stride.Rendering;
 using Stride.Rendering.Materials;
 
 namespace Stride.Assets.Materials
@@ -64,6 +65,8 @@ namespace Stride.Assets.Materials
             protected override void ComputeParameterHash(BinarySerializationWriter writer)
             {
                 base.ComputeParameterHash(writer);
+                // The output holds ParameterCollections, written in their binary format
+                writer.Write(ParameterCollection.BinaryFormatVersion);
 
                 writer.Serialize(ref assetUrl, ArchiveMode.Serialize);
 
