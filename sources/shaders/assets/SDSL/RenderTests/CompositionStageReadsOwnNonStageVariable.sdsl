@@ -1,0 +1,38 @@
+// PSMain(ExpectedResult=#06060606, cbuffer.PerMaterial=(Gain=2.0))
+// PSMain(ExpectedResult=#0F0F0F0F, cbuffer.PerMaterial=(Gain=5.0))
+
+namespace Stride.Shaders.Tests;
+
+shader StageReadsOwnProvider
+{
+    stage float Get(float x) { return x; }
+};
+
+// The stage method reads a non-stage variable of its own shader, which is used in a composition
+shader StageReadsOwnVariable : StageReadsOwnProvider
+{
+    cbuffer PerMaterial
+    {
+        float Gain;
+    };
+
+    override stage float Get(float x) { return x * Gain; }
+};
+
+shader StageReadsOwnHost
+{
+    stream float4 ColorTarget : SV_Target0;
+
+    compose StageReadsOwnProvider P;
+
+    void PSMain()
+    {
+        streams.ColorTarget = P.Get(3.0) / 255.0;
+    }
+};
+
+effect CompositionStageReadsOwnNonStageVariable
+{
+    mixin StageReadsOwnHost;
+    mixin compose P = StageReadsOwnVariable;
+}
