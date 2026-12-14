@@ -87,11 +87,25 @@ public sealed class TemplateVerifierTests : IDisposable
         var shortName = Template(gameProject: Library());
         workspace.Write("work/TemplateCheck/Broken/Broken.csproj", "not a project");
         workspace.Write("work/stale.txt", "left over");
+        workspace.Write("work/.stride-template-verify", "");
 
         var (succeeded, log) = Run(shortName);
 
         Assert.True(succeeded, log.ToText());
         Assert.False(Directory.Exists(workspace.FullPath("work")));
+    }
+
+    [Fact]
+    public void AFolderThatTheVerifierDidNotMakeIsLeftAsItIs()
+    {
+        var shortName = Template(gameProject: Library());
+        workspace.Write("work/mine.txt", "not the verifier's");
+
+        var (succeeded, log) = Run(shortName);
+
+        Assert.False(succeeded);
+        Assert.Contains("did not make", Assert.Single(log.Messages, message => message.Type == LogMessageType.Error).Text);
+        Assert.True(File.Exists(workspace.FullPath("work/mine.txt")));
     }
 
     private static string Library() => """

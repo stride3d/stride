@@ -30,7 +30,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
         Game();
         Pack();
         Project("""
-            <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo" />
+            <StrideSampleTemplate Include="acme-demo" SamplePath="..\Demo Game\" />
             <StrideSampleTemplate Include="acme-pack-rocks" SamplePath="../Rocks" />
             """);
 
@@ -49,9 +49,9 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
     public void ExcludeFoldersReachesTheGenerator()
     {
         Game();
-        workspace.Write("Demo/Demo.Tests/Demo.Tests.csproj", """<Project Sdk="Microsoft.NET.Sdk" />""");
-        workspace.Write("Demo/tools/make.ps1", "Write-Host make");
-        Project("""<StrideSampleTemplate Include="acme-demo" SamplePath="../Demo" ExcludeFolders="Demo.Tests; tools\" />""");
+        workspace.Write("Demo Game/Demo.Tests/Demo.Tests.csproj", """<Project Sdk="Microsoft.NET.Sdk" />""");
+        workspace.Write("Demo Game/tools/make.ps1", "Write-Host make");
+        Project("""<StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" ExcludeFolders="Demo.Tests; tools\" />""");
 
         var (exitCode, log) = MSBuild("StrideGenerateTemplateContent");
 
@@ -83,7 +83,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
             </Project>
             """);
         Project("""
-            <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo" />
+            <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />
             <StrideTemplatePackageProject Include="../Plugin Source/Acme.Plugin.csproj" />
             """);
 
@@ -99,7 +99,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
         Game(pluginReference: true);
         workspace.Write("Plugin Source/Acme.Plugin.csproj", "not a project");
         Project("""
-            <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo" />
+            <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />
             <StrideTemplatePackageProject Include="../Plugin Source/Acme.Plugin.csproj" PackageId="Acme.Plugin.Runtime" Version="2.0.0" />
             """);
 
@@ -114,7 +114,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
     {
         Game();
         Project("""
-            <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo" />
+            <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />
             <StrideTemplatePackageProject Include="../Plugin Source/Missing.csproj" />
             """);
 
@@ -129,7 +129,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
     public void TheMarkerIsChecked()
     {
         Game();
-        var template = """<StrideSampleTemplate Include="acme-demo" SamplePath="../Demo" />""";
+        var template = """<StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />""";
 
         Project(template, marker: "");
         var (exitCode, log) = MSBuild("StrideCheckTemplateMarker");
@@ -156,18 +156,95 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
     }
 
     [Theory]
+    [InlineData("""IncludeAssets="none" """)]
+    [InlineData("""IncludeAssets="contentfiles" PrivateAssets="all" """)]
+    [InlineData("""IncludeAssets="contentfiles" ExcludeAssets="All" """)]
+    public void AMarkerThatTheDependenciesLeaveOutIsAnError(string assets)
+    {
+        Game();
+        Project("""<StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />""",
+            marker: $"""<PackageReference Include="Stride.Core" Version="4.9.9" {assets}/>""");
+
+        var (exitCode, log) = MSBuild("StrideCheckTemplateMarker");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("the package's dependencies", log);
+        Assert.Contains(Marker, log);
+    }
+
+    [Theory]
+    [InlineData("""<PackageReference Include="Stride.Core" IncludeAssets="contentfiles" />""", "4.9.9", true)]
+    [InlineData("""<PackageReference Include="Stride.Core" IncludeAssets="contentfiles" />""", "4.9.8", false)]
+    [InlineData("""<PackageReference Include="Stride.Core" VersionOverride="4.9.9" IncludeAssets="contentfiles" />""", "4.9.8", true)]
+    public void TheMarkerVersionCanComeFromCentralPackageManagement(string marker, string centralVersion, bool passes)
+    {
+        Game();
+        workspace.Write("My Templates/Directory.Packages.props", $"""
+            <Project>
+              <PropertyGroup>
+                <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageVersion Include="Stride.Core" Version="{centralVersion}" />
+              </ItemGroup>
+            </Project>
+            """);
+        Project("""<StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />""", marker: marker);
+
+        var (exitCode, log) = MSBuild("StrideCheckTemplateMarker");
+
+        Assert.Equal(passes, exitCode == 0);
+        if (!passes)
+            Assert.Contains("at version '4.9.8'", log);
+    }
+
+    [Theory]
+    [InlineData("""PackageId="Acme.Plugin.Runtime" """)]
+    [InlineData("""Version="2.0.0" """)]
+    public void APackageIdOrAVersionAloneOnAListedProjectIsAnError(string metadata)
+    {
+        Game(pluginReference: true);
+        workspace.Write("Plugin Source/Acme.Plugin.csproj", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Version>0.1.0</Version></PropertyGroup></Project>""");
+        Project($"""
+            <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />
+            <StrideTemplatePackageProject Include="../Plugin Source/Acme.Plugin.csproj" {metadata}/>
+            """);
+
+        var (exitCode, log) = MSBuild("StrideGenerateTemplateContent");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("both PackageId and Version", log);
+    }
+
+    [Fact]
+    public void TheAuthorReachesTheTemplatesAsWritten()
+    {
+        const string author = "Fun$oft \"FS\" `x` 100% & co";
+        Game();
+        Project("""<StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />""",
+            properties: $"<StrideTemplateAuthor>{System.Security.SecurityElement.Escape(author)}</StrideTemplateAuthor>");
+
+        var (exitCode, log) = MSBuild("StrideGenerateTemplateContent");
+
+        Assert.True(exitCode == 0, log);
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Content("acme-demo/.template.config/template.json")),
+            new System.Text.Json.JsonDocumentOptions { AllowTrailingCommas = true });
+        Assert.Equal(author, json.RootElement.GetProperty("author").GetString());
+    }
+
+    [Theory]
     [InlineData("stride-thing", "Acme.Templates", true)]
     [InlineData("acme-thing", "Acme.Templates", false)]
     [InlineData("stride-thing", "Stride.Templates.X", false)]
     public void AStrideShortNameWarnsOutsideStride(string shortName, string packageId, bool warns)
     {
         Game();
-        Project($"""<StrideSampleTemplate Include="{shortName}" SamplePath="../Demo" />""", packageId: packageId);
+        Project($"""<StrideSampleTemplate Include="{shortName}" SamplePath="../Demo Game" />""", packageId: packageId);
 
         var (exitCode, log) = MSBuild("StrideGenerateTemplateContent");
 
         Assert.True(exitCode == 0, log);
-        Assert.Equal(warns, log.Contains($"warning", StringComparison.Ordinal) && log.Contains(shortName, StringComparison.Ordinal));
+        Assert.Equal(warns, log.Contains($"The template short name '{shortName}' starts with 'stride-'", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -196,7 +273,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
             """);
         Pack();
         Project("""
-            <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo" />
+            <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />
             <StrideSampleTemplate Include="acme-pack-rocks" SamplePath="../Rocks" />
             """);
 
@@ -206,6 +283,33 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
         Assert.Equal(verify, log.Contains("Template 'acme-demo': built TemplateCheck.Game", StringComparison.Ordinal));
         Assert.Equal(verify, log.Contains("Template 'acme-pack-rocks' is an asset pack", StringComparison.Ordinal));
         Assert.False(Directory.Exists(workspace.FullPath("My Templates/obj/template-verify/acme-demo")));
+    }
+
+    [Fact]
+    public void TheVerifyFolderNeedsNoTrailingSeparator()
+    {
+        Game(gameProject: """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+              </PropertyGroup>
+            </Project>
+            """);
+        Project("""<StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />""");
+        workspace.Write("checks/acme-demo/mine.txt", "not the verifier's");
+
+        var (exitCode, log) = MSBuild("StrideGenerateTemplateContent", "-p:StrideVerifyTemplates=true", "-p:StrideVerifyTemplatesPath=../checks");
+
+        // The folder of that name is not one the verifier made: it is left as it is.
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("mine.txt", Directory.EnumerateFiles(workspace.FullPath("checks/acme-demo")).Select(Path.GetFileName));
+        Assert.False(Directory.Exists(workspace.FullPath("checksacme-demo")));
+
+        File.Delete(workspace.FullPath("checks/acme-demo/mine.txt"));
+        (exitCode, log) = MSBuild("StrideGenerateTemplateContent", "-p:StrideVerifyTemplates=true", "-p:StrideVerifyTemplatesPath=../checks");
+
+        Assert.True(exitCode == 0, log);
+        Assert.Contains("Template 'acme-demo': built TemplateCheck.Game", log);
     }
 
     private void AssertPluginPackage(string packageId, string version)
@@ -219,13 +323,13 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
     // A game sample: a package and its project, with a reference to the plugin's project when asked.
     private void Game(bool pluginReference = false, string? gameProject = null)
     {
-        workspace.Write("Demo/Demo.sdtpl", """
+        workspace.Write("Demo Game/Demo.sdtpl", """
             !TemplateSample
             Name: Demo
             Scope: Session
             DefaultOutputName: Demo
             """);
-        workspace.Write("Demo/Demo.Game/Demo.Game.csproj", gameProject ?? $"""
+        workspace.Write("Demo Game/Demo.Game/Demo.Game.csproj", gameProject ?? $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <ItemGroup>
                 <PackageReference Include="Stride.Engine" Version="$(AcmeStrideVersion)" />
@@ -233,7 +337,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
               </ItemGroup>
             </Project>
             """);
-        workspace.Write("Demo/Demo.Game/Demo.Game.sdpkg", """
+        workspace.Write("Demo Game/Demo.Game/Demo.Game.sdpkg", """
             !Package
             SerializedVersion: {Assets: 3.1.0.0}
             Meta:

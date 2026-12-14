@@ -24,13 +24,22 @@ public sealed class TemplateVerifier
     /// <summary>The name of the project made from the template.</summary>
     private const string ProjectName = "TemplateCheck";
 
+    /// <summary>The file that marks a work folder as the verifier's own, which it may empty.</summary>
+    private const string WorkFolderMark = ".stride-template-verify";
+
+    /// <summary>Variables of the build that runs the verifier, which would mix its SDK into the builds of the project.</summary>
+    private static readonly string[] OuterBuildVariables = ["MSBUILD_EXE_PATH", "MSBuildExtensionsPath", "MSBuildSDKsPath", "MSBUILDENSURESTDOUTFORTASKPROCESSES"];
+
     /// <summary>The folder of the generated template, with its <c>.template.config</c>.</summary>
     public required string ContentPath { get; init; }
 
     /// <summary>The <c>dotnet new</c> short name of the template.</summary>
     public required string ShortName { get; init; }
 
-    /// <summary>The folder where the project is made; emptied first, removed when the template builds.</summary>
+    /// <summary>
+    /// The folder where the project is made; emptied first, removed when the template builds. A folder with files that the
+    /// verifier did not make is left as it is, and the run fails.
+    /// </summary>
     public required string WorkPath { get; init; }
 
     /// <summary>Arguments added to each <c>dotnet build</c>, such as a restore source.</summary>
@@ -54,8 +63,16 @@ public sealed class TemplateVerifier
 
         var workPath = Path.GetFullPath(WorkPath);
         if (Directory.Exists(workPath))
+        {
+            if (Directory.EnumerateFileSystemEntries(workPath).Any() && !File.Exists(Path.Combine(workPath, WorkFolderMark)))
+            {
+                logger.Error($"Template '{ShortName}': the folder {workPath} holds files that the verify step did not make. Empty it, or choose another folder.");
+                return false;
+            }
             Directory.Delete(workPath, recursive: true);
+        }
         Directory.CreateDirectory(workPath);
+        File.WriteAllText(Path.Combine(workPath, WorkFolderMark), "");
         // Empty files stop MSBuild's search upward: the project gets nothing from the folders around the work folder
         foreach (var file in new[] { "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props" })
             File.WriteAllText(Path.Combine(workPath, file), "<Project />\n");
@@ -85,7 +102,14 @@ public sealed class TemplateVerifier
         }
 
         logger.Info($"Template '{ShortName}': built {string.Join(", ", projects.Select(Path.GetFileNameWithoutExtension))}");
-        Directory.Delete(workPath, recursive: true);
+        try
+        {
+            Directory.Delete(workPath, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.Warning($"Template '{ShortName}': could not remove {workPath}: {ex.Message}");
+        }
         return true;
     }
 
@@ -121,6 +145,8 @@ public sealed class TemplateVerifier
         start.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
         start.Environment["DOTNET_NOLOGO"] = "1";
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        foreach (var variable in OuterBuildVariables)
+            start.Environment.Remove(variable);
 
         var output = new StringBuilder();
         using var process = new Process { StartInfo = start };

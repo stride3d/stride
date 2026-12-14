@@ -411,7 +411,7 @@ Cache/
         sb.AppendLine("  \"$schema\": \"http://json.schemastore.org/template\",");
         sb.AppendLine($"  \"author\": \"{JsonEscape(Author)}\",");
         sb.AppendLine($"  \"classifications\": [{classifications}],");
-        sb.AppendLine($"  \"identity\": \"{identity}\",");
+        sb.AppendLine($"  \"identity\": \"{JsonEscape(identity)}\",");
         sb.AppendLine($"  \"name\": \"{displayName}\",");
         sb.AppendLine($"  \"shortName\": \"{shortName}\",");
         if (description.Length > 0)
@@ -1720,7 +1720,7 @@ Cache/
         sb.AppendLine("  \"$schema\": \"http://json.schemastore.org/template\",");
         sb.AppendLine($"  \"author\": \"{JsonEscape(Author)}\",");
         sb.AppendLine($"  \"classifications\": [{classifications}],");
-        sb.AppendLine($"  \"identity\": \"{identity}\",");
+        sb.AppendLine($"  \"identity\": \"{JsonEscape(identity)}\",");
         sb.AppendLine($"  \"name\": \"{displayName}\",");
         sb.AppendLine($"  \"shortName\": \"{shortName}\",");
         if (description.Length > 0)

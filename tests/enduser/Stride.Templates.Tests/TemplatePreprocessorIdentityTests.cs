@@ -40,13 +40,13 @@ public sealed class TemplatePreprocessorIdentityTests : IDisposable
         Game();
         Pack(withId: false);
 
-        var game = Run("Game", "acme-game", "Color-Rise \"CR\"", "ColorRise.Tessera.Templates");
-        var pack = Run("Pack", "acme-pack", "Color-Rise \"CR\"", "ColorRise.Tessera.Templates");
+        var game = Run("Game", "acme-game", "Color-Rise \"CR\"", "ColorRise \"Tessera\"");
+        var pack = Run("Pack", "acme-pack", "Color-Rise \"CR\"", "ColorRise \"Tessera\"");
 
         Assert.Equal("Color-Rise \"CR\"", game.GetProperty("author").GetString());
-        Assert.Equal("ColorRise.Tessera.Templates.acme-game", game.GetProperty("identity").GetString());
+        Assert.Equal("ColorRise \"Tessera\".acme-game", game.GetProperty("identity").GetString());
         Assert.Equal("Color-Rise \"CR\"", pack.GetProperty("author").GetString());
-        Assert.Equal("ColorRise.Tessera.Templates.acme-pack", pack.GetProperty("identity").GetString());
+        Assert.Equal("ColorRise \"Tessera\".acme-pack", pack.GetProperty("identity").GetString());
     }
 
     [Fact]
