@@ -55,6 +55,17 @@ public static class TemplatePackageRule
     public const string MarkerDependencyId = "Stride.Core";
 
     /// <summary>
+    /// Whether <paramref name="entryPath"/>, a file of a package, is the <c>template.json</c> of one of its templates:
+    /// <c>content/.template.config/template.json</c> or <c>content/&lt;template&gt;/.template.config/template.json</c>.
+    /// </summary>
+    public static bool IsTemplateConfigFile(string entryPath)
+    {
+        var parts = entryPath.Split('/', '\\');
+        return parts.Length is 3 or 4 && parts[0].Equals("content", StringComparison.OrdinalIgnoreCase)
+            && parts[^2] == ".template.config" && parts[^1].Equals("template.json", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// Whether a template package marked with <paramref name="markerFloor"/> suits <paramref name="engine"/>: its marker
     /// names an engine no newer. An unmarked package has unknown compatibility, so it never qualifies here;
     /// <see cref="Select"/> keeps its own last-resort fallback.

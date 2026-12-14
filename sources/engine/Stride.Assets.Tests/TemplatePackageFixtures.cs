@@ -40,11 +40,13 @@ internal static class TemplatePackageFixtures
             """;
         using (var writer = new StreamWriter(zip.CreateEntry($"{id}.nuspec").Open()))
             writer.Write(nuspec);
+        // An empty short name puts the template at the root of content
         foreach (var (shortName, type) in templates ?? [("game", "project")])
         {
-            using (var writer = new StreamWriter(zip.CreateEntry($"content/{shortName}/.template.config/template.json").Open()))
+            var templateFolder = shortName.Length == 0 ? "content" : $"content/{shortName}";
+            using (var writer = new StreamWriter(zip.CreateEntry($"{templateFolder}/.template.config/template.json").Open()))
                 writer.Write($$"""{ "identity": "{{id}}.{{shortName}}", "name": "{{shortName}}", "shortName": "{{shortName}}", "sourceName": "MyTemplate", "classifications": ["Stride"], "tags": { "language": "C#", "type": "{{type}}" } }""");
-            using (var writer = new StreamWriter(zip.CreateEntry($"content/{shortName}/MyTemplate.txt").Open()))
+            using (var writer = new StreamWriter(zip.CreateEntry($"{templateFolder}/MyTemplate.txt").Open()))
                 writer.Write("content");
         }
         return path;

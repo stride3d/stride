@@ -216,9 +216,7 @@ public sealed class DotNetNewTemplateRegistry : IDisposable
                 using var zip = System.IO.Compression.ZipFile.OpenRead(source);
                 foreach (var entry in zip.Entries)
                 {
-                    var parts = entry.FullName.Split('/', '\\');
-                    if (parts.Length is < 3 or > 4 || !parts[0].Equals("content", StringComparison.OrdinalIgnoreCase)
-                        || parts[^2] != ".template.config" || !parts[^1].Equals("template.json", StringComparison.OrdinalIgnoreCase))
+                    if (!TemplatePackageRule.IsTemplateConfigFile(entry.FullName))
                         continue;
                     using var reader = new StreamReader(entry.Open());
                     if (IdentityOf(reader.ReadToEnd()) is { } identity)

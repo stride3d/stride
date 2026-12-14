@@ -46,6 +46,18 @@ public sealed class TestTemplatePackageInstaller : IDisposable
     }
 
     [Fact]
+    public void ATemplateAtTheRootOfContentIsCountedAsTheRegistryReadsIt()
+    {
+        var path = WriteNupkg(folder, "Foo.Templates", "1.0.0", templates: [("", "project"), ("foo-pack", "item")]);
+
+        var info = installer.InspectFile(path);
+
+        Assert.Equal(1, info.GameTemplates);
+        Assert.Equal(1, info.AssetPacks);
+        Assert.Equal(2, DotNetNewTemplateRegistry.ReadTemplateIdentities(path).Count);
+    }
+
+    [Fact]
     public void APackageOfAnotherTypeIsRefused()
         => Assert.Equal("Foo.Templates 1.0.0 is not a template package: it does not declare the NuGet package type Template.",
             installer.Refusal(installer.InspectFile(WriteNupkg(folder, "Foo.Templates", "1.0.0", packageType: "Dependency"))));
