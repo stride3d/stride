@@ -9,8 +9,8 @@
     <!-- The VR headset provider is written in graphics compositor assets -->
     <StrideContainsAssetTypes>true</StrideContainsAssetTypes>
   </PropertyGroup>
-  <!-- Windows only, for every graphics API: a package has one runtimes/ folder for all of them. Outputs for another API
-       than Direct3D11 leave them out: StrideGraphicsApiSpecificNative in Stride.GraphicsApiSpecificPackages.targets -->
+  <!-- Windows only, for every graphics API: a package has one runtimes/ folder for all of them. Outputs for an API that
+       doesn't load them leave them out: StrideGraphicsApiSpecificNative in Stride.GraphicsApiSpecificPackages.targets -->
   <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == '' Or '$(TargetPlatformIdentifier)' == 'Windows' ">
     <StrideNativeLib Include="..\..\..\..\deps\OpenVR\$(StridePlatformDeps)\**\openvr_api.*;..\..\..\..\deps\OpenXR\$(StridePlatformDeps)\**\openxr_loader.dll">
       <Link>runtimes\%(RecursiveDir)native\%(Filename)%(Extension)</Link>
@@ -30,6 +30,7 @@
     <PackageReference Include="Silk.NET.OpenXR" PrivateAssets="compile" />
     <PackageReference Include="Silk.NET.OpenXR.Extensions.FB" PrivateAssets="compile" />
     <PackageReference Include="Silk.NET.Direct3D11" Condition="'$(TargetFramework)' == '$(StrideFramework)' Or '$(TargetFramework)' == '$(StrideFrameworkUWP)'" PrivateAssets="compile" />
+    <PackageReference Include="Silk.NET.Direct3D12" Condition="'$(TargetFramework)' == '$(StrideFramework)' Or '$(TargetFramework)' == '$(StrideFrameworkUWP)'" PrivateAssets="compile" />
   </ItemGroup>
   <Import Project="$(StrideRoot)sources/sdk/Stride.Build.Sdk/Sdk/Sdk.targets" />
 </Project>

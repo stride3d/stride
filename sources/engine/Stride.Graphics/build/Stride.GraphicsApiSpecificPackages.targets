@@ -39,8 +39,9 @@
        other APIs, from packages and project references alike; a multi-API host keeps them all, in its root. -->
   <ItemGroup>
     <StrideGraphicsApiSpecificNative Include="WinPixEventRuntime" GraphicsApis="Direct3D12" />
-    <!-- Every VR backend of Stride.VirtualReality is Direct3D11 only -->
-    <StrideGraphicsApiSpecificNative Include="openvr_api;openxr_loader" GraphicsApis="Direct3D11" />
+    <!-- The VR backends of Stride.VirtualReality: OpenVR on Direct3D11, OpenXR on Direct3D11 and Direct3D12 -->
+    <StrideGraphicsApiSpecificNative Include="openvr_api" GraphicsApis="Direct3D11" />
+    <StrideGraphicsApiSpecificNative Include="openxr_loader" GraphicsApis="Direct3D11;Direct3D12" />
   </ItemGroup>
 
   <!-- Stride libraries that pull API-specific packages.  A package is treated

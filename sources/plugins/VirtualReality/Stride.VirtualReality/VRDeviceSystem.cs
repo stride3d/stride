@@ -113,6 +113,9 @@ postswitch:
 #if STRIDE_GRAPHICS_API_DIRECT3D11
             VRApi.OpenVR => new OpenVRHmd(),
             VRApi.OpenXR => OpenXRHmd.New(RequestPassthrough),
+#elif STRIDE_GRAPHICS_API_DIRECT3D12
+            VRApi.OpenVR => null,
+            VRApi.OpenXR => OpenXRHmd.New(RequestPassthrough),
 #else
             VRApi.OpenVR or VRApi.OpenXR => null,
 #endif

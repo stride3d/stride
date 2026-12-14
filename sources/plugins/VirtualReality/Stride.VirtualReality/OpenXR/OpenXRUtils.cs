@@ -17,7 +17,11 @@ namespace Stride.VirtualReality
 {
     internal static unsafe class OpenXRUtils
     {
-        public const string XR_KHR_D3D11_ENABLE_EXTENSION_NAME = "XR_KHR_D3D11_enable";
+#if STRIDE_GRAPHICS_API_DIRECT3D11
+        public const string GraphicsExtensionName = "XR_KHR_D3D11_enable";
+#elif STRIDE_GRAPHICS_API_DIRECT3D12
+        public const string GraphicsExtensionName = "XR_KHR_D3D12_enable";
+#endif
         public const string XR_FB_PASSTHROUGH_EXTENSION_NAME = "XR_FB_passthrough";
 
         public static bool Success(this Result result) => result >= 0;
@@ -47,8 +51,8 @@ namespace Stride.VirtualReality
             logger.Debug("Installing extensions");
 
             var openXrExtensions = new List<String>();
-#if STRIDE_GRAPHICS_API_DIRECT3D11
-            openXrExtensions.Add(XR_KHR_D3D11_ENABLE_EXTENSION_NAME);
+#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12
+            openXrExtensions.Add(GraphicsExtensionName);
 #endif
 #if DEBUG_OPENXR
             openXrExtensions.Add("XR_EXT_debug_utils");
@@ -97,10 +101,10 @@ namespace Stride.VirtualReality
                 logger.Debug(e);
             }
 
-#if STRIDE_GRAPHICS_API_DIRECT3D11
-            if (!availableExtensions.Contains("XR_KHR_D3D11_enable"))
+#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12
+            if (!availableExtensions.Contains(GraphicsExtensionName))
             {
-                logger.Error($"OpenXR error! Current implementation doesn't support Direct3D 11");
+                logger.Error($"The OpenXR runtime doesn't have {GraphicsExtensionName}");
                 return default;
             }
 #endif
