@@ -305,6 +305,7 @@ namespace Stride.Assets
             registry.Project("4.5.9.0", "Set `StrideContainsAssetTypes` on a library that targets Windows only, since the asset compiler and Game Studio now load such a library only when it asks for it", UpgradeWindowsOnlyLibrary);
             registry.Project("4.5.10.0", "Add a `Stride.VirtualReality` reference to a project that uses VR, since VR left `Stride.Engine`", UpgradeVirtualRealityPackage);
             registry.Project("4.5.11.0", "Declare the textures, samplers and buffers of a `cbuffer` block in an `rgroup` of the same name in `.sdsl` files", UpgradeResourcesInCBuffers);
+            registry.Project("4.5.12.0", "Write `SamplerState` in place of the types `sampler` and `Sampler` in `.sdsl` files", UpgradeSamplerTypes);
         }
 
         private static bool IsSkippedPackage(string packageName)

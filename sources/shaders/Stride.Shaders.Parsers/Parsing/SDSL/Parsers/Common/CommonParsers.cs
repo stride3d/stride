@@ -147,6 +147,7 @@ public static class Parsers
         storageClass = StorageClass.None;
         bool matched = false;
         // legacy
+        var modifiersEnd = scanner.Position;
         while (
             Tokens.AnyOf(
                 [
@@ -218,7 +219,10 @@ public static class Parsers
             else if (match == "column_major")
                 typeModifier = TypeModifier.ColumnMajor;
             else break;
+            modifiersEnd = scanner.Position;
         }
+        // AnyOf can consume the start of a type such as sampler or sampleData.
+        scanner.Position = modifiersEnd;
         if (!advance)
             scanner.Position = position;
         return matched;

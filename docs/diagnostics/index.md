@@ -41,6 +41,7 @@ The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.
 - [SDSL0316](SDSL0316.md): a texture, sampler or buffer in a `cbuffer`
 - [SDSL0317](SDSL0317.md): a `[Link]` name without quotes that is not a generic parameter
 - [SDSL0318](SDSL0318.md): an `[unroll]` count that is not a constant integer greater than 0
+- [SDSL0319](SDSL0319.md): `sampler` or `Sampler` as a type, in place of `SamplerState`
 
 ## References
 

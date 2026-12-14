@@ -7,11 +7,11 @@ using Stride.Shaders.Compilers.SDSL;
 namespace Stride.Shaders.Parsers.Tests;
 
 /// <summary>
-/// Errors that give a code and the file, line and column: an unknown type (SDSL0190), a missing parent shader (SDSL0191), an
-/// assignment to a value (SDSL0103), a call that matches no method or intrinsic (SDSL0110, SDSL0109, SDSL0162), a resource in
-/// a cbuffer (SDSL0316), a texture index of another size (SDSL0151), a method used as a value (SDSL0167), a local declared
-/// twice (SDSL0101), an append or consume buffer or a buffer counter (SDSL0180), and a stream read before any stage writes
-/// it (SDSL0194, found when the effect is mixed).
+/// Errors that give a code and the file, line and column: an unknown type (SDSL0190), sampler or Sampler as a type (SDSL0319), a
+/// missing parent shader (SDSL0191), an assignment to a value (SDSL0103), a call that matches no method or intrinsic (SDSL0110,
+/// SDSL0109, SDSL0162), a resource in a cbuffer (SDSL0316), a texture index of another size (SDSL0151), a method used as a value
+/// (SDSL0167), a local declared twice (SDSL0101), an append or consume buffer or a buffer counter (SDSL0180), and a stream read
+/// before any stage writes it (SDSL0194, found when the effect is mixed).
 /// </summary>
 public class CodedErrorTests : IDisposable
 {
@@ -26,14 +26,55 @@ public class CodedErrorTests : IDisposable
     [Fact]
     public void UnknownTypeHasCodeAndLocation()
     {
-        // VL.Fuse's FuseCommonDraw: Sampler instead of SamplerState, in a parameter
         var message = CompileError("UnknownType", """
             shader UnknownType
             {
-                float4 Fetch(Texture2D t, Sampler s, float2 uv) { return t.Sample(s, uv); }
+                float4 Fetch(Texture2D t, SamplerStates s, float2 uv) { return t.Sample(s, uv); }
             };
             """);
-        Assert.Contains("UnknownType.sdsl(3,31): SDSL0190: Unknown type Sampler.", message);
+        Assert.Contains("UnknownType.sdsl(3,31): SDSL0190: Unknown type SamplerStates.", message);
+    }
+
+    // HLSL's sampler, and Sampler, which Stride 4.3 accepted (VL.VIOSOWarpBlend's members, VL.Fuse's FuseCommonDraw's parameter)
+    [Theory]
+    [InlineData("sampler Linear;", "Linear", "(4,5): SDSL0319: sampler is not a type in SDSL. Write SamplerState, or SamplerComparisonState for a comparison sampler.")]
+    [InlineData("Sampler Linear;", "Linear", "(4,5): SDSL0319: Sampler is not a type in SDSL.")]
+    [InlineData("stage sampler Linear;", "Linear", "(4,11): SDSL0319: sampler is not a type in SDSL.")]
+    [InlineData("float4 Fetch(Texture2D t, Sampler s, float2 uv) { return t.Sample(s, uv); }", "Clamp", "(4,31): SDSL0319: Sampler is not a type in SDSL.")]
+    [InlineData("float4 Fetch(float2 uv) { sampler s = Clamp; return Texture.Sample(s, uv); }", "Clamp", "(4,31): SDSL0319: sampler is not a type in SDSL.")]
+    public void SamplerTypeHasCode(string declaration, string sampler, string expected)
+    {
+        var message = CompileError("SamplerType", $$"""
+            shader SamplerType
+            {
+                Texture2D Texture;
+                {{declaration}}
+                SamplerState Clamp;
+                float4 Read(float2 uv) { return Texture.Sample({{sampler}}, uv); }
+            };
+            """);
+        Assert.True(message.Contains($"SamplerType.sdsl{expected}"), message);
+    }
+
+    [Fact]
+    public void SamplerStateMemberCompiles()
+    {
+        Write("SamplerStateMember", """
+            shader SamplerStateMember
+            {
+                stream float4 ColorTarget : SV_Target0;
+                stream float2 TexCoord : TEXCOORD0;
+
+                Texture2D Texture;
+                SamplerState Linear;
+
+                void PSMain()
+                {
+                    streams.ColorTarget = Texture.Sample(Linear, streams.TexCoord);
+                }
+            };
+            """);
+        new ShaderLoader(sourceDir.FullName, "./assets/Stride/SDSL").LoadExternalBuffer("SamplerStateMember", [], out _, out _, out _);
     }
 
     [Fact]
