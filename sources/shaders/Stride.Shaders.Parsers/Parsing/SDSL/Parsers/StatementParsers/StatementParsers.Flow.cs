@@ -137,11 +137,11 @@ public record struct FlowParsers : IParser<Flow>
             else return Parsers.Exit(ref scanner, result, out parsed, position, new(SDSLErrorMessages.SDSL0036, scanner[scanner.Position], scanner.Memory));
 
             Parsers.Spaces0(ref scanner, result, out _);
-            // Parsing the condition
-
-            if (ExpressionParser.Expression(ref scanner, result, out condition)
-                && Parsers.FollowedBy(ref scanner, Tokens.Char(';'), withSpaces: true, advance: true)) { }
-            else return Parsers.Exit(ref scanner, result, out parsed, position, new(SDSLErrorMessages.SDSL0037, scanner[scanner.Position], scanner.Memory));
+            // Parsing the condition, which may be empty
+            if (!Tokens.Char(';', ref scanner))
+                ExpressionParser.Expression(ref scanner, result, out condition);
+            if (!Parsers.FollowedBy(ref scanner, Tokens.Char(';'), withSpaces: true, advance: true))
+                return Parsers.Exit(ref scanner, result, out parsed, position, new(SDSLErrorMessages.SDSL0037, scanner[scanner.Position], scanner.Memory));
 
             Parsers.Spaces0(ref scanner, result, out _);
             // parsing the final expression
