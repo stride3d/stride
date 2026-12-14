@@ -173,17 +173,24 @@ game template.
 
 The reference to `Stride.Core` is the marker: Game Studio and the CLI read the engine version of the templates
 from the package's dependencies. A package cannot add a reference to the project that uses it, so the project
-writes this line, and the build stops if it is missing or names another version than `Stride.Templates.Build`.
+writes this line, and the build stops if it is missing, names another version than `Stride.Templates.Build`, or
+is left out of the package's dependencies (`IncludeAssets="none"`, `PrivateAssets="all"`).
 `IncludeAssets="contentfiles"` keeps it in the package's dependencies without using anything of `Stride.Core`.
+With central package management, the version comes from `VersionOverride` or the `PackageVersion` item, and it
+is compared as written: give a number, not a range.
 
 | Item or property | What it does |
 |---|---|
 | `StrideSampleTemplate` | One template. `Include` is its short name, `SamplePath` its sample folder. |
 | `ExcludeFolders` (metadata of `StrideSampleTemplate`) | Folders of the sample to leave out (tests, tools), relative to it, separated by `;`. Each must exist in the sample; a project of the template that references one of them stops the build. |
-| `StrideTemplatePackageProject` | A project outside the samples that ships as a package. A sample's reference to it becomes a `PackageReference` to its package, at the id and version the project packs (read from the project; `PackageId` and `Version` metadata win). A reference to any other project outside the sample that is not an asset pack stops the build. |
-| `StrideTemplateAuthor`, `StrideTemplateIdentityPrefix` | The `author` written in each template (default: `Authors`, else `PackageId`) and the start of its identity, `<prefix>.<short name>` (default: `PackageId`). |
+| `StrideTemplatePackageProject` | A project outside the samples that ships as a package. A sample's reference to it becomes a `PackageReference` to its package, at the id and version the project packs, read from the project, or given by both `PackageId` and `Version` metadata (then the project is not read; one of the two alone stops the build). The reference keeps its `Condition` and its `PrivateAssets`, `IncludeAssets` and `ExcludeAssets`. A reference to any other project outside the sample that is not an asset pack stops the build. |
+| `StrideTemplateAuthor`, `StrideTemplateIdentityPrefix` | The `author` written in each template (default: `Authors`, which the .NET SDK sets to the project's name when the project has none) and the start of its identity, `<prefix>.<short name>` (default: `PackageId`). |
+| `StrideTemplatesEngineVersion` | The Stride version stamped into the templates, which the marker must name (default: the version of `Stride.Templates.Build`). |
+| `StrideTemplateMarkerCheck` | `false`: the marker is not checked. |
+| `StrideTemplatesSkipPrune` | `true`: keep the assets of a game that no scene or root asset uses (faster, larger package). |
+| `StrideTemplateContentRoot` | Where the templates are made before the pack (default: `obj/template-content`). Emptied at each pack. |
 | `StrideVerifyTemplates` | `true`: after the templates are made, install them in a private `dotnet new` registry, create a game from each game template in a folder where no `Directory.Build.*` file applies, and build it. Asset packs are not checked this way. |
-| `StrideVerifyTemplatesPath` | Where those games are made (default: `obj/template-verify/`). A game that does not build is left there. |
+| `StrideVerifyTemplatesPath` | Where those games are made, one folder per template (default: `obj/template-verify/`). A game that does not build is left there. A folder of that name with files the check did not make stops it. |
 | `StrideVerifyTemplatesBuildArguments` | Arguments of those builds, separated by `;`, such as `--source` with a folder of packages that are not on nuget.org yet. |
 
 What a sample must be:

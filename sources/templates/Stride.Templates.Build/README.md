@@ -29,8 +29,8 @@ The package holds the Stride template generator and the build targets that turn 
 
 - `StrideSampleTemplate`: one template. `Include` is its short name: start it with a prefix of your own, not `stride-`. `SamplePath` is the sample folder, with a `.sdtpl` file that says whether it is a game (`!TemplateSample`) or an asset pack (`!TemplateAssetPack`). `ExcludeFolders` lists folders of the sample to leave out.
 - `StrideTemplatePackageProject`: a project of yours that ships as a package. A sample's reference to it becomes a reference to its package, at the version the project packs.
-- The reference to `Stride.Core` names the Stride version of the templates. Give it the version of `Stride.Templates.Build`: the build checks it.
+- The reference to `Stride.Core` names the Stride version of the templates. Give it the version of `Stride.Templates.Build`, and keep `IncludeAssets="contentfiles"`: the build checks both.
 
 `dotnet pack` makes the package. `dotnet pack -p:StrideVerifyTemplates=true` also creates a game from each game template, in a folder that nothing above configures, and builds it.
 
-What a sample must be, and every setting: [Stride template packages](https://github.com/stride3d/stride/blob/master/sources/templates/README.md).
+What a sample must be, and the other settings: [Stride template packages](https://github.com/stride3d/stride/blob/master/sources/templates/README.md).

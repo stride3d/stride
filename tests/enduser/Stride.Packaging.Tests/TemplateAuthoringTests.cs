@@ -20,7 +20,7 @@ namespace Stride.Packaging.Tests;
 /// Stride.Templates.Build, with a game whose sample uses a plugin of the same author, and an asset pack. The package
 /// packs, the game made from it builds, and the CLI and Game Studio accept it.
 /// </summary>
-public class TemplateAuthoringTests : IDisposable
+public sealed class TemplateAuthoringTests : IDisposable
 {
     private readonly ITestOutputHelper output;
     private readonly List<string> caseDirs = [];
