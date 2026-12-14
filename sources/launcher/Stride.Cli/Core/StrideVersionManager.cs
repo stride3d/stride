@@ -114,6 +114,27 @@ public sealed class StrideVersionManager
         return ToStrideVersion(installed.Version);
     }
 
+    /// <summary>
+    ///   Installs <paramref name="version"/> from the packages in <paramref name="folder"/>, such as the packages of a CI run,
+    ///   and returns it. The folder is a source of this install only: the NuGet.config is left as is.
+    /// </summary>
+    public async Task<StrideVersion> InstallFrom(string folder, PackageVersion version, IProgress<InstallProgress>? progress, CancellationToken cancellationToken)
+    {
+        EnsureNotInstalled(version);
+        store.AddSessionPackageSource($"Stride {version} from {folder}", folder);
+        return await Install(version.ToString(), includePrerelease: false, includeNightly: false, tag: null, progress, cancellationToken);
+    }
+
+    /// <summary>
+    ///   Throws when <paramref name="version"/> is installed: an install from a folder would keep its packages, which may be
+    ///   another build of this version.
+    /// </summary>
+    public void EnsureNotInstalled(PackageVersion version)
+    {
+        if (GetInstalled().Any(installed => installed.Version == version))
+            throw new InvalidOperationException($"Stride {version} is already installed. Run 'stride sdk uninstall {version}' first.");
+    }
+
     // Installs the other Game Studios of a version whose main package is installed, as the launcher does: each one not
     // installed yet that the sources publish at exactly that version (VersionRules.CompanionBuild).
     private async Task InstallCompanions(PackageVersion version, IProgress<InstallProgress>? progress, CancellationToken cancellationToken)
