@@ -81,7 +81,7 @@ So you just dispatch `release.yml` on the branch: it publishes the committed ver
 
 Each bump gives each checkout new dev packages, about 0.45 GB. The build removes this checkout's other ones, those with the same `-devN` and another number, from `bin/packages`, the local feed and the NuGet cache: each project after its pack, or after it makes its stub with `StrideRedirectPackages`. The first stub on a new number also removes all the stubs of the old one. A package in use is left whole for the next pack. A project on an old local number no longer restores, which fails the `upgrade` verb with `NU1102`, so keep upgrade test projects on a released version.
 
-To test the packages before they are published, dispatch with `deploy` and download them (`gh run download`, the command is in the run summary) while Deploy waits for its approval: Deploy signs and publishes those exact packages. A run without `deploy` only builds: it can't be deployed later.
+To test the packages before they are published, dispatch with `deploy`, and while Deploy waits for its approval, install them with `stride sdk install --run <run-id>`, as the run summary shows: Deploy signs and publishes those exact packages. Uninstall them afterwards with `stride sdk uninstall <version>`: they have the release's version, so they would be used in place of the published packages. A run without `deploy` only builds: it can't be deployed later.
 
 ## Nightly builds
 
