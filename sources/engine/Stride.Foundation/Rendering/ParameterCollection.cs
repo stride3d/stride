@@ -114,6 +114,14 @@ namespace Stride.Rendering
             return result;
         }
 
+        /// <summary>Gets the bytes of a value parameter of this collection, all its elements included.</summary>
+        /// <param name="parameterKeyInfo">A value parameter of this collection, from <see cref="ParameterKeyInfos"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="parameterKeyInfo"/> is an object or permutation parameter: its <see cref="ParameterKeyInfo.Offset"/> is -1.</exception>
+        public ReadOnlySpan<byte> GetValueBytes(ParameterKeyInfo parameterKeyInfo)
+        {
+            return DataValues.AsSpan(parameterKeyInfo.Offset, ComputeAlignedSizeMinusTrailingPadding(parameterKeyInfo.Key.Size, parameterKeyInfo.Count));
+        }
+
         public override string ToString()
         {
             var parameterKeysByType = ParameterKeyInfos.GroupBy(x => x.Key.Type);
