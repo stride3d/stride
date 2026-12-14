@@ -115,13 +115,15 @@ Cache/
     /// When set, staged <c>.csproj</c> files get this engine version stamped in: every literal
     /// <c>$EngineVersion$</c> (NewGame starter) and every concrete engine-family <c>Stride.*</c>
     /// <c>PackageReference</c> version of this engine's number (a sample commits the release, as
-    /// <c>4.5.4-beta</c>, which doesn't restore against a <c>4.5.4-dev2</c> build of it). That content
+    /// <c>4.5.4-beta</c>, which doesn't restore against a <c>4.5.4-dev2</c> build of it), and every one given by an
+    /// MSBuild property alone (<c>$(AcmeStrideVersion)</c>, as a plugin's sample writes it). That content
     /// instantiates as it is for every consumer, including plain <c>dotnet new</c>, which has no
     /// Stride-side rewrite hook.
     /// </summary>
     /// <remarks>
     /// A version of another number stays as the sample commits it: it records the upgrader gates the sample had, so
-    /// a project made from a sample behind the engine runs the gates above its version when it is upgraded.
+    /// a project made from a sample behind the engine runs the gates above its version when it is upgraded. The package
+    /// of a project of <see cref="PackageProjects"/> keeps its own version, whatever its name.
     /// </remarks>
     public string? EngineVersion { get; set; }
 
@@ -170,6 +172,12 @@ Cache/
     /// reference to its package.
     /// </summary>
     public List<TemplatePackageProject> PackageProjects { get; } = [];
+
+    /// <summary>The author written in <c>template.json</c>.</summary>
+    public string Author { get; set; } = "Stride";
+
+    /// <summary>The identity of a template whose <c>.sdtpl</c> has no <c>Id</c> is this prefix, a dot and its short name.</summary>
+    public string IdentityPrefix { get; set; } = "Stride.Templates";
 
     /// <summary>
     /// Map of original GUID → placeholder index (1-based). Populated by the GUID scan pass,
@@ -391,7 +399,7 @@ Cache/
         Directory.CreateDirectory(configDir);
 
         var shortName = TemplateName ?? "stride-pack";
-        var identity = Sdtpl?.Id?.ToString() ?? $"Stride.Templates.{shortName}";
+        var identity = Sdtpl?.Id?.ToString() ?? $"{IdentityPrefix}.{shortName}";
         var displayName = JsonEscape(Sdtpl?.Name ?? shortName);
         var description = JsonEscape(Sdtpl?.Description ?? string.Empty);
         var classifications = Sdtpl?.Group is { Length: > 0 } g
@@ -401,7 +409,7 @@ Cache/
         var sb = new StringBuilder();
         sb.AppendLine("{");
         sb.AppendLine("  \"$schema\": \"http://json.schemastore.org/template\",");
-        sb.AppendLine("  \"author\": \"Stride\",");
+        sb.AppendLine($"  \"author\": \"{JsonEscape(Author)}\",");
         sb.AppendLine($"  \"classifications\": [{classifications}],");
         sb.AppendLine($"  \"identity\": \"{identity}\",");
         sb.AppendLine($"  \"name\": \"{displayName}\",");
@@ -516,6 +524,14 @@ Cache/
 
     private static string GetValue(XObject node) => node is XAttribute attribute ? attribute.Value : ((XElement)node).Value;
 
+    /// <summary>
+    /// True when a version is only an MSBuild property, <c>$(Name)</c>: the way a plugin's projects share one Stride version.
+    /// </summary>
+    private static bool IsPropertyVersion(string version)
+        => version.Length > 3 && version.StartsWith("$(", StringComparison.Ordinal) && version.EndsWith(')')
+            && version.AsSpan(2, version.Length - 3).IndexOfAnyExcept("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") < 0
+            && (char.IsAsciiLetter(version[2]) || version[2] == '_');
+
     /// <summary>The number of a version, without its prerelease label and build metadata: <c>4.5.4</c> of <c>4.5.4-beta</c>.</summary>
     private static string NumberPart(string version) => version.Split('-', '+')[0];
 
@@ -550,9 +566,11 @@ Cache/
             foreach (var (include, version) in StrideReferences(doc))
             {
                 var value = GetValue(version);
-                // A remaining $placeholder$ is someone else's substitution point; community
-                // packages keep their committed version, and so does a sample on another number.
-                if (value.Contains('$') || value == EngineVersion || IsNonEnginePackage(include) || NumberPart(value) != NumberPart(EngineVersion!))
+                // A version given by a property is the engine's. A remaining $placeholder$ is someone else's substitution
+                // point; community packages and listed projects keep their version, and so does a sample on another number.
+                if (IsNonEnginePackage(include) || PackageReferenceIds.Contains(include) || value == EngineVersion)
+                    continue;
+                if (!IsPropertyVersion(value) && (value.Contains('$') || NumberPart(value) != NumberPart(EngineVersion!)))
                     continue;
                 if (version is XAttribute versionAttribute)
                     versionAttribute.Value = EngineVersion;
@@ -595,10 +613,11 @@ Cache/
             .Select(x => (x.Path, x.Content, Document: XDocument.Parse(x.Content, LoadOptions.PreserveWhitespace)))
             .ToList();
 
-        // Another $placeholder$ is no version yet
+        // A version given by a property is the engine being packed; another $placeholder$ is no version yet
         string? EngineVersionOf(XDocument doc)
-            => StrideReferences(doc).Where(x => !IsNonEnginePackage(x.Include))
-                .Select(x => string.IsNullOrEmpty(EngineVersion) ? GetValue(x.Version) : GetValue(x.Version).Replace("$EngineVersion$", EngineVersion))
+            => StrideReferences(doc).Where(x => !IsNonEnginePackage(x.Include) && !PackageReferenceIds.Contains(x.Include))
+                .Select(x => GetValue(x.Version))
+                .Select(x => string.IsNullOrEmpty(EngineVersion) ? x : IsPropertyVersion(x) ? EngineVersion : x.Replace("$EngineVersion$", EngineVersion))
                 .FirstOrDefault(x => !x.Contains('$'));
         var templateVersion = projects.Select(x => EngineVersionOf(x.Document)).FirstOrDefault(x => x is not null);
 
@@ -1644,7 +1663,7 @@ Cache/
         // Identity stable across reinstalls — prefer the .sdtpl Id (UI state survives engine
         // version bumps) and fall back to a name-derived literal for templates without an
         // explicit Id.
-        var identity = Sdtpl?.Id?.ToString() ?? $"Stride.Templates.{shortName}";
+        var identity = Sdtpl?.Id?.ToString() ?? $"{IdentityPrefix}.{shortName}";
         var displayName = JsonEscape(Sdtpl?.Name ?? shortName);
         var description = JsonEscape(Sdtpl?.Description ?? string.Empty);
         var defaultName = JsonEscape(Sdtpl?.DefaultOutputName ?? "MyGame");
@@ -1658,7 +1677,7 @@ Cache/
         var sb = new StringBuilder();
         sb.AppendLine("{");
         sb.AppendLine("  \"$schema\": \"http://json.schemastore.org/template\",");
-        sb.AppendLine("  \"author\": \"Stride\",");
+        sb.AppendLine($"  \"author\": \"{JsonEscape(Author)}\",");
         sb.AppendLine($"  \"classifications\": [{classifications}],");
         sb.AppendLine($"  \"identity\": \"{identity}\",");
         sb.AppendLine($"  \"name\": \"{displayName}\",");

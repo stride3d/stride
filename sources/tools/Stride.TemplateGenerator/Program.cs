@@ -77,6 +77,8 @@ internal static class Program
             { "platform-template-path=", "Reference template (typically NewGame) whose MyTemplate.{Linux,macOS,iOS,Android,Windows} folders are copied into the staged output when the input sample doesn't ship its own. Sibling-dir csproj/sdpkg references are rewritten to match the sample's library name. Omit to disable injection.", v => preprocessor.PlatformTemplatePath = v },
             { "exclude=", "A folder of the input to leave out, relative to it (repeatable). It must exist inside the input; a project the template keeps must not reference a project in it.", preprocessor.ExcludeFolders.Add },
             { "package-project=", "A project outside the input that ships as a package, as <project path>|<package id>|<version> (repeatable): a reference to it becomes a reference to the package.", packageProjects.Add },
+            { "author=", "The author written in template.json (default: Stride)", v => preprocessor.Author = v },
+            { "identity-prefix=", "The identity of a template whose .sdtpl has no Id is <prefix>.<short name> (default: Stride.Templates)", v => preprocessor.IdentityPrefix = v },
         };
 
         var extra = options.Parse(args);
