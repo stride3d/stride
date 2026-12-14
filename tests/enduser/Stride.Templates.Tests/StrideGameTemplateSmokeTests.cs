@@ -370,7 +370,7 @@ public class StrideGameTemplateSmokeTests
             "Template-engine machinery (.template.config) leaked into the game library");
     }
 
-    private static string? FindNupkg(string dir, string packageId)
+    internal static string? FindNupkg(string dir, string packageId)
     {
         // Glob `{packageId}.*.nupkg` would also match longer-prefix packages (e.g. searching
         // for "Stride.Templates.Games" matches "Stride.Templates.Games.Starters.<ver>.nupkg"

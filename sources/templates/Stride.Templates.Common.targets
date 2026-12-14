@@ -20,8 +20,9 @@
        has been built in this checkout. -->
   <Import Project="$(StrideRoot)build\Stride.Local.props" Condition="Exists('$(StrideRoot)build\Stride.Local.props')" />
 
-  <!-- What a template package is (Stride.Templates.Build is the package that gives these files to other projects) -->
-  <Import Project="$(MSBuildThisFileDirectory)Stride.Templates.Build\build\Stride.Templates.Build.props" />
+  <!-- What a template package is (Stride.Templates.Build is the package that gives these files to other projects).
+       StrideTemplatesAuthoringPackage: the project of that package, which is not a template package itself. -->
+  <Import Project="$(MSBuildThisFileDirectory)Stride.Templates.Build\build\Stride.Templates.Build.props" Condition="'$(StrideTemplatesAuthoringPackage)' != 'true'" />
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -157,7 +158,7 @@
        StrideInstallTemplate=true (typically via a local, gitignored Directory.Build.user.props
        in your checkout root) to opt in. -->
   <Target Name="StrideInstallTemplate" AfterTargets="StrideAutoPackDeploy"
-          Condition="'$(StrideInstallTemplate)' == 'true' AND '$(StrideSkipAutoPack)' != 'true'">
+          Condition="'$(StrideInstallTemplate)' == 'true' AND '$(StrideSkipAutoPack)' != 'true' AND '$(StrideTemplatesAuthoringPackage)' != 'true'">
     <!-- IgnoreExitCode on uninstall: exits non-zero when the package isn't installed yet
          (first time on this machine, or after a manual uninstall) — that's fine, we just
          want a clean slate before reinstalling. -->
@@ -179,7 +180,7 @@
          the package content-only (nothing compiles against Stride.Core). ReferenceOutputAssembly must be
          forced back on: the NoTargets SDK defaults it to false on every ProjectReference, and NuGet restore
          drops such references from the   dependency graph, which silently drops this marker from the nuspec. -->
-    <ProjectReference Include="$(StrideRoot)sources/core/Stride.Core/Stride.Core.csproj">
+    <ProjectReference Include="$(StrideRoot)sources/core/Stride.Core/Stride.Core.csproj" Condition="'$(StrideTemplatesAuthoringPackage)' != 'true'">
       <Private>false</Private>
       <ReferenceOutputAssembly>true</ReferenceOutputAssembly>
       <SetTargetFramework>TargetFramework=$(TargetFramework)</SetTargetFramework>
@@ -190,7 +191,7 @@
        is shared across all three Stride.Templates.* packages and shown on the nuget.org page. -->
   <ItemGroup>
     <None Include="$(StrideRoot)sources/sdk/Stride.Build.Sdk/nuget-icon.png" Pack="true" PackagePath="" Visible="false" />
-    <None Include="$(MSBuildThisFileDirectory)PackageReadme.md" Pack="true" PackagePath="README.md" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)PackageReadme.md" Pack="true" PackagePath="README.md" Visible="false" Condition="'$(StrideTemplatesAuthoringPackage)' != 'true'" />
   </ItemGroup>
 
   <!-- Eval-time mirror of StrideEnsureWorktreeVersion: reads the same ledger so UpToDateCheckBuilt
@@ -243,5 +244,5 @@
     <!-- The engine's marker is the ProjectReference to Stride.Core above -->
     <StrideTemplateMarkerCheck>false</StrideTemplateMarkerCheck>
   </PropertyGroup>
-  <Import Project="$(MSBuildThisFileDirectory)Stride.Templates.Build\build\Stride.Templates.Build.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)Stride.Templates.Build\build\Stride.Templates.Build.targets" Condition="'$(StrideTemplatesAuthoringPackage)' != 'true'" />
 </Project>
