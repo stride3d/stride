@@ -79,6 +79,8 @@ try
 }
 finally
 {
+    if (Ai.Usage is { } usage)
+        Run.Log(usage);
     Run.Flush();
 }
 return Run.Failed ? 1 : 0;
@@ -833,6 +835,42 @@ static class Ai
 
     public static string Missing => Run.NoAi ? "--no-ai" : "no ANTHROPIC_API_KEY and no --claude-cli";
 
+    // Dollars per million input and output tokens, for the estimated cost of the API calls
+    static readonly Dictionary<string, (decimal Input, decimal Output)> Prices = new()
+    {
+        ["claude-opus-5-5"] = (4m, 20m),
+        ["claude-sonnet-5-5"] = (2m, 10m),
+        ["claude-haiku-5-5"] = (0.10m, 0.50m),
+    };
+    static readonly Lock usageLock = new();
+    static int calls;
+    static long inputTokens, outputTokens;
+    static decimal cost;
+    static bool costUnknown;
+
+    // The Claude calls of this run, for the summary; null when there was none
+    public static string? Usage
+    {
+        get
+        {
+            lock (usageLock)
+                return calls == 0 ? null : FormattableString.Invariant(
+                    $"**Claude**: {calls} call(s), {inputTokens} input + {outputTokens} output tokens, {(costUnknown ? "at least" : "estimated")} ${cost:F3}");
+        }
+    }
+
+    static void AddUsage(long input, long output, decimal? callCost)
+    {
+        lock (usageLock)
+        {
+            calls++;
+            inputTokens += input;
+            outputTokens += output;
+            cost += callCost ?? 0;
+            costUnknown |= callCost == null;
+        }
+    }
+
     // One call with a structured output: the answer can only hold the values the schema allows
     public static async Task<JsonNode> Classify(Config config, string prompt, string input, JsonObject properties)
     {
@@ -862,6 +900,8 @@ static class Ai
             },
             Messages = [new() { Role = Role.User, Content = input }],
         });
+        AddUsage(response.Usage.InputTokens, response.Usage.OutputTokens,
+            Prices.TryGetValue(config.Model, out var price) ? (response.Usage.InputTokens * price.Input + response.Usage.OutputTokens * price.Output) / 1_000_000m : null);
         if (response.StopReason != "end_turn")
             throw new InvalidOperationException($"Claude stopped with `{response.StopReason}`.");
         var text = string.Concat(response.Content.Select(x => x.Value).OfType<BetaTextBlock>().Select(x => x.Text));
@@ -885,6 +925,12 @@ static class Ai
         var error = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
         var result = JsonNode.Parse(await output is { Length: > 0 } text ? text : "{}");
+        // The CLI gives the cost of the call itself; it caches its prompts, so most input tokens are cache tokens
+        if (result?["usage"] is JsonNode usage)
+        {
+            var allInput = ((long?)usage["input_tokens"] ?? 0) + ((long?)usage["cache_creation_input_tokens"] ?? 0) + ((long?)usage["cache_read_input_tokens"] ?? 0);
+            AddUsage(allInput, (long?)usage["output_tokens"] ?? 0, (decimal?)result["total_cost_usd"]);
+        }
         if (process.ExitCode != 0 || (bool?)result?["is_error"] == true || result?["structured_output"] is not JsonNode answer)
             throw new InvalidOperationException($"claude failed ({process.ExitCode}): {(string?)result?["subtype"]} {(string?)result?["result"]} {(await error).Trim()}");
         return answer.DeepClone();
