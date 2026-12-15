@@ -1,9 +1,10 @@
 DirectXTex may2026
-Version: 2.1.1.0+g4feb3e11a0
+Version: 2.1.1.1+g4feb3e11a0
 Repository: https://github.com/microsoft/DirectXTex
 Commit: 4feb3e11a020f35b796fc769a74216a555d4f5ef
 DirectX-Headers: v1.619.1
 DirectXMath: may2026
-Stride: https://github.com/xen2/stride @ c715498ae71d1e32b4b9a74b8f45e5bb80b2c70a
-Built: 2026-09-09
-Workflow: https://github.com/xen2/stride/actions/runs/34342164325
+Stride: https://github.com/stride3d/stride @ 8882c0ba218c63543b60540ba9d2c980749a80fd
+Built: 2026-12-15
+Workflow: https://github.com/stride3d/stride/actions/runs/49527054891
+Debug files: https://github.com/stride3d/stride/releases/tag/deps/dxtwrapper/2.1.1.1
