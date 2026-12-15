@@ -412,11 +412,26 @@ public partial class NugetStore : INugetDownloadProgress
             var packages = localResource.FindPackagesById(packageId, NativeLogger, CancellationToken.None);
             foreach (var package in packages)
             {
-                res.Add(new NugetLocalPackage(package));
+                if (TryCreateLocalPackage(package) is { } localPackage)
+                    res.Add(localPackage);
             }
         }
 
         return res;
+    }
+
+    // An empty or cut .nuspec, as an extraction that was stopped leaves, can't be read: skip that package.
+    private NugetLocalPackage? TryCreateLocalPackage(LocalPackageInfo info)
+    {
+        try
+        {
+            return new NugetLocalPackage(info);
+        }
+        catch (Exception e) when (e is XmlException or InvalidDataException or PackagingException)
+        {
+            Logger.Log(MessageLevel.Warning, $"Skipped the package {info.Identity} in {Path.GetDirectoryName(info.Path)}: it is damaged ({e.Message}). Delete it and install it again.");
+            return null;
+        }
     }
 
     /// <summary>
@@ -431,7 +446,8 @@ public partial class NugetStore : INugetDownloadProgress
 
         void TryAdd(LocalPackageInfo info)
         {
-            var package = new NugetLocalPackage(info);
+            if (TryCreateLocalPackage(info) is not { } package)
+                return;
             if (seen.Add($"{package.Id}/{package.Version}"))
                 result.Add(package);
         }
