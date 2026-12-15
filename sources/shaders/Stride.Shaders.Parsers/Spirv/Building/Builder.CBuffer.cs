@@ -144,45 +144,6 @@ partial class SpirvBuilder
     }
 
     /// <summary>
-    /// Whether Vulkan needs <c>scalarBlockLayout</c> to read a cbuffer or a struct laid out with the cbuffer rules. HLSL packs a member
-    /// into the free space at the end of an array or a struct. Vulkan's standard layout starts the next member at their alignment:
-    /// 16 for an array of 3- or 4-element vectors or of matrices (<c>float3 V[2]; float W;</c> puts <c>W</c> at 28, not 32).
-    /// </summary>
-    public static bool CBufferNeedsScalarLayout(StructuredType s)
-    {
-        var offset = 0;
-        var standardOffset = 0;
-        foreach (var member in s.Members)
-        {
-            var size = ComputeBufferOffset(member.Type, member.TypeModifier, ref offset, AlignmentRules.CBuffer).Size;
-            var alignment = StandardLayoutAlignment(member.Type, member.TypeModifier, structMember: true);
-            if (offset < standardOffset || offset % alignment != 0 || ContentNeedsScalarLayout(member.Type))
-                return true;
-            offset += size;
-            standardOffset = member.Type is ArrayType or StructuredType ? (offset + alignment - 1) / alignment * alignment : offset;
-        }
-        return false;
-
-        static bool ContentNeedsScalarLayout(SymbolType type) => type switch
-        {
-            ArrayType a => ContentNeedsScalarLayout(a.BaseType),
-            StructuredType s => CBufferNeedsScalarLayout(s),
-            _ => false,
-        };
-    }
-
-    /// <summary>
-    /// The alignment of a type in Vulkan's standard layout with relaxed block layout, where a vector member of a struct is aligned to its component.
-    /// </summary>
-    static int StandardLayoutAlignment(SymbolType type, TypeModifier typeModifier, bool structMember) => type switch
-    {
-        VectorType v when structMember => StorageBufferBaseAlignment(v.BaseType),
-        ArrayType a => StandardLayoutAlignment(a.BaseType, typeModifier, structMember: false),
-        StructuredType s => s.Members.Aggregate(1, (max, member) => Math.Max(max, StandardLayoutAlignment(member.Type, member.TypeModifier, structMember: true))),
-        _ => StorageBufferBaseAlignment(type, typeModifier),
-    };
-
-    /// <summary>
     /// Computes the std430 base alignment of a type as required by Vulkan's storage buffer layout
     /// (vec2 → 2×scalar, vec3/vec4 → 4×scalar, struct → max member alignment). Used to round the
     /// ArrayStride of a [RW]StructuredBuffer element type so the SPIR-V validates under relaxed

@@ -1,6 +1,8 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Runtime.InteropServices;
+using System.Text;
 using Stride.Core.Diagnostics;
 using Stride.Shaders.Compilers.SDSL;
 using Stride.Shaders.Spirv.Tools;
@@ -25,18 +27,47 @@ public class TightStructuredBufferTests
         return bytecode.ToArray();
     }
 
-    static string? TightBuffers(byte[] spirv) => SpirvTools.ScalarLayoutBuffers(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(spirv));
+    // The ArrayStride of the elements of each structured buffer, as "name=stride" in the order of the names
+    static string ElementStrides(byte[] spirv)
+    {
+        const int opName = 5, opTypeRuntimeArray = 29, opTypeStruct = 30, opTypePointer = 32, opVariable = 59, opDecorate = 71, arrayStride = 6;
+        var words = MemoryMarshal.Cast<byte, uint>(spirv);
+        var names = new Dictionary<uint, string>();
+        var strides = new Dictionary<uint, uint>();
+        var runtimeArrays = new HashSet<uint>();
+        var firstMembers = new Dictionary<uint, uint>();
+        var pointees = new Dictionary<uint, uint>();
+        var variables = new List<(uint Type, uint Id)>();
+        for (var i = 5; i < words.Length; i += (int)(words[i] >> 16))
+        {
+            var operands = words.Slice(i + 1, (int)(words[i] >> 16) - 1);
+            switch ((int)(words[i] & 0xFFFF))
+            {
+                case opName: names[operands[0]] = Encoding.UTF8.GetString(MemoryMarshal.AsBytes(operands[1..])).TrimEnd('\0'); break;
+                case opDecorate when operands[1] == arrayStride: strides[operands[0]] = operands[2]; break;
+                case opTypeRuntimeArray: runtimeArrays.Add(operands[0]); break;
+                case opTypeStruct when operands.Length > 1: firstMembers[operands[0]] = operands[1]; break;
+                case opTypePointer: pointees[operands[0]] = operands[2]; break;
+                case opVariable: variables.Add((operands[0], operands[1])); break;
+            }
+        }
+        return string.Join(' ', variables
+            .Where(v => pointees.TryGetValue(v.Type, out var block) && firstMembers.TryGetValue(block, out var array) && runtimeArrays.Contains(array))
+            .Select(v => $"{names[v.Id]}={strides[firstMembers[pointees[v.Type]]]}")
+            .Order());
+    }
 
     [Fact]
     public void OnlyBuffersWhoseLayoutDiffersAreTight()
     {
-        var spirv = Compile("TightLayoutMarker", tightLayout: true, out _);
+        var spirv = Compile("TightLayoutBuffers", tightLayout: true, out _);
         // float3 elements, float3x3 elements, also writable; not float4 nor { float3; float } (std430 places them as Direct3D does)
-        Assert.Equal(["TightLayoutMarker_M33", "TightLayoutMarker_Output", "TightLayoutMarker_V3"], TightBuffers(spirv)!.Split(' ').Order());
+        Assert.Equal("TightLayoutBuffers.F4=16 TightLayoutBuffers.M33=36 TightLayoutBuffers.Output=12 TightLayoutBuffers.Pairs=16 TightLayoutBuffers.V3=12", ElementStrides(spirv));
         Assert.True(Spv.ValidateBinary(spirv, targetVulkan: true).IsValid);
 
         // Direct3D 11 packs the HLSL itself: its SPIR-V keeps std430
-        Assert.Null(TightBuffers(Compile("TightLayoutMarker", tightLayout: false, out _)));
+        Assert.Equal("TightLayoutBuffers.F4=16 TightLayoutBuffers.M33=48 TightLayoutBuffers.Output=16 TightLayoutBuffers.Pairs=16 TightLayoutBuffers.V3=16",
+            ElementStrides(Compile("TightLayoutBuffers", tightLayout: false, out _)));
     }
 
     [Fact]
@@ -44,36 +75,11 @@ public class TightStructuredBufferTests
     {
         var withOption = Compile("NoTightLayout", tightLayout: true, out var reflection);
         var withoutOption = Compile("NoTightLayout", tightLayout: false, out _);
-        Assert.Null(TightBuffers(withOption));
         Assert.Equal(withoutOption, withOption);
 
         // Direct3D cbuffer packing: Scale fills the float3's register, Color starts the next one
         var perDraw = reflection.ConstantBuffers.Single(x => x.Name == "PerDraw");
         Assert.Equal([0, 12, 16], perDraw.Members.Select(x => x.Offset));
-    }
-
-    // The mark is what the Vulkan backend reads before creating the pipeline (PipelineState.Vulkan.CreateShaderStages): it must reach
-    // the stage bytecode through the effect compiler, and survive the serialization of the effect cache and precompiled bytecode
-    [Fact]
-    public void TheMarkReachesTheVulkanBytecode()
-    {
-        using var provider = new Stride.Core.IO.FileSystemProvider($"/tightlayout-{Guid.NewGuid():N}", AppContext.BaseDirectory);
-        using var compiler = new Stride.Shaders.Compiler.EffectCompiler(provider) { ValidateSpirv = true };
-        compiler.SourceDirectories.Add("assets/SDSL/CompilerTests");
-
-        var mixin = new ShaderMixinSource { Name = "TightLayoutMarker" };
-        mixin.Mixins.Add(new ShaderClassSource("TightLayoutMarker"));
-        var effectParameters = Stride.Shaders.Compiler.EffectCompilerParameters.Default with { Platform = Stride.Graphics.GraphicsPlatform.Vulkan };
-        var result = compiler.Compile(mixin, effectParameters, new Stride.Shaders.Compiler.CompilerParameters(), Stride.Core.Storage.ObjectId.New()).WaitForResult();
-        Assert.False(result.CompilationLog.HasErrors, string.Join(Environment.NewLine, result.CompilationLog.Messages.Select(m => m.Text)));
-
-        using var stream = new MemoryStream();
-        result.Bytecode.WriteTo(stream);
-        stream.Position = 0;
-        var reloaded = Stride.Shaders.EffectBytecode.FromStream(stream);
-
-        foreach (var stage in result.Bytecode.Stages.Concat(reloaded.Stages))
-            Assert.Equal("TightLayoutMarker_M33 TightLayoutMarker_Output TightLayoutMarker_V3", string.Join(' ', TightBuffers(stage.Data)!.Split(' ').Order()));
     }
 
     // Direct3D 12 compiles the SPIR-V with spirv_to_dxil, which reads the byte offsets from it: it must take the tight layout
@@ -90,9 +96,9 @@ public class TightStructuredBufferTests
         var options = new ShaderMixer.Options(ResourcesRegisterSeparate: false, Direct3DStructuredBufferLayout: true);
         Assert.True(shaderMixer.MergeSDSL(new ShaderClassSource("StructuredBufferTightLayout"), options, log, out var bytecode, out _, out _, out var entryPoints),
             string.Join(Environment.NewLine, log.Messages.Select(m => m.Text)));
-        Assert.NotNull(TightBuffers(bytecode.ToArray()));
+        Assert.Contains("StructuredBufferTightLayout.V3=12", ElementStrides(bytecode.ToArray()));
 
-        var words = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(bytecode).ToArray();
+        var words = MemoryMarshal.Cast<byte, uint>(bytecode).ToArray();
         var conf = new Stride.Shaders.Compilers.Direct3D.RuntimeConf
         {
             runtime_data_cbv = { base_shader_register = 0, register_space = 31 },

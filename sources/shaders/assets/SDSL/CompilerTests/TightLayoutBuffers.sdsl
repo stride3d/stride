@@ -1,7 +1,7 @@
 // Structured buffers of every kind with and without a layout difference between std430 and Direct3D (see TightStructuredBufferTests)
 namespace Stride.Shaders.Tests;
 
-shader TightLayoutMarker
+shader TightLayoutBuffers
 {
     struct Pair
     {
