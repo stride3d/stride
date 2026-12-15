@@ -36,6 +36,7 @@ public sealed class TemplatePackagesViewModel : DispatcherViewModel
         this.rescan = rescan;
         AddFromFileCommand = new AnonymousTaskCommand(serviceProvider, AddFromFileAsync);
         AddByIdCommand = new AnonymousTaskCommand(serviceProvider, AddByIdAsync);
+        LoadVersionsCommand = new AnonymousTaskCommand(serviceProvider, LoadVersionsAsync);
         DependentProperties.Add(nameof(IsBusy), [nameof(IsIdle)]);
         ShowPackages(current());
     }
@@ -55,21 +56,43 @@ public sealed class TemplatePackagesViewModel : DispatcherViewModel
     }
 
     /// <summary>
-    /// The package id to add with <see cref="AddByIdCommand"/>.
+    /// The package id to add with <see cref="AddByIdCommand"/>. Another id clears <see cref="Versions"/>.
     /// </summary>
     public string? PackageId
+    {
+        get;
+        set
+        {
+            if (!SetValue(ref field, value))
+                return;
+            Versions.Clear();
+            SelectedVersion = null;
+        }
+    }
+
+    /// <summary>
+    /// The versions of <see cref="PackageId"/> in the package sources, newest first, once <see cref="LoadVersionsCommand"/>
+    /// has listed them.
+    /// </summary>
+    public ObservableList<TemplatePackageVersionChoice> Versions { get; } = [];
+
+    /// <summary>
+    /// The version to add with <see cref="AddByIdCommand"/>: after <see cref="LoadVersionsCommand"/>, the one taken when
+    /// none is chosen; null for that same choice, made when the package is added.
+    /// </summary>
+    public TemplatePackageVersionChoice? SelectedVersion
     {
         get;
         set => SetValue(ref field, value);
     }
 
     /// <summary>
-    /// The version to add with <see cref="AddByIdCommand"/>; empty for the newest version made for this engine.
+    /// Whether <see cref="LoadVersionsCommand"/> is listing the versions. Adding stays possible meanwhile.
     /// </summary>
-    public string? PackageVersion
+    public bool IsLoadingVersions
     {
         get;
-        set => SetValue(ref field, value);
+        private set => SetValue(ref field, value);
     }
 
     /// <summary>
@@ -101,9 +124,14 @@ public sealed class TemplatePackagesViewModel : DispatcherViewModel
     public ICommandBase AddFromFileCommand { get; }
 
     /// <summary>
-    /// Adds <see cref="PackageId"/> (at <see cref="PackageVersion"/>, when given) from the configured package sources.
+    /// Adds <see cref="PackageId"/> (at <see cref="SelectedVersion"/>, when one is selected) from the configured package sources.
     /// </summary>
     public ICommandBase AddByIdCommand { get; }
+
+    /// <summary>
+    /// Lists the versions of <see cref="PackageId"/> in <see cref="Versions"/>, unless they are listed already.
+    /// </summary>
+    public ICommandBase LoadVersionsCommand { get; }
 
     private IDialogService Dialogs => ServiceProvider.Get<IDialogService>();
 
@@ -126,17 +154,45 @@ public sealed class TemplatePackagesViewModel : DispatcherViewModel
         if (string.IsNullOrWhiteSpace(PackageId))
             return;
         var id = PackageId.Trim();
-        Core.PackageVersion? version = null;
-        if (!string.IsNullOrWhiteSpace(PackageVersion))
-        {
-            if (!Core.PackageVersion.TryParse(PackageVersion.Trim(), out var parsed))
-            {
-                Error = $"{PackageVersion.Trim()} is not a package version.";
-                return;
-            }
-            version = parsed;
-        }
+        var version = SelectedVersion?.Version;
         await AddAsync(() => installer.FindByIdAsync(id, version));
+    }
+
+    /// <summary>
+    /// What <see cref="LoadVersionsCommand"/> does: the versions as the sources list them (nothing is downloaded), each
+    /// with the Stride version it was made for and whether it can be added, and the one the installer takes when none is
+    /// chosen selected. Versions that come back after <see cref="PackageId"/> changed are dropped.
+    /// </summary>
+    public async Task LoadVersionsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(PackageId) || Versions.Count > 0 || IsLoadingVersions)
+            return;
+        var id = PackageId;
+        Error = null;
+        IsLoadingVersions = true;
+        try
+        {
+            // Off the UI thread: a source can take a while to answer
+            var found = await Task.Run(() => installer.ListVersionsAsync(id.Trim()));
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (PackageId != id)
+                    return;
+                var chosen = installer.ChooseVersion(found);
+                Versions.AddRange(found.Select(package => new TemplatePackageVersionChoice(package, installer.Refusal(package))));
+                SelectedVersion = Versions.First(choice => choice.Version == chosen.Version);
+            });
+        }
+        catch (Exception e)
+        {
+            // The installer's own errors, and the sources' (NuGet reports an unreachable source with its own types)
+            if (PackageId == id)
+                Error = e.Message;
+        }
+        finally
+        {
+            IsLoadingVersions = false;
+        }
     }
 
     internal async Task RemoveAsync(TemplatePackageRowViewModel row)
@@ -250,6 +306,42 @@ public sealed class TemplatePackagesViewModel : DispatcherViewModel
         Packages.AddRange(packages.Select(package => new TemplatePackageRowViewModel(ServiceProvider, package, this)));
         HasPackages = Packages.Count > 0;
     }
+}
+
+/// <summary>
+/// One version of the package id typed in the <em>Template packages</em> window, as the package sources list it.
+/// </summary>
+public sealed class TemplatePackageVersionChoice
+{
+    /// <param name="package">The version as the sources list it.</param>
+    /// <param name="refusal">Why it cannot be added (see <see cref="TemplatePackageInstaller.Refusal"/>), or null.</param>
+    public TemplatePackageVersionChoice(TemplatePackageInfo package, string? refusal)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        Version = package.Version;
+        Label = package.MarkerFloor is { } marker ? $"{package.Version} (Stride {marker})" : $"{package.Version} (engine version unknown)";
+        Refusal = refusal;
+    }
+
+    /// <summary>
+    /// The package version.
+    /// </summary>
+    public Core.PackageVersion Version { get; }
+
+    /// <summary>
+    /// The version and the Stride version it was made for: "1.1.0 (Stride 4.5.0)".
+    /// </summary>
+    public string Label { get; }
+
+    /// <summary>
+    /// Why this version cannot be added, or null.
+    /// </summary>
+    public string? Refusal { get; }
+
+    /// <summary>
+    /// Whether this version can be added (it has no <see cref="Refusal"/>).
+    /// </summary>
+    public bool CanAdd => Refusal is null;
 }
 
 /// <summary>

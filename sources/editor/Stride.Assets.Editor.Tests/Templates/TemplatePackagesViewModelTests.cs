@@ -152,19 +152,119 @@ public sealed class TemplatePackagesViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task AddingByIdTakesTheIdAndTheVersion()
+    public async Task TheVersionsOfTheSourcesAreListedNewestFirstWithTheRulesChoiceSelected()
     {
         store.Sources["Foo.Templates"] =
         [
-            new TemplatePackageInfo("Foo.Templates", new PackageVersion("1.0.0"), "Color-Rise", "MIT", "", null, true, new PackageVersion("4.5.0"), null, null, "https://feed.example", null),
-            new TemplatePackageInfo("Foo.Templates", new PackageVersion("1.1.0"), "Color-Rise", "MIT", "", null, true, new PackageVersion("4.5.0"), null, null, "https://feed.example", null),
+            Info("1.0.0", "4.5.0"),
+            Info("2.0.0", "4.6.0"),
+            Info("1.1.0", "4.5.0"),
+            Info("0.9.0", null),
         ];
+        var viewModel = Create();
+        viewModel.PackageId = "Foo.Templates";
+
+        await viewModel.LoadVersionsAsync();
+
+        Assert.Equal(["2.0.0 (Stride 4.6.0)", "1.1.0 (Stride 4.5.0)", "1.0.0 (Stride 4.5.0)", "0.9.0 (engine version unknown)"], viewModel.Versions.Select(choice => choice.Label));
+        Assert.Equal([false, true, true, true], viewModel.Versions.Select(choice => choice.CanAdd));
+        Assert.Equal("Foo.Templates 2.0.0 is made for Stride 4.6.0; this is Stride 4.5.6.", viewModel.Versions[0].Refusal);
+        Assert.Same(viewModel.Versions[1], viewModel.SelectedVersion);
+        Assert.Null(viewModel.Error);
+        Assert.False(viewModel.IsBusy);
+    }
+
+    [Fact]
+    public async Task WhenNoVersionCanBeAddedTheNewestIsSelected()
+    {
+        store.Sources["Foo.Templates"] = [Info("1.0.0", "4.6.0"), Info("2.0.0", "4.7.0")];
+        var viewModel = Create();
+        viewModel.PackageId = "Foo.Templates";
+
+        await viewModel.LoadVersionsAsync();
+
+        Assert.Equal(new PackageVersion("2.0.0"), viewModel.SelectedVersion?.Version);
+    }
+
+    [Fact]
+    public async Task AnotherIdClearsTheVersions()
+    {
+        store.Sources["Foo.Templates"] = [Info("1.0.0", "4.5.0")];
+        var viewModel = Create();
+        viewModel.PackageId = "Foo.Templates";
+        await viewModel.LoadVersionsAsync();
+
+        viewModel.PackageId = "Bar.Templates";
+
+        Assert.Empty(viewModel.Versions);
+        Assert.Null(viewModel.SelectedVersion);
+    }
+
+    [Fact]
+    public async Task VersionsLoadedForAnIdThatChangedSinceAreDropped()
+    {
+        store.Sources["Foo.Templates"] = [Info("1.0.0", "4.5.0")];
+        var viewModel = Create();
+        viewModel.PackageId = "Foo.Templates";
+        store.Finding = () => viewModel.PackageId = "Bar.Templates";
+
+        await viewModel.LoadVersionsAsync();
+
+        Assert.Empty(viewModel.Versions);
+        Assert.Null(viewModel.SelectedVersion);
+    }
+
+    [Fact]
+    public async Task LoadingTheVersionsOfAnUnknownIdShowsTheErrorLine()
+    {
+        var viewModel = Create();
+        viewModel.PackageId = "Nope.Templates";
+
+        await viewModel.LoadVersionsAsync();
+
+        Assert.Equal("No package Nope.Templates was found in the package sources.", viewModel.Error);
+        Assert.Empty(viewModel.Versions);
+    }
+
+    [Fact]
+    public async Task AnyFailureOfTheSourcesWhileLoadingTheVersionsShowsOnTheErrorLine()
+    {
+        store.FindFailure = new HttpRequestException("The feed is unreachable.");
+        var viewModel = Create();
+        viewModel.PackageId = "Foo.Templates";
+
+        await viewModel.LoadVersionsAsync();
+
+        Assert.Equal("The feed is unreachable.", viewModel.Error);
+        Assert.False(viewModel.IsLoadingVersions);
+    }
+
+    [Fact]
+    public async Task AddingByIdTakesTheSelectedVersion()
+    {
+        store.Sources["Foo.Templates"] = [Info("1.0.0", "4.5.0"), Info("1.1.0", "4.5.0")];
         var feed = Directory.CreateDirectory(Path.Combine(folder, "feed")).FullName;
         store.SourceFiles["Foo.Templates 1.0.0"] = WriteNupkg("Foo.Templates", "1.0.0", into: feed);
         dialogs.Answer = MessageBoxResult.Yes;
         var viewModel = Create();
         viewModel.PackageId = "Foo.Templates";
-        viewModel.PackageVersion = "1.0.0";
+        await viewModel.LoadVersionsAsync();
+        viewModel.SelectedVersion = viewModel.Versions.Single(choice => choice.Version == new PackageVersion("1.0.0"));
+
+        await viewModel.AddByIdAsync();
+
+        Assert.Equal(["Foo.Templates 1.0.0"], store.Installs);
+    }
+
+    [Fact]
+    public async Task AddingByIdBeforeTheVersionsAreLoadedTakesTheRulesChoice()
+    {
+        store.Sources["Foo.Templates"] = [Info("1.0.0", "4.5.0"), Info("1.1.0", "4.6.0")];
+        var feed = Directory.CreateDirectory(Path.Combine(folder, "feed")).FullName;
+        store.SourceFiles["Foo.Templates 1.0.0"] = WriteNupkg("Foo.Templates", "1.0.0", into: feed);
+        dialogs.Answer = MessageBoxResult.Yes;
+        var viewModel = Create();
+        viewModel.PackageId = "Foo.Templates";
 
         await viewModel.AddByIdAsync();
 
@@ -283,6 +383,11 @@ public sealed class TemplatePackagesViewModelTests : IDisposable
         return path;
     }
 
+    /// <summary>A version of Foo.Templates as a source lists it.</summary>
+    private static TemplatePackageInfo Info(string version, string? marker)
+        => new("Foo.Templates", new PackageVersion(version), "Color-Rise", "MIT", "", null, true,
+            marker is null ? null : new PackageVersion(marker), null, null, "https://feed.example", null);
+
     private sealed class FakeStore : ITemplatePackageStore
     {
         public List<TemplatePackageCandidate> Installed { get; } = [];
@@ -305,8 +410,14 @@ public sealed class TemplatePackagesViewModelTests : IDisposable
         /// <summary>When set, <see cref="FindInSourcesAsync"/> throws it (an unreachable source).</summary>
         public Exception? FindFailure { get; set; }
 
+        /// <summary>Called by <see cref="FindInSourcesAsync"/>, before it answers.</summary>
+        public Action? Finding { get; set; }
+
         public Task<IReadOnlyList<TemplatePackageInfo>> FindInSourcesAsync(string id, CancellationToken cancellationToken)
-            => FindFailure is { } failure ? Task.FromException<IReadOnlyList<TemplatePackageInfo>>(failure) : Task.FromResult(Sources.TryGetValue(id, out var found) ? found : (IReadOnlyList<TemplatePackageInfo>)[]);
+        {
+            Finding?.Invoke();
+            return FindFailure is { } failure ? Task.FromException<IReadOnlyList<TemplatePackageInfo>>(failure) : Task.FromResult(Sources.TryGetValue(id, out var found) ? found : (IReadOnlyList<TemplatePackageInfo>)[]);
+        }
 
         /// <summary>The .nupkg files of the sources, by "id version".</summary>
         public Dictionary<string, string> SourceFiles { get; } = new(StringComparer.OrdinalIgnoreCase);

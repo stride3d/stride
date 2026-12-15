@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Stride.Assets.Editor.Templates;
 
@@ -26,5 +27,21 @@ public sealed partial class TemplatePackagesWindow : Window
     private void OnCloseClick(object? sender, RoutedEventArgs e)
     {
         Close(true);
+    }
+
+    private void OnPackageIdLostFocus(object? sender, RoutedEventArgs e)
+    {
+        Packages?.LoadVersionsCommand.Execute();
+    }
+
+    private void OnPackageIdKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+            Packages?.LoadVersionsCommand.Execute();
+    }
+
+    private void OnVersionsDropDownOpened(object? sender, EventArgs e)
+    {
+        Packages?.LoadVersionsCommand.Execute();
     }
 }

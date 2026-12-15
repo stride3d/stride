@@ -3,6 +3,7 @@
 
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using Stride.Assets.Editor.Avalonia.Templates;
 using Stride.Assets.Editor.Templates;
@@ -222,7 +223,7 @@ public sealed class ProjectTemplateWindowTests
             new(Candidate("ColorRise.Tessera.Templates", null), true, null, null, ["a", "b", "c"], [], 1, 2),
             new(Candidate("Mine.Templates", "/feeds/mine"), true, null, null, ["d"], [], 1, 0),
         ];
-        var installer = new TemplatePackageInstaller(new EmptyTemplatePackageStore(), new PackageVersion("4.5.6"), new HashSet<string>());
+        var installer = new TemplatePackageInstaller(new FakeTemplatePackageStore(), new PackageVersion("4.5.6"), new HashSet<string>());
         var viewModel = new TemplatePackagesViewModel(new ViewModelServiceProvider([DispatcherService.Create(), new RecordingDialogService()]),
             installer, () => found, () => Task.FromResult(found));
         var window = new TemplatePackagesWindow { DataContext = viewModel };
@@ -239,6 +240,42 @@ public sealed class ProjectTemplateWindowTests
             Assert.Equal([true, false], removes.Select(x => x.IsVisible));
             Assert.Equal("Mine.Templates", ((TemplatePackageRowViewModel)removes[1].DataContext!).Id);
             Assert.Contains(visuals.OfType<TextBlock>(), x => x.IsVisible && x.Text is { } text && text.Contains("/feeds/mine"));
+        }
+        finally
+        {
+            viewModel.Destroy();
+            await window.CloseAsync();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task EnterInThePackageIdBoxListsTheVersionsWithTheRefusedOnesDisabled()
+    {
+        TemplatePackageInfo Info(string version, string marker)
+            => new("Foo.Templates", new PackageVersion(version), "Color-Rise", "MIT", "", null, true, new PackageVersion(marker), null, null, "https://feed.example", null);
+        var store = new FakeTemplatePackageStore { Sources = [Info("1.0.0", "4.5.0"), Info("2.0.0", "4.6.0")] };
+        var installer = new TemplatePackageInstaller(store, new PackageVersion("4.5.6"), new HashSet<string>());
+        var viewModel = new TemplatePackagesViewModel(new ViewModelServiceProvider([DispatcherService.Create(), new RecordingDialogService()]),
+            installer, () => [], () => Task.FromResult<IReadOnlyList<ThirdPartyTemplatePackage>>([]));
+        var window = new TemplatePackagesWindow { DataContext = viewModel };
+        await window.ShowAsync();
+        try
+        {
+            await WindowTestHelper.PumpAsync();
+            var idBox = window.FindControl<TextBox>("PackageIdBox")!;
+            idBox.Text = "Foo.Templates";
+            idBox.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            await WindowTestHelper.WaitUntilAsync(() => viewModel.SelectedVersion is not null, "the versions of Foo.Templates");
+            await WindowTestHelper.PumpAsync();
+
+            var versions = window.FindControl<ComboBox>("PackageVersionBox")!;
+            Assert.Equal(2, versions.ItemCount);
+            Assert.Equal("1.0.0 (Stride 4.5.0)", Assert.IsType<TemplatePackageVersionChoice>(versions.SelectedItem).Label);
+            versions.IsDropDownOpen = true;
+            await WindowTestHelper.PumpAsync();
+            var items = Enumerable.Range(0, 2).Select(i => Assert.IsType<ComboBoxItem>(versions.ContainerFromIndex(i))).ToList();
+            Assert.Equal([false, true], items.Select(x => x.IsEnabled));
+            Assert.Equal("Foo.Templates 2.0.0 is made for Stride 4.6.0; this is Stride 4.5.6.", ToolTip.GetTip(items[0]));
         }
         finally
         {
@@ -264,11 +301,14 @@ public sealed class ProjectTemplateWindowTests
         }
     }
 
-    private sealed class EmptyTemplatePackageStore : ITemplatePackageStore
+    private sealed class FakeTemplatePackageStore : ITemplatePackageStore
     {
+        /// <summary>The versions every id has in the package sources.</summary>
+        public IReadOnlyList<TemplatePackageInfo> Sources { get; init; } = [];
+
         public IReadOnlyList<TemplatePackageCandidate> GetInstalled() => [];
 
-        public Task<IReadOnlyList<TemplatePackageInfo>> FindInSourcesAsync(string id, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<TemplatePackageInfo>>([]);
+        public Task<IReadOnlyList<TemplatePackageInfo>> FindInSourcesAsync(string id, CancellationToken cancellationToken) => Task.FromResult(Sources);
 
         public Task DownloadAsync(string id, PackageVersion version, string source, string destinationFile, CancellationToken cancellationToken) => Task.CompletedTask;
 
