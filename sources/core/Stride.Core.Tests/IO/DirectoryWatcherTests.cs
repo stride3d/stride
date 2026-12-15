@@ -3,6 +3,9 @@
 
 #if STRIDE_PLATFORM_DESKTOP
 
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Stride.Core.IO;
 using Xunit;
 
@@ -144,6 +147,44 @@ public class DirectoryWatcherTests : IDisposable
         Assert.Contains(testDirectory, watcher.GetTrackedDirectories(), StringComparer.OrdinalIgnoreCase);
 
         // The new watch reports the changes
+        File.WriteAllText(Path.Combine(testDirectory, "after.txt"), "content");
+        Assert.True(created.Wait(TimeSpan.FromSeconds(10)));
+    }
+
+    [SkippableFact]
+    [SupportedOSPlatform("windows")]
+    public void AWatchThatCannotStartStartsOnceTheSystemAllowsIt()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "The test makes the watch fail to start with an access rule of Windows");
+
+        using var missed = new ManualResetEventSlim();
+        watcher.ChangesMissed += (sender, e) => missed.Set();
+        using var created = new ManualResetEventSlim();
+        watcher.Modified += (sender, e) =>
+        {
+            if (e.Name == "after.txt")
+                created.Set();
+        };
+
+        // The folder can't be listed, so its watch can't start, as on Linux past the inotify limits
+        var directory = new DirectoryInfo(testDirectory);
+        var denyList = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+        var security = directory.GetAccessControl();
+        security.AddAccessRule(denyList);
+        directory.SetAccessControl(security);
+        try
+        {
+            watcher.Track(testDirectory);
+            Assert.Contains(testDirectory, watcher.GetTrackedDirectories(), StringComparer.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            security.RemoveAccessRule(denyList);
+            directory.SetAccessControl(security);
+        }
+
+        // The check thread starts the watch, which then reports the changes
+        Assert.True(missed.Wait(TimeSpan.FromSeconds(10)));
         File.WriteAllText(Path.Combine(testDirectory, "after.txt"), "content");
         Assert.True(created.Wait(TimeSpan.FromSeconds(10)));
     }
