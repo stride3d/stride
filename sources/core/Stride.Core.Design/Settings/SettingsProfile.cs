@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core.Annotations;
+using Stride.Core.Diagnostics;
+using Stride.Core.Extensions;
 using Stride.Core.IO;
 using Stride.Core.Serialization;
 using Stride.Core.Transactions;
@@ -15,12 +17,14 @@ namespace Stride.Core.Settings;
 [DataSerializer(typeof(Serializer))]
 public class SettingsProfile : IDisposable
 {
+    private static readonly Logger Log = GlobalLogger.GetLogger(nameof(SettingsProfile));
+
     internal ITransactionStack TransactionStack = TransactionStackFactory.Create(int.MaxValue);
     internal bool Saving;
     private readonly SortedList<UFile, SettingsEntry> settings = [];
     private readonly HashSet<UFile> modifiedSettings = [];
     private readonly SettingsProfile parentProfile;
-    private FileSystemWatcher fileWatcher;
+    private FileSystemWatcher? fileWatcher;
     private UFile filePath;
     private bool monitorFileModification;
 
@@ -302,12 +306,14 @@ public class SettingsProfile : IDisposable
         {
             fileWatcher.Changed -= SettingsFileChanged;
             fileWatcher.Dispose();
+            fileWatcher = null;
         }
         if (MonitorFileModification && FilePath != null && File.Exists(FilePath))
         {
-            fileWatcher = new FileSystemWatcher(Path.Combine(Environment.CurrentDirectory, FilePath.GetFullDirectory()), FilePath.GetFileName());
-            fileWatcher.Changed += SettingsFileChanged;
-            fileWatcher.EnableRaisingEvents = true;
+            var watcher = new FileSystemWatcher(Path.Combine(Environment.CurrentDirectory, FilePath.GetFullDirectory()), FilePath.GetFileName());
+            watcher.Changed += SettingsFileChanged;
+            if (watcher.TryEnableRaisingEvents(Log, $"The settings file '{FilePath}' is not watched: its changes outside this program are not loaded."))
+                fileWatcher = watcher;
         }
     }
 
