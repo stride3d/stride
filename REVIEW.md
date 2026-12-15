@@ -19,7 +19,7 @@ In order of importance:
    - Platforms: Windows, Linux, macOS, Android and iOS, and the graphics APIs (Direct3D 11, Direct3D 12, Vulkan). Code that works on only some of them, without a guard, is a problem.
 4. Performance on hot paths (every frame, every draw, every entity): allocations, LINQ, boxing, closures, locks, repeated lookups.
 5. Consistency with similar code nearby: patterns, naming and structure. Layering: engine, asset or editor code that knows about one plugin or optional package (a `using` of its namespace, a type name in a string, a special case for its types) is a problem even when it works. Name the extension point that would remove it. When that extension point does not exist yet, ask for a follow-up issue rather than a rewrite in this pull request.
-6. Tests: behavior changes and bug fixes should have tests, when the area has tests.
+6. Tests: new behavior should have tests, when the area has tests. A bug fix needs one only when the bug could come back unnoticed, as "Tests" in [AGENTS.md](AGENTS.md#tests) says. A test that only restates the code, or that needs code changed only for it, is worth a comment too.
 7. XML documentation: see "XML documentation" below.
 8. Small things: typos, the rules of `AGENTS.md` that a diff can break (comments that tell the story of the change, a regular expression on XML or YAML, `#region`, the copyright header of new files), and unrelated changes mixed in (formatting of untouched code, unrelated files).
 

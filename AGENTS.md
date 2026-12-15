@@ -27,6 +27,17 @@ When you review a pull request, also follow [REVIEW.md](REVIEW.md).
 - To try a change in Game Studio, use [build/tools/sandbox](build/tools/sandbox/README.md). It runs Game Studio in Windows Sandbox, a clean Windows, off the user's desktop. A script clicks in it, takes pictures, reads the log and runs the game. Ask the user before your first `start` in a task: it needs Windows Sandbox turned on, and while it runs it takes 16 GB of memory and the GPU. `stop` it when the task no longer needs it.
 - Linux: build and test in a clone inside the Linux file system, never in a Windows checkout through `/mnt/c`, and never copy a Windows checkout into Linux (its files have CRLF line endings there). See [Linux and WSL](docs/build/README.md#building-and-testing-on-linux-wsl).
 
+## Tests
+
+A test is code that everyone builds, runs and maintains. Add one only where it would catch a real bug that comes back. For a fix of a few lines, that is usually one small test, or none.
+
+- A bug fix gets a test when the bug already came back once (`git log` shows a change that broke it), when it depends on order, on state across calls or on several parts working together, or when a reader of the fix could not tell from the code what goes wrong.
+- The test goes through the public API or the path that failed for the user (load, compile, build, upgrade), and fails without the fix. Keep it to the case that broke, not every variant.
+- Don't add a test that restates the code: a one-line null check, a mapping table, a constant or setting value, the text of a message.
+- Don't change the code only to make a test possible: a new overload, a member made `internal` for the test, a method moved out of the code that uses it, a new test package.
+- Don't add a test that another test already covers, that tests code about to be removed, or that could fail at random (timeouts, timing, hardware or OS features the CI machines may not have).
+- When you add no test, say in the pull request how you checked the fix: a repro, the app, a crash dump.
+
 ## Code
 
 - Comments describe the code as it is now. Don't write the story of the change in the code: what the previous code did, the bug it caused, how it was found, issue numbers. That goes in the commit message or the pull request. When a reason is not obvious from the code, give it in one or two lines. A comment may say why the code does not do something obvious ("no lock: only called from the main thread"), when a reader would otherwise add it.
