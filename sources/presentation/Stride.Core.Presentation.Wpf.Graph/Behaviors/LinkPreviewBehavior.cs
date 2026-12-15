@@ -81,14 +81,18 @@ namespace Stride.Core.Presentation.Graph.Behaviors
             }
         }
 
-        #region Static Members
-        public static LinkPreviewAdorner LinkPreview;
-        #endregion
+        private static readonly DependencyProperty LinkPreviewProperty = DependencyProperty.RegisterAttached("LinkPreview", typeof(LinkPreviewAdorner), typeof(LinkPreviewBehavior));
 
         #region Members
         private GraphAreaBase graph_area_;
         private AdornerLayer adornLayer;
+        private LinkPreviewAdorner linkPreview;
         #endregion
+
+        /// <summary>
+        /// Gets the adorner that draws the link being dragged in the given graph area, or <c>null</c> when it has none.
+        /// </summary>
+        public static LinkPreviewAdorner GetLinkPreview(GraphAreaBase graphArea) => (LinkPreviewAdorner)graphArea?.GetValue(LinkPreviewProperty);
 
         #region
         protected override void OnAttachedAndLoaded()
@@ -106,27 +110,29 @@ namespace Stride.Core.Presentation.Graph.Behaviors
         private void Register()
         {
             // Create it!
-            if (LinkPreview == null)
+            if (linkPreview == null)
             {
                 adornLayer = AdornerLayer.GetAdornerLayer(graph_area_);
                 if (adornLayer == null)
                 {
                     throw new InvalidOperationException("Could not find the adorner layer");
-                }                
-                LinkPreview = new LinkPreviewAdorner(graph_area_);
-                LinkPreview.IsHitTestVisible = false;
-                adornLayer.Add(LinkPreview);
+                }
+                linkPreview = new LinkPreviewAdorner(graph_area_);
+                linkPreview.IsHitTestVisible = false;
+                adornLayer.Add(linkPreview);
+                graph_area_.SetValue(LinkPreviewProperty, linkPreview);
             }
         }
 
         private void Unregister()
         {
             // Destroy it!
-            if (LinkPreview != null)
+            if (linkPreview != null)
             {
-                adornLayer.Remove(LinkPreview);
+                adornLayer.Remove(linkPreview);
+                graph_area_.ClearValue(LinkPreviewProperty);
                 adornLayer = null;
-                LinkPreview = null;
+                linkPreview = null;
             }
         }
         #endregion

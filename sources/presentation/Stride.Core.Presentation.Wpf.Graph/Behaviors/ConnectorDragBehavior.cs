@@ -132,29 +132,31 @@ namespace Stride.Core.Presentation.Graph.Behaviors
 
         private void OnQueryContinueDrag(object sender, QueryContinueDragEventArgs e)
         {
-            if (LinkPreviewBehavior.LinkPreview == null) { return; }
-            
+            var linkPreview = LinkPreviewBehavior.GetLinkPreview(AssociatedObject.FindVisualParentOfType<GraphAreaBase>());
+            if (linkPreview == null) { return; }
+
             if (Mouse.LeftButton == MouseButtonState.Released)
             {
-                LinkPreviewBehavior.LinkPreview.SetCurrentValue(UIElement.IsEnabledProperty, false); //.IsEnabled = false;
-                LinkPreviewBehavior.LinkPreview.InvalidateVisual();
-            }            
+                linkPreview.SetCurrentValue(UIElement.IsEnabledProperty, false); //.IsEnabled = false;
+                linkPreview.InvalidateVisual();
+            }
         }
 
         private void OnGiveFeedback(object sender, GiveFeedbackEventArgs e)
-        {            
-            if (LinkPreviewBehavior.LinkPreview == null) { return; }
-
+        {
             // TODO cached this maybe. not efficient here
             GraphAreaBase graphArea = AssociatedObject.FindVisualParentOfType<GraphAreaBase>();
+            var linkPreview = LinkPreviewBehavior.GetLinkPreview(graphArea);
+            if (linkPreview == null) { return; }
+
             ZoomControl zoomControl = graphArea.FindVisualParentOfType<ZoomControl>();
 
             Vector halfsize = new Vector((double)(e.OriginalSource as UIElement).GetValue(FrameworkElement.WidthProperty) / 2.0,
                                          (double)(e.OriginalSource as UIElement).GetValue(FrameworkElement.HeightProperty) / 2.0);
 
-            LinkPreviewBehavior.LinkPreview.SetCurrentValue(UIElement.IsEnabledProperty, true); 
-            LinkPreviewBehavior.LinkPreview.Start = (e.OriginalSource as UIElement).TranslatePoint(new Point(0, 0), graphArea) + halfsize;
-            LinkPreviewBehavior.LinkPreview.End = zoomControl.TranslatePoint(MouseHelper.GetMousePosition(zoomControl), graphArea);         
+            linkPreview.SetCurrentValue(UIElement.IsEnabledProperty, true);
+            linkPreview.Start = (e.OriginalSource as UIElement).TranslatePoint(new Point(0, 0), graphArea) + halfsize;
+            linkPreview.End = zoomControl.TranslatePoint(MouseHelper.GetMousePosition(zoomControl), graphArea);
         }
         #endregion
 
