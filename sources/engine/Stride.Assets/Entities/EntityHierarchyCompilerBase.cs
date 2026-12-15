@@ -20,6 +20,14 @@ namespace Stride.Assets.Entities
         protected override void Prepare(AssetCompilerContext context, AssetItem assetItem, string targetUrlInStorage, AssetCompilerResult result)
         {
             var asset = (T)assetItem.Asset;
+            foreach (var rootEntity in asset.Hierarchy.RootParts)
+            {
+                if (rootEntity is null)
+                    result.Error($"[{targetUrlInStorage}] lists a root entity that it does not contain. Its file might be damaged.");
+                else if (rootEntity.Transform is null)
+                    result.Error($"The root entity [{targetUrlInStorage}:{rootEntity.Name}] has no TransformComponent.");
+            }
+
             foreach (var entityData in asset.Hierarchy.Parts.Values)
             {
                 foreach (var component in entityData.Entity.Components)
