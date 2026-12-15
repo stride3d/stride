@@ -179,11 +179,11 @@ internal static class EntryPointWrapperGenerator
                             var outputsVariablePtr = buffer.Add(new OpAccessChain(context.GetOrRegister(new PointerType(stream.Info.Type, Specification.StorageClass.Function)),
                                 context.Bound++, outputsVariable,
                                 [context.CompileConstant(arrayIndex).Id, context.CompileConstant(outputIndex).Id])).ResultId;
-                            var outputSourcePtr = buffer.Add(new OpAccessChain(context.GetOrRegister(new PointerType(stream.Info.Type, Specification.StorageClass.Output)),
+                            var outputSourcePtr = buffer.Add(new OpAccessChain(context.GetOrRegister(new PointerType(stream.InterfaceType, Specification.StorageClass.Output)),
                                 context.Bound++, stream.Id,
                                 [context.CompileConstant(arrayIndex).Id])).ResultId;
-                            var outputsSourceValue = buffer.Add(new OpLoad(context.GetOrRegister(stream.Info.Type), context.Bound++, outputSourcePtr, null, [])).ResultId;
-                            outputsSourceValue = BuiltinProcessor.ConvertInterfaceVariable(buffer, context, stream.Info.Type, stream.InterfaceType, outputsSourceValue);
+                            var outputsSourceValue = buffer.Add(new OpLoad(context.GetOrRegister(stream.InterfaceType), context.Bound++, outputSourcePtr, null, [])).ResultId;
+                            outputsSourceValue = BuiltinProcessor.ConvertInterfaceVariable(buffer, context, stream.InterfaceType, stream.Info.Type, outputsSourceValue);
                             buffer.Add(new OpStore(outputsVariablePtr, outputsSourceValue, null, []));
                         }
                     }
@@ -273,7 +273,7 @@ internal static class EntryPointWrapperGenerator
                                         var outputResult = buffer.Add(new OpCompositeExtract(context.GetOrRegister(stream.Info.Type), context.Bound++, outputVariable, [outputIndex])).ResultId;
                                         outputResult = BuiltinProcessor.ConvertInterfaceVariable(buffer, context, stream.Info.Type, stream.InterfaceType, outputResult);
                                         var outputTargetPtr = streamLayout.ArrayOutputSize != null
-                                            ? buffer.Add(new OpAccessChain(context.GetOrRegister(new PointerType(stream.Info.Type, Specification.StorageClass.Output)),
+                                            ? buffer.Add(new OpAccessChain(context.GetOrRegister(new PointerType(stream.InterfaceType, Specification.StorageClass.Output)),
                                                 context.Bound++, stream.Id,
                                                 [invocationIdValue!.Value])).ResultId
                                             : stream.Id;
