@@ -177,6 +177,31 @@ public class KeysGeneratorTests
         Assert.Contains("ObjectParameterKey<SamplerState> Linear ", generated);
     }
 
+    // vector<T, N>, matrix<T, R, C> and the minimum-precision types are their short type (min16float4 is float4), as in DXC
+    [Theory]
+    [InlineData("vector<float, 3>", "Vector3")]
+    [InlineData("vector<int, 2>", "Int2")]
+    [InlineData("vector < uint , 4 >", "Int4")]
+    [InlineData("vector<float, 1>", "float")]
+    [InlineData("matrix<float, 4, 4>", "Matrix")]
+    [InlineData("matrix", "Matrix")]
+    [InlineData("min16float", "float")]
+    [InlineData("min16float4", "Vector4")]
+    [InlineData("min10float2", "Vector2")]
+    [InlineData("min16int3", "Int3")]
+    [InlineData("min12int", "int")]
+    [InlineData("min16uint2", "Int2")]
+    [InlineData("min16float4x4", "Matrix")]
+    [InlineData("vector<min16float, 3>", "Vector3")]
+    public void HlslTypeNamesHaveTheKeyOfTheirType(string type, string keyType)
+    {
+        var (generated, errors, warnings) = Build($"shader KeysGeneratorCheck {{ {type} Member; }};", "");
+
+        Assert.Empty(errors);
+        Assert.Empty(warnings);
+        Assert.Contains($"ValueParameterKey<{keyType}> Member ", generated);
+    }
+
     // A key of a typedef type has the key of its type
     [Fact]
     public void TypeDefKeysHaveTheirType()
@@ -227,6 +252,9 @@ public class KeysGeneratorTests
     [InlineData("bool2x2", "bool2x2")]
     [InlineData("long2", "long2")]
     [InlineData("ulong3", "ulong3")]
+    [InlineData("matrix<float, 3, 3>", "float3x3")]
+    [InlineData("matrix<int, 4, 4>", "int4x4")]
+    [InlineData("min16float3x3", "float3x3")]
     public void MemberWithoutCSharpTypeGetsNoKey(string type, string typeName, string array = "")
     {
         var shader = $$"""
