@@ -214,7 +214,7 @@ public class EffectCodeWriter : ShaderWriter
         // half cbuffer members are unsupported (reflection rejects them); key as float so the generated C# stays valid.
         VectorType { BaseType.Type: Scalar.Float or Scalar.Half, Size: var n } => isProcessingColor && n is 3 or 4 ? $"Color{n}" : $"Vector{n}",
         VectorType { BaseType.Type: Scalar.Double, Size: var n } => $"Double{n}",
-        // A bool of a cbuffer takes 4 bytes, as an int
+        // A bool of a cbuffer takes 4 bytes, as an int. Effect.UpdateValueBindingKey creates the same key types from the reflection.
         VectorType { BaseType.Type: Scalar.Int or Scalar.UInt or Scalar.Boolean, Size: var n } => $"Int{n}",
         VectorType => null,
         MatrixType { Rows: 4, Columns: 4, BaseType.Type: Scalar.Float or Scalar.Half } => "Matrix",
@@ -304,8 +304,8 @@ public class EffectCodeWriter : ShaderWriter
         return true;
     }
 
-    // The key of a bool vector is an IntN, whose components are 1 or 0
-    private static ScalarType KeyComponentType(ScalarType component) => component.Type == Scalar.Boolean ? ScalarType.Int : component;
+    // The key of a bool or uint vector is an IntN: of 1 or 0, or of the same bits
+    private static ScalarType KeyComponentType(ScalarType component) => component.Type is Scalar.Boolean or Scalar.UInt ? ScalarType.Int : component;
 
     private void WriteInitialValueList(List<Expression> values, SymbolType elementType)
     {
@@ -322,7 +322,7 @@ public class EffectCodeWriter : ShaderWriter
     {
         Scalar.Half or Scalar.Float => ((float)number.DoubleValue).ToString(CultureInfo.InvariantCulture) + "f",
         Scalar.Double => number.DoubleValue.ToString(CultureInfo.InvariantCulture) + "d",
-        Scalar.Int => number.LongValue.ToString(CultureInfo.InvariantCulture),
+        Scalar.Int => unchecked((int)number.LongValue).ToString(CultureInfo.InvariantCulture),
         Scalar.UInt => number.ULongValue.ToString(CultureInfo.InvariantCulture) + "u",
         Scalar.Int64 => number.LongValue.ToString(CultureInfo.InvariantCulture) + "L",
         Scalar.UInt64 => number.ULongValue.ToString(CultureInfo.InvariantCulture) + "UL",
