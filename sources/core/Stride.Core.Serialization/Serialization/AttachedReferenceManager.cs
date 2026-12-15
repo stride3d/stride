@@ -22,11 +22,11 @@ public static class AttachedReferenceManager
     /// <summary>
     /// Gets the URL of a given object.
     /// </summary>
-    /// <param name="obj">The object.</param>
-    /// <returns>The URL.</returns>
-    public static string? GetUrl(object obj)
+    /// <param name="obj">The object. Can be null, in this case this method returns null.</param>
+    /// <returns>The URL, or <c>null</c> if the object has none.</returns>
+    public static string? GetUrl(object? obj)
     {
-        return AttachedReferences.TryGetValue(obj, out var attachedReference) ? attachedReference.Url : null;
+        return GetAttachedReference(obj)?.Url;
     }
 
     /// <summary>
