@@ -455,6 +455,22 @@ jobs:
             echo "created=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # The crash reporter names its releases <app>@<version>. Each is created in both projects, so that an issue of
+      # either can be resolved in it.
+      - name: Attach the commits to the Sentry releases
+        continue-on-error: true  # Sentry being down must not fail a release
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: stride3d
+          VERSION: ${{ needs.Package.outputs.version }}
+        run: |
+          [ -n "$SENTRY_AUTH_TOKEN" ] || { echo "No SENTRY_AUTH_TOKEN: skipped"; exit 0; }
+          for app in gamestudio assetcompiler; do
+            npx --yes @sentry/cli@2 releases new -p stride -p stride-dev "$app@$VERSION"
+            npx --yes @sentry/cli@2 releases set-commits "$app@$VERSION" --commit "stride3d/stride@$GITHUB_SHA" --ignore-missing
+            npx --yes @sentry/cli@2 releases finalize "$app@$VERSION"
+          done
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ steps.release.outputs.token }}
