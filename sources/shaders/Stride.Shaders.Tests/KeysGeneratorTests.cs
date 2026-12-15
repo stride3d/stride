@@ -122,6 +122,34 @@ public class KeysGeneratorTests
         Assert.Contains("ValueParameterKey<Int4> Plain", generated);
     }
 
+    // The key of a uint vector is an IntN of the same bits, as Effect creates it from the reflection
+    [Fact]
+    public void UIntVectorKeysAreIntVectors()
+    {
+        var shader = """
+            namespace Stride.Shaders.Tests.Keys;
+
+            shader KeysGeneratorCheck
+            {
+                cbuffer PerDraw
+                {
+                    uint2 Cell = uint2(1, 2);
+                    uint3 Size = { 3, 4, 4294967295 };
+                    uint4 Plain;
+                    uint Count = 5;
+                };
+            };
+            """;
+
+        var (generated, errors, _) = Build(shader, "");
+
+        Assert.Empty(errors);
+        Assert.Contains("ParameterKeys.NewValue<Int2>(new Int2(1, 2))", generated);
+        Assert.Contains("ParameterKeys.NewValue<Int3>(new Int3(3, 4, -1))", generated);
+        Assert.Contains("ValueParameterKey<Int4> Plain", generated);
+        Assert.Contains("ParameterKeys.NewValue<uint>(5u)", generated);
+    }
+
     // A SamplerComparisonState is a SamplerState for C#, and a shader with only samplers gets their keys
     [Fact]
     public void SamplerComparisonStateKeyIsSamplerState()

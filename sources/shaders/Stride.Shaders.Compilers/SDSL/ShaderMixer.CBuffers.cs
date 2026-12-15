@@ -548,7 +548,7 @@ namespace Stride.Shaders.Compilers.SDSL
                     4 => (object)new Int4((int)v[0], (int)v[1], (int)v[2], (int)v[3]),
                     _ => throw new NotSupportedException($"Unsupported int vector size: {v.Length}"),
                 },
-                // The key of a bool vector is an IntN (Effect.UpdateValueBindingKey)
+                // The key of a bool or uint vector is an IntN (Effect.UpdateValueBindingKey)
                 bool => v.Length switch
                 {
                     2 => new Int2(BoolToInt(v[0]), BoolToInt(v[1])),
@@ -558,7 +558,9 @@ namespace Stride.Shaders.Compilers.SDSL
                 },
                 uint => v.Length switch
                 {
-                    4 => (object)new UInt4((uint)v[0], (uint)v[1], (uint)v[2], (uint)v[3]),
+                    2 => new Int2(UIntToInt(v[0]), UIntToInt(v[1])),
+                    3 => new Int3(UIntToInt(v[0]), UIntToInt(v[1]), UIntToInt(v[2])),
+                    4 => (object)new Int4(UIntToInt(v[0]), UIntToInt(v[1]), UIntToInt(v[2]), UIntToInt(v[3])),
                     _ => throw new NotSupportedException($"Unsupported uint vector size: {v.Length}"),
                 },
                 _ => throw new NotSupportedException($"Unsupported constant composite element type: {v[0]?.GetType()}"),
@@ -566,5 +568,7 @@ namespace Stride.Shaders.Compilers.SDSL
         }
 
         private static int BoolToInt(object value) => (bool)value ? 1 : 0;
+
+        private static int UIntToInt(object value) => unchecked((int)(uint)value);
     }
 }
