@@ -15,9 +15,16 @@ namespace Stride.Assets.Templates;
 /// <c>{UserProfile}/.templateengine/</c>, so redirecting the env var moves all persisted state
 /// (<c>packages.json</c>, the downloaded <c>packages/</c> dir, host settings) under our own
 /// folder — keeping <c>dotnet new</c>'s global state and ours completely isolated.
+/// It also turns off the watcher of <c>packages.json</c>: its callback takes the settings lock on a thread of its own, and an
+/// install that asks for the lock at the same time fails with "Lock is already taken".
 /// </summary>
 internal sealed class StrideTemplateEngineEnvironment : IEnvironment
 {
+    /// <summary>
+    /// The variable that turns off the watcher of the template engine's settings file when set to <c>1</c>.
+    /// </summary>
+    private const string DisableFileWatcherVariable = "TEMPLATE_ENGINE_DISABLE_FILEWATCHER";
+
     private readonly string profileDir;
 
     /// <summary>
@@ -44,6 +51,7 @@ internal sealed class StrideTemplateEngineEnvironment : IEnvironment
     {
         "USERPROFILE" => profileDir,
         "HOME"        => profileDir,
+        DisableFileWatcherVariable => "1",
         _             => Environment.GetEnvironmentVariable(name),
     };
 
@@ -54,6 +62,7 @@ internal sealed class StrideTemplateEngineEnvironment : IEnvironment
             .ToDictionary(e => (string)e.Key, e => (string)(e.Value ?? string.Empty), StringComparer.OrdinalIgnoreCase);
         dict["USERPROFILE"] = profileDir;
         dict["HOME"] = profileDir;
+        dict[DisableFileWatcherVariable] = "1";
         return dict;
     }
 }
