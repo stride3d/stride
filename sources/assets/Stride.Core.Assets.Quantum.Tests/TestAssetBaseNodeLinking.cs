@@ -38,4 +38,20 @@ public class TestAssetBaseNodeLinking
         Assert.Null(container.Graph.RootNode.BaseNode);
         Assert.Null(container.Graph.RootNode[nameof(Types.MyAsset1.MyString)].BaseNode);
     }
+
+    [Fact]
+    public void TestClearedArchetypeUnlinksBase()
+    {
+        var context = DeriveAssetTest<Types.MyAsset1, Types.MyAssetBasePropertyGraph>.DeriveAsset(new Types.MyAsset1 { MyString = "String" });
+        var baseMember = context.BaseGraph.RootNode[nameof(Types.MyAsset1.MyString)];
+        var derivedMember = context.DerivedGraph.RootNode[nameof(Types.MyAsset1.MyString)];
+
+        // As the Clear archetype command of Game Studio does
+        context.DerivedGraph.RootNode[nameof(Asset.Archetype)].Update(null);
+        context.DerivedGraph.ClearAllOverrides();
+
+        Assert.Null(derivedMember.BaseNode);
+        baseMember.Update("Changed in base");
+        Assert.Equal("String", context.DerivedAsset.MyString);
+    }
 }
