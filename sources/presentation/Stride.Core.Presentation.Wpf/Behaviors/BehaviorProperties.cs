@@ -105,20 +105,21 @@ namespace Stride.Core.Presentation.Behaviors
 
             if (window.IsLoaded)
             {
-                var hwnd = new WindowInteropHelper(window).Handle;
-                var source = HwndSource.FromHwnd(hwnd);
-                source?.AddHook(
-                    (IntPtr h, int msg, IntPtr wparam, IntPtr lparam, ref bool handled) => WindowProc(window, h, msg, wparam, lparam, ref handled));
+                AddWindowProcHook(window);
             }
             else
             {
-                window.SourceInitialized += (sender, arg) =>
-                {
-                    var hwnd = new WindowInteropHelper(window).Handle;
-                    var source = HwndSource.FromHwnd(hwnd);
-                    source?.AddHook(
-                        (IntPtr h, int msg, IntPtr wparam, IntPtr lparam, ref bool handled) => WindowProc(window, h, msg, wparam, lparam, ref handled));
-                };
+                window.SourceInitialized += (sender, arg) => AddWindowProcHook(window);
+            }
+        }
+
+        private static void AddWindowProcHook([NotNull] Window window)
+        {
+            // A window closed during its SourceInitialized event has no source (and no handle) left
+            if (PresentationSource.FromVisual(window) is HwndSource source)
+            {
+                source.AddHook(
+                    (IntPtr h, int msg, IntPtr wparam, IntPtr lparam, ref bool handled) => WindowProc(window, h, msg, wparam, lparam, ref handled));
             }
         }
 
