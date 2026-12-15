@@ -401,6 +401,9 @@ namespace Stride.GameStudio.ViewModels
                     if (package.Package.Container is not SolutionProject solutionProject)
                         continue;
                     var result = await BuildProject(solutionProject.FullPath);
+                    // The editor closed while the project built: the session and its services are gone
+                    if (cleanedUp)
+                        return;
                     Build.BuildLog.EnsureLoggerWithPast(loadabilityLog);
                     if (!result.IsSuccessful)
                     {
@@ -450,6 +453,8 @@ namespace Stride.GameStudio.ViewModels
             // A dependency of a rebuilt project moving to another version (a PackageReference edit) loads its new version
             // with the rest: the project builds against it
             var versionChanges = await FindDependencyVersionChanges(modifiedAssembliesCopy.Values);
+            if (cleanedUp)
+                return;
             var blockedChanges = versionChanges.Where(x => x.Blocker != null).ToList();
             if (blockedChanges.Count > 0)
             {
@@ -493,6 +498,8 @@ namespace Stride.GameStudio.ViewModels
                 {
                     // If source code has changed, rebuild
                     var result = await BuildProject(loadedAssembly.ProjectReference.Location);
+                    if (cleanedUp)
+                        return;
                     if (!result.IsSuccessful)
                     {
                         var projectName = loadedAssembly.ProjectReference.Location.GetFileNameWithoutExtension();
