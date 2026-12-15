@@ -233,21 +233,21 @@ namespace Stride.Graphics
 #endif
 
         /// <summary>
-        /// Whether <c>scalarBlockLayout</c> is enabled: needed by shaders whose structured buffers use Direct3D's tight layout
-        /// (the shader compiler marks them, see <see cref="TightStructuredBuffers"/>).
+        /// Whether <c>scalarBlockLayout</c> is enabled: needed by shaders whose structured buffers use Direct3D's tight layout, or whose
+        /// cbuffers are packed as HLSL packs them where the standard layout can't (the shader compiler marks them, see <see cref="ScalarLayoutBuffers"/>).
         /// </summary>
         internal bool SupportsScalarBlockLayout { get; private set; }
 
         /// <summary>
-        /// The text of the <c>OpSourceExtension</c> the shader compiler writes in a module whose structured buffers use Direct3D's tight
-        /// layout, followed by their names (same text as <c>SpirvTools.TightStructuredBufferMarker</c>).
+        /// The text of the <c>OpSourceExtension</c> the shader compiler writes in a module whose buffers need scalar block layout,
+        /// followed by their names (same text as <c>SpirvTools.ScalarLayoutMarker</c>).
         /// </summary>
-        internal const string TightStructuredBufferMarker = "Stride.TightStructuredBuffers:";
+        internal const string ScalarLayoutMarker = "Stride.ScalarLayoutBuffers:";
 
         /// <summary>
-        /// The structured buffers of a SPIR-V module that use Direct3D's tight layout, or null.
+        /// The buffers of a SPIR-V module that need scalar block layout, or null.
         /// </summary>
-        internal static string TightStructuredBuffers(ReadOnlySpan<byte> spirv)
+        internal static string ScalarLayoutBuffers(ReadOnlySpan<byte> spirv)
         {
             const int opSourceExtension = 4, opFunction = 54;
             var words = MemoryMarshal.Cast<byte, uint>(spirv);
@@ -262,8 +262,8 @@ namespace Stride.Graphics
                     var text = MemoryMarshal.AsBytes(words.Slice(i + 1, wordCount - 1));
                     var length = text.IndexOf((byte)0);
                     var extension = System.Text.Encoding.UTF8.GetString(length >= 0 ? text[..length] : text);
-                    if (extension.StartsWith(TightStructuredBufferMarker, StringComparison.Ordinal))
-                        return extension[TightStructuredBufferMarker.Length..].Trim();
+                    if (extension.StartsWith(ScalarLayoutMarker, StringComparison.Ordinal))
+                        return extension[ScalarLayoutMarker.Length..].Trim();
                 }
                 i += wordCount;
             }

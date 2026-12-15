@@ -1,0 +1,39 @@
+// CSMain(cbuffer.Test=(A=(1,2), B=3, V=((4,5,6),(7,8,9)), W=10, M=((11,12,13,14,15,16,17,18,19),(21,22,23,24,25,26,27,28,29)), N=30), structuredbuffer.Results="4: 0u 0u 0u 0u 0u 0u 0u 0u", expected.Results="2 3 9 10 29 30 4 11")
+
+namespace Stride.Shaders.Tests;
+
+// A cbuffer member after an array goes into the free space of the array's last element, as with FXC and DXC
+// (offsets: A 0, B 20, V 32, W 60, M 64, N 156, see CBufferPackingTests). After an array of float3 or of matrices,
+// Vulkan reads it with scalar block layout.
+// (The cbuffer is in a parent class: the keys generator writes keys for the class named like the file only, and it has no
+// C# type for a float3x3 key.)
+shader CSCBufferArrayPackingBase
+{
+    cbuffer Test
+    {
+        float A[2];
+        float B;
+        float3 V[2];
+        float W;
+        float3x3 M[2];
+        float N;
+    }
+};
+
+shader CSCBufferArrayPacking : CSCBufferArrayPackingBase
+{
+    RWStructuredBuffer<uint> Results;
+
+    [numthreads(1, 1, 1)]
+    void CSMain()
+    {
+        Results[0] = (uint)A[1];
+        Results[1] = (uint)B;
+        Results[2] = (uint)V[1].z;
+        Results[3] = (uint)W;
+        Results[4] = (uint)M[1][2][2];
+        Results[5] = (uint)N;
+        Results[6] = (uint)V[0].x;
+        Results[7] = (uint)M[0][0][0];
+    }
+};
