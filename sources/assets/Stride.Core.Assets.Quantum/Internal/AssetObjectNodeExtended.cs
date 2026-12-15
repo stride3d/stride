@@ -204,19 +204,14 @@ internal struct AssetObjectNodeExtended
             yield break;
 
         var collection = node.Retrieve();
-        if (!TryGetCollectionItemIds(collection, out var ids))
+        if (!TryGetCollectionItemIds(collection, out _))
             yield break;
 
         foreach (var flags in itemOverrides)
         {
-            if ((flags.Value & OverrideType.New) == OverrideType.New)
-            {
-                // If the override is a deleted item, there's no matching index to return.
-                if (ids.IsDeleted(flags.Key))
-                    continue;
-
-                yield return IdToIndex(flags.Key);
-            }
+            // A deleted item, or an item that the collection no longer holds, has no index
+            if ((flags.Value & OverrideType.New) == OverrideType.New && TryIdToIndex(flags.Key, out var index))
+                yield return index;
         }
     }
 
@@ -226,19 +221,14 @@ internal struct AssetObjectNodeExtended
             yield break;
 
         var collection = node.Retrieve();
-        if (!TryGetCollectionItemIds(collection, out var ids))
+        if (!TryGetCollectionItemIds(collection, out _))
             yield break;
 
         foreach (var flags in keyOverrides)
         {
-            if ((flags.Value & OverrideType.New) == OverrideType.New)
-            {
-                // If the override is a deleted item, there's no matching index to return.
-                if (ids.IsDeleted(flags.Key))
-                    continue;
-
-                yield return IdToIndex(flags.Key);
-            }
+            // A deleted item, or an item that the collection no longer holds, has no index
+            if ((flags.Value & OverrideType.New) == OverrideType.New && TryIdToIndex(flags.Key, out var index))
+                yield return index;
         }
     }
 
