@@ -42,6 +42,13 @@ internal static class Program
             return 2;
         }
 
+        // Use a private settings directory when the fixture must preserve user preferences and recent projects.
+        if (Environment.GetEnvironmentVariable("STRIDE_TEST_EDITOR_PROFILE") is { Length: > 0 } profile)
+        {
+            Directory.CreateDirectory(profile);
+            AppContext.SetData("Stride.Editor.UserDataPath", Path.GetFullPath(profile));
+        }
+
         // Clear the "last startup-session load crashed" sticky flag — a previous AutoTesting run
         // that timed out / was killed leaves it on, which makes OpenInitialSession pop a "try
         // again?" MessageBox with no one to click. Always reset before launching GS.

@@ -436,7 +436,9 @@ namespace Stride.Assets.Presentation.AssetEditors.GameEditor.Services
             {
                 gameEnded = true;
                 gameEndedCancellation.Cancel();
-                Game.Dispose();
+                try { Game.Dispose(); }
+                finally { System.Windows.Forms.Application.ExitThread(); }
+
             }
         }
 

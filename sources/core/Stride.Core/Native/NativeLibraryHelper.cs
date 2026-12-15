@@ -38,7 +38,7 @@ public static partial class NativeLibraryHelper
     private static readonly List<string> flatDirectories = [];
     private static bool globalResolverRegistered;
 #if STRIDE_PLATFORM_DESKTOP
-    private static readonly HashSet<System.Runtime.Loader.AssemblyLoadContext> resolvedLoadContexts = [];
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<System.Runtime.Loader.AssemblyLoadContext, object> resolvedLoadContexts = new();
 #endif
 
     private static readonly Dictionary<string, string> nativeDependenciesWithoutExtensions = new(StringComparer.OrdinalIgnoreCase);
@@ -645,10 +645,11 @@ public static partial class NativeLibraryHelper
             return;
         lock (loadedLibrariesLock)
         {
-            if (!resolvedLoadContexts.Add(context))
+            if (resolvedLoadContexts.TryGetValue(context, out _))
                 return;
+            resolvedLoadContexts.Add(context, new object());
+            context.ResolvingUnmanagedDll += ResolvePreloadedLibrary;
         }
-        context.ResolvingUnmanagedDll += ResolvePreloadedLibrary;
 #endif
     }
 

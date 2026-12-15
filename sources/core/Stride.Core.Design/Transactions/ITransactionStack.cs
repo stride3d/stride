@@ -112,6 +112,9 @@ public interface ITransactionStack
     /// </summary>
     void Rollback();
 
+    /// <summary>Roll back the current open transaction before it enters history. The caller still disposes it.</summary>
+    void RevertPending(ITransaction transaction) => throw new NotSupportedException();
+
     /// <summary>
     /// Rollforwards the first inactive transaction of the stack.
     /// </summary>

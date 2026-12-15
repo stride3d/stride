@@ -33,6 +33,8 @@ namespace Stride.Core.Presentation.Controls
         private DpiScale dpiScale;
         private Int4 lastBoundingBox;
         private bool attached;
+        private bool changingParent;
+        private bool? requestedAttachment;
         private IntPtr parentHandle;
         private bool isDisposed;
 
@@ -66,6 +68,15 @@ namespace Stride.Core.Presentation.Controls
             if (isDisposed)
                 return;
 
+            isDisposed = true;
+            attached = false;
+            UnregisterKeyboardSite();
+            lock (contextMenuSources)
+            {
+                foreach (var source in contextMenuSources)
+                    source.RemoveHook(ContextMenuWndProc);
+                contextMenuSources.Clear();
+            }
             Loaded -= OnLoaded;
             Unloaded -= OnUnloaded;
             LayoutUpdated -= OnLayoutUpdated;
@@ -75,7 +86,6 @@ namespace Stride.Core.Presentation.Controls
             // TODO: This seems to be blocking when exiting the Game Studio, but doesn't seem to be necessary
             //NativeHelper.SetParent(Handle, IntPtr.Zero);
             NativeHelper.DestroyWindow(Handle);
-            isDisposed = true;
         }
 
         /// <inheritdoc />
@@ -148,7 +158,34 @@ namespace Stride.Core.Presentation.Controls
             }, DispatcherPriority.Input); // After the layout and Loaded passes that would bring the host back
         }
 
-        private void Attach()
+        private void Attach() => SetAttachment(true);
+        private void Detach() => SetAttachment(false);
+
+        private void SetAttachment(bool attach)
+        {
+            requestedAttachment = attach;
+            if (changingParent || isDisposed)
+                return;
+
+            changingParent = true;
+            try
+            {
+                while (!isDisposed && requestedAttachment is bool desired)
+                {
+                    requestedAttachment = null;
+                    if (desired)
+                        AttachCore();
+                    else
+                        DetachCore();
+                }
+            }
+            finally
+            {
+                changingParent = false;
+            }
+        }
+
+        private void AttachCore()
         {
             var hwndSource = GetHwndSource();
 
@@ -157,10 +194,10 @@ namespace Stride.Core.Presentation.Controls
                 // Moved without being detached: keep the window, unless the new parent is in another window
                 if (hwndSource == null || hwndSource.Handle == parentHandle)
                     return;
-                Detach();
+                DetachCore();
             }
 
-            if (hwndSource == null)
+            if (isDisposed || hwndSource == null)
                 return;
 
             var hwndParent = hwndSource.Handle;
@@ -180,6 +217,7 @@ namespace Stride.Core.Presentation.Controls
 
             // Update the parent to be the parent of the host
             NativeHelper.SetParent(Handle, hwndParent);
+            if (isDisposed) return;
             parentHandle = hwndParent;
 
             // A closing window destroys its child windows, also when the host is only moving out of it (e.g. a floating
@@ -188,11 +226,12 @@ namespace Stride.Core.Presentation.Controls
             parentSource.AddHook(parentWindowHook);
 
             // Register keyboard sink to make shortcuts work
+            UnregisterKeyboardSite();
             ((IKeyboardInputSink)this).KeyboardInputSite = ((IKeyboardInputSink)hwndSource).RegisterKeyboardInputSink(this);
             attached = true;
         }
 
-        private void Detach()
+        private void DetachCore()
         {
             if (!attached)
                 return;
@@ -211,14 +250,19 @@ namespace Stride.Core.Presentation.Controls
             parentSource?.RemoveHook(parentWindowHook);
             parentSource = null;
 
-            // Unregister keyboard sink
-            var site = ((IKeyboardInputSink)this).KeyboardInputSite;
-            ((IKeyboardInputSink)this).KeyboardInputSite = null;
-            site?.Unregister();
+            UnregisterKeyboardSite();
 
             // Make sure we will actually attach next time Attach() is called
             lastBoundingBox = Int4.Zero;
             attached = false;
+        }
+
+        private void UnregisterKeyboardSite()
+        {
+            var sink = (IKeyboardInputSink)this;
+            var site = sink.KeyboardInputSite;
+            sink.KeyboardInputSite = null;
+            site?.Unregister();
         }
 
         private IntPtr ParentWindowHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -247,7 +291,7 @@ namespace Stride.Core.Presentation.Controls
                 updateRequested = false;
 
                 // Out of the visual tree (moving to another parent): leave the window as it is until the host is back
-                if (GetHwndSource() == null)
+                if (isDisposed || !attached || GetHwndSource() == null)
                     return;
 
                 Visual root = null;
@@ -416,8 +460,12 @@ namespace Stride.Core.Presentation.Controls
                 case NativeHelper.WM_DESTROY:
                     lock (contextMenuSources)
                     {
-                        var source = contextMenuSources.First(x => x.Handle == hwnd);
-                        source.RemoveHook(ContextMenuWndProc);
+                        var source = contextMenuSources.FirstOrDefault(x => x.Handle == hwnd);
+                        if (source != null)
+                        {
+                            source.RemoveHook(ContextMenuWndProc);
+                            contextMenuSources.Remove(source);
+                        }
                     }
                     break;
             }

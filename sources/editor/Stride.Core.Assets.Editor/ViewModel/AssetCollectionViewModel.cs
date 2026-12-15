@@ -1606,7 +1606,8 @@ namespace Stride.Core.Assets.Editor.ViewModel
             // simple implementation: rebuild the FilteredContent collection each time (could be improve)
             filteredContent.Clear();
 
-            if (displayMode != DisplayAssetMode.AssetAndFolderInSelectedFolder)
+            if (displayMode != DisplayAssetMode.AssetAndFolderInSelectedFolder ||
+                currentAssetFilters.Any(f => f.IsActive && f.Category is FilterCategory.AssetType or FilterCategory.AssetTag))
             {
                 filteredContent.AddRange(filteredAssets);
                 return;

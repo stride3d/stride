@@ -450,6 +450,8 @@
                   ToolTip="{sd:ToolTip {sd:Localize Build the project, Context=ToolTip}, {x:Static strings:KeyGestures.BuildProject}}" sd:ToolTipHelper.Status="{Binding Status}" ToolTipService.ShowOnDisabled="True">
             <Image Source="{StaticResource ImageBuildProject}"/>
           </Button>
+          <ToggleButton Content="Scene Sync" IsChecked="{Binding Debugging.SceneSyncEnabled, Mode=TwoWay}"
+                        ToolTip="Play the selected scene in a separate game window. Sync transform, sprite tint and component Enabled edits. Stop restores your draft. Other fields use their last saved values." />
           <Button Command="{Binding Debugging.StartProjectCommand}"
                   ToolTip="{sd:ToolTip {sd:Localize Build the project and start the game, Context=ToolTip}, {x:Static strings:KeyGestures.StartProject}}" sd:ToolTipHelper.Status="{Binding Status}" ToolTipService.ShowOnDisabled="True">
             <Image Source="{StaticResource ImageStartProject}"/>

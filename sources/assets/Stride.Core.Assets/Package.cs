@@ -1128,8 +1128,14 @@ public sealed partial class Package : IFileSynchronizable, IAssetFinder
                     && CanReuseLoadedAssembly(x));
                 if (loadedProjectAssembly is not null)
                 {
-                    LoadedAssemblies.Add(new PackageLoadedAssembly(projectReference, loadedProjectAssembly.Location) { Assembly = loadedProjectAssembly });
-                    return;
+                    var binaryPath = loadedProjectAssembly.Location;
+                    if (string.IsNullOrEmpty(binaryPath))
+                        binaryPath = assemblyContainer.LoadedAssemblies.FirstOrDefault(entry => ReferenceEquals(entry.Assembly, loadedProjectAssembly))?.Path;
+                    if (!string.IsNullOrEmpty(binaryPath))
+                    {
+                        LoadedAssemblies.Add(new PackageLoadedAssembly(projectReference, binaryPath) { Assembly = loadedProjectAssembly });
+                        return;
+                    }
                 }
 
                 if (loadParameters.AutoCompileProjects || string.IsNullOrWhiteSpace(assemblyPath))

@@ -44,7 +44,8 @@ namespace Stride.Core.Presentation.Core
 
             frameworkElement.Loaded += ElementLoaded;
             frameworkElement.Unloaded += ElementUnloaded;
-            AttachHandlers();
+            if (frameworkElement.IsLoaded)
+                AttachHandlers();
         }
 
         public void Detach()

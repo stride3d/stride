@@ -159,7 +159,12 @@ public abstract class BuildStep
                 return Task.FromResult(this);
 
             var tcs = new TaskCompletionSource<BuildStep>();
-            StepProcessed += (sender, e) => tcs.TrySetResult(e.Step);
+            void Complete(object? sender, BuildStepEventArgs args)
+            {
+                StepProcessed -= Complete;
+                tcs.TrySetResult(args.Step);
+            }
+            StepProcessed += Complete;
             return tcs.Task;
         }
     }
@@ -178,13 +183,14 @@ public abstract class BuildStep
 
         //executeContext.Logger.Debug("Step timer for {0}: callbacks: {1}ms, total: {2}ms", this, CallbackWatch.ElapsedMilliseconds, MicroThreadWatch.ElapsedMilliseconds);
 
-        if (StepProcessed != null)
+        var subscribers = StepProcessed;
+        if (subscribers != null)
         {
             try
             {
                 var outputObjectsGroups = executeContext.GetOutputObjectsGroups();
                 MicrothreadLocalDatabases.MountDatabase(outputObjectsGroups);
-                StepProcessed(this, new BuildStepEventArgs(this, executeContext.Logger));
+                subscribers(this, new BuildStepEventArgs(this, executeContext.Logger));
             }
             catch (Exception ex)
             {

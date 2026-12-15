@@ -52,7 +52,7 @@ public class UndoRedoService : IUndoRedoService
             return new DummyTransaction();
         }
 
-        transactionCompletion = new TaskCompletionSource<int>();
+        transactionCompletion ??= new TaskCompletionSource<int>();
         return stack.CreateTransaction(flags);
     }
 
@@ -76,6 +76,20 @@ public class UndoRedoService : IUndoRedoService
                 undoRedoCompletion = null;
                 UndoRedoInProgress = false;
             }
+        }
+    }
+
+    public void RevertPending(ITransaction transaction)
+    {
+        if (UndoRedoInProgress) throw new InvalidOperationException("Undo or Redo is in progress.");
+        UndoRedoInProgress = true;
+        undoRedoCompletion = new TaskCompletionSource<int>();
+        try { stack.RevertPending(transaction); }
+        finally
+        {
+            undoRedoCompletion.SetResult(0);
+            undoRedoCompletion = null;
+            UndoRedoInProgress = false;
         }
     }
 

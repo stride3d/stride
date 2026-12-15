@@ -568,7 +568,8 @@ namespace Stride.Assets.Presentation.AssetEditors
 
         private void TrackFile(string path)
         {
-            if (string.IsNullOrEmpty(path))
+            // In-memory project assemblies have no binary path to watch. Their project documents are still tracked.
+            if (string.IsNullOrWhiteSpace(path))
                 return;
             var fullPath = Path.GetFullPath(path);
             if (packageFolders.Value.Any(folder => fullPath.StartsWith(folder, StringComparison.OrdinalIgnoreCase)))

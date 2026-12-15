@@ -66,6 +66,9 @@ namespace Stride.Core.Assets.Editor.ViewModel
         public bool IsEditorInitialized { get; private set; }
 
         [NotNull]
+        /// <summary>Indicates that the scene contains temporary play-mode edits.</summary>
+        public bool IsSceneSyncPlaying { get; set; }
+
         public Task SaveCompletion => session.SaveCompletion;
 
         internal void SetFileDeletedOutside(UFile filePath, bool deletedOutside) => session.SetFileDeletedOutside(filePath, deletedOutside);
@@ -946,6 +949,7 @@ namespace Stride.Core.Assets.Editor.ViewModel
         public async Task<bool> SaveSession()
         {
             Dispatcher.EnsureAccess();
+            if (IsSceneSyncPlaying) return false;
 
             bool success = false;
 
@@ -1039,6 +1043,12 @@ namespace Stride.Core.Assets.Editor.ViewModel
         public LoggerResult SaveSessionWithoutUI()
         {
             Dispatcher.EnsureAccess();
+            if (IsSceneSyncPlaying)
+            {
+                var log = new LoggerResult();
+                log.Error("Stop Scene Sync before saving temporary scene edits.");
+                return log;
+            }
 
             var sessionResult = new LoggerResult();
             try
