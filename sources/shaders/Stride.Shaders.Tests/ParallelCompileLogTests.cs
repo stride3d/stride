@@ -60,7 +60,7 @@ public class ParallelCompileLogTests : IDisposable
         };
 
         var (brokenLog, healthyLog) = (new LoggerResult(), new LoggerResult());
-        var broken = Task.Run(() =>
+        var broken = StartCompile(() =>
         {
             try
             {
@@ -71,7 +71,7 @@ public class ParallelCompileLogTests : IDisposable
                 brokenEnded.Set();
             }
         });
-        var healthy = Task.Run(() =>
+        var healthy = StartCompile(() =>
         {
             Assert.True(brokenIsLoading.Wait(Timeout));
             return Merge(loader, "Healthy", healthyLog);
@@ -98,8 +98,8 @@ public class ParallelCompileLogTests : IDisposable
         };
 
         var (firstLog, secondLog) = (new LoggerResult(), new LoggerResult());
-        var first = Task.Run(() => Merge(loader, "Broken", firstLog));
-        var second = Task.Run(() =>
+        var first = StartCompile(() => Merge(loader, "Broken", firstLog));
+        var second = StartCompile(() =>
         {
             Assert.True(firstIsLoading.Wait(Timeout));
             return Merge(loader, "Broken", secondLog);
@@ -116,6 +116,10 @@ public class ParallelCompileLogTests : IDisposable
     }
 
     private string BrokenError => $"{Path.Combine(sourceDir.FullName, "Broken.sdsl")}(1,";
+
+    // A thread of its own: a pool thread can run the compile that waits before the one it waits for, and block until the timeout
+    private static Task<bool> StartCompile(Func<bool> compile)
+        => Task.Factory.StartNew(compile, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     private static bool Merge(ShaderLoader loader, string shader, LoggerResult log)
         => new ShaderMixer(loader).MergeSDSL(new ShaderClassSource(shader), new ShaderMixer.Options(true), log, out _, out _, out _, out _);
