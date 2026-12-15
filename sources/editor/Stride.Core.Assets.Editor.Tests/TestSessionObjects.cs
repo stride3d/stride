@@ -51,6 +51,9 @@ public class TestSessionObjects
         Assert.Equal("Materials", directory.Parent.Name);
         Assert.Same(package.AssetMountPoint, directory.Parent.Parent);
         Assert.Same(directory, package.GetOrCreateAssetDirectory("Materials/Metal", false));
+
+        // A loaded project can have a folder name that a rename refuses
+        Assert.Equal("Textures ", package.GetOrCreateAssetDirectory("Textures /Wood", false).Parent.Name);
     }
 
     [Fact]

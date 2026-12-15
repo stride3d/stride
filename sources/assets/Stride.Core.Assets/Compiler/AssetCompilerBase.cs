@@ -55,6 +55,13 @@ public abstract class AssetCompilerBase : IAssetCompiler
             throw new InvalidOperationException("assetItem must be an absolute path");
         }
 
+        // The content index can't hold a URL that ends with a space
+        if (assetItem.Location.FullPath is [.., var last] && char.IsWhiteSpace(last))
+        {
+            result.Error($"The name of asset [{assetItem.Location}] ends with a space. Rename it.");
+            return result;
+        }
+
         // Try to compile only if we're sure that the sources exist.
         if (EnsureSourcesExist(result, assetItem))
         {

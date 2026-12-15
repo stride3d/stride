@@ -86,7 +86,7 @@ public class AssetFromFileTemplateGenerator : AssetFactoryTemplateGenerator
         foreach (var source in sources)
         {
             // Use the source file name for the asset name if it is valid
-            parameters.Name = source.GetFileNameWithoutExtension()!;
+            parameters.Name = source.GetFileNameWithoutExtension()!.Trim();
             if (string.IsNullOrWhiteSpace(parameters.Name))
                 parameters.Name = defaultName;
 
