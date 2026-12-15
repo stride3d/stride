@@ -2,10 +2,10 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System.IO.Compression;
-using System.Runtime.InteropServices;
 using System.Xml.Linq;
 using NuGet.Packaging;
 using Stride.Core;
+using Stride.Core.Assets;
 using Stride.Core.Packages;
 using Stride.DotNetEnvironment;
 
@@ -46,7 +46,7 @@ internal static class ToolUpdateDownload
                 return null;
             }
 
-            var rid = RuntimeInformation.RuntimeIdentifier;
+            var rid = PortableRuntimeIdentifier.Current;
             if (RidPackageId(pointer, installedPackage, rid) is not { } ridPackageId)
             {
                 log.Write($"{package.Id} {package.Version} lists no valid package for {(installedPackage != null ? $"{installedPackage} or " : "")}{rid}.");
@@ -84,11 +84,9 @@ internal static class ToolUpdateDownload
     /// <summary>
     /// The id of the package that the pointer package <paramref name="pointerPackage"/> lists in its <c>DotnetToolSettings.xml</c>
     /// for this machine: <paramref name="installedPackage"/> when it lists it, as <c>dotnet tool</c> chose it for the installed
-    /// version, else the package of exactly <paramref name="rid"/>; null when it lists neither.
+    /// version, else the package of exactly <paramref name="rid"/>, the portable RID of this machine; null when it lists neither.
     /// </summary>
     /// <remarks>
-    /// <c>dotnet tool</c> also takes the package of a RID that <paramref name="rid"/> is compatible with, such as <c>linux-x64</c>
-    /// for the <c>ubuntu.24.04-x64</c> of a .NET that a Linux distribution builds: the installed package covers that case.
     /// An id that is not a valid package id gives null too: it names the file of the download, so a <c>../</c> would write
     /// outside <see cref="Folder"/>.
     /// </remarks>
