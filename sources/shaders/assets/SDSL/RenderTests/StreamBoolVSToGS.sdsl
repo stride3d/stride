@@ -1,0 +1,40 @@
+// PSMain(ExpectedResult=#FF00FFFF)
+
+namespace Stride.Shaders.Tests;
+
+// The geometry shader reads a bool stream of the vertex shader, as VL.BMFont does, and passes bool streams to the pixel shader
+shader StreamBoolVSToGS
+{
+    stream float4 Position : POSITION;
+    stream float4 ShadingPosition : SV_Position;
+    stream float4 ColorTarget : SV_Target0;
+    stream bool Enabled;
+    stream bool Hidden;
+
+    void VSMain()
+    {
+        streams.ShadingPosition = streams.Position;
+        streams.Enabled = streams.Position.w > 0.5;
+    }
+
+    // Draws nothing unless it reads Enabled as true
+    [maxvertexcount(3)]
+    void GSMain(triangle Input input[3], inout TriangleStream<Output> triangleStream)
+    {
+        if (!input[0].Enabled)
+            return;
+
+        for (int i = 0; i < 3; i++)
+        {
+            streams = input[i];
+            streams.Hidden = !streams.Enabled;
+            triangleStream.Append(streams);
+        }
+        triangleStream.RestartStrip();
+    }
+
+    void PSMain()
+    {
+        streams.ColorTarget = float4(streams.Enabled ? 1.0 : 0.0, streams.Hidden ? 1.0 : 0.0, 1.0, 1.0);
+    }
+}

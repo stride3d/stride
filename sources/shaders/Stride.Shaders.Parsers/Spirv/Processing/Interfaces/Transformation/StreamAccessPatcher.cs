@@ -4,6 +4,7 @@ using Stride.Shaders.Parsing.Analysis;
 using Stride.Shaders.Spirv.Building;
 using Stride.Shaders.Spirv.Core;
 using Stride.Shaders.Spirv.Core.Buffers;
+using Stride.Shaders.Spirv.Processing.Interfaces.Generation;
 using Stride.Shaders.Spirv.Processing.Interfaces.Models;
 using static Stride.Shaders.Spirv.Specification;
 
@@ -251,6 +252,7 @@ internal static class StreamAccessPatcher
                     if (stream.Value.Output)
                     {
                         var outputValue = buffer.Insert(index++, new OpCompositeExtract(context.GetOrRegister(stream.Value.Type), context.Bound++, output, [stream.Value.OutputStructFieldIndex!.Value])).ResultId;
+                        outputValue = BuiltinProcessor.ConvertInterfaceVariable(buffer, ref index, context, stream.Value.Type, stream.Value.OutputInterfaceType!, outputValue);
                         buffer.Insert(index++, new OpStore(stream.Value.OutputId!.Value, outputValue, MemoryAccessMask.None, []));
                     }
                 }
