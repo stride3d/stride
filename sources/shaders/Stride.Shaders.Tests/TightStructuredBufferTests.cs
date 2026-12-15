@@ -28,7 +28,7 @@ public class TightStructuredBufferTests
     }
 
     // The ArrayStride of the elements of each structured buffer, as "name=stride" in the order of the names
-    static string ElementStrides(byte[] spirv)
+    internal static string ElementStrides(byte[] spirv)
     {
         const int opName = 5, opTypeRuntimeArray = 29, opTypeStruct = 30, opTypePointer = 32, opVariable = 59, opDecorate = 71, arrayStride = 6;
         var words = MemoryMarshal.Cast<byte, uint>(spirv);
