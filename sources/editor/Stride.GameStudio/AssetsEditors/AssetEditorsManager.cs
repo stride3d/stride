@@ -525,10 +525,22 @@ namespace Stride.GameStudio.AssetsEditors
 
         private static void EditorPaneContentLoaded(object sender, RoutedEventArgs e)
         {
-            // Give focus to element
-            var element = (FrameworkElement)sender;
-            if (!element.IsKeyboardFocusWithin)
+            FocusEditor((FrameworkElement)sender);
+        }
+
+        private static void FocusEditor(FrameworkElement element)
+        {
+            if (element.IsKeyboardFocusWithin)
+                return;
+
+            try
+            {
                 Keyboard.Focus(element);
+            }
+            catch (NullReferenceException)
+            {
+                // WPF throws when the window of the pane is destroyed while it takes the focus: the pane is gone, it needs no focus
+            }
         }
 
         private static void EditorPaneIsActiveChanged(object sender, EventArgs e)
@@ -541,9 +553,7 @@ namespace Stride.GameStudio.AssetsEditors
                 {
                     if (element.IsLoaded)
                     {
-                        // Give focus to element
-                        if (!element.IsKeyboardFocusWithin)
-                            Keyboard.Focus(element);
+                        FocusEditor(element);
                     }
                     else
                     {
