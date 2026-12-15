@@ -717,6 +717,10 @@ runs:
                 else empty end' 2>/dev/null
           status=${PIPESTATUS[0]}
           set -e
+          # What the run cost, from its result event; a failed run spent its tokens too
+          jq -rs --arg fmt "$fmt" '[.[] | select(.type=="result")] | last | select(. != null)
+            | "**Claude (\($fmt))**: \(.num_turns // "?") turns, \(.usage.input_tokens // 0) input + \(.usage.cache_creation_input_tokens // 0) cache-write + \(.usage.cache_read_input_tokens // 0) cache-read + \(.usage.output_tokens // 0) output tokens, $\((.total_cost_usd // 0) * 1000 | round / 1000)\n"' \
+            "$STREAM" 2>/dev/null | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
           if [ "$status" -ne 0 ]; then
             # The exit code alone does not say whether it ran out of turns, hit an API error or
             # something else; the result event carries that, so report it rather than guess.
