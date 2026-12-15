@@ -66,6 +66,13 @@
     <Compile Include="TestAssetCompilerExecutableTargets.cs" />
     <Compile Include="TestCodeUpgrade.cs" />
     <Compile Include="TestContentTemplateResolver.cs" />
+    <Compile Include="TemplatePackageFolder.cs" />
+    <Compile Include="TestDotNetNewTemplateRegistry.cs" />
+    <Compile Include="TestThirdPartyTemplatePackages.cs" />
+    <Compile Include="TemplatePackageFixtures.cs" />
+    <Compile Include="TestTemplatePackageRule.cs" />
+    <Compile Include="TestTemplatePackageInstaller.cs" />
+    <Compile Include="TestNugetTemplatePackageStore.cs" />
     <Compile Include="TestDotNetNewTemplateGenerator.cs" />
     <Compile Include="TestStrideCorePlatformTargets.cs" />
     <Compile Include="TestRenderFeatureProviders.cs" />
