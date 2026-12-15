@@ -153,31 +153,43 @@ public sealed class TemplatePackageInstaller(ITemplatePackageStore store, Packag
     }
 
     /// <summary>
-    /// Finds <paramref name="id"/> in the configured sources: exactly <paramref name="version"/> when given, else the
-    /// newest version whose marker is not above the engine, prereleases included (else the newest unmarked one, else the
-    /// newest, which <see cref="Refusal"/> then refuses with both versions). Unless what the source lists is refused
-    /// already, the package file is downloaded (not installed) and read as <see cref="InspectFile"/> reads a file, so the
-    /// question names its contents and <see cref="Refusal"/> checks its type; <see cref="Discard"/> deletes the download.
+    /// The versions of <paramref name="id"/> in the configured sources, newest first, as the sources list them: nothing is
+    /// downloaded. <see cref="ChooseVersion"/> gives the one taken when none is asked for.
     /// </summary>
-    /// <exception cref="InvalidOperationException">No such id, or no such version, in the sources; or the download failed.</exception>
-    public async Task<TemplatePackageInfo> FindByIdAsync(string id, PackageVersion? version, CancellationToken cancellationToken = default)
+    /// <exception cref="InvalidOperationException">No such id in the sources.</exception>
+    public async Task<IReadOnlyList<TemplatePackageInfo>> ListVersionsAsync(string id, CancellationToken cancellationToken = default)
     {
         var found = await store.FindInSourcesAsync(id, cancellationToken).ConfigureAwait(false);
         if (found.Count == 0)
             throw new InvalidOperationException($"No package {id} was found in the package sources.");
-        TemplatePackageInfo chosen;
-        if (version is not null)
-        {
-            chosen = found.FirstOrDefault(package => package.Version.Equals(version))
+        return found.OrderByDescending(package => package.Version).ToList();
+    }
+
+    /// <summary>
+    /// The version taken when none is asked for: among the versions <see cref="Refusal"/> accepts, the newest one whose
+    /// marker is not above the engine, prereleases included, else the newest unmarked one; when it accepts none, the
+    /// newest, which it then refuses with its reason.
+    /// </summary>
+    /// <param name="versions">The versions of one package, newest first (see <see cref="ListVersionsAsync"/>).</param>
+    public TemplatePackageInfo ChooseVersion(IReadOnlyList<TemplatePackageInfo> versions)
+        => versions.FirstOrDefault(package => package.MarkerFloor is not null && Refusal(package) is null)
+            ?? versions.FirstOrDefault(package => Refusal(package) is null)
+            ?? versions[0];
+
+    /// <summary>
+    /// Finds <paramref name="id"/> in the configured sources: exactly <paramref name="version"/> when given, else the one
+    /// <see cref="ChooseVersion"/> takes. Unless what the source lists is refused already, the package file is downloaded
+    /// (not installed) and read as <see cref="InspectFile"/> reads a file, so the question names its contents and
+    /// <see cref="Refusal"/> checks its type; <see cref="Discard"/> deletes the download.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No such id, or no such version, in the sources; or the download failed.</exception>
+    public async Task<TemplatePackageInfo> FindByIdAsync(string id, PackageVersion? version, CancellationToken cancellationToken = default)
+    {
+        var found = await ListVersionsAsync(id, cancellationToken).ConfigureAwait(false);
+        var chosen = version is null
+            ? ChooseVersion(found)
+            : found.FirstOrDefault(package => package.Version.Equals(version))
                 ?? throw new InvalidOperationException($"{id} {version} was not found in the package sources.");
-        }
-        else
-        {
-            var newest = found.OrderByDescending(package => package.Version).ToList();
-            chosen = newest.FirstOrDefault(package => TemplatePackageRule.IsCompatible(package.MarkerFloor, engine))
-                ?? newest.FirstOrDefault(package => package.MarkerFloor is null)
-                ?? newest[0];
-        }
         if (Refusal(chosen) is not null)
             return chosen;
 
