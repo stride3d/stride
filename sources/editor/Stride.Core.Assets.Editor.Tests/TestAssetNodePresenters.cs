@@ -108,7 +108,7 @@ public sealed class TestAssetNodePresenters
 }
 
 /// <summary>
-/// An asset with a collection that can be reordered and one that cannot.
+/// An asset with a collection that can be reordered, one that cannot, and one declared as an interface.
 /// </summary>
 [DataContract("TestListEditorAsset")]
 [AssetDescription(".sdtestlist")]
@@ -118,4 +118,6 @@ public sealed class TestListEditorAsset : Asset
     public List<string> Reorderable { get; } = [];
 
     public List<string> FixedOrder { get; } = [];
+
+    public IList<string> Interface { get; } = new List<string>();
 }
