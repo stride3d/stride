@@ -76,6 +76,9 @@ public enum GraphicsProfile
     ///   Identifies Graphics Devices with capabilities roughly at the level of DirectX 11.2
     ///   (HLSL 5.0, Compute Shaders, Domain Shaders, Hull Shaders), or Vulkan 1.1.
     /// </summary>
+    /// <remarks>
+    ///   Direct3D has no feature level 11.2, so this profile works as <see cref="Level_11_1"/>.
+    /// </remarks>
     [Display("Level 11.2 ~ like Direct3D 11.2 / Vulkan 1.1")]
     Level_11_2 = 0xB200
 
