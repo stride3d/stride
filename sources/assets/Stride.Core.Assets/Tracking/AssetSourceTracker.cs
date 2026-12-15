@@ -505,6 +505,10 @@ public sealed class AssetSourceTracker : IDisposable
                 // File event
                 foreach (var fileEvent in fileEventsWorkingCopy)
                 {
+                    // The watcher also reports the folders it tracks when they are deleted: a drive root ends with a separator
+                    if (!UFile.IsValid(fileEvent.FullPath))
+                        continue;
+
                     var file = new UFile(fileEvent.FullPath);
                     if (mapSourceFilesToAssets.ContainsKey(file.FullPath))
                     {
