@@ -189,11 +189,8 @@ public class AssetPropertyGraph : IDisposable
 
     public virtual void RefreshBase()
     {
-        if (AssetItem.Asset.Archetype is not null)
-        {
-            Archetype = Container.TryGetGraph(AssetItem.Asset.Archetype.Id)
-                ?? throw new InvalidOperationException($"Unable to find the base [{AssetItem.Asset.Archetype.Location}] of asset [{AssetItem.Location}].");
-        }
+        // An archetype missing from the session links nothing, as the missing base of a part does
+        Archetype = AssetItem.Asset.Archetype is { } archetype ? Container.TryGetGraph(archetype.Id) : null;
 
         // Unlink previously linked nodes
         ClearAllBaseLinks();
@@ -631,8 +628,11 @@ public class AssetPropertyGraph : IDisposable
         if (node.ResettingOverride)
             overrideValue &= ~OverrideType.New;
 
-        // Link the node that has changed to its base.
-        LinkToBase(node, (IAssetNode)node.BaseNode);
+        // Link the node that has changed to its base. The archetype is the base of the whole asset.
+        if (node.Parent == RootNode && node.Name == nameof(Assets.Asset.Archetype))
+            RefreshBase();
+        else
+            LinkToBase(node, (IAssetNode)node.BaseNode);
         OnContentChanged(e);
         Changed?.Invoke(sender, new AssetMemberNodeChangeEventArgs(e, previousOverride, overrideValue, ItemId.Empty));
     }

@@ -796,15 +796,18 @@ namespace Stride.Core.Assets.Editor.ViewModel
         {
             using (var transaction = UndoRedoService.CreateTransaction())
             {
-                // Clear the actual base
-                PropertyGraph.RootNode[nameof(Asset.Archetype)].Update(null);
-
-                // Remove all overridden properties
-                var clearedOverrides = PropertyGraph.ClearAllOverrides();
+                // Pushed first, so that its undo runs once the archetype is back and the asset linked to it again
+                var clearedOverrides = new List<AssetPropertyGraph.NodeOverride>();
                 if (!UndoRedoService.UndoRedoInProgress)
                 {
                     UndoRedoService.PushOperation(new AnonymousDirtyingOperation(Dirtiables, () => RestoreArchetype(clearedOverrides), ClearArchetype));
                 }
+
+                // Clear the actual base
+                PropertyGraph.RootNode[nameof(Asset.Archetype)].Update(null);
+
+                // Remove all overridden properties
+                clearedOverrides.AddRange(PropertyGraph.ClearAllOverrides());
 
                 UndoRedoService.SetName(transaction, "Clear archetype");
             }
@@ -815,21 +818,12 @@ namespace Stride.Core.Assets.Editor.ViewModel
 
         private void RestoreArchetype([NotNull] List<AssetPropertyGraph.NodeOverride> clearedOverrides)
         {
-            AssetViewModel baseViewModel = null;
-            if (Asset.Archetype != null)
-            {
-                baseViewModel = Session.GetAssetById(Asset.Archetype.Id);
-                if (baseViewModel == null)
-                    throw new InvalidOperationException($"Unable to find the base [{Asset.Archetype.Location}] of asset [{Url}].");
-            }
+            var baseViewModel = Asset.Archetype != null ? Session.GetAssetById(Asset.Archetype.Id) : null;
 
             // Restore all overrides
             PropertyGraph?.RestoreOverrides(clearedOverrides, baseViewModel?.PropertyGraph);
 
-            // Refresh the base to ensure everything is clean
-            PropertyGraph?.RefreshBase();
-
-            // Reconcile with base. This should not do anything!
+            // Reconcile with base, which changed only if it was edited while the archetype was cleared
             PropertyGraph?.ReconcileWithBase();
 
             // Force refreshing the property grid
