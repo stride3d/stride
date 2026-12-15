@@ -111,7 +111,7 @@ public record struct LiteralsParser : IParser<Literal>
                     return Parsers.Exit(ref scanner, result, out name, position, orError);
                 identifier = new Identifier($"u{intName}", scanner[position..scanner.Position]);
             }
-            name = new TypeName(identifier.Name, scanner[position..scanner.Position]);
+            name = new TypeName(MinPrecisionTo32Bit(identifier.Name), scanner[position..scanner.Position]);
 
             var intermediate = scanner.Position;
 
@@ -124,6 +124,12 @@ public record struct LiteralsParser : IParser<Literal>
                 name.Info = scanner[position..scanner.Position];
                 if (generics != null)
                     name.Generics = generics;
+                // HLSL's vector<float, 3> is float3, and matrix<float, 3, 4> is float3x4
+                if (NumericTemplateName(name) is { } numericName)
+                {
+                    name.Name = numericName;
+                    name.Generics = [];
+                }
                 intermediate = scanner.Position;
             }
             else
@@ -145,6 +151,29 @@ public record struct LiteralsParser : IParser<Literal>
         }
         else return Parsers.Exit(ref scanner, result, out name, position, orError);
     }
+
+    // HLSL's minimum-precision types are their 32-bit type, as DXC compiles them without -enable-16bit-types: min16float4 is float4
+    private static string MinPrecisionTo32Bit(string name)
+    {
+        foreach (var (minPrecision, scalar) in (ReadOnlySpan<(string, string)>)[("min16float", "float"), ("min10float", "float"), ("min16int", "int"), ("min12int", "int"), ("min16uint", "uint")])
+        {
+            if (name.StartsWith(minPrecision, StringComparison.Ordinal)
+                && scalar + name[minPrecision.Length..] is var fullPrecision
+                && (SymbolType.TryGetNumeric(fullPrecision, out _) || SymbolType.IsOneRowOrColumnMatrix(fullPrecision, out _)))
+                return fullPrecision;
+        }
+        return name;
+    }
+
+    // The name of vector<T, N> (TN) or matrix<T, R, C> (TRxC), or null when the type is not one of them
+    private static string? NumericTemplateName(TypeName name) => (name.Name, name.Generics) switch
+    {
+        ("vector", [TypeName { Generics: [], ArraySize: null } scalar, IntegerLiteral size]) when ScalarType.Types.ContainsKey(scalar.Name)
+            => $"{scalar.Name}{size.Value}",
+        ("matrix", [TypeName { Generics: [], ArraySize: null } scalar, IntegerLiteral rows, IntegerLiteral columns]) when ScalarType.Types.ContainsKey(scalar.Name)
+            => $"{scalar.Name}{rows.Value}x{columns.Value}",
+        _ => null,
+    };
 
     public static bool TypeNameOrNumber<TScanner>(ref TScanner scanner, ParseResult result, [MaybeNullWhen(false)] out Literal parsed, in ParseError? orError = null)
         where TScanner : struct, IScanner
