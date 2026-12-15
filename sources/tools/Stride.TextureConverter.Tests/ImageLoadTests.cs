@@ -215,6 +215,28 @@ namespace Stride.TextureConverter.Tests
         }
 
         [Fact]
+        public void AnImageOfOneRowIsATexture2D()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"stride-{Guid.NewGuid():N}.gif");
+            try
+            {
+                File.WriteAllBytes(path, GifData);
+                using var tool = new TextureTool();
+                using var image = tool.Load(path, false);
+                Assert.Equal(TexImage.TextureDimension.Texture2D, image.Dimension);
+
+                // The import resizes a texture this small to whole compression blocks
+                tool.Resize(image, 4, 4, Filter.Rescaling.Lanczos3);
+                tool.PreMultiplyAlpha(image);
+                Assert.Equal(4, image.Height);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Fact]
         public void LoadReadsRemainingStreamDespiteShortReads()
         {
             using var source = Image.New2D(2, 2, false, PixelFormat.R8_UNorm);

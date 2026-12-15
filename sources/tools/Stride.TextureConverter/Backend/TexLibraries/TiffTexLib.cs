@@ -99,7 +99,7 @@ namespace Stride.TextureConverter.TexLibraries
             image.Width = decoded.Width;
             image.Height = decoded.Height;
             image.Depth = 1;
-            image.Dimension = image.Height == 1 ? TexImage.TextureDimension.Texture1D : TexImage.TextureDimension.Texture2D;
+            image.Dimension = TexImage.TextureDimension.Texture2D;
             image.Format = decoded.Format;
             image.OriginalAlphaDepth = decoded.AlphaDepth;
 
