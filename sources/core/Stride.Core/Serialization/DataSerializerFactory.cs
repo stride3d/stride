@@ -148,26 +148,38 @@ public static class DataSerializerFactory
             AssemblySerializers.Add(assemblySerializers);
         }
 
-        // Run module ctor
-        foreach (var module in assemblySerializers.Modules)
+        try
         {
-            ModuleRuntimeHelpers.RunModuleConstructor(module);
-        }
-
-        lock (Lock)
-        {
-            RegisterSerializers(assemblySerializers);
-
-            ++Version;
-
-            // Invalidate each serializer selector (to force them to rebuild combined list of serializers)
-            foreach (var weakSerializerSelector in SerializerSelectors)
+            // Run module ctor
+            foreach (var module in assemblySerializers.Modules)
             {
-                if (weakSerializerSelector.TryGetTarget(out var serializerSelector))
+                ModuleRuntimeHelpers.RunModuleConstructor(module);
+            }
+
+            lock (Lock)
+            {
+                RegisterSerializers(assemblySerializers);
+
+                ++Version;
+
+                // Invalidate each serializer selector (to force them to rebuild combined list of serializers)
+                foreach (var weakSerializerSelector in SerializerSelectors)
                 {
-                    serializerSelector.Invalidate();
+                    if (weakSerializerSelector.TryGetTarget(out var serializerSelector))
+                    {
+                        serializerSelector.Invalidate();
+                    }
                 }
             }
+        }
+        catch
+        {
+            // Rebuilding the serializers of the registered assemblies would fail again on this one
+            lock (Lock)
+            {
+                AssemblySerializers.Remove(assemblySerializers);
+            }
+            throw;
         }
     }
 
@@ -230,17 +242,21 @@ public static class DataSerializerFactory
 
     private static void RegisterSerializers(AssemblySerializers assemblySerializers)
     {
-        // Register data contract aliases
-        foreach (var dataContractAliasEntry in assemblySerializers.DataContractAliases)
+        // Register data contract aliases: a collision registers none of them
+        var aliases = assemblySerializers.DataContractAliases;
+        for (var i = 0; i < aliases.Count; i++)
         {
-            try
+            if (DataContractAliasMapping.TryAdd(aliases[i].Name, aliases[i].Type))
+                continue;
+
+            // The same type is no collision: an unregistration rebuilds the aliases of every assembly in the list,
+            // also of one that RegisterSerializationAssembly added and has not registered yet
+            var existingType = DataContractAliasMapping[aliases[i].Name];
+            if (existingType != aliases[i].Type)
             {
-                // TODO: Warning, exception or override if collision? (currently exception)
-                DataContractAliasMapping.Add(dataContractAliasEntry.Name, dataContractAliasEntry.Type);
-            }
-            catch (Exception)
-            {
-                throw new InvalidOperationException($"Two different classes have the same DataContract Alias [{dataContractAliasEntry.Name}]: {dataContractAliasEntry.Type} and {DataContractAliasMapping[dataContractAliasEntry.Name]}");
+                for (var j = 0; j < i; j++)
+                    DataContractAliasMapping.Remove(aliases[j].Name);
+                throw new InvalidOperationException($"Two different classes have the same DataContract Alias [{aliases[i].Name}]: {aliases[i].Type} and {existingType}");
             }
         }
 
