@@ -266,7 +266,7 @@ namespace Stride.Graphics
             if (minimumUnsupportedProfile <= graphicsProfile)
                 return false;
 
-            var featureLevel = (D3DFeatureLevel) graphicsProfile;
+            var featureLevel = graphicsProfile.ToFeatureLevel();
 
 #if STRIDE_GRAPHICS_API_DIRECT3D12
             // Direct3D 12 creates every device at feature level 11_0 or higher
