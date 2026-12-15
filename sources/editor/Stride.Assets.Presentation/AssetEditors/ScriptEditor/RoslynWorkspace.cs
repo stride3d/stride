@@ -195,10 +195,14 @@ namespace Stride.Assets.Presentation.AssetEditors.ScriptEditor
         }
 
         /// <summary>
-        /// Removes a document.
+        /// Removes a document. No-op when absent (a reload of the project keeps only the documents of its files and the open
+        /// ones, so the caller's document can be gone).
         /// </summary>
         public void RemoveDocument(DocumentId documentId)
         {
+            if (!CurrentSolution.ContainsDocument(documentId))
+                return;
+
             // Close first so an open editor is notified (HostDocumentClosed) and Roslyn drops its open state.
             if (IsDocumentOpen(documentId))
                 CloseDocument(documentId);
