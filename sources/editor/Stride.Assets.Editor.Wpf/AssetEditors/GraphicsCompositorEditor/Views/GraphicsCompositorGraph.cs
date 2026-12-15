@@ -71,9 +71,10 @@ namespace Stride.Assets.Presentation.AssetEditors.GraphicsCompositorEditor.Views
         public void RemoveVertex(IGraphicsCompositorBlockViewModel block)
         {
             var vertex = GetVertex(block);
+            // First, as the view unselects the vertex, which maps it back to its block
+            vertices.Remove(vertex);
             vertexMapping.Remove(block);
             blockMapping.Remove(vertex);
-            vertices.Remove(vertex);
         }
 
         public NodeVertex GetVertex(IGraphicsCompositorBlockViewModel block)
@@ -101,9 +102,10 @@ namespace Stride.Assets.Presentation.AssetEditors.GraphicsCompositorEditor.Views
         public void RemoveEdge(IGraphicsCompositorLinkViewModel link)
         {
             var edge = GetEdge(link);
+            // First, as the view unselects the edge, which maps it back to its link
+            edges.Remove(edge);
             edgeMapping.Remove(link);
             linkMapping.Remove(edge);
-            edges.Remove(edge);
         }
 
         public void ClearAllEdges(IGraphicsCompositorSlotViewModel slot)
