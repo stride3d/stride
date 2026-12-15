@@ -234,23 +234,29 @@ public abstract class AssetCompositeHierarchyPropertyGraph<TAssetPartDesign, TAs
     {
         // TODO: try to generalize what the overrides of this implementation are doing.
         // Connect the parts to their base if any.
-        if (sourceNode.Retrieve() is TAssetPart part && sourceNode is IObjectNode)
-        {
-            // The part might be being moved and could possibly be currently not into the Parts collection.
-            if (Asset.Hierarchy.Parts.TryGetValue(part.Id, out var partDesign) && partDesign.Base is not null)
-            {
-                var baseAssetGraph = Container.TryGetGraph(partDesign.Base.BasePartAsset.Id);
-                // Base asset might have been deleted
-                if (baseAssetGraph is null)
-                    return base.FindTarget(sourceNode, target);
-
-                // Part might have been deleted in base asset
-                ((AssetCompositeHierarchy<TAssetPartDesign, TAssetPart>)baseAssetGraph.RootNode.Retrieve()).Hierarchy.Parts.TryGetValue(partDesign.Base.BasePartId, out TAssetPartDesign basePart);
-                return basePart is not null ? Container.NodeContainer.GetOrCreateNode(basePart.Part) : base.FindTarget(sourceNode, target);
-            }
-        }
+        if (TryGetBasePart(sourceNode, out var basePart) && basePart is not null)
+            return Container.NodeContainer.GetOrCreateNode(basePart.Part);
 
         return base.FindTarget(sourceNode, target);
+    }
+
+    /// <inheritdoc/>
+    internal override bool IsOwnBaseMissing(IGraphNode sourceNode)
+    {
+        return TryGetBasePart(sourceNode, out var basePart) && basePart is null || base.IsOwnBaseMissing(sourceNode);
+    }
+
+    // Whether the node is a part that has a base. The base part is null when its asset is not in the session, or no longer has it.
+    private bool TryGetBasePart(IGraphNode sourceNode, out TAssetPartDesign? basePart)
+    {
+        basePart = default;
+        // The part might be being moved and could possibly be currently not into the Parts collection.
+        if (sourceNode is not IObjectNode || sourceNode.Retrieve() is not TAssetPart part || !Asset.Hierarchy.Parts.TryGetValue(part.Id, out var partDesign) || partDesign.Base is null)
+            return false;
+
+        if (Container.TryGetGraph(partDesign.Base.BasePartAsset.Id)?.RootNode.Retrieve() is AssetCompositeHierarchy<TAssetPartDesign, TAssetPart> baseAsset)
+            baseAsset.Hierarchy.Parts.TryGetValue(partDesign.Base.BasePartId, out basePart);
+        return true;
     }
 
     /// <summary>

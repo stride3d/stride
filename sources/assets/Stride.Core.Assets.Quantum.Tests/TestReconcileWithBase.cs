@@ -5,6 +5,7 @@ using Xunit;
 using Stride.Core.Assets.Quantum.Tests.Helpers;
 using Stride.Core.Assets.Tests.Helpers;
 using Stride.Core.Reflection;
+using Stride.Core.Quantum;
 
 namespace Stride.Core.Assets.Quantum.Tests;
 
@@ -823,5 +824,55 @@ public class TestReconcileWithBase
         Assert.Equal(IdentifierGenerator.Get(36), derivedIds["Key2Renamed"]);
         Assert.Equal(IdentifierGenerator.Get(20), derivedIds["Key3Renamed"]);
         Assert.Equal(IdentifierGenerator.Get(52), derivedIds["Key4"]);
+    }
+
+    [Fact]
+    public void TestEditsWithMissingArchetypeAreKeptWhenItComesBack()
+    {
+        const string baseYaml =
+            """
+            !Stride.Core.Assets.Quantum.Tests.Helpers.Types+MyAssetWithStringAndList,Stride.Core.Assets.Quantum.Tests
+            Id: 00000001-0001-0000-0100-000001000000
+            Tags: []
+            MyString: String
+            MyStrings:
+                0a0000000a0000000a0000000a000000: String1
+                14000000140000001400000014000000: String2
+                1e0000001e0000001e0000001e000000: String3
+
+            """;
+        const string derivedYaml =
+            """
+            !Stride.Core.Assets.Quantum.Tests.Helpers.Types+MyAssetWithStringAndList,Stride.Core.Assets.Quantum.Tests
+            Id: 00000002-0002-0000-0200-000002000000
+            Archetype: 00000001-0001-0000-0100-000001000000:MyAsset
+            Tags: []
+            MyString: String
+            MyStrings:
+                0a0000000a0000000a0000000a000000: String1
+                14000000140000001400000014000000: String2
+                1e0000001e0000001e0000001e000000: String3
+
+            """;
+
+        // The archetype is not in the session while the asset is edited and saved
+        var derived = AssetTestContainer<Types.MyAssetWithStringAndList, Types.MyAssetBasePropertyGraph>.LoadFromYaml(derivedYaml);
+        derived.Graph.Initialize();
+        derived.Graph.RootNode[nameof(Types.MyAssetWithStringAndList.MyString)].Update("Edited");
+        var strings = derived.Graph.RootNode[nameof(Types.MyAssetWithStringAndList.MyStrings)].Target;
+        strings.Update("Changed", new NodeIndex(0));
+        strings.Remove("String2", new NodeIndex(1));
+        strings.Add("Added");
+        derived.Graph.PrepareForSave(null, derived.AssetItem);
+        var stream = new MemoryStream();
+        AssetFileSerializer.Save(stream, derived.Asset, derived.AssetItem.YamlMetadata, null);
+        stream.Position = 0;
+        var savedYaml = new StreamReader(stream).ReadToEnd();
+
+        // The archetype is back
+        var context = DeriveAssetTest<Types.MyAssetWithStringAndList, Types.MyAssetBasePropertyGraph>.LoadFromYaml(baseYaml, savedYaml);
+        context.DerivedGraph.ReconcileWithBase();
+        Assert.Equal("Edited", context.DerivedAsset.MyString);
+        Assert.Equal(["Changed", "String3", "Added"], context.DerivedAsset.MyStrings);
     }
 }

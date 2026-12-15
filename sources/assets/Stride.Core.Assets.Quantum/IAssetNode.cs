@@ -21,6 +21,12 @@ public interface IAssetNode : IGraphNode
     IGraphNode BaseNode { get; }
 
     /// <summary>
+    /// Gets whether this node has no base because its base is not in the session, such as the archetype of the asset or the base asset of its part.
+    /// </summary>
+    /// <remarks>A change of such a node is recorded as an override, so that it is kept when the base comes back.</remarks>
+    bool IsBaseMissing { get; }
+
+    /// <summary>
     /// Attaches a specific node to this node.
     /// </summary>
     /// <param name="key">The key representing the type of the node to attach.</param>

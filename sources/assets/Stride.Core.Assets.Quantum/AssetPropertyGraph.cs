@@ -198,14 +198,17 @@ public class AssetPropertyGraph : IDisposable
         // Link nodes to the new base.
         // Note: in case of composition (prefabs, etc.), even if baseAssetGraph is null, each part (entities, etc.) will discover
         // its own base by itself via the FindTarget method.
-        LinkToBase(RootNode, Archetype?.RootNode);
+        LinkToBase(RootNode, Archetype?.RootNode, IsArchetypeMissing);
     }
 
     public virtual void RefreshBase(IAssetNode node, IAssetNode? baseNode)
     {
         UnlinkFromBase(node);
-        LinkToBase(node, baseNode);
+        // Without a base node of its own, a node of an asset whose archetype is missing has a missing base
+        LinkToBase(node, baseNode, IsArchetypeMissing);
     }
+
+    private bool IsArchetypeMissing => AssetItem.Asset.Archetype is not null && Archetype is null;
 
     public void ReconcileWithBase()
     {
@@ -290,6 +293,14 @@ public class AssetPropertyGraph : IDisposable
     public virtual IGraphNode FindTarget(IGraphNode sourceNode, IGraphNode target)
     {
         return target;
+    }
+
+    /// <summary>
+    /// Indicates whether the given node has a base of its own that is not in the session, such as a part whose base asset is missing.
+    /// </summary>
+    internal virtual bool IsOwnBaseMissing(IGraphNode sourceNode)
+    {
+        return false;
     }
 
     public void PrepareForSave(ILogger logger, AssetItem assetItem)
@@ -499,9 +510,9 @@ public class AssetPropertyGraph : IDisposable
         }
     }
 
-    private void LinkToBase(IAssetNode sourceRootNode, IAssetNode? targetRootNode)
+    private void LinkToBase(IAssetNode sourceRootNode, IAssetNode? targetRootNode, bool isBaseMissing)
     {
-        baseLinker.LinkGraph(sourceRootNode, targetRootNode);
+        baseLinker.LinkGraph(sourceRootNode, targetRootNode, isBaseMissing);
     }
 
     private void UnlinkFromBase(IAssetNode sourceRootNode)
@@ -550,7 +561,7 @@ public class AssetPropertyGraph : IDisposable
     {
         var assetNode = (IAssetNodeInternal)currentNode;
         assetNode.SetPropertyGraph(this);
-        assetNode.SetBaseNode(baseNode);
+        assetNode.SetBaseNode(baseNode, baseLinker.IsBaseMissing(currentNode));
 
         BaseToDerivedRegistry.RegisterBaseToDerived((IAssetNode)baseNode, assetNode);
 
@@ -632,7 +643,7 @@ public class AssetPropertyGraph : IDisposable
         if (node.Parent == RootNode && node.Name == nameof(Assets.Asset.Archetype))
             RefreshBase();
         else
-            LinkToBase(node, (IAssetNode)node.BaseNode);
+            LinkToBase(node, (IAssetNode)node.BaseNode, node.IsBaseMissing);
         OnContentChanged(e);
         Changed?.Invoke(sender, new AssetMemberNodeChangeEventArgs(e, previousOverride, overrideValue, ItemId.Empty));
     }
@@ -680,10 +691,10 @@ public class AssetPropertyGraph : IDisposable
         }
         else if (e.ChangeType == ContentChangeType.CollectionRemove)
         {
-            // When deleting we are always overriding (unless there is no base or non-identifiable items)
+            // When deleting we are always overriding (unless there is no base and it isn't missing, or non-identifiable items)
             if (CollectionItemIdHelper.HasCollectionItemIds(collection))
             {
-                overrideValue = node.BaseNode is not null && !UpdatingPropertyFromBase ? OverrideType.New : OverrideType.Base;
+                overrideValue = (node.BaseNode is not null || node.IsBaseMissing) && !UpdatingPropertyFromBase ? OverrideType.New : OverrideType.Base;
                 itemId = removedItemIds[e.Collection];
                 removedItemIds.Remove(e.Collection);
             }
@@ -691,7 +702,7 @@ public class AssetPropertyGraph : IDisposable
 
         // Link the node that has changed to its base.
         // TODO: can link only the changed item instead of the whole collection
-        LinkToBase(node, (IAssetNode?)node.BaseNode);
+        LinkToBase(node, (IAssetNode?)node.BaseNode, node.IsBaseMissing);
         OnItemChanged(e);
 
         if (node.ResettingOverride)

@@ -22,8 +22,9 @@ internal interface IAssetNodeInternal : IAssetNode
     void SetPropertyGraph(AssetPropertyGraph assetPropertyGraph);
 
     /// <summary>
-    /// Gets the base of this node.
+    /// Sets the base of this node.
     /// </summary>
     /// <param name="node">The base node to set.</param>
-    void SetBaseNode(IGraphNode node);
+    /// <param name="isBaseMissing">Whether the node has no base because its base is not in the session.</param>
+    void SetBaseNode(IGraphNode? node, bool isBaseMissing);
 }

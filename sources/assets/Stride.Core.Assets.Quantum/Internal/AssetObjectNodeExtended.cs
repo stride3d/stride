@@ -28,12 +28,15 @@ internal struct AssetObjectNodeExtended
         restoringId = ItemId.Empty;
         PropertyGraph = null;
         BaseNode = null;
+        IsBaseMissing = false;
         ResettingOverride = false;
     }
 
     public AssetPropertyGraph? PropertyGraph { get; private set; }
 
     public IGraphNode? BaseNode { get; private set; }
+
+    public bool IsBaseMissing { get; private set; }
 
     internal bool ResettingOverride { get; set; }
 
@@ -294,7 +297,7 @@ internal struct AssetObjectNodeExtended
         // Create new ids for collection items
         var baseNode = (AssetObjectNode?)BaseNode;
         var removedId = ItemId.Empty;
-        var isOverriding = baseNode is not null && !PropertyGraph.UpdatingPropertyFromBase;
+        var isOverriding = (baseNode is not null || IsBaseMissing) && !PropertyGraph.UpdatingPropertyFromBase;
         var itemIds = CollectionItemIdHelper.GetCollectionItemIds(value);
         var collectionDescriptor = node.Descriptor as CollectionDescriptor;
         switch (e.ChangeType)
@@ -339,7 +342,8 @@ internal struct AssetObjectNodeExtended
             {
                 var itemId = itemIds[e.Index.Value];
                 // update isOverriding, it should be true only if the item being removed exist in the base.
-                isOverriding = isOverriding && (baseNode?.HasId(itemId) ?? false);
+                // With the base missing, it can't be known: the reconciliation with the base drops the deleted mark of an item the base doesn't have.
+                isOverriding = isOverriding && (baseNode?.HasId(itemId) ?? true);
                 if (collectionDescriptor is not null && collectionDescriptor.Category != DescriptorCategory.Set)
                 {
                     removedId = itemIds.DeleteAndShift(e.Index.Int, isOverriding);
@@ -391,8 +395,9 @@ internal struct AssetObjectNodeExtended
         PropertyGraph = assetPropertyGraph ?? throw new ArgumentNullException(nameof(assetPropertyGraph));
     }
 
-    public void SetBaseContent(IGraphNode baseNode)
+    public void SetBaseContent(IGraphNode? baseNode, bool isBaseMissing)
     {
         BaseNode = baseNode;
+        IsBaseMissing = isBaseMissing;
     }
 }
