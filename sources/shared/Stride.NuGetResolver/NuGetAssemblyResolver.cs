@@ -141,7 +141,7 @@ public static partial class NuGetAssemblyResolver
 
                             // Only allow this specific version
                             var versionRange = new VersionRange(new NuGetVersion(packageVersion), true, new NuGetVersion(packageVersion), true);
-                            var (request, result) = RestoreHelper.Restore(logger, nugetFramework, RuntimeInformation.RuntimeIdentifier, packageName, versionRange,
+                            var (request, result) = RestoreHelper.Restore(logger, nugetFramework, PortableRuntimeIdentifier.Current, packageName, versionRange,
                                 Environment.GetEnvironmentVariable(SettingsRootEnv));
                             if (!result.Success)
                             {
