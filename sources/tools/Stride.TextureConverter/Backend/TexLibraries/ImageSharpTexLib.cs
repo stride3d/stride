@@ -231,7 +231,7 @@ namespace Stride.TextureConverter.TexLibraries
             image.Width = bitmap.Width;
             image.Height = bitmap.Height;
             image.Depth = 1;
-            image.Dimension = image.Height == 1 ? TexImage.TextureDimension.Texture1D : TexImage.TextureDimension.Texture2D;
+            image.Dimension = TexImage.TextureDimension.Texture2D;
             image.Format = loader.LoadAsSRgb ? StridePixelFormat.B8G8R8A8_UNorm_SRgb : StridePixelFormat.B8G8R8A8_UNorm;
             image.OriginalAlphaDepth = alphaSize;
 
