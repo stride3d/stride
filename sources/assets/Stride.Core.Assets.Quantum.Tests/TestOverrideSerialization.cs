@@ -906,4 +906,26 @@ Value*: OverriddenString
         Assert.True(overridesAsDictionary.ContainsKey(expectedPath));
         Assert.Equal(OverrideType.New, overridesAsDictionary[expectedPath]);
     }
+
+    [Fact]
+    public void TestOverridesSerializationWithMissingArchetype()
+    {
+        // The archetype is not in the session: the asset saves the overrides it was loaded with
+        const string derivedYaml =
+            """
+            !Stride.Core.Assets.Quantum.Tests.Helpers.Types+MyAsset3,Stride.Core.Assets.Quantum.Tests
+            Id: 00000002-0002-0000-0200-000002000000
+            Tags: []
+            Archetype: 00000001-0001-0000-0100-000001000000:MyAsset
+            MyDictionary:
+                0a0000000a0000000a0000000a000000~Key1: String1
+                14000000140000001400000014000000*~Key2: MyDerivedString
+                1e0000001e0000001e0000001e000000~Key3: String3
+                28000000280000002800000028000000*~Key4: AddedInDerived
+
+            """;
+        var context = AssetTestContainer<Types.MyAsset3, Types.MyAssetBasePropertyGraph>.LoadFromYaml(derivedYaml);
+        context.Graph.Initialize();
+        SerializationHelper.SerializeAndCompare(context.AssetItem, context.Graph, derivedYaml, true);
+    }
 }

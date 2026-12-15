@@ -200,9 +200,6 @@ internal struct AssetObjectNodeExtended
 
     public IEnumerable<NodeIndex> GetOverriddenItemIndices()
     {
-        if (BaseNode is null)
-            yield break;
-
         var collection = node.Retrieve();
         if (!TryGetCollectionItemIds(collection, out _))
             yield break;
@@ -217,9 +214,6 @@ internal struct AssetObjectNodeExtended
 
     public IEnumerable<NodeIndex> GetOverriddenKeyIndices()
     {
-        if (BaseNode is null)
-            yield break;
-
         var collection = node.Retrieve();
         if (!TryGetCollectionItemIds(collection, out _))
             yield break;
