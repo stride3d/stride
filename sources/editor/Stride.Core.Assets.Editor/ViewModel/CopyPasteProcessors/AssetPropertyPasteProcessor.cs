@@ -565,6 +565,18 @@ namespace Stride.Core.Assets.Editor.ViewModel.CopyPasteProcessors
             public object Data { get; set; }
         }
 
+        /// <summary>
+        /// Creates the collection that holds the pasted items, which the paste then adds one by one to the target collection:
+        /// of the target type, or of <paramref name="genericFallback"/> when the target type is abstract or has no parameterless constructor.
+        /// </summary>
+        private static object CreatePastedCollection(Type collectionType, Type genericFallback, params Type[] typeArguments)
+        {
+            if (collectionType.IsValueType || (!collectionType.IsAbstract && collectionType.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes) != null))
+                return Activator.CreateInstance(collectionType, true);
+
+            return Activator.CreateInstance(genericFallback.MakeGenericType(typeArguments));
+        }
+
         private static bool ConvertForCollection(CollectionDescriptor collectionDescriptor, [NotNull] ref object data)
         {
             if (CollectionDescriptor.IsCollection(data.GetType()))
@@ -578,7 +590,7 @@ namespace Stride.Core.Assets.Editor.ViewModel.CopyPasteProcessors
                 if (!TypeConverterHelper.TryConvert(data, collectionDescriptor.ElementType, out convertedData))
                     return false;
 
-                var convertedCollection = Activator.CreateInstance(collectionDescriptor.Type, true);
+                var convertedCollection = CreatePastedCollection(collectionDescriptor.Type, typeof(List<>), collectionDescriptor.ElementType);
                 collectionDescriptor.Add(convertedCollection, convertedData);
                 data = convertedCollection;
             }
@@ -598,7 +610,7 @@ namespace Stride.Core.Assets.Editor.ViewModel.CopyPasteProcessors
                 if (!TypeConverterHelper.TryConvert(data, listDescriptor.ElementType, out convertedData))
                     return false;
 
-                var convertedCollection = Activator.CreateInstance(listDescriptor.Type, true);
+                var convertedCollection = CreatePastedCollection(listDescriptor.Type, typeof(List<>), listDescriptor.ElementType);
                 listDescriptor.Add(convertedCollection, convertedData);
                 data = convertedCollection;
             }
@@ -618,7 +630,7 @@ namespace Stride.Core.Assets.Editor.ViewModel.CopyPasteProcessors
                 if (!TypeConverterHelper.TryConvert(data, setDescriptor.ElementType, out convertedData))
                     return false;
 
-                var convertedCollection = Activator.CreateInstance(setDescriptor.Type, true);
+                var convertedCollection = CreatePastedCollection(setDescriptor.Type, typeof(HashSet<>), setDescriptor.ElementType);
                 setDescriptor.Add(convertedCollection, convertedData);
                 data = convertedCollection;
             }
@@ -644,7 +656,7 @@ namespace Stride.Core.Assets.Editor.ViewModel.CopyPasteProcessors
                 if (value == null || !TypeConverterHelper.TryConvert(value, dictionaryDescriptor.ValueType, out value))
                     return false;
 
-                convertedDictionary = Activator.CreateInstance(dictionaryDescriptor.Type, true);
+                convertedDictionary = CreatePastedCollection(dictionaryDescriptor.Type, typeof(Dictionary<,>), dictionaryDescriptor.KeyType, dictionaryDescriptor.ValueType);
                 dictionaryDescriptor.SetValue(convertedDictionary, key, value);
             }
             data = convertedDictionary;
@@ -710,7 +722,7 @@ namespace Stride.Core.Assets.Editor.ViewModel.CopyPasteProcessors
                     return true;
                 }
 
-                convertedCollection = Activator.CreateInstance(collectionDescriptor.Type, true);
+                convertedCollection = CreatePastedCollection(collectionDescriptor.Type, typeof(List<>), collectionDescriptor.ElementType);
                 var sourceCollectionDescriptor = (CollectionDescriptor)TypeDescriptorFactory.Default.Find(sourceCollectionType);
                 foreach (var item in EnumerateCollection(sourceCollection, sourceCollectionDescriptor))
                 {
@@ -757,7 +769,7 @@ namespace Stride.Core.Assets.Editor.ViewModel.CopyPasteProcessors
                     return true;
                 }
 
-                convertedList = Activator.CreateInstance(listDescriptor.Type, true);
+                convertedList = CreatePastedCollection(listDescriptor.Type, typeof(List<>), listDescriptor.ElementType);
                 var sourceListDescriptor = (ListDescriptor)TypeDescriptorFactory.Default.Find(sourceListType);
                 foreach (var item in EnumerateList(sourceList, sourceListDescriptor))
                 {
@@ -804,7 +816,7 @@ namespace Stride.Core.Assets.Editor.ViewModel.CopyPasteProcessors
                     return true;
                 }
 
-                convertedSet = Activator.CreateInstance(setDescriptor.Type, true);
+                convertedSet = CreatePastedCollection(setDescriptor.Type, typeof(HashSet<>), setDescriptor.ElementType);
                 var sourceSetDescriptor = (ListDescriptor)TypeDescriptorFactory.Default.Find(sourceSetType);
                 foreach (var item in EnumerateList(sourceSet, sourceSetDescriptor))
                 {
@@ -851,7 +863,7 @@ namespace Stride.Core.Assets.Editor.ViewModel.CopyPasteProcessors
                     return true;
                 }
 
-                convertedDictionary = Activator.CreateInstance(dictionaryDescriptor.Type, true);
+                convertedDictionary = CreatePastedCollection(dictionaryDescriptor.Type, typeof(Dictionary<,>), dictionaryDescriptor.KeyType, dictionaryDescriptor.ValueType);
                 var sourceDictionaryDescriptor = (DictionaryDescriptor)TypeDescriptorFactory.Default.Find(sourceDictionaryType);
                 foreach (var k in sourceDictionaryDescriptor.GetKeys(sourceDictionary))
                 {
