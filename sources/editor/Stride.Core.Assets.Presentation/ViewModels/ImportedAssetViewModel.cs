@@ -34,27 +34,43 @@ namespace Stride.Core.Assets.Presentation.ViewModels
             // Do nothing by default
         }
 
-        protected internal sealed override async Task UpdateAssetFromSource(Logger logger)
+        protected internal sealed override async Task<Action> PrepareUpdateFromSource(Logger logger)
         {
             var importer = GetImporter();
-            if (importer != null)
+            if (importer == null)
+                return null;
+
+            var importParameters = new AssetImporterParameters { Logger = logger };
+            PrepareImporterInputParametersForUpdateFromSource(importParameters.InputParameters, Asset);
+            importParameters.SelectedOutputTypes.Add(AssetType, true);
+            try
             {
-                var importParameters = new AssetImporterParameters { Logger = logger };
-                PrepareImporterInputParametersForUpdateFromSource(importParameters.InputParameters, Asset);
-                importParameters.SelectedOutputTypes.Add(AssetType, true);
-                try
+                var newAsset = await Task.Run(() => importer.Import(Asset.MainSource, importParameters).SingleOrDefault(x => x.Asset is TAsset asset && IsMatchingImportedAsset(asset)));
+                if (newAsset == null)
+                    return null;
+
+                return () =>
                 {
-                    var newAsset = await Task.Run(() => importer.Import(Asset.MainSource, importParameters).SingleOrDefault(x => x.Asset is TAsset asset && IsMatchingImportedAsset(asset)));
-                    if (newAsset != null)
+                    try
                     {
                         UpdateAssetFromSource((TAsset)newAsset.Asset);
                     }
-                }
-                catch (Exception e)
-                {
-                    logger.Error($"An exception occurred while updating asset [{Url}] from its source(s).", e);
-                }
+                    catch (Exception e)
+                    {
+                        LogUpdateError(logger, e);
+                    }
+                };
             }
+            catch (Exception e)
+            {
+                LogUpdateError(logger, e);
+                return null;
+            }
+        }
+
+        private void LogUpdateError(Logger logger, Exception e)
+        {
+            logger.Error($"An exception occurred while updating asset [{Url}] from its source(s).", e);
         }
     }
 }

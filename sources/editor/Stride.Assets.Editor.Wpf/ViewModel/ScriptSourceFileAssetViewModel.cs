@@ -133,25 +133,28 @@ namespace Stride.Assets.Presentation.ViewModel
             }
         }
 
-        protected override async Task UpdateAssetFromSource(Logger logger)
+        protected override async Task<Action> PrepareUpdateFromSource(Logger logger)
         {
             await DocumentId;
 
             var document = workspace.GetDocument(DocumentId?.Result);
             if (document == null)
-                return;
+                return null;
 
             object reloadState = null;
-            if (AllowReload(document, ref reloadState))
+            if (!AllowReload(document, ref reloadState))
+                return null;
+
+            // The loader the workspace would take, read here: the workspace gets the text in the change
+            var file = await new FileTextLoader(document.FilePath, null).LoadTextAndVersionAsync(new LoadTextOptions(SourceHashAlgorithm.Sha256), CancellationToken.None);
+
+            return () =>
             {
                 // Reset file
-                workspace.UpdateDocument(DocumentId.Result, new FileTextLoader(document.FilePath, null));
-
-                // Get updated document
-                document = workspace.GetDocument(DocumentId.Result);
+                workspace.UpdateDocument(DocumentId.Result, TextLoader.From(file));
 
                 // Set new text
-                TextDocument.Text = (await document.GetTextAsync()).ToString();
+                TextDocument.Text = file.Text.ToString();
 
                 // Update dirty state
                 hasExternalChanges = false;
@@ -159,7 +162,13 @@ namespace Stride.Assets.Presentation.ViewModel
 
                 // Tris will trigger UpdateDirtiness
                 TextDocument.UndoStack.MarkAsOriginalFile();
-            }
+            };
+        }
+
+        private async Task ReloadFromSource()
+        {
+            var update = await PrepareUpdateFromSource(new LoggerResult());
+            update?.Invoke();
         }
 
         protected override void UpdateDirtiness(bool value)
@@ -304,7 +313,7 @@ namespace Stride.Assets.Presentation.ViewModel
                         if (diskContent != Asset.Text)
                         {
                             // Prompt for reload from source file
-                            Dispatcher.Invoke(() => UpdateAssetFromSource(new LoggerResult()));
+                            Dispatcher.Invoke(ReloadFromSource);
                         }
                     }
                     catch (Exception)

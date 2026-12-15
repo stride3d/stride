@@ -98,42 +98,31 @@ public sealed class EditorLightingViewModel : DispatcherViewModel
     }
 
     /// <summary>
-    /// Resets the coefficients of the light probes of the scene, then computes the given number of bounces, in one transaction.
+    /// Computes the coefficients of the light probes of the scene with the given number of bounces (none resets them to black), then copies them to the asset in one transaction.
     /// </summary>
     internal async Task RebuildLightProbesAsync(int bounces)
     {
         if (LightProbeService is not { } lightProbeService)
             return;
 
+        var result = await lightProbeService.ComputeLightProbeCoefficients(bounces);
+
+        // Opened after the computation: a transaction held across an await can end while a later one is still open
         using var transaction = editor.UndoRedoService.CreateTransaction();
         editor.UndoRedoService.SetName(transaction, bounces > 0 ? Tr._p("Action", "Capture LightProbes") : Tr._p("Action", "Reset LightProbes"));
 
-        // Reset the coefficients
         var zeroCoefficients = Enumerable.Repeat(default(Color3), LightProbeGenerator.LambertHamonicOrder * LightProbeGenerator.LambertHamonicOrder).ToList();
         foreach (var entity in Entities())
         {
+            // TODO: Use LightProbe Id instead of entity id once copy/paste and duplicate properly remap them
+            result.TryGetValue(entity.AssetSideEntity.Id, out var computed);
             foreach (var lightProbe in entity.Components.OfType<LightProbeComponent>())
             {
+                // The computation gives the coefficients of the first light probe of an entity
                 var assetNode = editor.Session.AssetNodeContainer.GetOrCreateNode(lightProbe);
-                assetNode[nameof(LightProbeComponent.Coefficients)].Update(new List<Color3>(zeroCoefficients));
+                assetNode[nameof(LightProbeComponent.Coefficients)].Update(computed ?? new List<Color3>(zeroCoefficients));
+                computed = null;
             }
-        }
-        await lightProbeService.UpdateLightProbeCoefficients();
-
-        for (var bounce = 0; bounce < bounces; ++bounce)
-        {
-            // Compute the coefficients, then copy them to the asset side
-            var result = await lightProbeService.RequestLightProbesStep();
-            foreach (var entity in Entities().Where(x => result.ContainsKey(x.AssetSideEntity.Id)))
-            {
-                // TODO: Use LightProbe Id instead of entity id once copy/paste and duplicate properly remap them
-                if (entity.Components.OfType<LightProbeComponent>().FirstOrDefault() is { } lightProbe)
-                {
-                    var assetNode = editor.Session.AssetNodeContainer.GetOrCreateNode(lightProbe);
-                    assetNode[nameof(LightProbeComponent.Coefficients)].Update(result[lightProbe.Entity.Id]);
-                }
-            }
-            await lightProbeService.UpdateLightProbeCoefficients();
         }
     }
 

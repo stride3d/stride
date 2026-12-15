@@ -83,10 +83,24 @@ namespace Stride.Core.Assets.Presentation.ViewModels
                 asset.Session.SourceTracker?.UpdateAssetStatus(asset);
         }
 
-        public async Task UpdateAssetFromSource(LoggerResult logger)
+        /// <summary>
+        /// Reads the source files of the asset, and returns the change that updates the asset and its source hashes from them.
+        /// </summary>
+        /// <remarks>
+        /// The change pushes undo operations: run it in a transaction.
+        /// </remarks>
+        public async Task<Action> PrepareUpdateFromSource(LoggerResult logger)
         {
-            await asset.UpdateAssetFromSource(logger);
+            var updateAsset = await asset.PrepareUpdateFromSource(logger);
+            return () =>
+            {
+                updateAsset?.Invoke();
+                UpdateHashes();
+            };
+        }
 
+        private void UpdateHashes()
+        {
             var oldHashes = new Dictionary<UFile, ObjectId>((Dictionary<UFile, ObjectId>)updatedHashes);
             var newHashes = new Dictionary<UFile, ObjectId>();
             foreach (var file in currentSourceFiles)
@@ -133,8 +147,9 @@ namespace Stride.Core.Assets.Presentation.ViewModels
                 }
                 else
                 {
+                    var update = await PrepareUpdateFromSource(new LoggerResult());
                     using var transaction = asset.UndoRedoService.CreateTransaction();
-                    await UpdateAssetFromSource(new LoggerResult());
+                    update();
                     asset.UndoRedoService.SetName(transaction, $"Update [{asset.Url}] from its source(s)");
                 }
             }

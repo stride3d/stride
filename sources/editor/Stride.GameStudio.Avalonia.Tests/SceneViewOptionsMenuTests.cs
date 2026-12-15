@@ -136,9 +136,7 @@ public sealed class SceneViewOptionsMenuTests
     {
         public bool IsLightProbeVolumesVisible { get; set; }
 
-        public Task<Dictionary<Guid, List<Color3>>> RequestLightProbesStep() => Task.FromResult(new Dictionary<Guid, List<Color3>>());
-
-        public Task UpdateLightProbeCoefficients() => Task.CompletedTask;
+        public Task<Dictionary<Guid, List<Color3>>> ComputeLightProbeCoefficients(int bounces) => Task.FromResult(new Dictionary<Guid, List<Color3>>());
     }
 
     private sealed class FakeCameraService : IEditorGameCameraViewModelService

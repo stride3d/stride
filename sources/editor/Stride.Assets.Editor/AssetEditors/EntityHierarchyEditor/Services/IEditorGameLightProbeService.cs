@@ -3,8 +3,6 @@
 
 using Stride.Core.Mathematics;
 using Stride.Editor.EditorGame.ViewModels;
-using Stride.Engine;
-using Stride.Rendering.LightProbes;
 
 namespace Stride.Assets.Editor.AssetEditors.EntityHierarchyEditor.Services;
 
@@ -20,17 +18,11 @@ public interface IEditorGameLightProbeService : IEditorGameViewModelService
     bool IsLightProbeVolumesVisible { get; set; }
 
     /// <summary>
-    /// Computes one bounce of the light probes of the scene (game thread).
+    /// Computes the coefficients of the light probes of the scene (game thread), from black, with the given number of bounces of light.
     /// </summary>
     /// <remarks>
-    /// This doesn't reset the coefficients of the light probes.
+    /// The light probes of the game take the coefficients; the asset keeps its own until the editor copies the result to it.
     /// </remarks>
-    /// <returns>The coefficients of each light probe, by the id of its entity; empty when the scene has no light probe.</returns>
-    Task<Dictionary<Guid, List<Color3>>> RequestLightProbesStep();
-
-    /// <summary>
-    /// Transfers the coefficients of the light probes to the renderer (game thread), from <see cref="LightProbeComponent.Coefficients"/>
-    /// to <see cref="LightProbeRuntimeData.Coefficients"/>, through <see cref="LightProbeProcessor.UpdateLightProbeCoefficients"/>.
-    /// </summary>
-    Task UpdateLightProbeCoefficients();
+    /// <returns>The coefficients of each light probe, by the id of its entity; empty when the scene has no light probe or no bounce is asked.</returns>
+    Task<Dictionary<Guid, List<Color3>>> ComputeLightProbeCoefficients(int bounces);
 }
