@@ -12,6 +12,7 @@ using Stride.Assets.Sprite;
 using Stride.Core.Assets.Editor.Components.Properties;
 using Stride.Core.Assets.Editor.Services;
 using Stride.Core;
+using Stride.Core.Diagnostics;
 using Stride.Core.Extensions;
 using Stride.Core.IO;
 using Stride.Core.Mathematics;
@@ -34,6 +35,8 @@ namespace Stride.Assets.Editor.ViewModels.SpriteEditor;
 [DebuggerDisplay("SpriteInfo - Name={Name}")]
 public sealed class SpriteInfoViewModel : DispatcherViewModel, IIsEditableViewModel, IInsertChildViewModel, IAddChildViewModel, IAssetPropertyProviderViewModel
 {
+    private static readonly Logger Log = GlobalLogger.GetLogger(nameof(SpriteInfoViewModel));
+
     private readonly SpriteInfo sprite;
     private readonly IMemberNode sourceNode;
     private readonly MemberGraphNodeBinding<UFile> sourceNodeBinding;
@@ -233,9 +236,10 @@ public sealed class SpriteInfoViewModel : DispatcherViewModel, IIsEditableViewMo
         // Create a new watcher if the path is valid.
         if (Source is not null && File.Exists(Source))
         {
-            sourceFileWatcher = new FileSystemWatcher(Source.GetFullDirectory(), Source.GetFileName());
-            sourceFileWatcher.Changed += SourceFileChanged;
-            sourceFileWatcher.EnableRaisingEvents = true;
+            var watcher = new FileSystemWatcher(Source.GetFullDirectory(), Source.GetFileName());
+            watcher.Changed += SourceFileChanged;
+            if (watcher.TryEnableRaisingEvents(Log, $"The image '{Source}' is not watched: the sprite editor does not update when it changes outside the editor."))
+                sourceFileWatcher = watcher;
             sourceFileWatcherPath = Source;
         }
     }

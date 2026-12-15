@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using Stride.Core.Diagnostics;
+using Stride.Core.Extensions;
 using Stride.Core.Presentation.Commands;
 using Stride.Core.Presentation.Services;
 using Stride.Core.Presentation.ViewModels;
@@ -23,6 +24,8 @@ namespace Stride.Core.Assets.Editor.ViewModels;
 /// <remarks>The items of a report, which the user ticks by hand, are not read: the file existing is the signal.</remarks>
 public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
 {
+    private static readonly Logger Log = GlobalLogger.GetLogger(nameof(UpgradeReportBannerViewModel));
+
     private readonly IDispatcherService? dispatcher;
     private readonly List<FileSystemWatcher> watchers = [];
     private readonly ConcurrentDictionary<string, string> owners = new(StringComparer.OrdinalIgnoreCase);
@@ -386,7 +389,9 @@ public sealed class UpgradeReportBannerViewModel : ViewModelBase, IDisposable
             watcher.Deleted += ReportChanged;
             watcher.Renamed += ReportChanged;
             watcher.Changed += ReportChanged;
-            watcher.EnableRaisingEvents = true;
+            // Without a watcher, the banner still updates after its own commands; the next watchers would fail the same way
+            if (!watcher.TryEnableRaisingEvents(Log, "The upgrade reports of the session are not watched: the banner does not update when they change outside the editor."))
+                break;
             watchers.Add(watcher);
         }
         _ = Update();
