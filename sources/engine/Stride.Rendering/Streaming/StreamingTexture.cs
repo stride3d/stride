@@ -2,7 +2,9 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Stride.Core;
 using Stride.Core.Annotations;
@@ -278,6 +280,7 @@ namespace Stride.Streaming
                 return;
             }
 
+            List<IntPtr> paddedMips = null;
             try
             {
                 Storage.LockChunks();
@@ -321,11 +324,15 @@ namespace Stride.Streaming
                     {
                         var totalMipIndex = newHighestResidentMipIndex + mipIndex;
                         var info = mipInfos[totalMipIndex];
+                        var data = mipsData[mipIndex] + info.SlicePitch * arrayIndex;
 
-                        dataBoxes[dataBoxIndex].DataPointer = mipsData[mipIndex] + info.SlicePitch * arrayIndex;
-                        dataBoxes[dataBoxIndex].RowPitch = info.RowPitch;
-                        dataBoxes[dataBoxIndex].SlicePitch = info.SlicePitch;
-                        dataBoxIndex++;
+                        // A block-compressed top mip is rounded up to whole blocks, so the mips under it can be a block
+                        // larger than the stored ones
+                        var (width, height) = Image.GetMipDimensions(Format, newDesc.Width, newDesc.Height, mipIndex);
+                        Image.ComputePitch(Format, width, height, out var rowPitch, out var slicePitch, out _, out _);
+                        dataBoxes[dataBoxIndex++] = rowPitch == info.RowPitch && slicePitch == info.SlicePitch
+                            ? new DataBox(data, info.RowPitch, info.SlicePitch)
+                            : PadMip(data, info, rowPitch, slicePitch, paddedMips ??= []);
                     }
                 }
 
@@ -341,7 +348,33 @@ namespace Stride.Streaming
             finally
             {
                 Storage.UnlockChunks();
+                if (paddedMips != null)
+                {
+                    foreach (var paddedMip in paddedMips)
+                        Marshal.FreeHGlobal(paddedMip);
+                }
             }
+        }
+
+        // Copies a stored mip into a larger one, repeating its last column and row of blocks
+        private unsafe DataBox PadMip(IntPtr data, MipInfo info, int rowPitch, int slicePitch, List<IntPtr> paddedMips)
+        {
+            var padded = (byte*)Marshal.AllocHGlobal(slicePitch);
+            paddedMips.Add((IntPtr)padded);
+
+            var blockSize = Format.BlockSize;
+            var sourceRows = info.SlicePitch / info.RowPitch;
+            var copiedBytes = Math.Min(rowPitch, info.RowPitch);
+            for (var row = 0; row < slicePitch / rowPitch; row++)
+            {
+                var source = (byte*)data + Math.Min(row, sourceRows - 1) * info.RowPitch;
+                var destination = padded + row * rowPitch;
+                System.Buffer.MemoryCopy(source, destination, rowPitch, copiedBytes);
+                for (var offset = copiedBytes; offset < rowPitch; offset += blockSize)
+                    System.Buffer.MemoryCopy(source + copiedBytes - blockSize, destination + offset, blockSize, blockSize);
+            }
+
+            return new DataBox((IntPtr)padded, rowPitch, slicePitch);
         }
     }
 }
