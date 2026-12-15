@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System.Diagnostics;
 using System.Text.Json;
+using NuGet.Common;
+using NuGet.Protocol;
 using Stride.Assets.Templates;
 using Stride.Core;
 using Stride.Core.Packages;
@@ -112,6 +114,62 @@ public sealed class StrideVersionManager
         await InstallCompanions(installed.Version, progress, cancellationToken);
 
         return ToStrideVersion(installed.Version);
+    }
+
+    /// <summary>
+    ///   Installs <paramref name="version"/> from the packages in <paramref name="folder"/>, such as the packages of a CI run,
+    ///   and returns it, with the packages of their own version (not <paramref name="version"/>) it installed from the
+    ///   folder. The folder is a source of this install only: the NuGet.config is left as is.
+    /// </summary>
+    /// <remarks>
+    ///   A package of its own version (Stride.CrashReporter, the content templates) that is already installed, or that a
+    ///   configured source publishes, is deleted from the folder first: it is taken from there, as for any install.
+    /// </remarks>
+    public async Task<(StrideVersion Version, IReadOnlyList<PackageName> OwnVersionPackages)> InstallFrom(string folder, PackageVersion version, IProgress<InstallProgress>? progress, CancellationToken cancellationToken)
+    {
+        EnsureNotInstalled(version);
+
+        var packages = LocalFolderUtility.GetPackagesV2(folder, NullLogger.Instance)
+            .Select(package => (Name: new PackageName(package.Identity.Id, package.Identity.Version.ToPackageVersion()), package.Path))
+            .ToList();
+        var fromFolder = await KeepNewOwnVersionPackages(packages, version,
+            name => !string.IsNullOrEmpty(store.GetInstalledPath(name.Id, name.Version)),
+            async name => (await store.FindSourcePackagesById(name.Id, cancellationToken)).Any(package => package.Version == name.Version));
+
+        store.AddSessionPackageSource($"Stride {version} from {folder}", folder);
+        var installed = await Install(version.ToString(), includePrerelease: false, includeNightly: false, tag: null, progress, cancellationToken);
+        // Only those an installed package depends on: the asset packs, for one, are installed when used
+        return (installed, fromFolder.Where(name => !string.IsNullOrEmpty(store.GetInstalledPath(name.Id, name.Version))).ToList());
+    }
+
+    /// <summary>
+    ///   Deletes the files of the <paramref name="packages"/> of their own version (not <paramref name="version"/>) that are
+    ///   installed or published, and returns the others: the packages of their own version only the folder has.
+    /// </summary>
+    internal static async Task<IReadOnlyList<PackageName>> KeepNewOwnVersionPackages(IEnumerable<(PackageName Name, string Path)> packages, PackageVersion version, Func<PackageName, bool> isInstalled, Func<PackageName, Task<bool>> isPublished)
+    {
+        var kept = new List<PackageName>();
+        foreach (var (name, path) in packages)
+        {
+            if (name.Version == version)
+                continue;
+
+            if (isInstalled(name) || await isPublished(name))
+                File.Delete(path);
+            else
+                kept.Add(name);
+        }
+        return kept;
+    }
+
+    /// <summary>
+    ///   Throws when <paramref name="version"/> is installed: an install from a folder would keep its packages, which may be
+    ///   another build of this version.
+    /// </summary>
+    public void EnsureNotInstalled(PackageVersion version)
+    {
+        if (GetInstalled().Any(installed => installed.Version == version))
+            throw new InvalidOperationException($"Stride {version} is already installed. Run 'stride sdk uninstall {version}' first.");
     }
 
     // Installs the other Game Studios of a version whose main package is installed, as the launcher does: each one not
@@ -285,7 +343,7 @@ public sealed class StrideVersionManager
         var failures = new List<string>();
         foreach (var (targetLine, targetTag) in targets)
         {
-            var followsPrereleases = includePrerelease || VersionRules.FollowsPrereleases(installed, targetLine);
+            var followsPrereleases = includePrerelease || VersionRules.FollowsPrereleases(installed, targetLine, targetTag);
             if (VersionRules.ChooseNewest(available.Select(package => package.Version), targetLine, followsPrereleases, includeNightly, targetTag) is not { } newestVersion)
                 continue;
             var newest = available.First(package => package.Version == newestVersion);

@@ -31,7 +31,24 @@ internal static class WindowTestHelper
     /// Pumps the dispatcher until the condition holds, or fails after the timeout: the session's history and properties update
     /// asynchronously after a change.
     /// </summary>
-    public static Task WaitUntilAsync(Func<bool> condition, string what, int timeoutMilliseconds = 5000) => DispatcherPump.WaitUntilAsync(condition, what, timeoutMilliseconds);
+    public static Task WaitUntilAsync(Func<bool> condition, string what, int timeoutMilliseconds = 30000) => DispatcherPump.WaitUntilAsync(condition, what, timeoutMilliseconds);
+
+    /// <summary>
+    /// Waits for the close of the main window. On a timeout, the message lists the message boxes the close showed, so that a
+    /// failed save can be told apart from a slow machine.
+    /// </summary>
+    public static async Task WaitUntilClosedAsync(Func<bool> closed, RecordingDialogService dialogs)
+    {
+        try
+        {
+            await WaitUntilAsync(closed, "the close of the window");
+        }
+        catch (TimeoutException e)
+        {
+            var messages = dialogs.Messages.Count > 0 ? string.Join(" | ", dialogs.Messages) : "none";
+            throw new TimeoutException($"{e.Message} Message boxes: {messages}", e);
+        }
+    }
 
     /// <summary>
     /// Clicks the middle of a control with the left mouse button, as a user would: unlike raising its Click event, a click runs the

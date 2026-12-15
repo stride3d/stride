@@ -13,7 +13,7 @@ public class FileShaderLoader : ShaderLoaderBase
     {
         SourceManager = new ShaderSourceManager(fileProvider);
         // Wire up the importer so the file cache can resolve struct types during deserialization
-        if (Cache is FileShaderCache fsc)
+        if (FileCache is FileShaderCache fsc)
             fsc.ShaderImporter = new ShaderLoaderImporter(this);
     }
 

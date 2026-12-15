@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -22,6 +23,7 @@ namespace Stride.Shaders.Compilers
         private readonly object locker = new object();
         private readonly Dictionary<string, ShaderSourceWithHash> loadedShaderSources = new Dictionary<string, ShaderSourceWithHash>();
         private readonly Dictionary<string, string> classNameToPath = new Dictionary<string, string>();
+        private readonly HashSet<string> addedShaderSources = new HashSet<string>();
 
         /// <summary>
         /// The file provider used to load shader sources.
@@ -81,7 +83,28 @@ namespace Stride.Shaders.Compilers
                 shaderSource.Hash = ObjectId.FromBytes(Encoding.UTF8.GetBytes(shaderSource.Source));
                 loadedShaderSources[type] = shaderSource;
                 classNameToPath[type] = sourcePath;
+                addedShaderSources.Add(type);
             }
+        }
+
+        /// <summary>
+        /// Gets the code of a shader class registered with <see cref="AddShaderSource"/>, which no file holds.
+        /// </summary>
+        /// <param name="type">The name of the class.</param>
+        /// <param name="sourceCode">The code it was registered with.</param>
+        /// <returns><c>true</c> when the class was registered with <see cref="AddShaderSource"/>.</returns>
+        public bool TryGetAddedShaderSource(string type, [NotNullWhen(true)] out string? sourceCode)
+        {
+            lock (locker)
+            {
+                if (addedShaderSources.Contains(type) && loadedShaderSources.TryGetValue(type, out var shaderSource))
+                {
+                    sourceCode = shaderSource.Source;
+                    return true;
+                }
+            }
+            sourceCode = null;
+            return false;
         }
 
 
@@ -97,6 +120,7 @@ namespace Stride.Shaders.Compilers
                 {
                     loadedShaderSources.Remove(shaderName);
                     classNameToPath.Remove(shaderName);
+                    addedShaderSources.Remove(shaderName);
                 }
             }
         }

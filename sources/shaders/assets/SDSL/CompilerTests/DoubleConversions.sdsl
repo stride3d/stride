@@ -1,0 +1,41 @@
+namespace Stride.Shaders.Tests;
+
+// float, int, uint and bool convert to and from double, implicitly and by a cast, for scalars and vectors
+shader DoubleConversions
+{
+    stream float4 ColorTarget : SV_Target0;
+    stream float2 TexCoord : TEXCOORD0;
+
+    double FromFloat(float value) { return value; }
+    double FromInt(int value) { return value; }
+    double FromUInt(uint value) { return value; }
+    double FromBool(bool value) { return value; }
+
+    void PSMain()
+    {
+        float f = streams.TexCoord.x;
+        int i = (int)(f * 10.0);
+        uint u = (uint)(f * 20.0);
+        bool b = f > 0.5;
+
+        double d = FromFloat(f) + FromInt(i) + FromUInt(u) + FromBool(b);
+        double cast = (double)f + (double)i + (double)u + (double)b;
+
+        float back = d;
+        int backInt = d;
+        uint backUInt = cast;
+        bool backBool = d;
+
+        double2 dv = float2(f, f * 2.0);
+        double3 di = int3(i, i, 1);
+        double3 du = (double3)uint3(u, 2u, 3u);
+        double2 db = bool2(b, !b);
+        float2 fv = (float2)dv;
+        int3 iv = di;
+        uint3 uv = (uint3)du;
+        bool2 bv = db;
+
+        streams.ColorTarget = float4(back + (float)backInt + (float)backUInt + (backBool ? 1.0 : 0.0),
+            fv.x + (float)iv.y + (float)uv.z, bv.x ? 1.0 : 0.0, 1.0);
+    }
+};

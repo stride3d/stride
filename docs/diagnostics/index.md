@@ -27,8 +27,27 @@ The `Stride.Core.CompilerServices` is linked to `Stride.Core`, the diagnostic An
 
 The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.sdsl`) or builds an effect: in the asset build, in Game Studio and at run time.
 
+- [SDSL0051](SDSL0051.md): code that ends before the closing brace of a shader, namespace, `cbuffer`, `rgroup`, block or `switch`
+- [SDSL0101](SDSL0101.md): a local variable declared twice in the same block
+- [SDSL0119](SDSL0119.md): a generic value given as text that the type of its parameter can't take
+- [SDSL0151](SDSL0151.md): a texture index with more or fewer values than the texture has coordinates
+- [SDSL0167](SDSL0167.md): a method name used as a value
+- [SDSL0168](SDSL0168.md): two `ShaderClassString`s with different code under one name in one effect
+- [SDSL0180](SDSL0180.md): an append or consume buffer, or a buffer counter (`IncrementCounter`, `DecrementCounter`)
+- [SDSL0196](SDSL0196.md): an override of a method that several inherited shaders declare, without the name of one
+- [SDSL0197](SDSL0197.md): a call of a method that several inherited shaders declare, without the name of one
+- [SDSL0198](SDSL0198.md): a call through a name that is both a member and an inherited shader
+- [SDSL0199](SDSL0199.md): a shader name before a method name that names no inherited method to override
 - [SDSL0316](SDSL0316.md): a texture, sampler or buffer in a `cbuffer`
 - [SDSL0317](SDSL0317.md): a `[Link]` name without quotes that is not a generic parameter
+- [SDSL0318](SDSL0318.md): an `[unroll]` count that is not a constant integer greater than 0
+- [SDSL0319](SDSL0319.md): `sampler` or `Sampler` as a type, in place of `SamplerState`
+- [SDSL0320](SDSL0320.md): a `bool` in a typed buffer, such as `Buffer<bool>`
+- [SDSL0321](SDSL0321.md): the initial value of a static that reads what is not set before it, or calls a method a shader can override
+- [SDSL0322](SDSL0322.md): the initial value of a static that writes, reads streams or does what only a pixel shader does
+- [SDSL0323](SDSL0323.md): a constant whose value reads a member
+- [SDSL0324](SDSL0324.md): a `typedef` outside a shader, in a method, with `const`, `row_major`, `column_major` or `struct`, or of a shader
+- [SDSL0325](SDSL0325.md): a `typedef` whose name is already the name of a type
 
 ## References
 

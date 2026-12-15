@@ -14,6 +14,7 @@ using Stride.Core.Serialization.Contents;
 using Stride.Assets.Effect;
 using Stride.Assets.Textures;
 using Stride.Graphics;
+using Stride.Rendering;
 
 namespace Stride.Assets.Skyboxes
 {
@@ -111,6 +112,8 @@ namespace Stride.Assets.Skyboxes
             {
                 base.ComputeParameterHash(writer);
                 writer.Write(2); // Change this number to recompute the hash when prefiltering algorithm are changed
+                // The output holds ParameterCollections, written in their binary format
+                writer.Write(ParameterCollection.BinaryFormatVersion);
 
                 // Another version of a package brings its shaders in other files, while the files of the last build are often still there, unchanged
                 foreach (var (name, version) in shaderSources.Packages)

@@ -332,7 +332,7 @@ namespace Stride.Shaders.Spirv.Processing.Interfaces
                                     {
                                         // Create a dummy Input variable in DS with the same Location to match the HS output
                                         var dummyInputId = context.Bound++;
-                                        var variableType = stream.Value.Type;
+                                        var variableType = BuiltinProcessor.LocationInterfaceType(stream.Value.Type);
                                         var inputPointerType = new PointerType(
                                             !stream.Value.Patch && dsEntryPoint.ArrayInputSize is { } arrayInputSize ? new ArrayType(variableType, arrayInputSize) : variableType,
                                             Specification.StorageClass.Input);
@@ -690,6 +690,7 @@ namespace Stride.Shaders.Spirv.Processing.Interfaces
                     var variableType = stream.Value.Type;
                     if (!ProcessBuiltinsDecoration(variableId, StreamVariableType.Input, stream.Value.Semantic, ref variableType))
                     {
+                        variableType = BuiltinProcessor.LocationInterfaceType(variableType);
                         if (stream.Value.InputLayoutLocation == null)
                         {
                             stream.Value.InputLayoutLocation = inputLayoutLocationCount;
@@ -726,6 +727,7 @@ namespace Stride.Shaders.Spirv.Processing.Interfaces
                     var variableType = stream.Value.Type;
                     if (!ProcessBuiltinsDecoration(variableId, StreamVariableType.Output, stream.Value.Semantic, ref variableType))
                     {
+                        variableType = BuiltinProcessor.LocationInterfaceType(variableType);
                         // TODO: this shouldn't be necessary if we allocated layout during first forward pass for any SV_ semantic
                         if (stream.Value.OutputLayoutLocation == null)
                         {
@@ -755,6 +757,7 @@ namespace Stride.Shaders.Spirv.Processing.Interfaces
                         context.Add(new OpDecorate(variable, Decoration.Patch, []));
 
                     stream.Value.OutputId = variable.ResultId;
+                    stream.Value.OutputInterfaceType = variableType;
                     (stream.Value.Patch ? patchOutputStreams : outputStreams).Add((stream.Value, variable.ResultId, variableType));
                 }
             }

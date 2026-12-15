@@ -18,19 +18,21 @@ namespace Stride;
 /// Internal version used to identify Stride version.
 /// </summary>
 /// <remarks>
-/// This file is the source of truth for the version: it is the committed value (not derived from git tags). The generators (StrideVersionTasks.cs) read <see cref="MajorMinor"/> + <see cref="Patch"/> +
-/// <see cref="NuGetVersionSuffix"/> and overlay them into a single generated copy, SharedAssemblyInfo.Generated.cs,
-/// which the Stride SDK swaps in at build time (the suffix on package builds only, with +g&lt;sha&gt;; dev builds use
-/// the -devN worktree suffix instead). Keep the shape of the MajorMinor/Patch/NuGetVersionSuffix/PublicVersion/
-/// BuildMetadata lines (name = "value";) so the regexes match. Its <see cref="PublicVersion"/> is a sentinel (see below).
+/// This file is the source of truth for the version: it is the committed value (not derived from git tags). The
+/// generators (StrideVersionTasks.cs) read the editable inputs and overlay the version into a single generated copy,
+/// SharedAssemblyInfo.Generated.cs, which the Stride SDK swaps in at build time (the suffix on package builds only,
+/// with +g&lt;sha&gt;; dev builds use the -devN worktree suffix instead). Keep the shape of the input lines and of the
+/// NuGetVersionSuffix/PublicVersion/BuildMetadata/CheckoutSuffix lines (name = "value";) so the regexes match. Its
+/// <see cref="PublicVersion"/> is a sentinel (see below).
 /// </remarks>
 internal class StrideVersion
 {
     // ── Editable inputs ──────────────────────────────────────────────────────────────────────────────────
-    // The version is MajorMinor.Patch + NuGetVersionSuffix. release.yml bumps Patch after every release, so the
-    // committed number has never been released. By hand, bump Patch in each PR that adds a code or project upgrader,
-    // and edit the rest to start a new major/minor cycle or to end its betas. (Patch is a string, not an int, only
-    // because a const string can't concatenate an int.) Don't edit the derived consts below.
+    // The version is MajorMinor.Patch + NuGetVersionSuffix, which comes from Stage, or in a fork from the Distribution
+    // fields. release.yml bumps Patch after every release (DistributionCounter in a fork), so the committed number has
+    // never been released. By hand, bump Patch in each PR that adds a code or project upgrader, and edit the rest to
+    // start a new major/minor cycle or to end its betas. (Patch is a string, not an int, only because a const string
+    // can't concatenate an int.) Don't edit the derived consts below.
 
     /// <summary>
     /// Release line. The single source for major.minor; pins <see cref="AssemblyVersion"/>. Bump when starting a new
@@ -43,19 +45,63 @@ internal class StrideVersion
     /// (release.yml) and by each PR that adds a code or project upgrader: their gates compare only this number,
     /// so a new gate needs a new number. YAML asset upgraders use their own per-asset versions and don't need a bump.
     /// </summary>
-    public const string Patch = "11";
+    public const string Patch = "12";
 
     /// <summary>
-    /// The prerelease suffix, -beta with no number or empty for a stable release: the number already moves at every
-    /// release. Upgrader gates ignore it. release.yml reads it from here. Only package builds
-    /// apply it; dev and CI builds stay at MajorMinor.Patch (+ -devN).
+    /// The prerelease stage: beta, with no number, or empty for a stable release (the number already moves at every
+    /// release). Upgrader gates ignore it. A fork ignores it too: its own stage is <see cref="DistributionStage"/>.
     /// </summary>
-    public const string NuGetVersionSuffix = "-beta";
+    public const string Stage = "beta";
+
+    // ── Fork inputs ──────────────────────────────────────────────────────────────────────────────────────
+    // Empty in Stride itself, which never edits them, so a fork merges Stride's branch without conflicts on them.
+    // A fork sets them to publish its own builds, as X.Y.Z-<Distribution>.<DistributionCounter>[.<DistributionStage>]
+    // (4.5.11-mystudio.7.beta). See "Maintaining a fork" in docs/build/versioning.md.
+
+    /// <summary>
+    /// The name of a fork's builds (mystudio), empty in Stride itself: lowercase letters and digits, starting with a
+    /// letter. Pick a name that says whose builds they are; it can't start with dev, nightly, alpha, beta, preview or rc,
+    /// which name other kinds of builds.
+    /// </summary>
+    public const string Distribution = "";
+
+    /// <summary>
+    /// The release counter of a fork, empty when <see cref="Distribution"/> is: a number without leading zeros, starting at 1.
+    /// release.yml bumps it after every release of the fork, in the place of Patch.
+    /// </summary>
+    /// <remarks>
+    /// Versions sort by MajorMinor.Patch first, so the counter only has to rise within one Patch, and it could start again
+    /// at 1 when a merge of Stride moves Patch. By default it keeps going instead: one number then names a release of the
+    /// fork on its own, and can serve as the gate of the fork's own upgraders, as Patch does for Stride's.
+    /// </remarks>
+    public const string DistributionCounter = "";
+
+    /// <summary>
+    /// The stage of a fork's releases: beta (or alpha, preview, rc) for its prereleases, rtm or empty for its releases.
+    /// Separate from <see cref="Stage"/>, so that Stride's betas starting or ending never change the fork's.
+    /// </summary>
+    public const string DistributionStage = "";
 
     // The content template version (samples) is not here: it lives in sources/templates/StrideSamplesVersion.props,
     // so a samples release rebuilds only Stride.Assets, not every assembly.
 
     // ── Derived / overlaid ───────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The prerelease suffix of the release builds: -beta or empty in Stride, -mystudio.7[.beta] in a fork. The generators
+    /// compose the same and overlay it: -nightly.YYYYMMDD.N (-mystudio.7.nightly.YYYYMMDD.N) on a nightly build, the
+    /// worktree suffix (-devN, -mystudio-devN) on a dev build, empty on CI.
+    /// </summary>
+    public const string NuGetVersionSuffix =
+        Distribution != "" ? "-" + Distribution + "." + DistributionCounter + (DistributionStage != "" ? "." + DistributionStage : "")
+        : Stage != "" ? "-" + Stage
+        : "";
+
+    /// <summary>
+    /// The suffix that names this checkout in the version of its dev builds (-dev6), set by the dev overlay; empty
+    /// elsewhere. A fork's dev builds put its <see cref="Distribution"/> before it (-mystudio-dev6).
+    /// </summary>
+    public const string CheckoutSuffix = "";
 
     /// <summary>The version: MajorMinor.Patch (the single readable value; the editable parts are above).</summary>
     public const string Version = MajorMinor + "." + Patch;

@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using Stride.Core.Assets;
 using Stride.Core;
 using Stride.Core.Assets.Diagnostics;
@@ -149,6 +150,11 @@ namespace Stride.Assets
                 return false;
             }
         }
+
+        /// <inheritdoc/>
+        /// <remarks>Every <c>Stride.*</c> reference, as a game references the packages of one build.</remarks>
+        public override bool PinProjectReferences(UFile projectFullPath, string fromVersion, string version, UpgradeBackup backup, ILogger log)
+            => SetPackageReferences(projectFullPath, x => x.StartsWith("Stride.", StringComparison.Ordinal) && !IsSkippedPackage(x), fromVersion, version, backup, log);
 
         /// <summary>
         /// Declares the Roslyn-driven source-code migrations. Names are literal strings frozen at
@@ -304,6 +310,7 @@ namespace Stride.Assets
             registry.Project("4.5.9.0", "Set `StrideContainsAssetTypes` on a library that targets Windows only, since the asset compiler and Game Studio now load such a library only when it asks for it", UpgradeWindowsOnlyLibrary);
             registry.Project("4.5.10.0", "Add a `Stride.VirtualReality` reference to a project that uses VR, since VR left `Stride.Engine`", UpgradeVirtualRealityPackage);
             registry.Project("4.5.11.0", "Declare the textures, samplers and buffers of a `cbuffer` block in an `rgroup` of the same name in `.sdsl` files", UpgradeResourcesInCBuffers);
+            registry.Project("4.5.12.0", "Write `SamplerState` in place of the types `sampler` and `Sampler` in `.sdsl` files", UpgradeSamplerTypes);
         }
 
         private static bool IsSkippedPackage(string packageName)
@@ -690,6 +697,35 @@ namespace Stride.Assets
 
         private static string GetPluginPackagesStepHelpLink()
             => typeof(StridePackageUpgrader).GetCustomAttribute<PackageUpgraderAttribute>()!.GetHelpLink(PluginPackagesStepId, new PackageVersion("4.5.0"));
+
+        // Gives each file of the project that matches searchPattern, out of its build output and backups, to upgrade, which returns
+        // the new text and what changed, or null to leave the file as it is. The file keeps its encoding and its BOM.
+        private static void UpgradeTextFiles(ProjectUpgradeContext context, string searchPattern, Func<string, (string Text, string Change)?> upgrade)
+        {
+            var projectDir = context.ProjectFullPath.GetFullDirectory().ToOSPath();
+            foreach (var file in Directory.EnumerateFiles(projectDir, searchPattern, SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(projectDir, file).Replace('\\', '/');
+                if (IsBuildOutputOrBackup(relative))
+                    continue;
+
+                try
+                {
+                    var bytes = File.ReadAllBytes(file);
+                    var hasBom = bytes is [0xEF, 0xBB, 0xBF, ..];
+                    var encoding = new UTF8Encoding(hasBom);
+                    var text = encoding.GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0));
+                    if (upgrade(text) is not { } upgraded)
+                        continue;
+
+                    context.WriteFile(file, upgraded.Text, encoding, $"[{relative}]: {upgraded.Change}");
+                }
+                catch (Exception e)
+                {
+                    context.UnitFailed(file, e);
+                }
+            }
+        }
 
         // The files under bin/ and obj/, and the copies of an upgrade backup, which is in the project folder when the solution is
         internal static bool IsBuildOutputOrBackup(string relativePath)

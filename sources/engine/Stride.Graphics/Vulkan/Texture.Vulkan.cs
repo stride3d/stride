@@ -205,7 +205,7 @@ namespace Stride.Graphics
                     NativeLayout = BarrierMapping.ToVkImageLayout(initialLayout);
                     LayoutTracker.Initialize(initialLayout, ArraySize * MipLevelCount);
                     // A new image: what the submissions left applies to the previous one
-                    SubmittedLayouts = null;
+                    SubmittedLayouts = default;
 
                     if (NativeLayout == VkImageLayout.TransferDstOptimal)
                         NativeAccessMask = VkAccessFlags.TransferRead;

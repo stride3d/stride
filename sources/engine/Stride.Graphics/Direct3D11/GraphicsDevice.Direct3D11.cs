@@ -544,8 +544,7 @@ namespace Stride.Graphics
         /// <param name="message">The message received from the InfoQueue.</param>
         private void OnDeviceInfoQueueMessage(ref readonly Message message)
         {
-            var descriptionSpan = new ReadOnlySpan<byte>(message.PDescription, (int) message.DescriptionByteLength);
-            var description = descriptionSpan.GetString();
+            var description = StringMarshal.GetString(message.PDescription);
 
             // D3D11 has no synchronous-callback API. CPU-side validation is synchronous with the
             // API call, so draining at every BeginProfile/EndProfile gives accurate leaf
@@ -746,10 +745,13 @@ namespace Stride.Graphics
             nativeDeviceContext->ClearState();
             nativeDeviceContext->Flush();
 
+            // The immediate context holds a reference on the device: the device is not freed while it lives
+            SafeRelease(ref nativeDeviceContext);
+
             if (IsDebugMode)
             {
-                // Display D3D11 ref counting info. ClearState and Flush drop the context's own references
-                // to the resources it had bound, so what this reports is what actually leaked.
+                // Display D3D11 ref counting info. ClearState dropped the context's references to the resources
+                // it had bound, so an object reported with references left, other than the device itself, leaked.
                 HResult result = nativeDevice->QueryInterface(out ComPtr<ID3D11Debug> debugDevice);
 
                 if (result.IsSuccess && debugDevice.IsNotNull())

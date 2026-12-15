@@ -50,6 +50,10 @@ namespace Stride.Shaders.Compiler
             compiler.ResetCache(modifiedShaders);
         }
 
+#nullable enable
+        protected internal override string? GetInMemoryShaderSource(string className) => compiler.GetInMemoryShaderSource(className);
+#nullable restore
+
         public override TaskOrResult<EffectBytecodeCompilerResult> Compile(ShaderMixinSource mixinTree, EffectCompilerParameters effectParameters, CompilerParameters compilerParameters, ObjectId effectInputHash)
         {
             return compiler.Compile(mixinTree, effectParameters, compilerParameters, effectInputHash);

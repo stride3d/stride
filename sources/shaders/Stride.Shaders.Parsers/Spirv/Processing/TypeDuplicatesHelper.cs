@@ -441,27 +441,23 @@ public class TypeDuplicateHelper
     {
         foreach (var i in buffer)
         {
-            var opcode = i.Op;
             foreach (var op in i.Data)
             {
-                if (op.Kind == OperandKind.IdRef || op.Kind == OperandKind.IdScope || op.Kind == OperandKind.IdMemorySemantics)
+                // A pair operand with a ZeroOrMore quantifier holds all its pairs, such as the parameters of an OpTypeFunctionSDSL
+                var (first, step) = op.Kind switch
                 {
-                    foreach (ref var w in op.Words)
-                    {
-                        if (from.Contains(w))
-                            w = to;
-                    }
-                }
-                else if (op.Kind == OperandKind.IdResultType && from.Contains(op.Words[0]))
-                    op.Words[0] = to;
-                else if (op.Kind == OperandKind.PairIdRefLiteralInteger && from.Contains(op.Words[0]))
-                    op.Words[0] = to;
-                else if (op.Kind == OperandKind.PairLiteralIntegerIdRef && from.Contains(op.Words[1]))
-                    op.Words[1] = to;
-                else if (op.Kind == OperandKind.PairIdRefIdRef)
+                    OperandKind.IdRef or OperandKind.IdScope or OperandKind.IdMemorySemantics or OperandKind.IdResultType
+                        or OperandKind.PairIdRefIdRef => (0, 1),
+                    OperandKind.PairIdRefLiteralInteger => (0, 2),
+                    OperandKind.PairLiteralIntegerIdRef => (1, 2),
+                    _ => (0, 0),
+                };
+                if (step == 0)
+                    continue;
+                for (var w = first; w < op.Words.Length; w += step)
                 {
-                    op.Words[0] = from.Contains(op.Words[0]) ? to : op.Words[0];
-                    op.Words[1] = from.Contains(op.Words[1]) ? to : op.Words[1];
+                    if (from.Contains(op.Words[w]))
+                        op.Words[w] = to;
                 }
             }
         }

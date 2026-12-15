@@ -148,7 +148,7 @@ public sealed class ScriptEditorTests
 
             // The first button saves; the window closes once the file is written
             await window.CloseAsync();
-            await WindowTestHelper.WaitUntilAsync(() => closed, "the close of the window");
+            await WindowTestHelper.WaitUntilClosedAsync(() => closed, dialogs);
 
             Assert.Single(dialogs.Messages);
             Assert.Equal("// " + Script, File.ReadAllText(editor.Asset.AssetItem.FullPath.ToOSPath()));
@@ -187,7 +187,7 @@ public sealed class ScriptEditorTests
             // Don't save: the window closes and the file keeps its text
             dialogs.PickButton = buttons => buttons.Single(x => !x.IsDefault && !x.IsCancel).Result;
             await window.CloseAsync();
-            await WindowTestHelper.WaitUntilAsync(() => closed, "the close of the window");
+            await WindowTestHelper.WaitUntilClosedAsync(() => closed, dialogs);
             Assert.Equal(Script, File.ReadAllText(editor.Asset.AssetItem.FullPath.ToOSPath()));
         }
         finally

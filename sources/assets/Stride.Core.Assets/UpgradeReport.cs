@@ -24,6 +24,9 @@ public enum UpgradeStepStatus
 
     /// <summary>The step failed, and changed nothing.</summary>
     Failed,
+
+    /// <summary>The step did not run, because the code of the project doesn't use what it changes.</summary>
+    NotNeeded,
 }
 
 /// <summary>
@@ -124,13 +127,33 @@ public sealed record UnfinishedUpgradeRetry(IReadOnlyList<UpgradeStepInfo> Steps
 public sealed record UpgradeUnitFailure(string Path, string? Error = null, Exception? Exception = null);
 
 /// <summary>
-/// A change an upgrade step found in the code, but did not make.
+/// Why the upgrade of a project stopped before it changed anything, and what lets its next upgrade go on.
+/// </summary>
+/// <param name="Reason">Why, as a clause without its final period, e.g. <c>Stride.Engine 4.5.4-dev14 is on no feed</c>.</param>
+/// <param name="Fix">What the user can do so that the next upgrade goes on, in whole sentences, or <c>null</c>.</param>
+public sealed record UpgradeStop(string Reason, string? Fix = null)
+{
+    /// <summary>The reason and the fix, as one text.</summary>
+    public override string ToString() => Fix is null ? $"{Reason}." : $"{Reason}. {Fix}";
+}
+
+/// <summary>
+/// A change of the code that an upgrade step made, or found but did not make.
 /// </summary>
 /// <param name="Path">The full path of the file.</param>
 /// <param name="Line">The line of the change in the code the upgrade wrote, from 1.</param>
 /// <param name="Column">The column of the change, from 1.</param>
 /// <param name="Change">The change, e.g. <c>fmt.IsSRgb() → fmt.IsSRgb</c>.</param>
-public sealed record UpgradeMissedChange(string Path, int Line, int Column, string Change);
+public sealed record UpgradeCodeChange(string Path, int Line, int Column, string Change);
+
+/// <summary>
+/// A place of the code with a name that an upgrade step changes.
+/// </summary>
+/// <param name="Path">The full path of the file.</param>
+/// <param name="Line">The line of the name in the code the upgrade wrote, from 1.</param>
+/// <param name="Column">The column of the name, from 1.</param>
+/// <param name="Name">The name, e.g. <c>Trigger</c>.</param>
+public sealed record UpgradeCodePlace(string Path, int Line, int Column, string Name);
 
 /// <summary>
 /// What an upgrade step did to a project.
@@ -170,7 +193,20 @@ public sealed class UpgradeStepResult
     public List<UpgradeUnitFailure> FailedUnits { get; } = [];
 
     /// <summary>The changes the step found in the code, but did not make.</summary>
-    public List<UpgradeMissedChange> MissedChanges { get; } = [];
+    public List<UpgradeCodeChange> MissedChanges { get; } = [];
+
+    /// <summary>
+    /// The changes the step made against an older build than the code was written for (see
+    /// <see cref="UpgraderReport.IsCodeBuildOlder"/>): that build lacks the API of the versions between, so each is to review.
+    /// </summary>
+    public List<UpgradeCodeChange> ChangesToReview { get; } = [];
+
+    /// <summary>
+    /// The places of the code with a name the step changes that it left as they were, and whose code doesn't bind where the code
+    /// steps ran (see <see cref="UpgraderReport.CodeMayNotBind"/>): the step couldn't tell whether they are what it changes. For
+    /// a code step that didn't run (see <see cref="UpgraderReport.CodeStepsSkipped"/>), every place with such a name.
+    /// </summary>
+    public List<UpgradeCodePlace> PlacesNotChecked { get; } = [];
 
     /// <summary>Why the step failed, or <c>null</c>.</summary>
     public string? Error { get; set; }
@@ -178,8 +214,8 @@ public sealed class UpgradeStepResult
     /// <summary>The exception that failed the step, or <c>null</c>.</summary>
     public Exception? Exception { get; set; }
 
-    /// <summary>Whether the step left something to do by hand.</summary>
-    public bool IsLeftover => Status != UpgradeStepStatus.Done;
+    /// <summary>Whether the step left something to do by hand: changes to make, changes to review, or places to check.</summary>
+    public bool IsLeftover => Status is not (UpgradeStepStatus.Done or UpgradeStepStatus.NotNeeded) || ChangesToReview.Count > 0 || PlacesNotChecked.Count > 0;
 
     /// <summary>Sets <see cref="Status"/> once the step ran: partial when it left files or changes, else done.</summary>
     public void SetRan() => Status = FailedUnits.Count > 0 || MissedChanges.Count > 0 ? UpgradeStepStatus.Partial : UpgradeStepStatus.Done;
@@ -215,6 +251,43 @@ public sealed class UpgraderReport
 
     /// <summary>The version the project is upgraded to.</summary>
     public PackageVersion? ToVersion { get; }
+
+    /// <summary>
+    /// The published build the code steps ran against, as no feed had <see cref="FromVersion"/>; <c>null</c> when they ran
+    /// against <see cref="FromVersion"/>.
+    /// </summary>
+    public PackageVersion? CodeBuild { get; set; }
+
+    /// <summary>
+    /// Whether <see cref="CodeBuild"/> is of an older number than <see cref="FromVersion"/>: each change of the code steps is to
+    /// review (see <see cref="UpgradeStepResult.ChangesToReview"/>).
+    /// </summary>
+    public bool IsCodeBuildOlder => CodeBuild is { } build && PublishedBuilds.IsOlder(build, FromVersion);
+
+    /// <summary>
+    /// Whether <see cref="CodeBuild"/> may lack API that the code uses: it is older than <see cref="FromVersion"/>, or it is
+    /// Stride's own build of the version of a fork, which lacks the fork's own API (see
+    /// <see cref="UpgradeStepResult.PlacesNotChecked"/>).
+    /// </summary>
+    public bool CodeBuildMayLackApi => CodeBuild is { } build && (PublishedBuilds.IsOlder(build, FromVersion) || PublishedBuilds.TagOf(build) != PublishedBuilds.TagOf(FromVersion));
+
+    /// <summary>
+    /// The packages of the project that the code steps ran without, as neither a feed nor the NuGet packages of this computer
+    /// has them: the code that uses them doesn't bind (see <see cref="UpgradeStepResult.PlacesNotChecked"/>).
+    /// </summary>
+    public IReadOnlyList<string> PackagesLeftOut { get; set; } = [];
+
+    /// <summary>
+    /// Whether code the steps should change may not bind where they ran: <see cref="CodeBuildMayLackApi"/>, or they ran without
+    /// some packages (see <see cref="PackagesLeftOut"/>).
+    /// </summary>
+    public bool CodeMayNotBind => CodeBuildMayLackApi || PackagesLeftOut.Count > 0;
+
+    /// <summary>
+    /// Why the code steps didn't run, when the project was upgraded without them (see
+    /// <see cref="CodeStepsUnavailableAnswer.UpgradeWithoutCodeSteps"/>); <c>null</c> otherwise.
+    /// </summary>
+    public UpgradeStop? CodeStepsSkipped { get; set; }
 
     /// <summary>
     /// Whether the report is of the steps an upgrade kept unfinished, run again (see <see cref="PackageUpgrader.RetrySteps"/>):
@@ -255,14 +328,20 @@ public sealed class ProjectUpgradeReport
     /// <summary>The upgraders that upgraded the project, in the order they ran.</summary>
     public List<UpgraderReport> Upgraders { get; } = [];
 
-    /// <summary>Whether the upgrade left something to do by hand: a step that failed, was partial or did not run.</summary>
-    public bool HasLeftovers => Upgraders.SelectMany(x => x.Steps).Any(x => x.IsLeftover);
+    /// <summary>
+    /// Whether the upgrade left something to do by hand: a step that failed, was partial or did not run. The steps of an upgrade
+    /// that stopped are not left: the next upgrade runs them.
+    /// </summary>
+    public bool HasLeftovers => Stop is null && Upgraders.SelectMany(x => x.Steps).Any(x => x.IsLeftover);
 
     /// <summary>Whether a step of the whole project failed: the steps after it did not run.</summary>
     public bool HasFailed => Upgraders.SelectMany(x => x.Steps).Any(x => x.Status == UpgradeStepStatus.Failed);
 
     /// <summary>How the upgrade ended.</summary>
     public UpgradeOutcome Outcome { get; set; }
+
+    /// <summary>Why the upgrade of the project stopped before it changed anything, or <c>null</c>: then none of its steps ran.</summary>
+    public UpgradeStop? Stop { get; set; }
 
     /// <summary>The full path of the backup folder of the files the upgrade changed, or <c>null</c> without one.</summary>
     public string? BackupFolder { get; set; }
@@ -337,6 +416,13 @@ public sealed class UpgradeReport
             project.Upgraders.Add(report);
             return report;
         }
+    }
+
+    /// <summary>The report of the project <paramref name="projectFullPath"/>, or <c>null</c>.</summary>
+    public ProjectUpgradeReport? FindProject(UFile projectFullPath)
+    {
+        lock (gate)
+            return Projects.FirstOrDefault(x => x.ProjectFullPath == projectFullPath);
     }
 
     /// <summary>The report of the upgrade of the project by the upgrader named <paramref name="upgraderName"/>, not of a retry, or <c>null</c>.</summary>

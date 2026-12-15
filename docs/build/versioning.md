@@ -6,26 +6,38 @@ How Stride versions itself, how multiple local checkouts coexist, how releases a
 
 The source of truth is [`sources/shared/SharedAssemblyInfo.cs`](../../sources/shared/SharedAssemblyInfo.cs):
 
+The editable inputs:
+
 | Field | Example | Meaning |
 |---|---|---|
-| `PublicVersion` | `4.5.3` | 3-part `major.minor.patch` display/package version. Committed and bumped often (see below). |
-| `AssemblyVersion` | `4.5.0.0` | Assembly binding identity, pinned per `major.minor` so the patch never churns it. Bump together with `PublicVersion`'s `major.minor`. |
-| `NuGetVersionSuffix` | `` / `-beta` / `-dev2` | Prerelease tag. Committed: `-beta` with no number during a cycle's betas, empty for stable (only package builds apply it). Dev builds replace it with the worktree suffix (`-devN`). |
+| `MajorMinor` | `4.5` | The release line. Also pins `AssemblyVersion`. |
+| `Patch` | `11` | The patch, bumped often (see below). |
+| `Stage` | `beta` / `` | `beta` with no number during a cycle's betas, empty for stable. |
+| `Distribution`, `DistributionCounter`, `DistributionStage` | `mystudio`, `7`, `beta` | Empty in Stride. A fork sets them for its own builds: see [Maintaining a fork](#maintaining-a-fork). |
+
+The derived and overlaid consts:
+
+| Field | Example | Meaning |
+|---|---|---|
+| `PublicVersion` | `4.5.11` | 3-part `major.minor.patch` display/package version, `MajorMinor.Patch`. |
+| `AssemblyVersion` | `4.5.0.0` | Assembly binding identity, pinned per `major.minor` so the patch never churns it. |
+| `NuGetVersionSuffix` | `-beta` / `-dev2` / `-mystudio.7.beta` | Prerelease label. Composed from `Stage` (`-beta`), or in a fork from the `Distribution` fields (`-mystudio.7.beta`). Only package builds apply it; nightlies replace the stage (`-nightly.YYYYMMDD.N`), dev builds use the worktree suffix (`-devN`), CI builds none. |
+| `CheckoutSuffix` | `-dev2` | Set by the dev overlay: the suffix that names this checkout, without a fork's name. |
 | `BuildMetadata` | `+g<sha>` | Set during package builds. |
 
-`NuGetVersion = PublicVersion + NuGetVersionSuffix`; `StrideVersion.NuGetVersion` (the compiled const) is what the package upgrader stamps into consumer projects.
+`NuGetVersion = PublicVersion + NuGetVersionSuffix`; `StrideVersion.NuGetVersion` (the compiled const) is what the package upgrader stamps into consumer projects. The generators check the inputs and fail the build on a malformed one.
 
 Both the dev and release generators overlay the version into a single generated file, `SharedAssemblyInfo.Generated.cs`, which the Stride SDK swaps in for `SharedAssemblyInfo.cs` at compile time. The overlay is **always** generated and swapped; the checked-in `SharedAssemblyInfo.cs` is the source of truth, and its `PublicVersion` is a deliberately implausible sentinel (`4.4.65534`) decoupled from `Patch` — so any build that skipped the swap ships an obvious `4.4.65534` rather than a plausible-looking version.
 
 ### The version is committed, and the number moves often
 
-The version is the committed `MajorMinor.Patch` (+ `NuGetVersionSuffix`) — **not** derived from git tags. [`Stride.GitVersion.targets`](../../sources/sdk/Stride.Build.Sdk/Sdk/Stride.GitVersion.targets) defines the `StrideGitVersion` task (imported by `build/package.proj` and `build/samples.proj`) which reads that committed value and adds the `+g<sha>` build metadata; the only git use is reading HEAD's sha.
+The version is the committed `MajorMinor.Patch` (+ the suffix of `Stage`) — **not** derived from git tags. [`Stride.GitVersion.targets`](../../sources/sdk/Stride.Build.Sdk/Sdk/Stride.GitVersion.targets) defines the `StrideGitVersion` task (imported by `build/package.proj` and `build/samples.proj`) which reads that committed value and adds the `+g<sha>` build metadata; the only git use is reading HEAD's sha.
 
 The rules:
 
 - **Each PR that adds a code or project upgrader bumps `Patch` and uses that number for its gate.** Gates (`registry.Code("4.5.3.0", ...)`, `registry.Project(...)`) compare only the number and ignore the label (`-beta`, `-dev3`, `-nightly.*`, custom), so a project already on a number never gets a gate added later at that number. Two upgraders bump twice. A gate above the committed number is the one real bug: projects get stamped below it, so it runs again at each upgrade (`TestUpgraderGates` refuses it).
 - **Every release bumps `Patch` afterwards**, beta or stable, with no manual commit (see [Release flow](#release-flow)). So the committed number has never been released, and each beta has its own number, as stable releases do. The first stable of a cycle is usually not `.0`. A PR that adds an upgrader still bumps after that, or a build or fork already on the bot's number would miss its gate.
-- **`-beta` is on or off, with no number.** It goes on when a cycle starts and comes off at the stable transition. Only package builds apply it: dev and CI builds stay at `MajorMinor.Patch` (+ `-devN`). Custom labels sit between two numbers (`4.5.3-mystudio` is between `4.5.3-beta` and `4.5.4-beta`) and follow the gates by number.
+- **`Stage` is `beta` or empty, with no number.** It goes on when a cycle starts and comes off at the stable transition. Only package builds apply it: dev and CI builds stay at `MajorMinor.Patch` (+ `-devN`). Custom labels sit between two numbers (`4.5.3-mystudio` is between `4.5.3-beta` and `4.5.4-beta`) and follow the gates by number.
 - **YAML asset upgraders don't need a bump.** They use their own per-asset version (`[AssetFormatVersion]`), which runs on the next load whatever the engine version is.
 
 The `File-Guard-Gate` check ([`repo-file-guard.yml`](../../.github/workflows/repo-file-guard.yml)) enforces the first rule on PRs into `master` and `master-*`, and warns on a push there:
@@ -35,8 +47,6 @@ The `File-Guard-Gate` check ([`repo-file-guard.yml`](../../.github/workflows/rep
 - **A stack** takes one bump at its last rebase, and its gates all use that number: the check skips PRs into other branches. An open branch renumbers its gates when it merges.
 
 A migration picked to a stable line (`master-4.4`) runs again from `4.5.N.0` when the project moves to the next line, so it must be safe to repeat.
-
-**Forks:** to build a studio's own version, fork from a release tag (`releases/4.5.3`), not from the branch tip. A gate added later at the same number would be missed, as the number of the tip has not been released yet.
 
 ### Opening a project on a newer version
 
@@ -57,7 +67,7 @@ Game Studio's upgrade dialog says that the project moves to an older version, an
 
 Multiple checkouts of Stride on one machine (git worktrees *or* independent clones) all auto-pack first-party packages and would clobber each other in the shared `%LocalAppData%/stride/nugetdev` feed and the global NuGet cache.
 
-[`sources/sdk/Stride.Build.Sdk/Sdk/Stride.WorktreeVersion.targets`](../../sources/sdk/Stride.Build.Sdk/Sdk/Stride.WorktreeVersion.targets) gives each checkout a distinct suffix. A per-machine ledger at `<LocalAppData>/stride/worktree-ids.txt` maps each checkout path to a token: the **first** checkout to register is `dev` (suffix `-dev`), the rest get `dev2`, `dev3`, … The token feeds `NuGetVersionSuffix` on both ends (the produced `.nupkg` and the `StrideVersion.NuGetVersion` const baked into `Stride.Assets.dll`), via the build-time swap to `SharedAssemblyInfo.Generated.cs`. So checkout `dev2` produces/consumes `4.4.0-dev2`.
+[`sources/sdk/Stride.Build.Sdk/Sdk/Stride.WorktreeVersion.targets`](../../sources/sdk/Stride.Build.Sdk/Sdk/Stride.WorktreeVersion.targets) gives each checkout a distinct suffix. A per-machine ledger at `<LocalAppData>/stride/worktree-ids.txt` maps each checkout path to a token: the **first** checkout to register is `dev` (suffix `-dev`), the rest get `dev2`, `dev3`, … The token feeds `NuGetVersionSuffix` on both ends (the produced `.nupkg` and the `StrideVersion.NuGetVersion` const baked into `Stride.Assets.dll`), via the build-time swap to `SharedAssemblyInfo.Generated.cs`. So checkout `dev2` produces/consumes `4.4.0-dev2`. In a fork, the fork's name comes first: `4.4.0-mystudio-dev2`.
 
 **Every** local build is suffixed — including the first checkout (`-dev`). The clean version (`4.4.0`) is reserved for releases, so a local build can never share a version (and thus a global-cache slot or `NugetDev` file) with the eventual release, which would otherwise silently shadow it. This also means going from an official release to a local dev build and back is safe: `4.4.0-dev` and `4.4.0` are distinct everywhere.
 
@@ -70,18 +80,18 @@ Multiple checkouts of Stride on one machine (git worktrees *or* independent clon
 
 `.github/workflows/release.yml` (manual dispatch, `stride-release-managers` only for deploy):
 
-1. **Validate** reads the committed version in `SharedAssemblyInfo.cs` and refuses, before any build: a version that isn't `X.Y.Z` or `X.Y.Z-(alpha|beta|rc|preview)` with no number after the label, a deploy of a version already released (the forget-to-bump guard), a deploy below a release of its line such as `4.5.8-beta` after `4.5.8` ([`check-version-order.ps1`](../../.github/scripts/check-version-order.ps1), for when a bump failed), and for a stable engine to deploy, a sample csproj still on a prerelease, or prerelease content when the samples aren't in this release. It also decides whether the release [includes the samples](#preparing-and-releasing-the-samples), and when it doesn't, refuses an engine whose content packs aren't on nuget.org (see [Samples & template package versions](#samples--template-package-versions)). Last, a deploy waits for the CI run of the released commit, if it is still going, and refuses the commit unless that run passed ([`check-release-ci.ps1`](../../.github/scripts/check-release-ci.ps1): the push run of the commit, or of the newest commit before it when the commits after it change only files CI ignores; `skip-ci-check` deploys anyway, for an urgent release while a known flake is red).
+1. **Validate** reads the committed version in `SharedAssemblyInfo.cs` and refuses, before any build: a version that isn't `X.Y.Z` or `X.Y.Z-(alpha|beta|rc|preview)` with no number after the label (in a fork, `X.Y.Z-<distribution>.<counter>[.<stage>]`), a deploy of a version already released (the forget-to-bump guard), a deploy below a release of its line such as `4.5.8-beta` after `4.5.8` ([`check-version-order.ps1`](../../.github/scripts/check-version-order.ps1), for when a bump failed), and for a stable engine to deploy, a sample csproj still on a prerelease, or prerelease content when the samples aren't in this release. It also decides whether the release [includes the samples](#preparing-and-releasing-the-samples), and when it doesn't, refuses an engine whose content packs aren't on nuget.org (see [Samples & template package versions](#samples--template-package-versions)). Last, a deploy waits for the CI run of the released commit, if it is still going, and refuses the commit unless that run passed ([`check-release-ci.ps1`](../../.github/scripts/check-release-ci.ps1): the push run of the commit, or of the newest commit before it when the commits after it change only files CI ignores; `skip-ci-check` deploys anyway, for an urgent release while a known flake is red).
 2. **Package** builds all platforms → `bin/packages/*.nupkg`, with the content packs when the release includes them, runs [`check-packages.ps1`](../../.github/scripts/check-packages.ps1) (every package on this version, every `Stride.*` dependency in these packages or on nuget.org) and the [smoke test](#smoke-test). It doesn't sign: it has no secrets.
 3. **Deploy** (only when `deploy`) signs the packages Package built, pushes them to nuget.org, then **creates and pushes the `releases/<version>` tag** — so the tag is a *consequence* of a successful release. With the samples, it also tags `samples/<version>`, creates their GitHub Release and commits `StrideSamplesVersion`. The prerequisites installer in GameStudio is built again there, signed by Advanced Installer, which also signs the MSI inside it ([`sign-prerequisites-installer.ps1`](../../.github/scripts/sign-prerequisites-installer.ps1)). Idempotent: `--skip-duplicate`.
-4. **Bump** — after publishing, beta or stable, the workflow commits `Patch+1` to the branch and pushes it. It reads the number from the branch tip after a fetch and retries when its push is refused. It does nothing when the tip's number isn't the released one: an upgrader PR already moved it, or this is a re-run.
+4. **Bump** — after publishing, beta or stable, the workflow commits `Patch+1` (`DistributionCounter+1` in a fork) to the branch and pushes it. It reads the number from the branch tip after a fetch and retries when its push is refused. It does nothing when the tip's number isn't the released one: an upgrader PR already moved it, or this is a re-run.
 
 Only Deploy runs in an environment: `production`, which holds the signing secrets and the `stride-release` app's key, accepts only `master` and `master-*`, and waits for a release manager's approval. So the signing key is used only after that approval, and a release needs one approval, once the build is done. The CLI and the VS package work the same way. The launcher signs during its build (its installer embeds the signed launcher), so its build and its deploy each wait for an approval. nuget.org's trusted publishing policy for the engine names `release.yml`, the file of the Deploy job.
 
 So you just dispatch `release.yml` on the branch: it publishes the committed version, tags it, and advances the source to the next patch — no manual version-bump commit. You only edit the version by hand to start a new major/minor cycle, to end its betas, or in a PR that adds an upgrader. (The bump commit is pushed with the `stride-release` app's token: the app is in the bypass list of the `master` ruleset.) After a [rollback](../../.github/workflows/release-rollback.yml) the number stays moved: a re-release uses the next one.
 
-Each bump gives each checkout new dev packages, about 0.45 GB. The build removes this checkout's other ones, those with the same `-devN` and another number, from `bin/packages`, the local feed and the NuGet cache: each project after its pack, or after it makes its stub with `StrideRedirectPackages`. The first stub on a new number also removes all the stubs of the old one. A package in use is left whole for the next pack. A project on an old local number no longer restores, which fails the `upgrade` verb with `NU1102`, so keep upgrade test projects on a released version.
+Each bump gives each checkout new dev packages, about 0.45 GB. The build removes this checkout's other ones, those with the same `-devN` (`CheckoutSuffix`, so a fork's `-mystudio-devN` too) and another number, from `bin/packages`, the local feed and the NuGet cache: each project after its pack, or after it makes its stub with `StrideRedirectPackages`. The first stub on a new number also removes all the stubs of the old one. A package in use is left whole for the next pack. A project on an old local number no longer restores, which fails the `upgrade` verb with `NU1102`, so keep upgrade test projects on a released version.
 
-To test the packages before they are published, dispatch with `deploy` and download them (`gh run download`, the command is in the run summary) while Deploy waits for its approval: Deploy signs and publishes those exact packages. A run without `deploy` only builds: it can't be deployed later.
+To test the packages before they are published, dispatch with `deploy`, and while Deploy waits for its approval, install them with `stride sdk install --run <run-id>`, as the run summary shows: Deploy signs and publishes those exact packages. Uninstall them afterwards with `stride sdk uninstall <version>`: they have the release's version, so they would be used in place of the published packages. A run without `deploy` only builds: it can't be deployed later.
 
 ## Nightly builds
 
@@ -91,12 +101,12 @@ To test the packages before they are published, dispatch with `deploy` and downl
 https://packages.stride3d.net/nightly/index.json
 ```
 
-- **Version**: `X.Y.Z-nightly.YYYYMMDD.N`, the branch's committed `MajorMinor.Patch` with the committed suffix replaced (`-p:StrideNightlyLabel=nightly.YYYYMMDD.N`, checked by `StrideGitVersion`; `N` is the run number). It sorts above `-beta` of the same `X.Y.Z` and below the stable release. Nightlies never bump: the number comes with the commit, so every build at a number has all the gates up to it. Not a local build (`IsLocalBuild` is false), but it can switch like one: see [Opening a project on a newer version](#opening-a-project-on-a-newer-version).
+- **Version**: `X.Y.Z-nightly.YYYYMMDD.N`, the branch's committed `MajorMinor.Patch` with the stage replaced (`-p:StrideNightlyLabel=nightly.YYYYMMDD.N`, checked by `StrideGitVersion`; `N` is the run number). A fork's keeps its name and counter: `X.Y.Z-mystudio.7.nightly.YYYYMMDD.N`. It sorts above `-beta` of the same `X.Y.Z` and below the stable release. Nightlies never bump: the number comes with the commit, so every build at a number has all the gates up to it. Not a local build (`IsLocalBuild` is false), but it can switch like one: see [Opening a project on a newer version](#opening-a-project-on-a-newer-version).
 - **Build**: the release build, unsigned and without the prerequisites installer. A run whose branch hasn't changed since that branch's last published nightly builds nothing (`force` rebuilds). A dispatch with `publish: false` builds the packages as an artifact only (any branch).
 - **Tests**: a nightly publishes only when the newest CI push run of its branch passed. On a push, CI runs every test suite, iOS, Android, end-user and Game Studio screenshots included. A nightly that the schedule skips because CI is red or still running is caught up: each CI run that ends on `master` or on a branch of `NIGHTLY_BRANCHES` checks that branch again, a rerun of the failed jobs included. It builds only when no nightly of the branch reached `Package`, passed or failed, since the last schedule, so a branch builds at most once a day. `force` skips the CI check.
 - **Samples**: not packed. The engine names the published content (`StrideSamplesVersion`), as a release does.
 - **Packages with their own version** (`Stride.CrashReporter`) append the label (`5.0.1` → `5.0.1-nightly.YYYYMMDD.N`, `5.0.1-beta1` → `5.0.1-beta1.nightly.YYYYMMDD.N`), on the package and on the version the hosts depend on and bake in: a number not released yet must never reach the feed under its release number. The build fails if a package lacks the label.
-- **Feed**: a static [Sleet](https://github.com/emgarten/Sleet) feed in the `nightly` container of the `stridenightly` storage account, served at `packages.stride3d.net/nightly/` by the `stride-nightly` route of Front Door (no caching; Sleet's index files change on every push). After each push the workflow keeps the `NIGHTLY_KEEP` (14) newest nightlies of each package **per major.minor** and deletes older ones. Sleet's own retention is off on this feed: it counts per package only, so daily nightlies of one line would push out those of a quieter one.
+- **Feed**: a static [Sleet](https://github.com/emgarten/Sleet) feed in the `nightly` container of the `stridenightly` storage account, served at `packages.stride3d.net/nightly/` by the `stride-nightly` route of Front Door (no caching; Sleet's index files change on every push). After each push the workflow keeps, **per major.minor**, the `NIGHTLY_KEEP` (14) newest nightlies, plus the newest nightly of each `X.Y.Z` until nuget.org has a build of that number, stable or beta, and deletes the others. So a project made with any nightly, or with a local `-devN` build, finds a build of its own `X.Y.Z` to upgrade from: upgrades compare only the number. The nightlies to keep are chosen from the versions of `Stride.Core`, and each package is pruned by its label (`nightly.YYYYMMDD.N`), so a kept nightly keeps all its packages, the ones with their own version included. Sleet's own retention is off on this feed: it counts per package only.
 - **Credentials**: the publish job runs in the `nightly` GitHub environment (`master` and the listed `master-x.y` only) and signs in to Azure with the GitHub OIDC token as the `stride-nightly-ci` managed identity, which may only write to the `nightly` container. No secret is stored.
 - **Adding a branch**: the branch needs this workflow and the `StrideNightlyLabel` support (cherry-picks), it goes into `NIGHTLY_BRANCHES` on `master`, and into the deployment branches of the `nightly` environment.
 
@@ -107,6 +117,26 @@ dotnet nuget add source https://packages.stride3d.net/nightly/index.json --name 
 ```
 
 Each nightly takes space in the NuGet cache (`~/.nuget/packages`); uninstall old ones from the launcher or with `stride sdk uninstall`.
+
+## Maintaining a fork
+
+A studio that ships its own build of Stride gives it a name of its own, so that its packages never take the place of Stride's: its users install them on purpose, and they get a row of their own in the launcher.
+
+1. In [`SharedAssemblyInfo.cs`](../../sources/shared/SharedAssemblyInfo.cs), set `Distribution` to the name of the builds (`mystudio`: lowercase letters and digits, not starting with `dev`, `nightly`, `alpha`, `beta`, `preview` or `rc`) and `DistributionCounter` to `1`. Stride commits these fields empty and never edits them, so merges of Stride don't conflict on them.
+2. Set `DistributionStage` to `beta` (or `alpha`, `preview`, `rc`) for prereleases, and to `rtm` or empty for releases. Stride's own `Stage` doesn't change the fork's versions.
+
+| Build | Version |
+|---|---|
+| Release | `4.5.11-mystudio.7` (`4.5.11-mystudio.7.rtm` with `rtm`) |
+| Prerelease | `4.5.11-mystudio.7.beta` |
+| Nightly | `4.5.11-mystudio.7.nightly.YYYYMMDD.N` |
+| Dev build | `4.5.11-mystudio-devN` |
+
+- **The counter moves at each release.** It starts at 1, and `release.yml` bumps `DistributionCounter` after each release of the fork, in the place of `Patch`. It refuses a release whose counter isn't above the fork's releases of the same `X.Y.Z`. As the counter comes before the stage, a beta (`mystudio.7.beta`) sorts below the next release (`mystudio.8`).
+- **By default the counter keeps going** when a merge of Stride moves `Patch`, though it could start again at 1, as versions sort by `X.Y.Z` first. One number then names a release of the fork on its own, and can serve as the gate of the fork's own upgraders, as `Patch` does for Stride's.
+- **Dev builds don't use the counter or the stage.** The dev overlay leaves `Stage`, `DistributionCounter` and `DistributionStage` empty, so a release of the fork doesn't rebuild every assembly of a checkout. Code that reads them sees them empty in a dev build.
+- **Merge Stride's branch, not its release tag.** After a release, `release.yml` moves the branch to the next `Patch`, so the fork's number is one that Stride hasn't released, and every upgrader gate up to it is there (each PR that adds an upgrader bumps `Patch`). A fork on the tag `releases/4.5.11` would publish `4.5.11-mystudio.N`, which sorts below Stride's `4.5.11`: a project that has both on its feeds gets Stride's.
+- **In the launcher and the CLI**, the fork's builds have the rows of their tag (`MYSTUDIO`), its nightlies one more. `stride sdk install --tag mystudio` takes its releases, with `--prerelease` its prereleases too, with `--nightly` its nightlies (see [Custom builds](../launcher/versions.md#custom-builds) and [Version rules of the CLI](../launcher/versions.md#version-rules-of-the-cli)).
 
 ## Stride CLI
 
@@ -128,7 +158,7 @@ The hosts resolve it by that exact version: Game Studio and the asset compiler d
 
 The in-repo samples are committed referencing the **version of their last upgrade**, suffix included (e.g. `4.5.3-beta`), because that number records which gates they had. It stays there at later releases, and only `UpgradeSamples` moves it. At the stable transition they go plain, by a real upgrade and not by removing the suffix from the text, which would skip the gates in between:
 
-1. Remove `NuGetVersionSuffix`, so the committed version is, for example, `4.5.8`.
+1. Set `Stage` to empty, so the committed version is, for example, `4.5.8`.
 2. Run the `Upgrade Samples` workflow: the gates the samples missed run, the csprojs end on `4.5.8`, and it opens a PR.
 3. Fix what the upgraders left, and merge the PR.
 4. Run `release.yml`: it includes the samples as `4.5.8`. It refuses a stable engine while a sample csproj is on a prerelease.

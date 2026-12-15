@@ -32,7 +32,7 @@ public class PluginTemplateTests : IDisposable
     }
 
     private static readonly Guid NewGameTemplateId = new("81d2adea-37b1-4711-834c-0d73a05c206c");
-    private static readonly Guid PluginTemplateId = new("2D5E7F1A-8C3B-4E6A-9F0D-1B2C3D4E5F60");
+    private static readonly Guid PluginTemplateId = new("2B7C0A5E-8593-4ECC-8F04-13673C443B23");
 
     // A dotted name, the NuGet convention: the projects and namespaces keep the dots, the types take the last segment
     private const string PluginName = "Acme.Fog";

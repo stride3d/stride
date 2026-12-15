@@ -19,6 +19,11 @@ internal class StreamVariableInfo(string? semantic, string name, PointerType typ
     public int? InputId { get; set; }
     public int? OutputId { get; set; }
 
+    /// <summary>
+    /// The type of the variable <see cref="OutputId"/>: a builtin can have another size than <see cref="Type"/>, and a bool goes as a uint.
+    /// </summary>
+    public SymbolType? OutputInterfaceType { get; set; }
+
     public int? InputLayoutLocation { get; set; }
     public int? OutputLayoutLocation { get; set; }
 

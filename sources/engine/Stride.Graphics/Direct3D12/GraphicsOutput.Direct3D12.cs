@@ -150,46 +150,11 @@ public unsafe partial class GraphicsOutput
     }
 
     /// <summary>
-    ///   Tries to get the current <see cref="DisplayMode"/> based on the <see cref="DesktopBounds"/>.
+    ///   Returns <see langword="null"/>: the current <see cref="DisplayMode"/> is matched in the common formats instead.
     /// </summary>
-    /// <returns>The current <see cref="DisplayMode"/> of the output, or <see langword="null"/> if couldn't be determined.</returns>
-    private DisplayMode? GetCurrentDisplayMode()
-    {
-        // Try to create a dummy ID3D12Device with no consideration to Graphics Profiles, etc.
-        // We only want to get missing information about the current display irrespective of graphics profiles
-        var unspecifiedAdapter = ComPtrHelpers.NullComPtr<IUnknown>();
-        D3DFeatureLevel selectedLevel = 0;
-        HResult result = D3D12Runtime.CreateDevice(unspecifiedAdapter, selectedLevel, out ComPtr<ID3D12Device> deviceTemp);
-
-        if (result.IsFailure)
-        {
-            var exception = Marshal.GetExceptionForHR(result.Value)!;
-            Log.Error($"Failed to create Direct3D device using adapter '{Adapter.Description}'.\nException: {exception}");
-            return null;
-        }
-
-        Unsafe.SkipInit(out ModeDesc closestMatch);
-        var modeDesc = new ModeDesc
-        {
-            Width = (uint) DesktopBounds.Width,
-            Height = (uint) DesktopBounds.Height,
-            // Format and RefreshRate will be automatically filled if we pass reference to the Direct3D 12 device
-            Format = Format.FormatUnknown
-        };
-
-        result = dxgiOutput->FindClosestMatchingMode(in modeDesc, ref closestMatch, deviceTemp);
-        deviceTemp.Release();
-
-        if (result.IsFailure)
-        {
-            var exception = Marshal.GetExceptionForHR(result.Value)!;
-            Log.Error($"Failed to get current display mode. The resolution ({modeDesc.Width}x{modeDesc.Height}) " +
-                      $"taken from the output is not correct.\nException: {exception}");
-            return null;
-        }
-
-        return DisplayMode.FromDescription(in closestMatch);
-    }
+    // DXGI fills in the format of the current mode only from a Direct3D 10 or 11 device: given a Direct3D 12 device,
+    // FindClosestMatchingMode fails with DXGI_ERROR_INVALID_CALL.
+    private DisplayMode? GetCurrentDisplayMode() => null;
 }
 
 #endif

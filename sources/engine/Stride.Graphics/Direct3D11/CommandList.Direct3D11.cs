@@ -53,6 +53,13 @@ namespace Stride.Graphics
         // What the Shader Resource View bound to each slot reads, to find the views of a resource that is to be written
         private readonly BoundResourceView[] boundShaderResources = new BoundResourceView[StageCount * ShaderResourceViewCount];
 
+        // The Shader Resource View set last in each slot, so that setting it again is skipped. The View and its native
+        // pointer are both compared: a View recreated in place gets a new pointer, and a new View can get the pointer
+        // of a disposed one. An empty entry means unknown, so a null View is always set.
+        private readonly (GraphicsResource View, nint Native)[] lastShaderResourceViews = new (GraphicsResource, nint)[StageCount * ShaderResourceViewCount];
+        // For each stage, one past the highest slot with an entry, so that forgetting them clears only those slots
+        private readonly int[] lastShaderResourceViewSlotEnds = new int[StageCount];
+
         /// <summary>
         ///   The native resource behind a bound View (identity only, no reference kept) and the sub-Resources it
         ///   accesses.
@@ -117,7 +124,7 @@ namespace Stride.Graphics
         /// <param name="device">The Graphics Device.</param>
         internal CommandList(GraphicsDevice device) : base(device)
         {
-            // We just take ownership of the native device context. No need to call AddRef() on it
+            // Borrows the device's immediate context without AddRef(): the Graphics Device releases it
             nativeDeviceContext = device.NativeDeviceContext.Handle;
             SetNativeDeviceChild(NativeDeviceContext.AsDeviceChild());
 
@@ -149,10 +156,12 @@ namespace Stride.Graphics
         ///   Resets a Command List back to its initial state as if a new Command List was just created.
         /// </summary>
         /// <remarks>
-        ///   Deferred execution of Command Lists is not supported for Direct3D 11. This method does nothing.
+        ///   Deferred execution of Command Lists is not supported for Direct3D 11. This method only forgets the
+        ///   Shader Resource Views set last, so that the next frame sets all its views.
         /// </remarks>
         public unsafe partial void Reset()
         {
+            ForgetShaderResourceViews();
         }
 
         /// <summary>
@@ -192,6 +201,7 @@ namespace Stride.Graphics
             Array.Clear(samplerStates);
             Array.Clear(constantBuffers);
             Array.Clear(boundShaderResources);
+            ForgetShaderResourceViews();
 
             Array.Clear(unorderedAccessViews);
             Array.Clear(boundUnorderedAccessViews);
@@ -214,6 +224,7 @@ namespace Stride.Graphics
 
             // Reset all targets
             nativeDeviceContext->OMSetRenderTargets(NumViews: 0, ppRenderTargetViews: null, pDepthStencilView: null);
+            ForgetShaderResourceViews();
         }
 
         /// <summary>
@@ -246,6 +257,7 @@ namespace Stride.Graphics
                                                         renderTargetViews.Length > 0 ? (ID3D11RenderTargetView**) renderTargetsToSet : null,
                                                         depthStencilToSet.Handle);
             }
+            ForgetShaderResourceViews();
         }
 
         /// <summary>
@@ -414,7 +426,24 @@ namespace Stride.Graphics
 
             var nativeShaderResourceView = shaderResourceView is not null ? shaderResourceView.NativeShaderResourceView : default;
 
-            boundShaderResources[((int) stage - 1) * ShaderResourceViewCount + slot] = BoundResourceView.Of(shaderResourceView);
+            int stageIndex = (int) stage - 1;
+            int slotIndex = stageIndex * ShaderResourceViewCount + slot;
+
+            ref var lastView = ref lastShaderResourceViews[slotIndex];
+            if (shaderResourceView is not null)
+            {
+                if (lastView.View == shaderResourceView && lastView.Native == (nint) nativeShaderResourceView.Handle)
+                    return;
+
+                lastView = (shaderResourceView, (nint) nativeShaderResourceView.Handle);
+                lastShaderResourceViewSlotEnds[stageIndex] = Math.Max(lastShaderResourceViewSlotEnds[stageIndex], slot + 1);
+            }
+            else
+            {
+                lastView = default;
+            }
+
+            boundShaderResources[slotIndex] = BoundResourceView.Of(shaderResourceView);
 
             switch (stage)
             {
@@ -468,6 +497,23 @@ namespace Stride.Graphics
                     UAVStartSlot: (uint) currentRenderTargetViewsActiveCount, NumUAVs: (uint) remainingSlots,
                     (ID3D11UnorderedAccessView**) uavsToSet, uavInitialCountsToSet);
             }
+            ForgetShaderResourceViews();
+        }
+
+        /// <summary>
+        ///   Forgets the Shader Resource Views set last, so that the next ones are set even when they are the same.
+        /// </summary>
+        /// <remarks>
+        ///   Called after each call that binds outputs (Render Targets, Depth-Stencil Buffer, Unordered Access Views):
+        ///   Direct3D 11 then unbinds by itself the Shader Resource Views of the resources bound as output.
+        /// </remarks>
+        private void ForgetShaderResourceViews()
+        {
+            for (int stageIndex = 0; stageIndex < StageCount; stageIndex++)
+            {
+                Array.Clear(lastShaderResourceViews, stageIndex * ShaderResourceViewCount, lastShaderResourceViewSlotEnds[stageIndex]);
+                lastShaderResourceViewSlotEnds[stageIndex] = 0;
+            }
         }
 
         /// <summary>
@@ -508,6 +554,7 @@ namespace Stride.Graphics
                     boundUnorderedAccessViews[slot] = BoundResourceView.Of(unorderedAccessView);
 
                     nativeDeviceContext->CSSetUnorderedAccessViews((uint) slot, NumUAVs: 1, ref nativeUnorderedAccessView, (uint*) &uavInitialOffset);
+                    ForgetShaderResourceViews();
                 }
             }
             else // stage == ShaderStage.Pixel
@@ -719,6 +766,7 @@ namespace Stride.Graphics
                     unorderedAccessViews[slot] = nullUav;
                     boundUnorderedAccessViews[slot] = default;
                     NativeDeviceContext.CSSetUnorderedAccessViews((uint) slot, NumUAVs: 1, ppUnorderedAccessViews: ref nullUav, pUAVInitialCounts: null);
+                    ForgetShaderResourceViews();
                 }
             }
 
@@ -918,8 +966,16 @@ namespace Stride.Graphics
         /// <param name="instanceCount">The number of instances to draw.</param>
         /// <param name="startVertexLocation">The index of the first vertex in the Vertex Buffer.</param>
         /// <param name="startInstanceLocation">A value added to each index before reading per-instance data from a Vertex Buffer.</param>
+        /// <exception cref="NotSupportedException">
+        ///   The device runs at a feature level below <see cref="GraphicsProfile.Level_10_0"/>, which has no non-indexed instanced draw.
+        ///   Use <see cref="DrawIndexedInstanced(int, int, int, int, int)"/> there.
+        /// </exception>
         public void DrawInstanced(int vertexCountPerInstance, int instanceCount, int startVertexLocation = 0, int startInstanceLocation = 0)
         {
+            // Some drivers remove the device on this draw at 9_x, and the debug layer does not report it
+            if (GraphicsDevice.Features.CurrentProfile < GraphicsProfile.Level_10_0)
+                throw new NotSupportedException($"This device has no non-indexed instanced draw. {nameof(DrawInstanced)} needs {GraphicsProfile.Level_10_0} or later; the device runs {GraphicsDevice.Features.CurrentProfile}. Use {nameof(DrawIndexedInstanced)} instead.");
+
             PrepareDraw();
 
             nativeDeviceContext->DrawInstanced((uint) vertexCountPerInstance, (uint) instanceCount, (uint) startVertexLocation, (uint) startInstanceLocation);

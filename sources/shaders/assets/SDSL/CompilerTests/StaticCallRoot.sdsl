@@ -5,7 +5,7 @@ shader StaticCallRoot
 {
     stage stream uint3 DispatchThreadId : SV_DispatchThreadID;
 
-    RWTexture3D<float4> WriteTex;
+    stage RWTexture3D<float4> WriteTex;
 
     [numthreads(8, 8, 8)]
     stage void CSMain()

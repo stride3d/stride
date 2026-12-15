@@ -53,6 +53,12 @@ public static unsafe class GraphicsMarshal
     /// <returns>
     ///   A COM pointer to a <see cref="ID3D11DeviceContext"/> instance representing the native Direct3D 11 command queue.
     /// </returns>
+    /// <remarks>
+    ///   The Command List remembers the constant buffers, samplers, Shader Resource Views and Unordered Access Views
+    ///   it set on this context, and skips setting one again when it is unchanged. Code that changes these bindings
+    ///   directly on the native context should call <see cref="CommandList.ClearState"/> afterwards, so that
+    ///   Stride sets its state again.
+    /// </remarks>
     public static ComPtr<ID3D11DeviceContext> GetNativeDeviceContext(GraphicsDevice device) => device.NativeDeviceContext;
 
     /// <summary>
@@ -170,12 +176,14 @@ public static unsafe class GraphicsMarshal
     {
         var texture = new Texture(device);
 
+        texture.InitializeFromImpl(dxTexture2D, isSRgb);
+
         if (takeOwnership)
         {
-            dxTexture2D->AddRef();
+            // Texture.InitializeFromImpl already AddRef()s when it stores the COM pointer;
+            // Release() the reference the caller gives to the Texture
+            dxTexture2D->Release();
         }
-
-        texture.InitializeFromImpl(dxTexture2D, isSRgb);
 
         return texture;
     }

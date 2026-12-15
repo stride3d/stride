@@ -31,6 +31,10 @@ namespace Stride.AssetCompiler
         public bool KeepPartialUpgrade { get; set; }
         // Upgrade verb only: after a failed step, ask on the output whether to keep the files, and read the answer on the input.
         public bool AskOnUpgradeFailure { get; set; }
+        // Upgrade verb only: upgrade the projects whose code steps can't run without them, instead of stopping their upgrade.
+        public bool UpgradeWithoutCodeSteps { get; set; }
+        // Upgrade verb only: when the code steps of projects can't run, ask on the output whether to upgrade them without them.
+        public bool AskWithoutCodeSteps { get; set; }
         // Upgrade verb only: mark the upgrades kept unfinished as finished before the load, and upgrade.
         public bool MarkUpgradeFinished { get; set; }
         // Upgrade verb only: run again the project steps the upgrades kept unfinished left, and upgrade once none is left.

@@ -194,6 +194,9 @@ public sealed partial class ShaderMember(
 
     public Symbol? Symbol { get; private set; }
 
+    // The method that computes the initial value of a static or groupshared variable
+    private SpirvFunction? initializer;
+
     /// <summary>
     /// The initializer that is compiled. A composition gets its shader from the effect, so its initializer is kept in the tree
     /// (tools can read it) but never compiled (SDSL0236), as in Stride 4.3.
@@ -222,17 +225,10 @@ public sealed partial class ShaderMember(
             memberType = TypeName.Type!;
         }
 
-        if (memberType is AppendStructuredBufferType or ConsumeStructuredBufferType)
-        {
-            var bufTypeName = memberType is AppendStructuredBufferType ? "AppendStructuredBuffer" : "ConsumeStructuredBuffer";
-            table.AddError(new(TypeName.Info, $"{bufTypeName} is not supported. Use RWStructuredBuffer with a separate counter buffer instead (variable '{Name}')."));
-            return;
-        }
-
         var storageClass = (memberType, StorageClass, StreamKind) switch
         {
             (TextureType or BufferType, _, _) => Specification.StorageClass.UniformConstant,
-            (StructuredBufferType or ByteAddressBufferType, _, _) => Specification.StorageClass.StorageBuffer,
+            (StructuredBufferType or ByteAddressBufferType or AppendStructuredBufferType or ConsumeStructuredBufferType, _, _) => Specification.StorageClass.StorageBuffer,
             (_, StorageClass.GroupShared, _) => Specification.StorageClass.Workgroup,
             (_, StorageClass.Static, _) => Specification.StorageClass.Private,
             (_, _, StreamKind.Stream or StreamKind.PatchStream) => Specification.StorageClass.Private,
@@ -255,7 +251,11 @@ public sealed partial class ShaderMember(
                 throw new InvalidOperationException($"Constant {Name} doesn't have a value");
 
             // Constant: compile right away
-            var constantValue = Value.CompileConstantValue(table, context, memberType);
+            if (!Value.TryCompileConstantValue(table, context, out var constantValue, memberType))
+            {
+                table.AddError(new(Value.Info, string.Format(SDSLErrorMessages.SDSL0323, Name, Value.Info.Text, TypeName)));
+                return;
+            }
             // Infer size for unsized arrays (e.g. `static const uint info[] = {...};`) from
             // the initializer; otherwise indexing the constant later allocates a temp variable
             // typed as runtime array, mismatching the OpSpecConstantComposite's sized OpTypeArray.
@@ -290,7 +290,108 @@ public sealed partial class ShaderMember(
         Symbol = new Symbol(sid, Type, 0, OwnerType: table.CurrentShader!);
         table.CurrentShader!.Variables.Add((Symbol, IsStaged ? Specification.VariableFlagsMask.Stage : Specification.VariableFlagsMask.None));
 
-        CompiledValue?.ProcessSymbol(table, memberType);
+        // A static's initial value is computed by a method: its names are resolved once the shader declared all its members and methods
+        if (CompiledValue != null && TypeModifier != TypeModifier.Const && storageClass != Specification.StorageClass.Uniform && StreamKind == StreamKind.None)
+            initializer = SpirvBuilder.DeclareFunction(context, $"{Name}_Initializer", new FunctionType(memberType, []), IsStaged);
+        else
+            CompiledValue?.ProcessSymbol(table, memberType);
+    }
+
+    /// <summary>
+    /// The variable is set when an entry point starts, before any method of the shader runs: a static or groupshared variable.
+    /// </summary>
+    internal bool IsSetByEntryPoint => Type is PointerType { StorageClass: Specification.StorageClass.Private or Specification.StorageClass.Workgroup } && StreamKind == StreamKind.None;
+
+    /// <summary>
+    /// Resolves the names of the initial value, once every member and method of the shader is declared, and checks that it only reads
+    /// values set before it (SDSL0321).
+    /// </summary>
+    /// <param name="laterMembers">The members of the shader from this one on: their statics are set after it.</param>
+    public void ProcessSymbolInitializer(SymbolTable table, IEnumerable<ShaderMember> laterMembers)
+    {
+        if (initializer == null)
+            return;
+
+        var errorCount = table.Errors.Count;
+        CompiledValue!.ProcessSymbol(table, ((PointerType)Type!).BaseType);
+        if (table.Errors.Count == errorCount)
+        {
+            var laterStatics = laterMembers.Where(x => x.IsSetByEntryPoint).Select(x => x.Name.Name).ToHashSet();
+            new InitializerChecker(this, table, laterStatics).VisitNode(CompiledValue);
+        }
+    }
+
+    /// <summary>
+    /// Compiles the method that computes the initial value. The entry points call it, in the order the variables are declared.
+    /// </summary>
+    public void CompileInitializer(SymbolTable table, CompilerUnit compiler, bool hasUnresolvableGenerics)
+    {
+        if (initializer is not { } function)
+            return;
+
+        var (builder, context) = compiler;
+        builder.BeginFunction(context, function);
+        builder.Insert(new OpFunctionMetadataSDSL(IsStaged ? Specification.FunctionFlagsMask.Stage : Specification.FunctionFlagsMask.None, 0));
+
+        if (hasUnresolvableGenerics)
+        {
+            builder.Insert(new OpUnreachable());
+        }
+        else
+        {
+            builder.CreateBlock(context);
+            // Not EmitLine: it skips this line, already emitted before the variable, outside any function
+            if (compiler.SourceFileId is int fileId)
+                builder.Insert(new OpLine(fileId, Info.Line, Info.Column));
+
+            var valueType = ((PointerType)Type!).BaseType;
+            var value = builder.Convert(context, CompiledValue!.CompileAsValue(table, compiler), valueType);
+            builder.Return(value);
+            ShaderMethod.FlagReferencesNonStageMembers(builder);
+        }
+
+        builder.EndFunction();
+    }
+
+    /// <summary>
+    /// Reports what an initial value can't read or call (SDSL0321): a static set after it, streams, a composition, and a method that
+    /// a shader can override. The writes and the pixel-only operations, also those of the methods it calls, are reported when the
+    /// effect is mixed (SDSL0322).
+    /// </summary>
+    private sealed class InitializerChecker(ShaderMember member, SymbolTable table, HashSet<string> laterStatics) : NodeWalker
+    {
+        // Shader.Method() on a shader that the current one doesn't inherit: no shader of the effect overrides it there
+        private readonly HashSet<MethodCall> staticCalls = [];
+
+        public override void VisitAccessorChainExpression(AccessorChainExpression accessorChainExpression)
+        {
+            if (accessorChainExpression is { Source: Identifier { ResolvedSymbol.Id.Kind: SymbolKind.Shader } qualifier, Accessors: [MethodCall call, ..] }
+                && table.CurrentShader is { } shader && qualifier.Name != shader.Name && !shader.InheritedShaders.Exists(x => x.Name == qualifier.Name))
+                staticCalls.Add(call);
+            base.VisitAccessorChainExpression(accessorChainExpression);
+        }
+
+        public override void VisitIdentifier(Identifier identifier)
+        {
+            if (identifier.Name == "streams" || identifier.ResolvedSymbol?.Id.Storage == Storage.Stream)
+                Report(identifier.Info, "reads streams");
+            // A shader name (Shader.Method()) has a shader type too, but is not a composition
+            else if (identifier.ResolvedSymbol is { Id.Kind: SymbolKind.Composition } or { Id.Kind: SymbolKind.Variable, Type: PointerType { BaseType: ShaderSymbol or ArrayType { BaseType: ShaderSymbol } } })
+                Report(identifier.Info, $"reads composition {identifier.Name}");
+            else if (identifier.ResolvedSymbol is { Id.Kind: SymbolKind.Variable, OwnerType: var owner } variable && owner == table.CurrentShader && laterStatics.Contains(variable.Id.Name))
+                Report(identifier.Info, variable.Id.Name == member.Name.Name ? "reads itself" : $"reads static {variable.Id.Name}, which is set after it, in the order of declaration");
+            base.VisitIdentifier(identifier);
+        }
+
+        public override void VisitMethodCall(MethodCall methodCall)
+        {
+            if (!methodCall.IsIntrinsic && !staticCalls.Contains(methodCall))
+                Report(methodCall.Info, $"calls {methodCall.Name}, which a shader can override");
+            base.VisitMethodCall(methodCall);
+        }
+
+        private void Report(TextLocation location, string reason)
+            => table.AddError(new(location, string.Format(SDSLErrorMessages.SDSL0321, member.Name, member.CompiledValue!.Info.Text, reason, table.CurrentShader!.Name)));
     }
 
     public void Compile(SymbolTable table, ShaderClass shader, CompilerUnit compiler)
@@ -305,37 +406,15 @@ public sealed partial class ShaderMember(
         if (StreamKind == StreamKind.Stream || StreamKind == StreamKind.PatchStream)
             variableFlags |= Specification.VariableFlagsMask.Stream;
 
-        int? initializerId = null;
-        if (CompiledValue is { } value)
+        // A static's initializer is a method (CompileInitializer). A uniform becomes a cbuffer member, whose default value the
+        // application sets: its initializer is a constant.
+        int? initializerId = initializer?.Id;
+        if (initializer == null && CompiledValue is { } value && pointerType.StorageClass == Specification.StorageClass.Uniform)
         {
-            var valueType = pointerType.BaseType;
-
-            if (pointerType.StorageClass == Specification.StorageClass.Uniform)
-            {
-                // Uniform variables become cbuffer members — their default values are set from the CPU side.
-                // Compile the initializer as a constant value (no function wrapper needed).
-                if (value.TryCompileConstantValue(table, context, out var constantValue, valueType))
-                    initializerId = constantValue.Id;
-                else
-                    table.AddError(new(value.Info, string.Format(SDSLErrorMessages.SDSL0173, Name, value.Info.Text, TypeName)));
-            }
+            if (value.TryCompileConstantValue(table, context, out var constantValue, pointerType.BaseType))
+                initializerId = constantValue.Id;
             else
-            {
-                // For other storage classes, wrap in an initializer method called from the entry point wrapper.
-                // This is necessary in case they can't be created as pure constant.
-                // TODO: some of them could become proper const, we could simplify those and use simpler system with constant ID (like StorageClass.Uniform)
-                var functionType = new FunctionType(valueType, []);
-                initializerId = builder.Insert(new OpFunction(context.GetOrRegister(valueType), context.Bound++, Specification.FunctionControlMask.Const, context.GetOrRegister(functionType))).ResultId;
-                builder.Insert(new OpLabel(context.Bound++));
-
-                var initialValue = value.CompileAsValue(table, compiler);
-                initialValue = builder.Convert(context, initialValue, pointerType.BaseType);
-
-                builder.Return(initialValue);
-                builder.Insert(new OpFunctionEnd());
-
-                context.AddName(initializerId.Value, $"{Name}_Initializer");
-            }
+                table.AddError(new(value.Info, string.Format(SDSLErrorMessages.SDSL0173, Name, value.Info.Text, TypeName)));
         }
 
         // Note: StorageClass was decided in Shader.Compile()
@@ -405,10 +484,18 @@ public partial class ShaderMethod(
 {
     // Saved between Declare and Compile pass
     private SpirvFunction function;
+    private Symbol? symbol;
+    // The method an override replaces, as its first declaration
+    private Symbol? overriddenMethod;
 
     public SymbolType? ReturnType { get; set; }
     public TypeName ReturnTypeName { get; set; } = returnType;
     public Identifier Name { get; set; } = name;
+    /// <summary>
+    /// The inherited shader named before the method name (<c>override void Base.Compute()</c>, or <c>Base&lt;1&gt;.Compute()</c> for one
+    /// instance of a generic shader): the override replaces the method that this shader has.
+    /// </summary>
+    public IdentifierBase? Qualifier { get; set; }
     public EntryPoint EntryPoint { get; } =
         name.Name switch
         {
@@ -462,9 +549,7 @@ public partial class ShaderMethod(
             var argSym = p.TypeName.Type!;
             table.DeclaredTypes.TryAdd(argSym.ToString(), argSym);
             p.Type = argSym;
-            if (argSym is AppendStructuredBufferType or ConsumeStructuredBufferType)
-                table.AddError(new(p.Info, string.Format(SDSLErrorMessages.SDSL0180, p.Name, Name, argSym is AppendStructuredBufferType ? "AppendStructuredBuffer" : "ConsumeStructuredBuffer")));
-            else if (argSym is StructuredBufferType or ByteAddressBufferType && (p.Modifiers & ParameterModifiers.Out) != 0)
+            if (argSym is StructuredBufferType or ByteAddressBufferType && (p.Modifiers & ParameterModifiers.Out) != 0)
                 table.AddError(new(p.Info, string.Format(SDSLErrorMessages.SDSL0181, p.Name, Name, p.Modifiers == ParameterModifiers.InOut ? "inout" : "out")));
             var parameterType = GenerateParameterType(p);
             ftype.ParameterTypes.Add(new(parameterType, p.Modifiers));
@@ -495,12 +580,16 @@ public partial class ShaderMethod(
             }
         }
 
-        if (!IsOverride)
-            CheckMissingOverride(table, ftype);
+        overriddenMethod = null;
+        if (IsOverride)
+            overriddenMethod = FindOverriddenMethod(table, context, ftype);
+        else if (Qualifier != null)
+            table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0199, table.CurrentShader!.Name, Name.Name, FormatParameters(ftype), Qualifier,
+                $"it is not marked 'override'. A shader name before the method name says which inherited method an override replaces: add 'override', or remove '{Qualifier}.'.")));
         else
-            CheckOverriddenMethod(table, ftype);
+            CheckMissingOverride(table, ftype);
 
-        var symbol = new Symbol(new(Name, SymbolKind.Method, IsStage: IsStaged), ftype, function.Id, MemberAccessWithImplicitThis: ftype, OwnerType: table.CurrentShader);
+        var symbol = new Symbol(new(Name, SymbolKind.Method, IsStage: IsStaged), ftype, function.Id, MemberAccessWithImplicitThis: ftype, OwnerType: table.CurrentShader, DeclaringShader: overriddenMethod?.Origin);
 
         if (firstDefaultParameter != -1)
         {
@@ -521,6 +610,7 @@ public partial class ShaderMethod(
 
         SymbolFrame = table.Pop();
         table.CurrentShader!.Methods.Add((symbol, functionFlags));
+        this.symbol = symbol;
     }
 
     // Without 'override', a method with the signature of an inherited one starts a separate method group,
@@ -543,25 +633,68 @@ public partial class ShaderMethod(
         }
     }
 
-    // An override needs an inherited method with its parameters and return type (one with its name and other
-    // parameters is a mistake; with no inherited method of that name, the method stands alone)
-    private void CheckOverriddenMethod(SymbolTable table, FunctionType ftype)
+    /// <summary>
+    /// Finds the inherited method an override replaces: one with its name, parameters and return type, among the methods of the
+    /// shader its <see cref="Qualifier"/> names when it has one.
+    /// </summary>
+    /// <returns>
+    /// The first declaration of that method (see <see cref="Symbol.Origin"/>), or null when an error was reported or no inherited
+    /// method has its name (the method then stands alone).
+    /// </returns>
+    private Symbol? FindOverriddenMethod(SymbolTable table, SpirvContext context, FunctionType ftype)
     {
-        var sameName = table.InheritedShaders
-            .SelectMany(x => x.Symbol!.Methods, (x, method) => (Shader: x.Symbol!, Type: method.Item1.Type as FunctionType, Name: method.Item1.Id.Name))
-            .Where(x => x.Name == Name.Name && x.Type != null)
+        var shader = table.CurrentShader!;
+        var sameName = shader.InheritedShaders
+            .SelectMany(x => x.Methods, (_, method) => method.Symbol)
+            .Where(x => x.Id.Name == Name.Name && x.Type is FunctionType)
             .ToList();
-        if (sameName.Count == 0 || sameName.Exists(x => x.Type == ftype))
-            return;
-
         var parameters = FormatParameters(ftype);
-        if (sameName.Find(x => x.Type!.ParameterTypes.SequenceEqual(ftype.ParameterTypes)) is { Type: not null } sameParameters)
-            table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0175, table.CurrentShader!.Name, Name.Name, parameters, ftype.ReturnType, sameParameters.Shader.Name, sameParameters.Type.ReturnType)));
-        else
-            table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0176, table.CurrentShader!.Name, Name.Name, parameters, string.Join(", ", sameName.Select(x => $"{x.Shader.Name}.{Name.Name}({FormatParameters(x.Type!)})")))));
 
-        static string FormatParameters(FunctionType type) => string.Join(", ", type.ParameterTypes.Select(p => p.Type is PointerType pointer ? pointer.BaseType : p.Type));
+        var candidates = sameName;
+        if (Qualifier != null)
+        {
+            // Without generic arguments, the name stands for every instance of a generic shader
+            var qualifierGenerics = Qualifier is GenericIdentifier generic ? ShaderClass.CompileShaderNameGenerics(table, context, generic.Generics) : null;
+            var sameNameShaders = shader.InheritedShaders.Where(x => x.Name == Qualifier.Name).ToList();
+            var qualifierShaders = qualifierGenerics != null ? sameNameShaders.FindAll(x => x.GenericArguments.AsSpan().SequenceEqual(qualifierGenerics)) : sameNameShaders;
+            if (qualifierShaders.Count == 0)
+            {
+                var inherited = sameNameShaders.Count == 0
+                    ? $"{shader.Name} doesn't inherit a shader named {Qualifier.Name}"
+                    : $"{shader.Name} inherits {string.Join(", ", sameNameShaders.Select(x => x.ToSourceName(shader)))}, not {Qualifier}";
+                table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0199, shader.Name, Name.Name, parameters, Qualifier,
+                    $"{inherited}. Name a shader that {shader.Name} inherits and that has the method, or remove '{Qualifier}.'.")));
+                return null;
+            }
+            candidates = sameName.FindAll(x => qualifierShaders.Exists(q => q == x.OwnerType || q.InheritedShaders.Contains(x.OwnerType!)));
+        }
+        candidates = candidates.FindAll(x => (FunctionType)x.Type == ftype);
+
+        if (candidates.Count == 0)
+        {
+            if (Qualifier != null)
+                table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0199, shader.Name, Name.Name, parameters, Qualifier,
+                    $"{Qualifier} has no method {ftype.ReturnType} {Name.Name}({parameters}). Name a shader that {shader.Name} inherits and that has the method, or remove '{Qualifier}.'.")));
+            // A method with its name and other parameters or another return type is a mistake
+            else if (sameName.Find(x => ((FunctionType)x.Type).ParameterTypes.SequenceEqual(ftype.ParameterTypes)) is { } sameParameters)
+                table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0175, shader.Name, Name.Name, parameters, ftype.ReturnType, sameParameters.OwnerType!.Name, ((FunctionType)sameParameters.Type).ReturnType)));
+            else if (sameName.Count > 0)
+                table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0176, shader.Name, Name.Name, parameters, string.Join(", ", sameName.Select(x => $"{x.OwnerType!.Name}.{Name.Name}({FormatParameters((FunctionType)x.Type)})")))));
+            return null;
+        }
+
+        var origins = candidates.Select(x => x.Origin!).Distinct().ToList();
+        if (origins.Count > 1)
+        {
+            table.AddError(new(Name.Info, string.Format(SDSLErrorMessages.SDSL0196, shader.Name, Name.Name, parameters,
+                string.Join(", ", origins.Select(x => $"{x.ToSourceName(shader)}.{Name.Name}")), ReturnTypeName, origins[0].ToSourceName(shader), string.Join(", ", Parameters.Select(p => p.Info.Text.ToString().Trim())))));
+            return null;
+        }
+
+        return sameName.Find(x => (FunctionType)x.Type == ftype && x.OwnerType == origins[0]) ?? candidates[0];
     }
+
+    private static string FormatParameters(FunctionType type) => string.Join(", ", type.ParameterTypes.Select(p => p.Type is PointerType pointer ? pointer.BaseType : p.Type));
 
     // SPIR-V spec: SpacingX / VertexOrderX / PointMode execution modes are only valid on
     // TessellationEvaluation entry points. HLSL places them on the hull shader function,
@@ -597,7 +730,9 @@ public partial class ShaderMethod(
     public void ProcessSymbolBody(SymbolTable table, SpirvContext context)
     {
         table.Push(SymbolFrame!);
+        table.CurrentMethod = symbol;
         Body?.ProcessSymbol(table);
+        table.CurrentMethod = null;
         table.Pop();
     }
 
@@ -712,21 +847,16 @@ public partial class ShaderMethod(
             throw new InvalidOperationException();
 
         table.Push(SymbolFrame!);
+        table.CurrentMethod = symbol;
         builder.BeginFunction(context, function);
 
         var functionInfo = new OpFunctionMetadataSDSL(Specification.FunctionFlagsMask.None, 0);
 
         if (IsOverride)
         {
-            // Find parent function
-            var parentSymbol = table.ResolveSymbol(function.Name);
-            // If multiple symbol with same name, find the proper overload (it should have the exact same signature)
-            if (parentSymbol.Type is FunctionGroupType)
-                parentSymbol = parentSymbol.GroupMembers.Last(x => x.IdRef != function.Id && (FunctionType)x.Type == function.FunctionType);
-
-            parentSymbol = ShaderDefinition.ImportSymbol(table, context, parentSymbol);
-
-            functionInfo.Parent = parentSymbol.IdRef;
+            // The mixer puts the method in the group of the method this ID names
+            if (overriddenMethod != null)
+                functionInfo.Parent = ShaderDefinition.ImportSymbol(table, context, overriddenMethod).IdRef;
             functionInfo.Flags |= Specification.FunctionFlagsMask.Override;
         }
 
@@ -758,9 +888,7 @@ public partial class ShaderMethod(
             builder.Insert(new OpUnreachable());
         }
 
-        // After compiling the body, check if this stage function referenced non-stage members
-        if (builder.CurrentFunction is { ReferencesNonStageMembers: true })
-            functionInfo.Flags |= Specification.FunctionFlagsMask.ReferencesNonStage;
+        FlagReferencesNonStageMembers(builder);
 
         if (ftype.ReturnType != ScalarType.Void && !SpirvBuilder.IsBlockTermination(builder.GetLastInstructionType()))
         {
@@ -769,12 +897,36 @@ public partial class ShaderMethod(
         }
 
         builder.EndFunction();
+        table.CurrentMethod = null;
         table.Pop();
+    }
+
+    /// <summary>
+    /// Once the body of the function being compiled is compiled, flags its metadata when it is a stage function that references
+    /// non-stage members: its shader is then fully imported at root level, not stage-only.
+    /// </summary>
+    internal static void FlagReferencesNonStageMembers(SpirvBuilder builder)
+    {
+        if (builder.CurrentFunction is not { ReferencesNonStageMembers: true } currentFunction)
+            return;
+
+        // The body may insert instructions anywhere (local variables go to its first block), so the metadata is found again
+        // by the function's ID: it follows its OpFunction.
+        var buffer = builder.GetBuffer();
+        for (var index = buffer.Count - 1; index >= 0; index--)
+        {
+            if (buffer[index] is { Op: Specification.Op.OpFunction } instruction && instruction.Data.IdResult == currentFunction.Id)
+            {
+                var insertedFunctionInfo = (OpFunctionMetadataSDSL)buffer[index + 1];
+                insertedFunctionInfo.Flags |= Specification.FunctionFlagsMask.ReferencesNonStage;
+                break;
+            }
+        }
     }
 
     public override string ToString()
     {
-        return $"{ReturnTypeName} {Name}()\n{Body}\n";
+        return $"{ReturnTypeName} {(Qualifier != null ? $"{Qualifier}." : "")}{Name}()\n{Body}\n";
     }
 }
 

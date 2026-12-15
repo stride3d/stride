@@ -652,10 +652,16 @@ public abstract partial class IdentifierBase(string name, TextLocation info) : L
         if (ResolvedSymbol is null)
             throw new InvalidOperationException($"{this} could not resolve symbol");
 
+        // Before the import: a member of the shader being compiled may not be compiled yet
+        if (constantOnly && ResolvedSymbol.Id.Kind == SymbolKind.Variable)
+            throw new NotConstantExpressionException($"'{Name}' is not a compile-time constant");
+
         var symbol = ShaderDefinition.ImportSymbol(table, context, ResolvedSymbol);
 
         // A shader name used as qualifier (LuminanceUtils.Luma(x)) reads no instance state; the member it qualifies is tracked by the accessor.
-        if (symbol.MemberAccessWithImplicitThis != null && symbol.Id.Kind != SymbolKind.Shader)
+        // Parameters and locals also have the current shader as owner: only the variables it declares are members.
+        if (symbol.Id.Kind != SymbolKind.Shader
+            && (symbol.MemberAccessWithImplicitThis != null || table.CurrentShader?.Variables.Any(v => v.Symbol.IdRef == symbol.IdRef) == true))
             TrackNonStageVariableAccess(table, builder, context, symbol, Info);
 
         return EmitSymbol(builder, context, symbol, constantOnly);
@@ -670,8 +676,9 @@ public abstract partial class IdentifierBase(string name, TextLocation info) : L
         if (symbol.Id.IsStage || builder.CurrentFunction is not { IsStage: true })
             return;
 
-        // A constant holds no instance state, and a stage-only import keeps it
-        if (symbol.Id.Kind == SymbolKind.Constant)
+        // A constant holds no instance state, and a stage-only import keeps it.
+        // Nor does a stream: every instance reads and writes the same streams.
+        if (symbol.Id.Kind == SymbolKind.Constant || symbol.Id.Storage == Storage.Stream)
             return;
 
         var varOwner = symbol.OwnerType;
@@ -729,6 +736,10 @@ public partial class Identifier(string name, TextLocation info) : IdentifierBase
             {
                 if (symbol.Id.Storage == Storage.Stream && !AllowStreamVariables)
                     table.AddError(new(Info, $"Streams member {Name} used without an object"));
+
+                // A call resolves its method itself: a method name here is used as a value
+                if (symbol.Id.Kind is SymbolKind.Method or SymbolKind.MethodGroup)
+                    throw new StatementCompileException(new(Info, string.Format(SDSLErrorMessages.SDSL0167, Name)));
 
                 ResolvedSymbol = symbol;
                 Type = symbol.Type;
@@ -1010,10 +1021,26 @@ public partial class TypeName(string name, TextLocation info) : Literal(info)
             {
                 symbolType = new SamplerType();
             }
+            else if (Name == "sampler" || Name == "Sampler")
+            {
+                // Continue with a SamplerState, so the rest of the code doesn't fail on it
+                table.AddError(new(Info, string.Format(SDSLErrorMessages.SDSL0319, Name)));
+                symbolType = new SamplerType();
+            }
         }
 
         if (symbolType == null)
             return false;
+
+        // Reported where the type is written, so every declaration of one (member, rgroup, parameter, local...) gets it
+        var countedElement = symbolType switch { AppendStructuredBufferType a => a.BaseType, ConsumeStructuredBufferType c => c.BaseType, _ => null };
+        if (countedElement != null)
+            table.AddError(new(Info, string.Format(SDSLErrorMessages.SDSL0180, symbolType, countedElement)));
+        if (symbolType is BufferType { BaseType: ScalarType { Type: Scalar.Boolean } or VectorType { BaseType.Type: Scalar.Boolean } } typedBuffer)
+        {
+            SymbolType uintElement = typedBuffer.BaseType is VectorType v ? new VectorType(ScalarType.UInt, v.Size) : ScalarType.UInt;
+            table.AddError(new(Info, string.Format(SDSLErrorMessages.SDSL0320, symbolType, typedBuffer with { BaseType = uintElement })));
+        }
 
         if (IsArray)
         {

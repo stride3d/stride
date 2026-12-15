@@ -144,34 +144,43 @@ public sealed partial class PackageVersion : IComparable, IComparable<PackageVer
         => versionLabel?.Split('-').LastOrDefault(part => part.StartsWith("dev", StringComparison.OrdinalIgnoreCase))?.ToLowerInvariant();
 
     /// <summary>
-    /// Gets whether this version is a nightly build: 4.5.0-nightly.20261014.3, or appended to a prerelease for a package
-    /// with its own version (5.0.1-beta1.nightly.20261014.3).
+    /// Gets whether this version is a nightly build: 4.5.0-nightly.20261014.3, a fork's (4.5.11-mystudio.7.nightly.20261014.3),
+    /// or appended to a prerelease for a package with its own version (5.0.1-beta1.nightly.20261014.3).
     /// </summary>
     public bool IsNightly
         => SpecialVersion is { } label
            && (label.StartsWith("nightly.", StringComparison.OrdinalIgnoreCase) || label.Contains(".nightly.", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// Gets whether this version is a prerelease of the releases: its label starts with alpha, beta, preview or rc, numbered
-    /// or not (4.5.0-beta06, 4.5.3-beta, 4.5.0-rc.1, 4.0.0.1-beta02-0926), and it is neither a nightly nor a local build.
+    /// Gets whether this version is a prerelease: its label starts with alpha, beta, preview or rc, numbered or not
+    /// (4.5.0-beta06, 4.5.3-beta, 4.5.0-rc.1, 4.0.0.1-beta02-0926), or it is a custom build whose stage is one
+    /// (4.5.11-mystudio.7.beta); and it is neither a nightly nor a local build.
     /// </summary>
-    public bool IsPrerelease => LabelWord() is { } word && Array.IndexOf(PrereleaseWords, word) >= 0;
+    public bool IsPrerelease
+        => !IsNightly && LabelWord() is { } word && (IsPrereleaseWord(word) || IsPrereleaseWord(StageWord(word.Length)));
 
     /// <summary>
-    /// Gets the tag of a custom build, whose label is neither a prerelease, a nightly nor a local build: the word its label
-    /// starts with, lowercase, without the number after it (mystudio for 4.5.3-mystudio.32, 4.5.3-MyStudio32 and
-    /// 4.5.3-mystudio.beta); null for any other version.
+    /// Gets the tag of a custom build, whose label starts with neither a prerelease, a nightly nor a local build: the word
+    /// its label starts with, lowercase, without the number after it (mystudio for 4.5.3-mystudio.32, 4.5.3-MyStudio32,
+    /// and for the builds of a fork, 4.5.11-mystudio.7, 4.5.11-mystudio.7.beta and 4.5.11-mystudio.7.nightly.20261114.3);
+    /// null for any other version.
     /// </summary>
-    public string? CustomTag => LabelWord() is { } word && Array.IndexOf(PrereleaseWords, word) < 0 ? word : null;
+    /// <remarks>
+    /// A fork's label is &lt;tag&gt;[.&lt;counter&gt;][.&lt;stage&gt;]: its stage makes it a prerelease (<see cref="IsPrerelease"/>) or a
+    /// nightly (<see cref="IsNightly"/>) of the tag; any other stage (rtm), or none, makes it a release of the tag.
+    /// </remarks>
+    public string? CustomTag => LabelWord() is { } word && !IsPrereleaseWord(word) ? word : null;
 
     private static readonly string[] PrereleaseWords = ["alpha", "beta", "preview", "rc"];
 
+    private static bool IsPrereleaseWord(string? word) => word is not null && Array.IndexOf(PrereleaseWords, word) >= 0;
+
     // The word a label starts with, lowercase: its letters, hyphens between letters included, up to a number or a dot
     // (beta for beta02-0926, my-studio for my-studio2.5); a label starting with a number is its own word. Null for a
-    // release, a nightly or a local build.
+    // release, a nightly of the releases (nightly.20261014.3) or a local build.
     private string? LabelWord()
     {
-        if (SpecialVersion.Length == 0 || IsNightly || IsLocalBuild)
+        if (SpecialVersion.Length == 0 || IsLocalBuild || SpecialVersion.StartsWith("nightly.", StringComparison.OrdinalIgnoreCase))
             return null;
         var label = SpecialVersion;
         var end = 0;
@@ -180,9 +189,25 @@ public sealed partial class PackageVersion : IComparable, IComparable<PackageVer
         if (end == 0)
             end = label.IndexOf('.') is var dot and >= 0 ? dot : label.Length;
         return label.Substring(0, end).ToLowerInvariant();
-
-        static bool IsLetter(char c) => (c | 0x20) is >= 'a' and <= 'z';
     }
+
+    // The stage of a custom build, after its word and its counter: the letters of the first part between the dots that
+    // starts with a letter, lowercase (beta for mystudio.7.beta and mystudio.beta2, nightly for mystudio.7.nightly.20261114.3);
+    // null without one (mystudio.7, mystudio32).
+    private string? StageWord(int wordLength)
+    {
+        foreach (var part in SpecialVersion.Substring(wordLength).Split('.'))
+        {
+            var letters = 0;
+            while (letters < part.Length && IsLetter(part[letters]))
+                letters++;
+            if (letters > 0)
+                return part.Substring(0, letters).ToLowerInvariant();
+        }
+        return null;
+    }
+
+    private static bool IsLetter(char c) => (c | 0x20) is >= 'a' and <= 'z';
 
     public string[] GetOriginalVersionComponents()
     {

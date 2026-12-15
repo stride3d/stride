@@ -52,6 +52,7 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
       samples-version: ${{ steps.samples.outputs.samples-version }}
     steps:
       # GITHUB_TOKEN can't read team membership: the Stride Bot app can (Organization Members: Read).
@@ -91,15 +92,32 @@ jobs:
         shell: pwsh
         run: |
           $file = Get-Content sources/shared/SharedAssemblyInfo.cs -Raw
-          $field = { param($name) [regex]::Match($file, "$name = `"([^`"]*)`";").Groups[1].Value }
-          $version = "$(& $field 'MajorMinor').$(& $field 'Patch')$(& $field 'NuGetVersionSuffix')"
-          # Only allow stable X.Y.Z or a pre-release with an alpha/beta/rc/preview suffix, with no number: the number
-          # before it moves at every release. This blocks typos like '-brta' and any stray suffix.
-          if ($version -notmatch '^\d+\.\d+\.\d+(-(alpha|beta|rc|preview))?$') {
-            echo "::error::Version '$version' is not an allowed release version. Use X.Y.Z or X.Y.Z-(alpha|beta|rc|preview) (e.g. 4.5.1, 4.5.1-beta) - check SharedAssemblyInfo.cs"
-            exit 1
+          $field = { param($name) [regex]::Match($file, "\b$name = `"([^`"]*)`";").Groups[1].Value }
+          $number = "$(& $field 'MajorMinor').$(& $field 'Patch')"
+          $distribution = & $field 'Distribution'
+          if ($distribution) {
+            # A fork: X.Y.Z-<distribution>.<counter>[.<stage>]. The counter moves at every release of the fork, the stage
+            # is free (rtm, beta...), and the name can't start with a word that names another kind of build.
+            $stage = & $field 'DistributionStage'
+            $version = "$number-$distribution.$(& $field 'DistributionCounter')$(if ($stage) { ".$stage" })"
+            if ($version -notmatch '^\d+\.\d+\.\d+-[a-z][a-z0-9]*\.[1-9]\d*(\.[a-z][a-z0-9]*)?$' -or $distribution -match '^(dev|nightly|alpha|beta|preview|rc)' -or $stage -match '^(dev|nightly)') {
+              echo "::error::Version '$version' is not an allowed release version of a fork. Use X.Y.Z-<distribution>.<counter>[.<stage>] (e.g. 4.5.1-mystudio.7, 4.5.1-mystudio.7.beta) - check Distribution, DistributionCounter and DistributionStage in SharedAssemblyInfo.cs"
+              exit 1
+            }
+          } else {
+            $stage = & $field 'Stage'
+            $version = "$number$(if ($stage) { "-$stage" })"
+            # Only allow stable X.Y.Z or a pre-release with an alpha/beta/rc/preview suffix, with no number: the number
+            # before it moves at every release. This blocks typos like '-brta' and any stray suffix.
+            if ($version -notmatch '^\d+\.\d+\.\d+(-(alpha|beta|rc|preview))?$') {
+              echo "::error::Version '$version' is not an allowed release version. Use X.Y.Z or X.Y.Z-(alpha|beta|rc|preview) (e.g. 4.5.1, 4.5.1-beta) - check Stage in SharedAssemblyInfo.cs"
+              exit 1
+            }
           }
+          # A prerelease never becomes the repository's "Latest" release: a stage of alpha, beta, preview or rc
+          $prerelease = if ($stage -match '^(alpha|beta|preview|rc)([0-9]|$)') { 'true' } else { 'false' }
           echo "version=$version" >> $env:GITHUB_OUTPUT
+          echo "prerelease=$prerelease" >> $env:GITHUB_OUTPUT
           echo "::notice::Version: $version"
 
       # Forget-to-bump guard: the version is the committed value in SharedAssemblyInfo.cs, bumped after every release. If
@@ -111,7 +129,7 @@ jobs:
         run: |
           TAG="releases/${{ steps.version.outputs.version }}"
           if git rev-parse "$TAG" >/dev/null 2>&1 && [ -z "$(git tag --points-at HEAD --list "$TAG")" ]; then
-            echo "::error::Version ${{ steps.version.outputs.version }} is already released (tag $TAG on another commit). Bump Patch in SharedAssemblyInfo.cs."
+            echo "::error::Version ${{ steps.version.outputs.version }} is already released (tag $TAG on another commit). Bump Patch in SharedAssemblyInfo.cs (DistributionCounter in a fork)."
             exit 1
           fi
 
@@ -319,16 +337,28 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.Package.outputs.version }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
         run: |
           {
-            echo "### Test Stride $VERSION"
-            echo
-            echo "To test the packages locally (for example in the launcher's local feed), unsigned:"
-            echo
-            echo '```'
-            echo "gh run download ${{ github.run_id }} -R ${{ github.repository }} -n stride-packages-$VERSION"
-            echo '```'
-            echo
+            # Quoted, so that the Markdown backticks stay: envsubst replaces the variables.
+            envsubst '$VERSION $RUN_ID $REPO' <<'EOF'
+          ### Test Stride $VERSION
+
+          To test the packages, install them with the `stride` CLI. The first command installs the CLI, or updates it. The install downloads the packages of this run, which needs a GitHub token: the login of `gh`, or `GH_TOKEN`. Game Studio, the launcher and `stride` then use this version like any installed one.
+
+          ```
+          dotnet tool update -g Stride.Cli
+          stride sdk install --run $RUN_ID --repo $REPO
+          ```
+
+          When the tests are done, uninstall it. Its packages have the release's version, so they would otherwise be used in place of the published packages:
+
+          ```
+          stride sdk uninstall $VERSION
+          ```
+
+          EOF
             if [ "${{ inputs.deploy }}" = "true" ]; then
               echo "Deploy waits for a release manager's approval in the \`production\` environment: it signs and publishes these packages."
             else
@@ -496,10 +526,10 @@ jobs:
           if [ -n "$PREV" ]; then
             START_TAG_ARG=(--notes-start-tag "$PREV")
           fi
-          # A suffixed version (e.g. 4.4.0-beta1) is a prerelease, so it must not become the
-          # repository's "Latest" release. Stable versions stay eligible for the Latest label.
+          # A prerelease (4.4.0-beta, 4.4.0-mystudio.7.beta) must not become the repository's "Latest" release. Stable
+          # versions, and the releases of a fork (4.4.0-mystudio.7), stay eligible for the Latest label.
           PRERELEASE_ARG=()
-          case "$VERSION" in *-*) PRERELEASE_ARG=(--prerelease);; esac
+          if [ "${{ needs.Validate.outputs.prerelease }}" = "true" ]; then PRERELEASE_ARG=(--prerelease); fi
           # The content packs go on the samples release below.
           ASSETS=()
           for PKG in bin/packages/*.nupkg; do
@@ -588,9 +618,10 @@ jobs:
 
       - name: Bump version for next cycle
         # After every deploy, beta or stable, advance Patch on the branch, so the committed number has never been released
-        # (the tag above points at the just-released commit). The number is read from the branch tip after a fetch, not
-        # from the built commit: nothing is bumped when the tip already moved past the release, by an upgrader PR or a
-        # re-run of this deploy. A push refused because the branch just moved starts again from the new tip.
+        # (the tag above points at the just-released commit). A fork advances its DistributionCounter instead: Patch
+        # comes with the merges of Stride. The number is read from the branch tip after a fetch, not from the built
+        # commit: nothing is bumped when the tip already moved past the release, by an upgrader PR or a re-run of this
+        # deploy. A push refused because the branch just moved starts again from the new tip.
         run: |
           RELEASED="$VERSION"
           BRANCH="${{ github.ref_name }}"
@@ -599,32 +630,47 @@ jobs:
             git fetch origin "$BRANCH"
             git checkout -B "$BRANCH" FETCH_HEAD
             LINE=$(sed -n 's/.*public const string MajorMinor = "\([0-9.]*\)".*/\1/p' "$FILE")
-            CUR=$(sed -n 's/.*public const string Patch = "\([0-9][0-9]*\)".*/\1/p' "$FILE")
+            PATCH=$(sed -n 's/.*public const string Patch = "\([0-9][0-9]*\)".*/\1/p' "$FILE")
+            DIST=$(sed -n 's/.*public const string Distribution = "\([^"]*\)".*/\1/p' "$FILE")
+            if [ -n "$DIST" ]; then
+              FIELD=DistributionCounter
+              CUR=$(sed -n 's/.*public const string DistributionCounter = "\([0-9][0-9]*\)".*/\1/p' "$FILE")
+              REL=${RELEASED#*-$DIST.}
+              REL=${REL%%.*}
+              AT="$DIST.$CUR"
+              WAS="$DIST.$REL"
+            else
+              FIELD=Patch
+              CUR=$PATCH
+              AT="$LINE.$CUR"
+              WAS="${RELEASED%%-*}"
+            fi
             # Don't commit anything if the version can't be parsed (e.g. the file's shape changed). The release already
             # succeeded; warn and skip - the forget-to-bump guard will catch the un-bumped version next release.
             if ! printf '%s' "$CUR" | grep -qE '^[0-9]+$' || [ -z "$LINE" ]; then
-              echo "::warning::Could not parse the version from $FILE (got '$LINE.$CUR'); skipping version bump - bump it manually."
+              echo "::warning::Could not parse the version from $FILE (got '$LINE', $FIELD '$CUR'); skipping version bump - bump it manually."
               exit 0
             fi
-            if [ "$LINE.$CUR" != "${RELEASED%%-*}" ]; then
-              echo "::notice::$BRANCH is at $LINE.$CUR, not the released $RELEASED: nothing to bump."
+            if [ "$AT" != "$WAS" ]; then
+              echo "::notice::$BRANCH is at $AT, not the released $RELEASED: nothing to bump."
               exit 0
             fi
             NEXT=$((CUR + 1))
-            sed -i "s/\(public const string Patch = \)\"$CUR\"/\1\"$NEXT\"/" "$FILE"
-            if ! grep -q "public const string Patch = \"$NEXT\";" "$FILE"; then
+            sed -i "s/\(public const string $FIELD = \)\"$CUR\"/\1\"$NEXT\"/" "$FILE"
+            if ! grep -q "public const string $FIELD = \"$NEXT\";" "$FILE"; then
               echo "::warning::Version bump did not apply to $FILE; skipping - bump it manually."
               exit 0
             fi
+            if [ -n "$DIST" ]; then OPENED="$DIST.$NEXT"; else OPENED="$LINE.$NEXT"; fi
             # Commit only the version file (never -a), so an unexpected working-tree change can't ride along.
-            git commit -m "Open $LINE.$NEXT for development (released $RELEASED)" -- "$FILE"
+            git commit -m "Open $OPENED for development (released $RELEASED)" -- "$FILE"
             if git push origin "HEAD:$BRANCH"; then
               exit 0
             fi
             echo "Push refused (attempt $ATTEMPT), trying again from the new branch tip"
             sleep $((ATTEMPT * 10))
           done
-          echo "::warning::Could not push the version bump to $BRANCH; bump Patch manually."
+          echo "::warning::Could not push the version bump to $BRANCH; bump Patch (DistributionCounter in a fork) manually."
 
       - name: Publish summary
         if: success()

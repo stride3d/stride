@@ -96,6 +96,66 @@ public class KeysGeneratorTests
         Assert.Contains("ParameterKeys.NewValue<Vector2>()", generated);
     }
 
+    // A bool of a cbuffer takes 4 bytes, so the key of a bool vector is an IntN of 1 and 0
+    [Fact]
+    public void BoolVectorKeysAreIntVectors()
+    {
+        var shader = """
+            namespace Stride.Shaders.Tests.Keys;
+
+            shader KeysGeneratorCheck
+            {
+                cbuffer PerDraw
+                {
+                    bool2 Mask = bool2(true, false);
+                    bool3 Flags = { false, true, true };
+                    bool4 Plain;
+                };
+            };
+            """;
+
+        var (generated, errors) = Build(shader, "");
+
+        Assert.Empty(errors);
+        Assert.Contains("ParameterKeys.NewValue<Int2>(new Int2(1, 0))", generated);
+        Assert.Contains("ParameterKeys.NewValue<Int3>(new Int3(0, 1, 1))", generated);
+        Assert.Contains("ValueParameterKey<Int4> Plain", generated);
+    }
+
+    // A key of a typedef type has the key of its type
+    [Fact]
+    public void TypeDefKeysHaveTheirType()
+    {
+        var shader = """
+            namespace Stride.Shaders.Tests.Keys;
+
+            shader KeysGeneratorCheck
+            {
+                typedef float4 Tint;
+                typedef float Weights[4];
+                typedef Texture2D<float4> ColorMap;
+
+                ColorMap Map;
+
+                cbuffer PerDraw
+                {
+                    [Color] Tint Color;
+                    Weights Factors;
+                    float Plain[4];
+                };
+            };
+            """;
+
+        var (generated, errors) = Build(shader, "");
+
+        Assert.Empty(errors);
+        Assert.Contains("ValueParameterKey<Color4> Color", generated);
+        Assert.Contains("ObjectParameterKey<Texture> Map", generated);
+        var factors = generated.Split('\n').Single(x => x.Contains(" Factors ")).Trim();
+        var plain = generated.Split('\n').Single(x => x.Contains(" Plain ")).Trim();
+        Assert.Equal(plain.Replace("Plain", "Factors"), factors);
+    }
+
     [Fact]
     public void PreprocessorErrorNamesTheFileAndLine()
     {

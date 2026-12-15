@@ -65,11 +65,13 @@
   </PropertyGroup>
 
   <!-- Dev-redirect packages (Stride.RedirectPackages.targets) are the default of a developer's build in a checkout. CI and
-       the release's package build (package.proj) keep real packages: their tests and outputs are the packages.
+       the release's package build (package.proj) keep real packages: their tests and outputs are the packages. A package
+       build never makes stubs, whatever Stride.Local.props says: its version (-beta+g<sha>) is no dev version.
        StrideDevPackages is the former name, still read from older Stride.Local.props files and command lines. -->
   <PropertyGroup>
     <StrideRedirectPackages Condition="'$(StrideRedirectPackages)' == ''">$(StrideDevPackages)</StrideRedirectPackages>
-    <StrideRedirectPackages Condition="'$(StrideRedirectPackages)' == '' And '$(_StrideRepoRoot)' != '' And '$(_StrideCIBuild)' != 'true' And '$(StridePackageBuild)' != 'true'">true</StrideRedirectPackages>
+    <StrideRedirectPackages Condition="'$(StrideRedirectPackages)' == '' And '$(_StrideRepoRoot)' != '' And '$(_StrideCIBuild)' != 'true'">true</StrideRedirectPackages>
+    <StrideRedirectPackages Condition="'$(StridePackageBuild)' == 'true'">false</StrideRedirectPackages>
   </PropertyGroup>
 
   <!-- ================================================================ -->

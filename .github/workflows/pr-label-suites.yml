@@ -31,9 +31,10 @@ permissions:
 
 # One group per label event, so adding several labels in a row starts one run per label instead of
 # cancelling each other (a superseded run leaves stale cancelled checks on the PR). The other events
-# share a group and only supersede the previous run of that group.
+# share a group and only supersede the previous run of that group. A draft run without ci-run-on-draft has its
+# own group, so a push run queued while the PR was a draft can't cancel the ready_for_review run.
 concurrency:
-  group: pr-label-suites-${{ github.event.pull_request.number }}-${{ github.event.action == 'labeled' && github.event.label.name || 'push' }}
+  group: pr-label-suites-${{ github.event.pull_request.number }}-${{ github.event.action == 'labeled' && github.event.label.name || 'push' }}${{ github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft') && '-draft' || '' }}
   cancel-in-progress: true
 
 jobs:

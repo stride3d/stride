@@ -35,6 +35,16 @@ namespace Stride.Shaders.Compiler
         {
         }
 
+#nullable enable
+        /// <summary>
+        /// Gets the code of a shader class that this compiler holds in memory, not in a file: <see cref="ShaderCorpusCapture"/>
+        /// stores it with the entries that use it.
+        /// </summary>
+        /// <param name="className">The name of the class.</param>
+        /// <returns>The code, or <see langword="null"/> for a class of a file or an unknown one.</returns>
+        protected internal virtual string? GetInMemoryShaderSource(string className) => null;
+#nullable restore
+
         public CompilerResults Compile(ShaderSource shaderSource, CompilerParameters compilerParameters)
         {
             ShaderMixinSource mixinToCompile;
@@ -65,7 +75,7 @@ namespace Stride.Shaders.Compiler
                 }
             }
 
-            ShaderCorpusCapture.Record(mixinToCompile, compilerParameters.EffectParameters);
+            ShaderCorpusCapture.Record(mixinToCompile, compilerParameters.EffectParameters, GetInMemoryShaderSource);
 
             // Compile the whole mixin tree
             var compilerResults = new CompilerResults { Module = $"EffectCompile [{mixinToCompile.Name}]" };

@@ -16,7 +16,6 @@
     <ProjectReference Include="..\MyTemplate.Assets\MyTemplate.Assets.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Remove="Resources\*.png" />
-    <EmbeddedResource Include="Resources\*.png" />
+    <EmbeddedResource Include="EmbeddedResources\**" />
   </ItemGroup>
 </Project>

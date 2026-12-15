@@ -43,7 +43,7 @@ namespace Stride.Assets.Models
             ScaleImport = 1.0f;
 
             // Increase it every time the import result changes, to rebuild every model and animation
-            Version = 4;
+            Version = 5;
         }
 
         private string ContextAsString => $"model [{Location}] from import [{SourcePath}]";
@@ -144,6 +144,10 @@ namespace Stride.Assets.Models
             //this serialized the parameters of the command
             writer.SerializeExtended(this, ArchiveMode.Serialize);
 
+            // A model holds ParameterCollections, written in their binary format
+            if (Mode == ExportMode.Model)
+                writer.Write(ParameterCollection.BinaryFormatVersion);
+
             // Serialize model modifiers
             if (ModelModifiers != null)
             {
@@ -213,12 +217,12 @@ namespace Stride.Assets.Models
         }
 
         /// <summary>
-        /// Test if two ParameterCollection are equal
+        /// Tests whether every parameter of a collection is in another collection, with the same value.
         /// </summary>
-        /// <param name="parameters0">The first ParameterCollection.</param>
-        /// <param name="parameters1">The second ParameterCollection.</param>
-        /// <returns>True if the collections are the same, false otherwise.</returns>
-        private static unsafe bool IsSubsetOf(ParameterCollection parameters0, ParameterCollection parameters1)
+        /// <param name="parameters0">The collection whose parameters are looked for.</param>
+        /// <param name="parameters1">The collection to look in.</param>
+        /// <returns>True if each parameter of <paramref name="parameters0"/> has the same value in <paramref name="parameters1"/>, false otherwise.</returns>
+        internal static bool IsSubsetOf(ParameterCollection parameters0, ParameterCollection parameters1)
         {
             foreach (var parameterKeyInfo in parameters0.ParameterKeyInfos)
             {
@@ -231,13 +235,8 @@ namespace Stride.Assets.Models
                 if (parameterKeyInfo.Offset != -1)
                 {
                     // Data
-                    fixed (byte* dataValues0 = parameters0.DataValues)
-                    fixed (byte* dataValues1 = parameters1.DataValues) {
-                        var lhs = new Span<byte>(dataValues0 + parameterKeyInfo.Offset, parameterKeyInfo.Count);
-                        var rhs = new Span<byte>(dataValues1 + otherParameterKeyInfo.Offset, parameterKeyInfo.Count);
-                        if (!lhs.SequenceEqual(rhs))
-                            return false;
-                    }
+                    if (!parameters0.GetValueBytes(parameterKeyInfo).SequenceEqual(parameters1.GetValueBytes(otherParameterKeyInfo)))
+                        return false;
                 }
                 else if (parameterKeyInfo.BindingSlot != -1)
                 {
@@ -246,11 +245,7 @@ namespace Stride.Assets.Models
                     {
                         var object1 = parameters0.ObjectValues[parameterKeyInfo.BindingSlot + i];
                         var object2 = parameters1.ObjectValues[otherParameterKeyInfo.BindingSlot + i];
-                        if (object1 == null && object2 == null)
-                            continue;
-                        if ((object1 == null && object2 != null) || (object2 == null && object1 != null))
-                            return false;
-                        if (object1.Equals(object2))
+                        if (!Equals(object1, object2))
                             return false;
                     }
                 }

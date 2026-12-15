@@ -22,6 +22,15 @@ namespace Stride.Rendering
     [DebuggerTypeProxy(typeof(ParameterCollection.DebugView))]
     public class ParameterCollection
     {
+        /// <summary>
+        /// The version of the bytes that <see cref="Serializer"/> writes for <see cref="DataValues"/>.
+        /// </summary>
+        /// <remarks>
+        /// The asset commands whose output holds a <see cref="ParameterCollection"/> add it to their hash: when the size or the encoding of a value
+        /// changes, bump it, and content built with the old bytes is built again.
+        /// </remarks>
+        public const int BinaryFormatVersion = 1;
+
         // Important! Alignment must be a power of 2
         private const int Alignment = 16;
         private const int AlignmentMask = Alignment - 1;
@@ -112,6 +121,14 @@ namespace Stride.Rendering
             var result = elementSize;
             if (--elementCount != 0) result += Align(elementSize) * elementCount;
             return result;
+        }
+
+        /// <summary>Gets the bytes of a value parameter of this collection, all its elements included.</summary>
+        /// <param name="parameterKeyInfo">A value parameter of this collection, from <see cref="ParameterKeyInfos"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="parameterKeyInfo"/> is an object or permutation parameter: its <see cref="ParameterKeyInfo.Offset"/> is -1.</exception>
+        public ReadOnlySpan<byte> GetValueBytes(ParameterKeyInfo parameterKeyInfo)
+        {
+            return DataValues.AsSpan(parameterKeyInfo.Offset, ComputeAlignedSizeMinusTrailingPadding(parameterKeyInfo.Key.Size, parameterKeyInfo.Count));
         }
 
         public override string ToString()
@@ -329,7 +346,7 @@ namespace Stride.Rendering
             var parameter = GetAccessor(key);
 
             // Align to float4
-            var stride = Align(Unsafe.SizeOf<T>());
+            var stride = Align(ValueParameterStorage.SizeOf<T>());
             var values = new T[parameter.Count];
 
             fixed (byte* dataValues = DataValues)
@@ -338,7 +355,7 @@ namespace Stride.Rendering
 
                 for (int i = 0; i < values.Length; ++i)
                 {
-                    values[i] = Unsafe.Read<T>(dataPtr);
+                    values[i] = ValueParameterStorage.Read<T>(dataPtr);
                     dataPtr += stride;
                 }
 
@@ -363,7 +380,7 @@ namespace Stride.Rendering
             }
 
             // Align to float4
-            var sizeInBytes = ComputeAlignedSizeMinusTrailingPadding(Unsafe.SizeOf<T>(), sourceParameter.Count);
+            var sizeInBytes = ComputeAlignedSizeMinusTrailingPadding(ValueParameterStorage.SizeOf<T>(), sourceParameter.Count);
             Debug.Assert(
                 (destParameter.Offset | sourceParameter.Offset | sizeInBytes) >= 0 &&
                 (uint)sourceParameter.Offset + (uint)sizeInBytes <= (uint)(DataValues?.Length ?? 0) &&
@@ -387,7 +404,7 @@ namespace Stride.Rendering
         public unsafe void Set<T>(ValueParameter<T> parameter, T value) where T : struct
         {
             fixed (void* ptr = &DataValues[parameter.Offset])
-                Unsafe.Write(ptr, value);
+                ValueParameterStorage.Write(ptr, value);
         }
 
         /// <summary>
@@ -399,7 +416,7 @@ namespace Stride.Rendering
         public unsafe void Set<T>(ValueParameter<T> parameter, ref T value) where T : struct
         {
             fixed (void* ptr = &DataValues[parameter.Offset])
-                Unsafe.Write(ptr, value);
+                ValueParameterStorage.Write(ptr, value);
         }
 
         /// <summary>
@@ -412,7 +429,7 @@ namespace Stride.Rendering
         public unsafe void Set<T>(ValueParameter<T> parameter, int count, ref T firstValue) where T : struct
         {
             // Align to float4
-            var stride = Align(Unsafe.SizeOf<T>());
+            var stride = Align(ValueParameterStorage.SizeOf<T>());
             var elementCount = parameter.Count;
             if (count > elementCount)
             {
@@ -425,7 +442,7 @@ namespace Stride.Rendering
 
                 for (int i = 0; i < count; ++i)
                 {
-                    Unsafe.Write(dataPtr, Unsafe.Add(ref firstValue, i));
+                    ValueParameterStorage.Write(dataPtr, Unsafe.Add(ref firstValue, i));
                     dataPtr += stride;
                 }
             }
@@ -472,7 +489,7 @@ namespace Stride.Rendering
         public unsafe T Get<T>(ValueParameter<T> parameter) where T : struct
         {
             fixed (void* ptr = &DataValues[parameter.Offset])
-                return Unsafe.Read<T>(ptr);
+                return ValueParameterStorage.Read<T>(ptr);
         }
 
         /// <summary>

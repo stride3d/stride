@@ -40,7 +40,10 @@ public sealed class NuGetResolverCacheTests : IDisposable
     [InlineData("4.5.0-dev", true)]
     [InlineData("4.5.0-dev3", true)]
     [InlineData("4.5.0-beta8-dev3", true)]
+    [InlineData("4.5.0-mystudio-dev3", true)]
     [InlineData("4.4.0.1", false)]
+    [InlineData("4.5.0-mystudio.7", false)]
+    [InlineData("4.5.0-mystudio.7.nightly.20261114.3", false)]
     [InlineData("4.5.0-beta8", false)]
     [InlineData("4.5.0-device", false)]
     public void IsDevVersion(string version, bool expected)

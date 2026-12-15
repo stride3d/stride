@@ -20,6 +20,10 @@ public sealed class VersionRulesTests
     [InlineData("4.5.4-nightly.20261114.60", false, true, true)]
     // A custom build sorts after a beta of the same version, but is never taken without its tag
     [InlineData("4.5.3-mystudio.32", true, true, false)]
+    // Nor a fork's prerelease or nightly
+    [InlineData("4.5.11-mystudio.7.beta", true, true, false)]
+    [InlineData("4.5.11-mystudio.7.nightly.20261114.3", true, true, false)]
+    [InlineData("4.5.11-mystudio-dev3", true, true, false)]
     public void WithoutATagNoCustomBuildIsTaken(string version, bool includePrerelease, bool includeNightly, bool eligible)
         => Assert.Equal(eligible, VersionRules.IsEligible(V(version), includePrerelease, includeNightly));
 
@@ -59,6 +63,36 @@ public sealed class VersionRulesTests
     [InlineData("4.5.4-beta", false)]
     public void WithATagOnlyItsBuildsAreTaken(string version, bool eligible)
         => Assert.Equal(eligible, VersionRules.IsEligible(V(version), includePrerelease: false, includeNightly: false, tag: "mystudio"));
+
+    [Theory]
+    [InlineData("4.5.11-mystudio.7", false, false, true)]
+    [InlineData("4.5.11-mystudio.7.rtm", false, false, true)]
+    [InlineData("4.5.11-mystudio.7.beta", false, false, false)]
+    [InlineData("4.5.11-mystudio.7.beta", true, false, true)]
+    [InlineData("4.5.11-mystudio.7.nightly.20261114.3", false, false, false)]
+    [InlineData("4.5.11-mystudio.7.nightly.20261114.3", true, false, false)]
+    [InlineData("4.5.11-mystudio.7.nightly.20261114.3", false, true, true)]
+    // Stride's own builds stay out of the tag, whatever the options
+    [InlineData("4.5.11-nightly.20261114.3", true, true, false)]
+    [InlineData("4.5.11-beta", true, true, false)]
+    public void WithATagItsPrereleasesAndNightliesAreTakenWhenOptedIn(string version, bool includePrerelease, bool includeNightly, bool eligible)
+        => Assert.Equal(eligible, VersionRules.IsEligible(V(version), includePrerelease, includeNightly, tag: "mystudio"));
+
+    private static readonly PackageVersion[] ForkFeed =
+        [V("4.6.0-mystudio.9.beta"), V("4.5.12-mystudio.8.nightly.20261114.3"), V("4.5.12-mystudio.8.beta"), V("4.5.11-mystudio.7"), V("4.5.12-beta"), V("4.5.11")];
+
+    [Theory]
+    [InlineData("4.5", false, false, "4.5.11-mystudio.7")]
+    [InlineData("4.5", true, false, "4.5.12-mystudio.8.beta")]
+    [InlineData("4.5", false, true, "4.5.12-mystudio.8.nightly.20261114.3")]
+    // A line of the tag with only prereleases takes its newest one, never Stride's
+    [InlineData("4.6", false, false, "4.6.0-mystudio.9.beta")]
+    public void WithATagTheNewestOfALineIsItsNewestRelease_ElseItsNewestPrerelease(string line, bool includePrerelease, bool includeNightly, string newest)
+        => Assert.Equal(V(newest), VersionRules.ChooseNewest(ForkFeed, line, includePrerelease, includeNightly, tag: "mystudio"));
+
+    [Fact]
+    public void WithoutATagALineDoesNotFallBackToAForksBetas()
+        => Assert.Null(VersionRules.ChooseNewest(ForkFeed, "4.6", includePrerelease: false, includeNightly: false));
 
     private static readonly PackageVersion[] Feed =
         [V("4.6.0-beta02"), V("4.6.0-beta01"), V("4.5.4-beta"), V("4.5.4-nightly.20261114.60"), V("4.5.3-mystudio.32"), V("4.5.3"), V("4.4.2")];
@@ -149,6 +183,15 @@ public sealed class VersionRulesTests
     [InlineData("4.5.0,4.6.0-beta01", false)]
     public void ALineOnABetaFollowsTheBetas(string installed, bool follows)
         => Assert.Equal(follows, VersionRules.FollowsPrereleases(installed.Split(',').Select(V), "4.5"));
+
+    [Theory]
+    [InlineData("4.5.11-mystudio.7,4.5.12-mystudio.8.beta", true)]
+    // Each release of a fork has a new counter, so its release sorts above its betas
+    [InlineData("4.5.12-mystudio.8.beta,4.5.12-mystudio.9", false)]
+    // Stride's betas and the fork's nightlies don't put the tag on prereleases
+    [InlineData("4.5.11-mystudio.7,4.5.12-beta,4.5.12-mystudio.8.nightly.20261114.3", false)]
+    public void ATagOnABetaFollowsItsBetas(string installed, bool follows)
+        => Assert.Equal(follows, VersionRules.FollowsPrereleases(installed.Split(',').Select(V), "4.5", "mystudio"));
 
     private static readonly PackageVersion[] Installed = [V("4.5.3"), V("4.5.3-mystudio.30"), V("4.5.2-nightly.20261110.50"), V("4.4.2")];
 

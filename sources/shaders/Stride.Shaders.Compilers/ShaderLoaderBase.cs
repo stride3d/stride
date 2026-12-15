@@ -14,10 +14,27 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Stride.Shaders.Compilers;
 
-public abstract class ShaderLoaderBase(IShaderCache fileCache) : IExternalShaderLoader
+public abstract class ShaderLoaderBase : IExternalShaderLoader
 {
-    public IShaderCache Cache => fileCache;
-    public GenericShaderCache GenericCache { get; } = new();
+    protected ShaderLoaderBase(IShaderCache fileCache)
+    {
+        FileCache = fileCache;
+        Cache = new CompilationCache(this, fileCache);
+        GenericCache = new(CacheName);
+    }
+
+    /// <summary>
+    /// Gets the cache of the classes of the shader sources, shared by every compile.
+    /// </summary>
+    protected IShaderCache FileCache { get; }
+
+    /// <summary>
+    /// Gets the cache of the current compile: the classes of its effect (<see cref="EffectClasses"/>) in memory, under
+    /// <see cref="EffectClasses.CacheName"/>, and the other classes in <see cref="FileCache"/>.
+    /// </summary>
+    public IShaderCache Cache { get; }
+
+    public GenericShaderCache GenericCache { get; }
 
     /// <summary>
     /// Ensures only one thread compiles a given shader at a time. Other threads wait for the result.
@@ -26,6 +43,8 @@ public abstract class ShaderLoaderBase(IShaderCache fileCache) : IExternalShader
 
     private readonly AsyncLocal<ILogger?> compilationLog = new();
     private ILogger? defaultLog;
+
+    private readonly AsyncLocal<EffectClasses?> compilationClasses = new();
 
     /// <summary>
     /// Optional logger for compilation errors. If not set, errors are thrown as exceptions.
@@ -46,16 +65,41 @@ public abstract class ShaderLoaderBase(IShaderCache fileCache) : IExternalShader
         return new AnonymousDisposable(() => compilationLog.Value = previousLog);
     }
 
-    public bool Exists(string name)
+    /// <summary>
+    /// Sets the classes the effect of the current compilation gives as code, until the result is disposed. Compilations that
+    /// run at the same time on this loader each keep their own.
+    /// </summary>
+    internal IDisposable UseClasses(EffectClasses? classes)
     {
-        if (Cache.Exists(name))
-            return true;
-
-        return ExternalFileExists(name);
+        var previousClasses = compilationClasses.Value;
+        compilationClasses.Value = classes;
+        return new AnonymousDisposable(() => compilationClasses.Value = previousClasses);
     }
+
+    private bool IsEffectClass(string name) => compilationClasses.Value?.Contains(name) == true;
+
+    private string CacheName(string name) => compilationClasses.Value is { } classes && classes.Contains(name) ? classes.CacheName(name) : name;
+
+    public bool Exists(string name) => IsEffectClass(name) || Cache.Exists(name) || ExternalFileExists(name);
 
     protected abstract bool ExternalFileExists(string name);
     public abstract bool LoadExternalFileContent(string name, out string filename, out string code, out ObjectId hash);
+
+    /// <summary>
+    /// Gets the code of a class: from the effect of the current compilation, else from the shader sources.
+    /// </summary>
+    private bool LoadClassContent(string name, out string? filename, out string code, out ObjectId hash)
+    {
+        if (compilationClasses.Value is { } classes && classes.TryGet(name, out code, out hash))
+        {
+            filename = $"{name}.sdsl";
+            return true;
+        }
+
+        var result = LoadExternalFileContent(name, out var path, out code, out hash);
+        filename = path;
+        return result;
+    }
 
     public bool LoadExternalBuffer(string name, ReadOnlySpan<ShaderMacro> defines, [MaybeNullWhen(false)] out ShaderBuffers buffer, out ObjectId hash, out bool isFromCache)
     {
@@ -71,7 +115,7 @@ public abstract class ShaderLoaderBase(IShaderCache fileCache) : IExternalShader
         // Coordinate parallel compilations: only one thread compiles a given (name, macros) pair.
         var macrosHash = ComputeMacrosHash(defines);
         var macrosArray = defines.ToArray();
-        var key = (name, macrosHash);
+        var key = (CacheName(name), macrosHash);
 
         var lazy = compilingShaders.GetOrAdd(key, _ => new Lazy<(ShaderBuffers, ObjectId)>(() =>
         {
@@ -79,14 +123,19 @@ public abstract class ShaderLoaderBase(IShaderCache fileCache) : IExternalShader
             if (Cache.TryLoadFromCache(name, null, macrosArray, out var buf, out var h) && ValidateCachedHashes(buf))
                 return (buf, h);
 
-            if (!ExternalFileExists(name))
+            var isEffectClass = IsEffectClass(name);
+            if (!isEffectClass && !ExternalFileExists(name))
                 throw new InvalidOperationException($"Shader {name} could not be found");
 
-            if (!LoadExternalFileContent(name, out var filename, out var code, out h))
+            if (!LoadClassContent(name, out var filename, out var code, out h))
                 throw new InvalidOperationException($"Shader {name} could not be loaded");
 
-            if (!LoadFromCode(filename, code, h, macrosArray, out buf))
-                throw new InvalidOperationException($"Shader {name} could not be compiled");
+            // A class of the shader sources is cached for every compile, so it sees only the shader sources
+            using (isEffectClass ? null : UseClasses(null))
+            {
+                if (!LoadFromCode(filename, code, h, macrosArray, out buf))
+                    throw new InvalidOperationException($"Shader {name} could not be compiled");
+            }
 
             return (buf, h);
         }, LazyThreadSafetyMode.ExecutionAndPublication));
@@ -153,7 +202,7 @@ public abstract class ShaderLoaderBase(IShaderCache fileCache) : IExternalShader
 
                 // Extract shader name from filename (strip path and extension)
                 var shaderName = Path.GetFileNameWithoutExtension(filename);
-                if (!LoadExternalFileContent(shaderName, out _, out _, out var currentHash) || cachedHash != currentHash)
+                if (!LoadClassContent(shaderName, out _, out _, out var currentHash) || cachedHash != currentHash)
                     return false;
             }
         }
@@ -196,6 +245,36 @@ public abstract class ShaderLoaderBase(IShaderCache fileCache) : IExternalShader
             return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Keeps the classes of an effect in memory, under their <see cref="EffectClasses.CacheName"/>: their code belongs to
+    /// one effect, so they never go to the shared cache.
+    /// </summary>
+    private sealed class CompilationCache(ShaderLoaderBase loader, IShaderCache fileCache) : IShaderCache
+    {
+        private readonly ShaderCache effectClasses = new();
+
+        private (IShaderCache Cache, string Name) For(string name)
+            => loader.IsEffectClass(name) ? (effectClasses, loader.CacheName(name)) : (fileCache, name);
+
+        public void RegisterShader(string name, string? generics, ReadOnlySpan<ShaderMacro> defines, ShaderBuffers bytecode, ObjectId? hash)
+        {
+            var (cache, cacheName) = For(name);
+            cache.RegisterShader(cacheName, generics, defines, bytecode, hash);
+        }
+
+        public bool Exists(string name)
+        {
+            var (cache, cacheName) = For(name);
+            return cache.Exists(cacheName);
+        }
+
+        public bool TryLoadFromCache(string name, string? generics, ReadOnlySpan<ShaderMacro> defines, [MaybeNullWhen(false)] out ShaderBuffers buffer, out ObjectId hash)
+        {
+            var (cache, cacheName) = For(name);
+            return cache.TryLoadFromCache(cacheName, generics, defines, out buffer, out hash);
+        }
     }
 
     private static string? Preprocess(string code, string? filename, ReadOnlySpan<(string Name, string Definition)> defines, ILogger log)

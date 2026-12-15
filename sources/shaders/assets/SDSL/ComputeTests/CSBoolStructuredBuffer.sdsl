@@ -1,0 +1,36 @@
+// CSMain(structuredbuffer.Input="24: 11u 2u 0u 7u 1u 0u 12u 0u 3u 0u 0u 1u", structuredbuffer.Output="24: 9u 9u 9u 9u 9u 9u 9u 9u 9u 9u 9u 9u", structuredbuffer.Enabled="4: 0u 5u", structuredbuffer.Pairs="8: 9u 9u 9u 9u", expected.Output="11 1 0 0 1 1 12 0 1 1 0 0", expected.Pairs="0 1 1 0")
+
+namespace Stride.Shaders.Tests;
+
+// A bool in a structured buffer is stored as a uint: any value other than 0 reads as true, and true is written as 1.
+// Reads and writes whole elements, members, array elements and vector components.
+shader CSBoolStructuredBuffer
+{
+    stage stream uint3 GroupThreadId : SV_GroupThreadID;
+
+    struct Item
+    {
+        uint Id;
+        bool Fill;
+        bool2 Mask;
+        bool Flags[2];
+    };
+
+    StructuredBuffer<Item> Input;
+    RWStructuredBuffer<Item> Output;
+    StructuredBuffer<bool> Enabled;
+    RWStructuredBuffer<bool2> Pairs;
+
+    [numthreads(2, 1, 1)]
+    void CSMain()
+    {
+        uint i = streams.GroupThreadId.x;
+
+        Item item = Input[i];
+        Output[i] = item;
+        Output[i].Mask.y = Input[i].Mask.x;
+        Output[i].Flags[1] = !Input[i].Flags[1];
+
+        Pairs[i] = bool2(Enabled[i], !Enabled[i]);
+    }
+};

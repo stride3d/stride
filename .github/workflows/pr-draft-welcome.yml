@@ -38,7 +38,7 @@ jobs:
             const body = [
               '🤖 Draft PR — automatic CI is skipped to save runner minutes.',
               '',
-              '- Mark the PR **ready for review** to run the full automatic CI — or add a `ci-run-on-draft` label to run it now without leaving draft.',
+              '- Mark the PR **ready for review** to run the full automatic CI — or add a `ci-run-on-draft` label to run it without leaving draft, from the next push.',
               '- Or arm a specific opt-in suite: `ci-enduser`, `ci-gamestudio-screenshots`, `ci-ios`, `ci-android`.',
               '',
               MARKER,

@@ -26,7 +26,11 @@ public static class DispatcherPump
     /// Pumps the dispatcher until the condition holds, or fails after the timeout: the session's history and properties update
     /// asynchronously after a change.
     /// </summary>
-    public static async Task WaitUntilAsync(Func<bool> condition, string what, int timeoutMilliseconds = 5000)
+    /// <remarks>
+    /// The default timeout is long because a busy CI runner can take several seconds to save and close a session. A test that
+    /// passes does not wait for it: the wait ends as soon as the condition holds.
+    /// </remarks>
+    public static async Task WaitUntilAsync(Func<bool> condition, string what, int timeoutMilliseconds = 30000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMilliseconds);
         while (!condition())

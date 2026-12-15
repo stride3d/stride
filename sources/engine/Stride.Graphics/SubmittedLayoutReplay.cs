@@ -52,29 +52,7 @@ internal static class SubmittedLayoutReplay
         {
             var resource = transition.Resource;
             var subresourceCount = Math.Max(resource.LayoutTracker.SubresourceCount, 1);
-            if (resource.SubmittedLayouts?.Length != subresourceCount)
-                resource.SubmittedLayouts = new BarrierLayout?[subresourceCount];
-
-            if (transition.Subresource == uint.MaxValue)
-            {
-                for (uint subresource = 0; subresource < subresourceCount; subresource++)
-                    Replay(resource, subresource, transition, corrections);
-            }
-            else
-            {
-                Replay(resource, transition.Subresource, transition, corrections);
-            }
+            resource.SubmittedLayouts.Replay(resource, transition.Subresource, transition.LayoutBefore, transition.LayoutAfter, subresourceCount, corrections);
         }
-    }
-
-    private static void Replay(GraphicsResource resource, uint subresource, in RecordedTransition transition, List<RecordedTransition> corrections)
-    {
-        ref var submitted = ref resource.SubmittedLayouts[subresource];
-
-        // Unknown before the first submission; Undefined is met by any layout, the command list discards the content
-        if (submitted is { } layout && layout != transition.LayoutBefore && transition.LayoutBefore != BarrierLayout.Undefined)
-            corrections.Add(new RecordedTransition(resource, subresource, layout, transition.LayoutBefore));
-
-        submitted = transition.LayoutAfter;
     }
 }

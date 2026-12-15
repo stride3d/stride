@@ -121,6 +121,6 @@ public class TightStructuredBufferTests
     {
         var loader = new ShaderLoader("./assets/SDSL/CompilerTests");
         var exception = Assert.Throws<InvalidOperationException>(() => loader.LoadExternalBuffer($"{kind}BufferMember", [], out _, out _, out _));
-        Assert.Contains($"{kind}StructuredBuffer is not supported", exception.Message);
+        Assert.Contains($"SDSL0180: {kind}StructuredBuffer<float3> is not supported", exception.Message);
     }
 }

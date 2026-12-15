@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core.Diagnostics;
+using Stride.Core.IO;
 
 namespace Stride.Core.Assets;
 
@@ -36,40 +37,81 @@ partial class PackageSession
 
     // Why the source-code migration pre-pass stops the upgrade of a project before anything is written, by project, or of
     // every project when it could not tell which
-    private readonly Dictionary<SolutionProject, string> stoppedUpgrades = [];
-    private string? stoppedSessionUpgrade;
+    private readonly Dictionary<SolutionProject, UpgradeStop> stoppedUpgrades = [];
+    private UpgradeStop? stoppedSessionUpgrade;
 
     // The packages whose upgrade failed or was stopped, and those not upgraded by choice (refused, or held by an unfinished
     // upgrade): the projects that reference them are not upgraded
     private readonly HashSet<Package> failedUpgrades = [];
     private readonly HashSet<Package> refusedUpgrades = [];
 
-    // The projects whose references raised by hand were put back to the version of their record during this load, with that
-    // version and the project file as it was (see PutBackReferencesRaisedByHand)
-    private readonly Dictionary<SolutionProject, (PackageUpgrader Upgrader, PackageVersion From, string ProjectText)> referencesPutBack = [];
+    // The projects whose references this load moved before the code pass (see MovedReferences)
+    private readonly Dictionary<SolutionProject, MovedReferences> referencesMoved = [];
 
     // Returns true when the upgrade of a project can't go on. When it was stopped by the source-code migration pre-pass, or a
-    // project it references failed its upgrade, the package fails its upgrade too, and the report of each of its upgraders says
-    // why. When a project it references is not upgraded by choice, it is not upgraded either, as if refused: nothing failed.
+    // project it references failed its upgrade, the package fails its upgrade too, and the report of the project says why. When
+    // a project it references is not upgraded by choice, it is not upgraded either, as if refused: nothing failed.
     private bool IsUpgradeStopped(SolutionProject project, IEnumerable<PendingPackageUpgrade> pendingPackageUpgrades, ILogger log)
     {
-        var reason = stoppedSessionUpgrade ?? stoppedUpgrades.GetValueOrDefault(project);
-        if (reason is null && project.ReferencedProjects.FirstOrDefault(x => failedUpgrades.Contains(x.Package)) is { } failedReference)
-            reason = $"the project it references, [{failedReference.Name}], could not be upgraded";
-        if (reason is null && project.ReferencedProjects.FirstOrDefault(x => refusedUpgrades.Contains(x.Package)) is { } refusedReference)
+        var stop = stoppedSessionUpgrade ?? stoppedUpgrades.GetValueOrDefault(project);
+        if (stop is null && project.ReferencedProjects.FirstOrDefault(x => failedUpgrades.Contains(x.Package)) is { } failedReference)
+            stop = StoppedByReference(failedReference);
+        if (stop is null && project.ReferencedProjects.FirstOrDefault(x => refusedUpgrades.Contains(x.Package)) is { } refusedReference)
         {
             log.Warning($"[{project.Name}] is not upgraded: the project it references, [{refusedReference.Name}], is not upgraded.");
             refusedUpgrades.Add(project.Package);
             return true;
         }
-        if (reason is null)
+        if (stop is null)
             return false;
 
-        log.Error($"The upgrade of [{project.Name}] is stopped: {reason}.");
+        log.Error($"The upgrade of [{project.Name}] stopped before changing anything: {stop}");
         foreach (var pending in pendingPackageUpgrades)
-            ReportOf(this, project.Package, pending)?.AddFailure(ContinueTitle, reason);
+            ReportOf(this, project.Package, pending);
+        if (project.FullPath is not null && UpgradeReport.FindProject(project.FullPath) is { } report)
+            report.Stop = stop;
         failedUpgrades.Add(project.Package);
         return true;
+    }
+
+    private static UpgradeStop StoppedByReference(SolutionProject reference) => new($"the project it references, {reference.Name}, could not be upgraded");
+
+    // Stops the upgrade of the projects that reference a project whose upgrade the source-code migration pre-pass stopped, directly
+    // or not, before their code steps run: IsUpgradeStopped would stop them once their references load
+    private void StopUpgradesOfProjectsReferencingStopped(PackageLoadParameters loadParameters)
+    {
+        var projects = Projects.OfType<SolutionProject>().Where(x => x.FullPath is not null && File.Exists(x.FullPath.ToOSPath())).ToList();
+        for (var anyStopped = true; anyStopped;)
+        {
+            anyStopped = false;
+            foreach (var project in projects.Where(x => !stoppedUpgrades.ContainsKey(x)))
+            {
+                if (ReferencedProjectsOf(project).FirstOrDefault(stoppedUpgrades.ContainsKey) is not { } stopped)
+                    continue;
+                stoppedUpgrades[project] = StoppedByReference(stopped);
+                anyStopped = true;
+            }
+        }
+
+        IEnumerable<SolutionProject> ReferencedProjectsOf(SolutionProject project)
+        {
+            var projectPath = project.FullPath.ToOSPath();
+            Microsoft.Build.Evaluation.Project msProject;
+            try
+            {
+                msProject = LoadOrGetCachedProject(projectPath, loadParameters);
+            }
+            catch (Exception)
+            {
+                // Its load reports it
+                return [];
+            }
+            return msProject.GetItems("ProjectReference")
+                .Select(x => new UFile(Path.Combine(Path.GetDirectoryName(projectPath)!, x.EvaluatedInclude)))
+                .Select(file => projects.FirstOrDefault(x => x.FullPath == file))
+                .OfType<SolutionProject>()
+                .ToList();
+        }
     }
 
     // The report of an upgrader on the project of a package, added when its upgrade starts; null for a package without project
@@ -123,7 +165,9 @@ partial class PackageSession
                     continue;
                 File.WriteAllText(reportPath, UpgradeReportWriter.AddUpgrade(existingText, group.Key, [.. group], time));
                 if (hasLeftovers)
-                    log.Warning($"The upgrade of [{Path.GetFileName(group.Key)}] left items to do by hand: see [{reportPath}].");
+                    log.Warning(group.Where(HasLeftovers).All(x => x.Stop is not null && x.Outcome == UpgradeOutcome.Completed)
+                        ? $"The upgrade of [{Path.GetFileName(group.Key)}] stopped before changing anything: see why in [{reportPath}]."
+                        : $"The upgrade of [{Path.GetFileName(group.Key)}] left items to do by hand: see [{reportPath}].");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -145,14 +189,11 @@ partial class PackageSession
             log.Error("Could not write the report of the reverted upgrade in the backup folder", ex);
         }
 
-        static bool HasLeftovers(ProjectUpgradeReport project) => project.HasLeftovers || project.Outcome != UpgradeOutcome.Completed;
+        static bool HasLeftovers(ProjectUpgradeReport project) => project.HasLeftovers || project.Outcome != UpgradeOutcome.Completed || project.Stop is not null;
     }
 
     // The title of the item of a revert that could not put every file back, which the projects record as unfinished
     private const string PutFilesBackTitle = "Put the files back as they were";
-
-    // The title of the failure of a project whose upgrade is stopped before it starts: a reason, not an item to do
-    private const string ContinueTitle = "Continue the upgrade";
 
     // A solution stays on one version: when a step of a whole project failed, the upgrade of the session ends as one. Revert (the
     // default) puts back every file the upgrade changed, in every project; keep (also without a backup to put them back from)
@@ -188,11 +229,11 @@ partial class PackageSession
         {
             // A project stopped by a project it references changed nothing, but its steps are left: they run on a retry, as the
             // projects it references are no longer upgraded
-            var stopped = failed.Where(x => x.Report.Upgraders.SelectMany(upgrader => upgrader.Steps).Any(step => step.Id is null && step.Title == ContinueTitle));
+            var stopped = failed.Where(x => x.Report.Stop is not null);
             foreach (var (report, project) in changed.Union(stopped))
             {
                 // A part of the upgrade that is not a declared step is named by its title
-                RecordUnfinished(project, report, x => x.ToVersion!, x => x.Steps.Where(step => step.Status is UpgradeStepStatus.Failed or UpgradeStepStatus.NotRun && step.Title != ContinueTitle).Select(step => step.Id ?? step.Title), UpgradeBackup?.FolderPath, log);
+                RecordUnfinished(project, report, x => x.ToVersion!, x => x.Steps.Where(step => step.Status is UpgradeStepStatus.Failed or UpgradeStepStatus.NotRun).Select(step => step.Id ?? step.Title), UpgradeBackup?.FolderPath, log);
                 report.Outcome = UpgradeOutcome.Kept;
             }
             log.Warning(UpgradeBackup is null
@@ -672,7 +713,7 @@ partial class PackageSession
             var report = UpgradeReport.AddRetry(projectPath, upgrader, version, record.Steps);
             upgrader.RetrySteps(this, project, report, log);
             changedProject |= report.Steps.Any(x => x.ChangedFiles.Count > 0);
-            var recordLeft = report.Steps.Where(x => x.Status != UpgradeStepStatus.Done).Select(x => x.Id ?? x.Title).ToList();
+            var recordLeft = report.Steps.Where(x => x.IsLeftover).Select(x => x.Id ?? x.Title).ToList();
             left.AddRange(DescribeSteps(upgrader, recordLeft));
             try
             {

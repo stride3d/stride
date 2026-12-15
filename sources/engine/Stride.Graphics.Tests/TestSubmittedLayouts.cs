@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Collections.Generic;
 using Xunit;
 
 namespace Stride.Graphics.Tests;
@@ -37,7 +38,7 @@ public class TestSubmittedLayouts : GraphicTestGameBase
             device.ExecuteCommandList(second.Close());
             device.ExecuteCommandList(first.Close());
 
-            Assert.Equal(BarrierLayout.RenderTarget, texture.SubmittedLayouts[0]);
+            Assert.Equal(BarrierLayout.RenderTarget, texture.SubmittedLayouts.Get(0));
         });
     }
 
@@ -65,7 +66,7 @@ public class TestSubmittedLayouts : GraphicTestGameBase
 
             device.ExecuteCommandLists(2, [second.Close(), first.Close()]);
 
-            Assert.Equal(BarrierLayout.RenderTarget, texture.SubmittedLayouts[0]);
+            Assert.Equal(BarrierLayout.RenderTarget, texture.SubmittedLayouts.Get(0));
         });
     }
 
@@ -94,10 +95,10 @@ public class TestSubmittedLayouts : GraphicTestGameBase
             second.ResourceBarrierTransition(texture, BarrierLayout.RenderTarget);
 
             device.ExecuteCommandList(second.Close());
-            Assert.Equal(BarrierLayout.RenderTarget, texture.SubmittedLayouts[0]);
+            Assert.Equal(BarrierLayout.RenderTarget, texture.SubmittedLayouts.Get(0));
 
             device.ExecuteCommandList(first.Close());
-            Assert.Equal(BarrierLayout.RenderTarget, texture.SubmittedLayouts[0]);
+            Assert.Equal(BarrierLayout.RenderTarget, texture.SubmittedLayouts.Get(0));
         });
     }
 
@@ -126,7 +127,100 @@ public class TestSubmittedLayouts : GraphicTestGameBase
             commandList.ResourceBarrierTransition(texture, BarrierLayout.CopyDest);
             device.ExecuteCommandList(commandList.Close());
 
-            Assert.Equal(BarrierLayout.CopyDest, texture.SubmittedLayouts[0]);
+            Assert.Equal(BarrierLayout.CopyDest, texture.SubmittedLayouts.Get(0));
+        });
+    }
+
+    private const uint Whole = uint.MaxValue;
+
+    private static RecordedTransition Record(Texture texture, uint subresource, BarrierLayout before, BarrierLayout after)
+        => new(texture, subresource, before, after);
+
+    private static List<RecordedTransition> Replay(params RecordedTransition[] records)
+    {
+        var corrections = new List<RecordedTransition>();
+        SubmittedLayoutReplay.Replay([.. records], corrections);
+        return corrections;
+    }
+
+    [SkippableTheory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void WholeResourceRecordsGiveOneWholeResourceCorrection(int arraySize)
+    {
+        PerformTest(game =>
+        {
+            var device = game.GraphicsDevice;
+            Skip.IfNot(GraphicsDevice.Platform is GraphicsPlatform.Vulkan or GraphicsPlatform.Direct3D12, "Explicit layouts.");
+
+            using var texture = Texture.New2D(device, 16, 16, true, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource | TextureFlags.RenderTarget, arraySize);
+            texture.SubmittedLayouts = default;
+
+            var corrections = Replay(
+                Record(texture, Whole, BarrierLayout.ShaderResource, BarrierLayout.ShaderResource),
+                Record(texture, Whole, BarrierLayout.RenderTarget, BarrierLayout.RenderTarget));
+
+            Assert.Equal([Record(texture, Whole, BarrierLayout.ShaderResource, BarrierLayout.RenderTarget)], corrections);
+        });
+    }
+
+    [SkippableFact]
+    public void WholeResourceRecordCorrectsOnlyTheSubresourcesAnEarlierRecordChanged()
+    {
+        PerformTest(game =>
+        {
+            var device = game.GraphicsDevice;
+            Skip.IfNot(GraphicsDevice.Platform is GraphicsPlatform.Vulkan or GraphicsPlatform.Direct3D12, "Explicit layouts.");
+
+            using var texture = Texture.New2D(device, 16, 16, true, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+            texture.SubmittedLayouts = default;
+
+            var corrections = Replay(
+                Record(texture, Whole, BarrierLayout.ShaderResource, BarrierLayout.ShaderResource),
+                Record(texture, 2, BarrierLayout.ShaderResource, BarrierLayout.CopyDest),
+                Record(texture, Whole, BarrierLayout.ShaderResource, BarrierLayout.ShaderResource));
+
+            Assert.Equal([Record(texture, 2, BarrierLayout.CopyDest, BarrierLayout.ShaderResource)], corrections);
+            for (uint subresource = 0; subresource < texture.LayoutTracker.SubresourceCount; subresource++)
+                Assert.Equal(BarrierLayout.ShaderResource, texture.SubmittedLayouts.Get(subresource));
+        });
+    }
+
+    [SkippableFact]
+    public void SubresourceRecordCorrectsOnlyItsSubresource()
+    {
+        PerformTest(game =>
+        {
+            var device = game.GraphicsDevice;
+            Skip.IfNot(GraphicsDevice.Platform is GraphicsPlatform.Vulkan or GraphicsPlatform.Direct3D12, "Explicit layouts.");
+
+            using var texture = Texture.New2D(device, 16, 16, true, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+            texture.SubmittedLayouts = default;
+
+            var corrections = Replay(
+                Record(texture, Whole, BarrierLayout.ShaderResource, BarrierLayout.ShaderResource),
+                Record(texture, 1, BarrierLayout.RenderTarget, BarrierLayout.RenderTarget));
+
+            Assert.Equal([Record(texture, 1, BarrierLayout.ShaderResource, BarrierLayout.RenderTarget)], corrections);
+            for (uint subresource = 0; subresource < texture.LayoutTracker.SubresourceCount; subresource++)
+                Assert.Equal(subresource == 1 ? BarrierLayout.RenderTarget : BarrierLayout.ShaderResource, texture.SubmittedLayouts.Get(subresource));
+        });
+    }
+
+    [SkippableFact]
+    public void FirstRecordAndUndefinedBeforeGiveNoCorrection()
+    {
+        PerformTest(game =>
+        {
+            var device = game.GraphicsDevice;
+            Skip.IfNot(GraphicsDevice.Platform is GraphicsPlatform.Vulkan or GraphicsPlatform.Direct3D12, "Explicit layouts.");
+
+            using var texture = Texture.New2D(device, 16, 16, true, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource | TextureFlags.RenderTarget);
+            texture.SubmittedLayouts = default;
+
+            Assert.Empty(Replay(Record(texture, Whole, BarrierLayout.ShaderResource, BarrierLayout.ShaderResource)));
+            Assert.Empty(Replay(Record(texture, Whole, BarrierLayout.Undefined, BarrierLayout.RenderTarget)));
+            Assert.Equal(BarrierLayout.RenderTarget, texture.SubmittedLayouts.Get(0));
         });
     }
 }

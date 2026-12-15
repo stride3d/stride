@@ -8,7 +8,15 @@ how. Nothing generated is committed: the expected output is always what the base
 
 - `corpus.json`: the permutations, sorted by id. Each entry is the mixin tree given to the shader mixer (before the
   platform macros), its effect name, graphics profile, and where it was seen (a permutation seen in several sources
-  is stored once). Written by `Stride.Shaders.CorpusCapture`. Over 512 KB, so it is listed in
+  is stored once). An entry also holds the code of the classes of its tree that no file has (`classes`, class name →
+  code), so that it compiles without the application: see [Classes held in memory](#classes-held-in-memory). Each entry
+  names the versions it was captured with (`versions`, by package upgrader name as in a project's
+  `StrideUpgradeRecord`: `Stride` and its `MajorMinor.Patch`, plus those an application adds with
+  `ShaderCorpusCapture.SetVersion`), so that a later Stride knows which upgrade steps it needs. They are not part of the
+  id; a permutation captured by several versions keeps the newest of each. The file is `{ "format": 1, "entries": [...] }`,
+  and a capture file is the same with one entry: `format` is the version of the JSON layout, and a file without it (an
+  array of entries, or one entry) has format 0. A list or object that holds no object is written on one line when it
+  fits in 100 columns. Written by `Stride.Shaders.CorpusCapture`. Over 512 KB, so it is listed in
   `.github/repo-file-guard/oversized-blob-allow.txt`; as text it compresses well, and git stores small changes as deltas.
 
 RenderTests shaders (`sources/shaders/assets/SDSL/RenderTests`) are added as extra entries.
@@ -49,7 +57,7 @@ Explicit tests run when selected in the IDE, or from the command line with `-- x
 `diff.txt` (git diff of every changed file, names-only changes included) and `changes.txt` (one line per difference,
 tab-separated: id, kind of change, base and new hashes; CI compares it with what was accepted). A difference is a
 permutation whose hashes changed, one added or removed, or an engine shader class that no permutation mixes but that
-the baseline mixed or that is new.
+the baseline mixed (`uncovered`) or that is new (`new uncovered`).
 
 A change to a widely mixed class reaches hundreds of permutations, so the summary does not start with the diff:
 
@@ -75,6 +83,27 @@ match (declarations compared as a set), or "optimized code differs too".
 A permutation that failed in the baseline and still fails is "stale" (an old capture, e.g. of a shader that gained a
 generic parameter since): reported, not a difference. A permutation that compiled before and fails now is one.
 
+## The corpus of an application
+
+An application can run its own corpus with the same test, from outside the repository:
+
+- `STRIDE_SHADER_CORPUS_PATH=<file or folder>`: the corpus to compile instead of this folder's `corpus.json` (relative to
+  the folder `dotnet test` runs in, or a full path). A folder is read with its subfolders: each `*.json` in it is a
+  corpus file or a capture file, and a permutation found in several files is compiled once.
+- `STRIDE_SHADER_CORPUS_SHADER_ROOTS=<folder>;<folder>...` (`:` between folders on Linux and macOS): more folders searched
+  for its `.sdsl` files, recursively, after Stride's own (on a name clash, Stride's class wins). Their classes are not
+  engine shader classes: `uncovered.txt` lists Stride's only.
+
+The reports name a file of such a folder `@<folder name>/<path in the folder>` (`@<folder name>.2` for a second folder of
+the same name) and show its lines like those of the repository. Set `STRIDE_SHADER_CORPUS_BASELINE` and
+`STRIDE_SHADER_CORPUS_OUTPUT` too, so that these runs don't replace those of Stride's corpus. `build/shader-corpus-diff.ps1`
+reads both variables and compiles the base with the same corpus; the base commit must know them, or it compiles Stride's
+corpus. For a folder, the base commit must also read folders.
+
+How the corpus is laid out is the application's choice. A single game can keep one `corpus.json`, like Stride. A tool
+that captures the shaders of many projects can keep one file per project or per kind of shader (capture each group into
+a folder of its own, then merge each folder into its own file with the tool below), or run its capture folder as it is.
+
 ## In CI
 
 The `Shader corpus (Direct3D11)` (Windows) and `Shader corpus (Vulkan)` (Linux) jobs of `main.yml`
@@ -86,24 +115,29 @@ based on) and `MatchesBaseline` with the commit itself, both on the commit's `co
 Results are cached per commit, platform and `corpus.json`: a master push saves its own, so a PR usually reuses the
 result of its base and compiles only itself.
 
-The `Shader output` job decides, and its job summary says what changed, how to review it and what to do next:
+The `Shader output` job decides, and its job summary says what changed, how to review it and what to do next, with a
+link to the summary of each Shader corpus job:
 
 - no change: it passes;
-- a permutation that compiled with the base commit and fails now: it fails, label or not. Fix it, or, if it is gone on
-  purpose, remove it from `corpus.json` in the same PR, where its diff shows it;
-- a change, on a PR: it fails, unless the PR has the `shader-output-change` label. A maintainer adds the label once the
-  change is expected (contributors without write access can't). Adding or removing the label reruns `Shader output` and
-  `Gate` (`.github/workflows/shader-corpus-label.yml`), without compiling again;
-- a change, on master: it fails unless the merged PR has the label, so a change that got in without the check shows on
-  the commit that brought it.
+- a permutation that compiled with the base commit and fails now, or an added permutation that does not compile: it
+  fails, label or not. Fix it, or, if it is gone on purpose, remove it from `corpus.json` in the same PR, where its diff
+  shows it;
+- an added permutation that compiles (such as a new render test in `sources/shaders/assets/SDSL/RenderTests`), or a
+  new engine shader class that no permutation mixes: it passes without the label, since nothing that ran before changes;
+- any other change, on a PR: it fails, unless the PR has the `shader-output-change` label. A maintainer adds the label
+  once the change is expected (contributors without write access can't). Adding or removing the label reruns
+  `Shader output` and `Gate` (`.github/workflows/shader-corpus-label.yml`), without compiling again;
+- any other change, on master: it fails unless the merged PR has the label, so a change that got in without the check
+  shows on the commit that brought it.
 
 The label accepts the changes the PR had when it was added, not any later one. Adding it records the `changes.txt` files
 of the PR's last CI run (the `shader-output-accepted-pr<number>` artifact of the label workflow's run; `Shader output`
 reads only artifacts of that workflow, so a PR can't record its own). A later push, force pushes included, passes if
-each of its changes is in the record with the same base and new hashes: amending a commit with the same output passes,
-a push that changes the output again fails and lists what is new, and so does a rebase over a master change to a
-permutation the PR also changes. To accept again, a maintainer removes the label and adds it back. A record that
-expired, or a label added before the Shader corpus jobs ran, also needs that.
+each of its changes that needs the label is in the record with the same base and new hashes: amending a commit with
+the same output passes, and so does a push that only adds permutations; a push that changes the output again fails and
+lists what is new, and so does a rebase over a master change to a permutation the PR also changes. To accept again, a
+maintainer removes the label and adds it back. A record that expired, or a label added before the Shader corpus jobs
+ran, also needs that.
 
 The comparison relies on a commit always compiling the same way, since a PR's base result comes from the cache, compiled
 on another runner. `.github/workflows/shader-corpus-determinism.yml` checks it every week (and on **Run workflow**): it
@@ -173,15 +207,26 @@ can label the entries. The default tag is the test suite for a game test and the
 Games opt in from their own code. In a diagnostic build, call
 `Stride.Shaders.Compiler.ShaderCorpusCapture.Enable("shader-corpus")` before starting the game, or call
 `Enable()` to take the directory from `STRIDE_SHADER_CORPUS_CAPTURE`. Review the JSON files before sharing them
-because they can contain inline shader source.
+because they can contain shader source (see below).
 
 The recorder writes the mixin tree before the platform macros, so the tests can replay it on every platform.
+
+### Classes held in memory
+
+An application can register shader classes that no file holds, with `ShaderSourceManager.AddShaderSource` (VL.Fuse does
+it for the shaders it generates), and mix them by name. The recorder stores the code of each such class the tree mixes,
+and of each such class their code names (a parent, a composition), in the `classes` of the entry. The code is part of
+the permutation: the same tree with other code is another entry. The test compiles these classes from that code, each
+entry with its own (two entries can hold different code under one name), and the reports name them
+`@entry/<hash of the code>/<class>.sdsl`. A `ShaderClassString` holds its code in the tree itself, so the entry
+keeps it in its mixin, and the test compiles it as the engine does: for that effect only. A class that comes from a file, the application's included, is stored by
+name only: run its corpus with `STRIDE_SHADER_CORPUS_SHADER_ROOTS`.
 Asset builds exclude replays of old effect logs from the capture. To cover a feature the capture run never reaches,
 add a scenario in a fixture or an engine test.
 
-The tool builds `corpus.json` from empty out of the sources it is given. `--corpus` takes an existing `corpus.json`,
-`--embedded` `EmbeddedEffects.yaml` files or folders, `--capture` capture folders (searched recursively). To rebuild
-the corpus locally:
+The tool builds `corpus.json` from empty out of the sources it is given. `--corpus` takes an existing `corpus.json` (or a
+folder of corpus files), `--embedded` `EmbeddedEffects.yaml` files or folders, `--capture` capture folders (searched
+recursively). To rebuild the corpus locally:
 
 ```
 dotnet run --project sources/tools/Stride.Shaders.CorpusCapture -- --embedded sources/engine/Stride.Graphics --capture <folder> [--capture <folder>...]

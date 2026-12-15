@@ -26,7 +26,8 @@ on:
         type: string
 
 concurrency:
-  group: test-launcher-update-${{ github.event.pull_request.number || github.run_id }}
+  # A draft run has its own group, so a push run queued while the PR was a draft can't cancel the ready_for_review run.
+  group: test-launcher-update-${{ github.event.pull_request.number || github.run_id }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: true
 
 jobs:

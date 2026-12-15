@@ -3,11 +3,8 @@
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text;
-using Stride.Core.Assets;
-using Stride.Core.IO;
 using Stride.Shaders.Parsing;
 using Stride.Shaders.Parsing.SDSL.AST;
 
@@ -26,31 +23,9 @@ namespace Stride.Assets
         // 4.5.11: a resource declared in a cbuffer is an error (SDSL0316). Stride 4.3 gave it the resource group of the block,
         // which an rgroup of the same name keeps.
         internal static void UpgradeResourcesInCBuffers(ProjectUpgradeContext context)
-        {
-            var projectDir = context.ProjectFullPath.GetFullDirectory().ToOSPath();
-            foreach (var file in Directory.EnumerateFiles(projectDir, "*.sdsl", SearchOption.AllDirectories))
-            {
-                var relative = Path.GetRelativePath(projectDir, file).Replace('\\', '/');
-                if (IsBuildOutputOrBackup(relative))
-                    continue;
-
-                try
-                {
-                    var bytes = File.ReadAllBytes(file);
-                    var hasBom = bytes is [0xEF, 0xBB, 0xBF, ..];
-                    var encoding = new UTF8Encoding(hasBom);
-                    var text = encoding.GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0));
-                    if (UpgradeResourcesInCBuffers(text, out var count) is not { } upgraded)
-                        continue;
-
-                    context.WriteFile(file, upgraded, encoding, $"[{relative}]: {count} resource(s) declared in a cbuffer are now declared in an rgroup of the same name.");
-                }
-                catch (Exception e)
-                {
-                    context.UnitFailed(file, e);
-                }
-            }
-        }
+            => UpgradeTextFiles(context, "*.sdsl", text => UpgradeResourcesInCBuffers(text, out var count) is { } upgraded
+                ? (upgraded, $"{count} resource(s) declared in a cbuffer are now declared in an rgroup of the same name.")
+                : null);
 
         /// <summary>
         /// The text of an .sdsl file with the resources of each cbuffer block declared in an rgroup block of the same name, or

@@ -137,7 +137,7 @@ public sealed class ProjectTemplateWindowTests
             // The templates that add a project to the session, listed at once
             Assert.Equal(1, window.FindControl<TemplateBrowserView>("Browser")!.FindControl<TreeView>("Groups")!.ItemCount);
             Assert.Contains(templates.Templates, x => x.Id == TestTemplatePackage.LibraryId);
-            Assert.Contains(templates.Templates, x => x.Id == TestTemplatePackage.PluginId);
+            Assert.Contains(templates.Templates, x => x.Id == TestTemplatePackage.PluginExampleId);
             Assert.DoesNotContain(templates.Templates, x => x.Id == TestTemplatePackage.GameId);
             Assert.Equal(templates.Templates.Count, window.FindControl<TemplateBrowserView>("Browser")!.FindControl<ListBox>("Templates")!.ItemCount);
             Assert.False(window.FindControl<Button>("SelectButton")!.IsEnabled);

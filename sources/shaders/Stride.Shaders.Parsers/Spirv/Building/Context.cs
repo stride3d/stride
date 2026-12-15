@@ -19,7 +19,8 @@ namespace Stride.Shaders.Spirv.Building;
 /// <summary>
 /// Coordinates parallel generic shader instantiations so only one thread compiles a given (name, generics, macros) combination.
 /// </summary>
-public class GenericShaderCache
+/// <param name="cacheName">Gives the name a class is cached under in the current compile, when that is not its own name.</param>
+public class GenericShaderCache(Func<string, string>? cacheName = null)
 {
     private readonly ConcurrentDictionary<(string Name, string? Generics, int MacrosHash), Lazy<(ShaderBuffers Buffer, ObjectId Hash)>> compilingShaders = new();
 
@@ -39,7 +40,7 @@ public class GenericShaderCache
         Func<(ShaderBuffers Buffer, ObjectId Hash)> factory)
     {
         var macrosHash = ComputeMacrosHash(macros);
-        var key = (name, generics, macrosHash);
+        var key = (cacheName?.Invoke(name) ?? name, generics, macrosHash);
 
         var lazy = compilingShaders.GetOrAdd(key, _ => new Lazy<(ShaderBuffers, ObjectId)>(factory, LazyThreadSafetyMode.ExecutionAndPublication));
 

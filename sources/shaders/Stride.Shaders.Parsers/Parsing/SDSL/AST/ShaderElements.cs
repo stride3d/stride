@@ -153,15 +153,56 @@ public static class ShaderVariableInformationExtensions
     }
 }
 
-public partial class TypeDef(TypeName type, Identifier name, TextLocation info) : ShaderElement(info)
+/// <summary>
+/// A typedef in a shader: each name stands for its type, only in the shader that declares it. The compiled shader keeps nothing of it.
+/// </summary>
+public partial class TypeDef(TextLocation info) : ShaderElement(info)
 {
-    public Identifier Name { get; set; } = name;
-    public TypeName TypeName { get; set; } = type;
+    /// <summary>
+    /// The names, each with its type: the type written after <c>typedef</c>, with the array sizes written after the name.
+    /// </summary>
+    public List<(Identifier Name, TypeName Type)> Names { get; set; } = [];
 
-    public override string ToString()
+    /// <summary>
+    /// Reports a name that is already a type (SDSL0325) and a type that is a shader (SDSL0324). Returns false when it reports one.
+    /// </summary>
+    public bool Check(SymbolTable table, ShaderClass shaderClass)
     {
-        return $"typedef {TypeName} {Name}";
+        var valid = true;
+        foreach (var (name, type) in Names)
+        {
+            // A struct of this shader declared after the typedef isn't in the table yet
+            if (shaderClass.Elements.OfType<ShaderStruct>().Any(x => x.TypeName.Name == name.Name)
+                || table.ShaderLoader.Exists(name.Name)
+                || new TypeName(name.Name, name.Info).TryResolveType(table, table.Context, out _))
+            {
+                table.AddError(new(name.Info, string.Format(SDSLErrorMessages.SDSL0325, name.Name)));
+                valid = false;
+            }
+
+            if (!table.DeclaredTypes.ContainsKey(type.Name) && table.ShaderLoader.Exists(type.Name))
+            {
+                table.AddError(new(type.Info, string.Format(SDSLErrorMessages.SDSL0324, $"A typedef of shader {type.Name}",
+                    "A typedef names a value, struct, array or resource type: write the shader name where it is used.")));
+                valid = false;
+            }
+        }
+        return valid;
     }
+
+    /// <summary>
+    /// Resolves the type of each name, and adds the name to the types of the table.
+    /// </summary>
+    public override void ProcessSymbol(SymbolTable table, SpirvContext context)
+    {
+        foreach (var (name, type) in Names)
+        {
+            type.ProcessSymbol(table);
+            table.DeclaredTypes[name.Name] = type.Type!;
+        }
+    }
+
+    public override string ToString() => $"typedef {string.Join(", ", Names.Select(x => $"{x.Type} {x.Name}"))}";
 }
 
 public abstract class ShaderBuffer : ShaderElement
@@ -431,7 +472,7 @@ public sealed partial class RGroup(string name, TextLocation info) : ShaderBuffe
                 TextureType => (Specification.StorageClass.UniformConstant, SymbolKind.Variable),
                 SamplerType => (Specification.StorageClass.UniformConstant, SymbolKind.SamplerState),
                 BufferType => (Specification.StorageClass.UniformConstant, SymbolKind.TBuffer),
-                StructuredBufferType or ByteAddressBufferType => (Specification.StorageClass.StorageBuffer, SymbolKind.Variable),
+                StructuredBufferType or ByteAddressBufferType or AppendStructuredBufferType or ConsumeStructuredBufferType => (Specification.StorageClass.StorageBuffer, SymbolKind.Variable),
                 _ => throw new NotImplementedException(),
             };
 

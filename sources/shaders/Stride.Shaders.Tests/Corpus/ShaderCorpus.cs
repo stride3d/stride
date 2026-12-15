@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,8 +16,8 @@ using Stride.Shaders.Spirv.Tools;
 namespace Stride.Shaders.Parsers.Tests.Corpus;
 
 /// <summary>
-/// The permutations the corpus test compiles: the captured corpus (<c>corpus.json</c>, see <c>Corpus/README.md</c>) plus one
-/// entry per <c>RenderTests</c> shader.
+/// The permutations the corpus test compiles: the captured corpus (<c>corpus.json</c>, or the file or folder
+/// STRIDE_SHADER_CORPUS_PATH names, see <c>Corpus/README.md</c>) plus one entry per <c>RenderTests</c> shader.
 /// </summary>
 static class ShaderCorpus
 {
@@ -48,11 +49,39 @@ static class ShaderCorpus
     public static string CorpusDirectory => Path.Combine(RepositoryRoot, "sources", "shaders", "Stride.Shaders.Tests", "Corpus");
 
     /// <summary>
-    /// Written by Stride.Shaders.CorpusCapture.
+    /// Written by Stride.Shaders.CorpusCapture: <c>corpus.json</c> of this folder, or the file or folder STRIDE_SHADER_CORPUS_PATH
+    /// names (the corpus of an application, see <see cref="ShaderCorpusEntry.Read"/>).
     /// </summary>
-    public static string CorpusFile => Path.Combine(CorpusDirectory, "corpus.json");
+    public static string CorpusPath => CorpusPathFrom(Environment.GetEnvironmentVariable("STRIDE_SHADER_CORPUS_PATH"));
 
-    public static List<ShaderCorpusEntry> ReadEntries() => ShaderCorpusEntry.ReadFile(CorpusFile);
+    internal static string CorpusPathFrom(string? variable) => variable is { Length: > 0 } ? Path.GetFullPath(variable) : Path.Combine(CorpusDirectory, "corpus.json");
+
+    /// <summary>
+    /// Folders outside the repository searched after the shader roots, for the shaders of an application's corpus:
+    /// STRIDE_SHADER_CORPUS_SHADER_ROOTS, separated by the path separator of the OS (<c>;</c> on Windows, <c>:</c> elsewhere).
+    /// Their classes are not engine shader classes.
+    /// </summary>
+    public static IReadOnlyList<ExternalShaderRoot> ExternalShaderRoots { get; } = ParseExternalShaderRoots(Environment.GetEnvironmentVariable("STRIDE_SHADER_CORPUS_SHADER_ROOTS"));
+
+    /// <summary>
+    /// The roots of a STRIDE_SHADER_CORPUS_SHADER_ROOTS value, each with the name the reports give its files: <c>@</c> and its
+    /// folder name, numbered when two roots have the same name.
+    /// </summary>
+    public static IReadOnlyList<ExternalShaderRoot> ParseExternalShaderRoots(string? value)
+    {
+        var roots = new List<ExternalShaderRoot>();
+        foreach (var root in (value ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+            var name = $"@{Path.GetFileName(path)}";
+            for (var number = 2; roots.Any(x => x.Name == name); number++)
+                name = $"@{Path.GetFileName(path)}.{number}";
+            roots.Add(new ExternalShaderRoot(path, name));
+        }
+        return roots;
+    }
+
+    public static List<ShaderCorpusEntry> ReadEntries() => ShaderCorpusEntry.Read(CorpusPath);
 
     /// <summary>
     /// The engine shader classes the corpus should reach (name → file, relative to the repository): the .sdsl files of the
@@ -95,7 +124,7 @@ static class ShaderCorpus
     {
         var items = new List<CorpusItem>();
         foreach (var entry in ReadEntries())
-            items.Add(new CorpusItem(entry.Id, entry.EffectName, entry.Profile, null, () => entry.Mixin));
+            items.Add(CorpusItem.FromEntry(entry));
         foreach (var file in Directory.EnumerateFiles(RenderTestsDirectory, "*.sdsl").Order(StringComparer.Ordinal))
         {
             var name = Path.GetFileNameWithoutExtension(file);
@@ -106,35 +135,39 @@ static class ShaderCorpus
         return items;
     }
 
-    static readonly Lazy<Dictionary<string, string>> ShaderIndex = new(() =>
+    // Class name → .sdsl file, for the shader roots then the external ones
+    static Dictionary<string, string> CreateShaderIndex(IReadOnlyList<ExternalShaderRoot> externalRoots)
     {
         var index = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var root in ShaderRoots)
+        foreach (var rootPath in ShaderRoots.Select(x => Path.Combine(RepositoryRoot, x)).Concat(externalRoots.Select(x => x.Path)))
         {
-            var rootPath = Path.Combine(RepositoryRoot, root);
             if (!Directory.Exists(rootPath))
                 continue;
             // Sorted on the '/' form of the path, so a name clash resolves the same way on every OS
             var files = Directory.EnumerateFiles(rootPath, "*.sdsl", SearchOption.AllDirectories)
-                .Select(file => (File: file, Relative: Path.GetRelativePath(RepositoryRoot, file).Replace('\\', '/')))
+                .Select(file => (File: file, Relative: "/" + Path.GetRelativePath(rootPath, file).Replace('\\', '/')))
                 .Where(x => !x.Relative.Contains("/bin/") && !x.Relative.Contains("/obj/"))
                 .OrderBy(x => x.Relative, StringComparer.Ordinal);
             foreach (var (file, _) in files)
                 index.TryAdd(Path.GetFileNameWithoutExtension(file), file);
         }
         return index;
-    });
+    }
 
     /// <summary>
     /// Loader for the captured corpus: shared by all its entries, so each shader class is parsed once.
     /// </summary>
-    public static ShaderLoaderBase CreateLoader() => new IndexShaderLoader(ShaderIndex.Value);
+    /// <param name="externalRoots">Default: <see cref="ExternalShaderRoots"/>.</param>
+    public static IndexShaderLoader CreateLoader(IReadOnlyList<ExternalShaderRoot>? externalRoots = null) => new(CreateShaderIndex(externalRoots ?? ExternalShaderRoots));
 
     /// <param name="optimize">Also fills <see cref="CorpusResult.Optimized"/>.</param>
-    public static CorpusResult Compile(CorpusItem item, GraphicsPlatform platform, ShaderLoaderBase sharedLoader, bool optimize = false)
+    public static CorpusResult Compile(CorpusItem item, GraphicsPlatform platform, IndexShaderLoader sharedLoader, bool optimize = false)
     {
-        // RenderTests files hold several shaders and reuse names across files: each one gets its own loader
-        var loader = item.SourceFile != null ? new IndexShaderLoader(ShaderIndex.Value, item.SourceFile) : sharedLoader;
+        // RenderTests files hold several shaders and reuse names across files: each one gets its own loader. The classes an
+        // entry holds get a cache of their own, as two entries can hold different code under one name.
+        var loader = item.SourceFile != null ? new IndexShaderLoader(sharedLoader.Index, extraFile: item.SourceFile)
+            : item.Classes.Count > 0 ? new IndexShaderLoader(sharedLoader.Index, new EntryShaderCache(sharedLoader.Cache, item.Classes), classes: item.Classes)
+            : sharedLoader;
 
         var log = new Stride.Core.Diagnostics.LoggerResult();
         var mixer = new ShaderMixer(loader) { CollectExplanation = true };
@@ -247,17 +280,71 @@ static class ShaderCorpus
     }
 
     /// <summary>
-    /// Hash of a snapshot part, the same on every OS (line endings) and checkout (repository path).
+    /// Hash of a snapshot part, the same on every OS (line endings), checkout (repository path) and machine (the paths of
+    /// the external shader roots).
     /// </summary>
     public static string ShortHash(string text)
     {
         text = text.Replace("\r\n", "\n").Replace(RepositoryRoot, "<repo>").Replace(RepositoryRoot.Replace('\\', '/'), "<repo>");
+        foreach (var root in ExternalShaderRoots)
+            text = text.Replace(root.Path, root.Name).Replace(root.Path.Replace('\\', '/'), root.Name);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..12].ToLowerInvariant();
     }
 
-    /// <param name="extraFile">Found by its file name before the index (a RenderTests file).</param>
-    sealed class IndexShaderLoader(Dictionary<string, string> index, string? extraFile = null) : ShaderLoaderBase(new ShaderCache())
+    // The folder of the classes an entry holds, in the file names they are compiled under: "@entry/<hash of the code>/<class>.sdsl",
+    // which the reports name them by. Its file name is the class name, which the loader finds a cached class's sources by.
+    const string EntryClassFolder = "@entry";
+
+    // The code of the classes entries hold, by the file name they were compiled under
+    static readonly ConcurrentDictionary<string, string> EntryClassFiles = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The code of a class an entry holds, by the file name it was compiled under, or <c>null</c> for another file.
+    /// </summary>
+    public static string? EntryClassText(string name) => EntryClassFiles.GetValueOrDefault(name);
+
+    /// <summary>
+    /// The name the reports give the source file <paramref name="file"/> of a compiled line: relative to the repository,
+    /// <c>@root/...</c> under an external shader root, <c>@entry/...</c> for a class an entry holds; <c>null</c> elsewhere.
+    /// </summary>
+    /// <param name="externalRoots">Default: <see cref="ExternalShaderRoots"/>.</param>
+    public static string? SourceName(string file, IReadOnlyList<ExternalShaderRoot>? externalRoots = null)
     {
+        if (file.StartsWith(EntryClassFolder + "/", StringComparison.Ordinal))
+            return file;
+        foreach (var root in externalRoots ?? ExternalShaderRoots)
+        {
+            if (RelativeInside(root.Path, file) is { } inRoot)
+                return $"{root.Name}/{inRoot}";
+        }
+        return RelativeInside(RepositoryRoot, file);
+
+        static string? RelativeInside(string folder, string file)
+        {
+            var relative = Path.GetRelativePath(folder, file).Replace('\\', '/');
+            return relative.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(relative) ? null : relative;
+        }
+    }
+
+    /// <summary>
+    /// The path of a source file by the name <see cref="SourceName"/> gave it.
+    /// </summary>
+    public static string SourcePath(string name, IReadOnlyList<ExternalShaderRoot>? externalRoots = null)
+        => (externalRoots ?? ExternalShaderRoots).FirstOrDefault(x => name.StartsWith(x.Name + "/", StringComparison.Ordinal)) is { } root
+            ? Path.Combine(root.Path, name[(root.Name.Length + 1)..])
+            : Path.Combine(RepositoryRoot, name);
+
+    /// <summary>
+    /// Finds shader classes in an index of files (class name → path); the classes an entry holds come first.
+    /// </summary>
+    /// <param name="cache">Default: a cache of its own.</param>
+    /// <param name="extraFile">Found by its file name before the index (a RenderTests file).</param>
+    /// <param name="classes">The classes an entry holds (name → code).</param>
+    public sealed class IndexShaderLoader(Dictionary<string, string> index, IShaderCache? cache = null, string? extraFile = null, IReadOnlyDictionary<string, string>? classes = null)
+        : ShaderLoaderBase(cache ?? new ShaderCache())
+    {
+        public Dictionary<string, string> Index => index;
+
         bool TryFind(string name, out string path)
         {
             if (extraFile != null && Path.GetFileNameWithoutExtension(extraFile) == name)
@@ -268,10 +355,21 @@ static class ShaderCorpus
             return index.TryGetValue(name, out path!);
         }
 
-        protected override bool ExternalFileExists(string name) => TryFind(name, out _);
+        protected override bool ExternalFileExists(string name) => classes?.ContainsKey(name) == true || TryFind(name, out _);
 
         public override bool LoadExternalFileContent(string name, out string filename, out string code, out ObjectId hash)
         {
+            if (classes != null && classes.TryGetValue(name, out var classCode))
+            {
+                // Hashed like ShaderSourceManager.AddShaderSource
+                var bytes = Encoding.UTF8.GetBytes(classCode);
+                hash = ObjectId.FromBytes(bytes);
+                filename = $"{EntryClassFolder}/{Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant()}/{name}.sdsl";
+                EntryClassFiles.TryAdd(filename, classCode);
+                code = classCode;
+                return true;
+            }
+
             if (!TryFind(name, out var path))
             {
                 filename = code = "";
@@ -288,9 +386,39 @@ static class ShaderCorpus
             return true;
         }
     }
+
+    /// <summary>
+    /// The classes an entry holds in a cache of their own, every other class in the cache shared by the corpus.
+    /// </summary>
+    sealed class EntryShaderCache(IShaderCache shared, IReadOnlyDictionary<string, string> classes) : IShaderCache
+    {
+        readonly ShaderCache own = new();
+
+        IShaderCache For(string name) => classes.ContainsKey(name) ? own : shared;
+
+        public void RegisterShader(string name, string? generics, ReadOnlySpan<ShaderMacro> defines, ShaderBuffers bytecode, ObjectId? hash) => For(name).RegisterShader(name, generics, defines, bytecode, hash);
+
+        public bool Exists(string name) => For(name).Exists(name);
+
+        public bool TryLoadFromCache(string name, string? generics, ReadOnlySpan<ShaderMacro> defines, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out ShaderBuffers buffer, out ObjectId hash)
+            => For(name).TryLoadFromCache(name, generics, defines, out buffer, out hash);
+    }
 }
 
-sealed record CorpusItem(string Id, string EffectName, GraphicsProfile Profile, string? SourceFile, Func<ShaderMixinSource> CreateMixin);
+/// <param name="Path">The full path of the folder.</param>
+/// <param name="Name">What the reports call it: <c>@</c> and its folder name.</param>
+sealed record ExternalShaderRoot(string Path, string Name);
+
+/// <param name="SourceFile">The RenderTests file of the entry.</param>
+sealed record CorpusItem(string Id, string EffectName, GraphicsProfile Profile, string? SourceFile, Func<ShaderMixinSource> CreateMixin)
+{
+    /// <summary>
+    /// The shader classes the entry holds (name → code): classes the application registered in memory.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Classes { get; init; } = new Dictionary<string, string>();
+
+    public static CorpusItem FromEntry(ShaderCorpusEntry entry) => new(entry.Id, entry.EffectName, entry.Profile, null, () => entry.Mixin) { Classes = entry.Classes };
+}
 
 /// <summary>
 /// Normalized output of one corpus entry for one platform; <see cref="Error"/> is set instead when it doesn't compile.

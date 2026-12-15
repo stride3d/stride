@@ -5,4 +5,5 @@ Scope: Session
 Description: Create a new library and add it to the solution
 FullDescription: A blank C# class library with Stride engine references.
 Group: General
+Icon: ../.sdtpl/NewCodeLibrary.png
 DefaultOutputName: MyLibrary

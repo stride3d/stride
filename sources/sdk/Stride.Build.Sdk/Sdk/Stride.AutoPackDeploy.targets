@@ -23,7 +23,8 @@
   <!-- Stride.Templates.Common.targets imports this file without the SDK -->
   <Import Project="$(MSBuildThisFileDirectory)..\..\..\core\Stride.Core\build\Stride.BuildTasks.targets" Condition="'$(_StrideBuildTasksImported)' != 'true'" />
   <!-- Removes this package's slots with the same -devN suffix and another number: pack output folder, feed, NuGet
-       cache. The suffix identifies the checkout, which is on one number at a time. -->
+       cache. The suffix identifies the checkout, which is on one number at a time. It is the checkout suffix alone, without
+       a fork's distribution, so that a checkout switching between Stride and a fork removes the packages of both. -->
   <UsingTask TaskName="StridePruneOldDevSlots" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <Target Name="StrideAutoPackDeploy" AfterTargets="Pack" Condition="'$(StrideSkipAutoPack)' != 'true'">
@@ -33,8 +34,8 @@
          dir so the next consumer restore re-extracts from the freshly built .nupkg. -->
     <RemoveDir Condition="Exists('$(NuGetPackageRoot)$(PackageId.ToLowerInvariant())\$(PackageVersion)')"
                Directories="$(NuGetPackageRoot)$(PackageId.ToLowerInvariant())\$(PackageVersion)" />
-    <StridePruneOldDevSlots Condition="'$(StrideWorktreeSuffix)' != '' And '%(NuGetPackOutput.Extension)' == '.nupkg'"
-                            PackageFile="%(NuGetPackOutput.FullPath)" PackageId="$(PackageId)" Suffix="$(StrideWorktreeSuffix)"
+    <StridePruneOldDevSlots Condition="'$(StrideCheckoutSuffix)' != '' And '%(NuGetPackOutput.Extension)' == '.nupkg'"
+                            PackageFile="%(NuGetPackOutput.FullPath)" PackageId="$(PackageId)" Suffix="$(StrideCheckoutSuffix)"
                             Feed="$(LocalAppData)\stride\nugetdev" Cache="$(NuGetPackageRoot)" />
   </Target>
 

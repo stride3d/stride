@@ -17,13 +17,15 @@ using Stride.Core.IO;
 namespace Stride.Assets.Templates;
 
 /// <summary>
-/// Adds the stride-plugin template's runtime, Assets and Editor projects to the session.
+/// Adds the plugin template's runtime, Assets and Editor projects to the session.
 /// The game library that owns the game settings references the runtime project.
 /// </summary>
 public sealed class AddPluginGenerator : SessionTemplateGenerator
 {
-    /// <summary>Short name of the dotnet new template this generator dispatches.</summary>
+    /// <summary>Short name of the empty plugin dotnet new template this generator dispatches.</summary>
     public const string PluginTemplateShortName = "stride-plugin";
+    /// <summary>Short name of the plugin example dotnet new template this generator dispatches.</summary>
+    public const string PluginExampleTemplateShortName = "stride-plugin-example";
 
     private readonly IAddPluginParameterPrompt? prompt;
     private readonly PackageLoadParameters? loadParameters;
@@ -41,8 +43,8 @@ public sealed class AddPluginGenerator : SessionTemplateGenerator
     public override bool IsSupportingTemplate(TemplateDescription templateDescription)
     {
         ArgumentNullException.ThrowIfNull(templateDescription);
-        return templateDescription is TemplateDotNetNewDescription dnn
-            && string.Equals(dnn.TemplateShortName, PluginTemplateShortName, StringComparison.Ordinal);
+        return templateDescription is TemplateDotNetNewDescription dnn &&
+            dnn.TemplateShortName is PluginTemplateShortName or PluginExampleTemplateShortName;
     }
 
     protected override PackageLoadParameters? AssemblyLoadParameters => loadParameters;

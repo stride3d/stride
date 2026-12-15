@@ -70,8 +70,8 @@ public class BufferParameterTests : IDisposable
     }
 
     [Theory]
-    [InlineData("AppendStructuredBuffer<float4> values", "Parameter 'values' of Use: AppendStructuredBuffer is not supported")]
-    [InlineData("ConsumeStructuredBuffer<float4> values", "Parameter 'values' of Use: ConsumeStructuredBuffer is not supported")]
+    [InlineData("AppendStructuredBuffer<float4> values", "AppendStructuredBuffer<float4> is not supported")]
+    [InlineData("ConsumeStructuredBuffer<float4> values", "ConsumeStructuredBuffer<float4> is not supported")]
     public void AppendAndConsumeParametersAreReported(string parameter, string message)
     {
         var (ok, log) = Compile("CheckAppend", $$"""

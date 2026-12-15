@@ -84,6 +84,7 @@ namespace Stride.Shaders
             if (ReferenceEquals(this, shaderClassString)) return true;
             return
                 string.Equals(ClassName, shaderClassString.ClassName) &&
+                string.Equals(ShaderSourceCode, shaderClassString.ShaderSourceCode) &&
                 GenericArguments.SequenceEqualAllowNull(shaderClassString.GenericArguments);
         }
 
@@ -100,6 +101,7 @@ namespace Stride.Shaders
             unchecked
             {
                 int hashCode = ClassName?.GetHashCode() ?? 0;
+                hashCode = (hashCode * 397) ^ (ShaderSourceCode?.GetHashCode() ?? 0);
                 if (GenericArguments != null)
                 {
                     foreach (var current in GenericArguments)

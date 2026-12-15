@@ -45,6 +45,7 @@
     <Compile Include="TestDowngradeProjectReferences.cs" />
     <Compile Include="TestEffectShaderKeywordUpgrade.cs" />
     <Compile Include="TestResourcesInCBuffersUpgrade.cs" />
+    <Compile Include="TestSamplerTypesUpgrade.cs" />
     <Compile Include="TestAudioProjectUpgrade.cs" />
     <Compile Include="TestVirtualRealityProjectUpgrade.cs" />
     <Compile Include="TestMacOSProjectUpgrade.cs" />
@@ -74,6 +75,7 @@
     <Compile Include="AssetImportTests.cs" />
     <Compile Include="TestModelImport.cs" />
     <Compile Include="TestModelMaterialSlots.cs" />
+    <Compile Include="TestMeshParameterComparison.cs" />
     <Compile Include="TestModelBones.cs" />
     <Compile Include="TestHumanoidAutoMap.cs" />
     <Compile Include="TestHumanoidRetarget.cs" />

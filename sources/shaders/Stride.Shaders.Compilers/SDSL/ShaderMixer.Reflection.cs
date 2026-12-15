@@ -168,16 +168,19 @@ public partial class ShaderMixer
         // Collect variables by names
         string? compositionPath = null;
         var shaderNameWithComposition = string.Empty;
+        // After a composition, code belongs to the node that holds it again, such as the entry point wrappers appended at the end
+        var enclosingNodes = new Stack<(string? CompositionPath, string ShaderNameWithComposition)>();
         Dictionary<int, string> prefixes = new();
         foreach (var i in temp)
         {
             if (i.Op == Specification.Op.OpCompositionSDSL && (OpCompositionSDSL)i is { } composition)
             {
+                enclosingNodes.Push((compositionPath, shaderNameWithComposition));
                 compositionPath = composition.CompositionPath;
             }
             else if (i.Op == Specification.Op.OpCompositionEndSDSL)
             {
-                compositionPath = null;
+                (compositionPath, shaderNameWithComposition) = enclosingNodes.Pop();
             }
             else if (i.Op == Specification.Op.OpShaderSDSL && (OpShaderSDSL)i is { } shader)
             {
@@ -413,8 +416,7 @@ public partial class ShaderMixer
                                 UseTightLayout(context, structuredBufferType);
                                 tightStructuredBuffers.Add(name);
                             }
-                            // This will add array stride and offsets decorations
-                            EmitTypeDecorationsRecursively(context, baseType, layout);
+                            LayoutType(context, baseType, TypeModifier.None, layout);
                         }
                         else if (variableType is ByteAddressBufferType byteAddressBufferType)
                         {

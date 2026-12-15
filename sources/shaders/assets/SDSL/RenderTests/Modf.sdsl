@@ -1,0 +1,33 @@
+// PSMain(ExpectedResult=#336699FF)
+
+namespace Stride.Shaders.Tests;
+
+// modf() returns the fractional part and writes the whole part, both with the sign of x. An int whole part is converted
+// as for any out argument. Each group of checks lights one channel
+shader Modf
+{
+    stream float4 ColorTarget : SV_Target0;
+
+    void PSMain()
+    {
+        float x = 2.75;
+        float whole;
+        float fraction = modf(x, whole);
+        float y = -1.5;
+        float negativeWhole;
+        bool scalars = fraction == 0.75 && whole == 2.0 && modf(y, negativeWhole) == -0.5 && negativeWhole == -1.0;
+
+        float3 v = float3(1.25, 3.5, -2.75);
+        float3 vWhole;
+        float3 vFraction = modf(v, vWhole);
+        bool vectors = all(vFraction == float3(0.25, 0.5, -0.75)) && all(vWhole == float3(1.0, 3.0, -2.0));
+
+        int i;
+        float iFraction = modf(x * 2.0, i);
+        int2 iv;
+        float2 ivFraction = modf(float2(4.25, 7.5), iv);
+        bool ints = iFraction == 0.5 && i == 5 && all(ivFraction == float2(0.25, 0.5)) && all(iv == int2(4, 7));
+
+        streams.ColorTarget = float4(scalars ? 0.2 : 0, vectors ? 0.4 : 0, ints ? 0.6 : 0, 1);
+    }
+};

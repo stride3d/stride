@@ -4,6 +4,7 @@
 using NuGet.ProjectModel;
 using Stride.Core.Diagnostics;
 using Stride.Core.IO;
+using Stride.Core.Packages;
 
 namespace Stride.Core.Assets;
 
@@ -56,6 +57,7 @@ partial class PackageSession
                 log.Verbose($"Code upgrade detection: could not load [{project.FullPath.GetFileName()}]: {e.Message}");
                 return upgrades;
             }
+            var sourceFiles = SourceFilesOf(msProject);
 
             foreach (var projectReference in msProject.GetItems("ProjectReference").ToList())
             {
@@ -69,15 +71,15 @@ partial class PackageSession
                 foreach (var (code, package) in referencedUpgrades)
                 {
                     if (!upgrades.Any(x => x.Code.Upgrader == code.Upgrader))
-                        upgrades.Add((code with { ProjectFullPath = project.FullPath }, package));
+                        upgrades.Add((code with { ProjectFullPath = project.FullPath, SourceFiles = sourceFiles }, package));
                 }
             }
 
             foreach (var packageReference in msProject.GetItems("PackageReference"))
             {
                 if (!packageReference.HasMetadata("Version")
-                    || !PackageVersionRange.TryParse(packageReference.GetMetadataValue("Version"), out var range)
-                    || range.MinVersion is null)
+                    || !PackageVersionRange.TryParse(packageReference.GetMetadataValue("Version"), out var referenceRange)
+                    || UpgradeRangeOf(project, referenceRange) is not { MinVersion: not null } range)
                     continue;
 
                 var upgrader = AssetRegistry.GetPackageUpgrader(packageReference.EvaluatedInclude);
@@ -93,7 +95,7 @@ partial class PackageSession
 
                 // The code rules bind against the packages the project references: those of the steps between its record and
                 // its references don't run, and the report lists them as not run
-                upgrades.Add((new PendingCodeUpgrade(upgrader, project.FullPath, range.MinVersion),
+                upgrades.Add((new PendingCodeUpgrade(upgrader, project.FullPath, range.MinVersion) { SourceFiles = sourceFiles },
                     new PendingPackageUpgrade(upgrader, new PackageDependency(packageReference.EvaluatedInclude, raisedByHandFrom is not null ? new PackageVersionRange(raisedByHandFrom) : range), null)
                     {
                         RaisedByHandTo = raisedByHandFrom is not null ? range.MinVersion : null,
@@ -117,6 +119,10 @@ partial class PackageSession
             return upgrades;
         }
     }
+
+    // The C# files of a project, as its evaluation lists them: the code steps whose names they don't have don't run
+    private static List<string> SourceFilesOf(Microsoft.Build.Evaluation.Project msProject)
+        => msProject.GetItems("Compile").Select(x => x.GetMetadataValue("FullPath")).ToList();
 
     // The version the upgrade of the project starts from, when the project's references were raised by hand above it (a NuGet
     // update) up to at most the upgrader's target: its UpgradeFromVersions entry, else the version its record names. Null
@@ -162,8 +168,8 @@ partial class PackageSession
                 if (AssetRegistry.GetPackageUpgrader(packageReference.EvaluatedInclude) is not { } upgrader
                     || !PackageVersionRange.TryParse(packageReference.GetMetadataValue("Version"), out var range) || range.MinVersion is null
                     || FindRaisedByHandFrom(project.Package, msProject, upgrader, range.MinVersion, loadParameters) is not { } from
-                    || referencesPutBack.ContainsKey(project)
-                    || !codeUpgradeRunner.HasSourceMigrations([new PendingCodeUpgrade(upgrader, project.FullPath, from)]))
+                    || referencesMoved.ContainsKey(project)
+                    || !codeUpgradeRunner.HasSourceMigrations([new PendingCodeUpgrade(upgrader, project.FullPath, from) { SourceFiles = SourceFilesOf(msProject) }]))
                     continue;
 
                 var pending = new PendingPackageUpgrade(upgrader, new PackageDependency(packageReference.EvaluatedInclude, new PackageVersionRange(from)), null) { RaisedByHandTo = range.MinVersion };
@@ -176,7 +182,7 @@ partial class PackageSession
                     log.Warning($"The package references of [{project.Name}] to [{packageReference.EvaluatedInclude}] were raised by hand to [{range.MinVersion}], and can't be put back to [{from}], the version its upgrade starts from: its upgrade runs on them, without its code steps between the two versions.");
                     break;
                 }
-                referencesPutBack[project] = (upgrader, from, projectText);
+                referencesMoved[project] = new MovedReferences(upgrader, from, projectText);
                 putBack.Add(project);
                 log.Info($"The package references of [{project.Name}] to [{packageReference.EvaluatedInclude}] were raised by hand to [{range.MinVersion}]: they are put back to [{from}], the version its upgrade starts from, so that the upgrade from there migrates its code.");
                 break;
@@ -185,16 +191,16 @@ partial class PackageSession
         return putBack;
     }
 
-    // Writes back the project file of a project whose references were put back to the version of its record, as it was with the
-    // references raised by hand; returns that version, or null when they weren't put back
-    private PackageVersion? UndoReferencesPutBack(SolutionProject project)
+    // Writes back the project file of a project whose references this load moved, as it was before; returns the version its
+    // upgrade started from, or null when they weren't moved
+    private PackageVersion? UndoReferencesMoved(SolutionProject project)
     {
-        if (!referencesPutBack.Remove(project, out var putBack))
+        if (!referencesMoved.Remove(project, out var moved))
             return null;
         var projectPath = project.FullPath.ToOSPath();
-        File.WriteAllText(projectPath, putBack.ProjectText);
+        File.WriteAllText(projectPath, moved.ProjectText);
         ClearCachedProject(projectPath);
-        return putBack.From;
+        return moved.From;
     }
 
     // Upgraded from its references raised by hand: the steps between its record and them count as done by hand, and the record
@@ -210,31 +216,79 @@ partial class PackageSession
 
     // Why the restore of a project can't serve the source migration of an upgrader, or null when it can: no feed has the
     // version of one of the upgrader's packages that the project names, and NuGet restored a newer one with only a warning
-    // (NU1603). The code rules would run against the new packages, where the old symbols they look for are gone.
-    private string? FindSubstitutedRestore(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
+    // (NU1603), where the old symbols the code rules look for are gone, or none (NU1102, or NU1101 when no source that can be
+    // read has the package, and the NuGet packages of this computer don't have that version).
+    private MissingVersion? FindMissingVersion(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
     {
-        LockFile lockFile;
-        try
+        if (ReadAssetsFile(project, loadParameters) is not { } lockFile)
+            return null;
+        if (lockFile.LogMessages.FirstOrDefault(x => x.Code is (NuGet.Common.NuGetLogCode.NU1603 or NuGet.Common.NuGetLogCode.NU1102 or NuGet.Common.NuGetLogCode.NU1101)
+            && x.LibraryId is { } id && AssetRegistry.GetPackageUpgrader(id) == upgrader)?.LibraryId is not { } package)
         {
-            var assetsFile = LoadOrGetCachedProject(project.FullPath.ToOSPath(), loadParameters).GetPropertyValue("ProjectAssetsFile");
-            if (string.IsNullOrEmpty(assetsFile) || !File.Exists(assetsFile))
-                return null;
-            lockFile = new LockFileFormat().Read(assetsFile);
-        }
-        catch (Exception)
-        {
-            // A project that can't be evaluated is left to its load to report
             return null;
         }
-
-        if (lockFile.LogMessages.FirstOrDefault(x => x.Code == NuGet.Common.NuGetLogCode.NU1603 && x.LibraryId is { } id && AssetRegistry.GetPackageUpgrader(id) == upgrader)?.LibraryId is not { } package)
-            return null;
         bool IsPackage(string name) => string.Equals(name, package, StringComparison.OrdinalIgnoreCase);
         var resolved = lockFile.Targets.SelectMany(x => x.Libraries).FirstOrDefault(x => IsPackage(x.Name))?.Version;
         // The project names it, or one of its packages depends on it
         var named = (lockFile.PackageSpec?.TargetFrameworks.SelectMany(x => x.Dependencies).Where(x => IsPackage(x.Name)).Select(x => x.LibraryRange.VersionRange?.MinVersion) ?? [])
             .Concat(lockFile.Targets.SelectMany(x => x.Libraries).SelectMany(x => x.Dependencies).Where(x => IsPackage(x.Id)).Select(x => x.VersionRange?.MinVersion))
             .FirstOrDefault(x => x is not null && x != resolved);
-        return $"[{project.Name}] names {package} {named}, which no feed has: NuGet restored {resolved} instead, so its source code can't be migrated: add a feed that has {package} {named} and upgrade again";
+        var packagesFolders = lockFile.PackageSpec?.RestoreMetadata is { } metadata
+            ? [.. new[] { metadata.PackagesPath }.Concat(metadata.FallbackFolders).Where(x => !string.IsNullOrEmpty(x))]
+            : new List<string>();
+        return new MissingVersion(package, named, resolved, lockFile.PackageSpec?.RestoreMetadata?.Sources.ToList() ?? [], packagesFolders)
+        {
+            FeedUnreadable = lockFile.LogMessages.Any(x => x.Code is NuGet.Common.NuGetLogCode.NU1801 or NuGet.Common.NuGetLogCode.NU1301),
+        };
+    }
+
+    // The packages that the code steps of an upgrader run without, as the last restore of a project, which failed, couldn't find
+    // them; null when it failed for another reason, or lacks a package they need
+    private IReadOnlyList<string>? FindPackagesLeftOut(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
+        => FindMissingPackages(project, upgrader, loadParameters) is { Needed: [] } packages ? packages.LeftOut : null;
+
+    // The packages that the last restore of a project, which failed, couldn't find (NU1101, NU1102, NU1103): those the code steps
+    // of an upgrader need, its packages and those they depend on, such as Stride's packages for a plugin, and those they run
+    // without. Null when the restore failed for another reason.
+    private (IReadOnlyList<string> LeftOut, IReadOnlyList<string> Needed)? FindMissingPackages(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
+    {
+        if (ReadAssetsFile(project, loadParameters) is not { } lockFile)
+            return null;
+        var errors = lockFile.LogMessages.Where(x => x.Level == NuGet.Common.LogLevel.Error).ToList();
+        if (errors.Count == 0 || errors.Any(x => x.Code is not (NuGet.Common.NuGetLogCode.NU1101 or NuGet.Common.NuGetLogCode.NU1102 or NuGet.Common.NuGetLogCode.NU1103) || x.LibraryId is null))
+            return null;
+        var missing = errors.Select(x => x.LibraryId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // The packages of the upgrader, and all they depend on
+        var libraries = lockFile.Targets.SelectMany(x => x.Libraries).GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
+        var needed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var toVisit = new Stack<string>(libraries.Keys.Concat(missing).Where(x => AssetRegistry.GetPackageUpgrader(x) == upgrader));
+        while (toVisit.TryPop(out var name))
+        {
+            if (!needed.Add(name) || !libraries.TryGetValue(name, out var library))
+                continue;
+            foreach (var dependency in library.Dependencies)
+                toVisit.Push(dependency.Id);
+        }
+        return ([.. missing.Where(x => !needed.Contains(x))], [.. missing.Where(needed.Contains)]);
+    }
+
+    // The version of a package of an upgrader that the last restore of a project resolved, or null
+    private PackageVersion? RestoredBuildOf(SolutionProject project, PackageUpgrader upgrader, PackageLoadParameters loadParameters)
+        => ReadAssetsFile(project, loadParameters)?.Targets.SelectMany(x => x.Libraries).FirstOrDefault(x => AssetRegistry.GetPackageUpgrader(x.Name) == upgrader)?.Version?.ToPackageVersion();
+
+    // The assets file of the last restore of a project, or null without one; a project that can't be evaluated is left to its
+    // load to report
+    private LockFile? ReadAssetsFile(SolutionProject project, PackageLoadParameters loadParameters)
+    {
+        try
+        {
+            var assetsFile = LoadOrGetCachedProject(project.FullPath.ToOSPath(), loadParameters).GetPropertyValue("ProjectAssetsFile");
+            return string.IsNullOrEmpty(assetsFile) || !File.Exists(assetsFile) ? null : new LockFileFormat().Read(assetsFile);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 }

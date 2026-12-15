@@ -11,18 +11,38 @@ public abstract class Flow(TextLocation info) : Statement(info);
 public abstract class Loop(TextLocation info) : Flow(info)
 {
     /// <summary>
-    /// Maps a <c>[unroll]</c> / <c>[loop]</c> attribute to the SPIR-V loop control, so that the generated HLSL keeps it.
+    /// Inserts the <c>OpLoopMerge</c> of a loop, with the loop control of its <c>[unroll]</c> / <c>[loop]</c> attribute so that the generated HLSL keeps it.
     /// </summary>
-    public static Specification.LoopControlMask LoopControlFromAttribute(ShaderAttribute? attribute)
+    /// <remarks>The count of <c>[unroll(n)]</c> is the most iterations of the loop, as in FXC and DXC: <c>MaxIterations</c>.</remarks>
+    protected static void InsertLoopMerge(SymbolTable table, CompilerUnit compiler, SpirvBuilder.EscapeBlocks blocks, ShaderAttribute? attribute)
     {
-        if (attribute is not AnyShaderAttribute any)
-            return Specification.LoopControlMask.None;
-        return any.Name.Name.ToLowerInvariant() switch
+        var (builder, context) = compiler;
+        var control = Specification.LoopControlMask.None;
+        int? maxIterations = null;
+        if (attribute is AnyShaderAttribute any)
         {
-            "unroll" => Specification.LoopControlMask.Unroll,
-            "loop" => Specification.LoopControlMask.DontUnroll,
-            _ => Specification.LoopControlMask.None,
-        };
+            switch (any.Name.Name.ToLowerInvariant())
+            {
+                case "unroll":
+                    control = Specification.LoopControlMask.Unroll;
+                    if (any.Parameters.Count == 0)
+                        break;
+                    if (any.Parameters is not [var parameter] || !parameter.TryCompileConstantInteger(table, context, out _, out var count) || count <= 0)
+                        table.AddError(new(any.Info, string.Format(SDSLErrorMessages.SDSL0318, any)));
+                    else
+                        // Null when the count depends on a generic of the shader, which is not known yet: the loop is unrolled without it
+                        maxIterations = count;
+                    break;
+                case "loop":
+                    control = Specification.LoopControlMask.DontUnroll;
+                    break;
+            }
+        }
+
+        if (maxIterations is int n)
+            builder.Insert(new OpLoopMerge(blocks.MergeBlock, blocks.ContinueBlock, control | Specification.LoopControlMask.MaxIterations, new LoopControlParams.MaxIterations(n)));
+        else
+            builder.Insert(new OpLoopMerge(blocks.MergeBlock, blocks.ContinueBlock, control, []));
     }
 }
 
@@ -167,7 +187,7 @@ public partial class While(Expression condition, Statement body, TextLocation in
         // Might need implicit conversion from float/int to bool
         conditionValue = builder.Convert(context, conditionValue, ScalarType.Boolean);
 
-        builder.Insert(new OpLoopMerge(currentEscapeBlocks.MergeBlock, currentEscapeBlocks.ContinueBlock, Loop.LoopControlFromAttribute(Attribute), []));
+        InsertLoopMerge(table, compiler, currentEscapeBlocks, Attribute);
         builder.Insert(new OpBranchConditional(conditionValue.Id, whileBodyBlock, currentEscapeBlocks.MergeBlock, []));
 
         // Body block
@@ -221,7 +241,7 @@ public partial class DoWhile(Statement body, Expression condition, TextLocation 
 
         // Header block: the body always runs once
         builder.CreateBlock(context, headerBlock, $"do_header_{builder.WhileBlockCount}");
-        builder.Insert(new OpLoopMerge(currentEscapeBlocks.MergeBlock, currentEscapeBlocks.ContinueBlock, Loop.LoopControlFromAttribute(Attribute), []));
+        InsertLoopMerge(table, compiler, currentEscapeBlocks, Attribute);
         builder.Insert(new OpBranch(bodyBlock));
 
         // Body block
@@ -262,10 +282,13 @@ public enum ForAnnotationKind
 }
 public record struct ForAnnotation(ForAnnotationKind Kind, int? Count = null);
 
-public partial class For(Statement initializer, Expression cond, List<Statement> update, Statement body, TextLocation info, ShaderAttribute? attribute = null) : Loop(info)
+public partial class For(Statement initializer, Expression? cond, List<Statement> update, Statement body, TextLocation info, ShaderAttribute? attribute = null) : Loop(info)
 {
     public Statement Initializer { get; set; } = initializer;
-    public Expression Condition { get; set; } = cond;
+    /// <summary>
+    /// The condition checked before each iteration, or <c>null</c> when the loop has none and only leaves through <c>break</c> or <c>return</c>.
+    /// </summary>
+    public Expression? Condition { get; set; } = cond;
     public List<Statement> Update { get; set; } = update;
     public Statement Body { get; set; } = body;
     public ShaderAttribute? Attribute = attribute;
@@ -276,7 +299,7 @@ public partial class For(Statement initializer, Expression cond, List<Statement>
     {
         table.Push();
         Initializer.ProcessSymbol(table);
-        Condition.ProcessSymbol(table);
+        Condition?.ProcessSymbol(table);
         Body.ProcessSymbol(table);
         foreach (var update in Update)
             update.ProcessSymbol(table);
@@ -302,15 +325,22 @@ public partial class For(Statement initializer, Expression cond, List<Statement>
         // Check block
         builder.CreateBlock(context, forCheckBlock, $"for_check_{builder.ForBlockCount}");
 
-        var conditionValue = Condition.CompileAsValue(table, compiler);
-        if (Condition.ValueType is not ScalarType)
-            table.AddError(new(Condition.Info, "for statement condition expression must evaluate to a scalar"));
+        SpirvValue? conditionValue = null;
+        if (Condition != null)
+        {
+            conditionValue = Condition.CompileAsValue(table, compiler);
+            if (Condition.ValueType is not ScalarType)
+                table.AddError(new(Condition.Info, "for statement condition expression must evaluate to a scalar"));
 
-        // Might need implicit conversion from float/int to bool
-        conditionValue = builder.Convert(context, conditionValue, ScalarType.Boolean);
+            // Might need implicit conversion from float/int to bool
+            conditionValue = builder.Convert(context, conditionValue.Value, ScalarType.Boolean);
+        }
 
-        builder.Insert(new OpLoopMerge(currentEscapeBlocks.MergeBlock, currentEscapeBlocks.ContinueBlock, Loop.LoopControlFromAttribute(Attribute), []));
-        builder.Insert(new OpBranchConditional(conditionValue.Id, forBodyBlock, currentEscapeBlocks.MergeBlock, []));
+        InsertLoopMerge(table, compiler, currentEscapeBlocks, Attribute);
+        if (conditionValue is { } condition)
+            builder.Insert(new OpBranchConditional(condition.Id, forBodyBlock, currentEscapeBlocks.MergeBlock, []));
+        else
+            builder.Insert(new OpBranch(forBodyBlock));
 
         // Body block
         builder.CreateBlock(context, forBodyBlock, $"for_body_{builder.ForBlockCount}");

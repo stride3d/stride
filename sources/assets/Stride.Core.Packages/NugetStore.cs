@@ -187,13 +187,18 @@ public partial class NugetStore : INugetDownloadProgress
     public const string NightlyFeedName = "Stride Nightly";
 
     /// <summary>
-    /// Adds a package source for this store only, the NuGet.config left as is (unless a source has that URL already): its
-    /// packages are listed, but not installed, since the restore of an install reads the NuGet.config sources.
+    /// Adds a package source for this store only, the NuGet.config left as is (unless a source has that URL already): this
+    /// store lists and installs its packages, but the later restores of Game Studio and of the projects read only the
+    /// NuGet.config sources.
     /// </summary>
     public void AddSessionPackageSource(string name, string url)
     {
-        if (!HasPackageSource(url))
-            PackageSources = [.. PackageSources, new PackageSource(url, name)];
+        if (HasPackageSource(url))
+            return;
+
+        var source = new PackageSource(url, name);
+        sessionSources.Add(source);
+        PackageSources = [.. PackageSources, source];
     }
 
     /// <summary>
@@ -218,7 +223,7 @@ public partial class NugetStore : INugetDownloadProgress
             settings.AddOrUpdate("packageSources", new SourceItem(name, url));
         settings.SaveToDisk();
 
-        PackageSources = new PackageSourceProvider(settings).LoadPackageSources().Where(source => source.IsEnabled).ToList();
+        PackageSources = [.. new PackageSourceProvider(settings).LoadPackageSources().Where(source => source.IsEnabled), .. sessionSources];
     }
 
     private readonly NugetSourceRepositoryProvider sourceRepositoryProvider;
@@ -282,6 +287,12 @@ public partial class NugetStore : INugetDownloadProgress
     private ILogger NativeLogger => new NugetLogger(Logger);
 
     private IEnumerable<PackageSource> PackageSources { get; set; }
+
+    private readonly List<PackageSource> sessionSources = [];
+
+    // The local folders that are dev feeds (bin/packages, nugetdev): not a session source, such as the download of a CI run,
+    // whose packages are installed with their dependencies rather than copied into the global packages folder one by one.
+    private IEnumerable<PackageSource> LocalFolderFeeds => PackageSources.Where(source => source.IsLocal && !sessionSources.Contains(source));
 
     /// <summary>
     /// Helper to locate packages.
@@ -443,10 +454,8 @@ public partial class NugetStore : INugetDownloadProgress
 
         // Loose nupkgs in configured local-folder sources (e.g. a dev worktree's bin/packages) not yet mirrored
         // into the global folder. The global folder above wins on duplicates (extracted form preferred).
-        foreach (var source in PackageSources)
+        foreach (var source in LocalFolderFeeds)
         {
-            if (!source.IsLocal)
-                continue;
             try
             {
                 foreach (var info in LocalFolderUtility.GetPackagesV2(source.Source, NativeLogger))
@@ -489,11 +498,8 @@ public partial class NugetStore : INugetDownloadProgress
             {
                 localFolderResources = [];
                 localFolderCacheContext = new SourceCacheContext();
-                foreach (var source in PackageSources)
+                foreach (var source in LocalFolderFeeds)
                 {
-                    if (!source.IsLocal)
-                        continue;
-
                     try
                     {
                         var repository = Repository.Factory.GetCoreV3(source.Source);
@@ -667,7 +673,7 @@ public partial class NugetStore : INugetDownloadProgress
 
                 // Exactly this version: a bare version is ">=" to NuGet, which would silently take a higher one.
                 var exactVersion = new VersionRange(version.ToNuGetVersion(), includeMinVersion: true, version.ToNuGetVersion(), includeMaxVersion: true);
-                await RestorePackageCore(packageId, exactVersion, targetFrameworks, settings, installPath, "StrideLauncher", Path.Combine(Path.GetTempPath(), $"StrideLauncher-{packageId}-{version}"), OnPackageInstalled, cancellationToken);
+                await RestorePackageCore(packageId, exactVersion, targetFrameworks, settings, installPath, "StrideLauncher", Path.Combine(Path.GetTempPath(), $"StrideLauncher-{packageId}-{version}"), OnPackageInstalled, cancellationToken, [.. sessionSources.Select(source => source.Source)]);
 
                 if (packageId == "Xenko" && version < new PackageVersion(3, 0, 0, 0))
                 {
@@ -1427,7 +1433,7 @@ public partial class NugetStore : INugetDownloadProgress
     {
         return version < new PackageVersion(3, 1, 0, 0)
             ? File.Exists(GetRedirectFile(packagePath, packageId))
-            : (version.SpecialVersion?.StartsWith("dev", StringComparison.Ordinal) == true && !version.SpecialVersion.Contains('.'));
+            : IsDevVersion(version);
     }
 
     /// <summary>
@@ -1450,17 +1456,15 @@ public partial class NugetStore : INugetDownloadProgress
 
     /// <summary>
     /// Gets whether <paramref name="version"/> is the version of a local build: its label has a dev part, as in
-    /// 4.5.0-dev, 4.5.0-dev3 or 4.5.0-beta8-dev3. A local build can be built again under the same version.
+    /// 4.5.0-dev, 4.5.0-dev3, 4.5.0-beta8-dev3 or a fork's 4.5.0-mystudio-dev3. A local build can be built again under the
+    /// same version.
     /// </summary>
     public static bool IsDevVersion(PackageVersion version)
     {
         return version.SpecialVersion?.Split('-').Any(x => x.StartsWith("dev", StringComparison.Ordinal) && x.Skip(3).All(char.IsAsciiDigit)) == true;
     }
 
-    public bool IsDevRedirectPackage(NugetServerPackage package)
-    {
-        return package.Version.SpecialVersion?.StartsWith("dev", StringComparison.Ordinal) == true && !package.Version.SpecialVersion.Contains('.');
-    }
+    public bool IsDevRedirectPackage(NugetServerPackage package) => IsDevVersion(package.Version);
 
     void INugetDownloadProgress.DownloadStarted(long length)
     {

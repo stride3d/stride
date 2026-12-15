@@ -57,18 +57,35 @@ if (string.IsNullOrEmpty(solution))
     solution = Path.Combine(strideRoot, "Stride.slnx");
 }
 
+// The suffix that names this checkout (-dev3), which ends the dev versions it made, in Stride (4.5.11-dev3) and in a
+// fork (4.5.11-mystudio-dev3): the prune below finds this checkout's packages by it.
+var checkoutSuffix = "";
 if (string.IsNullOrEmpty(version))
 {
     // Dev package versions are the committed MajorMinor.Patch without its prerelease suffix (see StrideVersionTasks.cs),
-    // plus the -devN suffix from the generated overlay when present.
+    // plus the dev suffix from the generated overlay when present.
     var generatedFile = Path.Combine(strideRoot, "sources", "shared", "SharedAssemblyInfo.Generated.cs");
     var plainFile = Path.Combine(strideRoot, "sources", "shared", "SharedAssemblyInfo.cs");
     var plainText = File.ReadAllText(plainFile);
+    var generatedText = File.Exists(generatedFile) ? File.ReadAllText(generatedFile) : "";
     var mmMatch = Regex.Match(plainText, @"MajorMinor\s*=\s*""([^""]+)""");
     var patchMatch = Regex.Match(plainText, @"\bPatch\s*=\s*""([^""]+)""");
-    var suffixMatch = File.Exists(generatedFile) ? Regex.Match(File.ReadAllText(generatedFile), @"NuGetVersionSuffix\s*=\s*""([^""]*)""") : Match.Empty;
+    var suffixMatch = Regex.Match(generatedText, @"NuGetVersionSuffix\s*=\s*""([^""]*)""");
     if (!mmMatch.Success || !patchMatch.Success) throw new Exception("Could not determine version from SharedAssemblyInfo");
+    // A package build (StrideGitVersion) leaves its release overlay, with build metadata, until the next dev build
+    // rewrites it: its suffix (-beta) is no dev version.
+    if (Regex.Match(generatedText, @"BuildMetadata\s*=\s*""([^""]*)""").Groups[1].Value is { Length: > 0 } metadata)
+    {
+        Console.Error.WriteLine($"ERROR: {generatedFile} is the version of a package build ({metadata}), not a dev build's: build the checkout once, then run this again.");
+        return 1;
+    }
     version = mmMatch.Groups[1].Value + "." + patchMatch.Groups[1].Value + (suffixMatch.Success ? suffixMatch.Groups[1].Value : "");
+    checkoutSuffix = Regex.Match(generatedText, @"\bCheckoutSuffix\s*=\s*""([^""]*)""").Groups[1].Value;
+}
+else if (version.IndexOf('-') is var dash and >= 0)
+{
+    // A version given by hand: its whole label names the checkout
+    checkoutSuffix = version[dash..];
 }
 
 if (adopt.Length == 0) // an adopt runs inside a build: its one line is printed by the build itself
@@ -413,13 +430,13 @@ Console.WriteLine($"Mirrored {generatedStubs.Count} stub package(s) into bin/pac
 // Prune this worktree's superseded versions from NugetDev (shared across worktrees) and from the NuGet
 // cache: each version bump would otherwise leave about 0.45 GB behind per checkout. A build adopting its
 // first project on a new number does it too, since a full run is rare. The -devN suffix identifies the owner:
-// any older stamp with the same suffix belongs to this worktree; its manifest lists exactly what was deployed,
-// so delete those files (their bin/packages mirrors and extracted copies) plus the stamp. Other suffixes untouched.
-// A package in use stays on the stamp, the only list of what to prune, so the next run tries it again.
-var suffixIdx = version.IndexOf('-');
-if (suffixIdx >= 0)
+// any older stamp with the same suffix belongs to this worktree, a fork's (-mystudio-devN) included; its manifest
+// lists exactly what was deployed, so delete those files (their bin/packages mirrors and extracted copies) plus the
+// stamp. Other suffixes untouched. A package in use stays on the stamp, the only list of what to prune, so the next
+// run tries it again.
+if (checkoutSuffix.Length > 0)
 {
-    var suffix = version[suffixIdx..];
+    var suffix = checkoutSuffix;
     using (new StampLock())
     {
         foreach (var oldStamp in Directory.GetFiles(nugetDevDir, ".devpackages-*"))
@@ -763,7 +780,10 @@ static HashSet<string> WindowsOnlyProjects(IEnumerable<string> csprojPaths)
 static void ProcessPackage(string pkgPath, string pkgId, ProjectInfo projInfo, Dictionary<string, ProjectInfo> projectMap,
     string nugetDevDir, string nugetPackagesDir, string version, string strideRoot, string configuration)
 {
-    using var zip = ZipFile.Open(pkgPath, ZipArchiveMode.Update);
+    // FileMode.Open: ZipFile.Open would create an empty package for a missing file
+    using var zip = new ZipArchive(File.Open(pkgPath, FileMode.Open, FileAccess.ReadWrite), ZipArchiveMode.Update);
+    if (!zip.Entries.Any(e => !e.FullName.Contains('/') && e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase)))
+        throw new InvalidDataException($"{Path.GetFileName(pkgPath)} has no .nuspec");
 
     // Keep lib/<own>.dll and runtimes/ intact — NuGet's normal asset resolution (compile/runtime, plus
     // IncludeAssets/PrivateAssets filtering) needs an actual entry to operate on. Stripping

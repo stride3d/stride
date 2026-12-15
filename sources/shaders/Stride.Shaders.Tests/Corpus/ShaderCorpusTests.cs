@@ -45,8 +45,7 @@ public partial class ShaderCorpusTests
     {
         var entries = ShaderCorpus.ReadEntries();
         Assert.NotEmpty(entries);
-        foreach (var entry in entries)
-            Assert.Equal(entry.Hash, ShaderCorpusEntry.FromJson(ShaderCorpusEntry.ToJson(entry)).Hash);
+        Assert.Equal(entries.Select(x => x.Hash), ShaderCorpusEntry.FromJson(ShaderCorpusEntry.ToJson(entries)).Select(x => x.Hash));
     }
 
     /// <summary>
@@ -74,8 +73,14 @@ public partial class ShaderCorpusTests
         {
             var baselineUncovered = ReadUncovered(BaselineDirectory);
             var newlyUncovered = uncovered.Where(x => !baselineUncovered.Contains(x.Key)).ToList();
-            report.Uncovered.AddRange(newlyUncovered.Select(x => $"{x.Key} ({x.Value})"));
-            report.Changes.AddRange(newlyUncovered.Select(x => $"{x.Key}\tuncovered\t-\t-"));
+            // A class the baseline neither mixed nor listed is new: no permutation used it before, so none changed
+            var baselineMixed = newlyUncovered.Count > 0 ? MixedClasses(BaselineDirectory) : [];
+            foreach (var (name, file) in newlyUncovered)
+            {
+                var isNew = !baselineMixed.Contains(name);
+                report.Uncovered.Add($"{name} ({file}){(isNew ? ", new" : "")}");
+                report.Changes.Add($"{name}\t{(isNew ? "new uncovered" : "uncovered")}\t-\t-");
+            }
         }
         Check(report, current.Count);
     }
@@ -316,7 +321,10 @@ public partial class ShaderCorpusTests
         {
             var copy = Path.Combine(outputDirectory, SourcesDirectory, file);
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-            File.Copy(Path.Combine(ShaderCorpus.RepositoryRoot, file), copy);
+            if (ShaderCorpus.EntryClassText(file) is { } entryClass)
+                File.WriteAllText(copy, entryClass);
+            else
+                File.Copy(ShaderCorpus.SourcePath(file), copy);
         }
         total.Stop();
 
@@ -366,6 +374,24 @@ public partial class ShaderCorpusTests
         return File.Exists(path)
             ? File.ReadAllLines(path).Select(x => x.Split('#')[0].Trim()).Where(x => x.Length > 0).ToHashSet(StringComparer.Ordinal)
             : ShaderCorpus.EngineShaderClasses().Keys.ToHashSet(StringComparer.Ordinal);
+    }
+
+    // The classes the permutations of a run mix, from its explain dumps
+    static HashSet<string> MixedClasses(string directory)
+    {
+        var mixed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var platform in ShaderCorpus.SelectedPlatforms)
+        {
+            var platformDirectory = Path.Combine(directory, platform.ToString());
+            if (!Directory.Exists(platformDirectory))
+                continue;
+            foreach (var file in Directory.EnumerateFiles(platformDirectory, "*.explain.txt", SearchOption.AllDirectories))
+            {
+                foreach (System.Text.RegularExpressions.Match match in MixedClass().Matches(File.ReadAllText(file)))
+                    mixed.Add(match.Groups[1].Value);
+            }
+        }
+        return mixed;
     }
 
     static Dictionary<string, string> ParseParts(string value) => value.Split(' ').Select(x => x.Split('=')).ToDictionary(x => x[0], x => x[1]);
@@ -564,13 +590,16 @@ public partial class ShaderCorpusTests
     [System.Text.RegularExpressions.GeneratedRegex(@"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")]
     private static partial System.Text.RegularExpressions.Regex HunkHeader();
 
-    // Next to each .spvasm file, "<file>.lines": the .sdsl files of the module (relative to the repository), an empty line,
-    // then for each line of the .spvasm file "<file index>:<line>" or nothing. The .sdsl files themselves are copied to
-    // SourcesDirectory, so that a baseline kept in a cache still has the text of its lines.
+    // Next to each .spvasm file, "<file>.lines": the .sdsl files of the module (named by ShaderCorpus.SourceName: relative
+    // to the repository or to an external shader root, or the class an entry holds), an empty line, then for each line of the .spvasm file
+    // "<file index>:<line>" or nothing. The .sdsl files themselves are copied to SourcesDirectory, so that a baseline kept
+    // in a cache still has the text of its lines.
     const string LocationsSuffix = ".lines";
     const string SourcesDirectory = "sdsl";
 
-    static string LocationsText(IReadOnlyList<SourceLocation?> locations, ConcurrentDictionary<string, byte> usedFiles)
+    /// <param name="usedFiles">Gets the name of each file the locations point to.</param>
+    /// <param name="externalRoots">Default: <see cref="ShaderCorpus.ExternalShaderRoots"/>.</param>
+    internal static string LocationsText(IReadOnlyList<SourceLocation?> locations, ConcurrentDictionary<string, byte> usedFiles, IReadOnlyList<ExternalShaderRoot>? externalRoots = null)
     {
         var files = new Dictionary<string, int?>(StringComparer.Ordinal);
         var fileList = new List<string>();
@@ -581,13 +610,12 @@ public partial class ShaderCorpusTests
             {
                 if (!files.TryGetValue(l.File, out var index))
                 {
-                    // Files outside the repository have no location
-                    var relative = Path.GetRelativePath(ShaderCorpus.RepositoryRoot, l.File).Replace('\\', '/');
-                    if (!relative.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(relative))
+                    // Files outside the repository and the external shader roots have no location
+                    if (ShaderCorpus.SourceName(l.File, externalRoots) is { } name)
                     {
                         index = fileList.Count;
-                        fileList.Add(relative);
-                        usedFiles.TryAdd(relative, 0);
+                        fileList.Add(name);
+                        usedFiles.TryAdd(name, 0);
                     }
                     files.Add(l.File, index);
                 }

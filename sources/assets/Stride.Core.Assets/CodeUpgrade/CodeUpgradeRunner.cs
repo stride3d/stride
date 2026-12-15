@@ -28,7 +28,23 @@ public interface ICodeUpgradeRunner
     /// Whether any upgrader of <paramref name="pending"/> declares source migrations for the version its project is upgraded
     /// from, so that <see cref="Run"/> has something to migrate and needs a restored solution.
     /// </summary>
+    /// <remarks>
+    /// A migration whose names the code of its project doesn't use (see <see cref="PendingCodeUpgrade.SourceFiles"/>) doesn't
+    /// count, and doesn't run: the report of the project lists it as not needed.
+    /// </remarks>
     bool HasSourceMigrations(IReadOnlyList<PendingCodeUpgrade> pending);
+
+    /// <summary>
+    /// The lowest gate of the source migrations that run for <paramref name="pending"/>, or <c>null</c> when none runs or the
+    /// runner can't tell: a build at or above it no longer has what the migration looks for.
+    /// </summary>
+    PackageVersion? FindFirstGate(PendingCodeUpgrade pending);
+
+    /// <summary>
+    /// Lists, for each source migration of <paramref name="pending"/>, the places of the code of its project with a name it
+    /// changes (see <see cref="UpgradeStepResult.PlacesNotChecked"/>): the project is upgraded without them.
+    /// </summary>
+    void ReportPlaces(PendingCodeUpgrade pending, ILogger log);
 
     /// <summary>
     /// Runs the source migrations of <paramref name="pending"/>.
@@ -52,4 +68,10 @@ public sealed record PendingCodeUpgrade(PackageUpgrader Upgrader, UFile ProjectF
 {
     /// <summary>Where the runner reports what each step did, or <c>null</c>.</summary>
     public UpgraderReport? Report { get; init; }
+
+    /// <summary>
+    /// The full paths of the C# files of the project, as its evaluation lists them, or <c>null</c> when they are not known: then
+    /// every migration runs, whatever names the code uses.
+    /// </summary>
+    public IReadOnlyList<string>? SourceFiles { get; init; }
 }

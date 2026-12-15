@@ -210,7 +210,17 @@ public partial class MethodCall(Identifier name, ShaderExpressionList arguments,
     public SymbolType? MemberCallBaseType { get; set; }
     public SpirvValue? MemberCall { get; set; }
 
+    /// <summary>
+    /// The call is written <c>base.Name(...)</c>.
+    /// </summary>
+    internal bool IsBaseCall { get; set; }
+
     public Symbol? ResolvedFunctionSymbol { get; set; }
+
+    /// <summary>
+    /// The call is to an intrinsic (a function of HLSL, or a method of a texture or buffer), not to a method of a shader.
+    /// </summary>
+    internal bool IsIntrinsic => resolvedIntrinsicOverload != null;
 
     private IIntrinsicCompiler? resolvedIntrinsicCompiler;
     private string? resolvedIntrinsicNamespace;
@@ -240,6 +250,8 @@ public partial class MethodCall(Identifier name, ShaderExpressionList arguments,
             {
                 var overload = resolvedIntrinsic.Overload;
                 CheckAtomicCall(table, ref overload);
+                if (MemberCallBaseType is StructuredBufferType counted && Name.Name is "IncrementCounter" or "DecrementCounter")
+                    table.AddError(new(Info, string.Format(SDSLErrorMessages.SDSL0180, $"{Name}() on a {counted}", counted.BaseType)));
                 resolvedIntrinsicCompiler = resolvedIntrinsic.Compiler;
                 resolvedIntrinsicNamespace = resolvedIntrinsic.Namespace;
                 resolvedIntrinsicOverload = overload;
@@ -587,7 +599,25 @@ public partial class MethodCall(Identifier name, ShaderExpressionList arguments,
 
             // Note: actual override (base/this) will be reevaluted during ShaderMixer, but overload (different signature) won't be changed
             // So we just pick the method with the lowest score
-            functionSymbol = accessibleMethods[0].First().Symbol;
+            var selected = accessibleMethods[0].Select(x => x.Symbol).ToList();
+            functionSymbol = selected[0];
+
+            // Unrelated shaders declare this signature: they are different methods, and the call has to name one
+            var origins = selected.Select(x => x.Origin).Distinct().ToList();
+            if (origins.Count > 1)
+            {
+                // base.Name() in an override of Name is the method it overrides
+                if (IsBaseCall && table.CurrentMethod is { } caller && caller.Id.Name == Name.Name && caller.Type == functionSymbol.Type
+                    && selected.Find(x => x.Origin == caller.Origin && x != caller) is { } overridden)
+                {
+                    functionSymbol = overridden;
+                }
+                else
+                {
+                    table.AddError(new(Info, FormatSeveralOriginsError(table, origins!, (FunctionType)functionSymbol.Type)));
+                    return false;
+                }
+            }
         }
         // An argument without type already has its error
         else if (functionSymbol.Type is FunctionType singleFunctionType && !argumentTypes.Contains(null))
@@ -634,9 +664,13 @@ public partial class PrefixExpression(Operator op, Expression expression, TextLo
         {
             case Operator.Inc:
             case Operator.Dec:
-            case Operator.Not:
                 Expression.ProcessSymbol(table, expectedType);
                 Type = Expression.ValueType;
+                break;
+            case Operator.Not:
+                // As in C++, !x is x == 0: a bool for each component
+                Expression.ProcessSymbol(table);
+                Type = Expression.ValueType!.WithElementType(ScalarType.Boolean);
                 break;
             case Operator.BitwiseNot:
             case Operator.Plus:
@@ -724,10 +758,10 @@ public partial class PrefixExpression(Operator op, Expression expression, TextLo
                     }
                 case Operator.Not:
                     {
+                        Type = valueType.WithElementType(ScalarType.Boolean);
                         if (valueType.GetElementType() is not ScalarType { Type: Scalar.Boolean })
-                            throw new InvalidOperationException();
+                            return builder.BinaryOperation(table, context, valueExpression, Operator.Equals, context.CreateDefaultConstantComposite(valueType), Info);
                         var result = builder.Insert(new OpLogicalNot(valueExpression.TypeId, context.Bound++, valueExpression.Id));
-                        Type = valueType;
                         return new(result.ResultId, result.ResultType);
                     }
                 case Operator.Plus:
@@ -1051,6 +1085,7 @@ public partial class AccessorChainExpression(Expression source, TextLocation inf
     public override void ProcessSymbol(SymbolTable table, SymbolType? expectedType = null)
     {
         ResolveThisMember(table);
+        CheckQualifierIsNotAMember(table);
 
         // A composition is used through its members: Color.Compute()
         Source.AllowComposition = true;
@@ -1089,6 +1124,23 @@ public partial class AccessorChainExpression(Expression source, TextLocation inf
 
         Source = new Identifier(member.Name, member.Info) { MemberOnly = true };
         Accessors.RemoveAt(0);
+    }
+
+    /// <summary>
+    /// <c>X.Method()</c>, where X is a member and also an inherited shader that has the method, could be a call on the member or
+    /// the method of that shader: it is an error (SDSL0198).
+    /// </summary>
+    private void CheckQualifierIsNotAMember(SymbolTable table)
+    {
+        if (Source is not Identifier { Name: not ("this" or "base" or "streams") } qualifier || Accessors.Count == 0 || Accessors[0] is not MethodCall call
+            || table.CurrentShader is not { } shader)
+            return;
+
+        if (!shader.TryResolveSymbol(qualifier.Name, out var member) || member.Id.Kind is SymbolKind.Method or SymbolKind.MethodGroup)
+            return;
+
+        if (shader.InheritedShaders.Exists(x => x.Name == qualifier.Name && x.TryResolveSymbol(call.Name, out var method) && method.Id.Kind is SymbolKind.Method or SymbolKind.MethodGroup))
+            throw new StatementCompileException(new(Info, string.Format(SDSLErrorMessages.SDSL0198, qualifier.Name, call.Name.Name, shader.Name)));
     }
 
     // Since there are many switch case, we do both ProcessSymbols and Compile in the same functions to make sure to not miss anything (depending on if compiler is set)
@@ -1207,6 +1259,8 @@ public partial class AccessorChainExpression(Expression source, TextLocation inf
                         if (compiler == null)
                         {
                             indexer.Index.ProcessSymbol(table);
+                            if (pointerType.BaseType is TextureType indexedTexture)
+                                CheckTextureIndex(indexedTexture, indexer, i);
 
                             // Note: Texture.Load expects one more coordinate
                             // i.e. tex[coord.xy] => tex.Load(int3(coord.xy, 0))
@@ -1336,6 +1390,7 @@ public partial class AccessorChainExpression(Expression source, TextLocation inf
                     if (compiler == null)
                     {
                         methodCall.MemberCallBaseType = ((PointerType)currentValueType).BaseType;
+                        methodCall.IsBaseCall = i == 0 && Source is Identifier { Name: "base" };
                         methodCall.ProcessSymbol(table);
                         accessor.Type = methodCall.Type;
                         break;
@@ -1824,6 +1879,25 @@ public partial class AccessorChainExpression(Expression source, TextLocation inf
         };
 
     public override string ToString() => ToString(Accessors.Count);
+
+    /// <summary>
+    /// Checks that the index of a texture has one value per coordinate: as in DXC, a texture has no conversion for its index.
+    /// </summary>
+    private void CheckTextureIndex(TextureType texture, IndexerExpression indexer, int accessorIndex)
+    {
+        var indexType = indexer.Index.ValueType!;
+        var indexSize = indexType.GetElementCount();
+        var coordinateCount = texture.CoordinateDimension;
+        if (indexSize == coordinateCount)
+            return;
+
+        var coordinateType = ScalarType.UInt.GetVectorOrScalar(coordinateCount);
+        var index = indexer.Index.ToString();
+        var example = indexSize < coordinateCount
+            ? $"{coordinateType}({index}{string.Concat(Enumerable.Repeat(", 0", coordinateCount - indexSize))})"
+            : $"{index}.{"xyzw"[..coordinateCount]}";
+        throw new StatementCompileException(new(indexer.Info, string.Format(SDSLErrorMessages.SDSL0151, ToString(accessorIndex), index, indexType, texture, coordinateType, example)));
+    }
 
     public string ToString(int accessorCount)
     {

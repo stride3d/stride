@@ -33,6 +33,15 @@ public static class Parsers
         return false;
     }
 
+    /// <summary>
+    /// The error of a <c>{</c> that the code ends before closing, at the end of the code.
+    /// </summary>
+    /// <param name="scanner">The scanner, at the end of the code.</param>
+    /// <param name="opened">What the brace opens, such as <c>shader S</c>.</param>
+    public static ParseError UnclosedBrace<TScanner>(ref TScanner scanner, string opened)
+        where TScanner : struct, IScanner
+        => new(string.Format(SDSLErrorMessages.SDSL0051, opened), scanner[scanner.Position], scanner.Memory);
+
     public static bool Spaces0<TScanner>(ref TScanner scanner, ParseResult result, [MaybeNullWhen(false)] out NoNode node, in ParseError? orError = null, bool onlyWhiteSpace = false)
         where TScanner : struct, IScanner
         => new Space0(onlyWhiteSpace).Match(ref scanner, result, out node, in orError);
@@ -93,8 +102,7 @@ public static class Parsers
         isOverride = false;
         isAbstract = false;
         isClone = false;
-        bool matched = false;
-        // legacy
+        var modifiersEnd = position;
         while (
             Tokens.AnyOf(
                 [
@@ -102,14 +110,15 @@ public static class Parsers
                     "override",
                     "clone",
                     "abstract",
-                    "static"
+                    "static",
+                    "inline" // HLSL functions are inline by default.
                 ],
                 ref scanner,
                 out string? match,
                 advance: true)
             && Spaces1(ref scanner, result, out _))
         {
-            matched = true;
+            modifiersEnd = scanner.Position;
             if (match == "stage")
                 isStaged = true;
             else if (match == "override")
@@ -120,11 +129,10 @@ public static class Parsers
                 isAbstract = true;
             else if (match == "static")
                 isStatic = true;
-            else break;
         }
-        if (!advance)
-            scanner.Position = position;
-        return matched;
+        // AnyOf can consume the start of a return type such as inlineResult.
+        scanner.Position = advance ? modifiersEnd : position;
+        return modifiersEnd != position;
     }
 
     public static bool VariableModifiers<TScanner>(ref TScanner scanner, ParseResult result, out bool isStaged, out bool isCompose, out StreamKind streamKind, out InterpolationModifier interpolation, out TypeModifier typeModifier, out StorageClass storageClass, bool advance = true)
@@ -139,6 +147,7 @@ public static class Parsers
         storageClass = StorageClass.None;
         bool matched = false;
         // legacy
+        var modifiersEnd = scanner.Position;
         while (
             Tokens.AnyOf(
                 [
@@ -210,7 +219,10 @@ public static class Parsers
             else if (match == "column_major")
                 typeModifier = TypeModifier.ColumnMajor;
             else break;
+            modifiersEnd = scanner.Position;
         }
+        // AnyOf can consume the start of a type such as sampler or sampleData.
+        scanner.Position = modifiersEnd;
         if (!advance)
             scanner.Position = position;
         return matched;

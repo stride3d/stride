@@ -237,12 +237,14 @@ public unsafe class VulkanFrameRenderer(uint width = 800, uint height = 600, byt
             sType = VkStructureType.PhysicalDeviceVulkan12Features,
             scalarBlockLayout = supportedVulkan12Features.scalarBlockLayout,
         };
+        var enabledFeatures = new VkPhysicalDeviceFeatures { geometryShader = supportedFeatures.features.geometryShader };
 
         using var ppEnabledExtensionNames = new VkStringArray(enabledExtensions);
         var createInfo = new VkDeviceCreateInfo
         {
             sType = VkStructureType.DeviceCreateInfo,
             pNext = &enabledVulkan12Features,
+            pEnabledFeatures = &enabledFeatures,
             queueCreateInfoCount = 1,
             pQueueCreateInfos = &queueCreateInfo,
             enabledExtensionCount = ppEnabledExtensionNames.Length,
@@ -616,6 +618,7 @@ public unsafe class VulkanFrameRenderer(uint width = 800, uint height = 600, byt
             vertexModule = fallbackVertexModule;
             vertexEntryPoint = vertexProbe.FindEntryPoint(SpirvProbe.ExecutionModelVertex);
         }
+        var geometryEntryPoint = probe.FindEntryPoint(SpirvProbe.ExecutionModelGeometry);
         var fragmentEntryPoint = probe.FindEntryPoint(SpirvProbe.ExecutionModelFragment)
             ?? throw new InvalidOperationException("No fragment entry point");
 
@@ -701,15 +704,18 @@ public unsafe class VulkanFrameRenderer(uint width = 800, uint height = 600, byt
 
         // Pipeline
         var vertexEntryPointName = Encoding.UTF8.GetBytes(vertexEntryPoint.Name + "\0");
+        var geometryEntryPointName = Encoding.UTF8.GetBytes((geometryEntryPoint?.Name ?? "") + "\0");
         var fragmentEntryPointName = Encoding.UTF8.GetBytes(fragmentEntryPoint.Name + "\0");
         var bindingDescriptionsArray = bindingDescriptions.ToArray();
         var attributeDescriptionsArray = attributeDescriptions.ToArray();
         fixed (byte* vertexEntryPointNamePtr = vertexEntryPointName)
+        fixed (byte* geometryEntryPointNamePtr = geometryEntryPointName)
         fixed (byte* fragmentEntryPointNamePtr = fragmentEntryPointName)
         fixed (VkVertexInputBindingDescription* bindingDescriptionsPtr = bindingDescriptionsArray)
         fixed (VkVertexInputAttributeDescription* attributeDescriptionsPtr = attributeDescriptionsArray)
         {
-            var stages = stackalloc VkPipelineShaderStageCreateInfo[2];
+            var stages = stackalloc VkPipelineShaderStageCreateInfo[3];
+            var stageCount = 2u;
             stages[0] = new VkPipelineShaderStageCreateInfo
             {
                 sType = VkStructureType.PipelineShaderStageCreateInfo,
@@ -724,6 +730,16 @@ public unsafe class VulkanFrameRenderer(uint width = 800, uint height = 600, byt
                 module = shaderModule,
                 pName = fragmentEntryPointNamePtr,
             };
+            if (geometryEntryPoint != null)
+            {
+                stages[stageCount++] = new VkPipelineShaderStageCreateInfo
+                {
+                    sType = VkStructureType.PipelineShaderStageCreateInfo,
+                    stage = VkShaderStageFlags.Geometry,
+                    module = shaderModule,
+                    pName = geometryEntryPointNamePtr,
+                };
+            }
 
             var vertexInputState = new VkPipelineVertexInputStateCreateInfo
             {
@@ -774,7 +790,7 @@ public unsafe class VulkanFrameRenderer(uint width = 800, uint height = 600, byt
             var pipelineCreateInfo = new VkGraphicsPipelineCreateInfo
             {
                 sType = VkStructureType.GraphicsPipelineCreateInfo,
-                stageCount = 2,
+                stageCount = stageCount,
                 pStages = stages,
                 pVertexInputState = &vertexInputState,
                 pInputAssemblyState = &inputAssemblyState,
