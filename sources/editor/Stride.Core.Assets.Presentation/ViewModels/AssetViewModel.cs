@@ -410,10 +410,15 @@ namespace Stride.Core.Assets.Presentation.ViewModels
             return true;
         }
 
-        protected internal virtual Task UpdateAssetFromSource(Logger logger)
+        /// <summary>
+        /// Reads the source files of the asset, and returns the change that updates the asset from them, or <c>null</c> when there is none.
+        /// </summary>
+        /// <remarks>
+        /// The reading must not change the asset: the change runs later, on the UI thread, in the undo transaction of the update.
+        /// </remarks>
+        protected internal virtual Task<Action> PrepareUpdateFromSource(Logger logger)
         {
-            // Do nothing by default
-            return Task.CompletedTask;
+            return Task.FromResult<Action>(null);
         }
 
         protected override void OnDirtyFlagSet()

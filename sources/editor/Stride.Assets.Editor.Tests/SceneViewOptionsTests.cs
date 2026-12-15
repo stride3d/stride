@@ -112,7 +112,7 @@ public sealed class SceneViewOptionsTests
     }
 
     [Fact]
-    public async Task ComputingTheLightProbesCopiesEachBounceToTheAssetInOneUndoableOperation()
+    public async Task ComputingTheLightProbesCopiesTheResultToTheAssetInOneUndoableOperation()
     {
         await using var fixture = await EntityHierarchyEditorTests.OpenSceneAsync();
         var editor = await EntityHierarchyEditorTests.OpenEditorAsync(fixture);
@@ -133,11 +133,10 @@ public sealed class SceneViewOptionsTests
         var bounce = Enumerable.Repeat(new Color3(1, 0.5f, 0.25f), LightProbeGenerator.LambertHamonicOrder * LightProbeGenerator.LambertHamonicOrder).ToList();
         lightProbes.Result = new() { [entity.Id] = bounce };
 
-        // Two bounces: the coefficients are reset, then each bounce is computed and copied back
+        // Two bounces: the game computes them, then the result goes to the asset
         lighting.LightProbeBounces = 2;
         await lighting.RebuildLightProbesAsync(lighting.LightProbeBounces);
-        Assert.Equal(2, lightProbes.Steps);
-        Assert.Equal(3, lightProbes.Updates);
+        Assert.Equal(2, lightProbes.Bounces);
         Assert.Equal(bounce, probe.Coefficients);
 
         // The reset sets them to black; one undo brings the computed ones back
@@ -153,6 +152,25 @@ public sealed class SceneViewOptionsTests
         Assert.Equal((2, true), (saved.LightProbeBounces, saved.LightProbeWireframe));
         lighting.LoadSettings(new SceneSettingsData { LightProbeBounces = 4, LightProbeWireframe = false });
         Assert.Equal((4, false), (lighting.LightProbeBounces, lightProbes.IsLightProbeVolumesVisible));
+        editor.Destroy();
+    }
+
+    [Fact]
+    public async Task AChangeThatStartsWhileTheLightProbesComputeCanEndAfterThem()
+    {
+        await using var fixture = await EntityHierarchyEditorTests.OpenSceneAsync();
+        var editor = await EntityHierarchyEditorTests.OpenEditorAsync(fixture);
+        using var controller = new FakeEditorGameController(fixture.Session);
+        var computation = new TaskCompletionSource();
+        controller.Services.Add(new FakeLightProbeService { Computation = computation.Task });
+        var lighting = new EditorLightingViewModel(fixture.ServiceProvider, controller, editor);
+
+        // Another command opens a transaction while the game computes, and ends it later
+        var compute = lighting.RebuildLightProbesAsync(1);
+        var change = fixture.Session.UndoRedoService.CreateTransaction();
+        computation.SetResult();
+        await compute;
+        change.Dispose();
         editor.Destroy();
     }
 
@@ -215,22 +233,17 @@ public sealed class SceneViewOptionsTests
     {
         public Dictionary<Guid, List<Color3>> Result { get; set; } = [];
 
-        public int Steps { get; private set; }
+        public Task Computation { get; set; } = Task.CompletedTask;
 
-        public int Updates { get; private set; }
+        public int Bounces { get; private set; }
 
         public bool IsLightProbeVolumesVisible { get; set; }
 
-        public Task<Dictionary<Guid, List<Color3>>> RequestLightProbesStep()
+        public async Task<Dictionary<Guid, List<Color3>>> ComputeLightProbeCoefficients(int bounces)
         {
-            Steps++;
-            return Task.FromResult(Result.ToDictionary(x => x.Key, x => new List<Color3>(x.Value)));
-        }
-
-        public Task UpdateLightProbeCoefficients()
-        {
-            Updates++;
-            return Task.CompletedTask;
+            Bounces = bounces;
+            await Computation;
+            return bounces > 0 ? Result.ToDictionary(x => x.Key, x => new List<Color3>(x.Value)) : [];
         }
     }
 }

@@ -288,10 +288,8 @@ public sealed class EditorViewPopupsTests
 
         // The lighting toolbar computes the light probes through the shared interface, on the game thread; a service
         // whose game isn't running has no light probe to compute
-        Assert.Empty(await lightProbes.RequestLightProbesStep());
+        Assert.Empty(await lightProbes.ComputeLightProbeCoefficients(1));
         Assert.Equal(1, controller.Calls);
-        await lightProbes.UpdateLightProbeCoefficients();
-        Assert.Equal(2, controller.Calls);
         lightProbes.IsLightProbeVolumesVisible = false;
         Assert.False(lightProbes.IsLightProbeVolumesVisible);
     }

@@ -120,27 +120,47 @@ public sealed class AssetSourceTrackerViewModel : DispatcherViewModel, IAssetSou
         workProgress.RegisterProgressStatus(logger, true);
 
         workProgress.ServiceProvider.Get<IProgressWindowService>().ShowProgressWindow(workProgress, ProgressWindowDelay);
-        var undoRedo = ServiceProvider.Get<IUndoRedoService>();
-        using (var transaction = undoRedo.CreateTransaction())
+        try
         {
-            var tasks = new List<Task>();
-            var updated = new List<AssetViewModel>();
+            var reads = new List<(AssetViewModel Asset, Task<Action> Read)>();
             foreach (var asset in assets)
             {
-                updated.Add(asset);
                 logger.Verbose($"Updating {asset.Url}...");
-                var task = asset.Sources.UpdateAssetFromSource(logger);
-                // Continuation might swallow exceptions, careful to keep the original task like this
-                task.ContinueWith(_ => logger.Verbose($"{asset.Url} updated")).Forget();
-                tasks.Add(task);
+                reads.Add((asset, asset.Sources.PrepareUpdateFromSource(logger)));
             }
-            await Task.WhenAll(tasks);
-            logger.Info("Update completed...");
-            // One asset (its "Update from source" button) keeps the name it had when the asset ran the update itself
-            undoRedo.SetName(transaction, updated.Count == 1 ? $"Update [{updated[0].Url}] from its source(s)" : $"Update {tasks.Count} asset(s) from their source(s)");
-        }
 
-        await workProgress.NotifyWorkFinished(false, logger.HasErrors);
+            // An asset whose sources can't be read is left as it is
+            var updates = new List<(AssetViewModel Asset, Action Update)>();
+            foreach (var (asset, read) in reads)
+            {
+                try
+                {
+                    updates.Add((asset, await read));
+                }
+                catch (Exception e)
+                {
+                    logger.Error($"An exception occurred while updating asset [{asset.Url}] from its source(s).", e);
+                }
+            }
+
+            // Opened after the reads: a transaction held across an await can end while a later one is still open
+            var undoRedo = ServiceProvider.Get<IUndoRedoService>();
+            using (var transaction = undoRedo.CreateTransaction())
+            {
+                foreach (var (asset, update) in updates)
+                {
+                    update();
+                    logger.Verbose($"{asset.Url} updated");
+                }
+                logger.Info("Update completed...");
+                // One asset (its "Update from source" button) keeps the name it had when the asset ran the update itself
+                undoRedo.SetName(transaction, updates.Count == 1 ? $"Update [{updates[0].Asset.Url}] from its source(s)" : $"Update {updates.Count} asset(s) from their source(s)");
+            }
+        }
+        finally
+        {
+            await workProgress.NotifyWorkFinished(false, logger.HasErrors);
+        }
     }
 
     /// <summary>
