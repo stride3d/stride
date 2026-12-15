@@ -57,8 +57,8 @@ namespace Stride.Assets.Editor.AssemblyReloading
         /// them: they bring no swap, but an open editor may not follow what they declare.</param>
         /// <param name="versionChanges">The dependencies that load another version: they change before the swap, so that the
         /// reloaded assemblies resolve the new versions.</param>
-        /// <returns><see langword="false"/> when an asset could not be read before the swap (a getter of the game code threw):
-        /// the error is logged and nothing changed.</returns>
+        /// <returns><see langword="false"/> when an asset could not be read before the swap (a getter of the game code threw),
+        /// or a step of the swap failed and what it changed was undone: the error is logged.</returns>
         public static bool Reload([NotNull] SessionViewModel session, ILogger log, Action postReloadAction, Action undoAction, [NotNull] Dictionary<PackageLoadedAssembly, string> modifiedAssemblies, Func<IReadOnlySet<Assembly>> loadAssemblies = null, IReadOnlyList<DependencyVersionChange> versionChanges = null)
         {
             var assemblyContainer = session.AssemblyContainer;
@@ -66,10 +66,11 @@ namespace Stride.Assets.Editor.AssemblyReloading
             // Every assembly the operation swaps: an object of one left out would keep the types of the unloaded copy
             var loadedAssembliesSet = new HashSet<Assembly>(modifiedAssemblies.Select(x => x.Key.Assembly).NotNull());
 
+            const string notReloaded = "No assembly was reloaded";
             // Serialize types from unloaded assemblies as Yaml, out of the fixup context: its operations would make a reload that
             // stops here a change of the undo history
             var unloadingVisitor = new UnloadingVisitor(log, loadedAssembliesSet);
-            if (CollectItemsToReload(session, unloadingVisitor, log, "No assembly was reloaded") is not { } assetItemsToReload)
+            if (CollectItemsToReload(session, unloadingVisitor, log, notReloaded) is not { } assetItemsToReload)
                 return false;
 
             var addedAssemblies = loadAssemblies?.Invoke() ?? new HashSet<Assembly>();
@@ -77,77 +78,61 @@ namespace Stride.Assets.Editor.AssemblyReloading
             var editorCode = DeclaresGameEditorCode(session, loadedAssembliesSet.Concat(addedAssemblies))
                              || modifiedAssemblies.Values.Any(DeclaresGameEditorCode);
 
-            using (session.CreateAssetFixupContext())
+            var editors = new ReloadedEditors(session);
+            var reopened = FindEditorsThatCannotFollow(session, loadedAssembliesSet, editorCode, WholeAssets(assetItemsToReload));
+            var changed = editors.ReopenAround(reopened, log, () => ChangeOrRollBack(session, log, notReloaded, () =>
             {
-                var editors = new ReloadedEditors(session);
-                var reopened = FindEditorsThatCannotFollow(session, loadedAssembliesSet, editorCode, WholeAssets(assetItemsToReload));
-                editors.ReopenAround(reopened, log, () =>
+                // Undone after the swap
+                if (versionChanges?.Count > 0)
                 {
-                    // Undone after the swap
-                    if (versionChanges?.Count > 0)
-                    {
-                        void ApplyVersions() => versionChanges.ForEach(x => x.Apply());
-                        void RevertVersions() => Enumerable.Reverse(versionChanges).ForEach(x => x.Revert());
-                        ApplyVersions();
-                        session.UndoRedoService.PushOperation(new AnonymousDirtyingOperation([], RevertVersions, ApplyVersions));
-                    }
+                    void ApplyVersions() => versionChanges.ForEach(x => x.Apply());
+                    void RevertVersions() => Enumerable.Reverse(versionChanges).ForEach(x => x.Revert());
+                    ApplyVersions();
+                    session.UndoRedoService.PushOperation(new AnonymousDirtyingOperation([], RevertVersions, ApplyVersions));
+                }
 
-                    // On an undo, the reloaded copies are the ones that go
-                    var newCopies = new HashSet<Assembly>();
-                    editors.PushCloseBeforeSwap(loadedAssembliesSet, newCopies, editorCode);
+                // On an undo, the reloaded copies are the ones that go
+                var newCopies = new HashSet<Assembly>();
+                editors.PushCloseBeforeSwap(loadedAssembliesSet, newCopies, editorCode);
 
-                    // Unset the objects of the unloaded assemblies
-                    try
-                    {
-                        ClearNodes(session, editors, assetItemsToReload);
-                    }
-                    catch (Exception e)
-                    {
-                        log.Error("Could not prepare asset for assembly reload", e);
-                        throw;
-                    }
+                // Unset the objects of the unloaded assemblies
+                if (!ClearNodes(session, editors, assetItemsToReload, log, notReloaded))
+                    return false;
 
-                    // Reload assemblies
-                    var reloadOperation = new ReloadAssembliesOperation(assemblyContainer, modifiedAssemblies, []);
-                    session.UndoRedoService.SetName(reloadOperation, "Reload assemblies");
-                    reloadOperation.Execute(log);
-                    session.UndoRedoService.PushOperation(reloadOperation);
-                    newCopies.UnionWith(modifiedAssemblies.Keys.Select(x => x.Assembly).NotNull());
+                // Reload assemblies
+                var reloadOperation = new ReloadAssembliesOperation(assemblyContainer, modifiedAssemblies, []);
+                session.UndoRedoService.SetName(reloadOperation, "Reload assemblies");
+                reloadOperation.Execute(log);
+                session.UndoRedoService.PushOperation(reloadOperation);
+                newCopies.UnionWith(modifiedAssemblies.Keys.Select(x => x.Assembly).NotNull());
 
-                    postReloadAction();
-                    var postReloadOperation = new AnonymousDirtyingOperation([], postReloadAction, postReloadAction);
-                    session.UndoRedoService.PushOperation(postReloadOperation);
-                    session.UndoRedoService.SetName(postReloadOperation, "Post reload action");
+                postReloadAction();
+                var postReloadOperation = new AnonymousDirtyingOperation([], postReloadAction, postReloadAction);
+                session.UndoRedoService.PushOperation(postReloadOperation);
+                session.UndoRedoService.SetName(postReloadOperation, "Post reload action");
 
-                    // Restore deserialized objects (or IUnloadable if it didn't work)
-                    try
-                    {
-                        PostAssemblyReloading(session.UndoRedoService, session.AssetNodeContainer, editors, log, assetItemsToReload);
-                    }
-                    catch (Exception e)
-                    {
-                        log.Error("Could not restore asset after assembly reload", e);
-                        throw;
-                    }
+                // Restore deserialized objects (or IUnloadable if it didn't work)
+                if (!PostAssemblyReloading(session.UndoRedoService, session.AssetNodeContainer, editors, log, assetItemsToReload, notReloaded))
+                    return false;
 
-                    var undoOperation = new AnonymousDirtyingOperation(Enumerable.Empty<IDirtiable>(), undoAction, null);
-                    session.UndoRedoService.PushOperation(undoOperation);
-                    session.UndoRedoService.SetName(undoOperation, "Undo action");
+                var undoOperation = new AnonymousDirtyingOperation(Enumerable.Empty<IDirtiable>(), undoAction, null);
+                session.UndoRedoService.PushOperation(undoOperation);
+                session.UndoRedoService.SetName(undoOperation, "Undo action");
 
-                    editors.PushReopenAfterSwap();
-                });
-            }
+                editors.PushReopenAfterSwap();
+                return true;
+            }));
 
             session.ActiveProperties.RefreshSelectedPropertiesAsync().Forget();
-            return true;
+            return changed;
         }
 
         /// <summary>
         /// Unloads a game assembly within the editor (no reload): live instances of its types are serialized
         /// to Yaml and restored as <see cref="IUnloadable"/>, preserving their content for a later reload.
         /// </summary>
-        /// <returns><see langword="false"/> when an asset could not be read before the unload (a getter of the game code threw):
-        /// the error is logged and nothing changed.</returns>
+        /// <returns><see langword="false"/> when an asset could not be read before the unload (a getter of the game code threw),
+        /// or a step of the unload failed and what it changed was undone: the error is logged.</returns>
         public static bool Unload([NotNull] SessionViewModel session, ILogger log, Action postUnloadAction, Action undoAction, [NotNull] Package package, [NotNull] PackageLoadedAssembly unloadedAssembly)
         {
             var unloadedAssembliesSet = new HashSet<Assembly>();
@@ -156,62 +141,83 @@ namespace Stride.Assets.Editor.AssemblyReloading
 
             var editorCode = DeclaresGameEditorCode(session, unloadedAssembliesSet);
 
+            const string notUnloaded = "No assembly was unloaded";
             // Serialize live instances of the assembly's types as Yaml, out of the fixup context (see Reload)
             var unloadingVisitor = new UnloadingVisitor(log, unloadedAssembliesSet);
-            if (CollectItemsToReload(session, unloadingVisitor, log, "No assembly was unloaded") is not { } assetItemsToReload)
+            if (CollectItemsToReload(session, unloadingVisitor, log, notUnloaded) is not { } assetItemsToReload)
                 return false;
 
-            using (session.CreateAssetFixupContext())
+            var editors = new ReloadedEditors(session);
+            var reopened = FindEditorsThatCannotFollow(session, unloadedAssembliesSet, editorCode, WholeAssets(assetItemsToReload));
+            var changed = editors.ReopenAround(reopened, log, () => ChangeOrRollBack(session, log, notUnloaded, () =>
             {
-                var editors = new ReloadedEditors(session);
-                var reopened = FindEditorsThatCannotFollow(session, unloadedAssembliesSet, editorCode, WholeAssets(assetItemsToReload));
-                editors.ReopenAround(reopened, log, () =>
-                {
-                    // On an undo, the assembly comes back with what it declares
-                    editors.PushCloseBeforeSwap(unloadedAssembliesSet, new HashSet<Assembly>(), editorCode);
+                // On an undo, the assembly comes back with what it declares
+                editors.PushCloseBeforeSwap(unloadedAssembliesSet, new HashSet<Assembly>(), editorCode);
 
-                    // Unset the objects of the unloaded assembly
-                    try
-                    {
-                        ClearNodes(session, editors, assetItemsToReload);
-                    }
-                    catch (Exception e)
-                    {
-                        log.Error("Could not prepare asset for assembly unload", e);
-                        throw;
-                    }
+                // Unset the objects of the unloaded assembly
+                if (!ClearNodes(session, editors, assetItemsToReload, log, notUnloaded))
+                    return false;
 
-                    var unloadOperation = new UnloadAssembliesOperation(session.AssemblyContainer, package, unloadedAssembly, []);
-                    session.UndoRedoService.SetName(unloadOperation, "Unload assemblies");
-                    unloadOperation.Execute(log);
-                    session.UndoRedoService.PushOperation(unloadOperation);
+                var unloadOperation = new UnloadAssembliesOperation(session.AssemblyContainer, package, unloadedAssembly, []);
+                session.UndoRedoService.SetName(unloadOperation, "Unload assemblies");
+                unloadOperation.Execute(log);
+                session.UndoRedoService.PushOperation(unloadOperation);
 
-                    postUnloadAction();
-                    var postUnloadOperation = new AnonymousDirtyingOperation([], postUnloadAction, postUnloadAction);
-                    session.UndoRedoService.PushOperation(postUnloadOperation);
-                    session.UndoRedoService.SetName(postUnloadOperation, "Post unload action");
+                postUnloadAction();
+                var postUnloadOperation = new AnonymousDirtyingOperation([], postUnloadAction, postUnloadAction);
+                session.UndoRedoService.PushOperation(postUnloadOperation);
+                session.UndoRedoService.SetName(postUnloadOperation, "Post unload action");
 
-                    // Restore the cleared items: with the assembly gone they deserialize as IUnloadable
-                    try
-                    {
-                        PostAssemblyReloading(session.UndoRedoService, session.AssetNodeContainer, editors, log, assetItemsToReload);
-                    }
-                    catch (Exception e)
-                    {
-                        log.Error("Could not restore asset after assembly unload", e);
-                        throw;
-                    }
+                // Restore the cleared items: with the assembly gone they deserialize as IUnloadable
+                if (!PostAssemblyReloading(session.UndoRedoService, session.AssetNodeContainer, editors, log, assetItemsToReload, notUnloaded))
+                    return false;
 
-                    var undoOperation = new AnonymousDirtyingOperation(Enumerable.Empty<IDirtiable>(), undoAction, null);
-                    session.UndoRedoService.PushOperation(undoOperation);
-                    session.UndoRedoService.SetName(undoOperation, "Undo action");
+                var undoOperation = new AnonymousDirtyingOperation(Enumerable.Empty<IDirtiable>(), undoAction, null);
+                session.UndoRedoService.PushOperation(undoOperation);
+                session.UndoRedoService.SetName(undoOperation, "Undo action");
 
-                    editors.PushReopenAfterSwap();
-                });
-            }
+                editors.PushReopenAfterSwap();
+                return true;
+            }));
 
             session.ActiveProperties.RefreshSelectedPropertiesAsync().Forget();
-            return true;
+            return changed;
+        }
+
+        /// <summary>
+        /// Makes the changes of a reload or an unload in a transaction of their own: when a step fails, what they did so far is
+        /// undone and dropped, so that the session and its undo history stay as they were.
+        /// </summary>
+        /// <param name="change">Makes the changes; <see langword="false"/> when a step failed, which it logged.</param>
+        private static bool ChangeOrRollBack(SessionViewModel session, ILogger log, string nothingChanged, Func<bool> change)
+        {
+            var undoRedo = session.UndoRedoService;
+            using var transaction = undoRedo.CreateTransaction();
+            bool changed;
+            try
+            {
+                using (session.CreateAssetFixupContext())
+                {
+                    changed = change();
+                }
+            }
+            catch (Exception e)
+            {
+                log.Error($"The assemblies can't be changed: {e.Message} The changes made so far are undone. {nothingChanged}", e);
+                changed = false;
+            }
+            if (changed)
+                return true;
+
+            try
+            {
+                undoRedo.Cancel(transaction);
+            }
+            catch (Exception e)
+            {
+                log.Error($"The changes made so far can't all be undone: {e.Message} Reload the session without saving it", e);
+            }
+            return false;
         }
 
         /// <returns><see langword="null"/> when an asset could not be read: the error, ended by <paramref name="nothingChanged"/>, is logged.</returns>
@@ -266,17 +272,28 @@ namespace Stride.Assets.Editor.AssemblyReloading
         private static IEnumerable<AssetViewModel> WholeAssets(Dictionary<AssetViewModel, List<ItemToReload>> assetItemsToReload)
             => assetItemsToReload.Where(x => x.Value.Any(item => item.ExpectedType == typeof(Asset))).Select(x => x.Key);
 
-        private static void ClearNodes(SessionViewModel session, ReloadedEditors editors, Dictionary<AssetViewModel, List<ItemToReload>> assetItemsToReload)
+        /// <returns><see langword="false"/> when an asset could not be cleared: the error, ended by <paramref name="nothingChanged"/>, is logged.</returns>
+        private static bool ClearNodes(SessionViewModel session, ReloadedEditors editors, Dictionary<AssetViewModel, List<ItemToReload>> assetItemsToReload, ILogger log, string nothingChanged)
         {
             foreach (var (asset, itemsToReload) in assetItemsToReload)
             {
-                // We apply changes in opposite visit order so that indices remains valid when we remove objects while iterating
-                for (int index = itemsToReload.Count - 1; index >= 0; index--)
+                try
                 {
-                    // Remove (collections) or replace nodes with null (members) so that we can unload assemblies
-                    ClearNode(session.UndoRedoService, editors, asset, itemsToReload[index]);
+                    // We apply changes in opposite visit order so that indices remains valid when we remove objects while iterating
+                    for (int index = itemsToReload.Count - 1; index >= 0; index--)
+                    {
+                        // Remove (collections) or replace nodes with null (members) so that we can unload assemblies
+                        ClearNode(session.UndoRedoService, editors, asset, itemsToReload[index]);
+                    }
+                }
+                catch (Exception e)
+                {
+                    // A setter of the game code or a handler of the changes can throw
+                    log.Error($"[{asset.Url}] can't be cleared: {e.Message} The changes made so far are undone. {nothingChanged}", e);
+                    return false;
                 }
             }
+            return true;
         }
 
         /// <summary>
@@ -391,23 +408,24 @@ namespace Stride.Assets.Editor.AssemblyReloading
             /// Runs the change with the editors of these assets closed, and opens them again at their place afterwards, even
             /// when the change failed.
             /// </summary>
-            public void ReopenAround(IReadOnlyList<AssetViewModel> assets, ILogger log, Action change)
+            /// <param name="change">Makes the change; <see langword="false"/> when it failed and was undone.</param>
+            public bool ReopenAround(IReadOnlyList<AssetViewModel> assets, ILogger log, Func<bool> change)
             {
                 if (EditorsManager is not { } editorsManager || assets.Count == 0)
-                {
-                    change();
-                    return;
-                }
+                    return change();
 
+                var changed = false;
                 void Reopen(int index)
                 {
                     if (index == assets.Count)
-                        change();
+                        changed = change();
                     else
                         editorsManager.ReopenAssetEditorAsync(assets[index], () => Reopen(index + 1)).Forget();
                 }
                 Reopen(0);
-                log?.Info($"Reopened the editors of {string.Join(", ", assets.Select(x => x.Url))}: they can't follow the reloaded assemblies in place (the asset's own type, the editor, an editor game service, gizmos or render features).");
+                if (changed)
+                    log?.Info($"Reopened the editors of {string.Join(", ", assets.Select(x => x.Url))}: they can't follow the reloaded assemblies in place (the asset's own type, the editor, an editor game service, gizmos or render features).");
+                return changed;
             }
 
             /// <summary>
@@ -465,12 +483,13 @@ namespace Stride.Assets.Editor.AssemblyReloading
             }
         }
 
-        private static void PostAssemblyReloading(IUndoRedoService actionService, SessionNodeContainer nodeContainer, ReloadedEditors editors, ILogger log, Dictionary<AssetViewModel, List<ItemToReload>> assetItemsToReload)
+        /// <returns><see langword="false"/> when an asset could not be restored: the error, ended by <paramref name="nothingChanged"/>, is logged.</returns>
+        private static bool PostAssemblyReloading(IUndoRedoService actionService, SessionNodeContainer nodeContainer, ReloadedEditors editors, ILogger log, Dictionary<AssetViewModel, List<ItemToReload>> assetItemsToReload, string nothingChanged)
         {
             log?.Info("Updating components with newly loaded assemblies");
 
-            // Recreate new objects from Yaml streams, each asset on its own: one that fails to restore is reported, the
-            // others are still restored
+            // Recreate new objects from Yaml streams. An asset that fails to restore would keep its items cleared, and lose them
+            // when saved: the change stops, and is undone.
             foreach (var asset in assetItemsToReload)
             {
                 try
@@ -479,9 +498,11 @@ namespace Stride.Assets.Editor.AssemblyReloading
                 }
                 catch (Exception e)
                 {
-                    log?.Error($"Could not restore [{asset.Key.Url}] after the assembly change", e);
+                    log?.Error($"[{asset.Key.Url}] can't be restored: {e.Message} The changes made so far are undone. {nothingChanged}", e);
+                    return false;
                 }
             }
+            return true;
 
             void RestoreAsset(KeyValuePair<AssetViewModel, List<ItemToReload>> asset)
             {
@@ -576,12 +597,32 @@ namespace Stride.Assets.Editor.AssemblyReloading
                     itemToReload.ItemId = ids[index.Value];
                 }
                 operationType = ContentChangeType.CollectionRemove;
-                ((IObjectNode)node).Remove(oldValue, index);
+                var objectNode = (IObjectNode)node;
+                var count = objectNode.Indices?.Count();
+                try
+                {
+                    objectNode.Remove(oldValue, index);
+                }
+                catch when (objectNode.Indices?.Count() < count)
+                {
+                    // A handler of the change threw once the item was removed: the removal is recorded, to be undone with the others
+                    PushClear();
+                    throw;
+                }
             }
             else if (node is IMemberNode memberNode)
             {
                 operationType = ContentChangeType.ValueChange;
-                memberNode.Update(null);
+                try
+                {
+                    memberNode.Update(null);
+                }
+                catch when (oldValue != null && memberNode.Retrieve() == null)
+                {
+                    // A handler of the change threw once the value was cleared: the change is recorded, to be undone with the others
+                    PushClear();
+                    throw;
+                }
             }
             else if (node is IObjectNode)
             {
@@ -598,11 +639,15 @@ namespace Stride.Assets.Editor.AssemblyReloading
                 throw new NotImplementedException();
             }
 
+            PushClear();
+
             // Save the change on the stack
-            var operation = new ContentValueChangeOperation(node, operationType, index, oldValue, null, Enumerable.Empty<IDirtiable>());
-            actionService.PushOperation(operation);
-            string operationName = $"Unload object {oldValue.GetType().Name} in asset {asset.Url}";
-            actionService.SetName(operation, operationName);
+            void PushClear()
+            {
+                var operation = new ContentValueChangeOperation(node, operationType, index, oldValue, null, Enumerable.Empty<IDirtiable>());
+                actionService.PushOperation(operation);
+                actionService.SetName(operation, $"Unload object {oldValue.GetType().Name} in asset {asset.Url}");
+            }
         }
 
         private static void ReplaceNode(IUndoRedoService actionService, ReloadedEditors editors, AssetViewModel asset, ItemToReload itemToReload)

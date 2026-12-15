@@ -239,6 +239,28 @@ internal class TransactionStack : ITransactionStack
     }
 
     /// <inheritdoc/>
+    public void Cancel(ITransaction transaction)
+    {
+        lock (lockObject)
+        {
+            if (RollInProgress)
+                throw new TransactionException("Unable to cancel. A rollback or rollforward operation is already in progress.");
+            if (transactionsInProgress.Count == 0 || transactionsInProgress.Peek() != transaction)
+                throw new TransactionException("The transaction being cancelled is not the last created transaction.");
+
+            RollInProgress = true;
+            try
+            {
+                transactionsInProgress.Peek().Cancel();
+            }
+            finally
+            {
+                RollInProgress = false;
+            }
+        }
+    }
+
+    /// <inheritdoc/>
     public void Rollforward()
     {
         lock (lockObject)

@@ -445,7 +445,10 @@ namespace Stride.GameStudio.ViewModels
                             return package.Package.LoadedAssemblies.Select(x => x.Assembly).NotNull().ToHashSet();
                         }))
                         {
-                            // The next read would stop on the same getter
+                            // A change undone after the load keeps the project loaded: its builds are watched, and the next try
+                            // only restores its objects
+                            projectWatcher.RefreshLoadedAssembly(package);
+                            // The next try would stop on the same getter or asset
                             KeepPending(modifiedLoadabilitiesCopy.SkipWhile(x => x.Key != package));
                             return;
                         }
