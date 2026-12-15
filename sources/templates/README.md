@@ -122,8 +122,10 @@ To add or remove a package:
   window to manage them): *Template packages* on the start screen lists the packages found, with their
   version, authors, licence, the engine version they are made for ("Engine version unknown" without a
   marker) and contents. *Add from a file...* takes a `.nupkg`, under any file name; *Add by package id*
-  takes an id (and a version) of the configured sources, whose `.nupkg` is downloaded to a temporary folder
-  first. The file is checked (type, tag, marker, not one of Stride's), Game Studio asks with what it is and
+  takes an id of the configured sources, whose `.nupkg` is downloaded to a temporary folder first. Its
+  *Version* list shows the versions the sources have, each with the engine version it is made for; the
+  ones that would be refused are disabled, and the version taken when none is chosen is selected: the
+  newest whose marker is not above the engine, else the newest without a marker. The file is checked (type, tag, marker, not one of Stride's), Game Studio asks with what it is and
   where it comes from, and only then puts that file, as it is, in the global packages folder (nothing of
   it runs, and its dependencies are not restored), and shows its templates without a restart. *Remove*
   takes every version of it out of the global packages folder.

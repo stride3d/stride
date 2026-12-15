@@ -22,17 +22,43 @@
               IsEnabled="{Binding IsIdle}" Command="{Binding AddFromFileCommand}"/>
     </DockPanel>
     <!-- Add by package id -->
-    <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0" ColumnDefinitions="Auto,*,Auto,120,Auto">
+    <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0" ColumnDefinitions="Auto,*,Auto,190,Auto">
       <TextBlock Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0" Text="{sd:LocalizeString Package id:}"/>
-      <TextBox x:Name="PackageIdBox" Grid.Column="1" Text="{Binding PackageId}" Watermark="Acme.Templates"/>
+      <!-- Leaving the box or pressing Enter lists the versions of the id -->
+      <TextBox x:Name="PackageIdBox" Grid.Column="1" Text="{Binding PackageId}" Watermark="Acme.Templates"
+               LostFocus="OnPackageIdLostFocus" KeyDown="OnPackageIdKeyDown"/>
       <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="10,0,6,0" Text="{sd:LocalizeString Version:}"/>
-      <TextBox x:Name="PackageVersionBox" Grid.Column="3" Text="{Binding PackageVersion}" Watermark="{sd:LocalizeString newest}"/>
+      <!-- The versions of the sources, each with the Stride version it was made for; the ones that cannot be added are
+           disabled, with the reason as their tooltip -->
+      <ComboBox x:Name="PackageVersionBox" Grid.Column="3" HorizontalAlignment="Stretch"
+                ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}"
+                PlaceholderText="{sd:LocalizeString newest}" DropDownOpened="OnVersionsDropDownOpened">
+        <ComboBox.Styles>
+          <Style Selector="ComboBoxItem" x:DataType="tpl:TemplatePackageVersionChoice">
+            <Setter Property="IsEnabled" Value="{Binding CanAdd}"/>
+            <Setter Property="ToolTip.Tip" Value="{Binding Refusal}"/>
+            <Setter Property="ToolTip.ShowOnDisabled" Value="True"/>
+          </Style>
+        </ComboBox.Styles>
+        <ComboBox.ItemTemplate>
+          <DataTemplate DataType="tpl:TemplatePackageVersionChoice">
+            <TextBlock Text="{Binding Label}"/>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
       <Button x:Name="AddByIdButton" Grid.Column="4" Margin="10,0,0,0" Padding="14,6"
               Content="{sd:LocalizeString Add by package id, Context=Button}"
               IsEnabled="{Binding IsIdle}" Command="{Binding AddByIdCommand}"/>
     </Grid>
     <!-- The state of the last add or remove -->
-    <ProgressBar DockPanel.Dock="Bottom" Height="4" Margin="0,8,0,0" IsIndeterminate="True" IsVisible="{Binding IsBusy}"/>
+    <ProgressBar DockPanel.Dock="Bottom" Height="4" Margin="0,8,0,0" IsIndeterminate="True">
+      <ProgressBar.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.Or}">
+          <Binding Path="IsBusy"/>
+          <Binding Path="IsLoadingVersions"/>
+        </MultiBinding>
+      </ProgressBar.IsVisible>
+    </ProgressBar>
     <TextBlock x:Name="ErrorLine" DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="Tomato" TextWrapping="Wrap"
                Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"/>
     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
