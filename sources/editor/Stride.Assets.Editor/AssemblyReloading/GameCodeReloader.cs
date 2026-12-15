@@ -111,10 +111,12 @@ public sealed class GameCodeReloader : IGameCodeReloader
         if (withViews.Count > 0)
             return GameCodeReloadResult.Restart($"[{string.Join(", ", withViews)}] has views of the editor, which stay registered");
 
+        var reloadedCopies = reloaded.Keys.ToList();
+        // A retry would read the same objects: only a fresh editor runs a fix of the getter that threw
+        if (!Apply(session, log, reloaded, versionChanges, () => { }, undone, redone))
+            return GameCodeReloadResult.Restart("An asset can't be read with the game code Game Studio loaded");
         foreach (var versionChange in versionChanges)
             log.Info($"[{versionChange}] loads the new version.");
-        var reloadedCopies = reloaded.Keys.ToList();
-        Apply(session, log, reloaded, versionChanges, () => { }, undone, redone);
         log.Info($"Reloaded {string.Join(", ", reloadedCopies.Select(x => x.Assembly?.GetName().Name).NotNull())} in the editor.");
         return GameCodeReloadResult.InPlace;
     }
@@ -176,21 +178,14 @@ public sealed class GameCodeReloader : IGameCodeReloader
     /// <param name="postReloadAction">Runs after the swap, and again after its undo and its redo.</param>
     /// <param name="undoAction">Runs when the reload is undone.</param>
     /// <param name="redoAction">Runs when the reload is redone, once the new copies are back.</param>
-    public static void Apply(SessionViewModel session, ILogger log, IReadOnlyDictionary<PackageLoadedAssembly, string> assemblies, IReadOnlyList<DependencyVersionChange> versionChanges, Action postReloadAction, Action undoAction, Action? redoAction = null)
+    /// <returns><see langword="false"/> when an asset could not be read before the swap: the error is logged and nothing changed.</returns>
+    public static bool Apply(SessionViewModel session, ILogger log, IReadOnlyDictionary<PackageLoadedAssembly, string> assemblies, IReadOnlyList<DependencyVersionChange> versionChanges, Action postReloadAction, Action undoAction, Action? redoAction = null)
     {
         var undoRedo = session.UndoRedoService ?? throw new InvalidOperationException("The session has no undo history.");
         using (var transaction = undoRedo.CreateTransaction())
         {
-            // Before the reload, so that the reloaded assemblies resolve the new versions; undone after it
-            if (versionChanges.Count > 0)
-            {
-                void ApplyVersions() => versionChanges.ForEach(x => x.Apply());
-                void RevertVersions() => Enumerable.Reverse(versionChanges).ForEach(x => x.Revert());
-                ApplyVersions();
-                undoRedo.PushOperation(new AnonymousDirtyingOperation([], RevertVersions, ApplyVersions));
-            }
-
-            GameStudioAssemblyReloader.Reload(session, log, postReloadAction, undoAction, assemblies.ToDictionary(x => x.Key, x => x.Value));
+            if (!GameStudioAssemblyReloader.Reload(session, log, postReloadAction, undoAction, assemblies.ToDictionary(x => x.Key, x => x.Value), versionChanges: versionChanges))
+                return false;
             session.AllAssets.ForEach(x => x.PropertyGraph?.RefreshBase());
             session.AllAssets.ForEach(x => x.PropertyGraph?.ReconcileWithBase());
             if (redoAction is not null)
@@ -200,6 +195,7 @@ public sealed class GameCodeReloader : IGameCodeReloader
         }
         // Make sure we refresh the property grid so we don't reference any old type
         session.AssetViewProperties.RefreshSelectedPropertiesAsync().Forget();
+        return true;
     }
 
     private static bool HasViews(Assembly assembly)

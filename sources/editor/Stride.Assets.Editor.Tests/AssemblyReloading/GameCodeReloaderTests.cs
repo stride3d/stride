@@ -110,6 +110,32 @@ public sealed class GameCodeReloaderTests
         }
     }
 
+    [Fact]
+    public async Task AGetterThatThrowsRestartsBeforeTheReloadChangesAnything()
+    {
+        await using var probe = new ProbeAssemblies();
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: false, [("MainScene", new SceneAsset())]);
+        Assert.False(fixture.Result.HasErrors, fixture.Log);
+        var loadedAssembly = probe.LoadFirstVersion(fixture, withProject: true);
+        var componentType = loadedAssembly.Assembly!.GetType(ProbeAssemblies.TypeName)!;
+        AddEntity(fixture, new Entity("Probe") { (EntityComponent)Activator.CreateInstance(componentType)! });
+        var transactions = fixture.Session.UndoRedoService.RetrieveAllTransactions().Count();
+
+        componentType.GetField(ProbeAssemblies.ThrowsName)!.SetValue(null, true);
+        var log = new LoggerResult();
+        var result = await new GameCodeReloader().ReloadAsync(fixture.Session, new Dictionary<string, string> { [probe.ProjectPath] = probe.SecondVersionPath }, log, () => { }, () => { });
+        componentType.GetField(ProbeAssemblies.ThrowsName)!.SetValue(null, false);
+
+        Assert.False(result.Reloaded);
+        Assert.NotNull(result.RestartReason);
+        var error = Assert.Single(log.Messages, x => x.Type >= LogMessageType.Error).Text;
+        Assert.Contains("MainScene", error);
+        Assert.Contains($"[{ProbeAssemblies.ThrowingPropertyName}] of type [{ProbeAssemblies.TypeName}]", error);
+        Assert.Equal(transactions, fixture.Session.UndoRedoService.RetrieveAllTransactions().Count());
+        Assert.Same(probe.FirstVersion, loadedAssembly.Assembly);
+        Assert.Same(probe.FirstVersion, ProbeComponent(fixture).GetType().Assembly);
+    }
+
     private static void AddEntity(AssetsSessionFixture fixture, Entity entity)
     {
         var graph = (AssetCompositeHierarchyPropertyGraph<EntityDesign, Entity>)fixture.Asset<SceneViewModel>("MainScene").PropertyGraph;

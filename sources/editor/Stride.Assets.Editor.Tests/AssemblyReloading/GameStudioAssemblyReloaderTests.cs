@@ -113,6 +113,35 @@ public sealed class GameStudioAssemblyReloaderTests
         Assert.True(await fixture.Session.SaveSessionAsync());
     }
 
+    [Fact]
+    public async Task AProjectTheEditorLoadsNowStaysUnloadedWhenTheAssetsCantBeRead()
+    {
+        await using var probe = new ProbeAssemblies();
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: false, [("MainScene", new SceneAsset())]);
+        Assert.False(fixture.Result.HasErrors, fixture.Log);
+        var componentType = probe.LoadFirstVersion(fixture).Assembly!.GetType(ProbeAssemblies.TypeName)!;
+        AddEntity(fixture, "MainScene", new Entity("Probe") { (EntityComponent)Activator.CreateInstance(componentType)! });
+
+        var loaded = false;
+        componentType.GetField(ProbeAssemblies.ThrowsName)!.SetValue(null, true);
+        try
+        {
+            using (fixture.Session.UndoRedoService.CreateTransaction())
+            {
+                Assert.False(GameStudioAssemblyReloader.Reload(fixture.Session, new LoggerResult(), () => { }, () => { }, new(), () =>
+                {
+                    loaded = true;
+                    return new HashSet<System.Reflection.Assembly>();
+                }));
+            }
+        }
+        finally
+        {
+            componentType.GetField(ProbeAssemblies.ThrowsName)!.SetValue(null, false);
+        }
+        Assert.False(loaded);
+    }
+
     private static void AddEntity(AssetsSessionFixture fixture, string location, Entity entity)
     {
         var graph = (AssetCompositeHierarchyPropertyGraph<EntityDesign, Entity>)fixture.Asset<EntityHierarchyViewModel>(location).PropertyGraph;
