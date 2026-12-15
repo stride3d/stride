@@ -122,6 +122,33 @@ public class KeysGeneratorTests
         Assert.Contains("ValueParameterKey<Int4> Plain", generated);
     }
 
+    // A SamplerComparisonState is a SamplerState for C#, and a shader with only samplers gets their keys
+    [Fact]
+    public void SamplerComparisonStateKeyIsSamplerState()
+    {
+        var shader = """
+            namespace Stride.Shaders.Tests.Keys;
+
+            shader KeysGeneratorCheck
+            {
+                SamplerComparisonState Shadow;
+                stage SamplerComparisonState ShadowLess
+                {
+                    Filter = COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+                    ComparisonFunc = Less;
+                };
+                SamplerState Linear;
+            };
+            """;
+
+        var (generated, errors, _) = Build(shader, "");
+
+        Assert.Empty(errors);
+        Assert.Contains("ObjectParameterKey<SamplerState> Shadow ", generated);
+        Assert.Contains("ObjectParameterKey<SamplerState> ShadowLess ", generated);
+        Assert.Contains("ObjectParameterKey<SamplerState> Linear ", generated);
+    }
+
     // A key of a typedef type has the key of its type
     [Fact]
     public void TypeDefKeysHaveTheirType()
