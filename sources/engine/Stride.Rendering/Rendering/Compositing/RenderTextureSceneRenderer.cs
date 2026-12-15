@@ -40,6 +40,7 @@ namespace Stride.Rendering.Compositing
                     depthBufferTextureFlags |= TextureFlags.ShaderResource;
 
                 var depthBuffer = PushScopedResource(context.Allocator.GetTemporaryTexture2D(RenderTexture.ViewWidth, RenderTexture.ViewHeight, drawContext.CommandList.DepthStencilBuffer.ViewFormat, depthBufferTextureFlags));
+                drawContext.CommandList.ResourceBarrierTransition(RenderTexture, BarrierLayout.RenderTarget);
                 drawContext.CommandList.SetRenderTargetAndViewport(depthBuffer, RenderTexture);
 
                 Child?.Draw(drawContext);
