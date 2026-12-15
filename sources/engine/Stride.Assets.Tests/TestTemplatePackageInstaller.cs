@@ -120,6 +120,42 @@ public sealed class TestTemplatePackageInstaller : IDisposable
     }
 
     [Fact]
+    public async Task TheVersionsOfTheSourcesComeNewestFirstWithTheRulesChoice()
+    {
+        Offer("1.0.0", "4.5.0");
+        Offer("2.0.0", "4.6.0");
+        Offer("1.1.0-dev2", "4.5.6");
+
+        var versions = await installer.ListVersionsAsync("Foo.Templates");
+
+        Assert.Equal(["2.0.0", "1.1.0-dev2", "1.0.0"], versions.Select(package => package.Version.ToString()));
+        Assert.Equal(new PackageVersion("1.1.0-dev2"), installer.ChooseVersion(versions).Version);
+        Assert.Empty(store.Downloads);
+    }
+
+    [Fact]
+    public async Task ListingTheVersionsOfAnUnknownIdIsAnError()
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => installer.ListVersionsAsync("Bar.Templates"));
+
+        Assert.Equal("No package Bar.Templates was found in the package sources.", error.Message);
+    }
+
+    [Fact]
+    public async Task FindByIdWithoutAVersionSkipsANewerVersionThatWouldBeRefused()
+    {
+        Offer("1.0.0", "4.5.0");
+        // Made for this engine, but without the tag
+        store.Sources["Foo.Templates"] = [.. store.Sources["Foo.Templates"], Info("Foo.Templates", "1.1.0", "4.5.0", tagged: false)];
+
+        var info = await installer.FindByIdAsync("Foo.Templates", null);
+
+        Assert.Equal(new PackageVersion("1.0.0"), info.Version);
+        Assert.Null(installer.Refusal(info));
+        TemplatePackageInstaller.Discard(info);
+    }
+
+    [Fact]
     public async Task APackageRefusedByWhatTheSourceListsIsNotDownloaded()
     {
         Offer("1.0.0", "4.5.0");
@@ -291,7 +327,7 @@ public sealed class TestTemplatePackageInstaller : IDisposable
         store.Sources["Foo.Templates"] = [.. store.Sources.GetValueOrDefault("Foo.Templates") ?? [], Info("Foo.Templates", version, marker)];
     }
 
-    private static TemplatePackageInfo Info(string id, string version, string? marker)
-        => new(id, new PackageVersion(version), "Someone", "MIT", "Templates", IsTemplatePackage: null, HasTemplateTag: true,
+    private static TemplatePackageInfo Info(string id, string version, string? marker, bool tagged = true)
+        => new(id, new PackageVersion(version), "Someone", "MIT", "Templates", IsTemplatePackage: null, HasTemplateTag: tagged,
             marker is null ? null : new PackageVersion(marker), GameTemplates: null, AssetPacks: null, Origin: "https://feed.example/v3/index.json", FilePath: null);
 }
