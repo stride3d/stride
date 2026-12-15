@@ -5,12 +5,15 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using Stride.Core.Annotations;
+using Stride.Core.Diagnostics;
 using Stride.Core.Settings;
 
 namespace Stride.Core.Assets.Presentation.Components.Properties
 {
     internal class PackageSettingsWrapper
     {
+        private static readonly Logger Logger = GlobalLogger.GetLogger(nameof(PackageSettingsWrapper));
+
         /// <summary>
         /// An helper class to wrap a <see cref="SettingsKey"/> in the context of a given <see cref="SettingsProfile"/> into a simple object.
         /// </summary>
@@ -116,6 +119,17 @@ namespace Stride.Core.Assets.Presentation.Components.Properties
         // Raw csproj value (null when not explicitly set), so explicit values can render as overrides.
         internal string GetProjectProperty(string propertyName) => VSProjectHelper.GetProjectPropertyValue(ProjectPath, propertyName);
 
-        internal void SetProjectProperty(string propertyName, string value) => VSProjectHelper.SetProjectPropertyValue(ProjectPath, propertyName, value);
+        // The setting stays as it was when the file can't be written, for example while another program holds it
+        internal void SetProjectProperty(string propertyName, string value)
+        {
+            try
+            {
+                VSProjectHelper.SetProjectPropertyValue(ProjectPath, propertyName, value);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Logger.Error($"Could not save {propertyName} in the project file '{ProjectPath}'", e);
+            }
+        }
     }
 }
