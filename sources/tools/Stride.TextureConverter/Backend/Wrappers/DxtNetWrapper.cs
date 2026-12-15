@@ -261,19 +261,29 @@ namespace Stride.TextureConverter.DxtWrapper
         TEX_FILTER_FORCE_WIC = 0x20000000,
     };
 
-    internal enum HRESULT
+    /// <summary>An HRESULT of the native wrapper, printed as its name, or as its code and the Windows message for it.</summary>
+    internal readonly record struct HRESULT(uint Code)
     {
-        S_OK,
-        E_ABORT,
-        E_ACCESSDENIED,
-        E_FAIL,
-        E_HANDLE,
-        E_INVALIDARG,
-        E_NOINTERFACE,
-        E_NOTIMPL,
-        E_OUTOFMEMORY,
-        E_POINTER,
-        E_UNEXPECTED,
+        public static readonly HRESULT S_OK = new(0x00000000);
+        public static readonly HRESULT E_FAIL = new(0x80004005);
+
+        public override string ToString() => Code switch
+        {
+            0x00000000 => "S_OK",
+            0x80004004 => "E_ABORT",
+            0x80070005 => "E_ACCESSDENIED",
+            0x80004005 => "E_FAIL",
+            0x80070006 => "E_HANDLE",
+            0x80070057 => "E_INVALIDARG",
+            0x80004002 => "E_NOINTERFACE",
+            0x80004001 => "E_NOTIMPL",
+            0x8007000E => "E_OUTOFMEMORY",
+            0x80004003 => "E_POINTER",
+            0x8000FFFF => "E_UNEXPECTED",
+            // FormatMessage reads HRESULTs too, such as 0x80070003 "The system cannot find the path specified."
+            _ when OperatingSystem.IsWindows() => $"0x{Code:X8} ({Marshal.GetPInvokeErrorMessage((int)Code)})",
+            _ => $"0x{Code:X8}",
+        };
     }
 
     [Flags]
@@ -602,23 +612,7 @@ namespace Stride.TextureConverter.DxtWrapper
         public static int  CalculateMipLevels(int width, int height) => NativeMethods.dxtCalculateMipLevels(width, height);
         public static int  CalculateMipLevels3D(int width, int height, int depth) => NativeMethods.dxtCalculateMipLevels3D(width, height, depth);
 
-        // HRESULT translation: the wrapper passes raw HRESULT through. Convert a few well-known
-        // codes to the enum; everything else falls back to E_FAIL.
-        public static HRESULT HandleResult(uint hr) => hr switch
-        {
-            0x00000000 => HRESULT.S_OK,
-            0x80004004 => HRESULT.E_ABORT,
-            0x80070005 => HRESULT.E_ACCESSDENIED,
-            0x80004005 => HRESULT.E_FAIL,
-            0x80070006 => HRESULT.E_HANDLE,
-            0x80070057 => HRESULT.E_INVALIDARG,
-            0x80004002 => HRESULT.E_NOINTERFACE,
-            0x80004001 => HRESULT.E_NOTIMPL,
-            0x8007000E => HRESULT.E_OUTOFMEMORY,
-            0x80004003 => HRESULT.E_POINTER,
-            0x8000FFFF => HRESULT.E_UNEXPECTED,
-            _ => HRESULT.E_FAIL,
-        };
+        public static HRESULT HandleResult(uint hr) => new(hr);
 
         public static HRESULT HandleResult(uint hr, IntPtr setHandle, out DxtImageSet set)
         {
