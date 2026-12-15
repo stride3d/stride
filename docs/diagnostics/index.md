@@ -25,7 +25,7 @@ The `Stride.Core.CompilerServices` is linked to `Stride.Core`, the diagnostic An
 
 ## Shader compiler (SDSL)
 
-The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.sdsl`) or builds an effect: in the asset build, in Game Studio and at run time.
+The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.sdsl`) or builds an effect: in the asset build, in Game Studio and at run time. The build of a project with shaders also reports some when it generates their parameter keys.
 
 - [SDSL0051](SDSL0051.md): code that ends before the closing brace of a shader, namespace, `cbuffer`, `rgroup`, block or `switch`
 - [SDSL0101](SDSL0101.md): a local variable declared twice in the same block
@@ -48,6 +48,7 @@ The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.
 - [SDSL0323](SDSL0323.md): a constant whose value reads a member
 - [SDSL0324](SDSL0324.md): a `typedef` outside a shader, in a method, with `const`, `row_major`, `column_major` or `struct`, or of a shader
 - [SDSL0325](SDSL0325.md): a `typedef` whose name is already the name of a type
+- [SDSL0326](SDSL0326.md): a member whose type has no C# type, such as a `float3x3`, which gets no parameter key
 
 ## References
 

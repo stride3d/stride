@@ -56,7 +56,7 @@ public class KeysGeneratorTests
             }
             """;
 
-        var (generated, errors) = Build(shader, csharp);
+        var (generated, errors, _) = Build(shader, csharp);
 
         Assert.Empty(errors);
         Assert.Contains("ValueParameterKey<KeysWithCSharpType> WithType", generated);
@@ -86,7 +86,7 @@ public class KeysGeneratorTests
             };
             """;
 
-        var (generated, errors) = Build(shader, "");
+        var (generated, errors, _) = Build(shader, "");
 
         Assert.Empty(errors);
         Assert.Contains("ParameterKeys.NewValue<Vector3>(new Vector3(0f, -1.5f, 1f))", generated);
@@ -114,7 +114,7 @@ public class KeysGeneratorTests
             };
             """;
 
-        var (generated, errors) = Build(shader, "");
+        var (generated, errors, _) = Build(shader, "");
 
         Assert.Empty(errors);
         Assert.Contains("ParameterKeys.NewValue<Int2>(new Int2(1, 0))", generated);
@@ -146,7 +146,7 @@ public class KeysGeneratorTests
             };
             """;
 
-        var (generated, errors) = Build(shader, "");
+        var (generated, errors, _) = Build(shader, "");
 
         Assert.Empty(errors);
         Assert.Contains("ValueParameterKey<Color4> Color", generated);
@@ -156,10 +156,58 @@ public class KeysGeneratorTests
         Assert.Equal(plain.Replace("Plain", "Factors"), factors);
     }
 
+    // A key needs a C# type of the same size as the member: a Matrix key would write past a float3x3. Such a member gets no key,
+    // and a warning on its name.
+    [Theory]
+    [InlineData("float2x2", "float2x2")]
+    [InlineData("float3x3", "float3x3")]
+    [InlineData("float3x4", "float3x4")]
+    [InlineData("float4x3", "float4x3")]
+    [InlineData("row_major float3x3", "float3x3")]
+    [InlineData("float3x3", "float3x3", "[2]")]
+    [InlineData("half3x3", "half3x3")]
+    [InlineData("double4x4", "double4x4")]
+    [InlineData("int3x3", "int3x3")]
+    [InlineData("uint2x2", "uint2x2")]
+    [InlineData("bool2x2", "bool2x2")]
+    [InlineData("long2", "long2")]
+    [InlineData("ulong3", "ulong3")]
+    public void MemberWithoutCSharpTypeGetsNoKey(string type, string typeName, string array = "")
+    {
+        var shader = $$"""
+            namespace Stride.Shaders.Tests.Keys;
+
+            shader KeysGeneratorCheck
+            {
+                {{type}} Member{{array}};
+                float4x4 Transform;
+            };
+            """;
+
+        var (generated, errors, warnings) = Build(shader, "");
+
+        Assert.Empty(errors);
+        Assert.Contains($"// No key for Member: no C# type for {typeName}", generated);
+        Assert.DoesNotContain("> Member", generated);
+        Assert.Contains("ValueParameterKey<Matrix> Transform", generated);
+        Assert.Contains($"KeysGeneratorCheck.sdsl(5,{type.Length + 6}): warning SDSL0326: Member gets no parameter key, as its type {typeName} has no C# type", Assert.Single(warnings));
+    }
+
+    // half members are keyed as float, as the half vectors are
+    [Fact]
+    public void HalfMatrixKeyIsMatrix()
+    {
+        var (generated, errors, warnings) = Build("shader KeysGeneratorCheck { half4x4 Transform; };", "");
+
+        Assert.Empty(errors);
+        Assert.Empty(warnings);
+        Assert.Contains("ValueParameterKey<Matrix> Transform", generated);
+    }
+
     [Fact]
     public void PreprocessorErrorNamesTheFileAndLine()
     {
-        var (generated, errors) = Build("shader KeysGeneratorCheck { };\n#error bad thing\n", "");
+        var (generated, errors, _) = Build("shader KeysGeneratorCheck { };\n#error bad thing\n", "");
 
         Assert.Equal("// The errors of this file are in the build output\n", generated);
         Assert.Contains("KeysGeneratorCheck.sdsl(2,2): #error bad thing", Assert.Single(errors));
@@ -174,17 +222,17 @@ public class KeysGeneratorTests
     [InlineData("Effects.sdfx", "partial shader E { mixin A; }", "Effects.sdfx(1,9): error SDSL0313: An .sdfx file declares an effect with 'effect', not 'shader': write 'partial effect E'")]
     public void AnErrorOfAShaderFileIsADiagnosticOfThatFile(string path, string text, string message)
     {
-        var (generated, errors) = Build([(path, text)], "using Game.Missing; class UsesTheEffects { }");
+        var (generated, errors, _) = Build([(path, text)], "using Game.Missing; class UsesTheEffects { }");
 
         Assert.Equal("// The errors of this file are in the build output\n", generated);
         Assert.Contains(errors, x => x.Contains(message));
         Assert.Contains(errors, x => x.Contains("error CS0246"));
     }
 
-    private static (string Generated, List<string> Errors) Build(string shader, string csharp) => Build([("KeysGeneratorCheck.sdsl", shader)], csharp);
+    private static (string Generated, List<string> Errors, List<string> Warnings) Build(string shader, string csharp) => Build([("KeysGeneratorCheck.sdsl", shader)], csharp);
 
     // Runs the generator on the shader files and compiles its output with the C# source
-    private static (string Generated, List<string> Errors) Build((string Path, string Text)[] files, string csharp)
+    private static (string Generated, List<string> Errors, List<string> Warnings) Build((string Path, string Text)[] files, string csharp)
     {
         // The assemblies the generated keys use
         var references = new[] { typeof(object), typeof(Stride.Rendering.ParameterKeys), typeof(Stride.Core.Mathematics.Vector4), typeof(Stride.Graphics.Texture), typeof(Stride.Core.DataContractAttribute), typeof(Stride.Shaders.ShaderMixinSource) }
@@ -198,8 +246,10 @@ public class KeysGeneratorTests
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
 
         var generated = string.Join("\n", driver.GetRunResult().GeneratedTrees.Select(x => x.ToString()));
-        var errors = generatorDiagnostics.Concat(output.GetDiagnostics()).Where(x => x.Severity == DiagnosticSeverity.Error).Select(x => x.ToString()).ToList();
-        return (generated, errors);
+        var diagnostics = generatorDiagnostics.Concat(output.GetDiagnostics()).ToList();
+        return (generated, Messages(DiagnosticSeverity.Error), Messages(DiagnosticSeverity.Warning));
+
+        List<string> Messages(DiagnosticSeverity severity) => diagnostics.Where(x => x.Severity == severity).Select(x => x.ToString()).ToList();
     }
 
     private sealed class ShaderText(string path, string text) : AdditionalText
