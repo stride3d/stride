@@ -166,7 +166,6 @@ public partial class ShaderMixer
             var memberSize = SpirvBuilder.ComputeBufferOffset(s.Members[i].Type, s.Members[i].TypeModifier, ref offset, alignmentRules).Size;
             offsets[i] = offset;
             offset += memberSize;
-            SpirvBuilder.PadOffsetAfterArray(s.Members[i].Type, s.Members[i].TypeModifier, offsets[i], ref offset, alignmentRules);
         }
         return (offset, offsets);
     }

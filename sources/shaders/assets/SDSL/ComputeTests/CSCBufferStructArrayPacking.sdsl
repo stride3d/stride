@@ -1,0 +1,58 @@
+// CSMain(cbuffer.Test=(Before=1, Data=(Id=3, Items=((On=4, Value=5), (On=6, Value=7)), Mask=(8,9)), Holder=(V=((10,11,12),(13,14,15)), W=16), After=17), structuredbuffer.Results="4: 0u 0u 0u 0u 0u 0u 0u 0u", expected.Results="1 3 6 7 9 15 16 17")
+
+namespace Stride.Shaders.Tests;
+
+// In a struct of a cbuffer, a member after an array goes into the free space of the array's last element, as with FXC and DXC
+// (offsets in Outer: Id 0, Items 16, Mask 40; in Holder: V 0, W 28, see CBufferPackingTests). Direct3D 11 reads the structs
+// with HLSL packing, as SPIRV-Cross can't give their members an offset. After an array of float3, Vulkan reads it with
+// scalar block layout. Reads members, and whole structs copied to locals.
+shader CSCBufferStructArrayPacking
+{
+    struct Inner
+    {
+        uint On;
+        float Value;
+    };
+
+    struct Outer
+    {
+        uint Id;
+        Inner Items[2];
+        uint2 Mask;
+    };
+
+    struct Vectors
+    {
+        float3 V[2];
+        float W;
+    };
+
+    cbuffer Test
+    {
+        uint Before;
+        Outer Data;
+        Vectors Holder;
+        float After;
+    }
+
+    RWStructuredBuffer<uint> Results;
+
+    [numthreads(1, 1, 1)]
+    void CSMain()
+    {
+        Results[0] = Before;
+        Results[1] = Data.Id;
+        Results[2] = Data.Items[1].On;
+
+        Inner inner = Data.Items[1];
+        Results[3] = (uint)inner.Value;
+
+        Outer outer = Data;
+        Results[4] = outer.Mask.y;
+
+        Vectors vectors = Holder;
+        Results[5] = (uint)vectors.V[1].z;
+        Results[6] = (uint)Holder.W;
+        Results[7] = (uint)After;
+    }
+};

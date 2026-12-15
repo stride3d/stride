@@ -25,7 +25,7 @@ public class TightStructuredBufferTests
         return bytecode.ToArray();
     }
 
-    static string? TightBuffers(byte[] spirv) => SpirvTools.TightStructuredBuffers(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(spirv));
+    static string? TightBuffers(byte[] spirv) => SpirvTools.ScalarLayoutBuffers(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(spirv));
 
     [Fact]
     public void OnlyBuffersWhoseLayoutDiffersAreTight()

@@ -109,9 +109,6 @@ partial class SpirvBuilder
         {
             var memberSizeAndAlignment = ComputeBufferOffset(member.Type, member.TypeModifier, ref offset, alignmentRules);
             offset += memberSizeAndAlignment.Size;
-            // SPIR-V/spirv-cross requires that no field falls within stride*count of an array.
-            // Pad offset past the full array stride range so subsequent fields don't overlap.
-            PadOffsetAfterArray(member.Type, member.TypeModifier, offset - memberSizeAndAlignment.Size, ref offset, alignmentRules);
             maxAlignment = Math.Max(memberSizeAndAlignment.Alignment, maxAlignment);
         }
 
@@ -147,21 +144,43 @@ partial class SpirvBuilder
     }
 
     /// <summary>
-    /// After advancing past an array member, ensure the offset is past stride*count of the array.
-    /// SPIR-V/spirv-cross cannot express fields that fall within an array's stride*count range,
-    /// even if those bytes are padding in the last element (which HLSL allows).
+    /// Whether Vulkan needs <c>scalarBlockLayout</c> to read a cbuffer or a struct laid out with the cbuffer rules. HLSL packs a member
+    /// into the free space at the end of an array or a struct. Vulkan's standard layout starts the next member at their alignment:
+    /// 16 for an array of 3- or 4-element vectors or of matrices (<c>float3 V[2]; float W;</c> puts <c>W</c> at 28, not 32).
     /// </summary>
-    public static void PadOffsetAfterArray(SymbolType type, TypeModifier typeModifier, int memberOffset, ref int constantBufferOffset, AlignmentRules alignmentRules)
+    public static bool CBufferNeedsScalarLayout(StructuredType s)
     {
-        if (alignmentRules == AlignmentRules.CBuffer && type is ArrayType a)
+        var offset = 0;
+        var standardOffset = 0;
+        foreach (var member in s.Members)
         {
-            var elementSize = TypeSizeInBuffer(a.BaseType, typeModifier, alignmentRules).Size;
-            var stride = (elementSize + 15) / 16 * 16;
-            var paddedEnd = memberOffset + stride * a.Size;
-            if (constantBufferOffset < paddedEnd)
-                constantBufferOffset = paddedEnd;
+            var size = ComputeBufferOffset(member.Type, member.TypeModifier, ref offset, AlignmentRules.CBuffer).Size;
+            var alignment = StandardLayoutAlignment(member.Type, member.TypeModifier, structMember: true);
+            if (offset < standardOffset || offset % alignment != 0 || ContentNeedsScalarLayout(member.Type))
+                return true;
+            offset += size;
+            standardOffset = member.Type is ArrayType or StructuredType ? (offset + alignment - 1) / alignment * alignment : offset;
         }
+        return false;
+
+        static bool ContentNeedsScalarLayout(SymbolType type) => type switch
+        {
+            ArrayType a => ContentNeedsScalarLayout(a.BaseType),
+            StructuredType s => CBufferNeedsScalarLayout(s),
+            _ => false,
+        };
     }
+
+    /// <summary>
+    /// The alignment of a type in Vulkan's standard layout with relaxed block layout, where a vector member of a struct is aligned to its component.
+    /// </summary>
+    static int StandardLayoutAlignment(SymbolType type, TypeModifier typeModifier, bool structMember) => type switch
+    {
+        VectorType v when structMember => StorageBufferBaseAlignment(v.BaseType),
+        ArrayType a => StandardLayoutAlignment(a.BaseType, typeModifier, structMember: false),
+        StructuredType s => s.Members.Aggregate(1, (max, member) => Math.Max(max, StandardLayoutAlignment(member.Type, member.TypeModifier, structMember: true))),
+        _ => StorageBufferBaseAlignment(type, typeModifier),
+    };
 
     /// <summary>
     /// Computes the std430 base alignment of a type as required by Vulkan's storage buffer layout

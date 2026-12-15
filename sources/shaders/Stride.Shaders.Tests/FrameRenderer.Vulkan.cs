@@ -228,13 +228,15 @@ public unsafe class VulkanFrameRenderer(uint width = 800, uint height = 600, byt
             queueCount = 1,
             pQueuePriorities = &priority,
         };
-        // Structured buffers in Direct3D's tight layout need scalarBlockLayout (as GraphicsDevice.Vulkan enables it)
+        // The layout features GraphicsDevice.Vulkan enables: cbuffers use the standard layout, and buffers laid out as Direct3D lays
+        // them out where it can't (SpirvTools.ScalarLayoutMarker) need scalarBlockLayout
         var supportedVulkan12Features = new VkPhysicalDeviceVulkan12Features { sType = VkStructureType.PhysicalDeviceVulkan12Features };
         var supportedFeatures = new VkPhysicalDeviceFeatures2 { sType = VkStructureType.PhysicalDeviceFeatures2, pNext = &supportedVulkan12Features };
         instanceApi.vkGetPhysicalDeviceFeatures2(physicalDevice, &supportedFeatures);
         var enabledVulkan12Features = new VkPhysicalDeviceVulkan12Features
         {
             sType = VkStructureType.PhysicalDeviceVulkan12Features,
+            uniformBufferStandardLayout = VkBool32.True,
             scalarBlockLayout = supportedVulkan12Features.scalarBlockLayout,
         };
         var enabledFeatures = new VkPhysicalDeviceFeatures { geometryShader = supportedFeatures.features.geometryShader };

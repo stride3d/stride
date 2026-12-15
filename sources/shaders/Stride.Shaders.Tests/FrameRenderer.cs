@@ -106,7 +106,13 @@ public abstract class FrameRenderer(uint width = 800, uint height = 600)
         {
             case { Elements: > 1 }:
                 int index = 0;
-                var arrayStride = (type.ElementSize + 15) / 16 * 16;
+                // Each element starts a register; a matrix takes one register per vector (its ElementSize is the size of a component)
+                var arrayStride = type.Class switch
+                {
+                    EffectParameterClass.MatrixRows => 16 * type.RowCount,
+                    EffectParameterClass.MatrixColumns => 16 * type.ColumnCount,
+                    _ => (type.ElementSize + 15) / 16 * 16,
+                };
                 foreach (var elementValue in TestHeaderParser.SplitArgs(value))
                 {
                     FillData(elementValue, type with { Elements = 1 }, offset + arrayStride * index, cbufferDataPtr);
@@ -139,6 +145,8 @@ public abstract class FrameRenderer(uint width = 800, uint height = 600)
                         *((float*)&cbufferDataPtr[offset + compIndex * sizeof(float)]) = float.Parse(comp, NumberStyles.Float, CultureInfo.InvariantCulture);
                     else if (type.Type is EffectParameterType.Int or EffectParameterType.Bool)
                         *((int*)&cbufferDataPtr[offset + compIndex * sizeof(int)]) = int.Parse(comp, NumberStyles.Integer, CultureInfo.InvariantCulture);
+                    else if (type.Type == EffectParameterType.UInt)
+                        *((uint*)&cbufferDataPtr[offset + compIndex * sizeof(uint)]) = uint.Parse(comp, NumberStyles.Integer, CultureInfo.InvariantCulture);
                     compIndex++;
                 }
                 break;

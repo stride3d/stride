@@ -285,8 +285,9 @@ public partial class ShaderMixer
         if (options.ResourcesRegisterSeparate)
             uavSlot = GetFirstUnorderedAccessSlot(context);
 
-        // Structured buffers given Direct3D's tight layout (named in a marker at the end)
-        var tightStructuredBuffers = new List<string>();
+        // Buffers that need scalar block layout on Vulkan: structured buffers given Direct3D's tight layout, cbuffers packed as HLSL
+        // packs them where the standard layout can't (named in a marker at the end)
+        var scalarLayoutBuffers = new List<string>();
 
         // TODO: do this once at root level and reuse for child mixin
         var samplerStates = new Dictionary<int, Graphics.SamplerStateDescription>();
@@ -414,7 +415,7 @@ public partial class ShaderMixer
                             if (layout == SpirvBuilder.AlignmentRules.StructuredBufferTight)
                             {
                                 UseTightLayout(context, structuredBufferType);
-                                tightStructuredBuffers.Add(name);
+                                scalarLayoutBuffers.Add(name);
                             }
                             LayoutType(context, baseType, TypeModifier.None, layout);
                         }
@@ -456,8 +457,11 @@ public partial class ShaderMixer
 
                         samplerSlot++;
                     }
-                    else if (variableType is ConstantBufferSymbol)
+                    else if (variableType is ConstantBufferSymbol constantBuffer)
                     {
+                        if (SpirvBuilder.CBufferNeedsScalarLayout(constantBuffer))
+                            scalarLayoutBuffers.Add(name);
+
                         var resolved = effectResourceBinding with
                         {
                             Class = EffectParameterClass.ConstantBuffer,
@@ -479,8 +483,8 @@ public partial class ShaderMixer
             }
         }
 
-        if (tightStructuredBuffers.Count > 0)
-            context.Add(new OpSourceExtension(SpirvTools.TightStructuredBufferMarker + string.Join(" ", tightStructuredBuffers)));
+        if (scalarLayoutBuffers.Count > 0)
+            context.Add(new OpSourceExtension(SpirvTools.ScalarLayoutMarker + string.Join(" ", scalarLayoutBuffers)));
     }
 
     /// <summary>

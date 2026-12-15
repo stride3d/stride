@@ -108,6 +108,55 @@ public class Direct3D11ReflectionTests : IDisposable
         Assert.Equal(EffectParameterType.UInt, count.Type.Type);
     }
 
+    // The effect compiler checks the cbuffer offsets against FXC's reflection (ShaderCompiler.ValidateConstantBufferReflection):
+    // a member after an array, or after a struct, goes into their free space
+    [Fact]
+    public void CBufferOffsetsAreFxcOffsets()
+    {
+        if (!OperatingSystem.IsWindows())
+            Assert.Skip("FXC is only on Windows");
+
+        var shaderPath = Path.Combine(sourceDir.FullName, $"{shaderName}.sdsl");
+        File.WriteAllText(shaderPath, $$"""
+            shader {{shaderName}} : ComputeShaderBase
+            {
+                struct Inner { uint On; float Value; };
+                struct Outer { uint Id; Inner Items[2]; uint2 Mask; };
+
+                cbuffer Packed
+                {
+                    float A[2];
+                    float B;
+                    float3 V[2];
+                    float W;
+                    Outer S;
+                    float AfterS;
+                    Inner Small;
+                    float AfterSmall;
+                };
+
+                RWStructuredBuffer<float> Results;
+
+                override void Compute()
+                {
+                    Results[0] = A[1] + B + V[1].z + W + S.Mask.y + AfterS + Small.Value + AfterSmall;
+                }
+            };
+            """);
+        compiler.UrlToFilePath[$"{sourceDir.Name}/{shaderName}.sdsl"] = shaderPath;
+
+        var parameters = new CompilerParameters
+        {
+            EffectParameters = EffectCompilerParameters.Default with { Platform = GraphicsPlatform.Direct3D11 },
+        };
+        var result = compiler.Compile(new ShaderClassSource(shaderName), parameters).Bytecode.WaitForResult();
+        Assert.False(result.CompilationLog.HasErrors, string.Join(Environment.NewLine, result.CompilationLog.Messages.Select(m => m.Text)));
+
+        var packed = result.Bytecode!.Reflection.ConstantBuffers.Single(c => c.Name == "Packed");
+        Assert.Equal("A=0 B=20 V=32 W=60 S=64 AfterS=112 Small=128 AfterSmall=136", string.Join(' ', packed.Members.Select(m => $"{m.RawName}={m.Offset}")));
+        Assert.Equal(144, packed.Size);
+    }
+
     // The HLSL that FXC compiles has no "__" in its names: the reflection names must not have one either
     [Fact]
     public void ResourcesWithUnderscoresInTheirNameAreLinked()
