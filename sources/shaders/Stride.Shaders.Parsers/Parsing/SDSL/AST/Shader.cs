@@ -631,11 +631,15 @@ public partial class ShaderClass(Identifier name, TextLocation info) : ShaderDec
             Inherit(table, context, shaderType, true);
         }
 
-        // Process symbols and generate types
-        foreach (var td in Elements.OfType<TypeDef>())
-            table.AddError(new(td.Info, $"typedef is not implemented: '{td}'"));
-        foreach (var member in Elements.OfType<ShaderStruct>())
-            member.ProcessSymbol(table, context);
+        // Process symbols and generate types.
+        // Typedefs and structs in the order of the code: a typedef can name a struct, and a struct field can have the type of a typedef.
+        foreach (var element in Elements)
+        {
+            if (element is TypeDef typeDef && typeDef.Check(table, this))
+                typeDef.ProcessSymbol(table, context);
+            else if (element is ShaderStruct shaderStruct)
+                shaderStruct.ProcessSymbol(table, context);
+        }
         foreach (var member in Elements.OfType<ShaderMember>())
             member.ProcessSymbol(table, context);
         foreach (var member in Elements.OfType<ShaderBuffer>())

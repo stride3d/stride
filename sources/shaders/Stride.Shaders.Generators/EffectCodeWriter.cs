@@ -105,6 +105,12 @@ public class EffectCodeWriter : ShaderWriter
         shaderStruct.ProcessSymbol(table, table.Context);
     }
 
+    public override void VisitTypeDef(TypeDef typeDef)
+    {
+        // Register its names in table, for the members and struct fields that use them (the shader compiler reports their errors)
+        typeDef.ProcessSymbol(table, table.Context);
+    }
+
     protected void WriteVariableAsParameterKey(bool isSdfx, TypeName typeName, Identifier name, Expression? initialValue, List<ShaderAttribute> attributes, string declaringTypeName)
     {
         isProcessingColor = attributes.OfType<AnyShaderAttribute>().Any(x => x.Name == "Color");
@@ -792,7 +798,7 @@ public class EffectCodeWriter : ShaderWriter
             currentShaderClass = shaderClass;
             foreach (var decl in shaderClass.Elements)
             {
-                if (decl is ShaderMember or ShaderStruct or ShaderSamplerState)
+                if (decl is ShaderMember or ShaderStruct or ShaderSamplerState or TypeDef)
                 {
                     VisitNode(decl);
                 }

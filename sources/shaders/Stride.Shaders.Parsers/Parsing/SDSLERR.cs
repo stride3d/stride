@@ -111,6 +111,8 @@ public static class SDSLErrorMessages
     public const string SDSL0321 = "SDSL0321: The initial value of static {0} ({1}) {2}. It can read constants, members, and the statics declared before it, and call intrinsics and the methods of a shader that {3} doesn't inherit. Compute the value where it is used, or in a method.";
     public const string SDSL0322 = "SDSL0322: The initial value of static {0} {1}. It can't write members, statics or buffers, read streams, or do what only a pixel shader does. Compute the value where it is used, or in a method.";
     public const string SDSL0323 = "SDSL0323: The value of constant {0} ({1}) is not a compile-time constant. To compute it when the shader runs, declare it static without const (static {2} {0} = {1};).";
+    public const string SDSL0324 = "SDSL0324: {0} is not supported. {1}";
+    public const string SDSL0325 = "SDSL0325: typedef {0}: {0} is already the name of a type. Give the typedef another name.";
     public const string SDSL0150 = "SDSL0150: {0} has no member '{1}'. To get the size of a buffer, call {2}.GetDimensions({3}).";
     public const string SDSL0190 = "SDSL0190: Unknown type {0}. Check its name; a struct or a shader must be declared in this shader, one it inherits, or another shader file.";
     public const string SDSL0191 = "SDSL0191: {1} inherits from {0}, but shader {0} can't be found. Check its name, and that its .sdsl file is with the other shaders.";

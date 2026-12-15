@@ -46,6 +46,8 @@ The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.
 - [SDSL0321](SDSL0321.md): the initial value of a static that reads what is not set before it, or calls a method a shader can override
 - [SDSL0322](SDSL0322.md): the initial value of a static that writes, reads streams or does what only a pixel shader does
 - [SDSL0323](SDSL0323.md): a constant whose value reads a member
+- [SDSL0324](SDSL0324.md): a `typedef` outside a shader, in a method, with `const`, `row_major`, `column_major` or `struct`, or of a shader
+- [SDSL0325](SDSL0325.md): a `typedef` whose name is already the name of a type
 
 ## References
 
