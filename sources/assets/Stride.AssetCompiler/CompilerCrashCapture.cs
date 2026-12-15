@@ -361,8 +361,9 @@ namespace Stride.AssetCompiler
         {
             if (mode == CrashMode.Off)
                 return;
-            // Denylist is control-flow only: a cancelled build is not a crash. TaskCanceledException derives from it.
-            if (exception is OperationCanceledException)
+            // A cancelled build is not a crash (TaskCanceledException derives from OperationCanceledException), and neither
+            // is an AssetException: an asset error its compiler reported. One that wraps another exception still is.
+            if (exception is OperationCanceledException or AssetException { InnerException: null })
                 return;
 
             var stepKind = stepKindOverride ?? command?.GetType().Name ?? "UnknownCommand";
