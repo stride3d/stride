@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Runtime.ExceptionServices;
 using Stride.Core.Annotations;
 
 namespace Stride.Core.Transactions;
@@ -96,6 +97,43 @@ internal sealed class Transaction : Operation, ITransaction, IReadOnlyTransactio
         //    throw new TransactionException("An operation is being pushed in a different synchronization context.");
 
         operations.Add(operation);
+    }
+
+    /// <summary>
+    /// Rolls back the operations pushed so far and drops them.
+    /// </summary>
+    /// <remarks>This method should be invoked by <seealso cref="TransactionStack"/> only.</remarks>
+    internal void Cancel()
+    {
+        // An operation that can't roll back doesn't keep the others from rolling back, nor itself in the transaction
+        List<Exception>? errors = null;
+        try
+        {
+            for (var i = operations.Count - 1; i >= 0; --i)
+            {
+                try
+                {
+                    operations[i].Interface.Rollback();
+                }
+                catch (Exception e)
+                {
+                    (errors ??= []).Add(e);
+                }
+            }
+        }
+        finally
+        {
+            foreach (var operation in operations)
+            {
+                operation.Interface.Freeze();
+            }
+            operations.Clear();
+        }
+
+        if (errors?.Count == 1)
+            ExceptionDispatchInfo.Throw(errors[0]);
+        if (errors is not null)
+            throw new AggregateException(errors);
     }
 
     /// <inheritdoc/>

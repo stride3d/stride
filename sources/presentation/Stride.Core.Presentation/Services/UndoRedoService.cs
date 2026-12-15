@@ -77,6 +77,12 @@ public class UndoRedoService : IUndoRedoService
         }
     }
 
+    public void Cancel(ITransaction transaction)
+    {
+        // As an undo: the handlers of the changes don't record the ones it makes
+        RunUndoRedo(() => stack.Cancel(transaction));
+    }
+
     public void NotifySave()
     {
         dirtiableManager.CreateSnapshot();

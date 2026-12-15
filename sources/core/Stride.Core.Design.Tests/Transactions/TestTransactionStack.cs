@@ -133,4 +133,32 @@ public class TestTransactionStack
         // And stack has one transaction
         Assert.False(stack.IsEmpty);
     }
+
+    [Fact]
+    public void CancelRollsBackTheOtherOperationsWhenOneThrows()
+    {
+        var stack = TransactionStackFactory.Create(5);
+        var first = new SimpleOperation();
+        var last = new SimpleOperation();
+        using (var transaction = stack.CreateTransaction())
+        {
+            stack.PushOperation(first);
+            stack.PushOperation(new ThrowingOperation());
+            stack.PushOperation(last);
+
+            Assert.Throws<InvalidOperationException>(() => stack.Cancel(transaction));
+        }
+
+        Assert.False(first.IsDone);
+        Assert.False(last.IsDone);
+        Assert.False(stack.TransactionInProgress);
+        Assert.True(stack.IsEmpty);
+    }
+
+    private sealed class ThrowingOperation : Operation
+    {
+        protected override void Rollback() => throw new InvalidOperationException();
+
+        protected override void Rollforward() { }
+    }
 }

@@ -113,6 +113,14 @@ public interface ITransactionStack
     void Rollback();
 
     /// <summary>
+    /// Rolls back the operations of the latest transaction in progress and drops them: its completion adds nothing to the stack.
+    /// </summary>
+    /// <param name="transaction">The latest transaction in progress.</param>
+    /// <remarks>The transaction stays open: disposing it still ends it. An operation that throws doesn't stop the others: all are
+    /// dropped, then its exception is thrown (an <see cref="AggregateException"/> when several threw).</remarks>
+    void Cancel(ITransaction transaction);
+
+    /// <summary>
     /// Rollforwards the first inactive transaction of the stack.
     /// </summary>
     void Rollforward();

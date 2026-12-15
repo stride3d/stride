@@ -142,6 +142,14 @@ public interface IUndoRedoService
     void Redo();
 
     /// <summary>
+    /// Undoes the operations of the latest transaction in progress and drops them: its completion adds nothing to the history.
+    /// </summary>
+    /// <param name="transaction">The latest transaction in progress.</param>
+    /// <remarks>The transaction stays open: disposing it still ends it. An operation that throws doesn't stop the others: all are
+    /// dropped, then its exception is thrown (an <see cref="AggregateException"/> when several threw).</remarks>
+    void Cancel(ITransaction transaction);
+
+    /// <summary>
     /// Notifies that the project has been saved, updating the dirty flag of each <see cref="Dirtiables.IDirtiable"/> instance
     /// referenced by each <see cref="Dirtiables.IDirtyingOperation"/> contained in this undo/redo service.
     /// </summary>

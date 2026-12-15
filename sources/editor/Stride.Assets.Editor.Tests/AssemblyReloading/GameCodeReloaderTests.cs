@@ -6,8 +6,10 @@ using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Assets.Entities;
 using Stride.Assets.Presentation.ViewModels;
 using Stride.Core.Assets;
+using Stride.Core.Assets.Editor.Components.Build;
 using Stride.Core.Assets.Quantum;
 using Stride.Core.Diagnostics;
+using Stride.Core.Quantum;
 using Stride.Engine;
 
 namespace Stride.Assets.Editor.Tests.AssemblyReloading;
@@ -134,6 +136,48 @@ public sealed class GameCodeReloaderTests
         Assert.Equal(transactions, fixture.Session.UndoRedoService.RetrieveAllTransactions().Count());
         Assert.Same(probe.FirstVersion, loadedAssembly.Assembly);
         Assert.Same(probe.FirstVersion, ProbeComponent(fixture).GetType().Assembly);
+    }
+
+    [Fact]
+    public async Task AReloadThatFailsAfterItsFirstChangeUndoesItAndRestarts()
+    {
+        await using var probe = new ProbeAssemblies();
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: false, [("MainScene", new SceneAsset())]);
+        Assert.False(fixture.Result.HasErrors, fixture.Log);
+        var loadedAssembly = probe.LoadFirstVersion(fixture, withProject: true);
+        var componentType = loadedAssembly.Assembly!.GetType(ProbeAssemblies.TypeName)!;
+        AddEntity(fixture, new Entity("First") { (EntityComponent)Activator.CreateInstance(componentType)! });
+        AddEntity(fixture, new Entity("Second") { (EntityComponent)Activator.CreateInstance(componentType)! });
+        var transactions = fixture.Session.UndoRedoService.RetrieveAllTransactions().Count();
+
+        // A handler of the changes that throws once the reload removed the second component, after it removed the first one
+        var graph = fixture.Asset("MainScene").PropertyGraph!;
+        var removals = 0;
+        void ThrowOnSecondRemoval(object? sender, AssetItemNodeChangeEventArgs e)
+        {
+            if (e.ChangeType == ContentChangeType.CollectionRemove && ++removals == 2)
+                throw new InvalidOperationException("Handler failure");
+        }
+        graph.ItemChanged += ThrowOnSecondRemoval;
+        var log = new LoggerResult();
+        GameCodeReloadResult result;
+        try
+        {
+            result = await new GameCodeReloader().ReloadAsync(fixture.Session, new Dictionary<string, string> { [probe.ProjectPath] = probe.SecondVersionPath }, log, () => { }, () => { });
+        }
+        finally
+        {
+            graph.ItemChanged -= ThrowOnSecondRemoval;
+        }
+
+        Assert.False(result.Reloaded);
+        Assert.NotNull(result.RestartReason);
+        var error = Assert.Single(log.Messages, x => x.Type >= LogMessageType.Error).Text;
+        Assert.Contains("MainScene] can't be cleared: Handler failure", error);
+        Assert.Equal(transactions, fixture.Session.UndoRedoService.RetrieveAllTransactions().Count());
+        Assert.Same(probe.FirstVersion, loadedAssembly.Assembly);
+        var scene = (SceneAsset)fixture.Asset("MainScene").Asset;
+        Assert.All(scene.Hierarchy.Parts.Values, x => Assert.Same(probe.FirstVersion, x.Entity.Components.Single(c => c.GetType().FullName == ProbeAssemblies.TypeName).GetType().Assembly));
     }
 
     private static void AddEntity(AssetsSessionFixture fixture, Entity entity)

@@ -112,9 +112,9 @@ public sealed class GameCodeReloader : IGameCodeReloader
             return GameCodeReloadResult.Restart($"[{string.Join(", ", withViews)}] has views of the editor, which stay registered");
 
         var reloadedCopies = reloaded.Keys.ToList();
-        // A retry would read the same objects: only a fresh editor runs a fix of the getter that threw
+        // A retry would run the same game code on the same assets: only a fresh editor runs a fix
         if (!Apply(session, log, reloaded, versionChanges, () => { }, undone, redone))
-            return GameCodeReloadResult.Restart("An asset can't be read with the game code Game Studio loaded");
+            return GameCodeReloadResult.Restart("The reload stopped (see the errors above)");
         foreach (var versionChange in versionChanges)
             log.Info($"[{versionChange}] loads the new version.");
         log.Info($"Reloaded {string.Join(", ", reloadedCopies.Select(x => x.Assembly?.GetName().Name).NotNull())} in the editor.");
@@ -178,7 +178,8 @@ public sealed class GameCodeReloader : IGameCodeReloader
     /// <param name="postReloadAction">Runs after the swap, and again after its undo and its redo.</param>
     /// <param name="undoAction">Runs when the reload is undone.</param>
     /// <param name="redoAction">Runs when the reload is redone, once the new copies are back.</param>
-    /// <returns><see langword="false"/> when an asset could not be read before the swap: the error is logged and nothing changed.</returns>
+    /// <returns><see langword="false"/> when an asset could not be read before the swap (a getter of the game code threw),
+    /// or a step of the swap failed and what it changed was undone: the error is logged.</returns>
     public static bool Apply(SessionViewModel session, ILogger log, IReadOnlyDictionary<PackageLoadedAssembly, string> assemblies, IReadOnlyList<DependencyVersionChange> versionChanges, Action postReloadAction, Action undoAction, Action? redoAction = null)
     {
         var undoRedo = session.UndoRedoService ?? throw new InvalidOperationException("The session has no undo history.");
