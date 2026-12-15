@@ -771,6 +771,7 @@ public class AssetPropertyGraph : IDisposable
             {
                 // Items to add and to remove are stored in local collections and processed later, since they might affect indices
                 var itemsToRemove = new List<ItemId>();
+                var indicesWithoutId = new List<NodeIndex>();
                 var itemsToAdd = new SortedList<object, ItemId>(new DefaultKeyComparer());
 
                 // Check for item present in the instance and absent from the base.
@@ -792,8 +793,8 @@ public class AssetPropertyGraph : IDisposable
                     }
                     else
                     {
-                        // This case should not happen, but if we have an empty id due to corrupted data let's just remove the item.
-                        itemsToRemove.Add(itemId);
+                        // An empty id comes only from corrupted data: the item is removed, by its index as no id leads to it
+                        indicesWithoutId.Add(index);
                     }
                 }
 
@@ -872,7 +873,13 @@ public class AssetPropertyGraph : IDisposable
                     }
                 }
 
-                // Process items marked to be removed
+                // Process items marked to be removed, those without id first and from the last one, while their indices are still valid
+                for (var i = indicesWithoutId.Count - 1; i >= 0; i--)
+                {
+                    var index = indicesWithoutId[i];
+                    objectNode.Remove(assetNode.Retrieve(index), index);
+                    objectNode.OverrideDeletedItem(false, ItemId.Empty);
+                }
                 foreach (var item in itemsToRemove)
                 {
                     var index = objectNode.IdToIndex(item);

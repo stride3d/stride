@@ -406,6 +406,46 @@ public class TestReconcileWithBase
     }
 
     [Fact]
+    public void TestCollectionItemWithEmptyIdIsRemoved()
+    {
+        const string baseYaml =
+            """
+            !Stride.Core.Assets.Quantum.Tests.Helpers.Types+MyAsset2,Stride.Core.Assets.Quantum.Tests
+            Id: 10000000-0000-0000-0000-000000000000
+            Tags: []
+            Struct:
+                MyStrings: {}
+            MyStrings:
+                0a0000000a0000000a0000000a000000: String1
+                14000000140000001400000014000000: String2
+
+            """;
+        const string derivedYaml =
+            """
+            !Stride.Core.Assets.Quantum.Tests.Helpers.Types+MyAsset2,Stride.Core.Assets.Quantum.Tests
+            Id: 20000000-0000-0000-0000-000000000000
+            Archetype: 10000000-0000-0000-0000-000000000000:MyAsset
+            Tags: []
+            Struct:
+                MyStrings: {}
+            MyStrings:
+                0a0000000a0000000a0000000a000000: String1
+                00000000000000000000000000000000: Corrupted
+                14000000140000001400000014000000: String2
+
+            """;
+        var context = DeriveAssetTest<Types.MyAsset2, Types.MyAssetBasePropertyGraph>.LoadFromYaml(baseYaml, derivedYaml);
+        var derivedIds = CollectionItemIdHelper.GetCollectionItemIds(context.DerivedAsset.MyStrings);
+        Assert.Equal(3, context.DerivedAsset.MyStrings.Count);
+        context.DerivedGraph.ReconcileWithBase();
+        Assert.Equal(new[] { "String1", "String2" }, context.DerivedAsset.MyStrings);
+        Assert.Equal(2, derivedIds.KeyCount);
+        Assert.Equal(0, derivedIds.DeletedCount);
+        Assert.Equal(IdentifierGenerator.Get(10), derivedIds[0]);
+        Assert.Equal(IdentifierGenerator.Get(20), derivedIds[1]);
+    }
+
+    [Fact]
     public void TestDictionaryMismatchValue()
     {
         const string baseYaml =
