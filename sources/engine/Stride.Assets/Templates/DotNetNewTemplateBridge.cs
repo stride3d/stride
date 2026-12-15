@@ -172,9 +172,16 @@ public static class DotNetNewTemplateBridge
     /// </summary>
     private static void RegisterNewTemplates(Dictionary<string, TemplateMetadataSource> sdtplsByIdentity, Logger logger)
     {
-        var templatesTask = registry!.GetTemplatesAsync();
-        templatesTask.Wait();
-        var templates = templatesTask.Result;
+        IReadOnlyList<ITemplateInfo> templates;
+        try
+        {
+            templates = registry!.GetTemplatesAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception e)
+        {
+            logger.Error("The dotnet new templates could not be listed; they will be unavailable.", e);
+            return;
+        }
         logger.Info($"Loaded {templates.Count} dotnet new template(s) total");
 
         var added = 0;
@@ -458,8 +465,8 @@ public static class DotNetNewTemplateBridge
     /// <summary>
     /// Resolves <paramref name="packageId"/> for this build (<see cref="ResolvePackageDirectory"/>), installs it
     /// into the registry (skipping if unchanged since last session), and merges its <c>templates.sdtpls</c>
-    /// entries into <paramref name="sdtplsByIdentity"/>. Tolerates a missing package by logging; returns whether
-    /// the package is installed in the registry.
+    /// entries into <paramref name="sdtplsByIdentity"/>. Tolerates a missing package, or one the template engine fails to
+    /// install, by logging; returns whether the package is installed in the registry.
     /// </summary>
     private static bool InstallBundledPackage(string packageId, Dictionary<string, TemplateMetadataSource> sdtplsByIdentity, Logger logger)
     {
@@ -486,25 +493,29 @@ public static class DotNetNewTemplateBridge
         // ms re-indexing. Dev rebuilds bump the .nupkg mtime and re-trigger.
         var nupkgFile = Directory.EnumerateFiles(installSource, "*.nupkg", SearchOption.TopDirectoryOnly).FirstOrDefault();
         var nupkgMtime = nupkgFile != null ? File.GetLastWriteTimeUtc(nupkgFile) : DateTime.MinValue;
-        var lastChangeTask = registry!.GetLastChangeTimeAsync(installSource);
-        lastChangeTask.Wait();
-        var lastInstalled = lastChangeTask.Result;
-        if (lastInstalled.HasValue && lastInstalled.Value >= nupkgMtime)
+        try
         {
-            logger.Info($"{packageId} unchanged since {lastInstalled.Value:O}; skipping reinstall.");
-        }
-        else
-        {
-            logger.Info($"Installing {packageId} from {installSource}");
-            var installTask = registry.InstallPackageAsync(installSource);
-            installTask.Wait();
-            var (success, diagnostics) = installTask.Result;
-            if (!success)
+            var lastInstalled = registry!.GetLastChangeTimeAsync(installSource).GetAwaiter().GetResult();
+            if (lastInstalled.HasValue && lastInstalled.Value >= nupkgMtime)
             {
-                foreach (var d in diagnostics)
-                    logger.Error($"Template install ({packageId}): {d}");
-                return false;
+                logger.Info($"{packageId} unchanged since {lastInstalled.Value:O}; skipping reinstall.");
             }
+            else
+            {
+                logger.Info($"Installing {packageId} from {installSource}");
+                var (success, diagnostics) = registry.InstallPackageAsync(installSource).GetAwaiter().GetResult();
+                if (!success)
+                {
+                    foreach (var d in diagnostics)
+                        logger.Error($"Template install ({packageId}): {d}");
+                    return false;
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            logger.Error($"The templates of {packageId} could not be installed from {installSource}; they will be unavailable.", e);
+            return false;
         }
 
         // Merge this package's aggregated metadata into the shared dict. Each entry remembers
