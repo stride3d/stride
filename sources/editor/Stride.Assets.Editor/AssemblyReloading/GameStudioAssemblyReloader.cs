@@ -53,38 +53,45 @@ namespace Stride.Assets.Editor.AssemblyReloading
     /// </remarks>
     public static class GameStudioAssemblyReloader
     {
-        /// <param name="addedAssemblies">Assemblies loaded before this call (a project the editor loads now): they bring no
-        /// swap, but an open editor may not follow what they declare.</param>
-        public static void Reload([NotNull] SessionViewModel session, ILogger log, Action postReloadAction, Action undoAction, [NotNull] Dictionary<PackageLoadedAssembly, string> modifiedAssemblies, IReadOnlySet<Assembly> addedAssemblies = null)
+        /// <param name="loadAssemblies">Loads assemblies once the assets are read (a project the editor loads now) and returns
+        /// them: they bring no swap, but an open editor may not follow what they declare.</param>
+        /// <param name="versionChanges">The dependencies that load another version: they change before the swap, so that the
+        /// reloaded assemblies resolve the new versions.</param>
+        /// <returns><see langword="false"/> when an asset could not be read before the swap (a getter of the game code threw):
+        /// the error is logged and nothing changed.</returns>
+        public static bool Reload([NotNull] SessionViewModel session, ILogger log, Action postReloadAction, Action undoAction, [NotNull] Dictionary<PackageLoadedAssembly, string> modifiedAssemblies, Func<IReadOnlySet<Assembly>> loadAssemblies = null, IReadOnlyList<DependencyVersionChange> versionChanges = null)
         {
             var assemblyContainer = session.AssemblyContainer;
 
+            // Every assembly the operation swaps: an object of one left out would keep the types of the unloaded copy
+            var loadedAssembliesSet = new HashSet<Assembly>(modifiedAssemblies.Select(x => x.Key.Assembly).NotNull());
+
+            // Serialize types from unloaded assemblies as Yaml, out of the fixup context: its operations would make a reload that
+            // stops here a change of the undo history
+            var unloadingVisitor = new UnloadingVisitor(log, loadedAssembliesSet);
+            if (CollectItemsToReload(session, unloadingVisitor, log, "No assembly was reloaded") is not { } assetItemsToReload)
+                return false;
+
+            var addedAssemblies = loadAssemblies?.Invoke() ?? new HashSet<Assembly>();
+            // Read from the files before the swap: the copies that go, those loaded by this call, and the ones that come
+            var editorCode = DeclaresGameEditorCode(session, loadedAssembliesSet.Concat(addedAssemblies))
+                             || modifiedAssemblies.Values.Any(DeclaresGameEditorCode);
+
             using (session.CreateAssetFixupContext())
             {
-                // Every assembly the operation swaps: an object of one left out would keep the types of the unloaded copy
-                var loadedAssembliesSet = new HashSet<Assembly>(modifiedAssemblies.Select(x => x.Key.Assembly).NotNull());
-
-                // Read from the files before the swap: the copies that go, those loaded before this call, and the ones that come
-                var editorCode = DeclaresGameEditorCode(session, loadedAssembliesSet.Concat(addedAssemblies ?? new HashSet<Assembly>()))
-                                 || modifiedAssemblies.Values.Any(DeclaresGameEditorCode);
-
-                // Serialize types from unloaded assemblies as Yaml
-                var unloadingVisitor = new UnloadingVisitor(log, loadedAssembliesSet);
-                Dictionary<AssetViewModel, List<ItemToReload>> assetItemsToReload;
-                try
-                {
-                    assetItemsToReload = CollectItemsToReload(session, unloadingVisitor);
-                }
-                catch (Exception e)
-                {
-                    log.Error( "Could not prepare asset for assembly reload", e);
-                    throw;
-                }
-
                 var editors = new ReloadedEditors(session);
                 var reopened = FindEditorsThatCannotFollow(session, loadedAssembliesSet, editorCode, WholeAssets(assetItemsToReload));
                 editors.ReopenAround(reopened, log, () =>
                 {
+                    // Undone after the swap
+                    if (versionChanges?.Count > 0)
+                    {
+                        void ApplyVersions() => versionChanges.ForEach(x => x.Apply());
+                        void RevertVersions() => Enumerable.Reverse(versionChanges).ForEach(x => x.Revert());
+                        ApplyVersions();
+                        session.UndoRedoService.PushOperation(new AnonymousDirtyingOperation([], RevertVersions, ApplyVersions));
+                    }
+
                     // On an undo, the reloaded copies are the ones that go
                     var newCopies = new HashSet<Assembly>();
                     editors.PushCloseBeforeSwap(loadedAssembliesSet, newCopies, editorCode);
@@ -132,35 +139,30 @@ namespace Stride.Assets.Editor.AssemblyReloading
             }
 
             session.ActiveProperties.RefreshSelectedPropertiesAsync().Forget();
+            return true;
         }
 
         /// <summary>
         /// Unloads a game assembly within the editor (no reload): live instances of its types are serialized
         /// to Yaml and restored as <see cref="IUnloadable"/>, preserving their content for a later reload.
         /// </summary>
-        public static void Unload([NotNull] SessionViewModel session, ILogger log, Action postUnloadAction, Action undoAction, [NotNull] Package package, [NotNull] PackageLoadedAssembly unloadedAssembly)
+        /// <returns><see langword="false"/> when an asset could not be read before the unload (a getter of the game code threw):
+        /// the error is logged and nothing changed.</returns>
+        public static bool Unload([NotNull] SessionViewModel session, ILogger log, Action postUnloadAction, Action undoAction, [NotNull] Package package, [NotNull] PackageLoadedAssembly unloadedAssembly)
         {
+            var unloadedAssembliesSet = new HashSet<Assembly>();
+            if (unloadedAssembly.Assembly != null)
+                unloadedAssembliesSet.Add(unloadedAssembly.Assembly);
+
+            var editorCode = DeclaresGameEditorCode(session, unloadedAssembliesSet);
+
+            // Serialize live instances of the assembly's types as Yaml, out of the fixup context (see Reload)
+            var unloadingVisitor = new UnloadingVisitor(log, unloadedAssembliesSet);
+            if (CollectItemsToReload(session, unloadingVisitor, log, "No assembly was unloaded") is not { } assetItemsToReload)
+                return false;
+
             using (session.CreateAssetFixupContext())
             {
-                var unloadedAssembliesSet = new HashSet<Assembly>();
-                if (unloadedAssembly.Assembly != null)
-                    unloadedAssembliesSet.Add(unloadedAssembly.Assembly);
-
-                var editorCode = DeclaresGameEditorCode(session, unloadedAssembliesSet);
-
-                // Serialize live instances of the assembly's types as Yaml
-                var unloadingVisitor = new UnloadingVisitor(log, unloadedAssembliesSet);
-                Dictionary<AssetViewModel, List<ItemToReload>> assetItemsToReload;
-                try
-                {
-                    assetItemsToReload = CollectItemsToReload(session, unloadingVisitor);
-                }
-                catch (Exception e)
-                {
-                    log.Error("Could not prepare asset for assembly unload", e);
-                    throw;
-                }
-
                 var editors = new ReloadedEditors(session);
                 var reopened = FindEditorsThatCannotFollow(session, unloadedAssembliesSet, editorCode, WholeAssets(assetItemsToReload));
                 editors.ReopenAround(reopened, log, () =>
@@ -209,9 +211,11 @@ namespace Stride.Assets.Editor.AssemblyReloading
             }
 
             session.ActiveProperties.RefreshSelectedPropertiesAsync().Forget();
+            return true;
         }
 
-        private static Dictionary<AssetViewModel, List<ItemToReload>> CollectItemsToReload(SessionViewModel session, UnloadingVisitor visitor)
+        /// <returns><see langword="null"/> when an asset could not be read: the error, ended by <paramref name="nothingChanged"/>, is logged.</returns>
+        private static Dictionary<AssetViewModel, List<ItemToReload>> CollectItemsToReload(SessionViewModel session, UnloadingVisitor visitor, ILogger log, string nothingChanged)
         {
             var assetItemsToReload = new Dictionary<AssetViewModel, List<ItemToReload>>();
 
@@ -222,12 +226,23 @@ namespace Stride.Assets.Editor.AssemblyReloading
                 if (asset.PropertyGraph == null)
                     continue;
 
-                // Generate missing ids for safetly
-                AssetCollectionItemIdHelper.GenerateMissingItemIds(asset.Asset);
+                List<ItemToReload> itemsToReload;
+                try
+                {
+                    // Generate missing ids for safetly
+                    AssetCollectionItemIdHelper.GenerateMissingItemIds(asset.Asset);
 
-                // Serialize objects with types to unload to Yaml
-                // Objects that were already IUnloadable will also be included
-                var itemsToReload = visitor.Run(asset.PropertyGraph);
+                    // Serialize objects with types to unload to Yaml
+                    // Objects that were already IUnloadable will also be included
+                    itemsToReload = visitor.Run(asset.PropertyGraph);
+                }
+                catch (Exception e)
+                {
+                    // Reading the asset runs the getters of the game code, which can throw. Skipping the asset would leave it
+                    // objects of the outgoing copies: the reload stops, before it changed anything.
+                    log.Error($"[{asset.Url}] can't be read: {e.Message} Game Studio runs the game code it loaded until the session opens again: reload the session to use a fix. {nothingChanged}", e);
+                    return null;
+                }
 
                 // Add to list of items to reload for PostAssemblyReloading
                 if (itemsToReload.Count > 0)

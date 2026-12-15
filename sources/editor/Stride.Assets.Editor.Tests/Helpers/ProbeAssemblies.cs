@@ -15,7 +15,7 @@ namespace Stride.Assets.Editor.Tests.Helpers;
 
 /// <summary>
 /// Two builds of one game assembly: a component and a procedural model, each with a field, then the same types
-/// with one more field. Each test gets its own assembly name and data contract aliases, so that no other test sees
+/// with one more field. The component also has a property whose getter can be made to throw. Each test gets its own assembly name and data contract aliases, so that no other test sees
 /// its types.
 /// </summary>
 /// <remarks>
@@ -33,6 +33,17 @@ internal sealed class ProbeAssemblies : IAsyncDisposable
     /// The full name of the probe procedural model.
     /// </summary>
     public const string ModelTypeName = "ReloadProbe.ProbeModel";
+
+    /// <summary>
+    /// A property of the probe component whose getter throws while the static field <see cref="ThrowsName"/> is set, as a
+    /// getter of user code can.
+    /// </summary>
+    public const string ThrowingPropertyName = "Broken";
+
+    /// <summary>
+    /// The static field of the probe component that makes the getter of <see cref="ThrowingPropertyName"/> throw.
+    /// </summary>
+    public const string ThrowsName = "Throws";
 
     private readonly string name = "Stride.ReloadProbe" + Guid.NewGuid().ToString("N");
     private readonly string directory;
@@ -105,6 +116,7 @@ internal sealed class ProbeAssemblies : IAsyncDisposable
         type.DefineField("Speed", typeof(int), FieldAttributes.Public);
         if (withRange)
             type.DefineField("Range", typeof(float), FieldAttributes.Public);
+        DefineThrowingProperty(type);
         type.DefineDefaultConstructor(MethodAttributes.Public);
         type.CreateType();
 
@@ -145,6 +157,27 @@ internal sealed class ProbeAssemblies : IAsyncDisposable
         var path = Path.Combine(versionDirectory, name + ".dll");
         builder.Save(path);
         return path;
+    }
+
+    private static void DefineThrowingProperty(TypeBuilder type)
+    {
+        var throws = type.DefineField(ThrowsName, typeof(bool), FieldAttributes.Public | FieldAttributes.Static);
+        var accessorAttributes = MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.HideBySig;
+        var getter = type.DefineMethod("get_" + ThrowingPropertyName, accessorAttributes, typeof(int), Type.EmptyTypes);
+        var il = getter.GetILGenerator();
+        var returns = il.DefineLabel();
+        il.Emit(OpCodes.Ldsfld, throws);
+        il.Emit(OpCodes.Brfalse_S, returns);
+        il.Emit(OpCodes.Newobj, typeof(NullReferenceException).GetConstructor(Type.EmptyTypes)!);
+        il.Emit(OpCodes.Throw);
+        il.MarkLabel(returns);
+        il.Emit(OpCodes.Ldc_I4_0);
+        il.Emit(OpCodes.Ret);
+        var setter = type.DefineMethod("set_" + ThrowingPropertyName, accessorAttributes, typeof(void), [typeof(int)]);
+        setter.GetILGenerator().Emit(OpCodes.Ret);
+        var property = type.DefineProperty(ThrowingPropertyName, PropertyAttributes.None, typeof(int), null);
+        property.SetGetMethod(getter);
+        property.SetSetMethod(setter);
     }
 }
 

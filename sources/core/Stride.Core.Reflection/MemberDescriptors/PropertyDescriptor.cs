@@ -40,7 +40,15 @@ public class PropertyDescriptor : MemberDescriptorBase
 
     public override object? Get(object? thisObject)
     {
-        return getMethod?.Invoke(thisObject, null);
+        try
+        {
+            return getMethod?.Invoke(thisObject, null);
+        }
+        catch (TargetInvocationException e) when (e.InnerException is { } inner)
+        {
+            // The getter can be user code: say which one threw
+            throw new TargetInvocationException($"The getter of [{OriginalName}] of type [{DeclaringType.FullName}] threw {inner.GetType().Name}: {inner.Message}", inner);
+        }
     }
 
     public override void Set(object? thisObject, object? value)
