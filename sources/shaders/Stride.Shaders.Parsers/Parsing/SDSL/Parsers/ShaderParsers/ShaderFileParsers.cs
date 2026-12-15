@@ -68,6 +68,8 @@ public record struct ShaderFileParser : IParser<ShaderFile>
                 file.RootDeclarations.Add(uns);
                 Parsers.Spaces0(ref scanner, result, out _);
             }
+            else if (ShaderElementParsers.IsTypeDef(ref scanner, result))
+                return Parsers.Exit(ref scanner, result, out parsed, position, ShaderElementParsers.TypeDefOutsideShader(ref scanner));
             else return Parsers.Exit(ref scanner, result, out parsed, position, AfterDeclarationError(ref scanner, file.RootDeclarations.LastOrDefault(), SDSLErrorMessages.SDSL0001));
         }
         parsed = file;
@@ -178,6 +180,8 @@ public record struct NamespaceParsers : IParser<ShaderNamespace>
                         ns.Declarations.Add(effect);
                     else if (ParamsParsers.Params(ref scanner, result, out var p) && Parsers.Spaces0(ref scanner, result, out _))
                         ns.Declarations.Add(p);
+                    else if (ShaderElementParsers.IsTypeDef(ref scanner, result))
+                        return Parsers.Exit(ref scanner, result, out parsed, position, ShaderElementParsers.TypeDefOutsideShader(ref scanner));
                     else
                         return Parsers.Exit(ref scanner, result, out parsed, position, ShaderFileParser.AfterDeclarationError(ref scanner, ns.Declarations.LastOrDefault(), SDSLErrorMessages.SDSL0001));
                     Parsers.Spaces0(ref scanner, result, out _);
@@ -198,6 +202,8 @@ public record struct NamespaceParsers : IParser<ShaderNamespace>
                         ns.Declarations.Add(effect);
                     else if (ParamsParsers.Params(ref scanner, result, out var p) && Parsers.Spaces0(ref scanner, result, out _))
                         ns.Declarations.Add(p);
+                    else if (ShaderElementParsers.IsTypeDef(ref scanner, result))
+                        return Parsers.Exit(ref scanner, result, out parsed, position, ShaderElementParsers.TypeDefOutsideShader(ref scanner));
                     else
                         return Parsers.Exit(ref scanner, result, out parsed, position, ShaderFileParser.AfterDeclarationError(ref scanner, ns.Declarations.LastOrDefault(), SDSLErrorMessages.SDSL0039));
                 }
