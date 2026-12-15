@@ -463,8 +463,9 @@ namespace Stride.Core.Assets.Editor.ViewModel
             // Errors might occur when generating the template. For the moment we consider them non-fatal and allow to open the project anyway.
             await TemplateGeneratorHelper.RunTemplateGeneratorSafe(generator, parameters, workProgress);
 
-            Session.ProcessAddedProjects(loggerResult, workProgress, true);
+            // A template can remove a project and add it back: its assets keep their ids, so the old view models go first
             Session.ProcessRemovedProjects();
+            Session.ProcessAddedProjects(loggerResult, workProgress, true);
 
             await workProgress.NotifyWorkFinished(false, loggerResult.HasErrors);
         }
