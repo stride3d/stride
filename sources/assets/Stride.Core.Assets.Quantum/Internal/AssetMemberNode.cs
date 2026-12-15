@@ -82,7 +82,7 @@ internal class AssetMemberNode : MemberNode, IAssetMemberNode, IAssetNodeInterna
             return;
 
         // Mark it as New if it does not come from the base
-        if (BaseNode is not null && !PropertyGraph.UpdatingPropertyFromBase && !ResettingOverride)
+        if ((BaseNode is not null || IsBaseMissing) && !PropertyGraph.UpdatingPropertyFromBase && !ResettingOverride)
         {
             OverrideContent(!ResettingOverride);
         }
@@ -119,8 +119,11 @@ internal class AssetMemberNode : MemberNode, IAssetMemberNode, IAssetNodeInterna
         PropertyGraph = assetPropertyGraph;
     }
 
-    void IAssetNodeInternal.SetBaseNode(IGraphNode node)
+    public bool IsBaseMissing { get; private set; }
+
+    void IAssetNodeInternal.SetBaseNode(IGraphNode? node, bool isBaseMissing)
     {
         BaseNode = node;
+        IsBaseMissing = isBaseMissing;
     }
 }

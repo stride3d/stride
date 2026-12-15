@@ -94,7 +94,7 @@ namespace Stride.Core.Assets.Presentation.Quantum
             }
             base.Undo();
             // If this undo restored inheritance from the base, we have extra-work to do to cancel the override information.
-            if (!previousOverride.HasFlag(OverrideType.New) && Node.BaseNode != null)
+            if (!previousOverride.HasFlag(OverrideType.New) && (Node.BaseNode != null || Node.IsBaseMissing))
             {
                 if (ChangeType != ContentChangeType.CollectionAdd)
                 {

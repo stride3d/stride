@@ -15,6 +15,11 @@ namespace Stride.Core.Assets.Quantum;
 public class AssetToBaseNodeLinker : AssetGraphNodeLinker
 {
     private readonly AssetPropertyGraph propertyGraph;
+    // The nodes of the current link whose base is missing
+    private readonly HashSet<IGraphNode> nodesWithMissingBase = [];
+    // The nodes of the current link that sit where a base is missing: the root, when asked, and the targets of the nodes whose base is missing
+    private readonly HashSet<IGraphNode> nodesUnderMissingBase = [];
+    private bool isTrackingMissingBase;
 
     public AssetToBaseNodeLinker(AssetPropertyGraph propertyGraph)
         : base(propertyGraph.Definition)
@@ -22,10 +27,72 @@ public class AssetToBaseNodeLinker : AssetGraphNodeLinker
         this.propertyGraph = propertyGraph;
     }
 
-    protected override IGraphNode FindTarget(IGraphNode sourceNode)
+    /// <summary>
+    /// Visits and links the nodes of the source graph to their base, and finds the nodes whose base is missing.
+    /// </summary>
+    /// <param name="sourceNode">The root node of the source graph.</param>
+    /// <param name="targetNode">The base of the root node.</param>
+    /// <param name="isBaseMissing">Whether the root node is where a base is missing, such as in an asset whose archetype is not in the session.</param>
+    /// <remarks><see cref="IsBaseMissing(IGraphNode)"/> tells, while a node is linked, whether its base is missing.</remarks>
+    internal void LinkGraph(IGraphNode sourceNode, IGraphNode? targetNode, bool isBaseMissing)
+    {
+        if (isBaseMissing)
+            nodesUnderMissingBase.Add(sourceNode);
+        isTrackingMissingBase = true;
+        try
+        {
+            LinkGraph(sourceNode, targetNode);
+        }
+        finally
+        {
+            isTrackingMissingBase = false;
+            nodesWithMissingBase.Clear();
+            nodesUnderMissingBase.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Indicates whether the base of the given node, being linked, is missing.
+    /// </summary>
+    internal bool IsBaseMissing(IGraphNode node) => nodesWithMissingBase.Contains(node);
+
+    protected override IGraphNode? FindTarget(IGraphNode sourceNode)
     {
         var defaultTarget = base.FindTarget(sourceNode);
-        return propertyGraph.FindTarget(sourceNode, defaultTarget);
+        var target = propertyGraph.FindTarget(sourceNode, defaultTarget);
+        if (isTrackingMissingBase && target is null && HasMissingBase(sourceNode))
+            nodesWithMissingBase.Add(sourceNode);
+        return target;
+    }
+
+    protected override bool ShouldVisitMemberTarget(IMemberNode member)
+    {
+        if (!base.ShouldVisitMemberTarget(member))
+            return false;
+
+        if (nodesWithMissingBase.Contains(member) && member.Target is { } target)
+            nodesUnderMissingBase.Add(target);
+        return true;
+    }
+
+    protected override bool ShouldVisitTargetItem(IObjectNode collectionNode, NodeIndex index)
+    {
+        if (!base.ShouldVisitTargetItem(collectionNode, index))
+            return false;
+
+        if (nodesWithMissingBase.Contains(collectionNode) && collectionNode.IndexedTarget(index) is { } target)
+            nodesUnderMissingBase.Add(target);
+        return true;
+    }
+
+    private bool HasMissingBase(IGraphNode sourceNode)
+    {
+        if (propertyGraph.IsOwnBaseMissing(sourceNode))
+            return true;
+
+        var isUnderMissingBase = nodesUnderMissingBase.Contains(sourceNode) || sourceNode is IMemberNode member && nodesWithMissingBase.Contains(member.Parent);
+        // There is no base node to give: give the node itself, to learn whether the graph would link it to a base at all
+        return isUnderMissingBase && propertyGraph.FindTarget(sourceNode, sourceNode) is not null;
     }
 
     public override ObjectReference? FindTargetReference(IGraphNode sourceNode, IGraphNode targetNode, ObjectReference sourceReference)

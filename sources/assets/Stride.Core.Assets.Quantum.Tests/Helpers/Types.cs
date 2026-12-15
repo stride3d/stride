@@ -92,6 +92,14 @@ public static class Types
         public bool MyBool { get; set; } = true;
     }
 
+    [DataContract]
+    [AssetDescription(FileExtension)]
+    public class MyAssetWithStringAndList : MyAssetBase
+    {
+        public string MyString { get; set; }
+        public List<string> MyStrings { get; set; } = [];
+    }
+
     // Written only when it holds something, as ModelComponent.Morphs
     [DataContract]
     public class SettingsSkippedWhenEmpty

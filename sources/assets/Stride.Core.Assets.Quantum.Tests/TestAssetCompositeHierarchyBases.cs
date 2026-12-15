@@ -113,4 +113,25 @@ public class TestAssetCompositeHierarchyBases
         Assert.Equal("NewBaseName", derivedAsset.Asset.Hierarchy.Parts[derivedRootId].Part.Name);
     }
 
+    [Fact]
+    public void TestEditOfPartWithMissingBaseIsKeptWhenTheBaseComesBack()
+    {
+        var baseAsset = AssetHierarchyHelper.BuildAssetContainer(1, 1, 1, null, x => x.Parts[x.RootParts.Single().Id].Part.Name = "BaseName");
+        var derivedAsset = AssetHierarchyHelper.BuildAssetContainer(1, 1, 1, baseAsset.Container);
+        var instances = baseAsset.Asset.CreatePartInstances();
+        var derivedRootId = instances.RootParts.Single().Id;
+        derivedAsset.Graph.AddPartToAsset(instances.Parts, instances.Parts[derivedRootId], null, 1);
+
+        // The base asset is not in the session while the part is edited
+        baseAsset.Container.UnregisterGraph(baseAsset.Asset.Id);
+        derivedAsset.Graph.RefreshBase();
+        var derivedPartNode = baseAsset.Container.NodeContainer.GetNode(derivedAsset.Asset.Hierarchy.Parts[derivedRootId].Part);
+        derivedPartNode[nameof(Types.MyPart.Name)].Update("DerivedName");
+
+        // The base asset is back
+        baseAsset.Container.RegisterGraph(baseAsset.Graph);
+        derivedAsset.Graph.RefreshBase();
+        derivedAsset.Graph.ReconcileWithBase();
+        Assert.Equal("DerivedName", derivedAsset.Asset.Hierarchy.Parts[derivedRootId].Part.Name);
+    }
 }

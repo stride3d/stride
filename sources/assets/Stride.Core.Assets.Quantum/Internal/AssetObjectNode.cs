@@ -22,6 +22,8 @@ internal class AssetObjectNode : ObjectNode, IAssetObjectNodeInternal
 
     public IGraphNode BaseNode => ex.BaseNode;
 
+    public bool IsBaseMissing => ex.IsBaseMissing;
+
     public new IAssetMemberNode this[string name] => (IAssetMemberNode)base[name];
 
     public event EventHandler<EventArgs>? OverrideChanging;
@@ -90,5 +92,5 @@ internal class AssetObjectNode : ObjectNode, IAssetObjectNodeInternal
 
     void IAssetNodeInternal.SetPropertyGraph(AssetPropertyGraph assetPropertyGraph) => ex.SetPropertyGraph(assetPropertyGraph);
 
-    void IAssetNodeInternal.SetBaseNode(IGraphNode node) => ex.SetBaseContent(node);
+    void IAssetNodeInternal.SetBaseNode(IGraphNode? node, bool isBaseMissing) => ex.SetBaseContent(node, isBaseMissing);
 }

@@ -27,5 +27,6 @@ public sealed class TestClearArchetype
 
         Assert.Equal(archetype.Id, asset.Asset.Archetype?.Id);
         Assert.Equal(archetypeIsInSession, value.BaseNode is not null);
+        Assert.Equal(!archetypeIsInSession, value.IsBaseMissing);
     }
 }
