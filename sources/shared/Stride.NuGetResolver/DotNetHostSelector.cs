@@ -21,9 +21,10 @@ namespace Stride.Core.Assets;
 
 /// <summary>
 /// Picks the .NET major a host (Game Studio, launcher, CLI) starts the editor or the asset compiler on. They load the
-/// game's assemblies and the MSBuild of the SDK <c>dotnet</c> uses into their own process, so a game or an SDK of a newer
-/// major than the tool's build needs the tool re-executed on that major: <c>dotnet exec --runtimeconfig</c> with a
-/// generated config. Framework-only on purpose: it runs before the NuGet resolver and is linked into the launcher and the CLI.
+/// game's assemblies and the MSBuild of an SDK into their own process, so a game, or an SDK they must use (a global.json pins
+/// it, or none of the tool's major is installed), of a newer major than the tool's build needs the tool re-executed on that
+/// major: <c>dotnet exec --runtimeconfig</c> with a generated config. Framework-only on purpose: it runs before the NuGet
+/// resolver and is linked into the launcher and the CLI.
 /// </summary>
 public static class DotNetHostSelector
 {
@@ -71,8 +72,11 @@ public static class DotNetHostSelector
 
     /// <summary>
     /// Pure decision over gathered inputs. The app runs on the lowest major that has its frameworks, at or above its own
-    /// major, the project's (a game's assemblies don't load below it), an explicit choice and the SDK's (its MSBuild loads
-    /// in the app). That can be below the major it runs on now, for a session whose SDK is older than the previous one's.
+    /// major, the project's (a game's assemblies don't load below it) and an explicit choice, and that can load the MSBuild of
+    /// an SDK (it loads in the app). The SDK a global.json picks counts as a requirement. The newest SDK, which <c>dotnet</c>
+    /// picks without one, does not: an SDK of the chosen major loads instead (<c>PackageSessionPublicHelper.FindMSBuildPath</c>),
+    /// and only a major without one moves to the next major that has one. The result can be below the major it runs on now,
+    /// for a session that needs less than the previous one.
     /// </summary>
     /// <param name="sdk">The SDK <c>dotnet</c> uses for the session; null when it couldn't be asked.</param>
     internal static Decision Resolve(int currentMajor, int nativeMajor, int? requiredMajor, DotNetSdkResolver.Sdk? sdk, int? overrideMajor,
@@ -93,13 +97,18 @@ public static class DotNetHostSelector
             (major, request) = (requiredMajor.Value, $"This project needs .NET {requiredMajor}");
         if (overrideMajor > major)
             (major, request) = (overrideMajor.Value, $"Game Studio was asked to run on .NET {overrideMajor} or newer");
-        if (sdk?.Major > major)
-        {
-            (major, request) = (sdk.Major.Value, sdk.GlobalJsonPath != null
-                ? $"The global.json file {sdk.GlobalJsonPath} picks the .NET {sdk.Version} SDK, which needs .NET {sdk.Major}"
-                : $"The .NET {sdk.Version} SDK, the newest installed, needs .NET {sdk.Major}");
-        }
+        if (sdk is { GlobalJsonPath: not null, Major: { } pinnedMajor } && pinnedMajor > major)
+            (major, request) = (pinnedMajor, $"The global.json file {sdk.GlobalJsonPath} picks the .NET {sdk.Version} SDK, which needs .NET {pinnedMajor}");
         request ??= $"Game Studio needs .NET {major}";
+
+        // The app builds the game with the SDK it loads, which is never newer than the one dotnet picks: an older SDK than
+        // the game's major can't build it.
+        if (sdk?.Major < requiredMajor)
+        {
+            return new Decision(DecisionKind.Missing, requiredMajor.Value, sdk.GlobalJsonPath != null
+                ? $"This project needs .NET {requiredMajor}, but the global.json file {sdk.GlobalJsonPath} picks the .NET {sdk.Version} SDK, which can't build it.\n\nChange that global.json file and try again."
+                : $"This project needs .NET {requiredMajor}, but no .NET {requiredMajor} SDK is installed under {install?.Root}.\n\nInstall the .NET {requiredMajor} SDK from https://dotnet.microsoft.com/download and try again.");
+        }
 
         // Without an install to look at, nothing moves to a lower major.
         if (install == null)
@@ -109,7 +118,12 @@ public static class DotNetHostSelector
                 : new Decision(DecisionKind.Missing, major, $"{request}, but no .NET installation was found.");
         }
 
-        var target = install.Majors().Cast<int?>().FirstOrDefault(m => m >= major && frameworks.All(f => install.Highest(f, m!.Value) != null));
+        if (sdk?.Major > major && !install.HasSdk(major) && install.Sdks.Where(s => s.Major > major).DefaultIfEmpty().Min() is { Major: > 0 } next)
+            (major, request) = (next.Major, $"No .NET {major} SDK is installed, and the .NET {next.Text} SDK needs .NET {next.Major}");
+
+        // A major loads the SDK dotnet picks when it is at least that SDK's, else an SDK of its own (FindMSBuildPath).
+        bool LoadsAnSdk(int m) => sdk?.Major is not { } sdkMajor || sdkMajor <= m || install.HasSdk(m);
+        var target = install.Majors().Cast<int?>().FirstOrDefault(m => m >= major && LoadsAnSdk(m!.Value) && frameworks.All(f => install.Highest(f, m!.Value) != null));
         if (target == currentMajor)
             return new Decision(DecisionKind.UseCurrent, currentMajor);
         if (target == null)

@@ -21,6 +21,29 @@ public class TestLoadedMSBuildFor : TestBase
     }
 
     [Fact]
+    public void AFolderWhereDotnetPicksANewerMajorsSdkGetsOneOfThisMajor()
+    {
+        var root = DotNetSdkResolver.CurrentDotNetRoot();
+        Assert.NotNull(root);
+        // Out of the checkout, whose global.json picks an SDK of this major
+        var directory = Path.Combine(Path.GetTempPath(), nameof(TestLoadedMSBuildFor), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            // Nothing to check without an SDK of a newer major (xunit v2 has no run-time skip)
+            if (DotNetSdkResolver.Resolve(root, directory)?.Major is not { } picked || picked <= Environment.Version.Major)
+                return;
+
+            // An SDK of this major: the one loaded for the checkout's folder
+            Assert.True(PackageSessionPublicHelper.IsLoadedMSBuildFor(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void AFolderWhoseGlobalJsonPicksAnotherSdkDoesNot()
     {
         var root = DotNetSdkResolver.CurrentDotNetRoot();

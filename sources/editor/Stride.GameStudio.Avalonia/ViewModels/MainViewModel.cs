@@ -397,7 +397,7 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
             }
         }
 
-        // The session needs MSBuild to load the projects of the solution: the one of the SDK that dotnet uses there, as CheckHost decided
+        // The session needs MSBuild to load the projects of the solution: the one of the SDK this process's major loads there, as CheckHost expected
         if (!await EnsureMSBuildAsync(Path.GetDirectoryName(Path.GetFullPath(filePath.ToOSPath()))!))
             return false;
 
@@ -650,7 +650,7 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
     ];
 
     /// <summary>
-    /// Locates MSBuild once, from the .NET SDK that dotnet uses in <paramref name="workingDirectory"/>; a missing one is reported
+    /// Locates MSBuild once, from the .NET SDK for <paramref name="workingDirectory"/> that this process's major loads; a missing one is reported
     /// and stops the session from opening.
     /// </summary>
     private async Task<bool> EnsureMSBuildAsync(string workingDirectory)

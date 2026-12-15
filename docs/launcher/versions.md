@@ -197,7 +197,7 @@ Only the majors with both a runtime and an SDK installed are listed (`DotNetInst
 - A `global.json` SDK pin wins over the choice.
 - The list is only shown when the editor takes the choice (`DotNetHostSelector.SupportsHostSelection`, a type-reference scan of the editor assembly). So older editors never receive `--framework`.
 - An explicit choice starts the editor through `dotnet exec --runtimeconfig <generated>`.
-- The default entry passes no choice. It starts the apphost, and the editor re-executes itself when the project needs a newer major.
+- The default entry passes no choice. It starts the apphost, and the editor re-executes itself when the project or a `global.json` SDK pin needs a newer major, or when no SDK of its own major is installed. A newer SDK that is only the newest installed does not move it: the editor loads the SDK of its own major.
 
 ## VSIX
 
