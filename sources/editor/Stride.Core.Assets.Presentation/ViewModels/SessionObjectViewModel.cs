@@ -128,5 +128,22 @@ namespace Stride.Core.Assets.Presentation.ViewModels
 
             return true;
         }
+
+        /// <summary>
+        /// Checks a name the user gives to this object: the checks of <see cref="IsValidName"/>, and no space at either end, which a loaded project can already have.
+        /// </summary>
+        protected bool IsValidNewName(string value, out string error)
+        {
+            if (!IsValidName(value, out error))
+                return false;
+
+            if (char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[^1]))
+            {
+                error = Tr._p("Message", "The name can't start or end with a space.");
+                return false;
+            }
+
+            return true;
+        }
     }
 }

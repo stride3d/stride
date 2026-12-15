@@ -792,8 +792,7 @@ namespace Stride.Core.Assets.Presentation.ViewModels
                 error = Tr._p("Message", "Unable to rename asset with an empty name");
                 return false;
             }
-            error = null;
-            return true;
+            return IsValidNewName(newName, out error);
         }
 
         private void TagsCollectionChanged(object sender, [NotNull] NotifyCollectionChangedEventArgs e)

@@ -72,6 +72,11 @@ msgctxt "Message"
 msgid "The name is empty."
 msgstr "Le nom est vide."
 
+#: ../editor/Stride.Core.Assets.Presentation/ViewModels/SessionObjectViewModel.cs:142
+msgctxt "Message"
+msgid "The name can't start or end with a space."
+msgstr "Le nom ne peut pas commencer ni finir par une espace."
+
 #: ../editor/Stride.Core.Assets.Presentation/ViewModels/DragDropMessages.cs:17
 msgctxt "Message"
 msgid "Can't drop here"
