@@ -3,9 +3,9 @@
 
 #if STRIDE_GRAPHICS_API_DIRECT3D
 
-using Silk.NET.Core.Native;
+using System;
 
-using Stride.Core.UnsafeExtensions;
+using Silk.NET.Core.Native;
 
 namespace Stride.Graphics;
 
@@ -15,16 +15,16 @@ namespace Stride.Graphics;
 internal static class GraphicsProfileHelper
 {
     /// <summary>
-    ///   Converts an array of <see cref="GraphicsProfile"/>s to an array of corresponding <see cref="D3DFeatureLevel"/>s.
+    ///   Converts <see cref="GraphicsProfile"/>s to the corresponding <see cref="D3DFeatureLevel"/>s, in the same order.
     /// </summary>
-    /// <param name="profiles">An array of <see cref="GraphicsProfile"/>s to convert.</param>
+    /// <param name="profiles">The <see cref="GraphicsProfile"/>s to convert.</param>
     /// <returns>An array of Direct3D <see cref="D3DFeatureLevel"/>s.</returns>
-    public static D3DFeatureLevel[] ToFeatureLevel(this GraphicsProfile[] profiles)
+    public static D3DFeatureLevel[] ToFeatureLevel(this ReadOnlySpan<GraphicsProfile> profiles)
     {
-        if (profiles is null or [])
-            return null;
+        var featureLevels = new D3DFeatureLevel[profiles.Length];
+        for (int i = 0; i < profiles.Length; i++)
+            featureLevels[i] = profiles[i].ToFeatureLevel();
 
-        var featureLevels = profiles.AsReadOnlySpan<GraphicsProfile, D3DFeatureLevel>().ToArray();
         return featureLevels;
     }
 
@@ -33,7 +33,11 @@ internal static class GraphicsProfileHelper
     /// </summary>
     /// <param name="profile">A <see cref="GraphicsProfile"/> to convert.</param>
     /// <returns>A Direct3D <see cref="D3DFeatureLevel"/>.</returns>
-    public static D3DFeatureLevel ToFeatureLevel(this GraphicsProfile profile) => (D3DFeatureLevel) profile;
+    /// <remarks>
+    ///   <see cref="GraphicsProfile.Level_11_2"/> gives <see cref="D3DFeatureLevel.Level111"/>: Direct3D has no feature level 11.2.
+    /// </remarks>
+    public static D3DFeatureLevel ToFeatureLevel(this GraphicsProfile profile)
+        => profile == GraphicsProfile.Level_11_2 ? D3DFeatureLevel.Level111 : (D3DFeatureLevel)profile;
 
     /// <summary>
     ///   Converts a <see cref="D3DFeatureLevel"/> to its corresponding <see cref="GraphicsProfile"/>.
