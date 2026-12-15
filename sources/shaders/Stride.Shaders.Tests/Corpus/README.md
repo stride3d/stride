@@ -50,6 +50,7 @@ and, for the whole run:
 | `CorpusEntriesRoundTrip` | always | the permutation files read back with the same hashes |
 | `SaveBaseline` | explicit | compiles the corpus into the baseline folder (`STRIDE_SHADER_CORPUS_BASELINE`, default `ShaderCorpus.baseline/` next to the test assembly) |
 | `MatchesBaseline` | explicit | compiles the corpus into the output folder (`STRIDE_SHADER_CORPUS_OUTPUT`, default `ShaderCorpus/` next to the test assembly), compares with the baseline, and fails on a difference |
+| `ShaderCorpusMslTests` | always (SPIRV-Cross on Windows) | compiles every permutation for Vulkan and translates each stage to Metal (MSL) with SPIRV-Cross, as MoltenVK does on macOS and iOS, and fails on a stage that doesn't translate. About 15 s |
 
 Explicit tests run when selected in the IDE, or from the command line with `-- xUnit.Explicit=on`.
 

@@ -163,40 +163,9 @@ static class ShaderCorpus
     /// <param name="optimize">Also fills <see cref="CorpusResult.Optimized"/>.</param>
     public static CorpusResult Compile(CorpusItem item, GraphicsPlatform platform, IndexShaderLoader sharedLoader, bool optimize = false)
     {
-        // RenderTests files hold several shaders and reuse names across files: each one gets its own loader. The classes an
-        // entry holds get a cache of their own, as two entries can hold different code under one name.
-        var loader = item.SourceFile != null ? new IndexShaderLoader(sharedLoader.Index, extraFile: item.SourceFile)
-            : item.Classes.Count > 0 ? new IndexShaderLoader(sharedLoader.Index, new EntryShaderCache(sharedLoader.Cache, item.Classes), classes: item.Classes)
-            : sharedLoader;
-
         var log = new Stride.Core.Diagnostics.LoggerResult();
-        var mixer = new ShaderMixer(loader) { CollectExplanation = true };
-        bool success;
-        Span<byte> bytecode = default;
-        EffectReflection? reflection = null;
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        try
-        {
-            var mixin = new ShaderMixinSource();
-            mixin.DeepCloneFrom(item.CreateMixin());
-            mixin.Name = item.EffectName;
-            // RenderTests are compiled without macros, like RenderingTests does
-            if (item.SourceFile == null)
-                EffectCompiler.AddPlatformMacros(mixin, new EffectCompilerParameters { Platform = platform, Profile = item.Profile });
-
-            // Registers every shader of the file, under the macros the mixer looks them up with
-            if (item.SourceFile != null)
-                loader.LoadExternalBuffer(item.EffectName, mixin.Macros.ToArray(), out _, out _, out _);
-
-            success = mixer.MergeSDSL(mixin, EffectCompiler.GetMixerOptions(platform), log, out bytecode, out reflection, out _, out _);
-        }
-        catch (Exception e)
-        {
-            log.Error($"{e.GetType().Name}: {e.Message}", e);
-            success = false;
-        }
-
-        if (!success || log.HasErrors)
+        if (!Mix(item, platform, sharedLoader, log, collectExplanation: true, out var bytecode, out var reflection, out var explanation))
         {
             var errors = log.Messages.Where(m => m.Type >= Stride.Core.Diagnostics.LogMessageType.Error).ToList();
             var error = errors.Count > 0 ? string.Join(Environment.NewLine, errors.Select(m => m.Text)) : "MergeSDSL failed without an error message";
@@ -242,7 +211,7 @@ static class ShaderCorpus
             Legalized: legalizedWords != null ? SpirvNormalizer.Normalize(legalizedWords, keepNames: false) : legalizationError,
             LegalizedNamed: legalizedWords != null ? SpirvNormalizer.Normalize(legalizedWords, keepNames: true, legalizedLocations) : legalizationError,
             Reflection: ReflectionText(reflection!),
-            Explain: mixer.Explanation ?? "")
+            Explain: explanation ?? "")
         {
             Platform = platform,
             StrictLocations = strictLocations,
@@ -253,6 +222,47 @@ static class ShaderCorpus
             NormalizeTime = stopwatch.Elapsed - mixTime - legalizeTime,
         };
         return result;
+    }
+
+    /// <summary>
+    /// Mixes a permutation for a platform, as the effect compiler does. False, with the errors in <paramref name="log"/>, when it doesn't compile.
+    /// </summary>
+    public static bool Mix(CorpusItem item, GraphicsPlatform platform, IndexShaderLoader sharedLoader, Stride.Core.Diagnostics.LoggerResult log, bool collectExplanation,
+        out byte[] bytecode, out EffectReflection? reflection, out string? explanation)
+    {
+        // RenderTests files hold several shaders and reuse names across files: each one gets its own loader. The classes an
+        // entry holds get a cache of their own, as two entries can hold different code under one name.
+        var loader = item.SourceFile != null ? new IndexShaderLoader(sharedLoader.Index, extraFile: item.SourceFile)
+            : item.Classes.Count > 0 ? new IndexShaderLoader(sharedLoader.Index, new EntryShaderCache(sharedLoader.Cache, item.Classes), classes: item.Classes)
+            : sharedLoader;
+
+        var mixer = new ShaderMixer(loader) { CollectExplanation = collectExplanation };
+        bool success;
+        bytecode = [];
+        reflection = null;
+        try
+        {
+            var mixin = new ShaderMixinSource();
+            mixin.DeepCloneFrom(item.CreateMixin());
+            mixin.Name = item.EffectName;
+            // RenderTests are compiled without macros, like RenderingTests does
+            if (item.SourceFile == null)
+                EffectCompiler.AddPlatformMacros(mixin, new EffectCompilerParameters { Platform = platform, Profile = item.Profile });
+
+            // Registers every shader of the file, under the macros the mixer looks them up with
+            if (item.SourceFile != null)
+                loader.LoadExternalBuffer(item.EffectName, mixin.Macros.ToArray(), out _, out _, out _);
+
+            success = mixer.MergeSDSL(mixin, EffectCompiler.GetMixerOptions(platform), log, out var spirv, out reflection, out _, out _);
+            bytecode = spirv.ToArray();
+        }
+        catch (Exception e)
+        {
+            log.Error($"{e.GetType().Name}: {e.Message}", e);
+            success = false;
+        }
+        explanation = mixer.Explanation;
+        return success && !log.HasErrors;
     }
 
     static string ReflectionText(EffectReflection reflection)
