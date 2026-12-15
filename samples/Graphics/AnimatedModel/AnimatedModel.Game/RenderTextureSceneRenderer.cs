@@ -37,6 +37,7 @@ namespace AnimatedModel
             using (drawContext.PushRenderTargetsAndRestore())
             {
                 var depthBuffer = PushScopedResource(context.Allocator.GetTemporaryTexture2D(RenderTexture.ViewWidth, RenderTexture.ViewHeight, drawContext.CommandList.DepthStencilBuffer.ViewFormat, TextureFlags.DepthStencil));
+                drawContext.CommandList.ResourceBarrierTransition(RenderTexture, BarrierLayout.RenderTarget);
                 drawContext.CommandList.SetRenderTargetAndViewport(depthBuffer, RenderTexture);
 
                 Child?.Draw(drawContext);
