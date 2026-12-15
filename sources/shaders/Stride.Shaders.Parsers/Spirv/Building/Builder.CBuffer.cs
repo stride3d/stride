@@ -34,13 +34,18 @@ partial class SpirvBuilder
         // Helper to multiply size without changing alignment
         static (int Size, int Alignment) MultiplySize((int Size, int Alignment) current, int count) => (current.Size * count, current.Alignment);
 
-        static (int Size, int Alignment) Array((int Size, int Alignment) current, int count, AlignmentRules alignmentRules) => alignmentRules switch
+        static (int Size, int Alignment) Array(ArrayType a, TypeModifier typeModifier, AlignmentRules alignmentRules)
         {
-            // HLSL array size: last element is not padded to stride
-            AlignmentRules.CBuffer => ((current.Size + 15) / 16 * 16 * (count - 1) + current.Size, 16),
-            AlignmentRules.StructuredBuffer or AlignmentRules.StructuredBufferTight => (current.Size * count, current.Alignment),
-            _ => throw new NotSupportedException($"Unsupported AlignmentRules value: {alignmentRules}"),
-        };
+            var element = TypeSizeInBuffer(a.BaseType, typeModifier, alignmentRules);
+            return alignmentRules switch
+            {
+                // HLSL array size: last element is not padded to stride
+                AlignmentRules.CBuffer => ((element.Size + 15) / 16 * 16 * (a.Size - 1) + element.Size, 16),
+                // The elements are at the ArrayStride of the decorations
+                AlignmentRules.StructuredBuffer or AlignmentRules.StructuredBufferTight => (StorageBufferArrayStride(a.BaseType, typeModifier, alignmentRules) * a.Size, element.Alignment),
+                _ => throw new NotSupportedException($"Unsupported AlignmentRules value: {alignmentRules}"),
+            };
+        }
         return (symbol) switch
         {
             ScalarType { Type: Scalar.Int or Scalar.UInt or Scalar.Float or Scalar.Boolean } => (4, 4),
@@ -68,9 +73,7 @@ partial class SpirvBuilder
                 => MultiplySize(TypeSizeInBuffer(m.BaseType, typeModifier, alignmentRules), (4 * (m.Rows - 1)) + m.Columns),
             MatrixType m when typeModifier == TypeModifier.RowMajor
                 => MultiplySize(TypeSizeInBuffer(m.BaseType, typeModifier, alignmentRules), (4 * (m.Columns - 1)) + m.Rows),
-            // Round up to 16 bytes (size of float4)
-            ArrayType a => Array(TypeSizeInBuffer(a.BaseType, typeModifier, alignmentRules), a.Size, alignmentRules),
-            // TODO: StructureType
+            ArrayType a => Array(a, typeModifier, alignmentRules),
             _ => throw new NotSupportedException($"Unsupported type for buffer layout: {symbol}"),
         };
     }
@@ -112,7 +115,11 @@ partial class SpirvBuilder
         var alignment = alignmentRules == AlignmentRules.CBuffer
             ? 16
             : s.Members.Aggregate(0, (max, member) => Math.Max(max, TypeSizeInBuffer(member.Type, member.TypeModifier, alignmentRules).Alignment));
-        return (StructLayout(s, alignmentRules).Size, alignment);
+        var size = StructLayout(s, alignmentRules).Size;
+        // std430 rounds a struct up to its alignment; Direct3D's tight layout puts the next member right after it
+        if (alignmentRules == AlignmentRules.StructuredBuffer && alignment > 0)
+            size = (size + alignment - 1) / alignment * alignment;
+        return (size, alignment);
     }
 
     /// <summary>

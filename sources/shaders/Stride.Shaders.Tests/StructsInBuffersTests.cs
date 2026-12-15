@@ -88,6 +88,32 @@ public class StructsInBuffersTests : IDisposable
             ], strides);
     }
 
+    // std430 rounds a struct up to its alignment and an array element up to its stride: a struct after them starts after that space
+    [Fact]
+    public void NestedStructsInAStructuredBuffer()
+    {
+        var strides = Compile("""
+            struct Inner { float3 X; };
+            struct Outer { uint A; Inner I; uint B; };
+            struct Vectors { float3 V[2]; float W; };
+            StructuredBuffer<Outer> Outers;
+            RWStructuredBuffer<Vectors> AllVectors;
+            RWStructuredBuffer<float> Results;
+            """, """
+            Outer outer = Outers[0];
+            Vectors vectors = AllVectors[0];
+            AllVectors[1] = vectors;
+            Results[0] = outer.I.X.y + (float)outer.B + vectors.V[1].z + vectors.W;
+            """).Select(x => $"{x.Platform}: {x.Strides}");
+
+        Assert.Equal(
+            [
+                $"Direct3D11: {shaderName}.AllVectors=48 {shaderName}.Outers=48 {shaderName}.Results=4",
+                $"Direct3D12: {shaderName}.AllVectors=28 {shaderName}.Outers=20 {shaderName}.Results=4",
+                $"Vulkan: {shaderName}.AllVectors=28 {shaderName}.Outers=20 {shaderName}.Results=4",
+            ], strides);
+    }
+
     // Compiles a compute shader with these declarations and this code for each API: the SPIR-V of the mixer with the options of the API
     // must pass spirv-val, and the effect compiler must build the effect. Returns the reflection and the element strides of the structured buffers.
     private IEnumerable<(GraphicsPlatform Platform, EffectReflection Reflection, string Strides)> Compile(string declarations, string code)
