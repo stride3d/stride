@@ -443,6 +443,9 @@ namespace Stride.Graphics
                     case VkDescriptorType.SampledImage:
                         {
                             var texture = heapObject.Value as Texture;
+                            // A texture not created yet (a streamed one before its first mips) binds the empty texture, as D3D binds it as null
+                            if (texture?.NativeImageView == VkImageView.Null)
+                                texture = null;
                             // The descriptor's layout must be the one the image is in when the draw runs. The layout this
                             // command list assumes is recorded, and corrected at submission if an earlier submission left another.
                             var parent = texture?.RootTexture;
