@@ -16,9 +16,30 @@ public class PlayerController : SyncScript
     public required CharacterComponent CharacterComponent { get; init; }
     
     public required SpriteComponent Sprite { get; init; }
+
+    [Display("Move Speed")]
+    // units per second (is multiplied with Vector.UnitX which is 1)
+    public float MoveSpeed = 5.5f;
+    [Display("Ground Deceleration")]
+    public float GroundDeceleration = 20;
+    [Display("Air Deceleration")]
+    public float AirDeceleration = 5;
+    [Display("Coyote Timer Seconds")]
+    public float CoyoteSeconds = 0.1f;
+    [Display("Jump Buffer Seconds")]
+    public float JumpBufferSeconds = 0.15f;
+    [Display("Ground Slam Speed")]
+    public float GroundSlamSpeed = 100f;
+    [Display("Power Up multiplies player speed by")]
+    public float PowerUpSpeedMultiplier = 1.75f;
+    [Display("Power Up Duration")]
+    public float PowerUpSeconds = 5f;
     
     private float animationTimer = 0f;
     // Animation Spped: Every 1/10 passed seconds the next frame will be played. Closer to 1.0 is a slower Animation.
+    private float powerUpTimer = 0f;
+    private float coyoteTimer = 0f;
+    private float jumpBufferTimer = 0f;
     private const float animationInterval = 1f / 5f;
     private int idleFrame = 0;
     private int runFrame = 0;
@@ -29,8 +50,7 @@ public class PlayerController : SyncScript
     private const int JUMP_FRAME_END = 21;
     private const int JUMP_FRAME_COUNT = 6;
     
-    // units per second (is multiplied with Vector.UnitX which is 1)
-    private const float MOVE_SPEED = 5f;
+    
     
     private bool isFacingRight = true;
 
@@ -38,19 +58,46 @@ public class PlayerController : SyncScript
 
     public override void Update()
     {
+        if (powerUpTimer > 0f)
+        {
+            powerUpTimer -= (float)Game.UpdateTime.WarpElapsed.TotalSeconds;
+            Sprite.Color = Color.Purple;
+        } 
+        else
+        {
+            Sprite.Color = Color.White;
+        }
+
+        if (CharacterComponent.IsGrounded) coyoteTimer = CoyoteSeconds;
+        else coyoteTimer -= (float)Game.UpdateTime.WarpElapsed.TotalSeconds;
+
+        if (Input.IsKeyPressed(Keys.Space) || Input.IsKeyPressed(Keys.Up) || Input.IsKeyPressed(Keys.W)) jumpBufferTimer = JumpBufferSeconds;
+        else jumpBufferTimer -= (float)Game.UpdateTime.WarpElapsed.TotalSeconds;
+
         // HandleAnimation uses bool isMoving from the users Input
         HandleAnimation(HandleInput());
+    }
+
+    public void CollectPowerUp()
+    {
+        powerUpTimer = PowerUpSeconds;
     }
     
     /// <summary>
     /// Handles both the Input of the Player via Keyboard (WAD- & Arrow-Keys) and the resulting Animation at the end according to input
     /// </summary>
+    
+    private Vector3 moveDirection = Vector3.Zero;
     private bool HandleInput()
     {
         bool isMoving = false;
         if (Input.HasKeyboard)
         {
-            var moveDirection = Vector3.Zero;
+            moveDirection = new(
+                float.Lerp(moveDirection.X, 0f, (CharacterComponent.IsGrounded ? GroundDeceleration : AirDeceleration) * (float)Game.UpdateTime.WarpElapsed.TotalSeconds), 
+                0f, 
+                0f
+            );
             
             CharacterComponent.SetVelocity(Vector3.Zero);
 
@@ -63,10 +110,10 @@ public class PlayerController : SyncScript
                     isFacingRight = false;
                     CharacterComponent.Orientation = Quaternion.RotationY(MathUtil.DegreesToRadians(180));
                 }
-                moveDirection  = -Vector3.UnitX * MOVE_SPEED;
+                moveDirection  = -Vector3.UnitX * (powerUpTimer <= 0f ? MoveSpeed : MoveSpeed * PowerUpSpeedMultiplier);
                 
             }
-            
+
             // Right
             if (Input.IsKeyDown(Keys.D) || Input.IsKeyDown(Keys.Right))
             {
@@ -77,15 +124,25 @@ public class PlayerController : SyncScript
                     isFacingRight = true;
                     CharacterComponent.Orientation = Quaternion.RotationY(MathUtil.DegreesToRadians(0));
                 }
-                moveDirection = Vector3.UnitX * MOVE_SPEED;
+                moveDirection = Vector3.UnitX * (powerUpTimer <= 0f ? MoveSpeed : MoveSpeed * PowerUpSpeedMultiplier);
             }
             
             // Up (Jump)
-            if ((Input.IsKeyPressed(Keys.W) || Input.IsKeyPressed(Keys.Up)) && CharacterComponent.IsGrounded)
+            if (jumpBufferTimer > 0f && coyoteTimer > 0f)
             {
                 CharacterComponent.Jump();
+                jumpBufferTimer = 0f;
+                coyoteTimer = 0f;
             }
+            
+            // Down (Quick accelerate)
+            if (Input.IsKeyDown(Keys.S) || Input.IsKeyDown(Keys.Down))
+            {
+                moveDirection.Y -=  GroundSlamSpeed * (float)Game.UpdateTime.WarpElapsed.TotalSeconds;
+            }
+
             CharacterComponent.SetVelocity(moveDirection);
+
             HandleAnimation(isMoving);
         }
         return isMoving;

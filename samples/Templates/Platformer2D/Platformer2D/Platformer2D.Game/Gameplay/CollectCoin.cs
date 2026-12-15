@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Stride.Core;
 using System.Threading.Tasks;
 using Stride.Engine;

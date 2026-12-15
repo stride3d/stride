@@ -1,18 +1,23 @@
-using System;
-using Stride.Core;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
+using Stride.Core.Mathematics;
+using Stride.Input;
 using Stride.Engine;
-using Stride.Audio;
 using Stride.Physics;
+using Stride.Core;
+using Stride.Audio;
 using Platformer2D.Player;
 
 namespace Platformer2D.Gameplay;
 
-public class CollectCoin : AsyncScript
+public class PowerUp : AsyncScript
 {
     public required StaticColliderComponent StaticColliderComponent { get; init; }
     
-    [Display("Collect Coin")]
+    [Display("Power Up")]
     public Sound? SoundEffect { get; set; }
     private SoundInstance? sfxInstance;
 
@@ -24,11 +29,16 @@ public class CollectCoin : AsyncScript
             var collision = await StaticColliderComponent.NewCollision();
             var otherCollider = StaticColliderComponent == collision.ColliderA ? collision.ColliderB : collision.ColliderA;
             
-            if (otherCollider.Entity.Get<PlayerController>() != null)
+            var player = otherCollider.Entity.Get<PlayerController>();
+            if (player != null)
             {
+                // Grant player power up
+                player.CollectPowerUp();
+
                 // Disable Sprite
                 Entity.Get<SpriteComponent>().Enabled = false;
                 sfxInstance = SoundEffect?.CreateInstance();
+                sfxInstance?.Pitch = 1.5f;
                  
                 // Play Sound
                 sfxInstance?.Play();
