@@ -6,6 +6,7 @@ using Stride.Core.Assets.Editor.Services;
 using Stride.Core.Assets.Editor.Settings;
 using Stride.Core.Assets.Editor.Tests.Helpers;
 using Stride.Core.Assets.Editor.ViewModels;
+using Stride.Core.Assets.Templates;
 using Stride.Core.CodeEditorSupport;
 using Stride.Core.IO;
 using Stride.Core.Packages;
@@ -91,6 +92,23 @@ public sealed class TestSessionCore
         await fixture.Session.UpdatePackageTemplateAsync(template);
 
         Assert.Equal(["Please select a single package."], fixture.Dialogs.Messages);
+    }
+
+    [Fact]
+    public async Task UpdatePackageCanAddBackAProjectThatItRemovedWithTheSameAssets()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Textures/Wood", "wood"));
+        var session = fixture.Session;
+        var wood = session.AllAssets.Single();
+        fixture.OnUiThread(() => fixture.Assets.SelectedLocations.Add(fixture.Package));
+
+        await session.UpdatePackageTemplateAsync(RecreateProjectGenerator.Template);
+
+        Assert.Empty(fixture.Dialogs.Messages);
+        var recreated = Assert.Single(session.AllAssets);
+        Assert.NotSame(wood, recreated);
+        Assert.Equal(wood.Id, recreated.Id);
+        Assert.Same(recreated, session.GetAssetById(wood.Id));
     }
 
     [Fact]
@@ -230,6 +248,39 @@ public sealed class TestSessionCore
     private sealed class TestAssetEditorViewModel(AssetViewModel asset) : AssetEditorViewModel(asset)
     {
         public void ShowProperties() => ShowAssetProperties();
+    }
+
+    /// <summary>
+    /// A package template that removes the project from the session and adds a new one back with copies of its assets, as
+    /// Update package does when it generates a platform project again.
+    /// </summary>
+    private sealed class RecreateProjectGenerator : TemplateGeneratorBase<PackageTemplateGeneratorParameters>
+    {
+        private static readonly Lazy<TemplateDescription> LazyTemplate = new(() =>
+        {
+            var template = new TemplateDescription { Id = new Guid("0D7C2B9E-4F61-4A8B-9C3D-2E5F7A1B6C84"), Name = "Recreate project", Scope = TemplateScope.Package };
+            TemplateManager.Register(new RecreateProjectGenerator());
+            return template;
+        });
+
+        public static TemplateDescription Template => LazyTemplate.Value;
+
+        public override bool IsSupportingTemplate(TemplateDescription templateDescription) => templateDescription.Id == Template.Id;
+
+        public override Task<bool> PrepareForRun(PackageTemplateGeneratorParameters parameters) => Task.FromResult(true);
+
+        public override bool Run(PackageTemplateGeneratorParameters parameters)
+        {
+            var oldPackage = parameters.Package;
+            var session = oldPackage.Session!;
+            var package = new Package { FullPath = oldPackage.FullPath };
+            package.Meta.Name = oldPackage.Meta.Name;
+            foreach (var item in oldPackage.Assets)
+                package.Assets.Add(new AssetItem(item.Location, AssetCloner.Clone(item.Asset)));
+            session.Projects.Remove(oldPackage.Container);
+            session.Projects.Add(new StandalonePackage(package));
+            return true;
+        }
     }
 
     private sealed class FakeVisualStudioService : IVisualStudioService
