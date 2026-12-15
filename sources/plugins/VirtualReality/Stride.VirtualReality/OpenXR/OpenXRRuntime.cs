@@ -156,7 +156,9 @@ internal sealed unsafe class OpenXRRuntime : IDisposable
         GetGraphicsRequirements("xrGetD3D12GraphicsRequirementsKHR", &requirements);
         return (long)requirements.AdapterLuid;
 #elif STRIDE_GRAPHICS_API_VULKAN
-        var requirements = new GraphicsRequirementsVulkan2KHR { Type = StructureType.GraphicsRequirementsVulkan2Khr };
+        // openxr.h makes each XR_TYPE_*_VULKAN2_KHR an alias of the XR_TYPE_*_VULKAN_KHR type, but Silk.NET gives the
+        // *Vulkan2Khr values other numbers, which runtimes refuse: the *VulkanKhr values are used for the Vulkan2 structures
+        var requirements = new GraphicsRequirementsVulkan2KHR { Type = StructureType.GraphicsRequirementsVulkanKhr };
         GetGraphicsRequirements("xrGetVulkanGraphicsRequirements2KHR", &requirements);
         if (requirements.MinApiVersionSupported > OpenXRVulkanCreationHook.VulkanApiVersion)
             throw new InvalidOperationException($"the OpenXR runtime needs Vulkan {FormatVersion(requirements.MinApiVersionSupported)}, and Stride uses Vulkan 1.3");

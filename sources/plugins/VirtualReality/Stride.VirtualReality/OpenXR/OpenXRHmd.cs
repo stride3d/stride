@@ -42,7 +42,7 @@ namespace Stride.VirtualReality
                 return new OpenXRHmd(startedRuntime, passthroughRequested: true);
 
 #if STRIDE_GRAPHICS_API_VULKAN
-            Logger.Info("OpenXR on Vulkan starts before the graphics device: set Startup in the Virtual reality settings of the game");
+            Logger.Info("No OpenXR on Vulkan: it needs the VR runtime started before the graphics device (Startup in the Virtual reality settings of the game), and it was not");
             return null;
 #else
             var runtime = OpenXRRuntime.Create(requestPassthrough);
@@ -232,14 +232,15 @@ namespace Stride.VirtualReality
                 Queue = baseDevice.NativeCommandQueue.Handle,
             };
 #elif STRIDE_GRAPHICS_API_VULKAN
-            var requirements = new GraphicsRequirementsVulkan2KHR { Type = StructureType.GraphicsRequirementsVulkan2Khr };
+            // The *VulkanKhr structure types, as Silk.NET's *Vulkan2Khr values are wrong (see OpenXRRuntime.PrepareGraphicsAdapter)
+            var requirements = new GraphicsRequirementsVulkan2KHR { Type = StructureType.GraphicsRequirementsVulkanKhr };
             GetGraphicsRequirements("xrGetVulkanGraphicsRequirements2KHR", &requirements);
 
             // The runtime submits to this queue for the copies to the swapchain images: the one queue of the device
             queueLock = baseDevice.QueueLock;
             var graphicsBinding = new GraphicsBindingVulkan2KHR
             {
-                Type = StructureType.GraphicsBindingVulkan2Khr,
+                Type = StructureType.GraphicsBindingVulkanKhr,
                 Instance = new VkHandle(baseDevice.NativeInstance.Handle),
                 PhysicalDevice = new VkHandle(baseDevice.NativePhysicalDevice.Handle),
                 Device = new VkHandle(baseDevice.NativeDevice.Handle),
@@ -337,7 +338,7 @@ namespace Stride.VirtualReality
 #elif STRIDE_GRAPHICS_API_VULKAN
             images = new SwapchainImageVulkan2KHR[img_count];
             for (int i = 0; i < img_count; i++)
-                images[i].Type = StructureType.SwapchainImageVulkan2Khr;
+                images[i].Type = StructureType.SwapchainImageVulkanKhr; // Not SwapchainImageVulkan2Khr, a wrong value in Silk.NET
 
             fixed (void* imagesPointer = &images[0])
                 Xr.EnumerateSwapchainImages(swapchain, img_count, ref img_count, (SwapchainImageBaseHeader*)imagesPointer).CheckResult();
