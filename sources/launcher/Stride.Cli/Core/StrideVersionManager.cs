@@ -23,6 +23,13 @@ public sealed class StrideVersionManager
 
     private readonly NugetStore store = new(oldRootDirectory: null);
 
+    /// <summary>Receives the messages of the package store and of its NuGet operations.</summary>
+    public IPackagesLogger Logger
+    {
+        get => store.Logger;
+        set => store.Logger = value;
+    }
+
     /// <summary>Raised with the project file name when a NuGet restore starts (e.g. during version resolution).</summary>
     public event Action<string>? RestoreStarting;
 
