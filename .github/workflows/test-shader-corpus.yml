@@ -4,6 +4,7 @@ name: Test Shader Corpus
 # parent commit (for a PR, the base of its merge commit) and with this commit, and reports what changed. The `changed`
 # output tells main.yml's Shader output job, which checks the `shader-output-change` label. Results are cached per
 # commit, platform and corpus.json, so a PR usually reuses the result of the master run of its base.
+# The Direct3D11 job also translates every Vulkan permutation to Metal (ShaderCorpusMslTests).
 # With `determinism`, it compiles `commit` again and compares with that commit's cached result instead: a difference
 # means the same commit compiles differently (shader-corpus-determinism.yml).
 
@@ -150,6 +151,11 @@ jobs:
         with:
           path: ${{ env.WORK }}/cache
           key: ${{ steps.keys.outputs.head-key }}
+      # Explicit, as it takes every core for minutes. Windows only: SPIRV-Cross ships no Linux binary. After the cache
+      # save, so that a failure here doesn't keep PRs from reusing this commit's result.
+      - name: Translate to Metal
+        if: inputs.platform == 'Direct3D11' && !inputs.determinism
+        run: dotnet test "$TEST_PROJECT" --no-build --filter "FullyQualifiedName~ShaderCorpusMslTests" -- xUnit.Explicit=on
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@v7

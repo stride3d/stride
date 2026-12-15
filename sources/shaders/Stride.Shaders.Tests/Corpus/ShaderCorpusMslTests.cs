@@ -15,9 +15,13 @@ namespace Stride.Shaders.Parsers.Tests.Corpus;
 /// Translates every corpus permutation compiled for Vulkan to Metal (MSL) with SPIRV-Cross, stage by stage, as MoltenVK does on
 /// macOS and iOS. A permutation that doesn't compile is left to <see cref="ShaderCorpusTests"/>.
 /// </summary>
+/// <remarks>
+/// Explicit: it takes every core for minutes, which starves the test projects that run next to it. CI runs it in the
+/// Shader corpus (Direct3D11) job of test-shader-corpus.yml.
+/// </remarks>
 public class ShaderCorpusMslTests
 {
-    [Fact]
+    [Fact(Explicit = true)]
     public void VulkanPermutationsTranslateToMsl()
     {
         SpirvCrossSupport.SkipUnlessAvailable();
