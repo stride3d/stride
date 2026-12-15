@@ -53,6 +53,7 @@ namespace Stride.GameStudio.ViewModels
         private string outputTitle;
         private readonly string outputTitleBase = Tr._p("Title", "Output");
         private ICancellableAsyncBuild currentBuild;
+        private bool cleanedUp;
 
         public DebuggingViewModel(GameStudioViewModel editor, IDebugService debugService)
             : base(editor.SafeArgument(nameof(editor)).ServiceProvider)
@@ -176,6 +177,7 @@ namespace Stride.GameStudio.ViewModels
 
         private void Cleanup()
         {
+            cleanedUp = true;
             BuildLog.Destroy();
             EditorLog.Destroy();
             debugService?.Dispose();
@@ -299,6 +301,9 @@ namespace Stride.GameStudio.ViewModels
                     if (package.Package.Container is not SolutionProject solutionProject)
                         continue;
                     var result = await BuildProject(solutionProject.FullPath);
+                    // The editor closed while the project built: the session and its services are gone
+                    if (cleanedUp)
+                        return;
                     BuildLog.EnsureLoggerWithPast(loadabilityLog);
                     if (!result.IsSuccessful)
                     {
@@ -356,6 +361,8 @@ namespace Stride.GameStudio.ViewModels
                     // If source code has changed, rebuild. If the build is successfull, reload the assembly.
                     // Otherwise add the assembly back to the list of modified ones.
                     var result = await BuildProject(modifiedAssembly.Key.ProjectReference.Location);
+                    if (cleanedUp)
+                        return;
 
                     if (result.IsSuccessful)
                     {
