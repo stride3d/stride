@@ -31,7 +31,7 @@ extern "C" {
 	DXT_API bool                        dxtOverrideFormat(DxtImageSet* set, DXGI_FORMAT format);
 
 	// I/O ---------------------------------------------------------------------
-	// Paths are UTF-8; widened internally on Windows.
+	// Paths are UTF-8. Invalid UTF-8 fails with HRESULT_FROM_WIN32(ERROR_NO_UNICODE_TRANSLATION).
 	DXT_API HRESULT dxtLoadDDS(const char* utf8Path, DirectX::DDS_FLAGS flags, DxtImageSet** outSet);
 	DXT_API HRESULT dxtLoadTGA(const char* utf8Path, DirectX::TGA_FLAGS flags, DxtImageSet** outSet);
 	DXT_API HRESULT dxtLoadHDR(const char* utf8Path,                           DxtImageSet** outSet);

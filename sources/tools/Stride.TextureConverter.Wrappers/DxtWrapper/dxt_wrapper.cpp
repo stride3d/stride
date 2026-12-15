@@ -2,10 +2,12 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 #include "dxt_wrapper.h"
 
-#include <cstdlib>
-#include <cstring>
 #include <new>
 #include <string>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 struct DxtImageSet
 {
@@ -14,26 +16,44 @@ struct DxtImageSet
 
 namespace
 {
-	// UTF-8 → wide. DirectXTex file APIs take wchar_t* on all platforms.
-	// On Windows wchar_t is 16-bit; elsewhere it is 32-bit. mbstowcs handles both.
-	std::wstring widen(const char* utf8)
+	// HRESULT_FROM_WIN32(ERROR_NO_UNICODE_TRANSLATION)
+	constexpr HRESULT HRESULT_E_INVALID_UTF8 = static_cast<HRESULT>(0x80070459L);
+
+	// UTF-8 → wchar_t, which the DirectXTex file APIs take: UTF-16 on Windows, UTF-32 elsewhere.
+	// No mbstowcs: it decodes with the C locale, which doesn't read UTF-8.
+	HRESULT widen(const char* utf8, std::wstring& out)
 	{
-		if (!utf8) return std::wstring();
-		std::mbstate_t state{};
-		const char* src = utf8;
-		size_t needed = std::mbsrtowcs(nullptr, &src, 0, &state);
-		if (needed == static_cast<size_t>(-1)) {
-			// Fallback: lossy char→wchar_t cast for paths the locale can't decode.
-			std::wstring fallback;
-			fallback.reserve(std::strlen(utf8));
-			for (const char* p = utf8; *p; ++p) fallback.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*p)));
-			return fallback;
+		if (!utf8) return E_INVALIDARG;
+#ifdef _WIN32
+		int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, nullptr, 0);
+		if (length == 0) return HRESULT_E_INVALID_UTF8;
+		out.resize(static_cast<size_t>(length));
+		MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, out.data(), length);
+		out.pop_back(); // the terminating null
+#else
+		out.clear();
+		for (auto* p = reinterpret_cast<const unsigned char*>(utf8); *p;)
+		{
+			char32_t c = *p++;
+			int continuations;
+			char32_t smallest;
+			if (c < 0x80)                { continuations = 0; smallest = 0; }
+			else if ((c & 0xE0) == 0xC0) { continuations = 1; smallest = 0x80;    c &= 0x1F; }
+			else if ((c & 0xF0) == 0xE0) { continuations = 2; smallest = 0x800;   c &= 0x0F; }
+			else if ((c & 0xF8) == 0xF0) { continuations = 3; smallest = 0x10000; c &= 0x07; }
+			else return HRESULT_E_INVALID_UTF8;
+			for (; continuations > 0; --continuations)
+			{
+				// Also stops at the terminating null of a truncated sequence
+				if ((*p & 0xC0) != 0x80) return HRESULT_E_INVALID_UTF8;
+				c = (c << 6) | (*p++ & 0x3F);
+			}
+			// Overlong forms, surrogates and code points past Unicode
+			if (c < smallest || (c >= 0xD800 && c <= 0xDFFF) || c > 0x10FFFF) return HRESULT_E_INVALID_UTF8;
+			out.push_back(static_cast<wchar_t>(c));
 		}
-		std::wstring out(needed, L'\0');
-		src = utf8;
-		state = {};
-		std::mbsrtowcs(out.data(), &src, needed + 1, &state);
-		return out;
+#endif
+		return S_OK;
 	}
 
 	template <typename Op>
@@ -63,7 +83,8 @@ bool                        dxtOverrideFormat(DxtImageSet* set, DXGI_FORMAT form
 // I/O ------------------------------------------------------------------------
 HRESULT dxtLoadDDS(const char* utf8Path, DirectX::DDS_FLAGS flags, DxtImageSet** outSet)
 {
-	auto path = widen(utf8Path);
+	std::wstring path;
+	if (HRESULT hr = widen(utf8Path, path); FAILED(hr)) return hr;
 	return runOp(outSet, [&](DirectX::ScratchImage& s) {
 		return DirectX::LoadFromDDSFile(path.c_str(), flags, nullptr, s);
 	});
@@ -71,7 +92,8 @@ HRESULT dxtLoadDDS(const char* utf8Path, DirectX::DDS_FLAGS flags, DxtImageSet**
 
 HRESULT dxtLoadTGA(const char* utf8Path, DirectX::TGA_FLAGS flags, DxtImageSet** outSet)
 {
-	auto path = widen(utf8Path);
+	std::wstring path;
+	if (HRESULT hr = widen(utf8Path, path); FAILED(hr)) return hr;
 	return runOp(outSet, [&](DirectX::ScratchImage& s) {
 		return DirectX::LoadFromTGAFile(path.c_str(), flags, nullptr, s);
 	});
@@ -79,7 +101,8 @@ HRESULT dxtLoadTGA(const char* utf8Path, DirectX::TGA_FLAGS flags, DxtImageSet**
 
 HRESULT dxtLoadHDR(const char* utf8Path, DxtImageSet** outSet)
 {
-	auto path = widen(utf8Path);
+	std::wstring path;
+	if (HRESULT hr = widen(utf8Path, path); FAILED(hr)) return hr;
 	return runOp(outSet, [&](DirectX::ScratchImage& s) {
 		return DirectX::LoadFromHDRFile(path.c_str(), nullptr, s);
 	});
@@ -88,7 +111,8 @@ HRESULT dxtLoadHDR(const char* utf8Path, DxtImageSet** outSet)
 #ifdef _WIN32
 HRESULT dxtLoadWIC(const char* utf8Path, DirectX::WIC_FLAGS flags, DxtImageSet** outSet)
 {
-	auto path = widen(utf8Path);
+	std::wstring path;
+	if (HRESULT hr = widen(utf8Path, path); FAILED(hr)) return hr;
 	return runOp(outSet, [&](DirectX::ScratchImage& s) {
 		return DirectX::LoadFromWICFile(path.c_str(), flags, nullptr, s);
 	});
@@ -98,13 +122,15 @@ HRESULT dxtLoadWIC(const char* utf8Path, DirectX::WIC_FLAGS flags, DxtImageSet**
 HRESULT dxtSaveDDS(const DirectX::Image* images, int count, const DirectX::TexMetadata* metadata,
                    DirectX::DDS_FLAGS flags, const char* utf8Path)
 {
-	auto path = widen(utf8Path);
+	std::wstring path;
+	if (HRESULT hr = widen(utf8Path, path); FAILED(hr)) return hr;
 	return DirectX::SaveToDDSFile(images, static_cast<size_t>(count), *metadata, flags, path.c_str());
 }
 
 HRESULT dxtSaveHDR(const DirectX::Image* image, const char* utf8Path)
 {
-	auto path = widen(utf8Path);
+	std::wstring path;
+	if (HRESULT hr = widen(utf8Path, path); FAILED(hr)) return hr;
 	return DirectX::SaveToHDRFile(*image, path.c_str());
 }
 
