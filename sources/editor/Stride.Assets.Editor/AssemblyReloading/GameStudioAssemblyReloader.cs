@@ -33,6 +33,7 @@ using Stride.Core.Yaml.Serialization;
 using Stride.Core.Presentation.Dirtiables;
 using Stride.Core.Presentation.Services;
 using Stride.Core.Quantum;
+using Stride.Engine;
 using Stride.Engine.Gizmos;
 using Stride.Core.Assets.Presentation.Quantum;
 using Stride.Core.Assets.Presentation.ViewModels;
@@ -220,7 +221,8 @@ namespace Stride.Assets.Editor.AssemblyReloading
             return false;
         }
 
-        /// <returns><see langword="null"/> when an asset could not be read: the error, ended by <paramref name="nothingChanged"/>, is logged.</returns>
+        /// <returns><see langword="null"/> when an asset could not be read, or two assets hold the same object: the error, ended
+        /// by <paramref name="nothingChanged"/>, is logged.</returns>
         private static Dictionary<AssetViewModel, List<ItemToReload>> CollectItemsToReload(SessionViewModel session, UnloadingVisitor visitor, ILogger log, string nothingChanged)
         {
             var assetItemsToReload = new Dictionary<AssetViewModel, List<ItemToReload>>();
@@ -255,6 +257,8 @@ namespace Stride.Assets.Editor.AssemblyReloading
                     assetItemsToReload.Add(asset, new List<ItemToReload>(itemsToReload));
             }
 
+            // The asset that clears each node: a node reached from two assets would be cleared twice
+            var clearingAssets = new Dictionary<IGraphNode, (AssetViewModel Asset, ItemToReload Item)>();
             foreach (var (asset, itemsToReload) in assetItemsToReload)
             {
                 var rootNode = session.AssetNodeContainer.GetNode(asset.Asset);
@@ -262,10 +266,33 @@ namespace Stride.Assets.Editor.AssemblyReloading
                 {
                     // Transform path to Quantum
                     itemToReload.GraphPath = GraphNodePath.From(rootNode, itemToReload.Path, out itemToReload.GraphPathIndex);
+
+                    var node = itemToReload.GraphPath.GetNode();
+                    // The asset itself, replaced as a whole
+                    if (itemToReload.GraphPathIndex == NodeIndex.Empty && node is not IMemberNode)
+                        continue;
+
+                    if (!clearingAssets.TryGetValue(node, out var first))
+                    {
+                        clearingAssets.Add(node, (asset, itemToReload));
+                    }
+                    else if (first.Asset != asset)
+                    {
+                        var shared = Describe(node.Retrieve(itemToReload.GraphPathIndex));
+                        log.Error($"The same {shared} is in [{first.Asset.Url}] at {first.Item.Path} and in [{asset.Url}] at {itemToReload.Path}: an object can be in one asset only. {nothingChanged}");
+                        return null;
+                    }
                 }
             }
 
             return assetItemsToReload;
+
+            static string Describe(object obj) => obj switch
+            {
+                EntityComponent { Entity: { } entity } => $"{obj.GetType().Name} of the entity {entity.Name} ({entity.Id})",
+                Entity entity => $"entity {entity.Name} ({entity.Id})",
+                _ => obj?.GetType().Name ?? "object",
+            };
         }
 
         // An asset restored as a whole gets a new property graph, which its editor isn't bound to
