@@ -53,10 +53,23 @@ public class DotNetHostSelectorTests
     }
 
     [Fact]
-    public void RelaunchesOnTheSdkMajor()
+    public void ANewerSdkThatIsOnlyTheNewestKeepsTheMajor()
     {
-        // A .NET 10 game where dotnet picks SDK 11: its MSBuild needs .NET 11
-        var decision = Resolve(10, 10, 10, Sdk("11.0.100"), null, false, Wpf, Full);
+        // SDK 10 and 11 installed, no global.json: dotnet picks 11, but the editor stays on 10 and loads SDK 10
+        var tenAndEleven = Install(["10.0.11", "11.0.2"], ["10.0.11", "11.0.2"], ["10.0.400", "11.0.100"]);
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, 10, null, Sdk("11.0.100"), null, false, Wpf, tenAndEleven).Kind);
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(10, 10, 10, Sdk("11.0.100"), null, false, Wpf, tenAndEleven).Kind);
+
+        // A .NET 11 game still needs .NET 11
+        var decision = Resolve(10, 10, 11, Sdk("11.0.100"), null, false, Wpf, tenAndEleven);
+        Assert.Equal(DecisionKind.Relaunch, decision.Kind);
+        Assert.Equal(11, decision.Major);
+    }
+
+    [Fact]
+    public void RelaunchesOnTheSdkMajorAGlobalJsonPicks()
+    {
+        var decision = Resolve(10, 10, 10, Sdk("11.0.100", "game/global.json"), null, false, Wpf, Full);
         Assert.Equal(DecisionKind.Relaunch, decision.Kind);
         Assert.Equal(11, decision.Major);
 
@@ -65,10 +78,55 @@ public class DotNetHostSelectorTests
     }
 
     [Fact]
+    public void WithoutAnSdkOfItsMajorRunsOnTheNextMajorThatHasOne()
+    {
+        // Only .NET 11: started directly, the editor rolled forward to 11 and stays; started by the launcher or the CLI, it is re-executed on 11
+        var elevenOnly = Install(["11.0.2"], ["11.0.2"], ["11.0.100"]);
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(11, 10, null, Sdk("11.0.100"), null, false, Wpf, elevenOnly).Kind);
+        Assert.Equal(DecisionKind.UseCurrent, Resolve(11, 10, 10, Sdk("11.0.100"), null, false, Wpf, elevenOnly).Kind);
+        var decision = Resolve(10, 10, 10, Sdk("11.0.100"), null, false, Wpf, elevenOnly);
+        Assert.Equal(DecisionKind.Relaunch, decision.Kind);
+        Assert.Equal(11, decision.Major);
+
+        // SDK 11 and 12, no SDK 10: the lowest that is there, not the newest
+        var noSdk10 = Install(["10.0.11", "11.0.2", "12.0.0"], ["10.0.11", "11.0.2", "12.0.0"], ["11.0.100", "12.0.100"]);
+        Assert.Equal(11, Resolve(10, 10, 10, Sdk("12.0.100"), null, false, Wpf, noSdk10).Major);
+
+        // A major with neither an SDK of its own nor one it loads is skipped: 11 lacks the desktop runtime, 12 an SDK
+        var gaps = Install(["10.0.11", "11.0.2", "12.0.0", "13.0.0"], ["10.0.11", "12.0.0", "13.0.0"], ["11.0.100", "13.0.100"]);
+        Assert.Equal(13, Resolve(10, 10, 10, Sdk("13.0.100"), null, false, Wpf, gaps).Major);
+    }
+
+    [Fact]
+    public void AGameNewerThanTheSdkIsReported()
+    {
+        // Only .NET 10, and a .NET 11 game
+        var tenOnly = Install(["10.0.11"], ["10.0.11"], ["10.0.400"]);
+        var decision = Resolve(10, 10, 11, Sdk("10.0.400"), null, false, Wpf, tenOnly);
+        Assert.Equal(DecisionKind.Missing, decision.Kind);
+        Assert.Equal(11, decision.Major);
+        Assert.StartsWith("This project needs .NET 11, but no .NET 11 SDK is installed", decision.Reason);
+
+        // The .NET 11 runtime alone doesn't build it
+        var runtime11 = Install(["10.0.11", "11.0.2"], ["10.0.11", "11.0.2"], ["10.0.400"]);
+        Assert.Equal(DecisionKind.Missing, Resolve(10, 10, 11, Sdk("10.0.400"), null, false, Wpf, runtime11).Kind);
+
+        // Nor an SDK 10 a global.json picks, while SDK 11 is there
+        decision = Resolve(10, 10, 11, Sdk("10.0.400", "game/global.json"), null, false, Wpf, Full);
+        Assert.Equal(DecisionKind.Missing, decision.Kind);
+        Assert.StartsWith("This project needs .NET 11, but the global.json file game/global.json picks the .NET 10.0.400 SDK", decision.Reason);
+    }
+
+    [Fact]
     public void MovesDownToTheSdkMajor()
     {
         // An editor re-executed on .NET 11 for another session; this one's SDK is 10
         var decision = Resolve(11, 10, 10, Sdk("10.0.400", "game/global.json"), null, false, Wpf, Full);
+        Assert.Equal(DecisionKind.Relaunch, decision.Kind);
+        Assert.Equal(10, decision.Major);
+
+        // Also when SDK 11 is only the newest installed
+        decision = Resolve(11, 10, 10, Sdk("11.0.100"), null, false, Wpf, Full);
         Assert.Equal(DecisionKind.Relaunch, decision.Kind);
         Assert.Equal(10, decision.Major);
     }
@@ -122,7 +180,8 @@ public class DotNetHostSelectorTests
         Assert.StartsWith("This project needs .NET 12,", Resolve(10, 10, 12, Sdk("11.0.100"), 11, false, Wpf, onlyDesktop10).Reason);
         Assert.StartsWith("Game Studio was asked to run on .NET 13 or newer,", Resolve(10, 10, 11, Sdk("11.0.100"), 13, false, Wpf, onlyDesktop10).Reason);
         Assert.StartsWith("The global.json file game/global.json picks the .NET 11.0.100 SDK, which needs .NET 11,", Resolve(10, 10, 10, Sdk("11.0.100", "game/global.json"), null, false, Wpf, onlyDesktop10).Reason);
-        Assert.StartsWith("The .NET 11.0.100 SDK, the newest installed, needs .NET 11,", Resolve(10, 10, 10, Sdk("11.0.100"), null, false, Wpf, onlyDesktop10).Reason);
+        var noSdk10 = Install(["10.0.11", "11.0.2"], ["10.0.11"], ["11.0.100"]);
+        Assert.StartsWith("No .NET 10 SDK is installed, and the .NET 11.0.100 SDK needs .NET 11,", Resolve(10, 10, 10, Sdk("11.0.100"), null, false, Wpf, noSdk10).Reason);
     }
 
     [Fact]
@@ -250,6 +309,21 @@ public class DotNetHostSelectorTests
         sdk = DotNetSdkResolver.Resolve(root, temp.Path("a/b"))!;
         Assert.Null(sdk.Directory);
         Assert.Equal("99.0.100", sdk.RequestedVersion);
+    }
+
+    [Fact]
+    public void OnThisMachineTheNewestSdkDoesNotMoveTheMajor()
+    {
+        // Against the .NET installation running this test, in a folder without global.json
+        using var temp = new TempDirectory();
+        Directory.CreateDirectory(temp.Path("game"));
+        var root = DotNetSdkResolver.CurrentDotNetRoot()!;
+        var current = Environment.Version.Major;
+        // Nothing to check unless dotnet picks an SDK of a newer major and one of this major is installed (xunit v2 has no run-time skip)
+        if (DotNetSdkResolver.Resolve(root, temp.Path("game"))?.Major is not { } picked || picked <= current || !DotNetInstall.FromRoot(root).HasSdk(current))
+            return;
+
+        Assert.Equal(DecisionKind.UseCurrent, ResolveFor(typeof(DotNetHostSelectorTests).Assembly.Location, current, null, [], temp.Path("game")).Kind);
     }
 
     [Fact]
