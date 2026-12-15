@@ -618,7 +618,9 @@ public abstract class AssetCompositeHierarchyPropertyGraph<TAssetPartDesign, TAs
 
         // We want to enumerate parts that are actually "reachable", so we don't use Hierarchy.Parts for iteration - we iterate from the root parts instead.
         // We use Hierarchy.Parts at the end just to retrieve the part design from the actual part.
-        var currentParts = Asset.Hierarchy.RootParts.DepthFirst(x => Asset.EnumerateChildParts(x, false)).Select(x => Asset.Hierarchy.Parts[x.Id]);
+        // A child that is null or missing from Hierarchy.Parts comes from a broken file: it has no design, and no base.
+        var currentParts = Asset.Hierarchy.RootParts.DepthFirst(x => Asset.EnumerateChildParts(x, false).NotNull())
+            .Select(x => Asset.Hierarchy.Parts.TryGetValue(x.Id, out var partDesign) ? partDesign : null).NotNull();
         foreach (var part in currentParts)
         {
             if (part.Base?.BasePartAsset is null)
