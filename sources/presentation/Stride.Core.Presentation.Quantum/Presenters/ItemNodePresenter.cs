@@ -68,15 +68,22 @@ public class ItemNodePresenter : NodePresenterBase
     {
         get
         {
-            // The item can be removed from the container (e.g. a dictionary key) after the presenter was created:
+            // The item can be removed from the container (e.g. a dictionary key, the last item of a list) after the presenter was created:
             // in that case the index no longer resolves to a value, so report it as null instead of throwing.
-            if (Container.ItemReferences is { } itemReferences && !itemReferences.HasIndex(Index))
+            if (Container.ItemReferences is { } itemReferences ? !itemReferences.HasIndex(Index) : !ContainerHasIndex())
                 return null;
             return Container.Retrieve(Index);
         }
     }
 
     protected override IObjectNode? ParentingNode => parentingNode;
+
+    private bool ContainerHasIndex()
+    {
+        return Container.Descriptor is not CollectionBaseDescriptor descriptor
+            || Container.Retrieve() is not { } collection
+            || descriptor.ContainsKey(collection, Index.Value);
+    }
 
     public override void UpdateValue(object? newValue)
     {
