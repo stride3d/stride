@@ -361,6 +361,38 @@ public class StrideShaderTests
         Assert.Contains(result.Bytecode.Stages, stage => stage.Stage == ShaderStage.Pixel);
     }
 
+    public static TheoryData<string, Stride.Graphics.GraphicsPlatform> BoolStreamShadersPerGraphicsApi()
+    {
+        var data = new TheoryData<string, Stride.Graphics.GraphicsPlatform>();
+        foreach (var shaderName in new[] { "StreamBoolVSToPS", "StreamBoolVSToGS" })
+        {
+            foreach (var platform in new[] { Stride.Graphics.GraphicsPlatform.Direct3D11, Stride.Graphics.GraphicsPlatform.Direct3D12, Stride.Graphics.GraphicsPlatform.Vulkan })
+                data.Add(shaderName, platform);
+        }
+        return data;
+    }
+
+    // A bool stream between stages goes as a uint (VUID-StandaloneSpirv-Input-07290). The RenderTests of the same name check its values.
+    [Theory]
+    [MemberData(nameof(BoolStreamShadersPerGraphicsApi))]
+    public void BoolStreamBetweenStagesCompiles(string shaderName, Stride.Graphics.GraphicsPlatform platform)
+    {
+        if (platform != Stride.Graphics.GraphicsPlatform.Vulkan && !OperatingSystem.IsWindows())
+            Assert.Skip("Direct3D shaders are compiled on Windows only");
+
+        using var provider = new FileSystemProvider($"/boolstream-{Guid.NewGuid():N}", AppContext.BaseDirectory);
+        using var compiler = new Stride.Shaders.Compiler.EffectCompiler(provider) { ValidateSpirv = true };
+        compiler.SourceDirectories.Add("assets/SDSL/RenderTests");
+
+        var mixin = new ShaderMixinSource { Name = shaderName };
+        mixin.Mixins.Add(new ShaderClassSource(shaderName));
+        var effectParameters = Stride.Shaders.Compiler.EffectCompilerParameters.Default with { Platform = platform };
+        var result = compiler.Compile(mixin, effectParameters, new Stride.Shaders.Compiler.CompilerParameters(), ObjectId.New()).WaitForResult();
+
+        Assert.False(result.CompilationLog.HasErrors, string.Join(Environment.NewLine, result.CompilationLog.Messages.Select(m => m.Text)));
+        Assert.Contains(result.Bytecode.Stages, stage => stage.Stage == ShaderStage.Pixel);
+    }
+
     // The PrimitiveId builtin needs the Geometry or the Tessellation capability, declared once.
     [Theory]
     [InlineData("PSPrimitiveId", "Geometry")]

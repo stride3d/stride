@@ -34,8 +34,21 @@ internal static class BuiltinProcessor
     }
 
     /// <summary>
-    /// Converts interface variables between types, handling vector and array size mismatches.
-    /// Used when builtin types have different sizes than shader types.
+    /// The type of the Input or Output variable with a Location that carries a stream of this type to or from another stage.
+    /// </summary>
+    /// <remarks>
+    /// SPIR-V has no bool in Input and Output variables (VUID-StandaloneSpirv-Input-07290), so a bool goes as a uint, as FXC passes it.
+    /// </remarks>
+    public static SymbolType LocationInterfaceType(SymbolType type) => type switch
+    {
+        ScalarType { Type: Scalar.Boolean } => ScalarType.UInt,
+        VectorType { BaseType.Type: Scalar.Boolean } vector => new VectorType(ScalarType.UInt, vector.Size),
+        ArrayType array => array with { BaseType = LocationInterfaceType(array.BaseType) },
+        _ => type,
+    };
+
+    /// <summary>
+    /// Converts interface variables between types: a builtin of another vector or array size, or a bool stream carried as a uint.
     /// </summary>
     public static int ConvertInterfaceVariable(
         SpirvBuffer buffer,
@@ -44,27 +57,54 @@ internal static class BuiltinProcessor
         SymbolType castType,
         int value)
     {
+        var index = buffer.Count;
+        return ConvertInterfaceVariable(buffer, ref index, context, sourceType, castType, value);
+    }
+
+    /// <summary>
+    /// Converts interface variables between types, with the instructions inserted at <paramref name="index"/>, which moves past them.
+    /// </summary>
+    public static int ConvertInterfaceVariable(
+        SpirvBuffer buffer,
+        ref int index,
+        SpirvContext context,
+        SymbolType sourceType,
+        SymbolType castType,
+        int value)
+    {
         if (sourceType == castType)
             return value;
 
+        if (sourceType is ScalarType && castType is ScalarType)
+        {
+            return (sourceType, castType) switch
+            {
+                (ScalarType { Type: Scalar.Boolean }, ScalarType { Type: Scalar.UInt }) => buffer.Insert(index++, new OpSelect(context.GetOrRegister(ScalarType.UInt), context.Bound++, value, context.CompileConstant(1u).Id, context.CompileConstant(0u).Id)).ResultId,
+                (ScalarType { Type: Scalar.UInt }, ScalarType { Type: Scalar.Boolean }) => buffer.Insert(index++, new OpINotEqual(context.GetOrRegister(ScalarType.Boolean), context.Bound++, value, context.CompileConstant(0u).Id)).ResultId,
+                _ => throw new InvalidOperationException($"Can't convert interface variable from {sourceType} to {castType}"),
+            };
+        }
+
         var (castSize, castBaseType) = ExtractSizeAndBaseType(castType);
         var (sourceSize, sourceBaseType) = ExtractSizeAndBaseType(sourceType);
-
-        if (castBaseType != sourceBaseType)
-            throw new InvalidOperationException($"Can't convert interface variable from {sourceType} to {castType}");
 
         Span<int> components = stackalloc int[castSize];
 
         for (int i = 0; i < castSize; ++i)
         {
-            components[i] = i < sourceSize
-                ? (sourceType is ScalarType ? value : buffer.Add(new OpCompositeExtract(context.GetOrRegister(sourceBaseType), context.Bound++, value, [i])).ResultId)
-                : context.CreateDefaultConstantComposite(sourceBaseType).Id;
+            if (i >= sourceSize)
+            {
+                components[i] = context.CreateDefaultConstantComposite(castBaseType).Id;
+                continue;
+            }
+
+            var component = sourceType is ScalarType ? value : buffer.Insert(index++, new OpCompositeExtract(context.GetOrRegister(sourceBaseType), context.Bound++, value, [i])).ResultId;
+            components[i] = ConvertInterfaceVariable(buffer, ref index, context, sourceBaseType, castBaseType, component);
         }
 
         return castType is ScalarType
             ? components[0]
-            : buffer.Add(new OpCompositeConstruct(context.GetOrRegister(castType), context.Bound++, new(components))).ResultId;
+            : buffer.Insert(index++, new OpCompositeConstruct(context.GetOrRegister(castType), context.Bound++, new(components))).ResultId;
 
         (int Size, SymbolType baseType) ExtractSizeAndBaseType(SymbolType castType)
         {

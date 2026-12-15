@@ -340,15 +340,22 @@ public partial class RenderingTests
             var codeVS = entryPoints.Any(x => x.ExecutionModel == ExecutionModel.Vertex)
                 ? translator.Translate(Backend.Hlsl, entryPoints.First(x => x.ExecutionModel == ExecutionModel.Vertex))
                 : null;
+            var codeGS = entryPoints.Any(x => x.ExecutionModel == ExecutionModel.Geometry)
+                ? translator.Translate(Backend.Hlsl, entryPoints.First(x => x.ExecutionModel == ExecutionModel.Geometry))
+                : null;
 
             if (codeVS != null)
                 Console.WriteLine(codeVS);
+            if (codeGS != null)
+                Console.WriteLine(codeGS);
             if (codePS != null)
                 Console.WriteLine(codePS);
 
             var d3d11Renderer = new D3D11FrameRenderer((uint)width, (uint)height);
             if (codeVS != null)
                 d3d11Renderer.VertexShaderSource = codeVS;
+            if (codeGS != null)
+                d3d11Renderer.GeometryShaderSource = codeGS;
             if (codePS != null)
                 d3d11Renderer.PixelShaderSource = codePS;
             renderer = d3d11Renderer;

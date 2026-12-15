@@ -1,0 +1,25 @@
+// PSMain(ExpectedResult=#FF00FFFF)
+
+namespace Stride.Shaders.Tests;
+
+// A bool stream between stages goes as a uint, as SPIR-V has no bool in Input and Output variables
+shader StreamBoolVSToPS
+{
+    stream float4 Position : POSITION;
+    stream float4 ShadingPosition : SV_Position;
+    stream float4 ColorTarget : SV_Target0;
+    stream bool Enabled;
+    stream bool2 Pair;
+
+    void VSMain()
+    {
+        streams.ShadingPosition = streams.Position;
+        streams.Enabled = streams.Position.w > 0.5;
+        streams.Pair = bool2(!streams.Enabled, streams.Enabled);
+    }
+
+    void PSMain()
+    {
+        streams.ColorTarget = float4(streams.Enabled ? 1.0 : 0.0, streams.Pair.x ? 1.0 : 0.0, streams.Pair.y ? 1.0 : 0.0, 1.0);
+    }
+}
