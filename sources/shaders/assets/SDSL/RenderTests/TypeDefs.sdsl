@@ -1,0 +1,42 @@
+// PSMain(ExpectedResult=#336699CC, texture.Texture1=#11223344, cbuffer.Globals=(Scale=3))
+
+namespace Stride.Shaders.Tests;
+
+// The names of typedefs in members, struct fields, parameters, return types, locals and casts
+
+shader TypeDefs
+{
+    typedef float Real, Amount;
+    typedef float4 Color;
+    typedef float4x4 Transform;
+    typedef Real Weights[2];
+    typedef Texture2D<Color> ColorMap;
+
+    // Fields of typedef types, in a struct declared after the typedefs
+    struct Sample
+    {
+        Color Value;
+        Weights Factors;
+    };
+    typedef Sample Pair;
+
+    stream float4 ColorTarget : SV_Target0;
+
+    stage ColorMap Texture1;
+    Amount Scale;
+
+    Color Scaled(Pair pair, Real factor)
+    {
+        return pair.Value * pair.Factors[0] * factor;
+    }
+
+    void PSMain()
+    {
+        Pair pair;
+        pair.Value = Texture1.Load(int3(0, 0, 0));
+        pair.Factors[0] = (Real)2;
+        pair.Factors[1] = 0.5;
+        Transform identity = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1 };
+        streams.ColorTarget = mul(Scaled(pair, Scale) * pair.Factors[1], identity);
+    }
+};

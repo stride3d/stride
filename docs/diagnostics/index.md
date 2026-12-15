@@ -43,6 +43,8 @@ The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.
 - [SDSL0318](SDSL0318.md): an `[unroll]` count that is not a constant integer greater than 0
 - [SDSL0319](SDSL0319.md): `sampler` or `Sampler` as a type, in place of `SamplerState`
 - [SDSL0320](SDSL0320.md): a `bool` in a typed buffer, such as `Buffer<bool>`
+- [SDSL0324](SDSL0324.md): a `typedef` outside a shader, in a method, with `const`, `row_major`, `column_major` or `struct`, or of a shader
+- [SDSL0325](SDSL0325.md): a `typedef` whose name is already the name of a type
 
 ## References
 
