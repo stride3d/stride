@@ -649,6 +649,14 @@ namespace Stride.Rendering.Compositing
 
                             for (var i = 0; i < 2; i++)
                             {
+                                // The first eye leaves the targets it resolved or sampled (MSAA, depth) as shader resources
+                                if (i > 0)
+                                {
+                                    foreach (var renderTarget in currentRenderTargets)
+                                        drawContext.CommandList.ResourceBarrierTransition(renderTarget, BarrierLayout.RenderTarget);
+                                    drawContext.CommandList.ResourceBarrierTransition(currentDepthStencil, BarrierLayout.DepthStencilWrite);
+                                }
+
                                 drawContext.CommandList.SetRenderTargets(currentDepthStencil, CollectionsMarshal.AsSpan(currentRenderTargets));
 
                                 if (!hasPostEffects) // need to change the viewport between each eye
