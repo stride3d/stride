@@ -268,6 +268,7 @@ jobs:
         env:
           AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          VERSION: ${{ needs.Package.outputs.version }}
         run: |
           set -euo pipefail
           dotnet tool install --global sleet --version 7.2.0
@@ -295,7 +296,8 @@ jobs:
           EOF
           sleet_run push packages
 
-          # Retention, by nightly: per major.minor, the NIGHTLY_KEEP newest, plus the newest of each major.minor.patch
+          # Retention, by nightly, of the major.minor just pushed (each branch prunes its own line, so the branches sharing
+          # the feed don't delete the same versions): the NIGHTLY_KEEP newest, plus the newest of each major.minor.patch
           # until nuget.org has a build of that number (stable or beta), so that a project made with any nightly finds a
           # build of its own patch: upgrades compare only the number. Nightlies are chosen from
           # Stride.Core's versions and pruned by their label (nightly.D.N), so a kept nightly keeps all its packages,
@@ -304,6 +306,7 @@ jobs:
           python3 - packages > prune.txt <<'EOF'
           import gzip, json, os, re, sys, urllib.error, urllib.request
           keep = int(os.environ["NIGHTLY_KEEP"])
+          line = tuple(os.environ["VERSION"].split(".")[:2])
           # X.Y.Z-nightly.D.N, X.Y.Z-<prerelease>.nightly.D.N for packages with their own version, or
           # X.Y.Z-<distribution>.<counter>.nightly.D.N in a fork
           nightly = re.compile(r"^(\d+)\.(\d+)\.(\d+)-(?:[0-9A-Za-z-]+\.)*(nightly\.(\d{8})\.(\d+))$")
@@ -333,11 +336,12 @@ jobs:
           lines = {}
           for v in engine:
               m = nightly.match(v)
-              if m:
+              if m and m.group(1, 2) == line:
                   major, minor, patch, label, date, n = m.groups()
                   number = re.sub(r"[-.]nightly\.\d{8}\.\d+$", "", v)
                   lines.setdefault((major, minor), []).append(((int(patch), int(date), int(n)), label, number))
           kept = set()
+          labels = {label for nightlies in lines.values() for _, label, _ in nightlies}
           for nightlies in lines.values():
               nightlies.sort(reverse=True)
               newest_of_patch = {}
@@ -346,7 +350,7 @@ jobs:
               kept |= {label for _, label, _ in nightlies[:keep]} | {label for label, number in newest_of_patch.values() if number not in released}
           # An empty list is a wrong read: pruning against it would delete every nightly
           if not kept:
-              print("::warning::Nothing pruned: Stride.Core has no nightly", file=sys.stderr)
+              print(f"::warning::Nothing pruned: Stride.Core has no nightly of {'.'.join(line)}", file=sys.stderr)
               sys.exit(0)
 
           ids = sorted({re.sub(r"\.\d+\.\d+\.\d+-.*\.nupkg$", "", f) for f in os.listdir(sys.argv[1]) if f.endswith(".nupkg")})
@@ -354,14 +358,21 @@ jobs:
               try:
                   for v in versions(id):
                       m = nightly.match(v)
-                      if m and m.group(4) not in kept:
+                      if m and m.group(4) in labels - kept:
                           print(id, v)
               except urllib.error.HTTPError:
                   continue
           EOF
           while read -r id version <&3; do
             echo "Pruning $id $version"
-            sleet_run delete --id "$id" --version "$version"
+            # A version another run deleted since the list was read is already gone: not an error
+            status=0
+            out=$(sleet_run delete --id "$id" --version "$version" 2>&1) || status=$?
+            echo "$out"
+            if [ "$status" -ne 0 ]; then
+              grep -q "does not exist" <<< "$out" || exit "$status"
+              echo "::notice::$id $version was already deleted"
+            fi
           done 3< prune.txt
           {
             echo "## Nightly ${{ needs.Package.outputs.version }}"
