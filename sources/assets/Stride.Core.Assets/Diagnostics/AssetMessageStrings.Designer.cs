@@ -160,7 +160,7 @@ namespace Stride.Core.Assets.Diagnostics {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The base of the asset was not found.
+        ///   Looks up a localized string similar to The base [{0}] of this asset is not in the session. The asset keeps its values, but changes of [{0}] no longer reach it. Restore [{0}], or unlink the asset from it: Clear archetype for an archetype, Break link for the parts of a prefab or a UI library.
         /// </summary>
         internal static string BaseNotFound {
             get {

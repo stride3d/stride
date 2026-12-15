@@ -9,6 +9,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Stride.Core.Assets.Analysis;
+using Stride.Core.Assets.Diagnostics;
 using Stride.Core.Assets.Presentation.Services;
 using Stride.Core.Assets.Quantum;
 using Stride.Core.Assets.Yaml;
@@ -319,6 +320,17 @@ namespace Stride.Core.Assets.Presentation.ViewModels
                 PropertyGraph?.Initialize();
                 UndoRedoService.SetName(transaction, $"Reconcile {Url} with its archetypes");
             }
+            if (Asset.Archetype != null)
+                LogIfBaseIsMissing(log, Asset.Archetype);
+        }
+
+        /// <summary>
+        /// Logs a warning when the given base of this asset is not in the session.
+        /// </summary>
+        private protected void LogIfBaseIsMissing(ILogger log, AssetReference baseAsset)
+        {
+            if (Session.GetAssetById(baseAsset.Id) == null)
+                log.Log(new AssetLogMessage(AssetItem.Package, AssetItem.ToReference(), LogMessageType.Warning, AssetMessageCode.BaseNotFound, baseAsset.Location));
         }
 
         /// <inheritdoc/>

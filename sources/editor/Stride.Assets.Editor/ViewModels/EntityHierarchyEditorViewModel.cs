@@ -1071,7 +1071,8 @@ public abstract partial class EntityHierarchyEditorViewModel : AssetCompositeHie
 
         var prefabInstanceSelected = SelectedItems.Any(x => x.SourcePrefab != null);
         CreatePrefabFromSelectionCommand.IsEnabled = SelectedItems.Count >= 1;
-        BreakLinkToPrefabCommand.IsEnabled = prefabInstanceSelected;
+        // Also when the prefab is missing from the session
+        BreakLinkToPrefabCommand.IsEnabled = SelectedItems.Any(x => x.EntityDesign.Base != null);
         OpenPrefabEditorCommand.IsEnabled = prefabInstanceSelected;
         SelectPrefabCommand.IsEnabled = prefabInstanceSelected && SelectedItems.Count == 1;
     }

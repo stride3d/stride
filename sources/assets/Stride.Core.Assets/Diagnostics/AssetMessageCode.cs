@@ -85,7 +85,7 @@ public enum AssetMessageCode
     InvalidCircularReferences,
 
     /// <summary>
-    /// The base not found
+    /// The archetype of an asset, or the base asset of some of its parts, is not in the session.
     /// </summary>
     BaseNotFound,
 

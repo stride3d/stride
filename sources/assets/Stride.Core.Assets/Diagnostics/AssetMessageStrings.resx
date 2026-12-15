@@ -151,7 +151,7 @@
     <value>Invalid base type. Base type [{0}] is not of the same type as current asset [{1}]</value>
   </data>
   <data name="BaseNotFound" xml:space="preserve">
-    <value>The base of the asset was not found</value>
+    <value>The base [{0}] of this asset is not in the session. The asset keeps its values, but changes of [{0}] no longer reach it. Restore [{0}], or unlink the asset from it: Clear archetype for an archetype, Break link for the parts of a prefab or a UI library.</value>
   </data>
   <data name="BuildProfileCannotBeNull" xml:space="preserve">
     <value>The build profile [{0}] cannot be null</value>
