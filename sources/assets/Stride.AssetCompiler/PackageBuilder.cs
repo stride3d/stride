@@ -197,7 +197,16 @@ namespace Stride.AssetCompiler
                 // Fill list of bundles
                 var bundlePacker = new BundlePacker();
                 var bundleFiles = new List<string>();
-                bundlePacker.Build(builderOptions.Logger, projectSession, package, indexName, outputDirectory, builder.DisableCompressionIds, context.GetCompilationMode() != CompilationMode.AppStore, bundleFiles);
+                try
+                {
+                    bundlePacker.Build(builderOptions.Logger, projectSession, package, indexName, outputDirectory, builder.DisableCompressionIds, context.GetCompilationMode() != CompilationMode.AppStore, bundleFiles);
+                }
+                catch (InvalidOperationException e)
+                {
+                    // The project can't be bundled: content that nothing compiled, an asset name, the bundles it declares
+                    builderOptions.Logger.Error(e.Message);
+                    return BuildResultCode.BuildError;
+                }
 
                 var aliasesFile = WriteContentAliases(builderOptions.Logger, projectSession, selfPackages, outputDirectory);
 
