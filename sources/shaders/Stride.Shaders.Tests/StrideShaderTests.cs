@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -6,6 +7,7 @@ using System.Text;
 using CommunityToolkit.HighPerformance;
 using Silk.NET.SPIRV;
 using Silk.NET.SPIRV.Cross;
+using Stride.Core.Diagnostics;
 using Stride.Core.IO;
 using Stride.Core.Storage;
 using Stride.Shaders.Compilers;
@@ -1312,12 +1314,29 @@ new ShaderMacro("class", "shader"),
 },
         };
 
-        var hlsl = TestCore("StrideTessellation", shaderSource, "./assets/Stride/SDSL");
+        var translatorErrors = new ConcurrentQueue<string>();
+        GlobalLogger.GlobalMessageLogged += CaptureTranslatorError;
+        Dictionary<ExecutionModel, string> hlsl;
+        try
+        {
+            hlsl = TestCore("StrideTessellation", shaderSource, "./assets/Stride/SDSL");
+        }
+        finally
+        {
+            GlobalLogger.GlobalMessageLogged -= CaptureTranslatorError;
+        }
 
         // PN-AEN draws 12-point patch lists (IndexExtensions.GenerateIndexBufferAEN): Direct3D 11 refuses the draw
         // unless the hull shader takes as many control points, not the 3 it outputs.
         if (SpirvCrossSupport.Available)
             Assert.Contains("InputPatch<SPIRV_Cross_Input, 12>", hlsl[ExecutionModel.TessellationControl]);
+        Assert.DoesNotContain("Unknown option.", translatorErrors);
+
+        void CaptureTranslatorError(ILogMessage message)
+        {
+            if (message.Module == nameof(SpirvTranslator) && message.Type == LogMessageType.Error)
+                translatorErrors.Enqueue(message.Text);
+        }
     }
 
     // Issue #3236: the MSAA resolve shaders use Texture2DMS<float4, N>. Make sure the SDSL

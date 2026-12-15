@@ -16,6 +16,12 @@ public unsafe partial record struct SpirvTranslator(ReadOnlyMemory<uint> Words)
 {
     static readonly Cross cross;
     static readonly Logger Log = GlobalLogger.GetLogger("SpirvTranslator");
+    static readonly PfnErrorCallback LogError = new((void* userData, byte* errorData) =>
+    {
+        var error = Marshal.PtrToStringAnsi((IntPtr)errorData);
+        if (error != null)
+            Log.Error(error);
+    });
 
     static SpirvTranslator()
     {
@@ -34,12 +40,7 @@ public unsafe partial record struct SpirvTranslator(ReadOnlyMemory<uint> Words)
             if (cross.ContextParseSpirv(context, w, (nuint)Words.Length, &ir) != Result.Success)
                 throw new Exception($"{cross.ContextParseSpirv(context, w, (nuint)Words.Length, &ir)} : Could not parse spirv");
 
-        cross.ContextSetErrorCallback(context, new((void* userData, byte* errorData) =>
-        {
-            var error = Marshal.PtrToStringAnsi((IntPtr)errorData);
-            if (error != null)
-                Log.Error(error);
-        }), null);
+        cross.ContextSetErrorCallback(context, LogError, null);
 
         if (cross.ContextCreateCompiler(context, backend, ir, CaptureMode.Copy, &compiler) != Result.Success)
             throw new Exception($"{cross.ContextCreateCompiler(context, backend, ir, CaptureMode.Copy, &compiler)} : could not create compiler");
@@ -76,12 +77,7 @@ public unsafe partial record struct SpirvTranslator(ReadOnlyMemory<uint> Words)
             if (cross.ContextParseSpirv(context, w, (nuint)words.Length, &ir) != Result.Success)
                 throw new Exception($"{cross.ContextParseSpirv(context, w, (nuint)words.Length, &ir)} : Could not parse spirv");
 
-        cross.ContextSetErrorCallback(context, new((void* userData, byte* errorData) =>
-        {
-            var error = Marshal.PtrToStringAnsi((IntPtr)errorData);
-            if (error != null)
-                Log.Error(error);
-        }), null);
+        cross.ContextSetErrorCallback(context, LogError, null);
 
         if (cross.ContextCreateCompiler(context, backend, ir, CaptureMode.Copy, &compiler) != Result.Success)
             throw new Exception($"{cross.ContextCreateCompiler(context, backend, ir, CaptureMode.Copy, &compiler)} : could not create compiler");
@@ -110,7 +106,18 @@ public unsafe partial record struct SpirvTranslator(ReadOnlyMemory<uint> Words)
                 // to match the patch list of the draw. SPIR-V doesn't carry it, so SPIRV-Cross defaults to the
                 // output control points (OutputVertices).
                 if (cross.CompilerGetExecutionModel(compiler) == ExecutionModel.TessellationControl)
-                    cross.CompilerOptionsSetUint(compilerOptions, HlslTessInputControlPoints, GetInputPatchSize(compiler, resources));
+                {
+                    var inputPatchSize = GetInputPatchSize(compiler, resources);
+                    cross.ContextSetErrorCallback(context, default, null);
+                    var result = cross.CompilerOptionsSetUint(compilerOptions, HlslTessInputControlPoints, inputPatchSize);
+                    cross.ContextSetErrorCallback(context, LogError, null);
+                    if (result != Result.Success)
+                    {
+                        var error = cross.ContextGetLastErrorStringS(context);
+                        if (result != Result.ErrorInvalidArgument || error != "Unknown option.")
+                            Log.Error(error);
+                    }
+                }
             }
             cross.CompilerInstallCompilerOptions(compiler, compilerOptions);
         }
