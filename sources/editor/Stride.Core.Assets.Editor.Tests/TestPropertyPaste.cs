@@ -71,6 +71,22 @@ public sealed class TestPropertyPaste
         Assert.Equal(0, transactions);
     }
 
+    [Fact]
+    public async Task AnItemPastesIntoACollectionDeclaredAsAnInterface()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Textures/Wood", "wood"));
+        var source = await ValuePresentersAsync(fixture, "Textures/Wood");
+        await new CopyPropertyCommand().Execute(source.Single(), null, null);
+        var asset = new TestListEditorAsset();
+        var lists = fixture.Package.CreateAsset(fixture.Package.AssetMountPoint, new AssetItem("Lists", asset), false, null);
+        var graph = await fixture.Session.AssetViewProperties.GenerateSelectionPropertiesAsync([lists]);
+        var target = graph!.RootNode.GetChild(nameof(TestListEditorAsset.Interface))!.NodePresenters;
+
+        await new PastePropertyCommand().Execute(target.Single(), null, null).WaitAsync(Timeout);
+
+        Assert.Equal(new[] { "wood" }, asset.Interface);
+    }
+
     /// <summary>
     /// Copies the value of the wood asset to the clipboard, and returns the node presenters of the value of the oak asset.
     /// </summary>
