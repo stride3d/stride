@@ -97,7 +97,7 @@ namespace Stride.VirtualReality
 
         private Size2 renderSize;
 
-        private bool begunFrame, swapImageCollected;
+        private bool frameWaited, begunFrame, swapImageCollected;
         private uint swapchainPointer;
 
         // array of view_count containers for submitting swapchains with rendered VR frames
@@ -450,28 +450,34 @@ namespace Stride.VirtualReality
                 Xr.EndFrame(globalSession, frame_end_info).CheckResult();
         }
 
-        public override unsafe void Draw(GameTime gameTime)
+        private void WaitFrame()
         {
-            if (!runFramecycle || !sessionRunning)
-            {
-                begunFrame = false;
-                return;
-            }
-
-            // wait get poses (headPos etc.)
             // --- Wait for our turn to do head-pose dependent computation and render a frame
             FrameWaitInfo frame_wait_info = new FrameWaitInfo()
             {
                 Type = StructureType.FrameWaitInfo
             };
 
-            //Logger.Warning("WaitFrame");
             globalFrameState = new FrameState()
             {
                 Type = StructureType.FrameState,
                 Next = null
             };
             Xr.WaitFrame(globalSession, in frame_wait_info, ref globalFrameState).CheckResult();
+            frameWaited = true;
+
+            UpdateViews();
+        }
+
+        public override unsafe void Draw(GameTime gameTime)
+        {
+            var waited = frameWaited;
+            frameWaited = false;
+            if (!waited || !runFramecycle || !sessionRunning)
+            {
+                begunFrame = false;
+                return;
+            }
 
             FrameBeginInfo frame_begin_info = new FrameBeginInfo()
             {
@@ -486,7 +492,6 @@ namespace Stride.VirtualReality
             if ((Bool32)globalFrameState.ShouldRender)
             {
                 swapchainPointer = GetSwapchainImage();
-                UpdateViews();
                 begunFrame = true;
             }
             else
@@ -947,6 +952,10 @@ namespace Stride.VirtualReality
                 runtime_event.Type = StructureType.EventDataBuffer;
             }
 
+            // The frame is waited for before the game updates, so that the hands, the head and the frame drawn after it
+            // all use its display time. A second update before the draw keeps the frame it waited for.
+            if (runFramecycle && sessionRunning && !frameWaited)
+                WaitFrame();
 
             if (state != SessionState.Focused)
             {
