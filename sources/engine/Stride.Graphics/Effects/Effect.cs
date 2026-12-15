@@ -248,7 +248,7 @@ namespace Stride.Graphics
             }
         }
 
-        private static void UpdateValueBindingKey(ref EffectValueDescription binding)
+        internal static void UpdateValueBindingKey(ref EffectValueDescription binding)
         {
             switch (binding.Type.Class)
             {
@@ -290,16 +290,14 @@ namespace Stride.Graphics
                         var componentCount = binding.Type.RowCount != 1 ? binding.Type.RowCount : binding.Type.ColumnCount;
                         switch (binding.Type.Type)
                         {
+                            // The same key types as the ones the shader key generator writes (EffectCodeWriter.ToCSharpType)
                             case EffectParameterType.Bool:
                             case EffectParameterType.Int:
+                            case EffectParameterType.UInt:
                                 binding.KeyInfo.Key =
                                     componentCount == 4 ? FindOrCreateValueKey<Int4>(ref binding) :
                                     componentCount == 3 ? FindOrCreateValueKey<Int3>(ref binding) :
                                     componentCount == 2 ? FindOrCreateValueKey<Int2>(ref binding) : null;
-                                break;
-                            case EffectParameterType.UInt:
-                                binding.KeyInfo.Key =
-                                    componentCount == 4 ? FindOrCreateValueKey<UInt4>(ref binding) : null;
                                 break;
                             case EffectParameterType.Float:
                                 binding.KeyInfo.Key =
