@@ -321,7 +321,7 @@ jobs:
           lane: samples
           title: Samples
 
-      - name: Upload test artifacts (captures + done.json + TRX)
+      - name: Upload test artifacts (captures + done.json + TRX + sample build log)
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -330,6 +330,7 @@ jobs:
             screenshot-out/
             screenshot-out-aot/
             TestResults/
+            samplesGenerated/build.log
             !screenshot-out/**/*.dmp
             !screenshot-out-aot/**/*.dmp
           if-no-files-found: warn
