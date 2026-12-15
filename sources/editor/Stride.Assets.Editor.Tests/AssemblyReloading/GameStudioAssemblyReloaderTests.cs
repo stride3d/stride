@@ -29,7 +29,7 @@ public sealed class GameStudioAssemblyReloaderTests
 
         var component = (EntityComponent)Activator.CreateInstance(loadedAssembly.Assembly!.GetType(ProbeAssemblies.TypeName)!)!;
         component.GetType().GetField("Speed")!.SetValue(component, 7);
-        AddEntity(fixture, new Entity("Probe") { component });
+        AddEntity(fixture, "MainScene", new Entity("Probe") { component });
 
         var undoRedo = fixture.Session.UndoRedoService;
         var log = new LoggerResult();
@@ -87,9 +87,35 @@ public sealed class GameStudioAssemblyReloaderTests
         Assert.Equal(7, reloaded.GetType().GetField("Size")!.GetValue(reloaded));
     }
 
-    private static void AddEntity(AssetsSessionFixture fixture, Entity entity)
+    [Fact]
+    public async Task ASessionSavesAfterAReloadWhenAnAssetWasCutAndPasted()
     {
-        var graph = (AssetCompositeHierarchyPropertyGraph<EntityDesign, Entity>)fixture.Asset<SceneViewModel>("MainScene").PropertyGraph;
+        await using var probe = new ProbeAssemblies();
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: false, [("Character", new PrefabAsset())]);
+        Assert.False(fixture.Result.HasErrors, fixture.Log);
+        var loadedAssembly = probe.LoadFirstVersion(fixture);
+        AddEntity(fixture, "Character", new Entity("Probe") { (EntityComponent)Activator.CreateInstance(loadedAssembly.Assembly!.GetType(ProbeAssemblies.TypeName)!)! });
+
+        // Cut and paste: the pasted copy has the id of the deleted asset, which keeps the objects of the first build
+        var cut = fixture.Asset("Character");
+        var copy = new AssetItem(cut.AssetItem.Location, AssetCloner.Clone(cut.Asset));
+        Assert.Equal(1, fixture.Session.AssetCollection.DeleteAssets([cut]));
+        fixture.Package.PasteAssets([copy], null);
+        Assert.Equal(cut.Id, fixture.Asset("Character").Id);
+
+        var log = new LoggerResult();
+        using (fixture.Session.UndoRedoService.CreateTransaction())
+        {
+            GameStudioAssemblyReloader.Reload(fixture.Session, log, () => { }, () => { }, new() { [loadedAssembly] = probe.SecondVersionPath });
+        }
+        Assert.DoesNotContain(log.Messages, x => x.Type >= LogMessageType.Warning);
+
+        Assert.True(await fixture.Session.SaveSessionAsync());
+    }
+
+    private static void AddEntity(AssetsSessionFixture fixture, string location, Entity entity)
+    {
+        var graph = (AssetCompositeHierarchyPropertyGraph<EntityDesign, Entity>)fixture.Asset<EntityHierarchyViewModel>(location).PropertyGraph;
         using (fixture.Session.UndoRedoService.CreateTransaction())
         {
             var design = new EntityDesign(entity);
