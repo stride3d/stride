@@ -225,6 +225,10 @@ namespace Stride.Graphics
             if (!vulkan12Features.timelineSemaphore)
                 return "it has no Vulkan timeline semaphores, which Stride requires.";
 
+            // Buffers use Direct3D's layout on every API: HLSL packing in cbuffers, the tight layout in structured buffers
+            if (!vulkan12Features.scalarBlockLayout)
+                return "it doesn't support the Vulkan feature scalarBlockLayout, which Stride requires.";
+
             // The backend renders with vkCmdBeginRendering and no render pass objects, and submits with vkQueueSubmit2
             if (!vulkan13Features.dynamicRendering || !vulkan13Features.synchronization2)
                 return "it has no Vulkan dynamic rendering and synchronization2, which Stride requires.";
