@@ -99,6 +99,7 @@ jobs:
         id: gate
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
+          STRIDE_VISION_USAGE_FILE: ${{ runner.temp }}/vision-usage.tsv
           DOTNET_NUGET_SIGNATURE_VERIFICATION: "false"
           # Event data through the environment, never spliced into the script
           HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
@@ -183,6 +184,9 @@ jobs:
           fi
           echo "captured=$captured" >> "$GITHUB_OUTPUT"
           echo "result=$rc" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/vision-usage
+        if: always() && steps.gate.outcome != 'skipped'
 
       # Posted as a commit status (not a Checks API run) so it shows as its own entry on the PR
       # instead of nesting under an arbitrary unrelated workflow's check suite. target_url points at

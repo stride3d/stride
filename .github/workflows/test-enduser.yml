@@ -239,6 +239,7 @@ jobs:
           # frames that already failed LPIPS so cost is bounded even when noisy.
           # Called by another workflow: the key it passes. Run on its own (dispatch): the screenshots key.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
+          STRIDE_VISION_USAGE_FILE: ${{ runner.temp }}/vision-usage.tsv
         run: |
           COVERAGE_ARG=()
           if [ -n "$COVERAGE_SETTINGS" ]; then COVERAGE_ARG=(--settings "$COVERAGE_SETTINGS"); fi
@@ -257,6 +258,7 @@ jobs:
         if: ${{ matrix.leg }}
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
+          STRIDE_VISION_USAGE_FILE: ${{ runner.temp }}/vision-usage.tsv
         run: |
           dotnet test tests/enduser/Stride.Samples.Tests/Stride.Samples.Tests.csproj \
             --no-build \
@@ -293,6 +295,9 @@ jobs:
           mode: save
           lane: Samples-${{ matrix.graphics-api }}-${{ inputs.build-type || 'Debug' }}
           path: samples-effect-cache
+
+      - uses: ./.github/actions/vision-usage
+        if: always()
 
       - name: Publish test report
         if: always()

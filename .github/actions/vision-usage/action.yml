@@ -1,0 +1,31 @@
+name: Vision check usage
+description: >-
+  Adds to the job summary what the Claude vision checks of the screenshot comparator used: calls, tokens and
+  estimated dollars per model. The comparator appends one line per call (model, input tokens, output tokens,
+  estimated dollars, tab-separated) to the file that STRIDE_VISION_USAGE_FILE names: set that variable on the
+  steps that compare, to the same `file`. Adds nothing when no check called Claude.
+
+inputs:
+  file:
+    description: The usage file the comparator wrote
+    default: ${{ runner.temp }}/vision-usage.tsv
+
+runs:
+  using: composite
+  steps:
+    - name: Vision check usage
+      shell: bash
+      env:
+        USAGE_FILE: ${{ inputs.file }}
+      run: |
+        [ -s "$USAGE_FILE" ] || exit 0
+        awk -F'\t' '
+          { calls[$1]++; input[$1] += $2; output[$1] += $3; cost[$1] += $4; total += $4 }
+          END {
+            print "**Claude vision checks** (estimated cost $" sprintf("%.3f", total) ")"
+            print ""
+            print "| Model | Calls | Input tokens | Output tokens | Estimated cost |"
+            print "|---|---|---|---|---|"
+            for (m in calls) printf "| %s | %d | %d | %d | $%.3f |\n", m, calls[m], input[m], output[m], cost[m]
+            print ""
+          }' "$USAGE_FILE" | tee -a "$GITHUB_STEP_SUMMARY"

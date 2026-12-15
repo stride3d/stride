@@ -181,6 +181,7 @@ jobs:
         env:
           # Called by another workflow: the key it passes. Run on its own (dispatch): the screenshots key.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
+          STRIDE_VISION_USAGE_FILE: ${{ runner.temp }}/vision-usage.tsv
         run: |
           $coverageArgs = if ($env:COVERAGE_SETTINGS) { @('--settings', $env:COVERAGE_SETTINGS) } else { @() }
           dotnet test tests\editor\Stride.Editor.Wpf.Tests\Stride.Editor.Wpf.Tests.csproj `
@@ -197,6 +198,9 @@ jobs:
           mode: save
           lane: Editor-${{ matrix.graphics-api }}-${{ inputs.build-type || 'Debug' }}
           path: sources/editor/Stride.GameStudio.AutoTesting/bin/*/*/cache
+
+      - uses: ./.github/actions/vision-usage
+        if: always()
 
       - name: Publish test report
         if: always()
