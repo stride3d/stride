@@ -247,44 +247,6 @@ namespace Stride.Graphics
 #endif
 
         /// <summary>
-        /// Whether <c>scalarBlockLayout</c> is enabled: needed by shaders whose structured buffers use Direct3D's tight layout, or whose
-        /// cbuffers are packed as HLSL packs them where the standard layout can't (the shader compiler marks them, see <see cref="ScalarLayoutBuffers"/>).
-        /// </summary>
-        internal bool SupportsScalarBlockLayout { get; private set; }
-
-        /// <summary>
-        /// The text of the <c>OpSourceExtension</c> the shader compiler writes in a module whose buffers need scalar block layout,
-        /// followed by their names (same text as <c>SpirvTools.ScalarLayoutMarker</c>).
-        /// </summary>
-        internal const string ScalarLayoutMarker = "Stride.ScalarLayoutBuffers:";
-
-        /// <summary>
-        /// The buffers of a SPIR-V module that need scalar block layout, or null.
-        /// </summary>
-        internal static string ScalarLayoutBuffers(ReadOnlySpan<byte> spirv)
-        {
-            const int opSourceExtension = 4, opFunction = 54;
-            var words = MemoryMarshal.Cast<byte, uint>(spirv);
-            for (var i = 5; i < words.Length;)
-            {
-                var op = words[i] & 0xFFFF;
-                var wordCount = (int)(words[i] >> 16);
-                if (wordCount == 0 || op == opFunction || i + wordCount > words.Length)
-                    break;
-                if (op == opSourceExtension)
-                {
-                    var text = MemoryMarshal.AsBytes(words.Slice(i + 1, wordCount - 1));
-                    var length = text.IndexOf((byte)0);
-                    var extension = System.Text.Encoding.UTF8.GetString(length >= 0 ? text[..length] : text);
-                    if (extension.StartsWith(ScalarLayoutMarker, StringComparison.Ordinal))
-                        return extension[ScalarLayoutMarker.Length..].Trim();
-                }
-                i += wordCount;
-            }
-            return null;
-        }
-
-        /// <summary>
         ///   Builds a <see cref="VkSemaphoreSubmitInfo"/> for a <see cref="VkDeviceApi.vkQueueSubmit2"/> wait or signal.
         /// </summary>
         internal static VkSemaphoreSubmitInfo SemaphoreSubmit(VkSemaphore semaphore, ulong value = 0) => new()
@@ -733,10 +695,9 @@ namespace Stride.Graphics
                 uniformBufferStandardLayout = VkBool32.True,
                 // FP16 in shaders (SPIR-V Float16 capability) — required by some HLSL→SPIR-V output.
                 shaderFloat16 = supportedVulkan12Features.shaderFloat16,
-                // Structured buffers in Direct3D's tight layout (float3 elements...): see SupportsScalarBlockLayout
-                scalarBlockLayout = supportedVulkan12Features.scalarBlockLayout,
+                // Buffers in Direct3D's layout: HLSL packing in cbuffers, the tight layout in structured buffers (GraphicsAdapter checks it)
+                scalarBlockLayout = VkBool32.True,
             };
-            SupportsScalarBlockLayout = supportedVulkan12Features.scalarBlockLayout;
             var enabledVulkan11Features = new VkPhysicalDeviceVulkan11Features
             {
                 sType = VkStructureType.PhysicalDeviceVulkan11Features,

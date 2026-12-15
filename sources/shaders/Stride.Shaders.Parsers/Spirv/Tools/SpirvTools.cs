@@ -16,39 +16,6 @@ public static unsafe class SpirvTools
 {
     const string Lib = "stride_spirv_tools";
 
-    /// <summary>
-    /// The text of the <c>OpSourceExtension</c> that marks a module whose buffers need scalar block layout (followed by their names):
-    /// structured buffers in Direct3D's tight layout, and cbuffers packed as HLSL packs them where the standard layout can't
-    /// (<see cref="Building.SpirvBuilder.CBufferNeedsScalarLayout"/>). Validators then allow scalar block layout, and Vulkan needs the
-    /// <c>scalarBlockLayout</c> feature to run it. The Vulkan backend has the same text (<c>GraphicsDevice.ScalarLayoutMarker</c>).
-    /// </summary>
-    public const string ScalarLayoutMarker = "Stride.ScalarLayoutBuffers:";
-
-    /// <summary>
-    /// The buffers of a module that need scalar block layout (<see cref="ScalarLayoutMarker"/>), or null.
-    /// </summary>
-    public static string? ScalarLayoutBuffers(ReadOnlySpan<uint> words)
-    {
-        const int opSourceExtension = 4, opFunction = 54;
-        for (var i = 5; i < words.Length;)
-        {
-            var op = words[i] & 0xFFFF;
-            var wordCount = (int)(words[i] >> 16);
-            if (wordCount == 0 || op == opFunction)
-                break;
-            if (op == opSourceExtension)
-            {
-                var text = MemoryMarshal.AsBytes(words.Slice(i + 1, wordCount - 1));
-                var length = text.IndexOf((byte)0);
-                var extension = Encoding.UTF8.GetString(length >= 0 ? text[..length] : text);
-                if (extension.StartsWith(ScalarLayoutMarker, StringComparison.Ordinal))
-                    return extension[ScalarLayoutMarker.Length..].Trim();
-            }
-            i += wordCount;
-        }
-        return null;
-    }
-
     static SpirvTools()
     {
         NativeLibraryHelper.PreloadLibrary(Lib, typeof(SpirvTools));
@@ -221,12 +188,10 @@ public static unsafe class SpirvTools
     }
 
     /// <summary>
-    /// The layout rules of the buffers of a module from the shader mixer, as the Vulkan backend enables them: relaxed block layout,
-    /// the standard layout for uniform buffers, and scalar block layout for the buffers marked so (<see cref="ScalarLayoutMarker"/>).
+    /// The buffer layout rules the Vulkan backend enables: buffers use Direct3D's layout (HLSL packing in cbuffers, the tight layout in
+    /// structured buffers), which needs scalar block layout.
     /// </summary>
-    public static ValidatorOptions BufferLayoutOptions(ReadOnlySpan<uint> words)
-        => ValidatorOptions.RelaxBlockLayout | ValidatorOptions.UniformBufferStandardLayout
-            | (ScalarLayoutBuffers(words) != null ? ValidatorOptions.ScalarBlockLayout : ValidatorOptions.None);
+    public const ValidatorOptions BufferLayoutOptions = ValidatorOptions.RelaxBlockLayout | ValidatorOptions.UniformBufferStandardLayout | ValidatorOptions.ScalarBlockLayout;
 
     /// <inheritdoc cref="Validate(ReadOnlySpan{uint}, TargetEnv, ValidatorOptions)"/>
     public static string? Validate(ReadOnlySpan<byte> bytes, TargetEnv env = TargetEnv.Vulkan_1_3, ValidatorOptions options = ValidatorOptions.None)
@@ -440,10 +405,9 @@ public static unsafe class SpirvTools
 
     static uint[] RunAndCopy(IntPtr opt, ReadOnlySpan<uint> words, TargetEnv env)
     {
-        // spirv-opt validates the module first: with the layout rules of its buffers, not the default ones of the target
+        // spirv-opt validates the module first: with the layout rules of the Vulkan backend, not the default ones of the target
         // environment (the extended layout of uniform buffers), so that a cbuffer packed as in HLSL loads
-        var layoutOptions = BufferLayoutOptions(words);
-        var validatorOptions = CreateValidatorOptions(layoutOptions);
+        var validatorOptions = CreateValidatorOptions(BufferLayoutOptions);
         var optimizerOptions = OptimizerOptionsCreate();
         try
         {
@@ -457,7 +421,7 @@ public static unsafe class SpirvTools
                     // spirv-opt refuses to load a module that does not validate, and says only
                     // "InternalError" about it. The validator knows exactly what is wrong and where,
                     // so ask it rather than leaving the caller with a bare error code.
-                    var validation = Validate(words, env, layoutOptions);
+                    var validation = Validate(words, env, BufferLayoutOptions);
                     throw new InvalidOperationException(validation is null
                         ? $"spvOptimizerRun failed: {r} (the module validates, so this is an optimizer failure)"
                         : $"spvOptimizerRun failed: {r}, because the module does not validate:{Environment.NewLine}{validation}");

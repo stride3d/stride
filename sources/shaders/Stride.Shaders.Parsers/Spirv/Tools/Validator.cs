@@ -21,9 +21,7 @@ public static partial class Spv
     public static ValidationResult ValidateBinary(ReadOnlySpan<byte> spirvBytes, bool targetVulkan = false)
     {
         var env = targetVulkan ? SpirvTools.TargetEnv.Vulkan_1_4 : SpirvTools.TargetEnv.Universal_1_6;
-        var options = targetVulkan
-            ? SpirvTools.BufferLayoutOptions(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(spirvBytes))
-            : SpirvTools.ValidatorOptions.None;
+        var options = targetVulkan ? SpirvTools.BufferLayoutOptions : SpirvTools.ValidatorOptions.None;
         var message = SpirvTools.Validate(spirvBytes, env, options);
         return message is null
             ? new ValidationResult(true, "")
