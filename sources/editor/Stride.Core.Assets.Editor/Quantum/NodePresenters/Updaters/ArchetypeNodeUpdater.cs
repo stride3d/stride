@@ -5,7 +5,6 @@
 using Stride.Core.Assets.Editor.Services;
 using Stride.Core.Assets.Presentation.Quantum.NodePresenters;
 using Stride.Core.Assets.Presentation.ViewModels;
-using Stride.Core.Assets.Presentation.Services;
 
 namespace Stride.Core.Assets.Editor.Quantum.NodePresenters.Updaters;
 
@@ -21,9 +20,8 @@ public sealed class ArchetypeNodeUpdater : AssetNodePresenterUpdaterBase
         // Add a link to the archetype in the root node, if there is an archetype for this asset.
         if (typeof(Asset).IsAssignableFrom(node.Type) && node.Asset.Asset.Archetype != null)
         {
-            var session = node.Asset.Session;
-            var archetype = session.GetAssetById(node.Asset.Asset.Archetype.Id);
-            var assetReference = ContentReferenceHelper.CreateReference<AssetReference>(archetype);
+            // An archetype that is not in the session shows as a broken reference
+            var assetReference = node.Asset.Asset.Archetype;
             var archetypeNode = node.Factory.CreateVirtualNodePresenter(node, ArchetypeNodeName, typeof(AssetReference), int.MinValue, () => assetReference);
             archetypeNode.DisplayName = nameof(Asset.Archetype);
             archetypeNode.IsReadOnly = true;

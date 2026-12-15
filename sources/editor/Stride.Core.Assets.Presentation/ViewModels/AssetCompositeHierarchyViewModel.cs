@@ -5,6 +5,7 @@
 
 using System.Collections.Specialized;
 using Stride.Core.Assets.Quantum;
+using Stride.Core.Diagnostics;
 using Stride.Core.Extensions;
 using Stride.Core.Quantum;
 
@@ -44,6 +45,14 @@ public abstract class AssetCompositeHierarchyViewModel<TAssetPartDesign, TAssetP
         NodeContainer.GetNode(Asset.Hierarchy.Parts).ItemChanged += PartsChanged;
 
         base.OnAssetReplaced(previousAsset);
+    }
+
+    /// <inheritdoc />
+    protected internal override void Initialize(ILogger log)
+    {
+        base.Initialize(log);
+        foreach (var baseAsset in Asset.Hierarchy.Parts.Values.Select(x => x.Base?.BasePartAsset).OfType<AssetReference>().DistinctBy(x => x.Id))
+            LogIfBaseIsMissing(log, baseAsset);
     }
 
     /// <inheritdoc />

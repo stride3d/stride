@@ -588,7 +588,8 @@ namespace Stride.UI.Editor.ViewModels
             RenameCommand.IsEnabled = SelectedItems.LastOrDefault() is { IsEditable: true };
 
             var libraryInstanceSelected = SelectedItems.Any(x => x.SourceLibrary != null);
-            BreakLinkToLibraryCommand.IsEnabled = libraryInstanceSelected;
+            // Also when the library is missing from the session
+            BreakLinkToLibraryCommand.IsEnabled = SelectedItems.Any(x => x.UIElementDesign.Base != null);
             OpenLibraryEditorCommand.IsEnabled = libraryInstanceSelected;
             SelectLibraryCommand.IsEnabled = libraryInstanceSelected && exactlyOne;
         }

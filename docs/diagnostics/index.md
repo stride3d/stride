@@ -50,6 +50,12 @@ The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.
 - [SDSL0325](SDSL0325.md): a `typedef` whose name is already the name of a type
 - [SDSL0326](SDSL0326.md): a member whose type has no C# type, such as a `float3x3`, which gets no parameter key
 
+## Assets in Game Studio
+
+Game Studio logs these warnings about the assets of a project when it opens the project and when assets are added to it. The name of each page is the code of its message, `AssetLogMessage.MessageCode`.
+
+- [BaseNotFound](BaseNotFound.md): an asset, or some of its parts, whose base (archetype, prefab or UI library) is not in the project
+
 ## References
 
 - [Rule of Thumb Serialization](../manual/scripts/serialization.md#rule-of-thumb)

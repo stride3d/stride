@@ -155,7 +155,7 @@ public sealed class AssetBaseAnalysis : PackageSessionAnalysisBase
                 else
                 {
                     // Base was not found. The base asset has been removed.
-                    error = new AssetLogMessage(currentAsset.Package, currentAsset.ToReference(), LogMessageType.Error, AssetMessageCode.BaseNotFound);
+                    error = new AssetLogMessage(currentAsset.Package, currentAsset.ToReference(), LogMessageType.Error, AssetMessageCode.BaseNotFound, currentAsset.Asset.Archetype.Location);
                 }
 
                 // Set the member to Base.
