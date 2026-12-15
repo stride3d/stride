@@ -884,11 +884,11 @@ public class EffectCodeWriter : ShaderWriter
         public override void VisitShaderClass(ShaderClass shaderClassType)
         {
             // Check if there are any parameter keys in ShaderClassType and ConstantBuffer
-            CheckParameterKeys(shaderClassType.Elements.OfType<ShaderMember>());
+            CheckParameterKeys(shaderClassType.Elements.Where(x => x is ShaderMember or ShaderSamplerState));
             CheckParameterKeys(shaderClassType.Elements.OfType<ShaderBuffer>().SelectMany(cbuffer => cbuffer.Members));
         }
 
-        private void CheckParameterKeys(IEnumerable<ShaderMember> variables)
+        private void CheckParameterKeys(IEnumerable<ShaderElement> variables)
         {
             foreach (var variable in variables)
             {
