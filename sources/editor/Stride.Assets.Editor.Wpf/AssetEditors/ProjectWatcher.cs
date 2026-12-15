@@ -696,6 +696,9 @@ namespace Stride.Assets.Presentation.AssetEditors
 
         private void TrackFile(string path)
         {
+            // An assembly loaded from memory, or a project that was not built, has no file
+            if (string.IsNullOrEmpty(path))
+                return;
             directoryWatcher.Track(path);
             fileTimes.Add(path);
         }
