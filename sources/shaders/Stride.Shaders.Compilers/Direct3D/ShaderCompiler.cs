@@ -319,12 +319,6 @@ namespace Stride.Shaders.Compiler.Direct3D
                     return;
                 }
 
-                // Adjust the Constant Buffer size, and compute the offsets and sizes of its members
-                foreach (var constantBuffer in effectReflection.ConstantBuffers)
-                {
-                    UpdateConstantBufferReflection(constantBuffer);
-                }
-
                 // Constant Buffers
                 for (uint i = 0; i < shaderReflectionDesc.ConstantBuffers; ++i)
                 {
@@ -417,36 +411,6 @@ namespace Stride.Shaders.Compiler.Direct3D
                         result.Throw();
 
                     return shaderReflection;
-                }
-
-                //
-                // Given a Constant Buffer description, updates the sizes and offsets of its members,
-                // as well as its total size (aligned to 16 bytes).
-                //
-                void UpdateConstantBufferReflection(EffectConstantBufferDescription reflectionConstantBuffer)
-                {
-                    // Used to compute Constant Buffer size and member offsets (std140 rule)
-                    int constantBufferOffset = 0;
-
-                    // Fill members
-                    for (int index = 0; index < reflectionConstantBuffer.Members.Length; index++)
-                    {
-                        var member = reflectionConstantBuffer.Members[index];
-
-                        // Properly compute size and offset according to DirectX rules
-                        var memberSize = ComputeMemberSize(ref member.Type, ref constantBufferOffset);
-
-                        member.Offset = constantBufferOffset;
-                        member.Size = memberSize;
-
-                        // Adjust offset for next item
-                        constantBufferOffset += memberSize;
-
-                        reflectionConstantBuffer.Members[index] = member;
-                    }
-
-                    // Round buffer size to next multiple of 16 bytes
-                    reflectionConstantBuffer.Size = (constantBufferOffset + 15) / 16 * 16;
                 }
 
                 //
@@ -543,103 +507,6 @@ namespace Stride.Shaders.Compiler.Direct3D
                     {
                         log.Error($"Error precomputing Constant Buffer size for \"{constantBuffer.Name}\": {constantBuffer.Size} instead of {constantBufferRawDesc.Size}");
                     }
-                }
-
-                //
-                // Computes the size of a member type, including its alignment and array size.
-                // It does so recursively for structs, and handles different parameter classes.
-                //
-                static int ComputeMemberSize(ref EffectTypeDescription memberType, ref int constantBufferOffset)
-                {
-                    var elementSize = ComputeTypeSize(memberType.Type);
-                    int size;
-                    int alignment = 4;
-
-                    switch (memberType.Class)
-                    {
-                        case EffectParameterClass.Struct:
-                        {
-                            // Fill members
-                            size = 0;
-                            for (int index = 0; index < memberType.Members.Length; index++)
-                            {
-                                // Properly compute size and offset according to DX rules
-                                var memberSize = ComputeMemberSize(ref memberType.Members[index].Type, ref size);
-
-                                // Align offset and store it as member offset
-                                memberType.Members[index].Offset = size;
-
-                                // Adjust offset for next item
-                                size += memberSize;
-                            }
-                            // A struct starts a register
-                            alignment = 16;
-                            break;
-                        }
-                        case EffectParameterClass.Scalar:
-                        {
-                            size = elementSize;
-                            break;
-                        }
-                        case EffectParameterClass.Color:
-                        case EffectParameterClass.Vector:
-                        {
-                            size = elementSize * memberType.ColumnCount;
-                            break;
-                        }
-                        case EffectParameterClass.MatrixColumns:
-                        {
-                            size = elementSize * (4 * (memberType.ColumnCount - 1) + memberType.RowCount);
-                            break;
-                        }
-                        case EffectParameterClass.MatrixRows:
-                        {
-                            size = elementSize * (4 * (memberType.RowCount - 1) + memberType.ColumnCount);
-                            break;
-                        }
-                        default:
-                            throw new NotImplementedException("An unknown EffectParameterClass was found.");
-                    }
-
-                    // Update element size
-                    memberType.ElementSize = size;
-
-                    // Array
-                    if (memberType.Elements > 0)
-                    {
-                        var roundedSize = (size + 15) / 16 * 16; // Round up to 16 bytes (size of float4)
-                        size += roundedSize * (memberType.Elements - 1);
-                        alignment = 16;
-                    }
-
-                    // Align to float4 if it is bigger than leftover space in current float4
-                    if (constantBufferOffset / 16 != (constantBufferOffset + size - 1) / 16)
-                        alignment = 16;
-
-                    // Align offset and store it as member offset
-                    constantBufferOffset = (constantBufferOffset + alignment - 1) / alignment * alignment;
-
-                    return size;
-                }
-
-                //
-                // Computes the size of a type based on its EffectParameterType.
-                //
-                static int ComputeTypeSize(EffectParameterType type)
-                {
-                    return type switch
-                    {
-                        EffectParameterType.Bool or
-                        EffectParameterType.Float or
-                        EffectParameterType.Int or
-                        EffectParameterType.UInt => 4,
-
-                        EffectParameterType.Double => 8,
-
-                        EffectParameterType.Void => 0,
-
-                        _ => throw new NotImplementedException("An unknown EffectParameterType was found.")
-                    };
                 }
 
                 //

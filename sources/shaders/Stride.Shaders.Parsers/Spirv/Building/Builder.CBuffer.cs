@@ -11,6 +11,13 @@ partial class SpirvBuilder
 {
     public enum AlignmentRules
     {
+        /// <summary>
+        /// HLSL's cbuffer packing (a member goes into the free space at the end of the member before it, as FXC and DXC place it), except
+        /// that a member after an array of structs starts after the array's whole last element (<see cref="CBufferMemberEnd"/>), and a
+        /// struct that holds a matrix, or an array of scalars or vectors, at any depth, ends on a 16-byte boundary. SPIRV-Cross can't
+        /// translate HLSL's packing of these cases to Metal (MoltenVK). For Direct3D 11, the members of <see cref="CBufferPadding"/>
+        /// make FXC place the members of a struct so.
+        /// </summary>
         CBuffer,
         /// <summary>std430: 3- and 4-element vectors aligned to 16 bytes.</summary>
         StructuredBuffer,
@@ -101,25 +108,86 @@ partial class SpirvBuilder
 
     private static (int, int) StructSizeInBuffer(StructuredType s, AlignmentRules alignmentRules)
     {
+        // A struct starts a new float4 register in a cbuffer
+        var alignment = alignmentRules == AlignmentRules.CBuffer
+            ? 16
+            : s.Members.Aggregate(0, (max, member) => Math.Max(max, TypeSizeInBuffer(member.Type, member.TypeModifier, alignmentRules).Alignment));
+        return (StructLayout(s, alignmentRules).Size, alignment);
+    }
+
+    /// <summary>
+    /// The size of a struct laid out with <paramref name="alignmentRules"/>, and the offsets of its members.
+    /// </summary>
+    public static (int Size, int[] Offsets) StructLayout(StructuredType s, AlignmentRules alignmentRules)
+    {
         var offset = 0;
-        var maxAlignment = 0;
-
-        // Apply same rules as inside a cbuffer
-        foreach (var member in s.Members)
+        var offsets = new int[s.Members.Count];
+        for (var i = 0; i < s.Members.Count; i++)
         {
-            var memberSizeAndAlignment = ComputeBufferOffset(member.Type, member.TypeModifier, ref offset, alignmentRules);
-            offset += memberSizeAndAlignment.Size;
-            maxAlignment = Math.Max(memberSizeAndAlignment.Alignment, maxAlignment);
+            var member = s.Members[i];
+            var size = ComputeBufferOffset(member.Type, member.TypeModifier, ref offset, alignmentRules).Size;
+            offsets[i] = offset;
+            offset = alignmentRules == AlignmentRules.CBuffer ? CBufferMemberEnd(member.Type, offset, size) : offset + size;
         }
+        if (alignmentRules == AlignmentRules.CBuffer && IsAlignedTo16InMetal(s))
+            offset = (offset + 15) / 16 * 16;
+        return (offset, offsets);
+    }
 
-        var alignment = alignmentRules switch
+    // Metal aligns a matrix, and an array of scalars or vectors (whose elements are padded to 16 bytes), to 16 bytes, and so a struct
+    // that holds one: its size is a multiple of 16
+    static bool IsAlignedTo16InMetal(SymbolType type) => type switch
+    {
+        MatrixType => true,
+        ArrayType a => a.BaseType is ScalarType or VectorType || IsAlignedTo16InMetal(a.BaseType),
+        StructuredType s => s.Members.Any(member => IsAlignedTo16InMetal(member.Type)),
+        _ => false,
+    };
+
+    /// <summary>
+    /// The members a struct of a cbuffer gets for Direct3D 11, so that FXC places its members at the offsets of <see cref="StructLayout"/>:
+    /// before a member, a float, float2 or float3 that fills the free space where HLSL would pack it.
+    /// </summary>
+    /// <remarks>
+    /// The padding is in the struct that holds the member which needs it: HLSL ends a struct after its last member, so the struct
+    /// that holds it pads after it. A padding never crosses a 16-byte boundary: it ends where the next member can start.
+    /// </remarks>
+    /// <returns>The index of the member each padding goes before, its offset and its size in bytes.</returns>
+    public static List<(int Before, int Offset, int Size)> CBufferPadding(StructuredType s)
+    {
+        var offsets = StructLayout(s, AlignmentRules.CBuffer).Offsets;
+        var padding = new List<(int Before, int Offset, int Size)>();
+        for (var i = 1; i < s.Members.Count; i++)
         {
-            AlignmentRules.CBuffer => 16,
-            AlignmentRules.StructuredBuffer or AlignmentRules.StructuredBufferTight => maxAlignment,
-            _ => throw new NotSupportedException($"Unsupported AlignmentRules value: {alignmentRules}"),
-        };
+            var member = s.Members[i - 1];
+            var hlslEnd = offsets[i - 1] + HlslSize(member.Type, member.TypeModifier);
+            var end = CBufferMemberEnd(member.Type, offsets[i - 1], TypeSizeInBuffer(member.Type, member.TypeModifier, AlignmentRules.CBuffer).Size);
+            if (end > hlslEnd)
+                padding.Add((i, hlslEnd, end - hlslEnd));
+        }
+        return padding;
+    }
 
-        return (offset, alignment);
+    // The size HLSL gives a type in a cbuffer, with the padding of its structs: a struct ends after its last member
+    static int HlslSize(SymbolType type, TypeModifier typeModifier) => type switch
+    {
+        StructuredType { Members.Count: 0 } => 0,
+        StructuredType s => StructLayout(s, AlignmentRules.CBuffer).Offsets[^1] + HlslSize(s.Members[^1].Type, s.Members[^1].TypeModifier),
+        ArrayType a => (TypeSizeInBuffer(a.BaseType, typeModifier, AlignmentRules.CBuffer).Size + 15) / 16 * 16 * (a.Size - 1) + HlslSize(a.BaseType, typeModifier),
+        _ => TypeSizeInBuffer(type, typeModifier, AlignmentRules.CBuffer).Size,
+    };
+
+    /// <summary>
+    /// The offset after a cbuffer member, where the next member can start: after the whole last element of an array of structs,
+    /// else right after the member, where HLSL packs the next one. See <see cref="AlignmentRules.CBuffer"/>.
+    /// </summary>
+    public static int CBufferMemberEnd(SymbolType type, int offset, int size)
+    {
+        var elementType = type;
+        while (elementType is ArrayType a)
+            elementType = a.BaseType;
+        // An array in a cbuffer starts a float4 register, and so does each of its elements
+        return type is ArrayType && elementType is StructuredType ? offset + (size + 15) / 16 * 16 : offset + size;
     }
 
     //
@@ -224,13 +292,9 @@ partial class SpirvBuilder
                     ComponentOffsets(a.BaseType, typeModifier, alignmentRules, offset + i * arrayStride, offsets);
                 break;
             case StructuredType s:
-                var memberOffset = 0;
-                foreach (var member in s.Members)
-                {
-                    var size = ComputeBufferOffset(member.Type, member.TypeModifier, ref memberOffset, alignmentRules).Size;
-                    ComponentOffsets(member.Type, member.TypeModifier, alignmentRules, offset + memberOffset, offsets);
-                    memberOffset += size;
-                }
+                var memberOffsets = StructLayout(s, alignmentRules).Offsets;
+                for (var i = 0; i < s.Members.Count; i++)
+                    ComponentOffsets(s.Members[i].Type, s.Members[i].TypeModifier, alignmentRules, offset + memberOffsets[i], offsets);
                 break;
             default:
                 throw new NotSupportedException($"Unsupported type for structured buffer layout: {type}");

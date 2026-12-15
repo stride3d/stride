@@ -108,8 +108,9 @@ public class Direct3D11ReflectionTests : IDisposable
         Assert.Equal(EffectParameterType.UInt, count.Type.Type);
     }
 
-    // The effect compiler checks the cbuffer offsets against FXC's reflection (ShaderCompiler.ValidateConstantBufferReflection):
-    // a member after an array, or after a struct, goes into their free space
+    // The effect compiler checks the cbuffer offsets of the effect's reflection against FXC's (ShaderCompiler.ValidateConstantBufferReflection):
+    // a member after an array, or after a struct, goes into their free space, except after an array of structs, in a struct (Mask,
+    // with a padding member before it) and at the top level (AfterList)
     [Fact]
     public void CBufferOffsetsAreFxcOffsets()
     {
@@ -133,13 +134,15 @@ public class Direct3D11ReflectionTests : IDisposable
                     float AfterS;
                     Inner Small;
                     float AfterSmall;
+                    Inner List[2];
+                    float AfterList;
                 };
 
                 RWStructuredBuffer<float> Results;
 
                 override void Compute()
                 {
-                    Results[0] = A[1] + B + V[1].z + W + S.Mask.y + AfterS + Small.Value + AfterSmall;
+                    Results[0] = A[1] + B + V[1].z + W + S.Mask.y + AfterS + Small.Value + AfterSmall + List[1].Value + AfterList;
                 }
             };
             """);
@@ -153,8 +156,8 @@ public class Direct3D11ReflectionTests : IDisposable
         Assert.False(result.CompilationLog.HasErrors, string.Join(Environment.NewLine, result.CompilationLog.Messages.Select(m => m.Text)));
 
         var packed = result.Bytecode!.Reflection.ConstantBuffers.Single(c => c.Name == "Packed");
-        Assert.Equal("A=0 B=20 V=32 W=60 S=64 AfterS=112 Small=128 AfterSmall=136", string.Join(' ', packed.Members.Select(m => $"{m.RawName}={m.Offset}")));
-        Assert.Equal(144, packed.Size);
+        Assert.Equal("A=0 B=20 V=32 W=60 S=64 AfterS=120 Small=128 AfterSmall=136 List=144 AfterList=176", string.Join(' ', packed.Members.Select(m => $"{m.RawName}={m.Offset}")));
+        Assert.Equal(192, packed.Size);
     }
 
     // The HLSL that FXC compiles has no "__" in its names: the reflection names must not have one either
