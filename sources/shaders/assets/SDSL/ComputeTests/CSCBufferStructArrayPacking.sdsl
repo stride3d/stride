@@ -1,11 +1,14 @@
-// CSMain(cbuffer.Test=(Before=1, Data=(Id=3, Items=((On=4, Value=5), (On=6, Value=7)), Mask=(8,9)), Holder=(V=((10,11,12),(13,14,15)), W=16), After=17), structuredbuffer.Results="4: 0u 0u 0u 0u 0u 0u 0u 0u", expected.Results="1 3 6 7 9 15 16 17")
+// CSMain(cbuffer.Test=(Before=1, Data=(Id=3, Items=((On=4, Value=5), (On=6, Value=7)), Mask=(8,9)), Holder=(V=((10,11,12),(13,14,15)), W=16), List=((On=18, Value=19), (On=20, Value=21)), After=17, Tail=(F=(22,23)), AfterTail=24, Pair=(F=(F=(25,26)), G=27), AfterPair=28), structuredbuffer.Copies="12: 0 0 0", structuredbuffer.Results="4: 0u 0u 0u 0u 0u 0u 0u 0u 0u 0u 0u 0u 0u 0u 0u 0u", expected.Results="1 3 6 7 9 15 16 20 17 23 24 27 26 28 27 25")
 
 namespace Stride.Shaders.Tests;
 
-// In a struct of a cbuffer, a member after an array goes into the free space of the array's last element, as with FXC and DXC
-// (offsets in Outer: Id 0, Items 16, Mask 40; in Holder: V 0, W 28, see CBufferPackingTests). Direct3D 11 reads the structs
-// with HLSL packing, as SPIRV-Cross can't give their members an offset. After an array of float3, Vulkan reads it with
-// scalar block layout. Reads members, and whole structs copied to locals.
+// The same cbuffer layout on every API (see CBufferPackingTests). In a struct of a cbuffer, a member after an array goes into the
+// free space of the array's last element, as with FXC and DXC (in Holder: V 0, W 28). After an array of float3, Vulkan reads it
+// with scalar block layout. After an array of structs, the member starts after the whole last element (in Outer: Id 0, Items 16,
+// Mask 48; After), and a struct that holds an array of scalars ends on a 16-byte boundary (AfterTail: 32 bytes after Tail; in
+// Nested: G 32; AfterPair: 48 bytes after Pair). Direct3D 11 reads the structs with HLSL packing, as SPIRV-Cross can't give their
+// members an offset: padding members in Outer and Nested place Mask and G. Reads members, whole structs copied to locals and passed
+// to a function, and a struct stored to a structured buffer, which has no padding, and read back.
 shader CSCBufferStructArrayPacking
 {
     struct Inner
@@ -27,15 +30,37 @@ shader CSCBufferStructArrayPacking
         float W;
     };
 
+    struct Floats
+    {
+        float F[2];
+    };
+
+    struct Nested
+    {
+        Floats F;
+        float G;
+    };
+
     cbuffer Test
     {
         uint Before;
         Outer Data;
         Vectors Holder;
+        Inner List[2];
         float After;
+        Floats Tail;
+        float AfterTail;
+        Nested Pair;
+        float AfterPair;
     }
 
     RWStructuredBuffer<uint> Results;
+    RWStructuredBuffer<Nested> Copies;
+
+    uint SecondFloat(Nested nested)
+    {
+        return (uint)nested.F.F[1];
+    }
 
     [numthreads(1, 1, 1)]
     void CSMain()
@@ -53,6 +78,18 @@ shader CSCBufferStructArrayPacking
         Vectors vectors = Holder;
         Results[5] = (uint)vectors.V[1].z;
         Results[6] = (uint)Holder.W;
-        Results[7] = (uint)After;
+        Results[7] = List[1].On;
+        Results[8] = (uint)After;
+        Results[9] = (uint)Tail.F[1];
+        Results[10] = (uint)AfterTail;
+
+        Nested pair = Pair;
+        Results[11] = (uint)pair.G;
+        Results[12] = SecondFloat(Pair);
+        Results[13] = (uint)AfterPair;
+        Copies[0] = pair;
+        Nested back = Copies[0];
+        Results[14] = (uint)back.G;
+        Results[15] = (uint)back.F.F[0];
     }
 };

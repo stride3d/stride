@@ -377,7 +377,7 @@ namespace Stride.Shaders.Compilers.SDSL
 
         EffectTypeDescription ConvertStructType(StructType s, SpirvBuilder.AlignmentRules alignmentRules)
         {
-            var (size, offsets) = StructLayout(s, alignmentRules);
+            var (size, offsets) = SpirvBuilder.StructLayout(s, alignmentRules);
 
             var members = new EffectTypeMemberDescription[s.Members.Count];
             for (int i = 0; i < s.Members.Count; ++i)
@@ -425,6 +425,7 @@ namespace Stride.Shaders.Compilers.SDSL
 
         private void ComputeCBufferReflection(MixinGlobalContext globalContext, SpirvContext context, SpirvBuffer buffer)
         {
+            const SpirvBuilder.AlignmentRules alignmentRules = SpirvBuilder.AlignmentRules.CBuffer;
             var cbuffers = buffer
                 .Where(x => x.Op == Op.OpVariableSDSL)
                 // Note: MemberIndexOffset is simply a shift in Members index, not something like a byte offset
@@ -452,16 +453,16 @@ namespace Stride.Shaders.Compilers.SDSL
                 {
                     // Properly compute size and offset according to DirectX rules
                     var member = cb.Members[index];
-                    var memberSize = SpirvBuilder.ComputeBufferOffset(member.Type, member.TypeModifier, ref constantBufferOffset, SpirvBuilder.AlignmentRules.CBuffer).Size;
+                    var memberSize = SpirvBuilder.ComputeBufferOffset(member.Type, member.TypeModifier, ref constantBufferOffset, alignmentRules).Size;
 
-                    DecorateMember(context, structTypeId, index, constantBufferOffset, member.Type, member.TypeModifier, SpirvBuilder.AlignmentRules.CBuffer, declaredMatrixLayout: true);
-                    memberTypes[index] = LayoutType(context, member.Type, member.TypeModifier, SpirvBuilder.AlignmentRules.CBuffer);
+                    DecorateMember(context, structTypeId, index, constantBufferOffset, member.Type, member.TypeModifier, alignmentRules, declaredMatrixLayout: true);
+                    memberTypes[index] = LayoutType(context, member.Type, member.TypeModifier, alignmentRules);
 
                     var metadata = cbufferMetadata[index];
 
                     memberInfos[index] = new EffectValueDescription
                     {
-                        Type = ConvertType(member.Type, member.TypeModifier, SpirvBuilder.AlignmentRules.CBuffer),
+                        Type = ConvertType(member.Type, member.TypeModifier, alignmentRules),
                         RawName = member.Name,
                         KeyInfo = new EffectParameterKeyInfo { KeyName = metadata.Link },
                         Offset = constantBufferOffset,
@@ -479,8 +480,8 @@ namespace Stride.Shaders.Compilers.SDSL
                         memberInfos[index].Type.Class = EffectParameterClass.Color;
                     }
 
-                    // Adjust offset for next item
-                    constantBufferOffset += memberSize;
+                    // After an array of structs on every API, so that a C# struct fills the cbuffer the same way everywhere
+                    constantBufferOffset = SpirvBuilder.CBufferMemberEnd(member.Type, constantBufferOffset, memberSize);
                 }
 
                 foreach (var i in context)

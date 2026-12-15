@@ -43,7 +43,7 @@ public abstract class FrameRenderer(uint width = 800, uint height = 600)
         var cbufferData = new byte[cbReflection.Size];
         foreach (var cbufferParameter in TestHeaderParser.ParseParameters(value))
         {
-            var cbMemberReflection = cbReflection.Members.Single(x => x.KeyInfo.KeyName.EndsWith(cbufferParameter.Key));
+            var cbMemberReflection = cbReflection.Members.Single(x => IsKeyOf(x.KeyInfo.KeyName, cbufferParameter.Key));
 
             fixed (byte* cbufferDataPtr = cbufferData)
             {
@@ -98,7 +98,10 @@ public abstract class FrameRenderer(uint width = 800, uint height = 600)
     }
 
     protected EffectResourceBindingDescription FindResourceBinding(string resourceName)
-        => EffectReflection.ResourceBindings.Single(x => x.KeyInfo.KeyName.EndsWith(resourceName));
+        => EffectReflection.ResourceBindings.Single(x => IsKeyOf(x.KeyInfo.KeyName, resourceName));
+
+    // A key is named after its shader: "Shader.Member"
+    static bool IsKeyOf(string keyName, string memberName) => keyName == memberName || keyName.EndsWith($".{memberName}", StringComparison.Ordinal);
 
     protected static unsafe void FillData(string value, EffectTypeDescription type, int offset, byte* cbufferDataPtr)
     {

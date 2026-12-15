@@ -15,10 +15,12 @@ public partial class ShaderMixer
     /// </summary>
     private void UseLayoutTypes(SpirvContext context, SpirvBuffer buffer)
     {
-        DeclareBoolStorageTypesFirst(buffer);
+        DeclareTypesFirst(buffer);
 
         var structs = new Dictionary<int, int[]>();
         var arrays = new Dictionary<int, (int Element, int Length)>();
+        var runtimeArrays = new Dictionary<int, int>();
+        var pointees = new Dictionary<int, int>();
         var constants = new Dictionary<int, int>();
         var pointerTypes = new Dictionary<int, (int Pointee, int LaidOutPointee)>();
         int LaidOut(StorageClass storageClass, int typeId) => layoutTypes.ByStorageClass.TryGetValue((storageClass, typeId), out var laidOutId) ? laidOutId : typeId;
@@ -36,13 +38,53 @@ public partial class ShaderMixer
                 case Op.OpConstant when words.Length == 4:
                     constants[words[2]] = words[3];
                     break;
-                case Op.OpTypePointer when LaidOut((StorageClass)words[2], words[3]) is var laidOutId && laidOutId != words[3]:
-                    pointerTypes[words[1]] = (words[3], laidOutId);
-                    words[3] = laidOutId;
+                case Op.OpTypePointer:
+                    if (LaidOut((StorageClass)words[2], words[3]) is var laidOutId && laidOutId != words[3])
+                    {
+                        pointerTypes[words[1]] = (words[3], laidOutId);
+                        words[3] = laidOutId;
+                    }
+                    pointees[words[1]] = words[3];
                     break;
                 case Op.OpTypeRuntimeArray:
                     words[2] = LaidOut(StorageClass.StorageBuffer, words[2]);
+                    runtimeArrays[words[1]] = words[2];
                     break;
+            }
+        }
+
+        // The member indices of the access chains into a structured buffer's struct type without padding members
+        if (layoutTypes.Unpadded.Count > 0)
+        {
+            var valueTypes = new Dictionary<int, int>();
+            foreach (var i in buffer)
+            {
+                if (i.Data is { IdResultType: int resultType, IdResult: int resultId })
+                    valueTypes[resultId] = resultType;
+            }
+            for (var index = 0; index < buffer.Count; index++)
+            {
+                var words = buffer.GetWords(index);
+                var op = (Op)(words[0] & 0xFFFF);
+                if (op is Op.OpAccessChain or Op.OpInBoundsAccessChain or Op.OpPtrAccessChain or Op.OpInBoundsPtrAccessChain
+                    && valueTypes.TryGetValue(words[3], out var basePointer) && pointees.TryGetValue(basePointer, out var type))
+                {
+                    foreach (ref var member in words[(op is Op.OpAccessChain or Op.OpInBoundsAccessChain ? 4 : 5)..])
+                    {
+                        if (layoutTypes.Unpadded.TryGetValue(type, out var unpadded))
+                        {
+                            var memberIndex = Array.IndexOf(unpadded.Padding.MemberIndices, constants[member]);
+                            type = structs[type][memberIndex];
+                            member = unpadded.IndexConstants[memberIndex];
+                        }
+                        else if (structs.TryGetValue(type, out var members))
+                            type = members[constants[member]];
+                        else if (arrays.TryGetValue(type, out var array))
+                            type = array.Element;
+                        else if (!runtimeArrays.TryGetValue(type, out type))
+                            break;
+                    }
+                }
             }
         }
 
@@ -127,10 +169,16 @@ public partial class ShaderMixer
             }
 
             int[] fromMembers, toMembers;
+            // The index in the value of each member of the copy, -1 for a padding member (AddCBufferPadding), which a structured buffer leaves out
+            Func<int, int> source = i => i;
             if (structs.TryGetValue(fromType, out var from))
             {
                 fromMembers = from;
                 toMembers = structs[toType];
+                if (layoutTypes.Unpadded.TryGetValue(toType, out var unpadded))
+                    source = i => unpadded.Padding.MemberIndices[i];
+                else if (layoutTypes.Unpadded.TryGetValue(fromType, out unpadded))
+                    source = i => Array.IndexOf(unpadded.Padding.MemberIndices, i);
             }
             else
             {
@@ -140,12 +188,18 @@ public partial class ShaderMixer
                 toMembers = Enumerable.Repeat(arrays[toType].Element, length).ToArray();
             }
 
-            var copied = new int[fromMembers.Length];
-            for (var i = 0; i < fromMembers.Length; i++)
+            var copied = new int[toMembers.Length];
+            for (var i = 0; i < toMembers.Length; i++)
             {
+                var index = source(i);
+                if (index < 0)
+                {
+                    copied[i] = layoutTypes.PaddingZero[toMembers[i]];
+                    continue;
+                }
                 var member = context.Bound++;
-                buffer.Insert(insertAt++, new OpCompositeExtract(fromMembers[i], member, value, [i]));
-                copied[i] = Copy(member, fromMembers[i], toMembers[i], null, ref insertAt);
+                buffer.Insert(insertAt++, new OpCompositeExtract(fromMembers[index], member, value, [index]));
+                copied[i] = Copy(member, fromMembers[index], toMembers[i], null, ref insertAt);
             }
             var result = resultId ?? context.Bound++;
             buffer.Insert(insertAt++, new OpCompositeConstruct(toType, result, [.. copied]));
@@ -154,30 +208,39 @@ public partial class ShaderMixer
     }
 
     /// <summary>
-    /// Moves the uint types that store bools to the start of the module's types: they can be declared after a struct or array
-    /// that is laid out with them. The order of the types is kept when the buffer is sorted.
+    /// Moves the uint types that store bools, and the types and zero constants of padding members, to the start of the module's types:
+    /// they can be declared after a struct or array that is laid out with them. The order of the types is kept when the buffer is sorted.
     /// </summary>
-    private void DeclareBoolStorageTypesFirst(SpirvBuffer buffer)
+    private void DeclareTypesFirst(SpirvBuffer buffer)
     {
-        if (layoutTypes.BoolStorage.Count == 0)
+        if (layoutTypes.BoolStorage.Count == 0 && layoutTypes.DeclaredFirst.Count == 0)
             return;
 
-        // uint first, then the uint vectors, which are declared with it
-        bool IsStorageType(Span<int> words) => (Op)(words[0] & 0xFFFF) switch
+        // The scalar types first, then the vectors, which are declared with them, then the constants of these types
+        bool IsDeclaredFirst(Span<int> words) => (Op)(words[0] & 0xFFFF) switch
         {
-            Op.OpTypeInt => words[2] == 32 && words[3] == 0,
-            Op.OpTypeVector => layoutTypes.BoolStorage.ContainsKey(words[1]),
+            Op.OpTypeInt => layoutTypes.BoolStorage.Count > 0 && words[2] == 32 && words[3] == 0,
+            Op.OpTypeVector => layoutTypes.BoolStorage.ContainsKey(words[1]) || layoutTypes.DeclaredFirst.Contains(words[1]),
+            Op.OpTypeFloat => layoutTypes.DeclaredFirst.Contains(words[1]),
+            Op.OpConstant or Op.OpConstantComposite => layoutTypes.DeclaredFirst.Contains(words[2]),
             _ => false,
+        };
+        static int Order(int[] words) => (Op)(words[0] & 0xFFFF) switch
+        {
+            Op.OpTypeInt or Op.OpTypeFloat => 0,
+            Op.OpTypeVector => 1,
+            Op.OpConstant => 2,
+            _ => 3,
         };
         var declarations = new List<int[]>();
         for (var index = 0; index < buffer.Count; index++)
         {
             var words = buffer.GetWords(index);
-            if (IsStorageType(words))
+            if (IsDeclaredFirst(words))
                 declarations.Add(words.ToArray());
         }
-        buffer.RemoveAll(i => IsStorageType(i.Words));
-        declarations = [.. declarations.OrderBy(x => (Op)(x[0] & 0xFFFF) == Op.OpTypeInt ? 0 : 1)];
+        buffer.RemoveAll(i => IsDeclaredFirst(i.Words));
+        declarations = [.. declarations.OrderBy(Order)];
         for (var i = 0; i < declarations.Count; i++)
             buffer.Insert(i, new OpData(declarations[i].AsMemory()));
     }

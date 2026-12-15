@@ -30,6 +30,20 @@ public partial class ShaderMixer
         /// <summary>The uint types that store bool types in buffers (<see cref="BoolStorageType"/>), with their constants 0 and 1.</summary>
         public readonly Dictionary<int, (int Zero, int One)> BoolStorage = new();
 
+        /// <summary>The struct types with padding members (<see cref="AddCBufferPadding"/>).</summary>
+        public readonly Dictionary<int, StructPadding> Padding = new();
+
+        /// <summary>The zero constant of each type of padding member.</summary>
+        public readonly Dictionary<int, int> PaddingZero = new();
+
+        /// <summary>
+        /// The structured buffer layouts of the struct types with padding members, which leave them out, with the constant of each member index.
+        /// </summary>
+        public readonly Dictionary<int, (StructPadding Padding, int[] IndexConstants)> Unpadded = new();
+
+        /// <summary>The types and constants that <see cref="UseLayoutTypes"/> declares before the others, as types declared before them use them.</summary>
+        public readonly HashSet<int> DeclaredFirst = new();
+
         public HashSet<int>? WithoutLayout;
     }
 
@@ -40,7 +54,8 @@ public partial class ShaderMixer
     {
         var typeId = context.Types[symbolType];
         int size;
-        int[] offsets, members, declaredMembers;
+        int[] offsets, members, declaredMembers, memberIndices = [];
+        StructPadding? padding = null;
         switch (symbolType)
         {
             case ArrayType a:
@@ -52,7 +67,19 @@ public partial class ShaderMixer
             case StructType s:
                 members = s.Members.Select(member => LayoutType(context, member.Type, member.TypeModifier, alignmentRules)).ToArray();
                 declaredMembers = s.Members.Select(member => context.Types[member.Type]).ToArray();
-                (size, offsets) = StructLayout(s, alignmentRules);
+                (size, offsets) = SpirvBuilder.StructLayout(s, alignmentRules);
+                memberIndices = Enumerable.Range(0, s.Members.Count).ToArray();
+                if (layoutTypes.Padding.TryGetValue(typeId, out padding))
+                {
+                    declaredMembers = padding.WithPadding(declaredMembers);
+                    // A structured buffer leaves the padding out: its layout would move the members after it
+                    if (alignmentRules == SpirvBuilder.AlignmentRules.CBuffer)
+                    {
+                        members = padding.WithPadding(members);
+                        offsets = padding.WithPadding(offsets, offsets: true);
+                        memberIndices = padding.MemberIndices;
+                    }
+                }
                 break;
             case ScalarType { Type: Scalar.Boolean }:
             case VectorType { BaseType.Type: Scalar.Boolean }:
@@ -86,10 +113,21 @@ public partial class ShaderMixer
                     context.Add(new OpTypeStruct(laidOutId, [.. members]));
                     context.Add(new OpName(laidOutId, s.ToId()));
                     for (int i = 0; i < s.Members.Count; ++i)
-                        context.Add(new OpMemberName(laidOutId, i, s.Members[i].Name));
+                        context.Add(new OpMemberName(laidOutId, memberIndices[i], s.Members[i].Name));
                 }
                 for (int i = 0; i < s.Members.Count; ++i)
-                    DecorateMember(context, laidOutId, i, offsets[i], s.Members[i].Type, s.Members[i].TypeModifier, alignmentRules, declaredMatrixLayout: ownLayout);
+                    DecorateMember(context, laidOutId, memberIndices[i], offsets[memberIndices[i]], s.Members[i].Type, s.Members[i].TypeModifier, alignmentRules, declaredMatrixLayout: ownLayout);
+                if (padding != null && members.Length > s.Members.Count)
+                {
+                    foreach (var x in padding.Padding)
+                    {
+                        if (!ownLayout)
+                            context.Add(new OpMemberName(laidOutId, x.Index, x.Name));
+                        context.Add(new OpMemberDecorate(laidOutId, x.Index, Decoration.Offset, [x.Offset]));
+                    }
+                }
+                else if (padding != null)
+                    layoutTypes.Unpadded[laidOutId] = (padding, Enumerable.Range(0, s.Members.Count).Select(i => context.CompileConstant(i).Id).ToArray());
             }
             else
             {
@@ -156,19 +194,6 @@ public partial class ShaderMixer
         SpirvBuilder.AlignmentRules.StructuredBuffer or SpirvBuilder.AlignmentRules.StructuredBufferTight => SpirvBuilder.StorageBufferArrayStride(a.BaseType, typeModifier, alignmentRules),
         _ => throw new NotSupportedException($"Unsupported alignment rules: {alignmentRules}"),
     };
-
-    private static (int Size, int[] Offsets) StructLayout(StructType s, SpirvBuilder.AlignmentRules alignmentRules)
-    {
-        var offset = 0;
-        var offsets = new int[s.Members.Count];
-        for (int i = 0; i < s.Members.Count; ++i)
-        {
-            var memberSize = SpirvBuilder.ComputeBufferOffset(s.Members[i].Type, s.Members[i].TypeModifier, ref offset, alignmentRules).Size;
-            offsets[i] = offset;
-            offset += memberSize;
-        }
-        return (offset, offsets);
-    }
 
     /// <summary>
     /// The struct and array types that variables without a layout hold, directly or as members and elements.
