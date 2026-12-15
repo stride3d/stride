@@ -68,7 +68,7 @@ public sealed partial class Package : IFileSynchronizable, IAssetFinder
     public event DirtyFlagChangedDelegate<Package> PackageDirtyChanged;
 
     /// <summary>
-    /// Occurs when an asset dirty changed occurred.
+    /// Occurs when the dirty flag of an asset of this package changes.
     /// </summary>
     public event DirtyFlagChangedDelegate<AssetItem> AssetDirtyChanged;
 
@@ -475,6 +475,9 @@ public sealed partial class Package : IFileSynchronizable, IAssetFinder
     internal void OnAssetDirtyChanged(AssetItem asset, bool oldValue, bool newValue)
     {
         ArgumentNullException.ThrowIfNull(asset);
+        // A deleted asset keeps its package, and an asset added since can have its id (a cut asset pasted back)
+        if (!Assets.Contains(asset))
+            return;
         AssetDirtyChanged?.Invoke(asset, oldValue, newValue);
     }
 
