@@ -8,7 +8,7 @@ namespace Stride.Core.Assets.Analysis;
 /// <summary>
 /// A package analysis provides methods to validate the integrity of a whole package.
 /// </summary>
-public sealed class PackageSessionAnalysis : PackageSessionAnalysisBase
+public sealed class PackageSessionAnalysis
 {
     private readonly PackageAnalysisParameters parameters;
 
@@ -18,12 +18,18 @@ public sealed class PackageSessionAnalysis : PackageSessionAnalysisBase
     /// <param name="packageSession">The package session.</param>
     /// <param name="parameters">The parameters.</param>
     public PackageSessionAnalysis(PackageSession packageSession, PackageAnalysisParameters parameters)
-        : base(packageSession)
     {
+        ArgumentNullException.ThrowIfNull(packageSession);
         ArgumentNullException.ThrowIfNull(parameters);
+        Session = packageSession;
         this.parameters = (PackageAnalysisParameters)parameters.Clone();
         this.parameters.IsPackageCheckDependencies = true;
     }
+
+    /// <summary>
+    /// Gets the session.
+    /// </summary>
+    public PackageSession Session { get; }
 
     /// <summary>
     /// Gets the parameters.
@@ -40,8 +46,19 @@ public sealed class PackageSessionAnalysis : PackageSessionAnalysisBase
     /// <summary>
     /// Performs a wide package validation analysis.
     /// </summary>
+    /// <returns>Result of the validation.</returns>
+    public LoggerResult Run()
+    {
+        var results = new LoggerResult();
+        Run(results);
+        return results;
+    }
+
+    /// <summary>
+    /// Performs a wide package validation analysis.
+    /// </summary>
     /// <param name="log">The log to output the result of the validation.</param>
-    public override void Run(ILogger log)
+    public void Run(ILogger log)
     {
         ArgumentNullException.ThrowIfNull(log);
 

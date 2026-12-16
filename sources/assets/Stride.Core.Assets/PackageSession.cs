@@ -1093,15 +1093,6 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
         // Fix relative references
         AnalyzeLoadedPackages(sessionResult);
 
-        // Run custom package session analysis
-        foreach (var type in AssetRegistry.GetPackageSessionAnalysisTypes())
-        {
-            var pkgAnalysis = (PackageSessionAnalysisBase)Activator.CreateInstance(type)!;
-            pkgAnalysis.Session = this;
-            var results = pkgAnalysis.Run();
-            results.CopyTo(sessionResult);
-        }
-
         // Output the session only if there is no cancellation
         if (!cancelToken.HasValue || !cancelToken.Value.IsCancellationRequested)
         {
