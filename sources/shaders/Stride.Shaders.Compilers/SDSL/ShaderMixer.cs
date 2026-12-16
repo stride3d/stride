@@ -38,7 +38,33 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
 
     public IExternalShaderLoader ShaderLoader { get; } = shaderLoader;
 
+    /// <summary>
+    /// Mixes a shader source into one SPIR-V module, and returns <c>false</c> with the errors in <paramref name="log"/> when it fails.
+    /// </summary>
     public bool MergeSDSL(ShaderSource shaderSource, Options options, ILogger log, out Span<byte> bytecode, [MaybeNullWhen(false)] out EffectReflection effectReflection, [MaybeNullWhen(false)] out HashSourceCollection usedHashSources, [MaybeNullWhen(false)] out List<InterfaceProcessor.EntryPointInfo> entryPoints)
+    {
+        // Some steps throw the error they find, such as SDSL0194 in the interface analysis
+        try
+        {
+            return Merge(shaderSource, options, log, out bytecode, out effectReflection, out usedHashSources, out entryPoints);
+        }
+        catch (ShaderErrorsLoggedException e)
+        {
+            e.CopyTo(log);
+        }
+        catch (Exception e)
+        {
+            log.Error(e.Message, e);
+        }
+
+        bytecode = default;
+        effectReflection = default;
+        usedHashSources = default;
+        entryPoints = default;
+        return false;
+    }
+
+    private bool Merge(ShaderSource shaderSource, Options options, ILogger log, out Span<byte> bytecode, [MaybeNullWhen(false)] out EffectReflection effectReflection, [MaybeNullWhen(false)] out HashSourceCollection usedHashSources, [MaybeNullWhen(false)] out List<InterfaceProcessor.EntryPointInfo> entryPoints)
     {
         bytecode = default;
         effectReflection = default;
@@ -77,35 +103,21 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
         // Root shader
         var globalContext = new MixinGlobalContext(table, log);
 
-        MixinNode rootMixin;
-        try
-        {
-            var shaderSource2 = EvaluateInheritanceAndCompositions(shaderLoader, context, null, shaderSource);
+        var shaderSource2 = EvaluateInheritanceAndCompositions(shaderLoader, context, null, shaderSource);
 
-            // Process name and types imported by constants due to generics instantiation
-            ShaderClass.ProcessNameAndTypes(context);
+        // Process name and types imported by constants due to generics instantiation
+        ShaderClass.ProcessNameAndTypes(context);
 
-            // The classes are loaded: make room for all their words at once, instead of growing the buffers as they are merged
-            var size = default(MergedSize);
-            AddMergedSize(shaderSource2, ref size);
-            temp.Reserve(size.BufferWords, size.BufferInstructions);
-            context.GetBuffer().Reserve(size.ContextWords, size.ContextInstructions);
+        // The classes are loaded: make room for all their words at once, instead of growing the buffers as they are merged
+        var size = default(MergedSize);
+        AddMergedSize(shaderSource2, ref size);
+        temp.Reserve(size.BufferWords, size.BufferInstructions);
+        context.GetBuffer().Reserve(size.ContextWords, size.ContextInstructions);
 
-            rootMixin = MergeMixinNode(globalContext, context, temp, shaderSource2);
+        var rootMixin = MergeMixinNode(globalContext, context, temp, shaderSource2);
 
-            if (CollectExplanation)
-                Explanation = Explain(rootMixin);
-        }
-        catch (ShaderErrorsLoggedException e)
-        {
-            e.CopyTo(log);
-            return false;
-        }
-        catch (Exception e)
-        {
-            log.Error(e.Message, e);
-            return false;
-        }
+        if (CollectExplanation)
+            Explanation = Explain(rootMixin);
 
         // If any semantic errors were collected during shader compilation, stop mixing
         if (table.Errors.Count > 0)

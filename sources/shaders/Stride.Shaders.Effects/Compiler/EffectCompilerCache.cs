@@ -247,8 +247,17 @@ namespace Stride.Shaders.Compiler
             var effectLog = GlobalLogger.GetLogger(EffectCompileLog.EffectCompilerCacheModule);
 
             // Note: this compiler is expected to not be async and directly write stuff in localLogger
-            var compiledShader = base.Compile(mixinTree, effectParameters, compilerParameters, effectInputHash).WaitForResult();
-            compiledShader.CompilationLog.CopyTo(log);
+            var compiledShader = default(EffectBytecodeCompilerResult);
+            try
+            {
+                compiledShader = base.Compile(mixinTree, effectParameters, compilerParameters, effectInputHash).WaitForResult();
+                compiledShader.CompilationLog.CopyTo(log);
+            }
+            catch (Exception e)
+            {
+                // A compiler that throws fails the effect as one that logs its error does, so the error reaches the log
+                log.Error(e.Message, e);
+            }
 
             // If there are any errors, return immediately
             if (log.HasErrors)

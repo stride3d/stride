@@ -345,8 +345,8 @@ public class CodedErrorTests : IDisposable
             """);
         var mixer = new ShaderMixer(new ShaderLoader(sourceDir.FullName, "./assets/Stride/SDSL"));
         var log = new LoggerResult();
-        var exception = Assert.Throws<InvalidOperationException>(() => mixer.MergeSDSL(new ShaderClassSource("StreamNeverWritten"), new ShaderMixer.Options(true), log, out _, out _, out _, out _));
-        Assert.Contains("StreamNeverWritten.sdsl(15,9): SDSL0194: Stream Normal is read by PSMain before any stage writes it, and it has no semantic", exception.Message);
+        Assert.False(mixer.MergeSDSL(new ShaderClassSource("StreamNeverWritten"), new ShaderMixer.Options(true), log, out _, out _, out _, out _));
+        Assert.Contains("StreamNeverWritten.sdsl(15,9): SDSL0194: Stream Normal is read by PSMain before any stage writes it, and it has no semantic", log.ToText());
     }
 
     // The wrapper of the second stage would call the copy of the first: the module fails validation, or draws black.
@@ -374,8 +374,9 @@ public class CodedErrorTests : IDisposable
             };
             """);
         var mixer = new ShaderMixer(new ShaderLoader(sourceDir.FullName, "./assets/Stride/SDSL"));
-        var exception = Assert.Throws<InvalidOperationException>(() => mixer.MergeSDSL(new ShaderClassSource("EntryPointCalledByOtherStage"), new ShaderMixer.Options(true), new LoggerResult(), out _, out _, out _, out _));
-        Assert.Contains($"EntryPointCalledByOtherStage.sdsl{expected}", exception.Message);
+        var log = new LoggerResult();
+        Assert.False(mixer.MergeSDSL(new ShaderClassSource("EntryPointCalledByOtherStage"), new ShaderMixer.Options(true), log, out _, out _, out _, out _));
+        Assert.Contains($"EntryPointCalledByOtherStage.sdsl{expected}", log.ToText());
     }
 
     private void Write(string name, string code)
