@@ -214,6 +214,8 @@ namespace Stride.Graphics
         ///   On layers that have it, the <c>syncval_shader_accesses_heuristic</c> setting is turned on too:
         ///   without it, synchronization validation ignores every buffer and image a shader reads or
         ///   writes through a descriptor.
+        ///   <c>STRIDE_VULKAN_GPU_VALIDATION=1</c> adds GPU-assisted validation, which instruments the shaders to check
+        ///   their descriptor and buffer accesses on the GPU, like GPU-based validation does on Direct3D 12.
         /// </remarks>
         public unsafe GraphicsAdapterFactoryInstance(bool enableValidation, VulkanCreationHook creationHook = null)
         {
@@ -308,7 +310,9 @@ namespace Stride.Graphics
 
             bool enableSyncValidation = enableValidation
                 && Environment.GetEnvironmentVariable("STRIDE_VULKAN_SYNC_VALIDATION") == "1";
-            if (enableSyncValidation)
+            bool enableGpuValidation = enableValidation
+                && Environment.GetEnvironmentVariable("STRIDE_VULKAN_GPU_VALIDATION") == "1";
+            if (enableSyncValidation || enableGpuValidation)
                 desiredExtensionNames.Add(VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME);
 
             using VkStringArray ppEnabledLayerNames = new(enabledLayerNames);
@@ -325,14 +329,19 @@ namespace Stride.Graphics
                 ppEnabledExtensionNames = ppEnabledExtensionNames,
             };
 
-            var syncValidationFeature = VkValidationFeatureEnableEXT.SynchronizationValidation;
+            var enabledValidationFeatures = stackalloc VkValidationFeatureEnableEXT[2];
+            uint enabledValidationFeatureCount = 0;
+            if (enableSyncValidation)
+                enabledValidationFeatures[enabledValidationFeatureCount++] = VkValidationFeatureEnableEXT.SynchronizationValidation;
+            if (enableGpuValidation)
+                enabledValidationFeatures[enabledValidationFeatureCount++] = VkValidationFeatureEnableEXT.GpuAssisted;
             var validationFeatures = new VkValidationFeaturesEXT
             {
                 sType = VkStructureType.ValidationFeaturesEXT,
-                enabledValidationFeatureCount = 1,
-                pEnabledValidationFeatures = &syncValidationFeature,
+                enabledValidationFeatureCount = enabledValidationFeatureCount,
+                pEnabledValidationFeatures = enabledValidationFeatures,
             };
-            if (enableSyncValidation)
+            if (enabledValidationFeatureCount > 0)
                 instanceCreateInfo.pNext = &validationFeatures;
 
             // Silence MoltenVK's per-instance info dump (153-line extension list, device banner).
@@ -399,6 +408,8 @@ namespace Stride.Graphics
                     ? "Vulkan synchronization validation enabled, shader accesses included"
                     : $"Vulkan synchronization validation enabled, shader accesses not checked (validation layer {validationLayerVersion} is older than {ShaderAccessesHeuristicMinimumLayerVersion})");
             }
+            if (enableGpuValidation)
+                Log.Info("Vulkan GPU-assisted validation enabled");
 
             NativeInstanceApi = GetApi(NativeInstance);
 
