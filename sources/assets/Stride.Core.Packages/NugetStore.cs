@@ -200,8 +200,19 @@ public partial class NugetStore : INugetDownloadProgress
     /// store lists and installs its packages, but the later restores of Game Studio and of the projects read only the
     /// NuGet.config sources.
     /// </summary>
-    public void AddSessionPackageSource(string name, string url)
+    /// <param name="name">The name of the source.</param>
+    /// <param name="url">The URL of the source, or the path of a local folder.</param>
+    /// <param name="exclusive">
+    /// Whether this store installs the packages this local folder has now from it alone, never from another source that has
+    /// the same id and version, such as another build of that version in a dev feed.
+    /// </param>
+    public void AddSessionPackageSource(string name, string url, bool exclusive = false)
     {
+        if (exclusive)
+        {
+            exclusiveSources.Add(url);
+            exclusivePackages.UnionWith(LocalFolderUtility.GetPackagesV2(url, NativeLogger).Select(package => package.Identity));
+        }
         if (HasPackageSource(url))
             return;
 
@@ -298,6 +309,14 @@ public partial class NugetStore : INugetDownloadProgress
     private IEnumerable<PackageSource> PackageSources { get; set; }
 
     private readonly List<PackageSource> sessionSources = [];
+
+    private readonly List<string> exclusiveSources = [];
+
+    // The packages of the exclusive sources: the other sources don't give them, not even a dev feed to the global packages folder.
+    private readonly HashSet<PackageIdentity> exclusivePackages = [];
+
+    private bool IsExclusiveSource(string source)
+        => exclusiveSources.Any(url => string.Equals(source.TrimEnd('/', '\\'), url.TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase));
 
     // The local folders that are dev feeds (bin/packages, nugetdev): not a session source, such as the download of a CI run,
     // whose packages are installed with their dependencies rather than copied into the global packages folder one by one.
@@ -561,6 +580,8 @@ public partial class NugetStore : INugetDownloadProgress
                         if (wanted is not null && !wanted.Satisfies(version))
                             continue;
                         var identity = new PackageIdentity(packageId, version);
+                        if (exclusivePackages.Contains(identity) && !IsExclusiveSource(source))
+                            continue;
 
                         // Try the conventional file name first to avoid opening the package
                         var nupkgPath = Path.Combine(source, $"{packageId}.{version}.nupkg");
@@ -882,10 +903,16 @@ public partial class NugetStore : INugetDownloadProgress
             // Create requests from the arguments
             var requests = requestProvider.CreateRequests(restoreArgs).Result;
 
+            // When an exclusive source is one of this restore, its packages are hidden in the others: for an exact version,
+            // NuGet takes the first source that answers.
+            var hideExclusivePackages = exclusivePackages.Count > 0 && spec.RestoreMetadata.Sources.Any(source => IsExclusiveSource(source.Source));
+
             // Route restore downloads through repositories whose HTTP stack reports byte progress
             // (DownloadProgressHandlerProvider, wired in NugetSourceRepositoryProvider).
             var progressSources = spec.RestoreMetadata.Sources
-                .Select(sourceRepositoryProvider.CreateRepository)
+                .Select(source => hideExclusivePackages && !IsExclusiveSource(source.Source)
+                    ? sourceRepositoryProvider.CreateRepositoryWithout(source, exclusivePackages)
+                    : sourceRepositoryProvider.CreateRepository(source))
                 .ToList();
             var providersCache = new RestoreCommandProvidersCache();
 
