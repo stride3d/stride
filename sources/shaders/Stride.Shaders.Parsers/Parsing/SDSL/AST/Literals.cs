@@ -1004,7 +1004,7 @@ public partial class TypeName(string name, TextLocation info) : Literal(info)
                 table.DeclaredTypes.Add(fullTypeName, bufferType);
                 symbolType = bufferType;
             }
-            else if (Generics.Count == 1 && SymbolType.TryGetBufferType(Name, (TypeName)Generics[0], out var genericBufferType))
+            else if (Generics.Count == 1 && Generics[0] is TypeName genericType && SymbolType.TryGetBufferType(Name, genericType, out var genericBufferType))
             {
                 table.DeclaredTypes.Add(fullTypeName, genericBufferType);
                 symbolType = genericBufferType;
