@@ -23,8 +23,11 @@ public sealed class StoredCrash
     /// <summary>The crashing app's informational version (the release string).</summary>
     public string Version { get; set; }
 
-    /// <summary>Sentry environment (release / local / ci).</summary>
+    /// <summary>Sentry environment (release / nightly / local / unofficial / ci).</summary>
     public string Environment { get; set; }
+
+    /// <summary>The Distribution of the fork whose build crashed; empty or null for Stride's own builds.</summary>
+    public string Distribution { get; set; }
 
     /// <summary>The Sentry DSN of the crashing app's build, so a sender from another build reports it to the same project.</summary>
     public string Dsn { get; set; }

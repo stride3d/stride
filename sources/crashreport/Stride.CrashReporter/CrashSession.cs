@@ -39,8 +39,11 @@ internal sealed class CrashSession
     /// <summary>The run directory on disk (for a "reveal in file manager" that also keeps the files).</summary>
     public string RunDirectory => run.Directory;
 
-    /// <summary>Crash sending was turned off at build time (StrideSentryDsn=false); offer no Send.</summary>
-    public bool IsDisabled => CrashReportSender.IsDisabled;
+    /// <summary>
+    /// Whether the crashes have somewhere to go: false when sending was turned off at build time (StrideSentryDsn=false),
+    /// or in a fork's build without a DSN of its own, unless <c>--dsn</c> gives one.
+    /// </summary>
+    public bool HasDestination => Groups.All(crash => CrashReportSender.ResolveDsn(crash, dsnOverride) != null);
 
     /// <summary>
     /// Loads a run directory. The store layout is <c>&lt;base&gt;/&lt;app&gt;/run-*</c>, so the app id and base

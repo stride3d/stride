@@ -53,9 +53,9 @@ internal sealed class CrashReportViewModel : ViewModelBase
         ServiceProvider.RegisterService(new DialogService(dispatcher) { ApplicationName = applicationName });
 
         Report = ComputeReport(args);
-        // A source build has no baked destination; sending it is offered but goes to the dev channel (disclosed
-        // in the window). A build that opted out (StrideSentryDsn=false) hides the button entirely.
-        canSendReport = !CrashCore.CrashReportSender.IsDisabled;
+        // A build with no destination (StrideSentryDsn=false, or a fork without a DSN of its own) hides the button;
+        // Copy report and New GitHub Issue stay.
+        canSendReport = CrashCore.CrashReportSender.HasDestination;
 
         CopyReportCommand = new AnonymousTaskCommand(ServiceProvider, OnCopyReport);
         CloseCommand = new AnonymousCommand(ServiceProvider, OnClose);
@@ -72,7 +72,7 @@ internal sealed class CrashReportViewModel : ViewModelBase
         set => SetValue(ref isReportVisible, value);
     }
 
-    /// <summary>Whether the crash can be sent (hidden once opted out or already sent).</summary>
+    /// <summary>Whether the crash can be sent (hidden when the build has no destination, or once sent).</summary>
     public bool CanSendReport
     {
         get => canSendReport;
@@ -166,7 +166,7 @@ internal sealed class CrashReportViewModel : ViewModelBase
                 data[key] = value?.ToString();
             CrashCore.CrashReportAnonymizer.Scrub(data);
 
-            var dsn = CrashCore.CrashReportSender.ResolveDsn();
+            var dsn = CrashCore.CrashReportSender.ResolveDsn(sentryApplication);
             await CrashCore.CrashReportSender.SendAsync(data, sentryApplication, exception, dsn,
                 feedbackName: FeedbackName, feedbackEmail: FeedbackEmail, feedbackMessage: FeedbackMessage,
                 threads: threads, crashedThreadId: crashedThreadId, crashedThreadName: crashedThreadName);

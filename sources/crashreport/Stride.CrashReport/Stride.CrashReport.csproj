@@ -27,7 +27,8 @@
     <Compile Include="..\..\shared\NativeCrashHandler.cs" Link="NativeCrashHandler.cs" />
   </ItemGroup>
   <!-- StrideSentryDsn: a DSN sends crash reports there (official CI sets it, with StrideSentryEnvironment
-       release/nightly; a fork sets its own); 'false' removes crash sending entirely; unset sends to the dev channel -->
+       release/nightly; a fork sets its own); 'false' removes crash sending entirely; unset sends to the dev channel,
+       or nowhere in a fork (Distribution set in SharedAssemblyInfo.cs) -->
   <ItemGroup Condition="'$(StrideSentryDsn)' != '' and '$(StrideSentryDsn)' != 'false'">
     <AssemblyMetadata Include="SentryDsn" Value="$(StrideSentryDsn)" />
   </ItemGroup>
@@ -45,11 +46,15 @@
 
   <!-- The reporter version a host built from this checkout runs: the exact package its nuspec depends on
        (NativeCrashReporting.FindReporterInStore). Baked in a target, after StrideEnsureWorktreeVersion, so a dev
-       checkout carries the -devN suffix its own reporter package gets; a package build has none on either side. -->
+       checkout carries the -devN suffix its own reporter package gets; a package build has none on either side.
+       CheckoutSuffix (that -devN alone) and Distribution tell CrashReportSender what kind of build sends: the
+       launcher and the CLI, which have their own versions, reach this through their project reference. -->
   <Import Project="..\StrideCrashReporterVersion.props" />
   <Target Name="_StrideBakeCrashReporterVersion" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="StrideEnsureWorktreeVersion">
     <ItemGroup>
       <AssemblyMetadata Include="CrashReporterVersion" Value="$(StrideCrashReporterVersion)$(StrideWorktreeSuffix)" />
+      <AssemblyMetadata Include="CheckoutSuffix" Value="$(StrideCheckoutSuffix)" Condition="'$(StrideCheckoutSuffix)' != ''" />
+      <AssemblyMetadata Include="Distribution" Value="$(StrideDistribution)" Condition="'$(StrideDistribution)' != ''" />
     </ItemGroup>
   </Target>
 </Project>

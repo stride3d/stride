@@ -13,7 +13,8 @@ namespace Stride.CrashReporter;
 /// opt-in: Save copies the run (including the local-only full dump) to persistent storage on demand. Nothing is
 /// kept implicitly — closing without a Save discards the leftover files. Send closes the window on success.
 /// When the crashed host is still alive and waiting on this window (a GameStudio managed crash), a full memory
-/// dump of it can be written on demand to a file the user picks.
+/// dump of it can be written on demand to a file the user picks. A build with no crash report destination offers
+/// no Send: it says so, and its Open folder keeps the files for a bug report.
 /// </summary>
 internal sealed class CrashReporterViewModel : ObservableObject
 {
@@ -42,12 +43,15 @@ internal sealed class CrashReporterViewModel : ObservableObject
         this.requestClose = requestClose;
         this.pickSavePath = pickSavePath;
 
-        Groups = new ObservableCollection<CrashGroupViewModel>(session.Groups.Select(crash => new CrashGroupViewModel(crash, session.DumpPath(crash), session.DumpSize(crash))));
-        Title = $"{ApplicationName(session.Groups)} {(AllNonFatal(session.Groups) ? "error" : "crash")} report";
-        Header = ComputeHeader(session.Groups, duringBuild: session.IsSessionScoped);
-        FullReport = string.Join("\n\n----------------------------------------\n\n", Groups.Select(group => group.ReportText));
-        canSend = !session.IsDisabled;
+        canSend = session.HasDestination;
         ShowSendControls = canSend; // keep the disclosure + feedback fields laid out after a send (they just grey out)
+        if (!canSend)
+            saveButtonText = SaveButtonOpenText; // the files are all there is: one click keeps them and shows them
+
+        Groups = new ObservableCollection<CrashGroupViewModel>(session.Groups.Select(crash => new CrashGroupViewModel(crash, session.DumpPath(crash), session.DumpSize(crash), sendable: canSend)));
+        Title = $"{ApplicationName(session.Groups)} {(AllNonFatal(session.Groups) ? "error" : "crash")} report";
+        Header = ComputeHeader(session.Groups, duringBuild: session.IsSessionScoped, canSend);
+        FullReport = string.Join("\n\n----------------------------------------\n\n", Groups.Select(group => group.ReportText));
 
         SendCommand = new RelayCommand(OnSend, () => canSend && !isSending && !finalized);
         SaveCommand = new RelayCommand(OnSave, () => saved || HasRemainingFiles);
@@ -70,9 +74,12 @@ internal sealed class CrashReporterViewModel : ObservableObject
         private set { if (SetProperty(ref canSend, value)) ((RelayCommand)SendCommand).RaiseCanExecuteChanged(); }
     }
 
-    /// <summary>Whether the send UI is shown at all (false only when sending is disabled from the start). Stays true
-    /// after a send so the disclosure and feedback fields keep their place and simply disable.</summary>
+    /// <summary>Whether the send UI is shown at all (false only when the build has no crash report destination). Stays
+    /// true after a send so the disclosure and feedback fields keep their place and simply disable.</summary>
     public bool ShowSendControls { get; }
+
+    /// <summary>Whether the build has no crash report destination, shown as a note beside Open folder in the place of Send.</summary>
+    public bool HasNoDestination => !ShowSendControls;
 
     public bool IsSending
     {
@@ -101,7 +108,8 @@ internal sealed class CrashReporterViewModel : ObservableObject
     /// <summary>Optional "what were you doing" note, sent verbatim with the report.</summary>
     public string FeedbackMessage { get => feedbackMessage; set => SetProperty(ref feedbackMessage, value); }
 
-    /// <summary>The Save button's caption: "Save a copy" until the run is saved, then "Open folder" to reveal it.</summary>
+    /// <summary>The Save button's caption: "Save a copy" until the run is saved, then "Open folder" to reveal it; "Open
+    /// folder" from the start when the build has no destination.</summary>
     public string SaveButtonText { get => saveButtonText; private set => SetProperty(ref saveButtonText, value); }
 
     public ICommand SendCommand { get; }
@@ -197,7 +205,10 @@ internal sealed class CrashReporterViewModel : ObservableObject
             saved = true;
             SaveButtonText = SaveButtonOpenText;
             ((RelayCommand)SaveCommand).RaiseCanExecuteChanged();
-            SendStatus = "Saved to persistent storage.";
+            if (HasNoDestination)
+                RevealDirectory(session.RunDirectory);
+            else
+                SendStatus = "Saved to persistent storage.";
         }
         else
         {
@@ -252,7 +263,7 @@ internal sealed class CrashReporterViewModel : ObservableObject
 
     // An error the host recovered from says what the host was doing; a crash routed from a build reads "during the last
     // build"; a host's own crash (--capture, --host-pid) reads as such.
-    private static string ComputeHeader(IReadOnlyList<Stride.CrashReport.StoredCrash> groups, bool duringBuild)
+    private static string ComputeHeader(IReadOnlyList<Stride.CrashReport.StoredCrash> groups, bool duringBuild, bool canSend)
     {
         var count = groups.Count;
         if (AllNonFatal(groups))
@@ -260,15 +271,16 @@ internal sealed class CrashReporterViewModel : ObservableObject
             var report = count == 1 ? groups[0].ToReportData() : null;
             var activity = report?["Activity"];
             var error = !string.IsNullOrEmpty(activity) ? $"an error while {activity}" : count == 1 ? "an error" : $"{count} errors";
-            var header = $"{ApplicationName(groups)} hit {error} and kept running. Sending the report helps us fix it.";
+            var header = $"{ApplicationName(groups)} hit {error} and kept running." + (canSend ? " Sending the report helps us fix it." : "");
             // Who threw is not whose bug it is: the user decides
             if (report?["ProjectMethod"] is { Length: > 0 } projectMethod)
-                header += $"\n\nThe error was thrown in your project's code ({projectMethod}). If it is a bug in your code, fix it there; send the report if you think {ApplicationName(groups)} caused it.";
+                header += $"\n\nThe error was thrown in your project's code ({projectMethod}). If it is a bug in your code, fix it there"
+                    + (canSend ? $"; send the report if you think {ApplicationName(groups)} caused it." : ".");
             return header;
         }
         var crashes = count == 1 ? "a crash" : $"{count} distinct crashes";
         return duringBuild
-            ? $"{ApplicationName(groups)} hit {crashes} during the last build. Sending the report helps us fix them."
-            : $"{ApplicationName(groups)} has crashed. Sending the report helps us fix it.";
+            ? $"{ApplicationName(groups)} hit {crashes} during the last build." + (canSend ? " Sending the report helps us fix them." : "")
+            : $"{ApplicationName(groups)} has crashed." + (canSend ? " Sending the report helps us fix it." : "");
     }
 }

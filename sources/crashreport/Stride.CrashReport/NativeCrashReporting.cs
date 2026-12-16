@@ -36,9 +36,8 @@ namespace Stride.CrashReport
 
             installed = true;
 
-            var informational = version ?? Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            var resolvedVersion = string.IsNullOrEmpty(informational) ? "unknown" : informational;
-            var resolvedEnvironment = environment ?? CrashReportSender.BuildEnvironment ?? "local";
+            var resolvedVersion = CrashReportSender.ApplicationVersion(version);
+            var resolvedEnvironment = environment ?? CrashReportSender.BuildEnvironment;
 
             string dumpDir;
             try
