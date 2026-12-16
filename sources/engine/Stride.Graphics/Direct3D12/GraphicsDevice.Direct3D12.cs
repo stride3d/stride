@@ -115,17 +115,6 @@ namespace Stride.Graphics
         /// </summary>
         internal D3DFeatureLevel CurrentFeatureLevel;
 
-        private ID3D12CommandQueue* nativeCopyCommandQueue;
-
-        /// <summary>
-        ///   Gets the internal Direct3D 12 Command Queue used for copy commands.
-        /// </summary>
-        /// <remarks>
-        ///   If the reference is going to be kept, use <c>AddRef()</c> on the COM pointer to increment the internal
-        ///   reference count, and <see cref="ComPtr{T}.Dispose()"/> when no longer needed to release the object.
-        /// </remarks>
-        internal ComPtr<ID3D12CommandQueue> NativeCopyCommandQueue => ToComPtr(nativeCopyCommandQueue);
-
         // The Command Allocator of CommandAllocators the copy Command List records into; under NativeCopyCommandListLock
         private ComPtr<ID3D12CommandAllocator> copyCommandAllocator;
 
@@ -532,15 +521,6 @@ namespace Stride.Graphics
                 result.Throw();
 
             nativeCommandQueue = commandQueue;
-
-            // Describe and create the copy command queue
-            queueDesc.Type = CommandListType.Copy;
-            result = nativeDevice->CreateCommandQueue(in queueDesc, out ComPtr<ID3D12CommandQueue> copyQueue);
-
-            if (result.IsFailure)
-                result.Throw();
-
-            nativeCopyCommandQueue = copyQueue;
 
             // Get the tick frequency of the timestamp queries
             ulong timestampFreq = default;
@@ -1002,7 +982,6 @@ namespace Stride.Graphics
             // Release command queue
             SafeRelease(ref nativeCommandQueue);
 
-            SafeRelease(ref nativeCopyCommandQueue);
             SafeRelease(ref nativeCopyCommandList);
             SafeRelease(ref layoutCorrectionCommandList);
 
