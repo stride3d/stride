@@ -37,6 +37,10 @@ namespace Stride.Shaders.Compiler
     {
         private bool d3dCompilerLoaded = false;
         private static readonly Object WriterLock = new Object();
+#if STRIDE_PLATFORM_DESKTOP
+        private static readonly Logger Log = GlobalLogger.GetLogger(EffectCompileLog.EffectCompilerModule);
+        private static bool debugFileWriteFailed;
+#endif
 
         private FileShaderLoader? shaderLoader;
 
@@ -65,9 +69,19 @@ namespace Stride.Shaders.Compiler
         /// Whether a successful compile writes its debug files (SPIR-V, the HLSL of each stage, _meta.txt) to the application cache.
         /// </summary>
         /// <remarks>
-        /// A compile with errors always writes its files. Default: the "Stride.Shaders.WriteDebugFiles" feature switch, or true when it is not set.
+        /// A compile with errors always writes its files. Default: true when the STRIDE_SHADER_DEBUG_FILES environment variable is
+        /// 1 or true, else the "Stride.Shaders.WriteDebugFiles" feature switch, or true when it is not set.
         /// </remarks>
-        public bool WriteDebugFiles { get; set; } = !AppContext.TryGetSwitch("Stride.Shaders.WriteDebugFiles", out var enabled) || enabled;
+        public bool WriteDebugFiles { get; set; } = DefaultWriteDebugFiles();
+
+        // The variable is the user's choice at run time, so it wins over a switch set to false at build time.
+        private static bool DefaultWriteDebugFiles()
+        {
+            var variable = Environment.GetEnvironmentVariable("STRIDE_SHADER_DEBUG_FILES");
+            if (variable == "1" || string.Equals(variable, "true", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return !AppContext.TryGetSwitch("Stride.Shaders.WriteDebugFiles", out var enabled) || enabled;
+        }
 
         public EffectCompiler(IVirtualFileProvider fileProvider)
         {
@@ -752,13 +766,27 @@ namespace Stride.Shaders.Compiler
 
         private static void WriteText(string url, string text) => WriteBytes(url, Encoding.UTF8.GetBytes(text));
 
+        /// <summary>
+        /// Writes a debug file to the application cache. A failed write is logged once and does not fail the compile. Caller must hold WriterLock.
+        /// </summary>
         private static void WriteBytes(string url, byte[] bytes)
         {
-            var folderUrl = url[..url.LastIndexOf('/')];
-            if (!VirtualFileSystem.ApplicationCache.DirectoryExists(folderUrl))
-                VirtualFileSystem.ApplicationCache.CreateDirectory(folderUrl);
-            using var stream = VirtualFileSystem.ApplicationCache.OpenStream(url, VirtualFileMode.Create, VirtualFileAccess.Write);
-            stream.Write(bytes, 0, bytes.Length);
+            try
+            {
+                var folderUrl = url[..url.LastIndexOf('/')];
+                if (!VirtualFileSystem.ApplicationCache.DirectoryExists(folderUrl))
+                    VirtualFileSystem.ApplicationCache.CreateDirectory(folderUrl);
+                using var stream = VirtualFileSystem.ApplicationCache.OpenStream(url, VirtualFileMode.Create, VirtualFileAccess.Write);
+                stream.Write(bytes, 0, bytes.Length);
+            }
+            catch (Exception ex)
+            {
+                if (!debugFileWriteFailed)
+                {
+                    debugFileWriteFailed = true;
+                    Log.Warning($"Can't write a shader debug file to the application cache, and later failures are not logged: {ex.Message}");
+                }
+            }
         }
 #endif
 
