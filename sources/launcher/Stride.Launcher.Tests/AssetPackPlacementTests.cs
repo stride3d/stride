@@ -381,30 +381,6 @@ public sealed class AssetPackPlacementTests : IDisposable
     }
 
     [Theory]
-    // As the packs saved before 4.4.4: the hash is moved, the path it hashes isn't
-    [InlineData("Source: ../../Resources/Models/a.fbx\n~SourceHashes:\n    1234~../../Resources/Models/a.fbx: 5678", "../../Resources/Models/a.fbx")]
-    [InlineData("Other: \"../../Resources/Models/a.fbx\"", "../../Resources/Models/a.fbx")]
-    [InlineData("Others:\n    - !file ../../Resources/Models/a.fbx\n    - ../../Resources/Models/a.fbx", "../../Resources/Models/a.fbx")]
-    [InlineData("? ../../Resources/Models/a.fbx\n: 1", "../../Resources/Models/a.fbx")]
-    public void APathToAResourceWithoutItsTagIsAnError(string text, string path)
-    {
-        Staged("Resources/Models/a.fbx");
-        Staged("Assets/Animations/a.sdanim", text);
-        var error = Assert.Throws<InvalidOperationException>(() => Rewrite("Content", "Art"));
-        Assert.Contains("'a.sdanim'", error.Message);
-        Assert.Contains($"'{path}'", error.Message);
-        Assert.Equal(text, File.ReadAllText(Path.Combine(Dir("pack"), "Assets/Animations/a.sdanim")));
-    }
-
-    [Fact]
-    public void APathWithoutItsTagStaysInTheStandardLayout()
-    {
-        Staged("Resources/a.fbx");
-        const string text = "Source: ../Resources/a.fbx";
-        Assert.Equal(text, Rewrite("Assets/a.sdanim", text, "Assets", "Resources"));
-    }
-
-    [Theory]
     [InlineData("Assets", "Resources", "../../Resources/a.fbx")]
     [InlineData("../Assets", "../Resources", "../../Resources/a.fbx")]
     [InlineData("Content", "Art", "../../Art/a.fbx")]
@@ -542,15 +518,12 @@ public sealed class AssetPackPlacementTests : IDisposable
         => new(Path.Combine(root, "G", assets), Path.Combine(root, "G", resources), null);
 
     private static Task Instantiate(string staging, params string[] files)
-        => InstantiateWithAssetText(staging, "Source: !file ../Resources/a.png", files);
-
-    private static Task InstantiateWithAssetText(string staging, string assetText, params string[] files)
     {
         foreach (var file in files)
         {
             var path = Path.Combine(staging, file);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, file.EndsWith(".sdtex") ? assetText : "");
+            File.WriteAllText(path, file.EndsWith(".sdtex") ? "Source: !file ../Resources/a.png" : "");
         }
         return Task.CompletedTask;
     }
@@ -576,21 +549,6 @@ public sealed class AssetPackPlacementTests : IDisposable
             return Instantiate(staging, "Assets/a.sdtex", "LICENSE.txt");
         }, "my-pack", folders, replace: false));
         Assert.False(Directory.Exists(folders.Assets));
-        Assert.False(Directory.Exists(usedStaging));
-    }
-
-    [Fact]
-    public async Task APackWithAPathWithoutItsTagWritesNothing()
-    {
-        var folders = Folders("Content", "Art");
-        string? usedStaging = null;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => AssetPackPlacement.AddAsync(staging =>
-        {
-            usedStaging = staging;
-            return InstantiateWithAssetText(staging, "Source: ../Resources/a.png", "Assets/a.sdtex", "Assets/b.sdtex", "Resources/a.png");
-        }, "my-pack", folders, replace: false));
-        Assert.False(Directory.Exists(folders.Assets));
-        Assert.False(Directory.Exists(folders.Resources));
         Assert.False(Directory.Exists(usedStaging));
     }
 

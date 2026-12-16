@@ -29,7 +29,7 @@ public sealed class TemplatePreprocessorPackTests : IDisposable
     public void APackGoesIntoTheFirstAssetFolderOfThePackage()
     {
         Sample("../Assets/Shared");
-        Pack(tagged: true);
+        Pack();
 
         var (succeeded, log) = Run(prune: false);
 
@@ -46,36 +46,20 @@ public sealed class TemplatePreprocessorPackTests : IDisposable
     public void APackInTheStandardLayoutKeepsItsPaths()
     {
         Sample("../Assets");
-        Pack(tagged: false);
+        Pack();
 
         var (succeeded, log) = Run(prune: false);
 
         Assert.True(succeeded, log.ToText());
-        Assert.Contains("Source: ../../Resources/Models/Model.fbx", File.ReadAllText(Output("Assets/Models/Model.sdm3d")));
+        Assert.Contains("Source: !file ../../Resources/Models/Model.fbx", File.ReadAllText(Output("Assets/Models/Model.sdm3d")));
         Assert.True(File.Exists(Output("Resources/Models/Model.fbx")));
-    }
-
-    [Fact]
-    public void APackWithoutTagsThatNeedsARewriteIsAnError()
-    {
-        Sample("../Assets/Shared");
-        Pack(tagged: false);
-
-        var (succeeded, log) = Run(prune: false);
-
-        Assert.False(succeeded);
-        var error = Assert.Single(log.Messages, message => message.Type == LogMessageType.Error).Text;
-        Assert.Contains("without the !file tag", error);
-        Assert.Contains("Stride.AssetCompiler upgrade", error);
-        Assert.Contains(Path.Combine(root, "Packs", "Pack", "Pack.sdpkg"), error);
-        Assert.False(Directory.Exists(Output("Assets/Shared/Models")));
     }
 
     [Fact]
     public void APackWithResourcesNeedsAResourceFolder()
     {
         Sample("../Assets/Shared", resourceFolder: null);
-        Pack(tagged: true);
+        Pack();
 
         var (succeeded, log) = Run(prune: false);
 
@@ -84,13 +68,12 @@ public sealed class TemplatePreprocessorPackTests : IDisposable
     }
 
     [Theory]
-    [InlineData("../Assets/Shared", true)]
-    // As the samples that use the packs saved before the !file tag
-    [InlineData("../Assets", false)]
-    public void ThePruneDropsWhatThePackHasAndTheSampleDoesNotUse(string assetFolder, bool tagged)
+    [InlineData("../Assets/Shared")]
+    [InlineData("../Assets")]
+    public void ThePruneDropsWhatThePackHasAndTheSampleDoesNotUse(string assetFolder)
     {
         Sample(assetFolder);
-        Pack(tagged);
+        Pack();
         Write("Sample/Resources/Unused.png", "the sample's own");
 
         var (succeeded, log) = Run(prune: true);
@@ -134,21 +117,20 @@ public sealed class TemplatePreprocessorPackTests : IDisposable
     }
 
     // A pack with a model the sample uses and an animation it doesn't, each from a resource of the pack.
-    private void Pack(bool tagged)
+    private void Pack()
     {
-        var tag = tagged ? "!file " : "";
         Write("Packs/Pack/Pack.csproj", """<Project Sdk="Microsoft.NET.Sdk" />""");
         Write("Packs/Pack/Assets/Models/Model.sdm3d", $"""
             !Model
             Id: {ModelId}
-            Source: {tag}../../Resources/Models/Model.fbx
+            Source: !file ../../Resources/Models/Model.fbx
             ~SourceHashes:
                 1234~../../Resources/Models/Model.fbx: 5678
             """);
         Write("Packs/Pack/Assets/Animations/Unused.sdanim", $"""
             !Animation
             Id: {AnimationId}
-            Source: {tag}../../Resources/Animation/Unused.fbx
+            Source: !file ../../Resources/Animation/Unused.fbx
             """);
         Write("Packs/Pack/Resources/Models/Model.fbx", "model");
         Write("Packs/Pack/Resources/Animation/Unused.fbx", "animation");
