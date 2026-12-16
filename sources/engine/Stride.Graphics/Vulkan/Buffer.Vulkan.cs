@@ -331,7 +331,7 @@ namespace Stride.Graphics
                     if (Usage == GraphicsResourceUsage.Dynamic)
                     {
                         void* uploadMemory;
-                        GraphicsDevice.NativeDeviceApi.vkMapMemory(NativeMemory, 0, (ulong) SizeInBytes, VkMemoryMapFlags.None, &uploadMemory);
+                        GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(NativeMemory, 0, (ulong) SizeInBytes, VkMemoryMapFlags.None, &uploadMemory));
                         MemoryUtilities.CopyWithAlignmentFallback(uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
                         GraphicsDevice.NativeDeviceApi.vkUnmapMemory(NativeMemory);
                     }

@@ -379,19 +379,8 @@ namespace Stride.Graphics
                 sType = VkStructureType.MemoryAllocateInfo,
                 pNext = &exportInfo,
                 allocationSize = memoryRequirements.size,
+                memoryTypeIndex = GraphicsDevice.FindMemoryTypeIndex(memoryRequirements.memoryTypeBits, memoryProperties),
             };
-
-            GraphicsDevice.NativeInstanceApi.vkGetPhysicalDeviceMemoryProperties(GraphicsDevice.NativePhysicalDevice, out var physicalDeviceMemoryProperties);
-            var typeBits = memoryRequirements.memoryTypeBits;
-            for (uint i = 0; i < physicalDeviceMemoryProperties.memoryTypeCount; i++, typeBits >>= 1)
-            {
-                var memoryType = *(&physicalDeviceMemoryProperties.memoryTypes[0] + i);
-                if ((typeBits & 1) == 1 && (memoryType.propertyFlags & memoryProperties) == memoryProperties)
-                {
-                    allocateInfo.memoryTypeIndex = i;
-                    break;
-                }
-            }
 
             GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkAllocateMemory(&allocateInfo, null, out NativeMemory));
             ExportableMemorySize = memoryRequirements.size;

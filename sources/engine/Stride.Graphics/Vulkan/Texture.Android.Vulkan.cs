@@ -148,7 +148,7 @@ namespace Stride.Graphics
                 sType = VkStructureType.MemoryAllocateInfo,
                 pNext = &importInfo,
                 allocationSize = props.allocationSize,
-                memoryTypeIndex = FindMemoryTypeIndex(device, props.memoryTypeBits),
+                memoryTypeIndex = device.FindMemoryTypeIndex(props.memoryTypeBits, VkMemoryPropertyFlags.None),
             };
             VkDeviceMemory memory;
             var allocResult = device.NativeDeviceApi.vkAllocateMemory(&allocateInfo, null, &memory);
@@ -204,17 +204,6 @@ namespace Stride.Graphics
             texture.isImportedImage = true;
             texture.InitializeFrom(description);
             return texture;
-        }
-
-        private static unsafe uint FindMemoryTypeIndex(GraphicsDevice device, uint memoryTypeBits)
-        {
-            device.NativeInstanceApi.vkGetPhysicalDeviceMemoryProperties(device.NativePhysicalDevice, out var memoryProperties);
-            for (uint i = 0; i < memoryProperties.memoryTypeCount; i++)
-            {
-                if ((memoryTypeBits & (1u << (int)i)) != 0)
-                    return i;
-            }
-            throw new InvalidOperationException("Vulkan: no memory type satisfies the AHardwareBuffer memoryTypeBits mask.");
         }
 
         // P/Invokes for libandroid AHardwareBuffer reference counting / description.
