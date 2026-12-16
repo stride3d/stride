@@ -23,7 +23,7 @@ on:
   # The changes job's filters skip the actual work for out-of-scope PRs.
   pull_request:
     # Label changes are handled by pr-label-suites.yml, not here (to avoid restarting
-    # many workflows on label change); a `ci-run-on-draft` label takes effect on the next push.
+    # many workflows on label change); a `ci-run-on-draft` label takes effect on the next push or re-run.
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
@@ -80,10 +80,11 @@ jobs:
   # Draft PRs skip all automatic CI to save runner minutes. Add a `ci-run-on-draft` label to
   # run the normal path-gated suites while iterating, or a `ci-<suite>` label (see
   # pr-label-suites.yml) for a specific opt-in suite. ready_for_review re-runs everything.
+  # The changes job reads the draft state and the label when the run starts (its `run` output).
   ### Misc ###
   Assembly-Processor:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.full == 'true')
+    if: needs.changes.outputs.run == 'true' && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.full == 'true')
     uses: ./.github/workflows/build-assembly-processor.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -91,14 +92,14 @@ jobs:
 
   Build-Tasks:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.build-tasks == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.build-tasks == 'true'
     uses: ./.github/workflows/build-build-tasks.yml
     with:
       sdk: ${{ inputs.sdk }}
 
   VS-Package:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     uses: ./.github/workflows/build-vspackage.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -109,21 +110,21 @@ jobs:
   # covers the shared engine surface per-PR, and master pushes run this per-commit anyway.
   iOS-Runtime:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.ios == 'true' && (github.event_name != 'workflow_dispatch' || inputs.ios) && !inputs.sdk
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.ios == 'true' && (github.event_name != 'workflow_dispatch' || inputs.ios) && !inputs.sdk
     uses: ./.github/workflows/build-ios.yml
     with:
       build-type: Release
 
   Android-Runtime:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true' && (github.event_name != 'workflow_dispatch' || inputs.android) && !inputs.sdk
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.runtime == 'true' && (github.event_name != 'workflow_dispatch' || inputs.android) && !inputs.sdk
     uses: ./.github/workflows/build-android.yml
     with:
       build-type: Release
 
   Linux-Runtime:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/build-linux-runtime.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -131,7 +132,7 @@ jobs:
 
   Windows-Runtime-D3D11:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/build-windows-runtime.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -140,7 +141,7 @@ jobs:
 
   Windows-Runtime-D3D12:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/build-windows-runtime.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -149,7 +150,7 @@ jobs:
 
   Windows-Runtime-Vulkan:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/build-windows-runtime.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -160,7 +161,7 @@ jobs:
   # signatures they implement. Compiling it here is what keeps that API honest.
   Windows-Runtime-Null:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/build-windows-runtime.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -170,7 +171,7 @@ jobs:
   ### Full Windows build (engine + editor + assets + samples) ###
   Windows-Full:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     uses: ./.github/workflows/build-windows-full.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -184,7 +185,7 @@ jobs:
   # (physics, audio, asset, engine logic). One run with D3D11 is sufficient.
   Windows-Tests-Game-ApiNeutral:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/test-windows-game-api-neutral.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -194,7 +195,7 @@ jobs:
   # Tests-Simple smoke-tests non-graphics paths.
   Windows-Tests-Simple:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.simple == 'true')
+    if: needs.changes.outputs.run == 'true' && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.simple == 'true')
     uses: ./.github/workflows/test-windows-simple.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -204,7 +205,7 @@ jobs:
   # A job per graphics API
   Windows-Tests-Game:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/test-windows-game.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -213,7 +214,7 @@ jobs:
 
   Linux-Tests-Simple:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.simple == 'true')
+    if: needs.changes.outputs.run == 'true' && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.simple == 'true')
     uses: ./.github/workflows/test-linux-simple.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -222,14 +223,14 @@ jobs:
   # Compiles the shader corpus with the base commit and with this one; needs no runtime build
   Shader-Corpus-D3D11:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.shader-corpus == 'true') && !inputs.sdk
+    if: needs.changes.outputs.run == 'true' && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.shader-corpus == 'true') && !inputs.sdk
     uses: ./.github/workflows/test-shader-corpus.yml
     with:
       platform: Direct3D11
 
   Shader-Corpus-Vulkan:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.shader-corpus == 'true') && !inputs.sdk
+    if: needs.changes.outputs.run == 'true' && (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.shader-corpus == 'true') && !inputs.sdk
     uses: ./.github/workflows/test-shader-corpus.yml
     with:
       platform: Vulkan
@@ -395,7 +396,7 @@ jobs:
 
   Linux-Tests-Game:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.runtime == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.runtime == 'true'
     uses: ./.github/workflows/test-linux-game.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -408,7 +409,7 @@ jobs:
     needs: [changes, Linux-Runtime]
     if: |
       !cancelled()
-      && (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))
+      && needs.changes.outputs.run == 'true'
       && needs.changes.outputs.runtime == 'true'
       && needs['Linux-Runtime'].result != 'failure'
       && needs['Linux-Runtime'].result != 'cancelled'
@@ -424,7 +425,7 @@ jobs:
   iOS-Tests-Game:
     needs: changes
     if: |
-      (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))
+      needs.changes.outputs.run == 'true'
       && needs.changes.outputs.ios-tests == 'true'
       && (github.event_name != 'workflow_dispatch' || inputs.ios)
       && !inputs.sdk
@@ -438,7 +439,7 @@ jobs:
   Android-Tests-Game:
     needs: changes
     if: |
-      (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))
+      needs.changes.outputs.run == 'true'
       && needs.changes.outputs.android == 'true'
       && (github.event_name != 'workflow_dispatch' || inputs.android)
       && !inputs.sdk
@@ -476,7 +477,7 @@ jobs:
   # path filter.
   Editor-Tests-Avalonia:
     needs: changes
-    if: (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft')) && needs.changes.outputs.editor == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.editor == 'true'
     uses: ./.github/workflows/test-editor-avalonia.yml
     with:
       sdk: ${{ inputs.sdk }}
@@ -489,7 +490,7 @@ jobs:
     needs: [changes, Windows-Full]
     if: |
       !cancelled()
-      && (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))
+      && needs.changes.outputs.run == 'true'
       && needs.changes.outputs.full == 'true'
       && needs['Windows-Full'].result != 'failure'
       && needs['Windows-Full'].result != 'cancelled'

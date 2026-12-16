@@ -10,6 +10,9 @@ name: changes
 on:
   workflow_call:
     outputs:
+      # 'false' on a draft PR without the ci-run-on-draft label, read when the run starts
+      run:
+        value: ${{ jobs.detect.outputs.run }}
       runtime:
         value: ${{ jobs.detect.outputs.runtime }}
       simple:
@@ -37,6 +40,7 @@ jobs:
   detect:
     runs-on: ubuntu-latest
     outputs:
+      run: ${{ steps.draft.outputs.run || 'true' }}
       runtime: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.runtime || 'true' }}
       simple: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.simple || 'true' }}
       shader-corpus: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.shader-corpus || 'true' }}
@@ -47,6 +51,26 @@ jobs:
       full: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.full || 'true' }}
       editor: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.editor || 'true' }}
     steps:
+      # From the PR, not from the event: a run queued while the PR was a draft, and its re-runs, carry the draft state
+      # and labels of that time
+      - name: Read the draft state
+        id: draft
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          QUEUED_AS_DRAFT: ${{ github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft') }}
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '"\(.draft) \(any(.labels[]; .name == "ci-run-on-draft"))"')
+          read -r draft labeled <<< "$state"
+          if [ "$draft" = true ] && [ "$labeled" != true ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ "$draft" != true ] && [ "$QUEUED_AS_DRAFT" = true ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then
+            echo "::notice title=Draft PR::The PR was marked ready for review after this run was queued: its ready_for_review run builds it."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
       # Comment-only PRs skip everything (Gate stays green via skipped jobs). Conservative:
