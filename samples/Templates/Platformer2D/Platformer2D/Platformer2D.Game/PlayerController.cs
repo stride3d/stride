@@ -29,7 +29,7 @@ public class PlayerController : SyncScript
     [Display("Jump Buffer Seconds")]
     public float JumpBufferSeconds = 0.15f;
     [Display("Ground Slam Speed")]
-    public float GroundSlamSpeed = 100f;
+    public float GroundSlamSpeed = 1.7f;
     [Display("Power Up multiplies player speed by")]
     public float PowerUpSpeedMultiplier = 1.75f;
     [Display("Power Up Duration")]
@@ -138,7 +138,7 @@ public class PlayerController : SyncScript
             // Down (Quick accelerate)
             if (Input.IsKeyDown(Keys.S) || Input.IsKeyDown(Keys.Down))
             {
-                moveDirection.Y -=  GroundSlamSpeed * (float)Game.UpdateTime.WarpElapsed.TotalSeconds;
+                moveDirection.Y -= GroundSlamSpeed;
             }
 
             CharacterComponent.SetVelocity(moveDirection);
