@@ -417,8 +417,8 @@ public class StrideShaderTests
         var shaderMixer = new ShaderMixer(new ShaderLoader("./assets/SDSL/CompilerTests"));
 
         var log = new Stride.Core.Diagnostics.LoggerResult();
-        var exception = Assert.Throws<InvalidOperationException>(() => shaderMixer.MergeSDSL(new ShaderClassSource("PSPrimitiveIdGSNoWrite"), new ShaderMixer.Options(true), log, out _, out _, out _, out _));
-        Assert.Contains("The pixel shader reads SV_PrimitiveID, so the geometry shader must write it", exception.Message);
+        Assert.False(shaderMixer.MergeSDSL(new ShaderClassSource("PSPrimitiveIdGSNoWrite"), new ShaderMixer.Options(true), log, out _, out _, out _, out _));
+        Assert.Contains("The pixel shader reads SV_PrimitiveID, so the geometry shader must write it", log.ToText());
     }
 
     // `static const uint X = 1` converts its int literal. The constant must stay usable, and keep its type,
