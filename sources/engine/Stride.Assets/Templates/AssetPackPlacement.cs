@@ -42,13 +42,12 @@ internal static class AssetPackPlacement
     // Resources is null when the package lists no resource folder, and NoResourcesError says what to add.
     public sealed record PackFolders(string Assets, string? Resources, string? NoResourcesError);
 
-    // What the message of a refused pack tells the user to do, as each tool has its own way out: when a path of the pack
-    // has no !file tag (Untagged), when the pack can't go in the folders it goes to (Placement), and when it would replace
-    // files that are already there (Replaced, for a tool that refuses them).
-    public sealed record RefusalAdvice(string Untagged, string Placement, string? Replaced = null)
+    // What the message of a refused pack tells the user to do, as each tool has its own way out: when the pack can't go in
+    // the folders it goes to (Placement), and when it would replace files that are already there (Replaced, for a tool that
+    // refuses them).
+    public sealed record RefusalAdvice(string Placement, string? Replaced = null)
     {
         public static RefusalAdvice Cli { get; } = new(
-            "Upgrade the project with 'stride upgrade' for a pack whose paths are all tagged, or pass -o to write to a given folder.",
             "Pass -o to write to a given folder.",
             "Pass --force to replace them, or -o to write to another folder.");
     }
@@ -167,8 +166,7 @@ internal static class AssetPackPlacement
     }
 
     // Points the assets of a staged pack at the folders it goes to. Only a path of an asset that resolves to a staged
-    // resource changes, in the text of the file, so every other byte stays as it is. A path to a staged resource without
-    // the !file tag, as in the packs saved before 4.4.4, can't be found as a path, so such a pack is refused.
+    // resource changes, in the text of the file, so every other byte stays as it is.
     public static void RewriteResourcePaths(string stagedAssets, string stagedResources, string assets, string resources, RefusalAdvice? advice = null)
     {
         if (!NeedsRewrite(assets, resources))
@@ -186,9 +184,6 @@ internal static class AssetPackPlacement
                 continue;
 
             var stagedFolder = Path.GetDirectoryName(file)!;
-            if (FindUntaggedPath(text, path => ResolveResource(path, stagedFolder, stagedResourceFiles) is not null) is { } untagged)
-                throw new InvalidOperationException($"'{Path.GetFileName(file)}' in the pack refers to '{untagged}' without the {YamlFilePaths.FileTag} tag, so the pack can only go in the standard layout, with {ResourcesFolder} next to the asset folder, and this package lists '{assets}' and '{resources}'. {advice.Untagged}");
-
             var folder = Path.GetDirectoryName(Path.Combine(assets, Path.GetRelativePath(stagedAssets, file)))!;
             string? rewritten;
             try
@@ -239,34 +234,6 @@ internal static class AssetPackPlacement
             return false;
         }
     }
-
-    // The first key or value of a YAML text, other than the file paths YamlFilePaths visits, that is a path; null for a text
-    // that isn't YAML.
-    private static string? FindUntaggedPath(string text, Func<string, bool> isPath)
-    {
-        var stream = new YamlStream();
-        try
-        {
-            // The parser reads a byte order mark as content
-            stream.Load(new StringReader(text.TrimStart((char)0xFEFF)));
-        }
-        catch (YamlException)
-        {
-            return null;
-        }
-
-        return stream.Documents.SelectMany(document => UntaggedScalars(document.RootNode)).FirstOrDefault(isPath);
-    }
-
-    private static IEnumerable<string> UntaggedScalars(YamlNode node) => node switch
-    {
-        YamlScalarNode scalar => scalar.Tag == YamlFilePaths.FileTag ? [] : [scalar.Value],
-        YamlSequenceNode sequence => sequence.Children.SelectMany(UntaggedScalars),
-        YamlMappingNode mapping => mapping.Children
-            .Where(child => child.Key is not YamlScalarNode { Value: YamlFilePaths.SourceHashesKey })
-            .SelectMany(child => UntaggedScalars(child.Key).Concat(UntaggedScalars(child.Value))),
-        _ => [],
-    };
 
     private static bool NeedsRewrite(string assets, string resources)
         => Path.GetRelativePath(assets, resources).Replace('\\', '/') != $"../{ResourcesFolder}";

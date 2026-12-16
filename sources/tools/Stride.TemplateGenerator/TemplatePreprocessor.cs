@@ -824,7 +824,7 @@ Cache/
 
         var folders = AssetPackPlacement.GetFolders(new AssetPackPlacement.PackageProject(stagedProjectPath, IsHead: false));
         var upgrade = $"Run 'Stride.AssetCompiler upgrade \"{Path.ChangeExtension(packProjectPath, ".sdpkg")}\" --resave-all' on the pack";
-        var advice = new AssetPackPlacement.RefusalAdvice($"{upgrade}, so that its paths are all tagged.", $"{upgrade}, or change the folders of the sample.");
+        var advice = new AssetPackPlacement.RefusalAdvice($"{upgrade}, or change the folders of the sample.");
         var copied = 0;
         // The staged project is a copy that the build just made, so no file the user edited can be in the way.
         AssetPackPlacement.AddAsync(staging =>
@@ -1262,7 +1262,7 @@ Cache/
     /// <summary>
     /// Deletes the inlined pack resources that no asset left after the prune refers to. A pack
     /// asset refers to its resources by relative paths: tagged <c>!file</c>, in the keys of
-    /// <c>~SourceHashes</c>, or untagged in the packs saved before the tag. Every key and value of
+    /// <c>~SourceHashes</c>. Every key and value of
     /// every asset is tried as such a path, so no form of reference is missed. The sample's own
     /// resources stay: its code may use them.
     /// </summary>
