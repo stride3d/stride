@@ -52,8 +52,17 @@ public partial class NugetStore : INugetDownloadProgress
 
     private static readonly Regex powerShellProgressRegex = GetPowerShellProgressRegex();
 
+    private static readonly EnumerationOptions nupkgSearchOptions = new()
+    {
+        AttributesToSkip = 0,
+        MatchCasing = MatchCasing.CaseInsensitive,
+        MaxRecursionDepth = 1,
+        RecurseSubdirectories = true,
+    };
+
     private readonly Lock localFolderSyncLock = new();
     private readonly HashSet<string> syncedPackageIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, NupkgListing> nupkgListings = new(StringComparer.OrdinalIgnoreCase);
     private List<(string Source, FindPackageByIdResource Resource)>? localFolderResources;
     private SourceCacheContext? localFolderCacheContext;
 
@@ -535,8 +544,9 @@ public partial class NugetStore : INugetDownloadProgress
                     List<NuGetVersion> sourceVersions;
                     try
                     {
-                        // Versions come from file names; no nupkg is opened at this point
-                        sourceVersions = (await findPackageById.GetAllVersionsAsync(packageId, localFolderCacheContext, NativeLogger, CancellationToken.None).ConfigureAwait(false)).ToList();
+                        sourceVersions = findPackageById is LocalV2FindPackageByIdResource
+                            ? GetVersionsFromFileNames(source, packageId)
+                            : (await findPackageById.GetAllVersionsAsync(packageId, localFolderCacheContext, NativeLogger, CancellationToken.None).ConfigureAwait(false)).ToList();
                     }
                     catch
                     {
@@ -576,7 +586,7 @@ public partial class NugetStore : INugetDownloadProgress
 
     /// <summary>
     /// Extracts <paramref name="nupkgPath"/> into <paramref name="globalPackagesFolder"/>, unless the extracted copy there is
-    /// as new as it.
+    /// as new as it or the nupkg holds another package than <paramref name="identity"/>.
     /// </summary>
     /// <remarks>
     /// Other processes restore into the same folder: the package folder changes only under NuGet's lock of the package, which
@@ -591,11 +601,18 @@ public partial class NugetStore : INugetDownloadProgress
         var nupkgWriteTime = File.GetLastWriteTimeUtc(nupkgPath);
         bool IsStale() => File.Exists(hashPath) && File.GetLastWriteTimeUtc(hashPath) < nupkgWriteTime;
 
-        if (File.Exists(hashPath))
-        {
-            if (!IsStale())
-                return;
+        if (File.Exists(hashPath) && !IsStale())
+            return;
 
+        // The file name can mislead: Foo.1.2.0.0.nupkg may hold Foo.1 2.0.0, which must not replace Foo 1.2.0
+        using (var reader = new PackageArchiveReader(nupkgPath))
+        {
+            if (!identity.Equals(reader.GetIdentity()))
+                return;
+        }
+
+        if (IsStale())
+        {
             // NuGet keeps an extracted package of the same version: a copy of an older build of it goes first
             await ConcurrencyUtilities.ExecuteWithFileLockedAsync(resolver.GetPackageFilePath(identity.Id, identity.Version), _ =>
             {
@@ -628,6 +645,50 @@ public partial class NugetStore : INugetDownloadProgress
             clientPolicyContext: clientPolicyContext,
             logger: logger,
             token: token).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Gets the versions of <paramref name="packageId"/> in a local folder from the names of its nupkgs, without opening them.
+    /// Finds the files <see cref="LocalV2FindPackageByIdResource"/> would open: in the folder or one level down, with the same name rule.
+    /// </summary>
+    private List<NuGetVersion> GetVersionsFromFileNames(string source, string packageId)
+    {
+        var root = LocalFolderUtility.GetAndVerifyRootDirectory(source).FullName;
+        if (!nupkgListings.TryGetValue(root, out var listing) || !listing.IsCurrent())
+            nupkgListings[root] = listing = NupkgListing.Read(root);
+
+        var prefix = packageId + ".";
+        var versions = new List<NuGetVersion>();
+        foreach (var fileName in listing.FileNames)
+        {
+            if (fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && LocalFolderUtility.GetVersionFromFileName(fileName, packageId, PackagingCoreConstants.NupkgExtension) is { } version)
+                versions.Add(version);
+        }
+        return versions;
+    }
+
+    /// <summary>
+    /// The nupkg file names of a local folder, read again once a file is added, removed or renamed there: that changes the
+    /// write time of the folder that holds it.
+    /// </summary>
+    private sealed record NupkgListing(IReadOnlyList<(string Path, DateTime WriteTime)> Folders, IReadOnlyList<string> FileNames)
+    {
+        public static NupkgListing Read(string root)
+        {
+            // Write times first: a file added while the names are read makes the listing out of date
+            var folders = Directory.EnumerateDirectories(root, "*", new EnumerationOptions { AttributesToSkip = 0 })
+                .Prepend(root)
+                .Select(folder => (folder, Directory.GetLastWriteTimeUtc(folder)))
+                .ToList();
+            var fileNames = Directory.EnumerateFiles(root, "*" + PackagingCoreConstants.NupkgExtension, nupkgSearchOptions)
+                .Select(Path.GetFileName)
+                .OfType<string>()
+                .ToList();
+            return new NupkgListing(folders, fileNames);
+        }
+
+        public bool IsCurrent() => Folders.All(folder => Directory.GetLastWriteTimeUtc(folder.Path) == folder.WriteTime);
     }
 
     /// <summary>
@@ -1076,7 +1137,9 @@ public partial class NugetStore : INugetDownloadProgress
         }
 
         // The range is the mirror filter too: local-folder sources give up only what this lookup could use.
-        var packages = GetLocalPackages(packageId, versionRange);
+        var packages = versionRange is { MinVersion: { } exactVersion, IsMinInclusive: true, IsMaxInclusive: true } && exactVersion == versionRange.MaxVersion
+            ? GetExactLocalPackages(packageId, versionRange, exactVersion)
+            : GetLocalPackages(packageId, versionRange);
 
         if (!allowUnlisted)
         {
@@ -1088,6 +1151,25 @@ public partial class NugetStore : INugetDownloadProgress
             packages = packages.Where(p => versionRange.Contains(p.Version));
         }
         return packages?.FirstOrDefault(p => allowPrereleaseVersions || string.IsNullOrEmpty(p.Version.SpecialVersion));
+    }
+
+    /// <summary>
+    /// The copies of one version that <see cref="GetLocalPackages"/> would give, without reading the other installed versions.
+    /// </summary>
+    private List<NugetLocalPackage> GetExactLocalPackages(string packageId, PackageVersionRange versionRange, PackageVersion version)
+    {
+        SyncLocalFolderSources(packageId, versionRange, localBuildsOnly: false);
+
+        var res = new List<NugetLocalPackage>();
+        foreach (var installPath in new[] { InstallPath, oldRootDirectory })
+        {
+            // oldRootDirectory might be null
+            if (installPath != null && LocalFolderUtility.GetPackageV3(installPath, packageId, version.ToNuGetVersion(), NativeLogger) is { } package
+                && TryCreateLocalPackage(package) is { } localPackage)
+                res.Add(localPackage);
+        }
+
+        return res;
     }
 
     /// <summary>
