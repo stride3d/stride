@@ -36,11 +36,12 @@ public class TestNodeNameUpgraders
         var sample = Path.Combine(AppContext.BaseDirectory, "app_data", "Stride.Assets.Tests", "bones");
         var source = Path.Combine(sample, "mannequinModel.fbx");
         var imported = new MeshConverter(null).ConvertSkeleton(source, source);
-        var upgraded = Upgrade(fileName, File.ReadAllText(Path.Combine(sample, fileName)));
+        // The sample is upgraded already: it has the name NodeWithASpaceTakesTheImportersName upgrades to
+        var skeleton = File.ReadAllText(Path.Combine(sample, fileName));
 
         Assert.Contains(imported.Nodes, node => node.Name == "backplaterightdown");
-        Assert.Contains("Name: backplaterightdown", upgraded);
-        Assert.DoesNotContain("Name: back platerightdown", upgraded);
+        Assert.Contains("Name: backplaterightdown", skeleton);
+        Assert.DoesNotContain("Name: back platerightdown", skeleton);
     }
 
     [Fact]
