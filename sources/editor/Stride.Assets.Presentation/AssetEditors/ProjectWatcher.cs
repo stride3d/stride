@@ -318,7 +318,8 @@ namespace Stride.Assets.Presentation.AssetEditors
         private async Task<AssemblyChangedEvent> FileChangeTransformation(FileEvent e)
         {
             var renameEvent = e as FileRenameEvent;
-            // For a rename, the old path is what identifies the existing document/tracked assembly.
+            // For a rename, the old path is what identifies the existing document/tracked assembly,
+            // and the new path has the content (a tool that saves through a temporary file renames it to the real name).
             var changedFile = renameEvent?.OldFullPath ?? e.FullPath;
 
             foreach (var trackedAssembly in SnapshotTrackedAssemblies())
@@ -328,12 +329,13 @@ namespace Stride.Assets.Presentation.AssetEditors
                     return new AssemblyChangedEvent(trackedAssembly.LoadedAssembly, AssemblyChangeType.Binary, changedFile, trackedAssembly.Project);
 
                 // The .csproj itself changed: reload the MSBuild project and Roslyn workspace.
-                if (string.Equals(trackedAssembly.Project.FilePath, changedFile, StringComparison.OrdinalIgnoreCase))
+                var projectFile = trackedAssembly.Project.FilePath;
+                if (string.Equals(projectFile, changedFile, StringComparison.OrdinalIgnoreCase) || string.Equals(projectFile, e.FullPath, StringComparison.OrdinalIgnoreCase))
                 {
                     // One save raises several events, handled one after the other (each waits for the reload below).
                     // An empty file is a save in progress: a later event brings its content. The same content as
                     // the last load has nothing new.
-                    var projectFileContent = TryReadProjectFile(changedFile);
+                    var projectFileContent = TryReadProjectFile(projectFile);
                     if (projectFileContent == string.Empty || (projectFileContent != null && projectFileContent == trackedAssembly.ProjectFileContent))
                         return null;
 
@@ -342,13 +344,10 @@ namespace Stride.Assets.Presentation.AssetEditors
                     return new AssemblyChangedEvent(trackedAssembly.LoadedAssembly, AssemblyChangeType.Project, trackedAssembly.Project.FilePath, trackedAssembly.Project);
                 }
 
-                var directoryName = Path.GetDirectoryName(trackedAssembly.Project.FilePath) + Path.DirectorySeparatorChar;
-                var changedFileDirectoryName = Path.GetDirectoryName(changedFile) + Path.DirectorySeparatorChar;
-
-                // Only handle .cs files under this project's directory (DefaultItems auto import *.cs).
+                // Only handle .cs files under this project's directory (DefaultItems auto import *.cs), at either path of a rename.
                 // TODO: Check actual unevaluated .csproj to get the auto includes/excludes?
-                if (Path.GetExtension(changedFile)?.ToLowerInvariant() != ".cs"
-                    || !changedFileDirectoryName.StartsWith(directoryName, StringComparison.OrdinalIgnoreCase))
+                var directoryName = Path.GetDirectoryName(projectFile) + Path.DirectorySeparatorChar;
+                if (!IsProjectScript(changedFile, directoryName) && !IsProjectScript(e.FullPath, directoryName))
                     continue;
 
                 switch (e.ChangeType)
@@ -373,6 +372,12 @@ namespace Stride.Assets.Presentation.AssetEditors
             }
 
             return null;
+        }
+
+        private static bool IsProjectScript(string path, string projectDirectory)
+        {
+            return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                && (Path.GetDirectoryName(path) + Path.DirectorySeparatorChar).StartsWith(projectDirectory, StringComparison.OrdinalIgnoreCase);
         }
 
         // Re-reads StrideContainsAssetTypes from the csproj and, if editor loadability flipped compared to
