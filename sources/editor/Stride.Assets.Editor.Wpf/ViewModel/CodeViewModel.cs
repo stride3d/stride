@@ -142,6 +142,12 @@ namespace Stride.Assets.Presentation.ViewModel
                     // InvokeTask (not InvokeAsync) so the batch is actually awaited: no reentrancy, exceptions observed.
                     await InvokeReconcile(async () =>
                     {
+                        // A rename onto the file of a document replaces its text (a tool that saves through a temporary file).
+                        // Found before the reconcile, which adds the documents of new files.
+                        var textChanges = events.Where(x => x.ChangeType == AssemblyChangeType.Source
+                            || (x.SourceChangeType == FileEventChangeType.Renamed && workspace.CurrentSolution.GetDocumentIdsWithFilePath(x.ChangedFile).Any()))
+                            .ToList();
+
                         // Structural changes first: .csproj reloads and .cs add/remove/rename asset reconciliation.
                         foreach (var e in events.Where(x => x.ChangeType is AssemblyChangeType.Project or AssemblyChangeType.ProjectAssets))
                         {
@@ -158,7 +164,7 @@ namespace Stride.Assets.Presentation.ViewModel
                         }
 
                         // Then document text reloads.
-                        foreach (var e in events.Where(x => x.ChangeType == AssemblyChangeType.Source))
+                        foreach (var e in textChanges)
                         {
                             try
                             {
