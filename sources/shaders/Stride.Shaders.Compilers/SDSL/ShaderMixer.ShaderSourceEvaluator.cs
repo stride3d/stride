@@ -144,6 +144,8 @@ public partial class ShaderMixer
         }
 
         // --- Step 3: Main loop — detect stage members, process compositions, promote to parent ---
+        // At the root, the order of the override chains: the classes that the compositions of a root shader promoted come after it
+        var dispatchOrder = new List<string>();
         for (int shaderIndex = 0; shaderIndex < mixinList.Count; shaderIndex++)
         {
             var shaderName = mixinList[shaderIndex];
@@ -157,6 +159,7 @@ public partial class ShaderMixer
             bool hasStage = HasStageMembersOrCompositions(shaderBuffers);
 
             // Discover and recursively process compositions
+            var firstPromoted = result.Mixins.Count;
             ProcessCompositions(shaderLoader, context, shaderBuffers, shaderName.ClassName, shaderMixinSource, compositions, promoteToParentForCompositions, needsFullImport, compositionPath, rootMixinSource, rootCompositions);
 
             // Promote to parent level if this shader has stage members or needs full import
@@ -166,6 +169,14 @@ public partial class ShaderMixer
             // Add to result *after* compositions are processed — a composition might add a "stage" inheritance
             // that defines a struct, and that must come before the composition shader that uses it.
             result.Mixins.Add(shaderName);
+
+            if (promoteToParent == null)
+            {
+                var promoted = result.Mixins[firstPromoted..^1];
+                dispatchOrder.AddRange(promoted.Where(mixinList.Contains).Select(x => x.ClassName));
+                dispatchOrder.Add(shaderName.ClassName);
+                dispatchOrder.AddRange(promoted.Where(x => !mixinList.Contains(x)).Select(x => x.ClassName));
+            }
         }
 
         // --- Step 4: Post-processing (root only) — upgrade stage-only to full import ---
@@ -181,6 +192,11 @@ public partial class ShaderMixer
                     result.Mixins[i] = new ShaderClassInstantiation(mixin.ClassName, mixin.GenericArguments) { Buffer = mixin.Buffer, Symbol = mixin.Symbol };
                 }
             }
+
+            // The classes a composition holds override the stage methods of the root shader that declares the composition
+            var dispatchIndices = dispatchOrder.Select((name, index) => (name, index)).ToDictionary(x => x.name, x => x.index);
+            foreach (var mixin in result.Mixins)
+                mixin.DispatchIndex = dispatchIndices[mixin.ClassName];
         }
     }
 
