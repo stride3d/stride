@@ -1253,12 +1253,54 @@ public sealed partial class SessionViewModel : DirtiableEditableViewModel, IAsse
             }
         }
 
+        // Every question is asked before the transaction opens: a transaction held across an await can end while a later one is still open
+        FixAssetReferencesViewModel? fixReferences = null;
+        if (allAssetsToDelete.Count > 0)
+        {
+            var hashIds = new HashSet<AssetId>();
+            hashIds.AddRange(allAssetsToDelete.Select(x => x.Id));
+            var hasReferencesToFix =
+                allAssetsToDelete
+                    .SelectMany(x => DependencyManager.ComputeDependencies(x.AssetItem.Id, AssetDependencySearchOptions.In, ContentLinkType.Reference)?.LinksIn ?? [])
+                    .Where(x => !hashIds.Contains(x.Item.Id))
+                    .Any(x => GetAssetById(x.Item.Id) != null);
+            if (hasReferencesToFix)
+            {
+                fixReferences = new FixAssetReferencesViewModel(ServiceProvider, this, allAssetsToDelete, DependencyManager);
+                fixReferences.Initialize(allAssetsToDelete);
+                if (!fixReferences.IsCompleted && !await ServiceProvider.Get<IEditorDialogService>().ShowFixAssetReferencesDialogAsync(fixReferences))
+                    return false;
+            }
+        }
+
+        // Note: a system package should never be selected. UI rules should ensure that the user cannot attempt a system package deletion.
+        if (packagesToDelete.Any(x => x.Package.IsReadOnly))
+        {
+            await Dialogs.MessageBoxAsync(Tr._p("Message", "Stride can't delete the system package."), MessageBoxButton.OK, MessageBoxImage.Information);
+            packagesToDelete.RemoveAll(x => x.Package.IsReadOnly);
+        }
+        if (packagesToDelete.Count > 0 && !await ConfirmAsync(Tr._p("Message", "Are you sure you want to delete this package? The package files will remain on the disk.")))
+            packagesToDelete.Clear();
+
+        // The references to the deleted packages are deleted with them, without a question
+        var referencesToDeletedPackages = AllPackages.Except(packagesToDelete)
+            .SelectMany(p => p.Dependencies.Content)
+            .Where(r => packagesToDelete.Contains(r.Target)).ToList();
+        dependenciesToDelete.RemoveAll(referencesToDeletedPackages.Contains);
+        if (dependenciesToDelete.Count > 0 && !await ConfirmAsync(Tr._p("Message", "Are you sure you want to delete this dependency?")))
+            dependenciesToDelete.Clear();
+
+        if (locations.OfType<AssetMountPointViewModel>().Any())
+        {
+            // We can't delete a root directory
+            await Dialogs.MessageBoxAsync(Tr._p("Message", "Asset root folders can't be deleted."), MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        if (projectsToDelete.Count > 0 && !await ConfirmAsync(Tr._p("Message", "Are you sure you want to delete these projects?")))
+            projectsToDelete.Clear();
+
         using (var transaction = undoRedoService.CreateTransaction())
         {
-            var systemPackageWarningDisplayed = false;
-            var confirmationPackageDisplayed = false;
-            var confirmationProjectDisplayed = false;
-            var confirmationDependencyDisplayed = false;
             var packagesDeleted = 0;
             var assetsDeleted = 0;
             var directoriesDeleted = 0;
@@ -1266,75 +1308,19 @@ public sealed partial class SessionViewModel : DirtiableEditableViewModel, IAsse
             var dependencyDeleted = 0;
             var message = string.Empty;
 
-            // Fix asset references
-            if (allAssetsToDelete.Count > 0)
-            {
-                var hashIds = new HashSet<AssetId>();
-                hashIds.AddRange(allAssetsToDelete.Select(x => x.Id));
-                var hasReferencesToFix =
-                    allAssetsToDelete
-                        .SelectMany(x => DependencyManager.ComputeDependencies(x.AssetItem.Id, AssetDependencySearchOptions.In, ContentLinkType.Reference)?.LinksIn ?? [])
-                        .Where(x => !hashIds.Contains(x.Item.Id))
-                        .Any(x => GetAssetById(x.Item.Id) != null);
-                if (hasReferencesToFix)
-                {
-                    var fixReferences = new FixAssetReferencesViewModel(ServiceProvider, this, allAssetsToDelete, DependencyManager);
-                    fixReferences.Initialize(allAssetsToDelete);
-                    if (!fixReferences.IsCompleted && !await ServiceProvider.Get<IEditorDialogService>().ShowFixAssetReferencesDialogAsync(fixReferences))
-                        return false;
+            fixReferences?.ProcessFixes();
 
-                    fixReferences.ProcessFixes();
-                }
-            }
-
-            // Delete selected packages
             foreach (var selectedPackage in packagesToDelete)
             {
-                // Note: this should never happen. UI rules should ensure that the user cannot attempt a system package deletion.
-                if (selectedPackage.Package.IsReadOnly && !systemPackageWarningDisplayed)
-                {
-                    await Dialogs.MessageBoxAsync(Tr._p("Message", "Stride can't delete the system package."), MessageBoxButton.OK, MessageBoxImage.Information);
-                    systemPackageWarningDisplayed = true;
-                    continue;
-                }
-
-                if (!confirmationPackageDisplayed)
-                {
-                    var buttons = DialogButtons.Create([Tr._p("Button", "Delete"), Tr._p("Button", "Cancel")], 1, 2);
-                    var result = await Dialogs.MessageBoxAsync(Tr._p("Message", "Are you sure you want to delete this package? The package files will remain on the disk."), buttons, MessageBoxImage.Question);
-                    if (result != 1)
-                        break;
-                }
-                confirmationPackageDisplayed = true;
                 message = $"Delete package '{selectedPackage.Name}'";
                 selectedPackage.Delete();
                 ++packagesDeleted;
             }
 
-            // Delete package dependencies for deleted package in first pass
-            var referencesToDeletedPackages = AllPackages.Except(packagesToDelete)
-                .SelectMany(p => p.Dependencies.Content)
-                .Where(r => packagesToDelete.Contains(r.Target)).ToList();
-            foreach (var dependency in referencesToDeletedPackages)
+            foreach (var dependency in referencesToDeletedPackages.Concat(dependenciesToDelete))
             {
                 message = $"Delete dependency '{dependency.Name}'";
                 dependency.Delete();
-                ++dependencyDeleted;
-            }
-
-            // Delete selected package dependencies
-            foreach (var selectedDependency in dependenciesToDelete.Except(referencesToDeletedPackages))
-            {
-                if (!confirmationDependencyDisplayed)
-                {
-                    var buttons = DialogButtons.Create([Tr._p("Button", "Delete"), Tr._p("Button", "Cancel")], 1, 2);
-                    var result = await Dialogs.MessageBoxAsync(Tr._p("Message", "Are you sure you want to delete this dependency?"), buttons, MessageBoxImage.Question);
-                    if (result != 1)
-                        break;
-                }
-                confirmationDependencyDisplayed = true;
-                message = $"Delete dependency '{selectedDependency.Name}'";
-                selectedDependency.Delete();
                 ++dependencyDeleted;
             }
 
@@ -1365,24 +1351,9 @@ public sealed partial class SessionViewModel : DirtiableEditableViewModel, IAsse
                 ++directoriesDeleted;
             }
 
-            // Delete asset mount points
-            if (locations.OfType<AssetMountPointViewModel>().Any())
-            {
-                // We can't delete a root directory
-                await Dialogs.MessageBoxAsync(Tr._p("Message", "Asset root folders can't be deleted."), MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-
             // Delete projects
             foreach (var project in projectsToDelete)
             {
-                if (!confirmationProjectDisplayed)
-                {
-                    var buttons = DialogButtons.Create([Tr._p("Button", "Delete"), Tr._p("Button", "Cancel")], 1, 2);
-                    var result = await Dialogs.MessageBoxAsync(Tr._p("Message", "Are you sure you want to delete these projects?"), buttons, MessageBoxImage.Question);
-                    if (result != 1)
-                        break;
-                }
-                confirmationProjectDisplayed = true;
                 message = $"Delete project '{project.Name}'";
                 project.Delete();
                 ++projectsDeleted;
@@ -1410,6 +1381,12 @@ public sealed partial class SessionViewModel : DirtiableEditableViewModel, IAsse
         CheckConsistency();
 
         return true;
+
+        async Task<bool> ConfirmAsync(string question)
+        {
+            var buttons = DialogButtons.Create([Tr._p("Button", "Delete"), Tr._p("Button", "Cancel")], 1, 2);
+            return await Dialogs.MessageBoxAsync(question, buttons, MessageBoxImage.Question) == 1;
+        }
     }
 
     /// <summary>

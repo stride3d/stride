@@ -159,20 +159,16 @@ public class ModelViewModel : ImportedAssetViewModel<ModelAsset>
         if (Session.ActiveAssetView is not { } assetView)
             return;
 
-        using (var transaction = UndoRedoService.CreateTransaction())
-        {
-            var template = Session.FindTemplates(TemplateScope.Asset).SingleOrDefault(x => x.Id == SkeletonFromFileTemplateId);
-            if (template != null)
-            {
-                var skeleton = (await assetView.RunAssetTemplateAsync(template, [source])).SingleOrDefault();
-                if (skeleton == null)
-                    return;
+        var template = Session.FindTemplates(TemplateScope.Asset).SingleOrDefault(x => x.Id == SkeletonFromFileTemplateId);
+        if (template == null)
+            return;
 
-                var skeletonNode = AssetRootNode[nameof(ModelAsset.Skeleton)];
-                var reference = ContentReferenceHelper.CreateReference<Skeleton>(skeleton);
-                skeletonNode.Update(reference);
-            }
-            UndoRedoService.SetName(transaction, "Create Skeleton");
-        }
+        // The reference is set in the undo entry that creates the skeleton, once the dialogs of the template are closed
+        await assetView.RunAssetTemplateAsync(template, [source], newAssets =>
+        {
+            if (newAssets.SingleOrDefault() is { } skeleton)
+                AssetRootNode[nameof(ModelAsset.Skeleton)].Update(ContentReferenceHelper.CreateReference<Skeleton>(skeleton));
+            return "Create Skeleton";
+        });
     }
 }

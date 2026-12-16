@@ -424,26 +424,24 @@ public abstract class AssetCompositeHierarchyEditorViewModel<TAssetPartDesign, T
         if (text is null)
             return;
 
-        var undoRedo = Session.UndoRedoService;
-        using var transaction = undoRedo.CreateTransaction();
-        string actionName;
-        if (asRoot)
-        {
-            // Paste at the root level
-            await PasteIntoItems(text, GetPasteRoot().Yield());
-            actionName = $"Paste into {Asset.Name}";
-        }
-        else
-        {
-            var selectedItems = SelectedContent.OfType<AssetCompositeItemViewModel>().ToList();
-            if (selectedItems.Count == 0)
-                return;
-            // Paste into the selected items
-            await PasteIntoItems(text, selectedItems);
-            actionName = "Paste into selection";
-        }
+        // Paste at the root level, or into the selected items
+        List<AssetCompositeItemViewModel> items = asRoot ? [GetPasteRoot()] : SelectedContent.OfType<AssetCompositeItemViewModel>().ToList();
+        if (items.Count == 0)
+            return;
 
-        undoRedo.SetName(transaction, actionName);
+        var pasteResults = await PreparePasteAsync(text, items);
+        if (pasteResults is null)
+            return;
+
+        var undoRedo = Session.UndoRedoService;
+        // The paste processors make their changes before they return: the transaction ends before their tasks are awaited
+        Task pasted;
+        using (var transaction = undoRedo.CreateTransaction())
+        {
+            pasted = PasteIntoItems(pasteResults);
+            undoRedo.SetName(transaction, asRoot ? $"Paste into {Asset.Name}" : "Paste into selection");
+        }
+        await pasted;
     }
 
     /// <summary>
@@ -471,29 +469,38 @@ public abstract class AssetCompositeHierarchyEditorViewModel<TAssetPartDesign, T
     }
 
     /// <summary>
-    /// Pastes the given copied text into the given items.
+    /// Reads the copied text for each of the given items, and tells the user when it can't be pasted into one of them.
     /// </summary>
-    protected async Task PasteIntoItems(string text, IEnumerable<AssetCompositeItemViewModel> items)
+    /// <returns>What to paste into each item, or <c>null</c> when nothing is pasted.</returns>
+    private async Task<Dictionary<AssetCompositeItemViewModel, IPasteResult>?> PreparePasteAsync(string text, IEnumerable<AssetCompositeItemViewModel> items)
     {
-        ArgumentNullException.ThrowIfNull(items);
         if (ServiceProvider.TryGet<ICopyPasteService>() is not { } copyPasteService)
-            return;
+            return null;
 
         var pasteResults = new Dictionary<AssetCompositeItemViewModel, IPasteResult>();
         foreach (var item in items)
         {
             var pasteResult = copyPasteService.DeserializeCopiedData(text, item.Asset.Asset, typeof(TAssetPart));
             if (pasteResult.Items.Count == 0)
-                return;
+                return null;
 
             if (!CanPasteIntoItem(pasteResult, item, out var error))
             {
                 await ServiceProvider.Get<IDialogService>().MessageBoxAsync(error!, MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
+                return null;
             }
 
             pasteResults.Add(item, pasteResult);
         }
+        return pasteResults;
+    }
+
+    /// <summary>
+    /// Pastes the prepared data into their items.
+    /// </summary>
+    private Task PasteIntoItems(Dictionary<AssetCompositeItemViewModel, IPasteResult> pasteResults)
+    {
+        var pastes = new List<Task>();
         foreach (var (item, pasteResult) in pasteResults)
         {
             var targetContent = item.GetNodePath().GetNode();
@@ -502,9 +509,11 @@ public abstract class AssetCompositeHierarchyEditorViewModel<TAssetPartDesign, T
             var nodeAccessor = new NodeAccessor(targetContent, NodeIndex.Empty);
             foreach (var pasteItem in pasteResult.Items)
             {
-                await (pasteItem.Processor?.Paste(pasteItem, item.Asset.PropertyGraph, ref nodeAccessor, ref propertyContainer) ?? Task.CompletedTask);
+                if (pasteItem.Processor?.Paste(pasteItem, item.Asset.PropertyGraph, ref nodeAccessor, ref propertyContainer) is { } paste)
+                    pastes.Add(paste);
             }
         }
+        return Task.WhenAll(pastes);
     }
 
     /// <summary>

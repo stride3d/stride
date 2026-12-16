@@ -54,7 +54,10 @@ namespace Stride.Core.Assets.Editor.Services
         /// <param name="propertyGraph"></param>
         /// <param name="nodeAccessor">An acessor to the target content where the data will be pasted.</param>
         /// <param name="propertyContainer">A property container to pass specific information to a processor.</param>
-        /// <returns>A tuple representing the result of the operation, containing a message and a boolean.</returns>
+        /// <returns>A task that carries the errors of the paste.</returns>
+        /// <remarks>
+        /// Make the changes before this method returns: they go in the undo transaction of the paste, which ends before the task is awaited.
+        /// </remarks>
         [NotNull]
         Task Paste([NotNull] IPasteItem pasteResultItem, AssetPropertyGraph propertyGraph, ref NodeAccessor nodeAccessor, ref PropertyContainer propertyContainer);
     }

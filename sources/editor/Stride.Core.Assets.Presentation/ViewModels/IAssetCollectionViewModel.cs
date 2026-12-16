@@ -59,7 +59,8 @@ namespace Stride.Core.Assets.Presentation.ViewModels
         /// </summary>
         /// <param name="template">The asset template to run.</param>
         /// <param name="files">The source files to import, or <c>null</c> when the template asks for them itself.</param>
+        /// <param name="changeWithNewAssets">A change made in the undo entry that creates the assets, or <c>null</c>. It receives the new assets and returns the name of the entry.</param>
         /// <returns>The new assets; none when nothing was created.</returns>
-        Task<List<AssetViewModel>> RunAssetTemplateAsync(TemplateDescription template, IList<UFile> files);
+        Task<List<AssetViewModel>> RunAssetTemplateAsync(TemplateDescription template, IList<UFile> files, Func<IReadOnlyList<AssetViewModel>, string> changeWithNewAssets = null);
     }
 }
