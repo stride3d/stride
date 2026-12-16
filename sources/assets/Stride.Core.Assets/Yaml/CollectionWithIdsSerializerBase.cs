@@ -194,7 +194,7 @@ public abstract class CollectionWithIdsSerializerBase : DictionarySerializer
 
     protected override KeyValuePair<object, object> ReadDictionaryItem(ref ObjectContext objectContext, KeyValuePair<Type, Type> keyValueTypes)
     {
-        var keyResult = objectContext.ObjectSerializerBackend.ReadDictionaryKey(ref objectContext, keyValueTypes.Key);
+        var keyResult = ReadDictionaryKey(ref objectContext, keyValueTypes.Key);
         var peek = objectContext.SerializerContext.Reader.Peek<Scalar>();
         if (Equals(peek?.Value, YamlDeletedKey))
         {

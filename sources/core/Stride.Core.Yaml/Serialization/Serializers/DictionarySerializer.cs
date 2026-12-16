@@ -184,9 +184,33 @@ namespace Stride.Core.Yaml.Serialization.Serializers
         /// <returns>A <see cref="KeyValuePair{Object, Object}"/> representing the dictionary item.</returns>
         protected virtual KeyValuePair<object, object> ReadDictionaryItem(ref ObjectContext objectContext, KeyValuePair<Type, Type> keyValueTypes)
         {
-            var keyResult = objectContext.ObjectSerializerBackend.ReadDictionaryKey(ref objectContext, keyValueTypes.Key);
+            var keyResult = ReadDictionaryKey(ref objectContext, keyValueTypes.Key);
             var valueResult = objectContext.ObjectSerializerBackend.ReadDictionaryValue(ref objectContext, keyValueTypes.Value, keyResult);
             return new KeyValuePair<object, object>(keyResult, valueResult);
+        }
+
+        /// <summary>
+        /// Reads the key of a dictionary item. When it can't be read and errors are allowed, skips the rest of the item before rethrowing.
+        /// </summary>
+        /// <param name="objectContext">The object context.</param>
+        /// <param name="keyType">The type of the key.</param>
+        /// <returns>The key of the dictionary item.</returns>
+        protected object ReadDictionaryKey(ref ObjectContext objectContext, Type keyType)
+        {
+            var reader = objectContext.Reader;
+            var depth = reader.CurrentDepth;
+            var keyEvent = reader.Parser.Current;
+            try
+            {
+                return objectContext.ObjectSerializerBackend.ReadDictionaryKey(ref objectContext, keyType);
+            }
+            catch (YamlException) when (objectContext.SerializerContext.AllowErrors)
+            {
+                // Skip the value too, or ReadDictionaryItems reads it as the next key
+                reader.Skip(depth, reader.Parser.Current == keyEvent);
+                reader.Skip();
+                throw;
+            }
         }
 
         /// <summary>
