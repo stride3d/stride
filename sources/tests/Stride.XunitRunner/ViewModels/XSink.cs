@@ -22,6 +22,7 @@ public sealed class XSink : IExecutionSink
     {
         return message.Dispatch<ITestCaseFinished>(messageTypes, HandleTestCaseFinished)
             && message.Dispatch<ITestCaseStarting>(messageTypes, HandleTestCaseStarting)
+            && message.Dispatch<ITestPassed>(messageTypes, HandleTestPassed)
             && message.Dispatch<ITestFailed>(messageTypes, HandleTestFailed)
             && message.Dispatch<ITestSkipped>(messageTypes, HandleTestSkipped)
             && message.Dispatch<IErrorMessage>(messageTypes, _ => Interlocked.Increment(ref errors))
@@ -36,6 +37,7 @@ public sealed class XSink : IExecutionSink
 
     public MessageHandler<ITestCaseFinished>? HandleTestCaseFinished;
     public MessageHandler<ITestCaseStarting>? HandleTestCaseStarting;
+    public MessageHandler<ITestPassed>? HandleTestPassed;
     public MessageHandler<ITestFailed>? HandleTestFailed;
     public MessageHandler<ITestSkipped>? HandleTestSkipped;
 

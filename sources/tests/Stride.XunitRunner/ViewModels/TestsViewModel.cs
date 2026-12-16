@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Reflection;
 using Avalonia.Threading;
@@ -216,6 +217,12 @@ public class TestsViewModel : ViewModelBase
                     PropagateGroupState();
                 });
 
+                // The state of a case comes from the results of its tests: the counts of ITestCaseFinished
+                // still say failed when Skip.If skips a test
+                var results = new ConcurrentDictionary<string, TestResults>();
+                void AddResult(ITestResultMessage message, TestResults result)
+                    => results.AddOrUpdate(message.TestCase.UniqueID, result, (_, previous) => previous | result);
+
                 var sink = new XSink
                 {
                     HandleTestCaseStarting = args =>
@@ -240,8 +247,10 @@ public class TestsViewModel : ViewModelBase
                             });
                         }
                     },
+                    HandleTestPassed = args => AddResult(args.Message, TestResults.Passed),
                     HandleTestFailed = args =>
                     {
+                        AddResult(args.Message, TestResults.Failed);
                         if (testCaseViewModels.TryGetValue(args.Message.TestCase.UniqueID, out var vm))
                         {
                             var msg = args.Message.Messages is { Length: > 0 } msgs ? string.Join("\n", msgs) : null;
@@ -253,13 +262,7 @@ public class TestsViewModel : ViewModelBase
                             });
                         }
                     },
-                    HandleTestSkipped = args =>
-                    {
-                        if (testCaseViewModels.TryGetValue(args.Message.TestCase.UniqueID, out var vm))
-                        {
-                            Dispatcher.UIThread.Post(() => vm.Skipped = true);
-                        }
-                    },
+                    HandleTestSkipped = args => AddResult(args.Message, TestResults.Skipped),
                     HandleTestCaseFinished = args =>
                     {
                         var id = args.Message.TestCase.UniqueID;
@@ -273,8 +276,9 @@ public class TestsViewModel : ViewModelBase
                         liveTimer.Change(System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
                         if (testCaseViewModels.TryGetValue(id, out var vm))
                         {
-                            var failed = args.Message.TestsFailed > 0;
-                            var skipped = args.Message.TestsSkipped > 0 && args.Message.TestsFailed == 0 && args.Message.TestsRun == 0;
+                            results.TryRemove(id, out var result);
+                            var failed = result.HasFlag(TestResults.Failed);
+                            var skipped = result == TestResults.Skipped;
                             var elapsed = args.Message.ExecutionTime;
                             var output = (outBuf, errBuf) switch
                             {
@@ -286,7 +290,7 @@ public class TestsViewModel : ViewModelBase
                             Dispatcher.UIThread.Post(() =>
                             {
                                 vm.Failed = failed;
-                                vm.Succeeded = !failed && !skipped;
+                                vm.Succeeded = !failed && result.HasFlag(TestResults.Passed);
                                 vm.Skipped = skipped;
                                 vm.Running = false;
                                 vm.ElapsedSeconds = elapsed;
@@ -642,5 +646,14 @@ public class TestsViewModel : ViewModelBase
     {
         get;
         set => SetValue(ref field, value);
+    }
+
+    [Flags]
+    private enum TestResults
+    {
+        None = 0,
+        Passed = 1,
+        Failed = 2,
+        Skipped = 4,
     }
 }
