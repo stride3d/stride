@@ -43,7 +43,7 @@ internal sealed class CrashReporterViewModel : ObservableObject
         this.pickSavePath = pickSavePath;
 
         Groups = new ObservableCollection<CrashGroupViewModel>(session.Groups.Select(crash => new CrashGroupViewModel(crash, session.DumpPath(crash), session.DumpSize(crash))));
-        Title = $"{ApplicationName(session.Groups)} crash report";
+        Title = $"{ApplicationName(session.Groups)} {(AllNonFatal(session.Groups) ? "error" : "crash")} report";
         Header = ComputeHeader(session.Groups, duringBuild: session.IsSessionScoped);
         FullReport = string.Join("\n\n----------------------------------------\n\n", Groups.Select(group => group.ReportText));
         canSend = !session.IsDisabled;
@@ -248,10 +248,24 @@ internal sealed class CrashReporterViewModel : ObservableObject
     private static string ApplicationName(IReadOnlyList<Stride.CrashReport.StoredCrash> groups)
         => groups.Select(crash => crash.Application).FirstOrDefault(name => !string.IsNullOrEmpty(name)) ?? "A Stride tool";
 
-    // A crash routed from a build reads "during the last build"; a host's own crash (--capture, --host-pid) reads as such.
+    private static bool AllNonFatal(IReadOnlyList<Stride.CrashReport.StoredCrash> groups) => groups.All(crash => crash.NonFatal);
+
+    // An error the host recovered from says what the host was doing; a crash routed from a build reads "during the last
+    // build"; a host's own crash (--capture, --host-pid) reads as such.
     private static string ComputeHeader(IReadOnlyList<Stride.CrashReport.StoredCrash> groups, bool duringBuild)
     {
         var count = groups.Count;
+        if (AllNonFatal(groups))
+        {
+            var report = count == 1 ? groups[0].ToReportData() : null;
+            var activity = report?["Activity"];
+            var error = !string.IsNullOrEmpty(activity) ? $"an error while {activity}" : count == 1 ? "an error" : $"{count} errors";
+            var header = $"{ApplicationName(groups)} hit {error} and kept running. Sending the report helps us fix it.";
+            // Who threw is not whose bug it is: the user decides
+            if (report?["ProjectMethod"] is { Length: > 0 } projectMethod)
+                header += $"\n\nThe error was thrown in your project's code ({projectMethod}). If it is a bug in your code, fix it there; send the report if you think {ApplicationName(groups)} caused it.";
+            return header;
+        }
         var crashes = count == 1 ? "a crash" : $"{count} distinct crashes";
         return duringBuild
             ? $"{ApplicationName(groups)} hit {crashes} during the last build. Sending the report helps us fix them."

@@ -5,6 +5,7 @@
 using Stride.Assets.Editor.AssetEditors.GameEditor.Services;
 using Stride.Assets.Editor.ViewModels;
 using Stride.Core.Extensions;
+using Stride.CrashReport;
 using Stride.Editor.EditorGame.Game;
 
 namespace Stride.Assets.Editor.EditorGame;
@@ -19,6 +20,7 @@ public sealed class EditorGameRecoveryService : EditorGameServiceBase, IEditorGa
 {
     private readonly EditorGameHost host;
     private EditorServiceGame? game;
+    private CapturedError? lastError; // UI thread
 
     public EditorGameRecoveryService(IGameEditorViewModel editor)
     {
@@ -39,6 +41,14 @@ public sealed class EditorGameRecoveryService : EditorGameServiceBase, IEditorGa
         // The game draws again
         game.Faulted = false;
         host.LastException = null;
+        lastError = null;
+    }
+
+    void IEditorGameRecoveryViewModelService.SendErrorReport()
+    {
+        host.Dispatcher.EnsureAccess();
+
+        lastError?.Send();
     }
 
     /// <inheritdoc />
@@ -55,6 +65,12 @@ public sealed class EditorGameRecoveryService : EditorGameServiceBase, IEditorGa
             return;
 
         e.Handled = true;
-        host.Dispatcher.InvokeAsync(() => host.LastException = e.Exception).Forget();
+        // Captured now, on the game thread in its catch block, for a report the user may ask for later
+        var error = NonFatalErrorReporting.Capture(e.Exception, "updating or drawing the view of an asset editor");
+        host.Dispatcher.InvokeAsync(() =>
+        {
+            lastError = error;
+            host.LastException = e.Exception;
+        }).Forget();
     }
 }

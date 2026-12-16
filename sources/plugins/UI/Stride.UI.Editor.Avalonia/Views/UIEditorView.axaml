@@ -332,10 +332,12 @@
               <StackPanel Grid.Row="2" Margin="20" Spacing="4">
                 <TextBlock HorizontalAlignment="Center"
                            Text="{sd:LocalizeString Before you resume\, fix the failing asset (likely a UI page or UI library).}"/>
-                <UniformGrid HorizontalAlignment="Center" Rows="1" Columns="2">
+                <UniformGrid HorizontalAlignment="Center" Rows="1" Columns="3">
                   <Button Content="{sd:LocalizeString Resume, Context=Button}" Command="{Binding GameHost.ResumeCommand}"
                           Padding="24,8" Margin="10,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                   <Button Content="{sd:LocalizeString Copy error to clipboard, Context=Button}" Command="{Binding GameHost.CopyErrorToClipboardCommand}"
+                          Padding="24,8" Margin="10,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                  <Button Content="{sd:LocalizeString Send report…, Context=Button}" Command="{Binding GameHost.SendErrorReportCommand}"
                           Padding="24,8" Margin="10,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                 </UniformGrid>
               </StackPanel>

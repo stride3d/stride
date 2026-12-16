@@ -45,9 +45,10 @@ internal sealed class CrashSession
 
     /// <summary>
     /// Loads a run directory. The store layout is <c>&lt;base&gt;/&lt;app&gt;/run-*</c>, so the app id and base
-    /// are the run's parent and grandparent — enough to also reach the app's suppression list.
+    /// are the run's parent and grandparent — enough to also reach the app's suppression list. A run the user
+    /// <paramref name="requested"/> keeps the crashes they chose not to see again.
     /// </summary>
-    public static CrashSession Load(string runDirectory, string? dsnOverride, bool sessionScoped, int? hostProcessId = null, IntPtr ownerWindow = default)
+    public static CrashSession Load(string runDirectory, string? dsnOverride, bool sessionScoped, int? hostProcessId = null, IntPtr ownerWindow = default, bool requested = false)
     {
         var full = Path.GetFullPath(runDirectory);
         var appDir = Directory.GetParent(full) ?? throw new ArgumentException($"'{runDirectory}' has no parent app directory.");
@@ -58,7 +59,7 @@ internal sealed class CrashSession
         var dsn = CrashReportSender.ResolveDsn(dsnOverride);
 
         // Defensive: capture already skips suppressed signatures, but never re-surface one that slipped through.
-        var groups = run.Read().Where(crash => !store.IsSuppressed(crash.Signature, crash.Version)).ToList();
+        var groups = run.Read().Where(crash => requested || !store.IsSuppressed(crash.Signature, crash.Version)).ToList();
         return new CrashSession(store, run, dsn, sessionScoped, hostProcessId, ownerWindow, groups);
     }
 

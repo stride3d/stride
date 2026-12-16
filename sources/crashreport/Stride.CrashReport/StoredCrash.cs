@@ -32,6 +32,9 @@ public sealed class StoredCrash
     /// <summary>Dedup key (exception type + top frame + step kind). Identical crashes share it.</summary>
     public string Signature { get; set; }
 
+    /// <summary>True for an error the application caught and recovered from (<see cref="NonFatalErrorReporting"/>), false for a crash.</summary>
+    public bool NonFatal { get; set; }
+
     /// <summary>How many times this signature occurred; bumped on write when a repeat is stored.</summary>
     public int Count { get; set; } = 1;
 

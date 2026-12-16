@@ -14,5 +14,10 @@ namespace Stride.Assets.Editor.AssetEditors.GameEditor.Services
         /// Lets the game run again after an exception.
         /// </summary>
         void Resume();
+
+        /// <summary>
+        /// Opens the crash reporter on the exception that paused the game, as it was when the game failed.
+        /// </summary>
+        void SendErrorReport();
     }
 }

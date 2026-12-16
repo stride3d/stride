@@ -145,6 +145,8 @@ public static partial class Program
         // The managed handlers above can't see a native access violation (native interop, GPU drivers) — it kills
         // the process first. Arm the native handler so such a crash is captured and offered to the reporter too.
         Stride.CrashReport.NativeCrashReporting.Install("GameStudio");
+        // The errors Game Studio recovers from are offered to the reporter too; it marks those the code of the project threw
+        NonFatalErrorReporting.Initialize("GameStudio", StrideVersion.NuGetVersion, Stride.Core.Reflection.AssemblyContainer.IsLoadedByContainer);
         // Sweep crash-routing dirs left by previous sessions.
         CompilerCrashRouting.PruneStaleSessions();
         // Lets the launcher see us during uninstall even when we run as a dotnet process (see HostInstanceMutex).

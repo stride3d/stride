@@ -734,6 +734,8 @@
                           Command="{Binding GameHost.ResumeCommand}"/>
                   <Button x:Name="CopyErrorButton" Content="{sd:LocalizeString Copy error to clipboard, Context=Button}" Padding="24,8"
                           Command="{Binding GameHost.CopyErrorToClipboardCommand}"/>
+                  <Button x:Name="SendErrorReportButton" Content="{sd:LocalizeString Send report…, Context=Button}" Padding="24,8"
+                          Command="{Binding GameHost.SendErrorReportCommand}"/>
                 </StackPanel>
               </StackPanel>
               <ScrollViewer MaxHeight="400" HorizontalScrollBarVisibility="Disabled">

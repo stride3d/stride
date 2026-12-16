@@ -32,8 +32,9 @@ public static class CompilerCrashRouting
     private static nint ownerWindow;
 
     /// <summary>
-    /// Records the native handle of the main window so a surfaced compiler crash opens as a window owned by it: above
-    /// GameStudio, never above other apps, minimized with it, and not modal. Call once the window is shown (UI thread).
+    /// Records the native handle of the main window so a reporter GameStudio opens (a compiler crash, an error it recovered
+    /// from) is a window owned by it: above GameStudio, never above other apps, minimized with it, and not modal. Call once
+    /// the window is shown (UI thread).
     /// </summary>
     /// <param name="windowHandle">The native handle of the main window, or zero to open the reporter as a top-level window.</param>
     public static void SetOwnerWindow(nint windowHandle)
@@ -41,10 +42,14 @@ public static class CompilerCrashRouting
         ownerWindow = windowHandle;
     }
 
+    /// <summary>The native handle of the main window, or zero (see <see cref="SetOwnerWindow"/>).</summary>
+    internal static nint OwnerWindow => ownerWindow;
+
     /// <summary>
-    /// The per-instance directory the compiler routes this GameStudio's build crashes into, or null when
-    /// crashes should not be surfaced in-editor (save/send/off/unattended) — then the compiler uses the
-    /// default store. Passed to the build as the <c>StrideCrashDir</c> property.
+    /// The per-instance directory the compiler routes this GameStudio's build crashes into, and the errors GameStudio
+    /// recovers from go (<see cref="NonFatalErrorReporting"/>), or null when crashes should not be surfaced in-editor
+    /// (save/send/off/unattended) — then the compiler uses the default store. Passed to the build as the
+    /// <c>StrideCrashDir</c> property.
     /// </summary>
     public static string? CrashDirectory
     {
