@@ -24,13 +24,10 @@
 // THE SOFTWARE.
 
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 
 using Silk.NET.Core.Native;
 using Silk.NET.DXGI;
-using Silk.NET.Direct3D12;
 
 namespace Stride.Graphics;
 
@@ -61,9 +58,6 @@ public unsafe partial class GraphicsOutput
     /// </param>
     /// <returns>Returns the mode that most closely matches <paramref name="modeToMatch"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="targetProfiles"/> is empty and does not specify any graphics profile to test.</exception>
-    /// <exception cref="InvalidOperationException">
-    ///   Coult not create a device with any of the profiles specified in <paramref name="targetProfiles"/>.
-    /// </exception>
     /// <remarks>
     ///   Direct3D devices require UNORM pixel formats.
     ///   <para>
@@ -90,58 +84,21 @@ public unsafe partial class GraphicsOutput
         if (targetProfiles.IsEmpty)
             throw new ArgumentNullException(nameof(targetProfiles));
 
-        var featureLevels = targetProfiles.ToFeatureLevel();
-
-        HResult result = default;
-
-        var nativeAdapter = Adapter.NativeAdapter.AsIUnknown();
-        ComPtr<ID3D12Device> deviceTemp = null;
-
-        for (int i = 0; i < featureLevels.Length; i++)
-        {
-            var featureLevelToTry = featureLevels[i];
-
-            // Create Device D3D12 with feature Level based on profile
-            result = D3D12Runtime.CreateDevice(nativeAdapter, featureLevelToTry, out deviceTemp);
-
-            if (result.IsSuccess)
-                break;
-        }
-
-        if (deviceTemp.IsNull() && result.IsFailure)
-            ThrowNoCompatibleProfile(result, Adapter, targetProfiles);
+        // DXGI takes only a Direct3D 10 or 11 device here. Without one, it matches only the formats of the display modes:
+        // an sRGB format is matched as its UNORM twin, and an unspecified format as the one of the current mode.
+        var format = modeToMatch.Format != PixelFormat.None
+            ? modeToMatch.Format.ToNonSRgb()
+            : CurrentDisplayMode?.Format ?? PixelFormat.None;
+        var modeDescription = (modeToMatch with { Format = format }).ToDescription();
 
         Unsafe.SkipInit(out ModeDesc closestDescription);
-        ModeDesc modeDescription = new()
-        {
-            Width = (uint) modeToMatch.Width,
-            Height = (uint) modeToMatch.Height,
-            RefreshRate = modeToMatch.RefreshRate.ToSilk(),
-            Format = (Format) modeToMatch.Format,
-            Scaling = ModeScaling.Unspecified,
-            ScanlineOrdering = ModeScanlineOrder.Unspecified
-        };
-
-        result = dxgiOutput->FindClosestMatchingMode(in modeDescription, ref closestDescription, deviceTemp);
+        HResult result = dxgiOutput->FindClosestMatchingMode(in modeDescription, ref closestDescription, pConcernedDevice: null);
 
         if (result.IsFailure)
             result.Throw();
 
-        deviceTemp.Release();
-
-        return DisplayMode.FromDescription(in closestDescription);
-
-        //
-        // Logs and throws an exception reporting that no compatible profile was found among the specified ones.
-        //
-        [DoesNotReturn]
-        static void ThrowNoCompatibleProfile(HResult result, GraphicsAdapter adapter, ReadOnlySpan<GraphicsProfile> targetProfiles)
-        {
-            var exception = Marshal.GetExceptionForHR(result.Value)!;
-            Log.Error($"Failed to create Direct3D device using adapter '{adapter.Description}' with profiles: " +
-                      $"{string.Join(", ", targetProfiles.ToArray())}.\nException: {exception}");
-            throw exception;
-        }
+        var closestMode = DisplayMode.FromDescription(in closestDescription);
+        return modeToMatch.Format.IsSRgb ? closestMode with { Format = modeToMatch.Format } : closestMode;
     }
 
     /// <summary>
