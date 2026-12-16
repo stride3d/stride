@@ -331,12 +331,6 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:Stride.Graphics.GraphicsDevice.AllocateMemory(Vortice.Vulkan.VkMemoryPropertyFlags)</Target>
-    <Left>Vulkan</Left>
-    <Right>Direct3D11</Right>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Stride.Graphics.GraphicsResource.AllocateMemory(Vortice.Vulkan.VkMemoryPropertyFlags,Vortice.Vulkan.VkMemoryRequirements)</Target>
     <Left>Vulkan</Left>
     <Right>Direct3D11</Right>
@@ -496,12 +490,6 @@
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Stride.Graphics.GraphicsResourceBase.UnsetNativeDeviceChild</Target>
     <Left>Direct3D12</Left>
-    <Right>Null</Right>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0002</DiagnosticId>
-    <Target>M:Stride.Graphics.GraphicsDevice.AllocateMemory(Vortice.Vulkan.VkMemoryPropertyFlags)</Target>
-    <Left>Vulkan</Left>
     <Right>Null</Right>
   </Suppression>
   <Suppression>
