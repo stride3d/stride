@@ -75,6 +75,7 @@ public static class HostCrashReporting
             crash.Application = application;
             crash.Version = version;
             crash.Environment = CrashReportSender.BuildEnvironment ?? "local";
+            crash.Dsn = CrashReportSender.ResolveDsn();
             crash.TimestampUtc = DateTime.UtcNow.ToString("o");
             crash.Signature = CrashSignature.Compute(exception, application);
             crash.Exceptions = StoredException.Capture(exception);

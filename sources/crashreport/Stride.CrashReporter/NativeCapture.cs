@@ -112,6 +112,8 @@ internal static partial class NativeCapture
         crash.Application = context.Application;
         crash.Version = context.Version;
         crash.Environment = context.Environment;
+        // The reporter ships with its host (the exact package it depends on), so this build's destination is the host's.
+        crash.Dsn = CrashReportSender.ResolveDsn();
         crash.TimestampUtc = DateTime.UtcNow.ToString("o");
         // Signature is set by the caller after symbolication, to prefer the managed fault site over the native frame.
         crash.DumpFileName = Path.GetFileName(dumpPath);

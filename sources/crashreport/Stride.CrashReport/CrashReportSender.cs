@@ -8,7 +8,8 @@ namespace Stride.CrashReport;
 
 /// <summary>
 /// Sends crash reports to Sentry. Official builds (and forks) bake their destination in through the
-/// StrideSentryDsn property; source builds without one send to the dev channel.
+/// StrideSentryDsn property; source builds without one send to the dev channel. A stored crash records the
+/// destination of the app that crashed, so another tool's send reaches the same project.
 /// </summary>
 public static class CrashReportSender
 {
@@ -20,6 +21,9 @@ public static class CrashReportSender
 
     /// <summary>DSN baked in at build time, if any.</summary>
     public static string BuildDsn { get; } = GetMetadata("SentryDsn");
+
+    // The engine's DSN in the CLI's release, for the saved crashes of engine apps that recorded none (older builds).
+    private static readonly string BuildEngineDsn = GetMetadata("SentryEngineDsn");
 
     /// <summary>True when the build opted out of crash sending entirely (StrideSentryDsn=false).</summary>
     public static bool IsDisabled { get; } = GetMetadata("SentryDisabled") == "true";
@@ -70,15 +74,19 @@ public static class CrashReportSender
 
     /// <summary>
     /// Sends a crash a headless tool captured earlier and wrote to disk. The originating process is gone, so
-    /// identity (app / version / environment) and the dump come from the <paramref name="crash"/> file, not
-    /// from this reporter's own assembly.
+    /// identity (app / version / environment), destination and dump come from the <paramref name="crash"/> file,
+    /// not from this sender's own assembly.
     /// </summary>
-    public static Task SendAsync(StoredCrash crash, byte[] dump, string dsn,
+    /// <param name="overrideDsn">A DSN that wins over the crash's own; else the crash's, else this build's.</param>
+    public static Task SendAsync(StoredCrash crash, byte[] dump, string overrideDsn = null,
         IReadOnlyList<(string Name, byte[] Bytes)> attachments = null,
         string feedbackName = null, string feedbackEmail = null, string feedbackMessage = null)
     {
         var (version, commit) = SplitVersion(crash.Version);
         var environment = string.IsNullOrEmpty(crash.Environment) ? "local" : crash.Environment;
+        var dsn = ResolveDsn(!string.IsNullOrEmpty(overrideDsn) ? overrideDsn
+            : !string.IsNullOrEmpty(crash.Dsn) ? crash.Dsn
+            : crash.Application is not ("Launcher" or "Cli") ? BuildEngineDsn : null);
         // No live Exception object survives the handoff; the event is rebuilt from the stored report text.
         return SendCoreAsync(crash.ToReportData(), crash.Application, version, commit, environment,
             exception: null, dsn, dump, attachments, feedbackName, feedbackEmail, feedbackMessage,

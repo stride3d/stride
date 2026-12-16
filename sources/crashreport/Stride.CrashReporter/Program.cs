@@ -26,6 +26,7 @@ namespace Stride.CrashReporter;
 /// asked for one of itself and waits on us (<see cref="NativeCrashReporting.TryDumpThisProcess"/>), then exit, no
 /// window: a scrubbed triage dump, or with <c>--full</c> an unscrubbed full-memory one.</item>
 /// </list>
+/// Each crash is sent to the DSN its app recorded; <c>--dsn</c> sends them all to another one instead (testing, a fork).
 /// </summary>
 internal static class Program
 {

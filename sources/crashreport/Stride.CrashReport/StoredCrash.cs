@@ -9,8 +9,8 @@ namespace Stride.CrashReport;
 /// <summary>
 /// A crash captured to disk by a headless tool (the asset compiler, the CLI), for a separate reporter
 /// process or <c>stride crash send</c> to submit later. The sender runs in a different process than the
-/// one that crashed, so everything it needs — app identity, version, environment, tags — travels in the
-/// file rather than being read from the reporter's own assembly.
+/// one that crashed, so everything it needs — app identity, version, environment, destination, tags — travels in
+/// the file rather than being read from the reporter's own assembly.
 /// </summary>
 public sealed class StoredCrash
 {
@@ -25,6 +25,9 @@ public sealed class StoredCrash
 
     /// <summary>Sentry environment (release / local / ci).</summary>
     public string Environment { get; set; }
+
+    /// <summary>The Sentry DSN of the crashing app's build, so a sender from another build reports it to the same project.</summary>
+    public string Dsn { get; set; }
 
     /// <summary>When the crash was first captured, round-trip-safe UTC ("o" format).</summary>
     public string TimestampUtc { get; set; }

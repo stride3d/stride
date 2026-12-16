@@ -39,7 +39,7 @@ public class SenderTests
         crash.Signature = "test";
 
         // Port 9 (discard) on loopback: the connection is refused at once, no network needed.
-        var exception = await Assert.ThrowsAsync<IOException>(() => CrashReportSender.SendAsync(crash, dump: null, dsn: "https://0123456789abcdef0123456789abcdef@127.0.0.1:9/1"));
+        var exception = await Assert.ThrowsAsync<IOException>(() => CrashReportSender.SendAsync(crash, dump: null, overrideDsn: "https://0123456789abcdef0123456789abcdef@127.0.0.1:9/1"));
         Assert.StartsWith("Crash report upload", exception.Message);
     }
 }

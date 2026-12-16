@@ -36,6 +36,7 @@ internal static class CliCrashHandler
             var informational = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
             crash.Version = string.IsNullOrEmpty(informational) ? "unknown" : informational;
             crash.Environment = CrashReportSender.BuildEnvironment ?? "local";
+            crash.Dsn = CrashReportSender.ResolveDsn();
             crash.TimestampUtc = DateTime.UtcNow.ToString("o");
             crash.Signature = CrashSignature.Compute(exception, ApplicationName);
             crash.Exceptions = StoredException.Capture(exception);
@@ -81,8 +82,7 @@ internal static class CliCrashHandler
     {
         try
         {
-            var dsn = CrashReportSender.ResolveDsn();
-            await CrashReportSender.SendAsync(crash, run.ReadSendableDump(crash), dsn);
+            await CrashReportSender.SendAsync(crash, run.ReadSendableDump(crash));
             if (deleteAfterSend)
                 run.Delete();
             Console.Error.WriteLine("Crash report sent. Thank you!");

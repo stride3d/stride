@@ -31,6 +31,10 @@
   <ItemGroup Condition="'$(StrideSentryDsn)' != '' and '$(StrideSentryDsn)' != 'false'">
     <AssemblyMetadata Include="SentryDsn" Value="$(StrideSentryDsn)" />
   </ItemGroup>
+  <!-- StrideSentryEngineDsn: the engine's DSN in the CLI's release, for the saved crashes of engine apps that recorded none -->
+  <ItemGroup Condition="'$(StrideSentryEngineDsn)' != '' and '$(StrideSentryDsn)' != 'false'">
+    <AssemblyMetadata Include="SentryEngineDsn" Value="$(StrideSentryEngineDsn)" />
+  </ItemGroup>
   <ItemGroup Condition="'$(StrideSentryDsn)' == 'false'">
     <AssemblyMetadata Include="SentryDisabled" Value="true" />
   </ItemGroup>

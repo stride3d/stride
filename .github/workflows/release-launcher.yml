@@ -172,8 +172,8 @@ jobs:
           dotnet msbuild build\package.proj `
             "-t:$($targets -join ';')" `
             ${{ inputs.upload-binlog && !inputs.sign && '-bl' || '' }} -m -nr:false `
-            -p:StrideSentryDsn=${{ vars.STRIDE_SENTRY_DSN }} `
-            -p:StrideSentryEnvironment=${{ vars.STRIDE_SENTRY_DSN != '' && 'release' || '' }} `
+            -p:StrideSentryDsn=${{ vars.STRIDE_SENTRY_LAUNCHER_DSN || vars.STRIDE_SENTRY_DSN }} `
+            -p:StrideSentryEnvironment=${{ (vars.STRIDE_SENTRY_LAUNCHER_DSN || vars.STRIDE_SENTRY_DSN) != '' && 'release' || '' }} `
             -p:StrideSign=${{ inputs.sign }} `
             -p:VersionSuffix=${{ inputs.version-suffix }} `
             "-p:StrideLauncherSetupDir=$PWD\bin\launcher-setup"
@@ -370,18 +370,19 @@ jobs:
             --latest=false \
             ${{ inputs.version-suffix != '' && '--prerelease' || '' }}
 
-      # The crash reporter names its releases <app>@<version>. Each is created in both projects, so that an issue of
-      # either can be resolved in it.
+      # The crash reporter names its releases <app>@<version>. Each is created in the project this build reports to
+      # and in stride-dev, so that an issue of either can be resolved in it.
       - name: Attach the commits to the Sentry releases
         continue-on-error: true  # Sentry being down must not fail a release
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: stride3d
+          SENTRY_PROJECT: ${{ vars.STRIDE_SENTRY_LAUNCHER_DSN != '' && 'stride-launcher' || 'stride' }}
           VERSION: ${{ env.TOOL_VERSION }}
         run: |
           [ -n "$SENTRY_AUTH_TOKEN" ] || { echo "No SENTRY_AUTH_TOKEN: skipped"; exit 0; }
           for app in launcher; do
-            npx --yes @sentry/cli@2 releases new -p stride -p stride-dev "$app@$VERSION"
+            npx --yes @sentry/cli@2 releases new -p "$SENTRY_PROJECT" -p stride-dev "$app@$VERSION"
             npx --yes @sentry/cli@2 releases set-commits "$app@$VERSION" --commit "stride3d/stride@$GITHUB_SHA" --ignore-missing
             npx --yes @sentry/cli@2 releases finalize "$app@$VERSION"
           done
