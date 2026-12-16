@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core.Annotations;
+using Stride.Core.Collections;
 using Stride.Core.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.Assets.Editor.Tests.Helpers;
 using Stride.Core.Assets.Presentation.Quantum.ViewModels;
@@ -108,7 +109,7 @@ public sealed class TestAssetNodePresenters
 }
 
 /// <summary>
-/// An asset with a collection that can be reordered, one that cannot, and one declared as an interface.
+/// An asset with a collection that can be reordered, one that cannot, one declared as an interface, a list of another type, and two sets of different types.
 /// </summary>
 [DataContract("TestListEditorAsset")]
 [AssetDescription(".sdtestlist")]
@@ -120,4 +121,10 @@ public sealed class TestListEditorAsset : Asset
     public List<string> FixedOrder { get; } = [];
 
     public IList<string> Interface { get; } = new List<string>();
+
+    public FastCollection<string> OtherList { get; } = [];
+
+    public HashSet<string> Set { get; } = [];
+
+    public SortedSet<string> OtherSet { get; } = [];
 }
