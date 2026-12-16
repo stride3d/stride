@@ -673,6 +673,8 @@ namespace Stride.Rendering.Compositing
                 drawDepthStencilFormat = DepthBufferFormat;
             }
 
+            var callerDepthStencil = drawContext.CommandList.DepthStencilBuffer;
+
             using (drawContext.PushRenderTargetsAndRestore())
             {
                 // Render Shadow maps
@@ -805,6 +807,10 @@ namespace Stride.Rendering.Compositing
                     }
                 }
             }
+
+            // The caller's depth buffer is bound again: the transparent stage left it read-only, the post effects as a shader resource
+            if (callerDepthStencil != null)
+                drawContext.CommandList.ResourceBarrierTransition(callerDepthStencil, BarrierLayout.DepthStencilWrite);
 
             // Clear intermediate results
             currentRenderTargets.Clear();
