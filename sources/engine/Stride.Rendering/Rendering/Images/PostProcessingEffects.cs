@@ -251,14 +251,6 @@ namespace Stride.Rendering.Images
                 SetInput(3, inputs[specularRoughnessIndex]);
             }
 
-            var reflectionIndex0 = outputValidator.Find<OctahedronNormalSpecularColorTargetSemantic>();
-            var reflectionIndex1 = outputValidator.Find<EnvironmentLightRoughnessTargetSemantic>();
-            if (reflectionIndex0 >= 0 && reflectionIndex1 >= 0)
-            {
-                SetInput(4, inputs[reflectionIndex0]);
-                SetInput(5, inputs[reflectionIndex1]);
-            }
-
             var velocityIndex = outputValidator.Find<VelocityTargetSemantic>();
             if (velocityIndex != -1)
             {

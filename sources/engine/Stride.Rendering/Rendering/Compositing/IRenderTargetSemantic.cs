@@ -40,14 +40,4 @@ namespace Stride.Rendering.Compositing
     {
         public ShaderSource ShaderClass { get; } = new ShaderClassSource("GBufferOutputSubsurfaceScatteringMaterialIndex");
     }
-
-    public class OctahedronNormalSpecularColorTargetSemantic : IRenderTargetSemantic
-    {
-        public ShaderSource ShaderClass { get; } = new ShaderClassSource("GBufferOutputNormalSpec");
-    }
-
-    public class EnvironmentLightRoughnessTargetSemantic : IRenderTargetSemantic
-    {
-        public ShaderSource ShaderClass { get; } = new ShaderClassSource("GBufferOutputIblRoughness");
-    }
 }
