@@ -251,7 +251,7 @@ public class NuGetConsumerTests
                   </PropertyGroup>
                   <ItemGroup>
                     <PackageReference Include="Stride.Graphics" Version="$(StrideEngineVersion)" />
-                    <PackageReference Include="Vortice.Vulkan" Version="3.0.3" />
+                    <PackageReference Include="Vortice.Vulkan" Version="$(VorticeVulkanVersion)" />
                   </ItemGroup>
                 </Project>
                 """);
@@ -274,7 +274,8 @@ public class NuGetConsumerTests
             NuGetConsumerFeed.WriteStrictNuGetConfig(caseDir);
 
             var result = ConsumerBuild.Run(Path.Combine(caseDir, "Consumer.csproj"), caseDir, output, timeoutMin: 10,
-                "-p:StrideGraphicsApi=Direct3D11", $"-p:StrideEngineVersion={TestEnvironment.ResolveStrideVersion()}");
+                "-p:StrideGraphicsApi=Direct3D11", $"-p:StrideEngineVersion={TestEnvironment.ResolveStrideVersion()}",
+                $"-p:VorticeVulkanVersion={TestEnvironment.PinnedPackageVersion("Vortice.Vulkan")}");
             Assert.True(result.ExitCode == 0, $"Consumer build exited with {result.ExitCode}");
 
             var depsFile = File.ReadAllText(Path.Combine(caseDir, "bin", "Debug", "net10.0", "Consumer.deps.json"));

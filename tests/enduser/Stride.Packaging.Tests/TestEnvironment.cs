@@ -82,6 +82,15 @@ internal static class TestEnvironment
         return (prerelease.Count > 0 ? prerelease : versions).OrderByDescending(v => v, StringComparer.Ordinal).First();
     }
 
+    /// <summary>The version of a package that <c>sources/Directory.Packages.props</c> pins, the one the engine packages depend on.</summary>
+    public static string PinnedPackageVersion(string packageId)
+    {
+        var props = XDocument.Load(Path.Combine(WorktreeRoot(), "sources", "Directory.Packages.props"));
+        return props.Descendants("PackageVersion")
+            .FirstOrDefault(e => (string?)e.Attribute("Include") == packageId)?.Attribute("Version")?.Value
+            ?? throw new InvalidOperationException($"sources/Directory.Packages.props pins no {packageId}.");
+    }
+
     /// <summary>Recursively copy a directory, skipping bin/obj.</summary>
     public static void CopyDirectory(string source, string dest)
     {
