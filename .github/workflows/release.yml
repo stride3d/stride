@@ -510,8 +510,7 @@ jobs:
             git push origin "$TAG"
           fi
 
-      # The crash reporter names its releases <app>@<version>. Each is created in both projects, so that an issue of
-      # either can be resolved in it.
+      # The crash reporter names its releases <app>@<version>, in the project this build reports to.
       - name: Attach the commits to the Sentry releases
         continue-on-error: true  # Sentry being down must not fail a release
         env:
@@ -520,7 +519,7 @@ jobs:
         run: |
           [ -n "$SENTRY_AUTH_TOKEN" ] || { echo "No SENTRY_AUTH_TOKEN: skipped"; exit 0; }
           for app in gamestudio assetcompiler; do
-            npx --yes @sentry/cli@2 releases new -p stride -p stride-dev "$app@$VERSION"
+            npx --yes @sentry/cli@2 releases new -p stride "$app@$VERSION"
             npx --yes @sentry/cli@2 releases set-commits "$app@$VERSION" --commit "stride3d/stride@$GITHUB_SHA" --ignore-missing
             npx --yes @sentry/cli@2 releases finalize "$app@$VERSION"
           done

@@ -380,8 +380,8 @@ jobs:
             echo "Feed: \`https://packages.stride3d.net/nightly/index.json\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The crash reporter names its releases <app>@<version>. Each is created in both projects, so that an issue of
-      # either can be resolved in it. github.sha is the commit the Package job checked out and built.
+      # The crash reporter names its releases <app>@<version>, in the project this build reports to. github.sha is the
+      # commit the Package job checked out and built.
       - name: Attach the commits to the Sentry releases
         continue-on-error: true  # Sentry being down must not fail a nightly
         shell: bash
@@ -392,7 +392,7 @@ jobs:
         run: |
           [ -n "$SENTRY_AUTH_TOKEN" ] || { echo "No SENTRY_AUTH_TOKEN: skipped"; exit 0; }
           for app in gamestudio assetcompiler; do
-            npx --yes @sentry/cli@2 releases new -p stride -p stride-dev "$app@$VERSION"
+            npx --yes @sentry/cli@2 releases new -p stride "$app@$VERSION"
             npx --yes @sentry/cli@2 releases set-commits "$app@$VERSION" --commit "stride3d/stride@${{ github.sha }}" --ignore-missing
             npx --yes @sentry/cli@2 releases finalize "$app@$VERSION"
           done

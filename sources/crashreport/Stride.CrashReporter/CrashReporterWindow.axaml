@@ -54,6 +54,16 @@
                  PlaceholderText="What were you doing when it happened? (optional)"
                  Text="{Binding FeedbackMessage}" />
       </StackPanel>
+      <!-- No destination (StrideSentryDsn=false, or a fork without a DSN of its own): no Send, the files are what
+           the user can pass on, in a bug report to whoever made the build. -->
+      <StackPanel Margin="4,0,4,8" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasNoDestination}">
+        <TextBlock VerticalAlignment="Center" TextWrapping="WrapWithOverflow"
+                   Text="This build has no crash report destination." />
+        <HyperlinkButton VerticalAlignment="Center" Padding="0" TabIndex="0"
+                         Content="{Binding SaveButtonText}"
+                         Command="{Binding SaveCommand}"
+                         ToolTip.Tip="Keep the crash files and show them, to attach them to a bug report" />
+      </StackPanel>
       <TextBlock Margin="4,0,4,8" TextWrapping="WrapWithOverflow"
                  FontWeight="SemiBold"
                  IsVisible="{Binding SendStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -70,6 +80,7 @@
            saved, the same link turns into "Open folder" and reveals where they were kept. -->
       <HyperlinkButton DockPanel.Dock="Left" Opacity="0.8" VerticalAlignment="Center" TabIndex="7"
                        Content="{Binding SaveButtonText}"
+                       IsVisible="{Binding ShowSendControls}"
                        Command="{Binding SaveCommand}"
                        ToolTip.Tip="Copy the crash files (including the full memory dump) to persistent storage"/>
       <!-- Only when the host that crashed is still alive, waiting on this window: write a full memory dump of it,
@@ -109,6 +120,7 @@
                 <DockPanel>
                   <!-- One shared tab index for a row's checkboxes: rows stay grouped when several crashes are listed. -->
                   <CheckBox DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center" TabIndex="5"
+                            IsVisible="{Binding Sendable}"
                             IsEnabled="{Binding !IsSent}"
                             IsChecked="{Binding Send}" />
                   <CheckBox DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" TabIndex="5"

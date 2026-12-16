@@ -7,17 +7,19 @@ using System.Text;
 namespace Stride.CrashReport;
 
 /// <summary>
-/// Sends crash reports to Sentry. Official builds (and forks) bake their destination in through the
-/// StrideSentryDsn property; source builds without one send to the dev channel. A stored crash records the
-/// destination of the app that crashed, so another tool's send reaches the same project.
+/// Sends crash reports to Sentry. Official builds bake their destination in through the StrideSentryDsn property;
+/// source builds without one send to the dev key of their app's project, and a fork's builds without one send
+/// nothing. A stored crash records the destination of the app that crashed, so another tool's send reaches the
+/// same project.
 /// </summary>
 public static class CrashReportSender
 {
-    /// <summary>
-    /// Sentry project collecting reports from source builds, kept apart from the release project so local
-    /// stacks don't pollute its grouping. Only ever used after the user chose to send.
-    /// </summary>
-    public const string DevChannelDsn = "https://91a43cb8256376131ba96ff24a749567@crash.stride3d.net/4511870298357840";
+    // The client keys of source builds, one per Sentry project, each rate-limited in Sentry. Their reports have the
+    // environment local or unofficial, which keeps them out of the release ones; they are only sent when the user
+    // chose to. The launcher, the CLI and the engine have version numbers of their own, hence a project each.
+    private const string EngineDevDsn = "https://02fb7413a0b67d83238b9f8ff7860325@crash.stride3d.net/4511870588878928";
+    private const string LauncherDevDsn = "https://33a8a184354e241a4e9fdcfafc8c2f45@crash.stride3d.net/4512609910849616";
+    private const string CliDevDsn = "https://60a2dac05870b8e90e42f4f10397f355@crash.stride3d.net/4512609959870544";
 
     /// <summary>DSN baked in at build time, if any.</summary>
     public static string BuildDsn { get; } = GetMetadata("SentryDsn");
@@ -28,16 +30,60 @@ public static class CrashReportSender
     /// <summary>True when the build opted out of crash sending entirely (StrideSentryDsn=false).</summary>
     public static bool IsDisabled { get; } = GetMetadata("SentryDisabled") == "true";
 
-    /// <summary>Environment tag baked in at build time (release/nightly), if any; headless captures fall back to this.</summary>
-    public static string BuildEnvironment { get; } = GetMetadata("SentryEnvironment");
+    // The -devN suffix of the checkout this was built in, empty in a CI or package build. The launcher and the CLI
+    // have version numbers of their own, without it, so it is the one sign that they were built from source.
+    private static readonly string CheckoutSuffix = GetMetadata("CheckoutSuffix") ?? "";
+
+    /// <summary>
+    /// The Distribution of a fork (SharedAssemblyInfo.cs), empty in Stride's own builds. Sent as the distribution tag,
+    /// as the launcher and the CLI don't have it in their versions.
+    /// </summary>
+    public static string BuildDistribution { get; } = GetMetadata("Distribution") ?? "";
+
+    /// <summary>
+    /// The Sentry environment of this build's crashes: the one baked in by Stride's CI (release, nightly), else local
+    /// for a build of a dev checkout, else unofficial.
+    /// </summary>
+    public static string BuildEnvironment { get; } = GetMetadata("SentryEnvironment") ?? (CheckoutSuffix.Length != 0 ? "local" : "unofficial");
 
     /// <summary>The crash-reporting privacy policy, linked from the hosts' About pages.</summary>
     public const string PrivacyPolicyUrl = "https://stride3d.net/legal/privacy-policy";
 
-    /// <summary>The DSN to send to: an explicit override wins, else the build DSN, else the dev channel.</summary>
-    public static string ResolveDsn(string overrideDsn = null)
-        => !string.IsNullOrEmpty(overrideDsn) ? overrideDsn
-            : string.IsNullOrEmpty(BuildDsn) ? DevChannelDsn : BuildDsn;
+    /// <summary>
+    /// The DSN to send a crash of <paramref name="applicationName"/> to, or null when there is none: an explicit
+    /// override wins, else the build's engine DSN for an engine app, else the build DSN, else the dev key of the app's
+    /// project, except in a fork, whose reports never come to Stride's projects. Always null when sending is disabled.
+    /// </summary>
+    public static string ResolveDsn(string applicationName, string overrideDsn = null)
+        => IsDisabled ? null
+            : !string.IsNullOrEmpty(overrideDsn) ? overrideDsn
+            : !string.IsNullOrEmpty(BuildEngineDsn) && applicationName is not ("Launcher" or "Cli") ? BuildEngineDsn
+            : !string.IsNullOrEmpty(BuildDsn) ? BuildDsn
+            : BuildDistribution.Length != 0 ? null
+            : applicationName switch { "Launcher" => LauncherDevDsn, "Cli" => CliDevDsn, _ => EngineDevDsn };
+
+    /// <summary>The DSN to send a stored crash to, or null when there is none: the override, else the crash's own, else this build's.</summary>
+    public static string ResolveDsn(StoredCrash crash, string overrideDsn = null)
+        => ResolveDsn(crash.Application, string.IsNullOrEmpty(overrideDsn) ? crash.Dsn : overrideDsn);
+
+    /// <summary>True when this build's crashes have somewhere to go.</summary>
+    public static bool HasDestination => ResolveDsn(applicationName: null) != null;
+
+    /// <summary>
+    /// The version of the running application for its crash reports, with this checkout's -devN suffix when a source
+    /// build's own version lacks it, so its crashes never count as those of the release with the same number.
+    /// </summary>
+    public static string ApplicationVersion(string informational = null)
+    {
+        informational ??= Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (string.IsNullOrEmpty(informational))
+            return "unknown";
+        var plus = informational.IndexOf('+');
+        var version = plus >= 0 ? informational[..plus] : informational;
+        if (CheckoutSuffix.Length == 0 || version.EndsWith(CheckoutSuffix, StringComparison.Ordinal))
+            return informational;
+        return version + CheckoutSuffix + (plus >= 0 ? informational[plus..] : "");
+    }
 
     public static Task SendAsync(CrashReportData report, string applicationName, Exception exception, string dsn, bool includeMinidump = false,
         string feedbackName = null, string feedbackEmail = null, string feedbackMessage = null,
@@ -45,10 +91,9 @@ public static class CrashReportSender
     {
         // In-process hosts (GameStudio, launcher) crash as themselves: identity comes from the running
         // assembly, and, if asked, the reporter dumps the still-live faulting process on the spot.
-        var informational = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        var (version, commit) = SplitVersion(informational);
+        var (version, commit) = SplitVersion(ApplicationVersion());
         var minidump = includeMinidump ? TryDumpThisProcess() : null;
-        return SendCoreAsync(report, applicationName, version, commit, BuildEnvironment ?? "local",
+        return SendCoreAsync(report, applicationName, version, commit, BuildEnvironment, BuildDistribution,
             exception, dsn, minidump, attachments: null, feedbackName, feedbackEmail, feedbackMessage,
             fingerprint: null, structuredExceptions: null, // a live exception groups by, and renders, its own stack
             threads, crashedThreadId, crashedThreadName, fatal: true);
@@ -84,11 +129,9 @@ public static class CrashReportSender
     {
         var (version, commit) = SplitVersion(crash.Version);
         var environment = string.IsNullOrEmpty(crash.Environment) ? "local" : crash.Environment;
-        var dsn = ResolveDsn(!string.IsNullOrEmpty(overrideDsn) ? overrideDsn
-            : !string.IsNullOrEmpty(crash.Dsn) ? crash.Dsn
-            : crash.Application is not ("Launcher" or "Cli") ? BuildEngineDsn : null);
+        var dsn = ResolveDsn(crash, overrideDsn);
         // No live Exception object survives the handoff; the event is rebuilt from the stored report text.
-        return SendCoreAsync(crash.ToReportData(), crash.Application, version, commit, environment,
+        return SendCoreAsync(crash.ToReportData(), crash.Application, version, commit, environment, crash.Distribution,
             exception: null, dsn, dump, attachments, feedbackName, feedbackEmail, feedbackMessage,
             fingerprint: crash.Signature, structuredExceptions: crash.Exceptions,
             crash.Threads, crash.CrashedThreadId, crash.CrashedThreadName, fatal: !crash.NonFatal);
@@ -104,12 +147,15 @@ public static class CrashReportSender
         return (version, commit);
     }
 
-    private static async Task SendCoreAsync(CrashReportData report, string applicationName, string version, string commit, string environment,
+    private static async Task SendCoreAsync(CrashReportData report, string applicationName, string version, string commit, string environment, string distribution,
         Exception exception, string dsn, byte[] minidump, IReadOnlyList<(string Name, byte[] Bytes)> attachments,
         string feedbackName, string feedbackEmail, string feedbackMessage, string fingerprint,
         IReadOnlyList<StoredException> structuredExceptions,
         IReadOnlyList<StoredThread> threads, int? crashedThreadId, string crashedThreadName, bool fatal)
     {
+        if (string.IsNullOrEmpty(dsn))
+            throw new InvalidOperationException("This build has no crash report destination.");
+
         // Application name doubles as the "application" tag and, lowercased, the release package id (e.g.
         // "GameStudio" -> gamestudio@version). No "Stride" prefix: every report already lands in a Stride project.
         var package = applicationName.Replace(" ", "").ToLowerInvariant();
@@ -149,6 +195,8 @@ public static class CrashReportSender
                 foreach (var (name, bytes) in attachments)
                     scope.AddAttachment(bytes, name);
             scope.SetTag("application", applicationName);
+            if (!string.IsNullOrEmpty(distribution))
+                scope.SetTag("distribution", distribution);
             if (commit != null)
                 scope.SetTag("commit", commit);
             MapReport(scope, report);

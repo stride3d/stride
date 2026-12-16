@@ -15,9 +15,11 @@ internal sealed class CrashGroupViewModel : ObservableObject
     private bool includeAssetDefinition; // default off: the definition is the user's project content
     private bool isSent;
 
-    public CrashGroupViewModel(StoredCrash crash, string? dumpPath, long dumpSize)
+    /// <param name="sendable">False when the build has no crash report destination: no send options, only local files.</param>
+    public CrashGroupViewModel(StoredCrash crash, string? dumpPath, long dumpSize, bool sendable)
     {
         Crash = crash;
+        Sendable = sendable;
         Title = crash.Title();
         Detail = ComputeDetail(crash);
         HasDump = dumpSize > 0;
@@ -26,12 +28,14 @@ internal sealed class CrashGroupViewModel : ObservableObject
         // createdump one, which also carries the managed memory needed to walk the stacks.
         IsFullMemoryDump = crash.DumpIsFullMemory;
         includeDump = !crash.DumpIsFullMemory;
-        HasSendableDump = HasDump && !IsFullMemoryDump;
+        HasSendableDump = sendable && HasDump && !IsFullMemoryDump;
         DumpLabel = HasSendableDump ? $"Include crash dump — call stacks and loaded modules, with only the memory needed to read them ({FormatSize(dumpSize)})" : null;
-        FullDumpNote = HasDump && IsFullMemoryDump ? $"Full memory dump kept locally, not sent ({FormatSize(dumpSize)})" : null;
+        FullDumpNote = HasDump && IsFullMemoryDump ? $"Full memory dump kept locally, not sent ({FormatSize(dumpSize)})"
+            : HasDump && !sendable ? $"Crash dump kept locally ({FormatSize(dumpSize)})"
+            : null;
 
         var definition = crash.AssetDefinitionPath;
-        if (!string.IsNullOrEmpty(definition) && File.Exists(definition)
+        if (sendable && !string.IsNullOrEmpty(definition) && File.Exists(definition)
             && new FileInfo(definition).Length is var size && size <= CrashSession.MaxAssetAttachmentBytes)
         {
             HasAssetDefinition = true;
@@ -50,6 +54,9 @@ internal sealed class CrashGroupViewModel : ObservableObject
     }
 
     public StoredCrash Crash { get; }
+
+    /// <summary>Whether this crash can be sent at all; false when the build has no crash report destination.</summary>
+    public bool Sendable { get; }
 
     /// <summary>The exception's first line, else the signature.</summary>
     public string Title { get; }
@@ -87,7 +94,7 @@ internal sealed class CrashGroupViewModel : ObservableObject
     /// <summary>Checkbox label describing the sendable (triage) dump and its size; null when there is none.</summary>
     public string? DumpLabel { get; }
 
-    /// <summary>Note shown for a full-memory dump ("kept locally, not sent"); null otherwise.</summary>
+    /// <summary>Note shown for a dump that is not offered for sending ("kept locally"); null otherwise.</summary>
     public string? FullDumpNote { get; }
 
     /// <summary>Attach the dump when sending. Default on: a dump is only present for a native crash, where it is

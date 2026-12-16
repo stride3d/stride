@@ -1,6 +1,5 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
-using System.Reflection;
 using Stride.CrashReport;
 
 // Last-resort handler for unexpected CLI crashes: saves a report to the crash store and — on an
@@ -33,10 +32,10 @@ internal static class CliCrashHandler
 
             crash = StoredCrash.FromReportData(data);
             crash.Application = ApplicationName;
-            var informational = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            crash.Version = string.IsNullOrEmpty(informational) ? "unknown" : informational;
-            crash.Environment = CrashReportSender.BuildEnvironment ?? "local";
-            crash.Dsn = CrashReportSender.ResolveDsn();
+            crash.Version = CrashReportSender.ApplicationVersion();
+            crash.Environment = CrashReportSender.BuildEnvironment;
+            crash.Dsn = CrashReportSender.ResolveDsn(ApplicationName);
+            crash.Distribution = CrashReportSender.BuildDistribution;
             crash.TimestampUtc = DateTime.UtcNow.ToString("o");
             crash.Signature = CrashSignature.Compute(exception, ApplicationName);
             crash.Exceptions = StoredException.Capture(exception);
@@ -60,7 +59,7 @@ internal static class CliCrashHandler
                 await TrySendAsync(run, crash, deleteAfterSend: false);
                 break;
 
-            case CrashAction.Report when !Console.IsInputRedirected && !CrashReportSender.IsDisabled:
+            case CrashAction.Report when !Console.IsInputRedirected && crash.Dsn != null:
                 // Attended with a real terminal: the console is our consent dialog.
                 Console.Error.Write("Send this crash report to the Stride team? [y/N] ");
                 var answer = Console.ReadLine();
@@ -98,7 +97,7 @@ internal static class CliCrashHandler
     private static void PrintSavedHint(CrashRun run)
     {
         Console.Error.WriteLine($"Crash report saved to {run.Directory}");
-        if (!CrashReportSender.IsDisabled)
+        if (CrashReportSender.HasDestination)
             Console.Error.WriteLine($"Submit it with: stride crash send \"{run.Directory}\"");
     }
 }

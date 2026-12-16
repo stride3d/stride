@@ -29,14 +29,12 @@ public static class HostCrashReporting
             case CrashAction.Send:
                 try
                 {
-                    if (CrashReportSender.IsDisabled)
-                        throw new InvalidOperationException("Crash sending is disabled in this build.");
-                    CrashReportSender.SendAsync(report, application, exception, CrashReportSender.ResolveDsn(),
+                    CrashReportSender.SendAsync(report, application, exception, CrashReportSender.ResolveDsn(application),
                         threads: threads, crashedThreadId: threadId, crashedThreadName: threadName).GetAwaiter().GetResult();
                 }
                 catch
                 {
-                    // A failed send must not lose the report
+                    // A failed send, or a build with no destination, must not lose the report
                     SaveToStore(report, exception, application, version, threads, threadId, threadName);
                 }
                 return;
@@ -74,8 +72,9 @@ public static class HostCrashReporting
             var crash = StoredCrash.FromReportData(report);
             crash.Application = application;
             crash.Version = version;
-            crash.Environment = CrashReportSender.BuildEnvironment ?? "local";
-            crash.Dsn = CrashReportSender.ResolveDsn();
+            crash.Environment = CrashReportSender.BuildEnvironment;
+            crash.Dsn = CrashReportSender.ResolveDsn(application);
+            crash.Distribution = CrashReportSender.BuildDistribution;
             crash.TimestampUtc = DateTime.UtcNow.ToString("o");
             crash.Signature = CrashSignature.Compute(exception, application);
             crash.Exceptions = StoredException.Capture(exception);

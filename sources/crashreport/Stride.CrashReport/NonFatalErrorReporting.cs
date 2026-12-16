@@ -34,7 +34,7 @@ public static class NonFatalErrorReporting
     public static void Initialize(string applicationName, string applicationVersion, Func<Assembly, bool>? isProjectAssembly = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(applicationName);
-        version = string.IsNullOrEmpty(applicationVersion) ? "unknown" : applicationVersion;
+        version = CrashReportSender.ApplicationVersion(applicationVersion);
         isProjectCode = isProjectAssembly;
         application = applicationName;
     }
@@ -121,14 +121,12 @@ public static class NonFatalErrorReporting
                 {
                     try
                     {
-                        if (CrashReportSender.IsDisabled)
-                            throw new InvalidOperationException("Crash sending is disabled in this build.");
                         CrashReportSender.SendAsync(crash, dump: null).GetAwaiter().GetResult();
                         return;
                     }
                     catch
                     {
-                        // A failed send must not lose the report
+                        // A failed send, or a build with no destination, must not lose the report
                     }
                 }
 
@@ -257,8 +255,9 @@ public sealed class CapturedError
         var crash = StoredCrash.FromReportData(report);
         crash.Application = application;
         crash.Version = version;
-        crash.Environment = CrashReportSender.BuildEnvironment ?? "local";
-        crash.Dsn = CrashReportSender.ResolveDsn();
+        crash.Environment = CrashReportSender.BuildEnvironment;
+        crash.Dsn = CrashReportSender.ResolveDsn(application);
+        crash.Distribution = CrashReportSender.BuildDistribution;
         crash.TimestampUtc = DateTime.UtcNow.ToString("o");
         crash.Signature = signature;
         crash.NonFatal = true;

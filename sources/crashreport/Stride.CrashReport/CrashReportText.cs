@@ -55,6 +55,8 @@ public static class CrashReportText
         if (commit != null)
             text.Append("Commit: ").AppendLine(commit);
         text.Append("Environment: ").AppendLine(string.IsNullOrEmpty(crash.Environment) ? "local" : crash.Environment);
+        if (!string.IsNullOrEmpty(crash.Distribution))
+            text.Append("Distribution: ").AppendLine(crash.Distribution);
         text.Append("CrashGroupKey: ").AppendLine(crash.Signature ?? "(none)");
         text.Append("Occurrences: ").Append(crash.Count).AppendLine();
         if (crash.AffectedAssets.Count > 0)
