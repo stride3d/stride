@@ -28,12 +28,12 @@ internal class StrideGeomProvider : IInputGeomProvider
     {
         Vertices = vertices;
         Faces = faces;
-        _bMin = new RcVec3f(vertices);
-        _bMax = new RcVec3f(vertices);
+        _bMin = RcVec.ToVec3(vertices);
+        _bMax = RcVec.ToVec3(vertices);
         for (int i = 1; i < vertices.Length / 3; i++)
         {
-            _bMin = RcVec3f.Min(_bMin, RcVec.Create(vertices, i * 3));
-            _bMax = RcVec3f.Max(_bMax, RcVec.Create(vertices, i * 3));
+            _bMin = RcVec3f.Min(_bMin, RcVec.ToVec3(vertices, i * 3));
+            _bMax = RcVec3f.Max(_bMax, RcVec.ToVec3(vertices, i * 3));
         }
 
         _mesh = new RcTriMesh(Vertices, Faces);
