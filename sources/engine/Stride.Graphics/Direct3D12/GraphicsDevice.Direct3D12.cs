@@ -682,10 +682,11 @@ namespace Stride.Graphics
                 {
                     debugInterface.EnableDebugLayer();
 
-                    // GPU-based validation instruments every shader — extremely slow on software renderers.
-                    // Only enable on real hardware.
-                    bool isSoftwareRenderer = Environment.GetEnvironmentVariable("STRIDE_GRAPHICS_SOFTWARE_RENDERING") == "1";
-                    if (!isSoftwareRenderer)
+                    // GPU-based validation instruments every shader, which makes rendering several times slower:
+                    // STRIDE_D3D12_GPU_VALIDATION=1 turns it on, on a GPU only (a software renderer gets far too slow)
+                    bool enableGpuValidation = Environment.GetEnvironmentVariable("STRIDE_D3D12_GPU_VALIDATION") == "1"
+                        && Environment.GetEnvironmentVariable("STRIDE_GRAPHICS_SOFTWARE_RENDERING") != "1";
+                    if (enableGpuValidation)
                     {
                         result = debugInterface.QueryInterface<ID3D12Debug1>(out var debug1);
                         if (result.IsSuccess && debug1.IsNotNull())

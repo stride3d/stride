@@ -47,7 +47,7 @@ public partial class GraphicsDevice
     ///   per-message (D3D11/D3D12 via the <c>D3D*_MESSAGE_ID_GPU_BASED_VALIDATION_*</c>
     ///   enum entries; Vulkan via <c>pMessageIdName</c>), so this is only needed if those
     ///   heuristics ever miss a backend's GBV namespace and produce noisy misattributed
-    ///   dumps. Defaults to <see langword="false"/>; Stride doesn't enable any GBV mode today.
+    ///   dumps. Defaults to <see langword="false"/>.
     /// </summary>
     public bool DebugGpuValidationEnabled { get; set; }
 
