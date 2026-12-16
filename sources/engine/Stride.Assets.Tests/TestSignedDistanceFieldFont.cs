@@ -74,5 +74,32 @@ namespace Stride.Assets.Tests
                 Assert.True(Math.Abs(e.Advance - glyph.XAdvance) <= Tolerance, $"'{e.Character}' XAdvance {glyph.XAdvance}, expected {e.Advance}");
             }
         }
+
+        [Fact]
+        public void ImportsFontFromNonAsciiFolder()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), $"Jérôme Шрифт {Guid.NewGuid():N}");
+            Directory.CreateDirectory(folder);
+            try
+            {
+                var fontPath = Path.Combine(folder, "NotoSans-Bold.ttf");
+                File.Copy(FontPath, fontPath);
+
+                var asset = new SpriteFontAsset
+                {
+                    FontSource = new FileFontProvider { Source = fontPath },
+                    FontType = new SignedDistanceFieldSpriteFontType { Size = 32 },
+                };
+
+                var importer = new SignedDistanceFieldFontImporter();
+                importer.Import(asset, ['A']);
+
+                Assert.Equal(27, importer.Glyphs.Single().Subrect.Width);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
     }
 }

@@ -41,40 +41,35 @@ namespace Stride.Assets.SpriteFont.Compiler
             NativeLibraryHelper.PreloadLibrary("freetype", typeof(SignedDistanceFieldFontImporter));
             NativeLibraryHelper.PreloadLibrary("stride_msdfgen", typeof(SignedDistanceFieldFontImporter));
 
-            int err = FreeTypeNative.FT_Init_FreeType(out var library);
-            if (err != 0)
-                throw new InvalidOperationException($"Failed to initialize FreeType library (error {err})");
-
-            msdfgenContext = MsdfgenNative.msdfgenContextCreate();
-            if (msdfgenContext == IntPtr.Zero)
+            // Both FreeType faces read the font from this memory until they are released, so it stays pinned until then.
+            var fontData = File.ReadAllBytes(fontSource);
+            fixed (byte* fontPtr = fontData)
             {
-                FreeTypeNative.FT_Done_FreeType(library);
-                throw new InvalidOperationException("Failed to initialize msdfgen context");
-            }
+                int err = FreeTypeNative.FT_Init_FreeType(out var library);
+                if (err != 0)
+                    throw new InvalidOperationException($"Failed to initialize FreeType library (error {err})");
 
-            msdfgenFont = MsdfgenNative.msdfgenLoadFont(msdfgenContext, fontSource);
-            if (msdfgenFont == IntPtr.Zero)
-            {
-                MsdfgenNative.msdfgenContextDestroy(msdfgenContext);
-                msdfgenContext = IntPtr.Zero;
-                FreeTypeNative.FT_Done_FreeType(library);
-                throw new AssetException($"Failed to load font '{fontSource}' into msdfgen.");
-            }
+                msdfgenContext = MsdfgenNative.msdfgenContextCreate();
+                if (msdfgenContext == IntPtr.Zero)
+                {
+                    FreeTypeNative.FT_Done_FreeType(library);
+                    throw new InvalidOperationException("Failed to initialize msdfgen context");
+                }
 
-            try
-            {
-                var fontData = File.ReadAllBytes(fontSource);
-                var handle = GCHandle.Alloc(fontData, GCHandleType.Pinned);
+                msdfgenFont = MsdfgenNative.msdfgenLoadFontData(msdfgenContext, fontPtr, fontData.Length);
+                if (msdfgenFont == IntPtr.Zero)
+                {
+                    MsdfgenNative.msdfgenContextDestroy(msdfgenContext);
+                    msdfgenContext = IntPtr.Zero;
+                    FreeTypeNative.FT_Done_FreeType(library);
+                    throw new AssetException($"Failed to load font '{fontSource}' into msdfgen.");
+                }
 
                 try
                 {
-                    FT_FaceRec* face;
-                    fixed (byte* ptr = fontData)
-                    {
-                        err = FreeTypeNative.FT_New_Memory_Face(library, ptr, new CLong(fontData.Length), new CLong(0), out face);
-                        if (err != 0)
-                            throw new InvalidOperationException($"Failed to load font '{fontSource}' (FreeType error {err})");
-                    }
+                    err = FreeTypeNative.FT_New_Memory_Face(library, fontPtr, new CLong(fontData.Length), new CLong(0), out var face);
+                    if (err != 0)
+                        throw new InvalidOperationException($"Failed to load font '{fontSource}' (FreeType error {err})");
 
                     try
                     {
@@ -100,16 +95,12 @@ namespace Stride.Assets.SpriteFont.Compiler
                 }
                 finally
                 {
-                    handle.Free();
+                    MsdfgenNative.msdfgenUnloadFont(msdfgenFont);
+                    msdfgenFont = IntPtr.Zero;
+                    MsdfgenNative.msdfgenContextDestroy(msdfgenContext);
+                    msdfgenContext = IntPtr.Zero;
+                    FreeTypeNative.FT_Done_FreeType(library);
                 }
-            }
-            finally
-            {
-                MsdfgenNative.msdfgenUnloadFont(msdfgenFont);
-                msdfgenFont = IntPtr.Zero;
-                MsdfgenNative.msdfgenContextDestroy(msdfgenContext);
-                msdfgenContext = IntPtr.Zero;
-                FreeTypeNative.FT_Done_FreeType(library);
             }
         }
 
@@ -174,7 +165,7 @@ namespace Stride.Assets.SpriteFont.Compiler
         public static extern void msdfgenContextDestroy(IntPtr ctx);
 
         [DllImport(Lib)]
-        public static extern IntPtr msdfgenLoadFont(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string utf8Path);
+        public static extern IntPtr msdfgenLoadFontData(IntPtr ctx, byte* data, int length);
 
         [DllImport(Lib)]
         public static extern void msdfgenUnloadFont(IntPtr font);

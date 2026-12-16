@@ -37,9 +37,10 @@ typedef struct MsdfgenGlyphInfo {
 MSDF_API MsdfgenContext* msdfgenContextCreate();
 MSDF_API void            msdfgenContextDestroy(MsdfgenContext* ctx);
 
-// Font lifecycle. utf8Path is a UTF-8 file path to a TTF/OTF file.
-// Returns nullptr on failure (file missing, not a font, etc.).
-MSDF_API MsdfgenFont* msdfgenLoadFont(MsdfgenContext* ctx, const char* utf8Path);
+// Font lifecycle. data holds the length bytes of a TTF/OTF file. FreeType reads them
+// without copying, so they must stay valid until msdfgenUnloadFont.
+// Returns nullptr on failure (not a font, etc.).
+MSDF_API MsdfgenFont* msdfgenLoadFontData(MsdfgenContext* ctx, const uint8_t* data, int32_t length);
 MSDF_API void         msdfgenUnloadFont(MsdfgenFont* font);
 
 // Generate the MSDF for a glyph, framing it from the glyph's own outline bounds.
@@ -47,7 +48,7 @@ MSDF_API void         msdfgenUnloadFont(MsdfgenFont* font);
 // computes the bitmap size, scale and translation from the shape itself, so the
 // caller never converts between font/shape/pixel coordinate systems.
 //
-//   font     : font handle from msdfgenLoadFont.
+//   font     : font handle from msdfgenLoadFontData.
 //   unicode  : Unicode code point of the glyph.
 //   emSize   : target glyph size in pixels (pixels per em).
 //   pxRange  : width of the signed-distance range, in pixels.
