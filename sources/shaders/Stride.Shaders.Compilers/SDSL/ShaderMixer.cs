@@ -873,6 +873,7 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
 
         // Build ShaderInfo
         var shaderInfo = new ShaderInfo(mixinNode.Shaders.Count, shaderClass.ClassName, shaderStart, buffer.Count);
+        shaderInfo.DispatchIndex = isRootMixin && shaderClass.DispatchIndex >= 0 ? shaderClass.DispatchIndex : mixinNode.Shaders.Count;
         shaderInfo.Symbol = shaderClass.Symbol;
         foreach (var structType in structTypes)
             shaderInfo.StructTypes.Add(structType.Key, structType.Value);
@@ -932,7 +933,8 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
                     else if (methodGroup.Methods.Exists(x => x.Shader == currentShader))
                         throw new InvalidOperationException($"{currentShader.ShaderName} overrides {methodGroup.Shader.ShaderName}.{functionName}() twice: two of the shaders it inherits are {methodGroup.Shader.ShaderName}. Give their generic arguments different values, or override the method once.");
 
-                    methodGroup.Methods.Add((Shader: currentShader, MethodId: function.ResultId, Flags: functionInfo.Flags));
+                    // In the order of the override chains, which at the root can differ from the merge order
+                    methodGroup.Methods.Insert(methodGroup.Methods.FindLastIndex(x => x.Shader.DispatchIndex < currentShader.DispatchIndex) + 1, (Shader: currentShader, MethodId: function.ResultId, Flags: functionInfo.Flags));
 
                     methodMixinGroup.MethodGroups[function.ResultId] = methodGroup;
 
@@ -1212,7 +1214,7 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
                     if (isBase)
                     {
                         // We currently do not allow calling base stage method from a non-stage method
-                        // (if we were to allow them later, we would need to tweak following detection code as ShaderIndex comparison is only valid for items within the same MixinNode)
+                        // (if we were to allow them later, we would need to tweak following detection code as DispatchIndex comparison is only valid for items within the same MixinNode)
                         if (foundInStage)
                             throw new InvalidOperationException($"Method {methodGroupEntry.Name} was found but a base call can't be performed on a stage method from a non-stage method");
 
@@ -1221,7 +1223,7 @@ public partial class ShaderMixer(IExternalShaderLoader shaderLoader)
                         bool baseMethodFound = false;
                         for (int j = methodGroupEntry.Methods.Count - 1; j >= 0; --j)
                         {
-                            if (methodGroupEntry.Methods[j].Shader.ShaderIndex < currentShader.ShaderIndex)
+                            if (methodGroupEntry.Methods[j].Shader.DispatchIndex < currentShader.DispatchIndex)
                             {
                                 selectedMethod = methodGroupEntry.Methods[j];
                                 baseMethodFound = true;

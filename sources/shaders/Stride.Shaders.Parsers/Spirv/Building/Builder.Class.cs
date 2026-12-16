@@ -61,6 +61,11 @@ public record class ShaderClassInstantiation(string ClassName, ConstantExpressio
 
     public ShaderDefinition? Symbol { get; set; }
 
+    /// <summary>
+    /// The position of the class in the override chains of the root mixin node, or -1 for its position in the merge.
+    /// </summary>
+    public int DispatchIndex { get; set; } = -1;
+
     public string ToClassNameWithGenerics()
     {
         if ((GenericArguments == null || GenericArguments.Length == 0) && !ImportStageOnly)
