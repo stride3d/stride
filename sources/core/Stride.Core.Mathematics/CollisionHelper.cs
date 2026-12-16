@@ -150,7 +150,7 @@ public static class CollisionHelper
         //Reference: Page 126
 
         Vector3.Dot(in plane.Normal, in point, out var dot);
-        float t = dot - plane.D;
+        float t = dot + plane.D;
 
         result = point - (t * plane.Normal);
     }
@@ -235,7 +235,7 @@ public static class CollisionHelper
         //Reference: Page 127
 
         Vector3.Dot(in plane.Normal, in point, out var dot);
-        return dot - plane.D;
+        return dot + plane.D;
     }
 
     /// <summary>
@@ -381,7 +381,7 @@ public static class CollisionHelper
             return false;
         }
 
-        float t = -(Vector3.Dot(normal, point1) - plane.D) / denominator;
+        float t = -(Vector3.Dot(normal, point1) + plane.D) / denominator;
 
         intersection = point1 + (t * (directionVector));
         return true;
@@ -1039,17 +1039,15 @@ public static class CollisionHelper
         //coincident. It is not an intersection. The dot product will tell us.
         Vector3.Dot(ref direction, ref direction, out var denominator);
 
-        //We assume the planes are normalized, therefore the denominator
-        //only serves as a parallel and coincident check. Otherwise we need
-        //to deivide the point by the denominator.
         if (MathF.Abs(denominator) < MathUtil.ZeroTolerance)
         {
             line = new Ray();
             return false;
         }
 
-        Vector3 temp = (plane1.D * plane2.Normal) - (plane2.D * plane1.Normal);
+        Vector3 temp = (plane2.D * plane1.Normal) - (plane1.D * plane2.Normal);
         Vector3.Cross(ref temp, ref direction, out var point);
+        point /= denominator;
 
         line.Position = point;
         line.Direction = direction;

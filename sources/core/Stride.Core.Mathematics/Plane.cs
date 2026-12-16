@@ -46,7 +46,7 @@ public struct Plane : IEquatable<Plane>, ISpanFormattable, IIntersectableWithRay
     public Vector3 Normal;
 
     /// <summary>
-    /// The distance of the plane along its normal from the origin.
+    /// The constant of the plane equation: a point <c>p</c> lies on the plane when <c>Dot(Normal, p) + D = 0</c>.
     /// </summary>
     public float D;
 
@@ -65,7 +65,7 @@ public struct Plane : IEquatable<Plane>, ISpanFormattable, IIntersectableWithRay
     /// <param name="a">The X component of the normal.</param>
     /// <param name="b">The Y component of the normal.</param>
     /// <param name="c">The Z component of the normal.</param>
-    /// <param name="d">The distance of the plane along its normal from the origin.</param>
+    /// <param name="d">The constant of the plane equation, <see cref="D"/>.</param>
     public Plane(float a, float b, float c, float d)
     {
         Normal.X = a;
@@ -82,14 +82,15 @@ public struct Plane : IEquatable<Plane>, ISpanFormattable, IIntersectableWithRay
     public Plane(Vector3 point, Vector3 normal)
     {
         Normal = normal;
-        Vector3.Dot(ref normal, ref point, out D);
+        // 0 - x rather than -x, so that a plane through the origin gets D = 0 and not -0.
+        D = 0f - Vector3.Dot(normal, point);
     }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Stride.Core.Mathematics.Plane"/> struct.
     /// </summary>
     /// <param name="value">The normal of the plane.</param>
-    /// <param name="d">The distance of the plane along its normal from the origin</param>
+    /// <param name="d">The constant of the plane equation, <see cref="D"/>.</param>
     public Plane(Vector3 value, float d)
     {
         Normal = value;

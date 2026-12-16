@@ -110,7 +110,7 @@ namespace Stride.Rendering
             Matrix.Invert(ref view.View, out var viewInverse);
             var planeNormal = viewInverse.Forward;
             var pointOnPlane = viewInverse.TranslationVector + viewInverse.Forward * view.NearClipPlane;
-            var plane = new Plane(planeNormal, Vector3.Dot(pointOnPlane, planeNormal)); // TODO: Point-normal-constructor seems wrong. Check.
+            var plane = new Plane(pointOnPlane, planeNormal);
 
             // Prepare culling mask
             foreach (var renderViewStage in view.RenderStages)
