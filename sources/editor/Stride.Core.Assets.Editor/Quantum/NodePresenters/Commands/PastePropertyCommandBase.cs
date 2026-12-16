@@ -88,17 +88,21 @@ public abstract class PastePropertyCommandBase : NodePresenterCommandBase
         if (targetNode == null)
             return;
 
-        var actionService = asset.UndoRedoService;
-        using var transaction = actionService.CreateTransaction();
-
         // FIXME: for now we only handle one result item
         var item = result.Items[0];
         if (item.Data is ICollection && !CollectionDescriptor.IsCollection(targetNode.Type))
             return; // cannot paste a collection to a non-collection content
 
+        var actionService = asset.UndoRedoService;
         var propertyContainer = new PropertyContainer { { AssetPropertyPasteProcessor.IsReplaceKey, replace } };
-        await (item.Processor?.Paste(item, asset.PropertyGraph, ref nodeAccessor, ref propertyContainer) ?? Task.CompletedTask);
-        actionService.SetName(transaction, replace ? "Replace property" : "Paste property");
+        // The paste processor makes its changes before it returns: the transaction ends before its task is awaited
+        Task pasted;
+        using (var transaction = actionService.CreateTransaction())
+        {
+            pasted = item.Processor?.Paste(item, asset.PropertyGraph, ref nodeAccessor, ref propertyContainer) ?? Task.CompletedTask;
+            actionService.SetName(transaction, replace ? "Replace property" : "Paste property");
+        }
+        await pasted;
     }
 
     private static Type GetTargetType(INodePresenter nodePresenter)

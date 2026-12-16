@@ -57,10 +57,10 @@ public sealed partial class AssetCollectionViewModel : IAddChildViewModel
     private IEditorDialogService EditorDialogs => ServiceProvider.Get<IEditorDialogService>();
 
     /// <inheritdoc />
-    Task<List<AssetViewModel>> IAssetCollectionViewModel.RunAssetTemplateAsync(TemplateDescription template, IList<UFile> files)
+    Task<List<AssetViewModel>> IAssetCollectionViewModel.RunAssetTemplateAsync(TemplateDescription template, IList<UFile> files, Func<IReadOnlyList<AssetViewModel>, string> changeWithNewAssets)
     {
         ArgumentNullException.ThrowIfNull(template);
-        return RunAssetTemplateAsync(new TemplateDescriptionViewModel(ServiceProvider, template), files);
+        return RunAssetTemplateAsync(new TemplateDescriptionViewModel(ServiceProvider, template), files, changeWithNewAssets: changeWithNewAssets);
     }
 
     /// <summary>
@@ -70,8 +70,9 @@ public sealed partial class AssetCollectionViewModel : IAddChildViewModel
     /// <param name="template">The template to run.</param>
     /// <param name="files">The source files to import, or <c>null</c> when the template asks for them itself.</param>
     /// <param name="customParameters">Additional parameters of the generator, or <c>null</c>.</param>
+    /// <param name="changeWithNewAssets">A change made in the undo entry that creates the assets, or <c>null</c>. It receives the new assets and returns the name of the entry.</param>
     /// <returns>The new assets; none when nothing was created.</returns>
-    public async Task<List<AssetViewModel>> RunAssetTemplateAsync(ITemplateDescriptionViewModel? template, IList<UFile>? files, PropertyContainer? customParameters = null)
+    public async Task<List<AssetViewModel>> RunAssetTemplateAsync(ITemplateDescriptionViewModel? template, IList<UFile>? files, PropertyContainer? customParameters = null, Func<IReadOnlyList<AssetViewModel>, string>? changeWithNewAssets = null)
     {
         if (template is null)
             return [];
@@ -101,7 +102,7 @@ public sealed partial class AssetCollectionViewModel : IAddChildViewModel
 
         try
         {
-            return await InvokeAddAssetTemplateAsync(loggerResult, name, directory, templateDescription, files, customParameters);
+            return await InvokeAddAssetTemplateAsync(loggerResult, name, directory, templateDescription, files, customParameters, changeWithNewAssets);
         }
         finally
         {
@@ -339,7 +340,7 @@ public sealed partial class AssetCollectionViewModel : IAddChildViewModel
         return finalPath;
     }
 
-    private async Task<List<AssetViewModel>> InvokeAddAssetTemplateAsync(LoggerResult logger, string name, DirectoryBaseViewModel directory, TemplateAssetDescription templateDescription, IList<UFile>? files, PropertyContainer? customParameters)
+    private async Task<List<AssetViewModel>> InvokeAddAssetTemplateAsync(LoggerResult logger, string name, DirectoryBaseViewModel directory, TemplateAssetDescription templateDescription, IList<UFile>? files, PropertyContainer? customParameters, Func<IReadOnlyList<AssetViewModel>, string>? changeWithNewAssets)
     {
         const int DialogClosed = 0;
         const int DialogYes = 1;
@@ -608,8 +609,9 @@ public sealed partial class AssetCollectionViewModel : IAddChildViewModel
             using (var transaction = undoRedoService?.CreateTransaction())
             {
                 newAssets = newAssetItems.Select(assetItem => directory.Package.CreateAsset(directory, assetItem, true, logger)).ToList();
+                var actionName = changeWithNewAssets?.Invoke(newAssets) ?? (newAssets.Count == 1 ? $"Create asset '{newAssets[0].Url}'" : $"Create {newAssets.Count} assets");
                 if (transaction is not null)
-                    undoRedoService!.SetName(transaction, newAssets.Count == 1 ? $"Create asset '{newAssets[0].Url}'" : $"Create {newAssets.Count} assets");
+                    undoRedoService!.SetName(transaction, actionName);
             }
 
             Session.CheckConsistency();

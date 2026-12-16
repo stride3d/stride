@@ -26,15 +26,17 @@ public class AssetNodePresenterCommandWrapper : NodePresenterCommandWrapper
     }
 
     /// <inheritdoc/>
-    public override async Task Invoke(object? parameter)
+    protected override Task ExecuteOnPresenters(object? parameter, object? preExecuteResult)
     {
+        // Opened after the pre-execution (pickers, dialogs): a transaction held across an await can end while a later one is still open.
+        // It holds the changes made before the first await; a command that changes the asset after an await opens its own.
         var undoRedoService = ServiceProvider.TryGet<IUndoRedoService>();
         using var transaction = undoRedoService?.CreateTransaction();
-        await base.Invoke(parameter);
-
+        var execution = base.ExecuteOnPresenters(parameter, preExecuteResult);
         if (transaction != null)
         {
             undoRedoService!.SetName(transaction, ActionName);
         }
+        return execution;
     }
 }

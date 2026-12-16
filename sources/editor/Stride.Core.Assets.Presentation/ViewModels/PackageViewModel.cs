@@ -448,36 +448,37 @@ namespace Stride.Core.Assets.Presentation.ViewModels
 
         public async Task AddDependency(PickablePackageViewModel pickablePackageViewModel)
         {
+            var dependency = pickablePackageViewModel.DependencyRange;
+
+            // Check if package isn't a dependency yet
+            if (Package.Container.DirectDependencies.Any(x => x.Name == dependency.Name))
+                return;
+
+            // The undo entry holds the reference only: the restore and the loading of the packages are long, and no transaction may span them
             using (var transaction = UndoRedoService.CreateTransaction())
             {
-                var dependency = pickablePackageViewModel.DependencyRange;
-
-                // Check if package isn't a dependency yet
-                if (Package.Container.DirectDependencies.Any(x => x.Name == dependency.Name))
-                    return;
-
                 var reference = new DirectDependencyReferenceViewModel(dependency, this, Dependencies, true);
                 UndoRedoService.SetName(transaction, $"Add dependency to package '{reference.Name}'");
+            }
 
-                // Update dependencies with NuGet
-                if (Package.Container is SolutionProject project2)
+            // Update dependencies with NuGet
+            if (Package.Container is SolutionProject project2)
+            {
+                // The whole solution: a project referencing this one (the game's executable) needs the new package too
+                var log = new LoggerResult();
+                var solutionPath = Session.SolutionPath;
+                try
                 {
-                    // The whole solution: a project referencing this one (the game's executable) needs the new package too
-                    var log = new LoggerResult();
-                    var solutionPath = Session.SolutionPath;
-                    try
-                    {
-                        await VSProjectHelper.RestoreNugetPackages(log, solutionPath != null && File.Exists(solutionPath) ? solutionPath : project2.FullPath);
-                    }
-                    catch (InvalidOperationException e)
-                    {
-                        await ServiceProvider.Get<IDialogService2>().MessageBoxAsync(string.Format(Tr._p("Message", "The dependency was added, but its packages couldn't be restored. {0}"), e.Message), MessageBoxButton.OK, MessageBoxImage.Error);
-                        return;
-                    }
-
-                    // The packages not in the session yet, with their companions (a plugin's asset and editor types)
-                    await Session.Internals().LoadAddedDependencies(log);
+                    await VSProjectHelper.RestoreNugetPackages(log, solutionPath != null && File.Exists(solutionPath) ? solutionPath : project2.FullPath);
                 }
+                catch (InvalidOperationException e)
+                {
+                    await ServiceProvider.Get<IDialogService2>().MessageBoxAsync(string.Format(Tr._p("Message", "The dependency was added, but its packages couldn't be restored. {0}"), e.Message), MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                // The packages not in the session yet, with their companions (a plugin's asset and editor types)
+                await Session.Internals().LoadAddedDependencies(log);
             }
         }
 

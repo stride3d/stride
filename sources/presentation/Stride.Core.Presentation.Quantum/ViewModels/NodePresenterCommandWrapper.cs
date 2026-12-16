@@ -63,6 +63,17 @@ public class NodePresenterCommandWrapper : CommandBase
     public virtual async Task Invoke(object? parameter)
     {
         var preExecuteResult = await Command.PreExecute(presenters, parameter);
+        await ExecuteOnPresenters(parameter, preExecuteResult);
+    }
+
+    /// <summary>
+    /// Executes the command on each node presenter, then runs its post-execution. Called once the pre-execution is done.
+    /// </summary>
+    /// <param name="parameter">The parameter of the command.</param>
+    /// <param name="preExecuteResult">The result of the pre-execution.</param>
+    /// <returns>A task that completes when the execution of the command is finished.</returns>
+    protected virtual async Task ExecuteOnPresenters(object? parameter, object? preExecuteResult)
+    {
         foreach (var presenter in presenters)
         {
             await Command.Execute(presenter, parameter, preExecuteResult);

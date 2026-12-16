@@ -705,6 +705,15 @@ public sealed partial class AssetCollectionViewModel : DispatcherViewModel, IAss
                 return;
             }
         }
+        foreach (var directory in directories ?? [])
+        {
+            if (!directory.CanDelete(out var error))
+            {
+                error = string.Format(Tr._p("Message", "{0} can't be deleted. {1}{2}"), directory.Name, Environment.NewLine, error);
+                await Dialogs.MessageBoxAsync(error, MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+        }
         // Copy
         if (!await WriteToClipboardAsync(assetsToWrite))
         {
@@ -721,20 +730,10 @@ public sealed partial class AssetCollectionViewModel : DispatcherViewModel, IAss
         undoRedoService?.PushOperation(fixReferencesOperation);
         // Delete the assets
         DeleteAssets(assetList);
-        if (directories is not null)
+        // Delete the directories
+        foreach (var directory in directories ?? [])
         {
-            // Delete the directories
-            foreach (var directory in directories)
-            {
-                // Last-chance check (note that we already checked that the directories are not read-only)
-                if (!directory.CanDelete(out var error))
-                {
-                    error = string.Format(Tr._p("Message", "{0} can't be deleted. {1}{2}"), directory.Name, Environment.NewLine, error);
-                    await Dialogs.MessageBoxAsync(error, MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-                directory.Delete();
-            }
+            directory.Delete();
         }
 
         if (transaction is not null)
