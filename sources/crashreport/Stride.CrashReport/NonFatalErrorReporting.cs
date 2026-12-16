@@ -123,7 +123,7 @@ public static class NonFatalErrorReporting
                     {
                         if (CrashReportSender.IsDisabled)
                             throw new InvalidOperationException("Crash sending is disabled in this build.");
-                        CrashReportSender.SendAsync(crash, dump: null, CrashReportSender.ResolveDsn()).GetAwaiter().GetResult();
+                        CrashReportSender.SendAsync(crash, dump: null).GetAwaiter().GetResult();
                         return;
                     }
                     catch
@@ -258,6 +258,7 @@ public sealed class CapturedError
         crash.Application = application;
         crash.Version = version;
         crash.Environment = CrashReportSender.BuildEnvironment ?? "local";
+        crash.Dsn = CrashReportSender.ResolveDsn();
         crash.TimestampUtc = DateTime.UtcNow.ToString("o");
         crash.Signature = signature;
         crash.NonFatal = true;

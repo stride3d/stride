@@ -7,23 +7,22 @@ using Stride.CrashReport;
 namespace Stride.CrashReporter;
 
 /// <summary>
-/// A run to report: the pending crash groups, the store they came from, and the destination to send to.
-/// The reporter is a separate process from the tool that crashed, so identity and the dump travel in the
-/// files; only the DSN (a public client key, not a secret) comes from this reporter's own build.
+/// A run to report: the pending crash groups and the store they came from. The reporter is a separate process
+/// from the tool that crashed, so identity, destination and the dump travel in the files.
 /// </summary>
 internal sealed class CrashSession
 {
     private readonly CrashStore store;
     private CrashRun run;
-    private readonly string dsn;
+    private readonly string? dsnOverride;
     private readonly bool sessionScoped;
     private readonly int? hostProcessId;
 
-    private CrashSession(CrashStore store, CrashRun run, string dsn, bool sessionScoped, int? hostProcessId, IntPtr ownerWindow, IReadOnlyList<StoredCrash> groups)
+    private CrashSession(CrashStore store, CrashRun run, string? dsnOverride, bool sessionScoped, int? hostProcessId, IntPtr ownerWindow, IReadOnlyList<StoredCrash> groups)
     {
         this.store = store;
         this.run = run;
-        this.dsn = dsn;
+        this.dsnOverride = dsnOverride;
         this.sessionScoped = sessionScoped;
         this.hostProcessId = hostProcessId;
         OwnerWindow = ownerWindow;
@@ -56,11 +55,10 @@ internal sealed class CrashSession
 
         var store = new CrashStore(appDir.Name, baseDir.FullName);
         var run = CrashStore.OpenRun(full);
-        var dsn = CrashReportSender.ResolveDsn(dsnOverride);
 
         // Defensive: capture already skips suppressed signatures, but never re-surface one that slipped through.
         var groups = run.Read().Where(crash => requested || !store.IsSuppressed(crash.Signature, crash.Version)).ToList();
-        return new CrashSession(store, run, dsn, sessionScoped, hostProcessId, ownerWindow, groups);
+        return new CrashSession(store, run, dsnOverride, sessionScoped, hostProcessId, ownerWindow, groups);
     }
 
     /// <summary>True when a full-memory dump of the crashed host can be written on demand: the host itself crashed
@@ -99,7 +97,7 @@ internal sealed class CrashSession
     {
         var dump = includeDump ? run.ReadSendableDump(crash) : null;
         var attachments = includeAssetDefinition ? BuildAssetDefinitionAttachment(crash) : null;
-        return CrashReportSender.SendAsync(crash, dump, dsn, attachments, feedbackName, feedbackEmail, feedbackMessage);
+        return CrashReportSender.SendAsync(crash, dump, dsnOverride, attachments, feedbackName, feedbackEmail, feedbackMessage);
     }
 
     // The failing asset's definition file, read from disk and scrubbed of the user name/path (its YAML can

@@ -210,11 +210,6 @@ namespace Stride.CrashReport
             }
             if (requested)
                 startInfo.ArgumentList.Add("--requested");
-            if (!string.IsNullOrEmpty(CrashReportSender.BuildDsn))
-            {
-                startInfo.ArgumentList.Add("--dsn");
-                startInfo.ArgumentList.Add(CrashReportSender.BuildDsn);
-            }
         }
 
         /// <summary>

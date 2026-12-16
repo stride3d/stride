@@ -248,12 +248,11 @@ namespace Stride.AssetCompiler
         {
             if (CrashReportSender.IsDisabled)
                 return;
-            var dsn = CrashReportSender.ResolveDsn();
             foreach (var crash in run.Read())
             {
                 try
                 {
-                    CrashReportSender.SendAsync(crash, run.ReadSendableDump(crash), dsn).GetAwaiter().GetResult();
+                    CrashReportSender.SendAsync(crash, run.ReadSendableDump(crash)).GetAwaiter().GetResult();
                 }
                 catch (Exception e)
                 {
@@ -434,6 +433,7 @@ namespace Stride.AssetCompiler
             crash.Application = ApplicationName;
             crash.Version = version;
             crash.Environment = environment;
+            crash.Dsn = CrashReportSender.ResolveDsn();
             crash.TimestampUtc = DateTime.UtcNow.ToString("o");
             return crash;
         }

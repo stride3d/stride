@@ -11,7 +11,7 @@ internal static class CrashCommand
     public static Command Create()
     {
         var dir = new Option<string?>("--dir") { Description = "Crash store base directory. Defaults to STRIDE_CRASH_DIR or the per-user location." };
-        var dsn = new Option<string?>("--dsn") { Description = "Sentry DSN to send to. Defaults to the build's baked-in DSN, else the public Stride dev channel." };
+        var dsn = new Option<string?>("--dsn") { Description = "Sentry DSN to send to. Defaults to the DSN of the app that crashed." };
 
         // list: enumerate pending runs across every app's store, so the user can copy a run path into 'send'.
         var listCommand = new Command("list", "List crash reports waiting to be sent.");
@@ -63,15 +63,15 @@ internal static class CrashCommand
                 return 1;
             }
 
-            var destination = CrashReportSender.ResolveDsn(parseResult.GetValue(dsn));
+            var overrideDsn = parseResult.GetValue(dsn);
             var path = parseResult.GetValue(target)!;
 
             try
             {
                 if (Directory.Exists(path))
-                    return await SendRun(CrashStore.OpenRun(path), destination);
+                    return await SendRun(CrashStore.OpenRun(path), overrideDsn);
                 if (File.Exists(path))
-                    return await SendFile(path, destination);
+                    return await SendFile(path, overrideDsn);
 
                 Console.Error.WriteLine($"No crash report at '{path}'.");
                 return 1;
@@ -174,7 +174,7 @@ internal static class CrashCommand
     }
 
     // A whole run: send every deduped group, attaching its dump, then delete the run (a decision was made).
-    private static async Task<int> SendRun(CrashRun run, string dsn)
+    private static async Task<int> SendRun(CrashRun run, string? overrideDsn)
     {
         var crashes = run.Read();
         if (crashes.Count == 0)
@@ -185,7 +185,7 @@ internal static class CrashCommand
 
         foreach (var crash in crashes)
         {
-            await CrashReportSender.SendAsync(crash, run.ReadSendableDump(crash), dsn);
+            await CrashReportSender.SendAsync(crash, run.ReadSendableDump(crash), overrideDsn);
             Console.WriteLine($"Sent: {crash.Title()}");
         }
 
@@ -195,12 +195,12 @@ internal static class CrashCommand
     }
 
     // A single crash file: send it (its dump sits beside it), then remove just that file and its dump.
-    private static async Task<int> SendFile(string jsonPath, string dsn)
+    private static async Task<int> SendFile(string jsonPath, string? overrideDsn)
     {
         var crash = StoredCrash.FromJson(File.ReadAllText(jsonPath));
         var run = CrashStore.OpenRun(Path.GetDirectoryName(Path.GetFullPath(jsonPath))!);
 
-        await CrashReportSender.SendAsync(crash, run.ReadDump(crash), dsn);
+        await CrashReportSender.SendAsync(crash, run.ReadDump(crash), overrideDsn);
 
         File.Delete(jsonPath);
         if (!string.IsNullOrEmpty(crash.DumpFileName))
