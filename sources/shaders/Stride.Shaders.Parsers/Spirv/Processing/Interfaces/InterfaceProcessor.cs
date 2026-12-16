@@ -135,6 +135,95 @@ namespace Stride.Shaders.Spirv.Processing.Interfaces
         }
 
         /// <summary>
+        /// Reports a call, from the code of a stage, of the entry point of another stage, or of a method it overrides (SDSL0328).
+        /// Each stage gets its own copy of the methods it reaches, and the wrapper of an entry point calls only one copy of it.
+        /// </summary>
+        void CheckCallsToOtherStages(SymbolTable table, SpirvBuffer buffer, SpirvContext context, (ExecutionModel Model, Symbol? EntryPoint)[] stages)
+        {
+            // The stage of each entry point and of the methods it overrides
+            var entryPointStages = new Dictionary<int, ExecutionModel>();
+            foreach (var (model, entryPoint) in stages)
+            {
+                if (entryPoint != null)
+                {
+                    foreach (var function in ResolveOverrideChain(table, entryPoint))
+                        entryPointStages[function] = model;
+                }
+            }
+
+            var calls = new Dictionary<int, List<(int Callee, (int File, int Line, int Column)? Location)>>();
+            var currentFunction = 0;
+            (int File, int Line, int Column)? currentLocation = null;
+            foreach (var i in buffer)
+            {
+                // The OpLine before an OpFunction is the line of the method: the location of a call on that line too
+                if (i.Op == Op.OpFunction)
+                    currentFunction = ((OpFunction)i).ResultId;
+                else if (i.Op == Op.OpFunctionEnd)
+                    currentLocation = null;
+                else if (i.Op == Op.OpLine)
+                {
+                    OpLine line = i;
+                    currentLocation = (line.File, line.Line, line.Column);
+                }
+                else if (i.Op == Op.OpFunctionCall)
+                {
+                    if (!calls.TryGetValue(currentFunction, out var functionCalls))
+                        calls.Add(currentFunction, functionCalls = []);
+                    functionCalls.Add((((OpFunctionCall)i).Function, currentLocation));
+                }
+            }
+
+            var messages = new List<string>();
+            foreach (var (model, entryPoint) in stages)
+            {
+                if (entryPoint == null)
+                    continue;
+
+                var roots = new List<int> { entryPoint.IdRef };
+                if (model == ExecutionModel.TessellationControl && ResolveHullPatchConstantEntryPoint(table, context, entryPoint) is { } patchConstant)
+                    roots.Add(patchConstant.IdRef);
+
+                var visited = new HashSet<int>();
+                var pending = new Stack<int>(roots);
+                while (pending.TryPop(out var function))
+                {
+                    if (!visited.Add(function))
+                        continue;
+
+                    foreach (var (callee, location) in calls.GetValueOrDefault(function) ?? [])
+                    {
+                        if (entryPointStages.TryGetValue(callee, out var calleeStage) && calleeStage != model)
+                        {
+                            var at = location is { } l && context.GetBuffer().TryGetInstructionById(l.File, out var file) && file.Op == Op.OpString
+                                ? $"{MessageFileName.Of(((OpString)file).Value)}({l.Line},{l.Column}): "
+                                : "";
+                            messages.Add(at + string.Format(SDSLErrorMessages.SDSL0328, Name(function), StageName(model), Name(callee), StageName(calleeStage)));
+                        }
+                        else
+                        {
+                            pending.Push(callee);
+                        }
+                    }
+                }
+            }
+
+            if (messages.Count > 0)
+                throw new InvalidOperationException(string.Join(Environment.NewLine, messages.Distinct()));
+
+            string Name(int function) => context.Names.GetValueOrDefault(function, $"_{function}");
+
+            static string StageName(ExecutionModel model) => model switch
+            {
+                ExecutionModel.Vertex => "vertex",
+                ExecutionModel.TessellationControl => "hull",
+                ExecutionModel.TessellationEvaluation => "domain",
+                ExecutionModel.Geometry => "geometry",
+                _ => "pixel",
+            };
+        }
+
+        /// <summary>
         /// Whether a vertex shader can get this stream from outside: a vertex attribute or a vertex or instance index.
         /// </summary>
         static bool IsVertexInputSemantic(string? semantic) =>
@@ -159,6 +248,9 @@ namespace Stride.Shaders.Spirv.Processing.Interfaces
             var entryPointPSOrCS = entryPointCS ?? entryPointPS ?? throw new InvalidOperationException($"{nameof(InterfaceProcessor)}: At least a pixel or compute shader is expected");
             if (entryPointPS == null && entryPointCS == null)
                 throw new InvalidOperationException($"{nameof(InterfaceProcessor)}: Found both a pixel and a compute shader");
+
+            if (entryPointCS == null)
+                CheckCallsToOtherStages(table, buffer, context, [(ExecutionModel.Vertex, entryPointVS), (ExecutionModel.TessellationControl, entryPointHS), (ExecutionModel.TessellationEvaluation, entryPointDS), (ExecutionModel.Geometry, entryPointGS), (ExecutionModel.Fragment, entryPointPS)]);
 
             var analysisResult = StreamAnalyzer.Analyze(buffer, context);
             VariableMerger.MergeSameSemanticVariables(table, context, buffer, analysisResult);
