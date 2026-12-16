@@ -103,8 +103,9 @@
   <!-- Tasks & Targets                                                                          -->
   <!-- ======================================================================================== -->
 
-  <!-- Copies the built items to the deps folder -->
-  <Target Name="CopyFiles" AfterTargets="PostBuildEvent">
+  <!-- Copies the built items to the deps folder. Release only: deps holds the committed Release build, and a Debug
+       build (also the one the test project makes) must not replace it. -->
+  <Target Name="CopyFiles" AfterTargets="PostBuildEvent" Condition="'$(Configuration)' == 'Release'">
     <!-- Globbed here, after the build: at evaluation time the output of a clean build doesn't exist yet -->
     <ItemGroup>
       <BuiltItems Include="$(TargetDir)*" />
@@ -116,7 +117,7 @@
   </Target>
 
   <!-- Packs the BuildItems into a single  DLL and generates a .hash file from it -->
-  <Target Name="GenerateHash" AfterTargets="CopyFiles">
+  <Target Name="GenerateHash" AfterTargets="CopyFiles" Condition="'$(Configuration)' == 'Release'">
    <!-- Generate the hash and then write it to disk with the .hash extension -->
     <GetFileHash Files="$(DependencyDir)\AssemblyProcessor\$(TargetFramework)\Stride.Core.AssemblyProcessor$(TargetExt)">
       <Output
