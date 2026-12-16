@@ -16,7 +16,7 @@ using MessageBoxImage = Stride.Core.Presentation.Services.MessageBoxImage;
 namespace Stride.Assets.Presentation.Templates
 {
     /// <summary>
-    /// The names and the template of a new script (<see cref="ScriptNameViewModel"/>).
+    /// The names and the template of a new script or shader (<see cref="ScriptNameViewModel"/>).
     /// </summary>
     public partial class ScriptNameWindow
     {
@@ -30,6 +30,8 @@ namespace Stride.Assets.Presentation.Templates
             var dispatcher = new DispatcherService(Dispatcher);
             services = new ViewModelServiceProvider(new object[] { dispatcher, new DialogService(dispatcher, EditorViewModel.Instance.EditorName) });
             InitializeComponent();
+            Title = viewModel.Title;
+            CreateButton.Content = viewModel.CreateText;
             ClassNameTextBox.Text = viewModel.ClassName;
             NamespaceTextBox.Text = viewModel.Namespace;
 

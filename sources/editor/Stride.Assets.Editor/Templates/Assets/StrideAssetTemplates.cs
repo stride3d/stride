@@ -19,7 +19,7 @@ public static class StrideAssetTemplates
     /// <summary>
     /// Registers the generators once per process.
     /// </summary>
-    /// <param name="scriptNamePrompt">The dialog asking the names of a new script.</param>
+    /// <param name="scriptNamePrompt">The dialog asking the names of a new script or shader.</param>
     /// <param name="modelImportPrompt">The dialog asking the options of a model import.</param>
     public static void Register(IScriptNamePrompt scriptNamePrompt, IModelImportPrompt modelImportPrompt)
     {
@@ -36,6 +36,7 @@ public static class StrideAssetTemplates
         TemplateManager.Register(new SkyboxFactoryTemplateGenerator());
         TemplateManager.Register(new DerivedAssetTemplateGenerator());
         TemplateManager.Register(new ScriptTemplateGenerator(scriptNamePrompt));
+        TemplateManager.Register(new ShaderTemplateGenerator(scriptNamePrompt));
         TemplateManager.Register(new SpriteSheetFromFileTemplateGenerator());
         TemplateManager.Register(new ModelFromFileTemplateGenerator(modelImportPrompt));
         TemplateManager.Register(new SkeletonFromFileTemplateGenerator());

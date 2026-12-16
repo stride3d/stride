@@ -3,6 +3,7 @@
 
 using Stride.Assets.Editor.Templates;
 using Stride.Assets.Editor.Tests.Helpers;
+using Stride.Assets.Effect;
 using Stride.Assets.Materials;
 using Stride.Assets.Models;
 using Stride.Assets.Rendering;
@@ -36,6 +37,7 @@ public sealed class AssetTemplateGeneratorTests
     private static readonly Guid CubeId = new("8267F08C-3DC8-48F4-81EA-4888A1CEF9CE");
     private static readonly Guid SkyboxId = new("F16AB154-86A6-4020-B410-88FBD87D3CA5");
     private static readonly Guid ScriptId = new("EE75ABCF-3161-4F71-9AB1-9F1AA09422B1");
+    private static readonly Guid ShaderId = new("0A722A63-7EA5-4A12-BC19-135605F65ED2");
     private static readonly Guid CompositorId = new("D4EE3BD3-9B06-460E-9175-D6AFB2459463");
     private static readonly Guid TextureId = new("BB8BC7E6-D1D9-4B8D-BD2C-A0FA07ED290D");
     private static readonly Guid SpriteSheetId = new("3778061A-5621-46F0-9091-B7C7E725237D");
@@ -136,6 +138,7 @@ public sealed class AssetTemplateGeneratorTests
     public async Task TheScriptTemplateAsksTheNamesAndWritesTheScriptFromTheTemplateFile()
     {
         await using var fixture = await OpenAsync();
+        ScriptPrompt.Prompts.Clear();
         // Don't save the session for the new script
         Dialogs(fixture).PickButton = _ => 2;
         ScriptPrompt.Answer = prompt =>
@@ -162,6 +165,39 @@ public sealed class AssetTemplateGeneratorTests
         ScriptPrompt.Answer = _ => false;
         Assert.Empty(await RunAsync(fixture, ScriptId));
         Assert.Single(fixture.Session.AllAssets);
+    }
+
+    [Fact]
+    public async Task TheShaderTemplateNamesTheShaderAfterItsFile()
+    {
+        await using var fixture = await OpenAsync();
+        ScriptPrompt.Prompts.Clear();
+        ScriptPrompt.Answer = prompt =>
+        {
+            prompt.Namespace = "MyGame.Effects";
+            return true;
+        };
+
+        var shader = Assert.Single(await RunAsync(fixture, ShaderId));
+
+        // The shader goes to the code of the project, like a script
+        Assert.Equal("ComputeColorCustom", shader.Name);
+        Assert.IsType<ProjectCodeViewModel>(shader.Directory);
+        var text = Assert.IsType<EffectShaderAsset>(shader.Asset).Text;
+        Assert.Contains("namespace MyGame.Effects", text);
+        Assert.Contains("shader ComputeColorCustom : ComputeColor", text);
+        Assert.Equal("New shader", ScriptPrompt.Prompts[0].Title);
+
+        // The next name proposed is free; a name already taken gets a suffix, in the file and in the shader
+        ScriptPrompt.Answer = prompt =>
+        {
+            Assert.Equal("ComputeColorCustom2", prompt.ClassName);
+            prompt.ClassName = "ComputeColorCustom";
+            return true;
+        };
+        var second = Assert.Single(await RunAsync(fixture, ShaderId));
+        Assert.Equal("ComputeColorCustom_2", second.Name);
+        Assert.Contains("shader ComputeColorCustom_2 : ComputeColor", Assert.IsType<EffectShaderAsset>(second.Asset).Text);
     }
 
     [Fact]
@@ -321,7 +357,7 @@ public sealed class AssetTemplateGeneratorTests
 
     /// <summary>
     /// Registers the generators with the fake prompts, and a package of descriptions written like the ones of the Stride package
-    /// (the script template has its source file next to it).
+    /// (the script and shader templates have their source file next to them).
     /// </summary>
     private static Package RegisterTemplates()
     {
@@ -336,6 +372,13 @@ public sealed class AssetTemplateGeneratorTests
             "{" + Environment.NewLine +
             "    public override void Update() { }" + Environment.NewLine +
             "}" + Environment.NewLine);
+        File.WriteAllText(Path.Combine(directory, "TestColorShader.sdsl"),
+            "namespace ##Namespace##" + Environment.NewLine +
+            "{" + Environment.NewLine +
+            "    shader ##Shadername## : ComputeColor" + Environment.NewLine +
+            "    {" + Environment.NewLine +
+            "    };" + Environment.NewLine +
+            "}" + Environment.NewLine);
 
         var package = new Package
         {
@@ -346,6 +389,7 @@ public sealed class AssetTemplateGeneratorTests
         package.Templates.Add(Describe(new TemplateAssetFactoryDescription { Id = CubeId, Name = "Cube", AssetTypeName = nameof(ProceduralModelAsset), DefaultOutputName = "Cube", Group = "Model", FactoryTypeName = nameof(ProceduralModelCubeFactory) }, directory));
         package.Templates.Add(Describe(new TemplateAssetFactoryDescription { Id = SkyboxId, Name = "Skybox", AssetTypeName = nameof(SkyboxAsset), DefaultOutputName = "Skybox", Group = "Miscellaneous" }, directory));
         package.Templates.Add(Describe(new TemplateAssetDescription { Id = ScriptId, Name = "Sync script", AssetTypeName = nameof(ScriptSourceFileAsset), DefaultOutputName = "Script", Group = "Script" }, directory, "TestSyncScript"));
+        package.Templates.Add(Describe(new TemplateAssetDescription { Id = ShaderId, Name = "Color shader", AssetTypeName = nameof(EffectShaderAsset), DefaultOutputName = "ComputeColorCustom", Group = "Shader" }, directory, "TestColorShader"));
         package.Templates.Add(Describe(new TemplateAssetFactoryDescription { Id = CompositorId, Name = "Graphics compositor", AssetTypeName = nameof(GraphicsCompositorAsset), DefaultOutputName = "GraphicsCompositor", Group = "Miscellaneous", DerivedFrom = AssetsSessionFixture.Url("Base") }, directory));
         package.Templates.Add(Describe(new TemplateAssetFactoryDescription { Id = TextureId, Name = "Color", AssetTypeName = nameof(TextureAsset), DefaultOutputName = "ColorTexture", Group = "Texture", FactoryTypeName = nameof(ColorTextureFactory), ImportSource = true }, directory));
         package.Templates.Add(Describe(new TemplateAssetFactoryDescription { Id = SpriteSheetId, Name = "2D sprites", AssetTypeName = nameof(SpriteSheetAsset), DefaultOutputName = "SpriteSheet", Group = "Sprite", FactoryTypeName = nameof(SpriteSheetSprite2DFactory), ImportSource = true }, directory));

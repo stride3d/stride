@@ -7,8 +7,8 @@ using System.Threading.Tasks;
 namespace Stride.Assets.Editor.Templates;
 
 /// <summary>
-/// The dialog of <see cref="ScriptTemplateGenerator"/>: asks the class name, the namespace and the template of a new script. The
-/// toolkit provides it.
+/// The dialog of <see cref="ScriptTemplateGenerator"/> and <see cref="ShaderTemplateGenerator"/>: asks the class name, the
+/// namespace and the template of a new script, or the name and the namespace of a new shader. The toolkit provides it.
 /// </summary>
 public interface IScriptNamePrompt
 {

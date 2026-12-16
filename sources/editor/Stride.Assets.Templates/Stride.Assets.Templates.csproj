@@ -10,6 +10,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
+    <!-- The .sdsl of a shader template is not a shader of this project: its names are placeholders -->
+    <EnableDefaultStrideShaderItems>false</EnableDefaultStrideShaderItems>
   </PropertyGroup>
 
   <ItemGroup>
@@ -33,6 +35,8 @@
   <ItemGroup>
     <Compile Remove="Templates\**" />
     <None Include="Templates\**" />
+    <!-- A .sdsl item would be a shader asset of the package: the pack copies the template folders, not the items -->
+    <None Remove="**\*.sdsl" />
   </ItemGroup>
 
   <Import Project="$(StrideRoot)sources/sdk/Stride.Build.Sdk.Editor/Sdk/Sdk.targets" />

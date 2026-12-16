@@ -1,0 +1,9 @@
+!TemplateAsset
+Id: 0a722a63-7ea5-4a12-bc19-135605f65ed2
+AssetTypeName: EffectShaderAsset
+Name: Color shader
+Scope: Asset
+Description: A shader that computes a color, to use in a material
+Group: Shader
+Icon: ..\.sdtpl\SourceCode.png
+DefaultOutputName: ComputeColorCustom
