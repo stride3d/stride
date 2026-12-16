@@ -115,7 +115,7 @@ public class TestExportableTexture : BackendTestGameBase
             var appInfo = new VkApplicationInfo { apiVersion = new VkVersion(1, 3, 0) };
             var instanceInfo = new VkInstanceCreateInfo { pApplicationInfo = &appInfo };
             vkCreateInstance(&instanceInfo, out instance).CheckResult();
-            instanceApi = GetApi(instance);
+            instanceApi = new VkInstanceApi(instance);
 
             uint count = 0;
             instanceApi.vkEnumeratePhysicalDevices(instance, &count, null).CheckResult();
