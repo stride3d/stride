@@ -10,6 +10,7 @@ using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Stride.Assets.Sprite;
 using Stride.Core.Assets;
+using Stride.Core.Assets.Diagnostics;
 using Stride.Core.Assets.Editor.Avalonia.Controls;
 using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Diagnostics;
@@ -106,6 +107,33 @@ public sealed class AssetLogPanelTests
                 await WindowTestHelper.WaitUntilAsync(() => fixture.Session.AssetCollection.SelectedAssets.Count == 1, "the selection of the asset");
 
                 Assert.Same(sheet, fixture.Session.AssetCollection.SelectedAssets.Single());
+            }
+            finally
+            {
+                await window.CloseAsync();
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TheCodeOfAMessageLinksToItsPage()
+    {
+        var (fixture, window) = await OpenAsync();
+        using (fixture)
+        {
+            try
+            {
+                // An SDSL code in the text, and the code of an asset message that has a page
+                var sheet = fixture.Asset("Sheet");
+                var log = new LoggerResult();
+                log.Error("Effect.sdsl(3,5): error SDSL0166: The type is not found.");
+                log.Log(new AssetLogMessage(null, sheet.AssetItem.ToReference(), LogMessageType.Warning, AssetMessageCode.BaseNotFound, "Base"));
+                fixture.Session.AssetLog.SetAssetLog(sheet.Id, AssetLogViewModel.BuildLogName, log);
+                await WindowTestHelper.WaitUntilAsync(() => Rows(window).Count == 2, "the messages of the build");
+
+                var links = Viewer(window).GetVisualDescendants().OfType<HyperlinkButton>().Where(x => x.Classes.Contains("logCode")).ToList();
+                Assert.Equal(["SDSL0166", "BaseNotFound"], links.Select(x => x.Content as string).ToList());
+                Assert.EndsWith("/en/diagnostics/SDSL0166.html", links[0].NavigateUri!.AbsoluteUri, StringComparison.Ordinal);
             }
             finally
             {

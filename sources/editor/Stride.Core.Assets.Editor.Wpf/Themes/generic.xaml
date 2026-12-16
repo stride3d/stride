@@ -3,6 +3,8 @@
                     xmlns:controls="clr-namespace:Stride.Core.Assets.Editor.View.Controls"
                     xmlns:sd="http://schemas.stride3d.net/xaml/presentation"
                     xmlns:view="clr-namespace:Stride.Core.Assets.Editor.View"
+                    xmlns:cvt="clr-namespace:Stride.Core.Assets.Editor.View.ValueConverters"
+                    xmlns:vm="clr-namespace:Stride.Core.Assets.Editor.ViewModels;assembly=Stride.Core.Assets.Editor"
                     xmlns:diagnostics="clr-namespace:Stride.Core.Assets.Diagnostics;assembly=Stride.Core.Assets">
 
   <ResourceDictionary.MergedDictionaries>
@@ -92,6 +94,19 @@
                 <DataTemplate x:Key="LogMessageAssetUrlCellTemplate">
                   <TextBlock Text="{sd:PriorityBinding {Binding DataContext.AssetUrl, RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type DataGridRow}}}, {Binding DataContext.AssetReference.Location, RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type DataGridRow}}}}" />
                 </DataTemplate>
+                <DataTemplate x:Key="LogMessageCodeCellTemplate">
+                  <ContentControl Content="{Binding Converter={cvt:LogMessageToDiagnosticCode}, Mode=OneTime}" VerticalAlignment="Center">
+                    <ContentControl.ContentTemplate>
+                      <DataTemplate DataType="vm:DiagnosticCodeLink">
+                        <TextBlock Margin="4,0" ToolTip="{Binding Link, Mode=OneTime}">
+                          <Hyperlink Command="{x:Static sd:UtilityCommands.OpenHyperlinkCommand}" CommandParameter="{Binding Link.AbsoluteUri, Mode=OneTime}">
+                            <Run Text="{Binding Code, Mode=OneTime}" />
+                          </Hyperlink>
+                        </TextBlock>
+                      </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                  </ContentControl>
+                </DataTemplate>
                 <DataTemplate x:Key="LogMessageTextCellTemplate" DataType="diagnostics:AssetSerializableLogMessage">
                   <TextBlock Text="{Binding}" TextWrapping="Wrap" />
                 </DataTemplate>
@@ -100,6 +115,7 @@
                 <DataGridTemplateColumn Header="" MinWidth="16" MaxWidth="16" CellTemplate="{StaticResource LogMessageTypeCellTemplate}" >
                 </DataGridTemplateColumn>
                 <DataGridTemplateColumn Header="" MinWidth="16" MaxWidth="16" CellTemplate="{StaticResource LogMessageHasExceptionCellTemplate}"  />
+                <DataGridTemplateColumn Header="Code" Width="Auto" CellTemplate="{StaticResource LogMessageCodeCellTemplate}" />
                 <DataGridTemplateColumn Header="Message" Width="*" CellTemplate="{StaticResource LogMessageTextCellTemplate}"  />
                 <DataGridTemplateColumn Header="Asset" Width="200" CellTemplate="{StaticResource LogMessageAssetUrlCellTemplate}"  />
               </DataGrid.Columns>
