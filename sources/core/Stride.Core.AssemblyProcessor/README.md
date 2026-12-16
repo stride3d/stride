@@ -12,7 +12,7 @@ This project uses `Microsoft.NET.Sdk` directly, **not** `Stride.Build.Sdk`. This
 
 ## Output and deployment
 
-After building, the `CopyFiles` target in the csproj copies all output to:
+After a Release build, the `CopyFiles` target in the csproj copies all output to the folder below. A Debug build, also the one the test project makes, leaves it as it is.
 
 ```
 deps/AssemblyProcessor/<tfm>/
