@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Stride.Serializers")]
 [assembly: InternalsVisibleTo("Stride.Graphics.ShaderCompiler")]
 [assembly: InternalsVisibleTo("Stride.Engine")]
+[assembly: InternalsVisibleTo("Stride.Rendering")]
 [assembly: InternalsVisibleTo("Stride.Graphics")]
 [assembly: InternalsVisibleTo("Stride.Games")]
 [assembly: InternalsVisibleTo("Stride.Graphics.Regression")]
