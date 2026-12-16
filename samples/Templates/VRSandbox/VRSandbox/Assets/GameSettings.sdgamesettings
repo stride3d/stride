@@ -24,5 +24,8 @@ Defaults:
     - !Stride.Streaming.StreamingSettings,Stride.Rendering
         ManagerUpdatesInterval: 0:00:00:00.0330000
         ResourceLiveTimeout: 0:00:00:08.0000000
+    - !Stride.VirtualReality.VirtualRealitySettings,Stride.VirtualReality
+        Startup: Off
+        PreferredRefreshRate: 90
 SplashScreenTexture: null
 SplashScreenColor: {R: 0, G: 0, B: 0, A: 255}
