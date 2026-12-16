@@ -74,8 +74,9 @@ namespace Stride.VirtualReality
         public virtual float? RefreshRate => null;
 
         /// <summary>
-        /// Asks the headset for the rate of <see cref="SupportedRefreshRates"/> closest to <paramref name="preferredRate"/>,
-        /// or for the rate of the VR runtime when it is <see langword="null"/>, now or once the session exists.
+        /// Asks the headset for the rate of <see cref="SupportedRefreshRates"/> closest to <paramref name="preferredRate"/>
+        /// (the higher one when two are as close), or for the rate of the VR runtime when it is <see langword="null"/>, now
+        /// or once the session exists.
         /// </summary>
         internal virtual void RequestRefreshRate(int? preferredRate)
         {
