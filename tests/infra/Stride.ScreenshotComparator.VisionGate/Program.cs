@@ -31,10 +31,9 @@ if (newDir is null || baselineDir is null)
     return 2;
 }
 
-// Match the vision prompt to the capture domain so the re-judge applies the same guidance the
-// capturing suite used. Null → Compare defaults to the gameplay prompt.
-ComparisonPrompt? defaultPrompt = string.Equals(promptKind, "editor", StringComparison.OrdinalIgnoreCase)
-    ? EditorComparisonPrompt.Default
+// The prompt the capturing test used for each sample. Null → Compare uses the gameplay prompt.
+Func<string, ComparisonPrompt>? prompt = string.Equals(promptKind, "editor", StringComparison.OrdinalIgnoreCase)
+    ? EditorComparisonPrompt.ForFixture
     : null;
 
 // Collect the frames the keyless run deferred. These MUST be resolved to a passing status here.
@@ -74,7 +73,7 @@ try
 {
     // Key present here → ClaudeVisionFallback runs inline; deferWhenVisionUnavailable left false so a
     // missing key (shouldn't happen in the gate) fails closed to "drift" rather than re-deferring.
-    results = ScreenshotComparator.Compare(newDir, baselineDir, defaultPrompt: defaultPrompt);
+    results = ScreenshotComparator.Compare(newDir, baselineDir, prompt: prompt);
 }
 catch (Exception ex)
 {

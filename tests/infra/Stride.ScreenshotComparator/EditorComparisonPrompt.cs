@@ -69,6 +69,10 @@ public sealed record EditorComparisonPrompt : ComparisonPrompt
         RegressionOnMissingSyntaxHighlighting = true,
     };
 
+    /// <summary>The preset of an editor screenshot fixture, for the test that captures it and for the vision gate.</summary>
+    public static EditorComparisonPrompt ForFixture(string fixture)
+        => string.Equals(fixture, "ScriptEditor", StringComparison.OrdinalIgnoreCase) ? ScriptEditor : Default;
+
     public override string Build(int baselineCount = 1)
     {
         var sb = new StringBuilder(Intro("Stride GameStudio editor UI", baselineCount));
