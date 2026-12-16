@@ -928,4 +928,32 @@ Value*: OverriddenString
         context.Graph.Initialize();
         SerializationHelper.SerializeAndCompare(context.AssetItem, context.Graph, derivedYaml, true);
     }
+
+    [Fact]
+    public void TestRenamedDictionaryKeyRoundTrip()
+    {
+        const string baseYaml =
+            """
+            !Stride.Core.Assets.Quantum.Tests.Helpers.Types+MyAsset3,Stride.Core.Assets.Quantum.Tests
+            Id: 00000001-0001-0000-0100-000001000000
+            Tags: []
+            MyDictionary:
+                0a0000000a0000000a0000000a000000~Key1: String1
+                14000000140000001400000014000000~Key2: String2
+
+            """;
+        const string derivedYaml =
+            """
+            !Stride.Core.Assets.Quantum.Tests.Helpers.Types+MyAsset3,Stride.Core.Assets.Quantum.Tests
+            Id: 00000002-0002-0000-0200-000002000000
+            Tags: []
+            Archetype: 00000001-0001-0000-0100-000001000000:MyAsset
+            MyDictionary:
+                0a0000000a0000000a0000000a000000~Key1: String1
+                14000000140000001400000014000000~Key2Renamed*: String2
+
+            """;
+        var context = DeriveAssetTest<Types.MyAsset3, Types.MyAssetBasePropertyGraph>.LoadFromYaml(baseYaml, derivedYaml);
+        SerializationHelper.SerializeAndCompare(context.DerivedAssetItem, context.DerivedGraph, derivedYaml, true);
+    }
 }
