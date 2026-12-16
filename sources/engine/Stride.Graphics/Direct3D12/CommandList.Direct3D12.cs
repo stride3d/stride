@@ -254,6 +254,7 @@ namespace Stride.Graphics
             if (currentCommandList.Builder is null)
                 ThrowCommandListClosed();
 
+            AddDrawsToFrameCounters();
             FlushResourceBarriers();
 
             HResult result = NativeCommandList.Close();
@@ -1172,8 +1173,7 @@ namespace Stride.Graphics
             NativeCommandList.DrawInstanced((uint) vertexCount, InstanceCount: 1,
                                                                (uint) startVertexLocation, StartInstanceLocation: 0);
 
-            GraphicsDevice.FrameTriangleCount += (uint)vertexCount;
-            GraphicsDevice.FrameDrawCalls++;
+            CountDraw(vertexCount);
         }
 
         /// <summary>
@@ -1200,8 +1200,7 @@ namespace Stride.Graphics
             NativeCommandList.DrawIndexedInstanced((uint) indexCount, InstanceCount: 1,
                                                                       (uint) startIndexLocation, baseVertexLocation,
                                                                       StartInstanceLocation: 0);
-            GraphicsDevice.FrameDrawCalls++;
-            GraphicsDevice.FrameTriangleCount += (uint) indexCount;
+            CountDraw(indexCount);
         }
 
         /// <summary>
@@ -1220,8 +1219,7 @@ namespace Stride.Graphics
                                                                       (uint) instanceCount,
                                                                       (uint) startIndexLocation, baseVertexLocation,
                                                                       (uint) startInstanceLocation);
-            GraphicsDevice.FrameDrawCalls++;
-            GraphicsDevice.FrameTriangleCount += (uint) (indexCountPerInstance * instanceCount);
+            CountDraw(indexCountPerInstance * instanceCount);
         }
 
         /// <summary>
@@ -1240,7 +1238,7 @@ namespace Stride.Graphics
 
             ExecuteIndirect(GraphicsDevice.DrawIndexedCommandSignature, argumentsBuffer, alignedByteOffsetForArgs);
 
-            GraphicsDevice.FrameDrawCalls++;
+            CountDraw();
         }
 
         /// <summary>
@@ -1256,8 +1254,7 @@ namespace Stride.Graphics
 
             NativeCommandList.DrawInstanced((uint) vertexCountPerInstance, (uint) instanceCount,
                                                                (uint) startVertexLocation, (uint) startInstanceLocation);
-            GraphicsDevice.FrameDrawCalls++;
-            GraphicsDevice.FrameTriangleCount += (uint) (vertexCountPerInstance * instanceCount);
+            CountDraw(vertexCountPerInstance * instanceCount);
         }
 
         /// <summary>
@@ -1276,7 +1273,7 @@ namespace Stride.Graphics
 
             ExecuteIndirect(GraphicsDevice.DrawCommandSignature, argumentsBuffer, alignedByteOffsetForArgs);
 
-            GraphicsDevice.FrameDrawCalls++;
+            CountDraw();
         }
 
         /// <summary>
