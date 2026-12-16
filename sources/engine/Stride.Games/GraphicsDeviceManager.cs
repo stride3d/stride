@@ -388,16 +388,24 @@ namespace Stride.Games
         ///   and ensure smoother animations by waiting for the monitor to finish displaying the current frame;
         ///   <see langword="false"/> to not synchronize, which may result in faster frame rates but can lead to screen tearing.
         /// </value>
+        /// <remarks>
+        ///   Once the Graphics Device exists, this reads and sets the <see cref="GraphicsPresenter.PresentInterval"/> of its
+        ///   presenter (<see langword="true"/> for any interval but <see cref="PresentInterval.Immediate"/>), and a change
+        ///   applies from the next frame, without <see cref="ApplyChanges"/>.
+        /// </remarks>
         public bool SynchronizeWithVerticalRetrace
         {
-            get => synchronizeWithVerticalRetrace;
+            get => GraphicsDevice?.Presenter is { } presenter
+                ? presenter.PresentInterval != PresentInterval.Immediate
+                : synchronizeWithVerticalRetrace;
             set
             {
-                if (synchronizeWithVerticalRetrace != value)
-                {
-                    synchronizeWithVerticalRetrace = value;
-                    deviceSettingsChanged = true;
-                }
+                if (SynchronizeWithVerticalRetrace == value)
+                    return;
+
+                synchronizeWithVerticalRetrace = value;
+                if (GraphicsDevice?.Presenter is { } presenter)
+                    presenter.PresentInterval = value ? PresentInterval.One : PresentInterval.Immediate;
             }
         }
 
@@ -1201,7 +1209,6 @@ namespace Stride.Games
             void CreateDevice(GraphicsDeviceInformation newInfo)
             {
                 newInfo.PresentationParameters.IsFullScreen = isFullScreen;
-                newInfo.PresentationParameters.PresentationInterval = SynchronizeWithVerticalRetrace ? PresentInterval.One : PresentInterval.Immediate;
                 newInfo.DeviceCreationFlags = DeviceCreationFlags;
 
                 // this.ValidateGraphicsDeviceInformation(newInfo);
