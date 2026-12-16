@@ -308,7 +308,9 @@ namespace Stride.Graphics
             if (result != VK_SUCCESS)
                 throw new InvalidOperationException($"Failed to create vulkan instance: {result}");
 
-            NativeInstanceApi = GetApi(NativeInstance);
+            // Not Vulkan.GetApi: it caches a table per handle and never drops it, and a new instance
+            // can get the handle of a destroyed one that had other extensions enabled.
+            NativeInstanceApi = new VkInstanceApi(NativeInstance);
 
             // Create debug messenger only if the extension was actually enabled and the function is available.
             // The Vulkan loader may advertise VK_EXT_debug_utils but fail to provide the function
