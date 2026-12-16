@@ -371,17 +371,15 @@ partial class PackageSession
 
             // A dev-redirect stub (source checkout, StrideRedirectPackages) ships the packed sdpkg but none of its
             // assets: those, and the shader sources, are read live from the checkout project, through the
-            // project's own sdpkg, so an edited engine asset or shader reaches a game's build with no
-            // regeneration. The packed sdpkg still names the asset assemblies (resolved above), loaded from the
-            // checkout's build when there is one. The asset namespace and companions come from the project's build
-            // manifest (the stub can be stale), else the stub.
+            // project's own sdpkg when it has one, so an edited engine asset or shader reaches a game's build with no
+            // regeneration. The asset assemblies the packed sdpkg names (resolved above) are loaded from the
+            // checkout's build when there is one, also for a project without an sdpkg of its own. A project with its
+            // own sdpkg takes the asset namespace and companions from its build manifest (the stub can be stale), else
+            // from the stub.
             var devProjectDirectory = NugetStore.TryGetDevRedirectProjectDirectory(libraryPath, library.Name);
-            var sourceSdpkgPath = devProjectDirectory is null ? null : Path.Combine(devProjectDirectory, library.Name + Package.PackageFileExtension);
-            if (sourceSdpkgPath is not null && File.Exists(sourceSdpkgPath))
+            if (devProjectDirectory is not null)
             {
-                var packedPackage = package;
-                package = Package.LoadRaw(log, sourceSdpkgPath);
-                var manifestFile = FindDevRedirectManifest(Path.Combine(devProjectDirectory!, library.Name + ".csproj"));
+                var manifestFile = FindDevRedirectManifest(Path.Combine(devProjectDirectory, library.Name + ".csproj"));
                 AssetBuildManifest? manifest = null;
                 try
                 {
@@ -391,17 +389,24 @@ partial class PackageSession
                 {
                     log.Warning($"Could not read the build manifest [{manifestFile}] of [{library.Name}]", ex);
                 }
-                if (manifest is not null)
+                hostAssetAssemblies = WithDevBuildAssemblies(hostAssetAssemblies, manifest, manifestFile);
+
+                var sourceSdpkgPath = Path.Combine(devProjectDirectory, library.Name + Package.PackageFileExtension);
+                if (File.Exists(sourceSdpkgPath))
                 {
-                    package.AssetNamespace ??= PackageContainer.ResolveAssetNamespace(manifest.AssetNamespace, package.Meta.Name);
-                    package.SetCompanionDeclarations(manifest, Path.GetDirectoryName(manifestFile)!);
-                    hostAssetAssemblies = WithDevBuildAssemblies(hostAssetAssemblies, manifest, manifestFile);
-                }
-                else
-                {
-                    package.AssetNamespace ??= packedPackage.AssetNamespace;
-                    if (package.CompanionPackages.Count == 0)
-                        package.CompanionPackages.AddRange(packedPackage.CompanionPackages);
+                    var packedPackage = package;
+                    package = Package.LoadRaw(log, sourceSdpkgPath);
+                    if (manifest is not null)
+                    {
+                        package.AssetNamespace ??= PackageContainer.ResolveAssetNamespace(manifest.AssetNamespace, package.Meta.Name);
+                        package.SetCompanionDeclarations(manifest, Path.GetDirectoryName(manifestFile)!);
+                    }
+                    else
+                    {
+                        package.AssetNamespace ??= packedPackage.AssetNamespace;
+                        if (package.CompanionPackages.Count == 0)
+                            package.CompanionPackages.AddRange(packedPackage.CompanionPackages);
+                    }
                 }
             }
 
