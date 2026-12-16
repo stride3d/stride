@@ -114,6 +114,7 @@ public static class SDSLErrorMessages
     public const string SDSL0325 = "SDSL0325: typedef {0}: {0} is already the name of a type. Give the typedef another name.";
     public const string SDSL0326 = "SDSL0326: {0} gets no parameter key, as its type {1} has no C# type: C# code can't set it yet. To set it from C#, give it a type that has one, such as float4x4 for a matrix, or float4 or int4 values.";
     public const string SDSL0327 = "SDSL0327: {0}: a composition or a member whose type has generic arguments ({1}) isn't supported. Declare it with a shader that has none, such as one that {2} inherits, and choose {1} in the effect (mixin compose {0} = {1};).";
+    public const string SDSL0328 = "SDSL0328: {0} runs in the {1} shader and calls {2}, the entry point of the {3} shader. A stage can't call the entry point of another stage: move the code that both need to a method that both call.";
     public const string SDSL0150 = "SDSL0150: {0} has no member '{1}'. To get the size of a buffer, call {2}.GetDimensions({3}).";
     public const string SDSL0190 = "SDSL0190: Unknown type {0}. Check its name; a struct or a shader must be declared in this shader, one it inherits, or another shader file.";
     public const string SDSL0191 = "SDSL0191: {1} inherits from {0}, but shader {0} can't be found. Check its name, and that its .sdsl file is with the other shaders.";

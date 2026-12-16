@@ -10,8 +10,8 @@ namespace Stride.Shaders.Parsers.Tests;
 /// Errors that give a code and the file, line and column: an unknown type (SDSL0190), sampler or Sampler as a type (SDSL0319), a
 /// missing parent shader (SDSL0191), an assignment to a value (SDSL0103), a call that matches no method or intrinsic (SDSL0110,
 /// SDSL0109, SDSL0162), a resource in a cbuffer (SDSL0316), a texture index of another size (SDSL0151), a method used as a value
-/// (SDSL0167), a local declared twice (SDSL0101), an append or consume buffer or a buffer counter (SDSL0180), and a stream read
-/// before any stage writes it (SDSL0194, found when the effect is mixed).
+/// (SDSL0167), a local declared twice (SDSL0101), an append or consume buffer or a buffer counter (SDSL0180), and, found when the
+/// effect is mixed, a stream read before any stage writes it (SDSL0194) and a call of the entry point of another stage (SDSL0328).
 /// </summary>
 public class CodedErrorTests : IDisposable
 {
@@ -347,6 +347,35 @@ public class CodedErrorTests : IDisposable
         var log = new LoggerResult();
         var exception = Assert.Throws<InvalidOperationException>(() => mixer.MergeSDSL(new ShaderClassSource("StreamNeverWritten"), new ShaderMixer.Options(true), log, out _, out _, out _, out _));
         Assert.Contains("StreamNeverWritten.sdsl(15,9): SDSL0194: Stream Normal is read by PSMain before any stage writes it, and it has no semantic", exception.Message);
+    }
+
+    // The wrapper of the second stage would call the copy of the first: the module fails validation, or draws black.
+    // The order of the stages doesn't matter, nor whether a helper makes the call.
+    [Theory]
+    [InlineData("", "VSMain();", "(13,9): SDSL0328: PSMain runs in the pixel shader and calls VSMain, the entry point of the vertex shader.")]
+    [InlineData("Helper();", "", "(4,5): SDSL0328: Helper runs in the vertex shader and calls PSMain, the entry point of the pixel shader.")]
+    public void CallOfAnotherStageEntryPointHasCodeAndLocation(string vertexCall, string pixelCall, string expected)
+    {
+        Write("EntryPointCalledByOtherStage", $$"""
+            shader EntryPointCalledByOtherStage
+            {
+                stream float4 Position : POSITION; stream float4 ShadingPosition : SV_Position; stream float4 ColorTarget : SV_Target0;
+                void Helper() { PSMain(); }
+                void VSMain()
+                {
+                    streams.ShadingPosition = float4(streams.Position.xy, 0, 1);
+                    {{vertexCall}}
+                }
+                void PSMain()
+                {
+                    streams.ColorTarget = float4(0.2, 0.4, 0.6, 1);
+                    {{pixelCall}}
+                }
+            };
+            """);
+        var mixer = new ShaderMixer(new ShaderLoader(sourceDir.FullName, "./assets/Stride/SDSL"));
+        var exception = Assert.Throws<InvalidOperationException>(() => mixer.MergeSDSL(new ShaderClassSource("EntryPointCalledByOtherStage"), new ShaderMixer.Options(true), new LoggerResult(), out _, out _, out _, out _));
+        Assert.Contains($"EntryPointCalledByOtherStage.sdsl{expected}", exception.Message);
     }
 
     private void Write(string name, string code)
