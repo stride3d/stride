@@ -42,12 +42,22 @@ public static class VSProjectHelper
         buildGate.Wait();
         try
         {
+            UseOwnBuildNodes();
             return mainBuildManager.Build(parameters, request);
         }
         finally
         {
             buildGate.Release();
         }
+    }
+
+    /// <summary>
+    /// Gives the MSBuild nodes of this process a handshake salt of its own: its builds reuse only the idle nodes it started, not those of other builds.
+    /// </summary>
+    /// <remarks>MSBuild reads the salt from the environment, so the processes this process starts inherit it.</remarks>
+    public static void UseOwnBuildNodes()
+    {
+        Environment.SetEnvironmentVariable("MSBUILDNODEHANDSHAKESALT", $"Stride.{Environment.ProcessId}");
     }
 
     /// <summary>Shuts down the idle MSBuild nodes kept for reuse that this process can connect to.</summary>
@@ -997,6 +1007,7 @@ public static class VSProjectHelper
                     if (IsCanceled)
                         return new BuildResult();
 
+                    UseOwnBuildNodes();
                     return mainBuildManager.Build(
                         new BuildParameters(project.ProjectCollection)
                         {
