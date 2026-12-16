@@ -26,6 +26,8 @@ namespace Stride.VirtualReality
         private OpenXRRuntime startedRuntime;
 
         private int? preferredRefreshRate;
+        // Set by code before Initialize, which then doesn't read it from the game settings
+        private bool preferredRefreshRateSet;
 
         public VRDeviceSystem(IServiceRegistry registry) : base(registry)
         {
@@ -62,9 +64,10 @@ namespace Stride.VirtualReality
         /// The display refresh rate, in Hz, to ask the headset for, or <see langword="null"/> to keep the rate of the VR runtime.
         /// </summary>
         /// <remarks>
-        /// The headset runs at the rate of <see cref="VRDevice.SupportedRefreshRates"/> closest to it, and
-        /// <see cref="VRDevice.RefreshRate"/> gives the rate it runs at. Only OpenXR runtimes with
-        /// <c>XR_FB_display_refresh_rate</c>, such as the Meta Quest ones, change the rate.
+        /// It starts as <see cref="VirtualRealitySettings.PreferredRefreshRate"/> of the game settings, unless code sets it
+        /// first. The headset runs at the rate of <see cref="VRDevice.SupportedRefreshRates"/> closest to it (the higher one
+        /// when two are as close), and <see cref="VRDevice.RefreshRate"/> gives the rate it runs at. Only OpenXR runtimes
+        /// with <c>XR_FB_display_refresh_rate</c>, such as the Meta Quest ones, change the rate.
         /// </remarks>
         /// <exception cref="ArgumentOutOfRangeException">The rate is not positive.</exception>
         public int? PreferredRefreshRate
@@ -74,6 +77,7 @@ namespace Stride.VirtualReality
             {
                 if (value <= 0)
                     throw new ArgumentOutOfRangeException(nameof(value), value, "The refresh rate must be positive");
+                preferredRefreshRateSet = true;
                 if (value == preferredRefreshRate)
                     return;
 
@@ -87,9 +91,16 @@ namespace Stride.VirtualReality
         {
             base.Initialize();
 
-            var startup = Startup
-                ?? Services.GetService<IGameSettingsService>()?.Settings?.GetOrCreateConfiguration<VirtualRealitySettings>().Startup
-                ?? VRStartup.Off;
+            var settings = Services.GetService<IGameSettingsService>()?.Settings?.GetOrCreateConfiguration<VirtualRealitySettings>();
+            if (!preferredRefreshRateSet && settings?.PreferredRefreshRate is { } settingsRate)
+            {
+                if (settingsRate > 0)
+                    preferredRefreshRate = settingsRate;
+                else
+                    Logger.Warning($"The refresh rate {settingsRate} Hz of the game settings is ignored: it must be positive");
+            }
+
+            var startup = Startup ?? settings?.Startup ?? VRStartup.Off;
             if (startup == VRStartup.Off)
                 return;
 
