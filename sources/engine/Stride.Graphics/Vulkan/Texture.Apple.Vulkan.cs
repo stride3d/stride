@@ -100,7 +100,7 @@ namespace Stride.Graphics
             {
                 sType = VkStructureType.MemoryAllocateInfo,
                 allocationSize = memReq.size,
-                memoryTypeIndex = FindMemoryTypeIndex(device, memReq.memoryTypeBits),
+                memoryTypeIndex = device.FindMemoryTypeIndex(memReq.memoryTypeBits, VkMemoryPropertyFlags.None),
             };
             VkDeviceMemory memory;
             var allocResult = device.NativeDeviceApi.vkAllocateMemory(device.NativeDevice, &allocateInfo, null, &memory);
@@ -142,17 +142,6 @@ namespace Stride.Graphics
             texture.isImportedImage = true;
             texture.InitializeFrom(description);
             return texture;
-        }
-
-        private static unsafe uint FindMemoryTypeIndex(GraphicsDevice device, uint memoryTypeBits)
-        {
-            device.NativeInstanceApi.vkGetPhysicalDeviceMemoryProperties(device.NativePhysicalDevice, out var memoryProperties);
-            for (uint i = 0; i < memoryProperties.memoryTypeCount; i++)
-            {
-                if ((memoryTypeBits & (1u << (int)i)) != 0)
-                    return i;
-            }
-            throw new InvalidOperationException("Vulkan: no memory type satisfies the IOSurface memoryTypeBits mask.");
         }
 
         [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")]

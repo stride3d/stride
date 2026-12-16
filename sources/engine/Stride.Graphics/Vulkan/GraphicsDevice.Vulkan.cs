@@ -442,6 +442,22 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Finds the first memory type allowed by <paramref name="memoryTypeBits"/> that has all the <paramref name="properties"/>.
+        /// </summary>
+        /// <exception cref="NotSupportedException">No memory type of the device matches.</exception>
+        internal uint FindMemoryTypeIndex(uint memoryTypeBits, VkMemoryPropertyFlags properties)
+        {
+            NativeInstanceApi.vkGetPhysicalDeviceMemoryProperties(NativePhysicalDevice, out var memoryProperties);
+            for (int i = 0; i < memoryProperties.memoryTypeCount; i++)
+            {
+                if ((memoryTypeBits & (1u << i)) != 0 && (memoryProperties.memoryTypes[i].propertyFlags & properties) == properties)
+                    return (uint)i;
+            }
+
+            throw new NotSupportedException($"No Vulkan memory type of the device has the properties {properties} (allowed types: 0x{memoryTypeBits:X}).");
+        }
+
+        /// <summary>
         ///   Initializes the platform-specific features of the Graphics Device once it has been fully initialized.
         /// </summary>
         private unsafe partial void InitializePostFeatures()
@@ -814,9 +830,6 @@ namespace Stride.Graphics
                     };
                     CheckResult(NativeDeviceApi.vkCreateBuffer(NativeDevice, &bufferCreateInfo, null, out nativeUploadBuffer));
                     AllocateMemory(VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent);
-
-                    fixed (IntPtr* nativeUploadBufferStartPtr = &nativeUploadBufferStart)
-                        NativeDeviceApi.vkMapMemory(NativeDevice, nativeUploadBufferMemory, 0, (ulong)nativeUploadBufferSize, VkMemoryMapFlags.None, (void**)nativeUploadBufferStartPtr);
                     nativeUploadBufferOffset = 0;
                     nativeUploadBufferLease = new UploadBufferLease { Buffer = nativeUploadBuffer, Memory = nativeUploadBufferMemory };
                 }
@@ -888,40 +901,30 @@ namespace Stride.Graphics
             }
         }
 
+        /// <summary>
+        ///   Allocates, binds and maps the memory of the upload buffer.
+        /// </summary>
+        /// <param name="memoryProperties">The properties the memory needs, host-visible for the mapping.</param>
         protected unsafe void AllocateMemory(VkMemoryPropertyFlags memoryProperties)
         {
             NativeDeviceApi.vkGetBufferMemoryRequirements(nativeDevice, nativeUploadBuffer, out var memoryRequirements);
-
-            if (memoryRequirements.size == 0)
-                return;
 
             var allocateInfo = new VkMemoryAllocateInfo
             {
                 sType = VkStructureType.MemoryAllocateInfo,
                 allocationSize = memoryRequirements.size,
+                memoryTypeIndex = FindMemoryTypeIndex(memoryRequirements.memoryTypeBits, memoryProperties),
             };
-
-            NativeInstanceApi.vkGetPhysicalDeviceMemoryProperties(NativePhysicalDevice, out var physicalDeviceMemoryProperties);
-            var typeBits = memoryRequirements.memoryTypeBits;
-            for (uint i = 0; i < physicalDeviceMemoryProperties.memoryTypeCount; i++)
-            {
-                if ((typeBits & 1) == 1)
-                {
-                    // Type is available, does it match user properties?
-                    var memoryType = *(&physicalDeviceMemoryProperties.memoryTypes[0] + i);
-                    if ((memoryType.propertyFlags & memoryProperties) == memoryProperties)
-                    {
-                        allocateInfo.memoryTypeIndex = i;
-                        break;
-                    }
-                }
-                typeBits >>= 1;
-            }
 
             var result = NativeDeviceApi.vkAllocateMemory(NativeDevice, &allocateInfo, null, out nativeUploadBufferMemory);
             if (result == VkResult.Success)
             {
                 result = NativeDeviceApi.vkBindBufferMemory(NativeDevice, nativeUploadBuffer, nativeUploadBufferMemory, 0);
+                if (result == VkResult.Success)
+                {
+                    fixed (IntPtr* nativeUploadBufferStartPtr = &nativeUploadBufferStart)
+                        result = NativeDeviceApi.vkMapMemory(NativeDevice, nativeUploadBufferMemory, 0, (ulong)nativeUploadBufferSize, VkMemoryMapFlags.None, (void**)nativeUploadBufferStartPtr);
+                }
                 if (result != VkResult.Success)
                     NativeDeviceApi.vkFreeMemory(NativeDevice, nativeUploadBufferMemory, null);
             }
