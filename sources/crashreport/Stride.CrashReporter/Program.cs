@@ -12,9 +12,10 @@ namespace Stride.CrashReporter;
 /// pointing it at the run directory the crashes were written to; it shows the report window and sends what the
 /// user approves. Two forms:
 /// <list type="bullet">
-/// <item><c>Stride.CrashReporter &lt;run-directory&gt; [--owner-hwnd &lt;hwnd&gt;] [--dsn &lt;url&gt;]</c> — show a run written
-/// by a live host (a GameStudio-routed build crash); with an owner HWND the window is owned by the host's main
-/// window (above it, not above other apps, minimized with it, not modal).</item>
+/// <item><c>Stride.CrashReporter &lt;run-directory&gt; [--owner-hwnd &lt;hwnd&gt;] [--requested] [--dsn &lt;url&gt;]</c> — show a run
+/// written by a live host (a GameStudio-routed build crash, an error the host recovered from); with an owner HWND the window
+/// is owned by the host's main window (above it, not above other apps, minimized with it, not modal). <c>--requested</c>: the
+/// user asked for the report, so it is shown also when they chose not to see that crash again.</item>
 /// <item><c>Stride.CrashReporter &lt;run-directory&gt; --host-pid &lt;pid&gt; [--dsn &lt;url&gt;]</c> — a managed crash of the
 /// host itself, which stays alive, blocked, until this window closes; its pid lets the window write a full memory
 /// dump of it on demand.</item>
@@ -68,7 +69,8 @@ internal static class Program
         var hostProcessId = int.TryParse(GetOption(args, "--host-pid"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid) ? pid : (int?)null;
         var sessionScoped = Array.IndexOf(args, "--capture") < 0 && hostProcessId is null;
         var ownerWindow = long.TryParse(GetOption(args, "--owner-hwnd"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hwnd) ? (IntPtr)hwnd : IntPtr.Zero;
-        var session = CrashSession.Load(runDirectory, GetOption(args, "--dsn"), sessionScoped, hostProcessId, ownerWindow);
+        var requested = Array.IndexOf(args, "--requested") >= 0;
+        var session = CrashSession.Load(runDirectory, GetOption(args, "--dsn"), sessionScoped, hostProcessId, ownerWindow, requested);
         // Nothing to ask about (empty run, or every signature already suppressed): exit quietly, no window.
         if (session.Groups.Count == 0)
             return 0;

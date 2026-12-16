@@ -47,7 +47,7 @@ public static class CrashReportSender
         return SendCoreAsync(report, applicationName, version, commit, BuildEnvironment ?? "local",
             exception, dsn, minidump, attachments: null, feedbackName, feedbackEmail, feedbackMessage,
             fingerprint: null, structuredExceptions: null, // a live exception groups by, and renders, its own stack
-            threads, crashedThreadId, crashedThreadName);
+            threads, crashedThreadId, crashedThreadName, fatal: true);
     }
 
     // A scrubbed triage dump of this process, written by the reporter; null without one.
@@ -83,7 +83,7 @@ public static class CrashReportSender
         return SendCoreAsync(crash.ToReportData(), crash.Application, version, commit, environment,
             exception: null, dsn, dump, attachments, feedbackName, feedbackEmail, feedbackMessage,
             fingerprint: crash.Signature, structuredExceptions: crash.Exceptions,
-            crash.Threads, crash.CrashedThreadId, crash.CrashedThreadName);
+            crash.Threads, crash.CrashedThreadId, crash.CrashedThreadName, fatal: !crash.NonFatal);
     }
 
     // Drop the +g<sha> metadata so the release matches the NuGet version and git tag; the commit travels as a tag.
@@ -100,7 +100,7 @@ public static class CrashReportSender
         Exception exception, string dsn, byte[] minidump, IReadOnlyList<(string Name, byte[] Bytes)> attachments,
         string feedbackName, string feedbackEmail, string feedbackMessage, string fingerprint,
         IReadOnlyList<StoredException> structuredExceptions,
-        IReadOnlyList<StoredThread> threads, int? crashedThreadId, string crashedThreadName)
+        IReadOnlyList<StoredThread> threads, int? crashedThreadId, string crashedThreadName, bool fatal)
     {
         // Application name doubles as the "application" tag and, lowercased, the release package id (e.g.
         // "GameStudio" -> gamestudio@version). No "Stride" prefix: every report already lands in a Stride project.
@@ -155,7 +155,7 @@ public static class CrashReportSender
             // A native crash whose dump could not be walked: no frames, but still an exception (not a bare message)
             // so its title has the same shape as every other crash.
             sentryEvent = new SentryEvent { SentryExceptions = [new Sentry.Protocol.SentryException { Type = "NativeCrash", Value = report["Exception"] ?? "Unknown crash" }] };
-        sentryEvent.Level = SentryLevel.Fatal;
+        sentryEvent.Level = fatal ? SentryLevel.Fatal : SentryLevel.Error;
         // Group by the crash's signature, not the reporter's stack or message.
         if (!string.IsNullOrEmpty(fingerprint))
             sentryEvent.SetFingerprint([fingerprint]);
@@ -251,6 +251,9 @@ public static class CrashReportSender
                     continue;
                 case "GraphicsPlatform":
                     scope.SetTag("graphics.api", value);
+                    continue;
+                case "ThrownIn":
+                    scope.SetTag("thrown_in", value);
                     continue;
                 case "GraphicsAdapter":
                     activeAdapter = value;

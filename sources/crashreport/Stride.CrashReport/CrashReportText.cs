@@ -39,7 +39,7 @@ public static class CrashReportText
             text.AppendLine("=== Threads (sent as the event's thread list) ===");
             if (crash.CrashedThreadId is int crashedId)
                 text.Append("Thread ").Append(crashedId).Append(ThreadName(crash.CrashedThreadName))
-                    .AppendLine(" (crashed; its stack is the call stack above)");
+                    .AppendLine(crash.NonFatal ? " (caught the error)" : " (crashed; its stack is the call stack above)");
             foreach (var thread in crash.Threads)
             {
                 text.Append("Thread ").Append(thread.Id).AppendLine(ThreadName(thread.Name));

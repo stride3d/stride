@@ -63,10 +63,13 @@ public sealed class CrashStore
             .ToList();
     }
 
-    /// <summary>Creates a fresh per-run directory (<c>run-&lt;UTC&gt;-&lt;pid&gt;</c>) for this invocation's crashes.</summary>
+    /// <summary>Creates a fresh per-run directory (<c>run-&lt;UTC&gt;-&lt;pid&gt;</c>, numbered when this process already made one that second).</summary>
     public CrashRun CreateRun()
     {
-        var dir = ReserveRunPath();
+        var reserved = ReserveRunPath();
+        var dir = reserved;
+        for (var number = 2; Directory.Exists(dir); number++)
+            dir = $"{reserved}-{number}";
         Directory.CreateDirectory(dir);
         return new CrashRun(dir);
     }

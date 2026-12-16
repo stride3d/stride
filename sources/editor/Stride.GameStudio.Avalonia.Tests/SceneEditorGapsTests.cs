@@ -91,6 +91,7 @@ public sealed class SceneEditorGapsTests
         var buttons = pane.GetVisualDescendants().OfType<Button>().ToList();
         Assert.Same(scene.Editor.GameHost.ResumeCommand, buttons.Single(x => x.Name == "ResumeButton").Command);
         Assert.Same(scene.Editor.GameHost.CopyErrorToClipboardCommand, buttons.Single(x => x.Name == "CopyErrorButton").Command);
+        Assert.Same(scene.Editor.GameHost.SendErrorReportCommand, buttons.Single(x => x.Name == "SendErrorReportButton").Command);
 
         // Resume clears the exception (EditorGameRecoveryService, with the game running): the view comes back
         scene.Editor.GameHost.LastException = null;

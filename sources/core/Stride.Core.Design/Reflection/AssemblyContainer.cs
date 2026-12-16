@@ -52,6 +52,11 @@ public class AssemblyContainer
     }
 
     /// <summary>
+    /// Gets whether an assembly container loaded <paramref name="assembly"/>: an assembly of a project or of its packages, not one of the host.
+    /// </summary>
+    public static bool IsLoadedByContainer(Assembly assembly) => AssemblyLoadContext.GetLoadContext(assembly) is ContainerLoadContext;
+
+    /// <summary>
     /// Gets a copy of the list of loaded assemblies.
     /// </summary>
     /// <value>

@@ -512,10 +512,12 @@
                          ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Hidden" />
                 <StackPanel Grid.Row="2" Orientation="Vertical" Margin="20">
                   <TextBlock Text="{sd:Localize Before you resume\, fix the failing asset (likely a UI page or UI library).}" Margin="0,0,0,4" HorizontalAlignment="Center"/>
-                  <UniformGrid HorizontalAlignment="Center" Rows="1" Columns="2">
+                  <UniformGrid HorizontalAlignment="Center" Rows="1" Columns="3">
                     <Button Content="{sd:Localize Resume, Context=Button}" Command="{Binding GameHost.ResumeCommand}"
                             Padding="24,8" HorizontalAlignment="Stretch" Margin="10,0"/>
                     <Button Content="{sd:Localize Copy error to clipboard, Context=Button}" Command="{Binding GameHost.CopyErrorToClipboardCommand}"
+                            Padding="24,8" HorizontalAlignment="Stretch" Margin="10,0"/>
+                    <Button Content="{sd:Localize Send report…, Context=Button}" Command="{Binding GameHost.SendErrorReportCommand}"
                             Padding="24,8" HorizontalAlignment="Stretch" Margin="10,0"/>
                   </UniformGrid>
                 </StackPanel>

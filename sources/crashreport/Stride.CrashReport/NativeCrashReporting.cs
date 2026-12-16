@@ -111,10 +111,11 @@ namespace Stride.CrashReport
         /// found (the caller then leaves the crash on disk for <c>stride crash send</c>). Fire-and-forget: the
         /// reporter is a separate GUI process that outlives the crashing one. <paramref name="ownerWindow"/>, a
         /// Win32 HWND of the live host's main window, makes the reporter an owned window of it: above the host but
-        /// not above other apps, minimized with it, never modal. Ignored when zero or off Windows.
+        /// not above other apps, minimized with it, never modal. Ignored when zero or off Windows. <paramref name="requested"/>:
+        /// the user asked for this report, so the reporter shows it also when the user chose not to see that crash again.
         /// </summary>
-        public static bool TrySpawnReporter(string runDirectory, IntPtr ownerWindow = default)
-            => StartReporter(runDirectory, hostCrash: false, ownerWindow) != null;
+        public static bool TrySpawnReporter(string runDirectory, IntPtr ownerWindow = default, bool requested = false)
+            => StartReporter(runDirectory, hostCrash: false, ownerWindow, requested) != null;
 
         /// <summary>
         /// Launches the reporter for a managed crash of the calling process itself. The caller must stay alive,
@@ -123,7 +124,7 @@ namespace Stride.CrashReport
         /// write a full-memory dump of this still-live process on demand. Null when the reporter can't be found; the
         /// crash then stays on disk for <c>stride crash send</c>.
         /// </summary>
-        public static Process TrySpawnHostCrashReporter(string runDirectory) => StartReporter(runDirectory, hostCrash: true, ownerWindow: IntPtr.Zero);
+        public static Process TrySpawnHostCrashReporter(string runDirectory) => StartReporter(runDirectory, hostCrash: true, ownerWindow: IntPtr.Zero, requested: false);
 
         /// <summary>
         /// Has the reporter write a dump of this process to <paramref name="path"/>, a scrubbed triage one or an
@@ -161,14 +162,14 @@ namespace Stride.CrashReport
         private static readonly TimeSpan TriageDumpTimeout = TimeSpan.FromSeconds(60);
         private static readonly TimeSpan FullDumpTimeout = TimeSpan.FromMinutes(10);
 
-        private static Process StartReporter(string runDirectory, bool hostCrash, IntPtr ownerWindow)
+        private static Process StartReporter(string runDirectory, bool hostCrash, IntPtr ownerWindow, bool requested)
         {
             var reporter = ResolveCrashReporter();
             if (reporter == null)
                 return null;
 
             var startInfo = CreateReporterStartInfo(reporter);
-            AddReporterArguments(startInfo, runDirectory, hostCrash, ownerWindow);
+            AddReporterArguments(startInfo, runDirectory, hostCrash, ownerWindow, requested);
             return Process.Start(startInfo);
         }
 
@@ -192,7 +193,7 @@ namespace Stride.CrashReport
             return startInfo;
         }
 
-        private static void AddReporterArguments(ProcessStartInfo startInfo, string runDirectory, bool hostCrash, IntPtr ownerWindow)
+        private static void AddReporterArguments(ProcessStartInfo startInfo, string runDirectory, bool hostCrash, IntPtr ownerWindow, bool requested)
         {
             startInfo.ArgumentList.Add(runDirectory);
             if (ownerWindow != IntPtr.Zero && OperatingSystem.IsWindows())
@@ -207,6 +208,8 @@ namespace Stride.CrashReport
                 startInfo.ArgumentList.Add("--host-pid");
                 startInfo.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
             }
+            if (requested)
+                startInfo.ArgumentList.Add("--requested");
             if (!string.IsNullOrEmpty(CrashReportSender.BuildDsn))
             {
                 startInfo.ArgumentList.Add("--dsn");

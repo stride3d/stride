@@ -32,6 +32,7 @@ public sealed class EditorGameHost : DispatcherViewModel
     {
         CopyErrorToClipboardCommand = new AnonymousTaskCommand(ServiceProvider, CopyErrorToClipboardAsync);
         ResumeCommand = new AnonymousCommand(ServiceProvider, Resume);
+        SendErrorReportCommand = new AnonymousCommand(ServiceProvider, SendErrorReport);
     }
 
     /// <summary>
@@ -65,6 +66,11 @@ public sealed class EditorGameHost : DispatcherViewModel
     /// Gets the command that copies <see cref="LastException"/> to the clipboard.
     /// </summary>
     public ICommandBase CopyErrorToClipboardCommand { get; }
+
+    /// <summary>
+    /// Gets the command that opens the crash reporter on <see cref="LastException"/>, as it was when the game failed.
+    /// </summary>
+    public ICommandBase SendErrorReportCommand { get; }
 
     /// <summary>
     /// Gets the command that lets the game run again after an exception.
@@ -140,6 +146,11 @@ public sealed class EditorGameHost : DispatcherViewModel
                 e.Ignore();
             }
         }
+    }
+
+    private void SendErrorReport()
+    {
+        Controller?.GetService<IEditorGameRecoveryViewModelService>()?.SendErrorReport();
     }
 
     private void Resume()

@@ -66,6 +66,8 @@ internal sealed class Program
             // The managed handlers can't see a native access violation (native interop, GPU drivers): it kills the process
             // first. The native handler captures such a crash for the reporter (Windows only; a no-op elsewhere).
             NativeCrashReporting.Install("GameStudio");
+            // The errors Game Studio recovers from are offered to the reporter too; it marks those the code of the project threw
+            NonFatalErrorReporting.Initialize("GameStudio", StrideVersion.NuGetVersion, Stride.Core.Reflection.AssemblyContainer.IsLoadedByContainer);
 
             // Listen to logger for crash report
             GlobalLogger.GlobalMessageLogged += OnGlobalMessageLogged;

@@ -30,6 +30,7 @@ using Stride.Core.Reflection;
 using Stride.Core.Yaml;
 using Stride.Core.Yaml.Events;
 using Stride.Core.Yaml.Serialization;
+using Stride.CrashReport;
 using Stride.Core.Presentation.Dirtiables;
 using Stride.Core.Presentation.Services;
 using Stride.Core.Quantum;
@@ -204,6 +205,7 @@ namespace Stride.Assets.Editor.AssemblyReloading
             catch (Exception e)
             {
                 log.Error($"The assemblies can't be changed: {e.Message} The changes made so far are undone. {nothingChanged}", e);
+                ReportError(e);
                 changed = false;
             }
             if (changed)
@@ -216,8 +218,21 @@ namespace Stride.Assets.Editor.AssemblyReloading
             catch (Exception e)
             {
                 log.Error($"The changes made so far can't all be undone: {e.Message} Reload the session without saving it", e);
+                ReportError(e);
             }
             return false;
+        }
+
+        // Also when the game code that a change runs threw (its getters, setters and change handlers): the change may have given it
+        // an object it rebuilt badly. The report marks it.
+        private static void ReportError(Exception exception, AssetViewModel asset = null)
+        {
+            var details = asset is null ? null : new CrashReportData
+            {
+                ["AssetType"] = asset.AssetType.Name,
+                ["Asset"] = $"{asset.Name} ({asset.AssetType.Name})",
+            };
+            NonFatalErrorReporting.Report(exception, "changing the game assemblies", details);
         }
 
         /// <returns><see langword="null"/> when an asset could not be read: the error, ended by <paramref name="nothingChanged"/>, is logged.</returns>
@@ -247,6 +262,7 @@ namespace Stride.Assets.Editor.AssemblyReloading
                     // Reading the asset runs the getters of the game code, which can throw. Skipping the asset would leave it
                     // objects of the outgoing copies: the reload stops, before it changed anything.
                     log.Error($"[{asset.Url}] can't be read: {e.Message} Game Studio runs the game code it loaded until the session opens again: reload the session to use a fix. {nothingChanged}", e);
+                    ReportError(e, asset);
                     return null;
                 }
 
@@ -290,6 +306,7 @@ namespace Stride.Assets.Editor.AssemblyReloading
                 {
                     // A setter of the game code or a handler of the changes can throw
                     log.Error($"[{asset.Url}] can't be cleared: {e.Message} The changes made so far are undone. {nothingChanged}", e);
+                    ReportError(e, asset);
                     return false;
                 }
             }
@@ -499,6 +516,7 @@ namespace Stride.Assets.Editor.AssemblyReloading
                 catch (Exception e)
                 {
                     log?.Error($"[{asset.Key.Url}] can't be restored: {e.Message} The changes made so far are undone. {nothingChanged}", e);
+                    ReportError(e, asset.Key);
                     return false;
                 }
             }
