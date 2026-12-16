@@ -161,6 +161,10 @@ public abstract class GraphicsPresenter : ComponentBase
     ///   A value of <see cref="Graphics.PresentInterval"/> indicating how often the display should be updated.
     ///   The default value is <see cref="PresentInterval.Default"/>, which is to wait for one vertical blanking.
     /// </value>
+    /// <remarks>
+    ///   On Vulkan, a change to or from <see cref="PresentInterval.Immediate"/> rebuilds the swapchain after the next
+    ///   <see cref="Present"/>: set it when it changes, not every frame.
+    /// </remarks>
     public PresentInterval PresentInterval
     {
         get => Description.PresentationInterval;
