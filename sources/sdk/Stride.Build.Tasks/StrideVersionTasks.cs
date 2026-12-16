@@ -177,7 +177,8 @@ internal static class StrideVersionUtil
 // SharedAssemblyInfo.Generated.cs (the single file the Stride SDK swaps in). On dev builds the suffix comes from a
 // per-machine ledger (-devN) so multiple checkouts on one machine stop clobbering each other in the shared nugetdev
 // feed / global cache. On CI (and when StrideSkipWorktreeVersion is set) NoLedgerSuffix gives the clean, unsuffixed
-// version with no ledger touch. A stamp caches the result so the per-project invocations don't each rewrite the file.
+// version with no ledger touch. A stamp file beside the generated one caches the result, so the per-project invocations
+// don't each resolve it again.
 public class ResolveStrideWorktreeVersion : Task
 {
     [Required] public string StrideRoot { get; set; }
@@ -214,8 +215,8 @@ public class ResolveStrideWorktreeVersion : Task
                 ? LedgerPath
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "stride", "worktree-ids.txt");
             // Stamp = ledger mtime + source file hash, so a manual worktree-ID remap or any edit to
-            // SharedAssemblyInfo.cs invalidates the generated overlay.
-            string stamp = LedgerStamp(ledgerPath) + "|" + SourceVersionFileHash();
+            // SharedAssemblyInfo.cs resolves the version again.
+            string stamp = LedgerStamp(ledgerPath) + "|" + FileHash(SourceVersionFile);
             if (string.IsNullOrWhiteSpace(OverrideId) && TryFastPath(stamp))
                 return true;
             Directory.CreateDirectory(Path.GetDirectoryName(ledgerPath));
@@ -342,24 +343,26 @@ public class ResolveStrideWorktreeVersion : Task
         foreach (var field in new[] { "Stage", "DistributionCounter", "DistributionStage" })
             patched = StrideVersionUtil.SetField(patched, field, "");
         patched = StrideVersionUtil.SetField(patched, "CheckoutSuffix", checkoutSuffix);
-        // Cache key = stamp, then the resolved suffixes; TryFastPath reuses the file while the stamp matches.
-        patched += "\n// version-stamp: " + stamp + "|" + checkoutSuffix + "|" + suffix + "\n";
         if (!File.Exists(GeneratedVersionFile) || File.ReadAllText(GeneratedVersionFile) != patched)
             File.WriteAllText(GeneratedVersionFile, patched);
+        // The stamp is kept out of the compiled file: the ledger changes when any checkout registers, and that must not
+        // recompile every project of the others. TryFastPath reuses the result while the stamp and the generated file match.
+        File.WriteAllText(StampFile, stamp + "|" + FileHash(GeneratedVersionFile) + "|" + checkoutSuffix + "|" + suffix);
         Generated = true;
         return suffix;
     }
 
-    // Hash of the whole source file; "" if unreadable. Part of the cache stamp so any edit to it (version, suffix)
-    // invalidates the generated overlay.
-    private string SourceVersionFileHash()
+    private string StampFile => Path.ChangeExtension(GeneratedVersionFile, ".stamp");
+
+    // Hash of a whole file; "" if unreadable
+    private static string FileHash(string path)
     {
         try
         {
             // FNV-1a: a change detector, not a signature. The task assembly ships alone, so it can only use what the
             // MSBuild host ships (no System.IO.Hashing).
             ulong hash = 14695981039346656037;
-            foreach (var b in File.ReadAllBytes(SourceVersionFile))
+            foreach (var b in File.ReadAllBytes(path))
                 hash = (hash ^ b) * 1099511628211;
             return hash.ToString("x16");
         }
@@ -368,26 +371,23 @@ public class ResolveStrideWorktreeVersion : Task
 
     private bool TryFastPath(string stamp)
     {
-        // Reuse the generated file when the stamp (ledger mtime, source file hash) is unchanged; the file
-        // marker is "stamp|checkoutSuffix|worktreeSuffix", so it must start with stamp + "|".
-        // Read outside the lock, while another project may be rewriting the file: missing or unreadable is a miss,
+        // Reuse the generated file when the stamp (ledger mtime, source file hash) is unchanged and the file is the one
+        // written with it (a package build writes its own). The stamp file holds "stamp|fileHash|checkoutSuffix|worktreeSuffix".
+        // Read outside the lock, while another project may be rewriting the files: missing or unreadable is a miss,
         // and Execute then resolves under the lock.
-        string generated;
+        string key;
         try
         {
-            generated = File.ReadAllText(GeneratedVersionFile);
+            key = File.ReadAllText(StampFile).Trim();
         }
         catch (IOException)
         {
             return false;
         }
-        var m = Regex.Match(generated, "// version-stamp: (.*)");
-        if (!m.Success)
+        string prefix = stamp + "|" + FileHash(GeneratedVersionFile) + "|";
+        if (!key.StartsWith(prefix, StringComparison.Ordinal))
             return false;
-        string key = m.Groups[1].Value;
-        if (!key.StartsWith(stamp + "|", StringComparison.Ordinal))
-            return false;
-        string[] suffixes = key.Substring(stamp.Length + 1).Trim().Split('|');
+        string[] suffixes = key.Substring(prefix.Length).Split('|');
         if (suffixes.Length != 2)
             return false;
         CheckoutSuffix = suffixes[0];
