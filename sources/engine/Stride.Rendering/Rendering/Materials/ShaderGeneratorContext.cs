@@ -162,6 +162,10 @@ namespace Stride.Rendering.Materials
         {
             if (sampler == null) throw new ArgumentNullException("sampler");
 
+            // Materials sample with Sample(), which needs a filter without comparison. The particle materials generate without a log.
+            if (sampler.Filtering >= TextureFilter.ComparisonPoint)
+                Log?.Error($"The texture filter {sampler.Filtering} is a comparison filter, which a material can't sample with. Use {(TextureFilter)(sampler.Filtering - TextureFilter.ComparisonPoint)} instead.");
+
             var samplerStateDesc = new SamplerStateDescription(sampler.Filtering, sampler.AddressModeU)
             {
                 AddressV = sampler.AddressModeV,
