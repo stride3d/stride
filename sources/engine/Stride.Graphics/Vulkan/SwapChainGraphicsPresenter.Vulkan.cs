@@ -534,6 +534,23 @@ namespace Stride.Graphics
                 hasWarnedFullScreenExclusiveUnavailable = true;
                 Log.Warning("VK_EXT_full_screen_exclusive is not available: the driver decides whether the full-screen window gets exclusive mode");
             }
+
+            // Code that draws into the back buffer from outside the engine can view it in the sRGB or UNORM twin of its format
+            var twinFormat = Description.BackBufferFormat.IsSRgb ? Description.BackBufferFormat.ToNonSRgb() : Description.BackBufferFormat.ToSRgb();
+            VkFormat* viewFormats = stackalloc VkFormat[] { backBufferFormat, VulkanConvertExtensions.ConvertPixelFormat(twinFormat) };
+            var formatListInfo = new VkImageFormatListCreateInfo
+            {
+                sType = VkStructureType.ImageFormatListCreateInfo,
+                viewFormatCount = 2,
+                pViewFormats = viewFormats,
+            };
+            if (GraphicsDevice.HasSwapchainMutableFormatSupport && twinFormat != Description.BackBufferFormat)
+            {
+                swapchainCreateInfo.flags |= VkSwapchainCreateFlagsKHR.MutableFormat;
+                formatListInfo.pNext = swapchainCreateInfo.pNext;
+                swapchainCreateInfo.pNext = &formatListInfo;
+            }
+
             GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateSwapchainKHR(&swapchainCreateInfo, null, out var newSwapChain));
 
             DestroySwapchain();
