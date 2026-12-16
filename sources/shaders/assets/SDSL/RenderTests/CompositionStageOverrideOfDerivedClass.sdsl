@@ -1,0 +1,60 @@
+// PSMain(ExpectedResult=#05000000)
+
+namespace Stride.Shaders.Tests;
+
+// The composition is declared as CompositionProvider, and it holds a class more derived than that, which overrides a stage
+// method of the root: the override of the composed class runs, after the one of the root shader that declares the composition.
+
+shader CompositionPipeline
+{
+    stream float4 ColorTarget : SV_Target0;
+
+    stage float PreTransform()
+    {
+        return 1.0;
+    }
+
+    void PSMain()
+    {
+        streams.ColorTarget = float4(PreTransform(), 0.0, 0.0, 0.0) / 255.0;
+    }
+};
+
+shader CompositionProvider
+{
+};
+
+shader CompositionIdStream
+{
+    stage stream float Id;
+
+    stage void AssignId()
+    {
+        streams.Id = 5.0;
+    }
+};
+
+shader CompositionIdProvider : CompositionProvider, CompositionPipeline, CompositionIdStream
+{
+    stage override float PreTransform()
+    {
+        AssignId();
+        return streams.Id;
+    }
+};
+
+shader CompositionHost : CompositionPipeline
+{
+    compose CompositionProvider Provider;
+
+    stage override float PreTransform()
+    {
+        return 2.0;
+    }
+};
+
+effect CompositionStageOverrideOfDerivedClass
+{
+    mixin CompositionHost;
+    mixin compose Provider = CompositionIdProvider;
+}

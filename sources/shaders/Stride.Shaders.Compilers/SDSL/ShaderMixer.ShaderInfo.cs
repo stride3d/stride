@@ -19,6 +19,11 @@ public partial class ShaderMixer
         /// </summary>
         public int ShaderIndex { get; } = shaderIndex;
 
+        /// <summary>
+        /// Position of this <see cref="ShaderInfo"/> in the override chains of its <see cref="MixinNode"/>, which can differ from <see cref="ShaderIndex"/> at the root.
+        /// </summary>
+        public int DispatchIndex { get; set; }
+
         public string ShaderName { get; } = shaderName;
 
         /// <summary>
