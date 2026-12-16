@@ -2,7 +2,7 @@
 Id: 55733c87-8e99-4d26-8eac-32a172399d18
 SerializedVersion: {Stride: 2.0.0.0}
 Tags: []
-Source: ../../../Resources/Knight/knight.fbx
+Source: !file ../../../Resources/Knight/knight.fbx
 PivotPosition: {X: 0.0, Y: 0.0, Z: 0.0}
 Materials:
     2f27539450bd8129beae0561879e6a60:
