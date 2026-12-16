@@ -6,8 +6,9 @@ using Xunit;
 namespace Stride.Graphics.Tests;
 
 /// <summary>
-///   On Vulkan, the upload of a texture of a 12-byte format starts at a multiple of 12 in the upload buffer, after uploads
-///   of other sizes too. The validation layer reports a copy that doesn't.
+///   Uploads a texture of a 12-byte format after uploads of other sizes. On Vulkan, the copy must start at a multiple of 12
+///   in the upload buffer, and the validation layer reports one that doesn't. Direct3D 12 can't write such a format to a
+///   CPU-visible texture, so it copies from the upload buffer too.
 /// </summary>
 public class TestTextureUploadOffset : GraphicTestGameBase
 {
@@ -18,7 +19,6 @@ public class TestTextureUploadOffset : GraphicTestGameBase
         {
             var device = game.GraphicsDevice;
             var commandList = game.GraphicsContext.CommandList;
-            Skip.If(GraphicsDevice.Platform != GraphicsPlatform.Vulkan, "The upload buffer offset is Vulkan's.");
             Skip.IfNot(device.Features[PixelFormat.R32G32B32_Float].FormatSupport.HasFlag(FormatSupport.Texture2D), "R32G32B32_Float textures are not supported.");
 
             float[] data = [1, 2, 3];
