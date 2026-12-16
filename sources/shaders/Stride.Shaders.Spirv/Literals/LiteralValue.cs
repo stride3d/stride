@@ -79,6 +79,8 @@ public struct LiteralValue<T> : ISpirvElement, IFromSpirv<LiteralValue<T>>
             Unsafe.As<T, uint>(ref value) = (uint)words[0];
         else if (value is int)
             Unsafe.As<T, int>(ref value) = words[0];
+        else if (value is Half)
+            Unsafe.As<T, Half>(ref value) = BitConverter.UInt16BitsToHalf((ushort)words[0]);
         else if (value is float)
             Unsafe.As<T, float>(ref value) = BitConverter.Int32BitsToSingle(words[0]);
         // A 64-bit number has its low-order word first
@@ -150,7 +152,8 @@ public struct LiteralValue<T> : ISpirvElement, IFromSpirv<LiteralValue<T>>
                 sbyte b => b,
                 short s => s,
                 ushort s => s,
-                // Half h => h,
+                // The high-order bits of a 16-bit float are 0
+                Half h => BitConverter.HalfToUInt16Bits(h),
                 int i => i,
                 uint i => (int)i,
                 float f => BitConverter.SingleToInt32Bits(f),
