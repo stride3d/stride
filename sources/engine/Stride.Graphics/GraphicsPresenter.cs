@@ -55,7 +55,7 @@ public abstract class GraphicsPresenter : ComponentBase
     ///     used during a <see cref="Present"/> operation.
     ///   </para>
     ///   <para>
-    ///     This is currently only supported by the Direct3D graphics implementation.
+    ///     This is supported by the Direct3D and Vulkan graphics implementations.
     ///   </para>
     /// </remarks>
     internal static readonly PropertyKey<PresentInterval?> ForcedPresentInterval = new(name: nameof(ForcedPresentInterval), ownerType: typeof(GraphicsDevice));

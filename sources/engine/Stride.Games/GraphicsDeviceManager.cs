@@ -72,6 +72,9 @@ namespace Stride.Games
         private readonly GameBase game;
 
         private bool deviceSettingsChanged;
+        // A reset sets the presenter's interval only after a change of SynchronizeWithVerticalRetrace:
+        // a resize keeps an interval the game set on the presenter itself
+        private bool presentIntervalChanged;
 
         private bool isFullScreen;
         private bool isReallyFullScreen;
@@ -427,6 +430,7 @@ namespace Stride.Games
                 {
                     synchronizeWithVerticalRetrace = value;
                     deviceSettingsChanged = true;
+                    presentIntervalChanged = true;
                 }
             }
         }
@@ -1327,6 +1331,7 @@ namespace Stride.Games
                     var graphicsDeviceInformation = FindBestDevice(forceCreate);
                     var presentationParameters = graphicsDeviceInformation.PresentationParameters;
                     presentationParameters.SkipBackBufferClampToWindow = SkipBackBufferClampToWindow;
+                    presentationParameters.PresentationInterval = SynchronizeWithVerticalRetrace ? PresentInterval.One : PresentInterval.Immediate;
                     // Give a chance to the game to modify the device settings before the device is created or reset
                     OnPreparingDeviceSettings(this, new PreparingDeviceSettingsEventArgs(graphicsDeviceInformation));
 
@@ -1371,6 +1376,8 @@ namespace Stride.Games
 
                         GraphicsDevice.Presenter.Description.PreferredFullScreenOutputIndex = newOutputIndex;
                         GraphicsDevice.Presenter.Description.RefreshRate = presentationParameters.RefreshRate;
+                        if (presentIntervalChanged)
+                            GraphicsDevice.Presenter.PresentInterval = presentationParameters.PresentationInterval;
 
                         try
                         {
@@ -1417,6 +1424,7 @@ namespace Stride.Games
                     if (presenterDescription.BackBufferHeight != 0)
                         height = presenterDescription.BackBufferHeight;
                     deviceSettingsChanged = false;
+                    presentIntervalChanged = false;
                 }
                 finally
                 {
@@ -1438,7 +1446,6 @@ namespace Stride.Games
             //
             void CreateDevice(GraphicsDeviceInformation newInfo)
             {
-                newInfo.PresentationParameters.PresentationInterval = SynchronizeWithVerticalRetrace ? PresentInterval.One : PresentInterval.Immediate;
                 newInfo.DeviceCreationFlags = DeviceCreationFlags;
 
                 // this.ValidateGraphicsDeviceInformation(newInfo);
