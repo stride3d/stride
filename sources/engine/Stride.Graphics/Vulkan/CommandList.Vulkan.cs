@@ -2145,7 +2145,7 @@ namespace Stride.Graphics
             resource.WriteSyncPoint.Wait();
 
             void* mappedMemory;
-            GraphicsDevice.NativeDeviceApi.vkMapMemory(resource.NativeMemory, (ulong) memoryOffset, (ulong) lengthInBytes, VkMemoryMapFlags.None, &mappedMemory);
+            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(resource.NativeMemory, (ulong) memoryOffset, (ulong) lengthInBytes, VkMemoryMapFlags.None, &mappedMemory));
             return new MappedResource(resource, subResourceIndex, new DataBox((IntPtr) mappedMemory, rowPitch, slicePitch: 0), offsetInBytes, lengthInBytes);
         }
 
