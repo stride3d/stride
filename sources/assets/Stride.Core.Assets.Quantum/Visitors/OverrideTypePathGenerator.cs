@@ -38,9 +38,8 @@ public class OverrideTypePathGenerator : AssetNodeMetadataCollectorBase
         }
         foreach (var index in objectNode.GetOverriddenKeyIndices())
         {
-            var id = objectNode.IndexToId(index);
             var itemPath = ConvertPath(CurrentPath, inNonIdentifiableType);
-            itemPath.PushIndex(id);
+            itemPath.PushIndex(index.Value);
             Result.Set(itemPath, ((IAssetObjectNodeInternal)objectNode).GetKeyOverride(index));
         }
     }
