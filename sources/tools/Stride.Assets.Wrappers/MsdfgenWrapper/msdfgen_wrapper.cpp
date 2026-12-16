@@ -38,9 +38,9 @@ void msdfgenContextDestroy(MsdfgenContext* ctx) {
     delete ctx;
 }
 
-MsdfgenFont* msdfgenLoadFont(MsdfgenContext* ctx, const char* utf8Path) {
-    if (!ctx || !ctx->ft || !utf8Path) return nullptr;
-    FontHandle* fh = loadFont(ctx->ft, utf8Path);
+MsdfgenFont* msdfgenLoadFontData(MsdfgenContext* ctx, const uint8_t* data, int32_t length) {
+    if (!ctx || !ctx->ft || !data || length <= 0) return nullptr;
+    FontHandle* fh = loadFontData(ctx->ft, data, length);
     if (!fh) return nullptr;
     auto* wrapped = new (std::nothrow) MsdfgenFont{fh};
     if (!wrapped) {
