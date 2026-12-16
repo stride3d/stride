@@ -3,6 +3,4 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
-#pragma warning disable 436 // Stride.PublicKeys is defined in multiple assemblies
-
-[assembly: InternalsVisibleTo("Stride.Engine" + Stride.PublicKeys.Default)]
+[assembly: InternalsVisibleTo("Stride.Engine")]

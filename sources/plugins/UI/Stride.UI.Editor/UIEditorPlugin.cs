@@ -16,10 +16,9 @@ using Stride.UI.Editor;
 [assembly: TypeImage(typeof(UIElementLinkComponent), "UIElementLinkComponent.png")]
 [assembly: StaticThumbnail(typeof(UILibraryAsset), "UILibraryThumbnail.png")]
 
-#pragma warning disable 436 // Stride.PublicKeys is defined in multiple assemblies
 // The WPF views of these view models
-[assembly: InternalsVisibleTo("Stride.UI.Editor.Wpf" + Stride.PublicKeys.Default)]
-[assembly: InternalsVisibleTo("Stride.UI.Editor.Avalonia" + Stride.PublicKeys.Default)]
+[assembly: InternalsVisibleTo("Stride.UI.Editor.Wpf")]
+[assembly: InternalsVisibleTo("Stride.UI.Editor.Avalonia")]
 
 namespace Stride.UI.Editor;
 
