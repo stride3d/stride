@@ -257,7 +257,7 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 
 | Property | Purpose | Set by |
 |----------|---------|--------|
-| `StridePlatform` | Platform the project builds for (Windows, Linux, macOS, Android, iOS, UWP); empty for a portable build. In order: the OS the framework names (`net10.0-windows`, `-android`, `-ios`, `-macos`), else the value the project sets, else the OS of `RuntimeIdentifier` (`win-*`, `linux-*`, `osx-*`). Only known after the project body: don't read it in props files or in a csproj body | `Stride.Core.Platform.targets` (in the Stride.Core package; the SDK imports it from the checkout) |
+| `StridePlatform` | Platform the project builds for (Windows, Linux, macOS, Android, iOS); empty for a portable build. In order: the OS the framework names (`net10.0-windows`, `-android`, `-ios`, `-macos`), else the value the project sets, else the OS of `RuntimeIdentifier` (`win-*`, `linux-*`, `osx-*`). Only known after the project body: don't read it in props files or in a csproj body | `Stride.Core.Platform.targets` (in the Stride.Core package; the SDK imports it from the checkout) |
 | `StridePlatformPortable` | `true` when the build names no platform (`net10.0` with no `StridePlatform` and no `RuntimeIdentifier`): it runs on every desktop OS, with Vulkan and the native libraries of each. A portable executable must set `StrideGraphicsApi` to `Vulkan`, else its build fails (`Stride.Graphics.targets`) | `Stride.Core.Platform.targets` |
 | `StridePlatformFullName` | Platform name + optional `StrideBuildDirExtension` suffix | Stride.Platform.props |
 | `StridePlatforms` | Semicolon-separated list of target platforms | `StrideHostPlatform` when not set |
@@ -298,7 +298,6 @@ Stride.Build.Sdk/Sdk/Sdk.targets (top)
 | `net10.0`, `net10.0-windows`, built on and for Windows | Direct3D11, Direct3D12, Vulkan, Null | Direct3D11 | Direct3D11, Direct3D12, Vulkan |
 | `net10.0` built on Linux or macOS, or for Linux or macOS (a `linux-*`/`osx-*` RID) | Vulkan, Null | Vulkan | Vulkan |
 | Android, iOS, `net10.0-macos` | Vulkan | Vulkan | Vulkan |
-| UWP | Direct3D11 | Direct3D11 | Direct3D11 |
 
 Null is built only when the list names it.
 
@@ -343,7 +342,7 @@ Null is built only when the list names it.
 | `StrideUI` | Semicolon-separated UI frameworks: SDL, WINFORMS, WPF |
 | `StrideUIList` | Item group generated from `$(StrideUI)` |
 
-SDL is included for all non-UWP platforms. WINFORMS and WPF are added on Windows when using Direct3D11, Direct3D12, or Vulkan.
+SDL is included on all platforms. WINFORMS and WPF are added on Windows when using Direct3D11, Direct3D12, or Vulkan.
 
 Defines: `STRIDE_UI_SDL`, `STRIDE_UI_WINFORMS`, `STRIDE_UI_WPF`.
 

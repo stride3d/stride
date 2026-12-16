@@ -21,7 +21,6 @@
   <!-- Some platforms only have a single graphics API.
        If yes, set it right away and disable StrideGraphicsApiDependent (only for inner builds) -->
   <PropertyGroup Condition="'$(StrideGraphicsApiDependent)' == 'true' And !('$(TargetFrameworks)' != '' and '$(TargetFramework)' == '')">
-    <StrideGraphicsApiDependent Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkUWP)'">false</StrideGraphicsApiDependent>
     <StrideGraphicsApiDependent Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkiOS)'">false</StrideGraphicsApiDependent>
     <StrideGraphicsApiDependent Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkAndroid)'">false</StrideGraphicsApiDependent>
     <StrideGraphicsApiDependent Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkmacOS)'">false</StrideGraphicsApiDependent>
@@ -77,7 +76,7 @@
   <!-- UI Framework Configuration -->
   <!-- ================================================================ -->
   <PropertyGroup>
-    <StrideUI Condition="'$(StrideTargetFramework)' != '$(StrideFrameworkUWP)'">SDL</StrideUI>
+    <StrideUI>SDL</StrideUI>
     <StrideUI Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkWindows)'">$(StrideUI);WINFORMS;WPF</StrideUI>
 
     <DefineConstants Condition="$(StrideUI.Contains('SDL'))">$(DefineConstants);STRIDE_UI_SDL</DefineConstants>

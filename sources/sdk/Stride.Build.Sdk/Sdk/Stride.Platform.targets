@@ -99,6 +99,4 @@
   <PropertyGroup Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkiOS)' And '$(Configuration)|$(Platform)' == 'Debug|iPhoneSimulator'" />
   <PropertyGroup Condition="'$(StrideTargetFramework)' == '$(StrideFrameworkiOS)' And '$(Configuration)|$(Platform)' == 'Release|iPhoneSimulator'" />
 
-  <!-- UWP platform support intentionally omitted (UWP is being phased out) -->
-
 </Project>
