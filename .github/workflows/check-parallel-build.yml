@@ -18,16 +18,28 @@ on:
     - cron: '17 4 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pull-requests: read # changes.yml reads the PR's draft state
+
 jobs:
-  check-parallel-build:
-    # Fork-friendly: PR gated on STRIDE_ENABLE_PUSH_CI, schedule on STRIDE_ENABLE_SCHEDULED_CI.
-    # Upstream stride3d/stride always runs PRs: the repository-name clause also covers fork→upstream
-    # PRs, where base-repo `vars` aren't readable from a fork PR's context.
-    # workflow_dispatch always runs.
+  # main.yml's draft rule, read when the run starts: its `run` output is 'false' on a draft PR without ci-run-on-draft.
+  # Fork-friendly: PR gated on STRIDE_ENABLE_PUSH_CI, schedule on STRIDE_ENABLE_SCHEDULED_CI.
+  # Upstream stride3d/stride always runs PRs: the repository-name clause also covers fork→upstream
+  # PRs, where base-repo `vars` aren't readable from a fork PR's context.
+  # workflow_dispatch always runs.
+  changes:
     if: >
       github.event_name == 'workflow_dispatch'
-      || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && (github.repository == 'stride3d/stride' || vars.STRIDE_ENABLE_PUSH_CI == 'true'))
+      || (github.event_name == 'pull_request' && (github.repository == 'stride3d/stride' || vars.STRIDE_ENABLE_PUSH_CI == 'true'))
       || (github.event_name == 'schedule' && vars.STRIDE_ENABLE_SCHEDULED_CI == 'true')
+    uses: ./.github/workflows/changes.yml
+    with:
+      warnings: false
+
+  check-parallel-build:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Detect property-leak duplicate builds
     runs-on: windows-2025-vs2026
     steps:

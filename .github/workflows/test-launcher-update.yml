@@ -25,17 +25,28 @@ on:
         default: ''
         type: string
 
+permissions:
+  contents: read
+  pull-requests: read # changes.yml reads the PR's draft state
+
 concurrency:
-  # A draft run has its own group, so a push run queued while the PR was a draft can't cancel the ready_for_review run.
-  group: test-launcher-update-${{ github.event.pull_request.number || github.run_id }}${{ github.event.pull_request.draft && '-draft' || '' }}
+  # A draft run that skips CI has its own group, so a push run queued while the PR was a draft can't cancel the
+  # ready_for_review run. A draft with ci-run-on-draft builds, so the ready run still cancels it.
+  group: test-launcher-update-${{ github.event.pull_request.number || github.run_id }}${{ github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft') && '-draft' || '' }}
   cancel-in-progress: true
 
 jobs:
+  # main.yml's draft rule, read when the run starts: its `run` output is 'false' on a draft PR without ci-run-on-draft.
+  # Fork-friendly, as build-launcher.yml: on forks, PRs run only when STRIDE_ENABLE_PUSH_CI is set on the fork.
+  changes:
+    if: github.event_name != 'pull_request' || github.repository == 'stride3d/stride' || vars.STRIDE_ENABLE_PUSH_CI == 'true'
+    uses: ./.github/workflows/changes.yml
+    with:
+      warnings: false
+
   Package:
-    # Fork-friendly, as build-launcher.yml: on forks, PRs run only when STRIDE_ENABLE_PUSH_CI is set on the fork.
-    if: >
-      github.event_name != 'pull_request'
-      || (github.event.pull_request.draft == false && (github.repository == 'stride3d/stride' || vars.STRIDE_ENABLE_PUSH_CI == 'true'))
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Package the candidate and the next version
     runs-on: windows-latest
     outputs:
