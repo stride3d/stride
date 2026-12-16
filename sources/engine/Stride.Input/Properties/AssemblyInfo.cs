@@ -16,8 +16,6 @@ using System.Runtime.InteropServices;
 // The following GUID is for the ID of the typelib if this project is exposed to COM
 [assembly: Guid("6210371c-62b8-487f-8522-f1cb0bc9d56f")]
 
-#pragma warning disable 436 // Stride.PublicKeys is defined in multiple assemblies
-
-[assembly: InternalsVisibleTo("Stride.Engine" + Stride.PublicKeys.Default)]
-[assembly: InternalsVisibleTo("Stride.UI" + Stride.PublicKeys.Default)]
-[assembly: InternalsVisibleTo("Stride.Input.Tests" + Stride.PublicKeys.Default)]
+[assembly: InternalsVisibleTo("Stride.Engine")]
+[assembly: InternalsVisibleTo("Stride.UI")]
+[assembly: InternalsVisibleTo("Stride.Input.Tests")]

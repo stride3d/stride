@@ -3,12 +3,10 @@
 
 using System.Runtime.CompilerServices;
 
-#pragma warning disable 436 // Stride.PublicKeys is defined in multiple assemblies
-
-[assembly: InternalsVisibleTo("Stride.Assets.Editor.Wpf" + Stride.PublicKeys.Default)]
-[assembly: InternalsVisibleTo("Stride.GameStudio.AutoTesting" + Stride.PublicKeys.Default)]
-[assembly: InternalsVisibleTo("Stride.GameStudio.Tests" + Stride.PublicKeys.Default)]
-[assembly: InternalsVisibleTo("Stride.Assets.Editor" + Stride.PublicKeys.Default)]
-[assembly: InternalsVisibleTo("Stride.Assets.Editor.Avalonia" + Stride.PublicKeys.Default)]
-[assembly: InternalsVisibleTo("Stride.Assets.Editor.Tests" + Stride.PublicKeys.Default)]
-[assembly: InternalsVisibleTo("Stride.Assets.Editor.Avalonia.Tests" + Stride.PublicKeys.Default)]
+[assembly: InternalsVisibleTo("Stride.Assets.Editor.Wpf")]
+[assembly: InternalsVisibleTo("Stride.GameStudio.AutoTesting")]
+[assembly: InternalsVisibleTo("Stride.GameStudio.Tests")]
+[assembly: InternalsVisibleTo("Stride.Assets.Editor")]
+[assembly: InternalsVisibleTo("Stride.Assets.Editor.Avalonia")]
+[assembly: InternalsVisibleTo("Stride.Assets.Editor.Tests")]
+[assembly: InternalsVisibleTo("Stride.Assets.Editor.Avalonia.Tests")]
