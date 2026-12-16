@@ -73,6 +73,8 @@
     <Content Include="..\..\engine\Stride.Rendering\**\*.sdfx" Exclude="**\obj\**;**\bin\**" CopyToOutputDirectory="PreserveNewest" Link="assets\Stride\SDFX\%(Filename)%(Extension)" />
     <Content Include="..\..\engine\Stride.Engine\**\*.sdsl" Exclude="**\obj\**;**\bin\**" CopyToOutputDirectory="PreserveNewest" Link="assets\Stride\SDSL\%(Filename)%(Extension)" />
     <Content Include="..\..\engine\Stride.Engine\**\*.sdfx" Exclude="**\obj\**;**\bin\**" CopyToOutputDirectory="PreserveNewest" Link="assets\Stride\SDFX\%(Filename)%(Extension)" />
+    <!-- ShaderTemplateTests: the shaders of Game Studio's asset templates -->
+    <Content Include="..\..\editor\Stride.Assets.Templates\Templates\**\*.sdsl" CopyToOutputDirectory="PreserveNewest" Link="assets\Templates\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

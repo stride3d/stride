@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Stride.Assets.Effect;
 using Stride.Core.Assets.Templates;
 using Stride.Core.Extensions;
 using Stride.Core.Presentation.ViewModels;
@@ -14,13 +15,15 @@ using Stride.Engine;
 namespace Stride.Assets.Editor.Templates;
 
 /// <summary>
-/// The class name, the namespace and the template asked for a new script (see <see cref="ScriptTemplateGenerator"/>).
-/// <see cref="Validate"/> turns the names into valid C# identifiers when the user accepts.
+/// The class name, the namespace and the template asked for a new script (see <see cref="ScriptTemplateGenerator"/>), or the
+/// name and the namespace of a new shader (see <see cref="ShaderTemplateGenerator"/>). <see cref="Validate"/> turns the names
+/// into valid identifiers when the user accepts.
 /// </summary>
 public sealed class ScriptNameViewModel : ViewModelBase
 {
     private static readonly List<string> ReservedNames = [];
 
+    private readonly bool isShader;
     private string className;
     private string ns;
     private TemplateAssetDescription? selectedTemplate;
@@ -52,12 +55,18 @@ public sealed class ScriptNameViewModel : ViewModelBase
         className = defaultClassName;
         ns = defaultNamespace ?? string.Empty;
         DefaultTemplate = defaultTemplate;
+        isShader = defaultTemplate.FindAssetType() == typeof(EffectShaderAsset);
         EnableTemplateSelect = enableTemplateSelect;
         Templates = enableTemplateSelect ? (templates ?? []).ToList() : [defaultTemplate];
         selectedTemplate = Templates.Contains(defaultTemplate) ? defaultTemplate : Templates.FirstOrDefault();
     }
 
-    public string Title => Tr._p("Title", "New script");
+    public string Title => isShader ? Tr._p("Title", "New shader") : Tr._p("Title", "New script");
+
+    /// <summary>
+    /// The text of the button that creates the script or the shader.
+    /// </summary>
+    public string CreateText => isShader ? Tr._p("Button", "Create shader") : Tr._p("Button", "Create script");
 
     /// <summary>
     /// The class name as typed; a valid identifier after <see cref="Validate"/>.

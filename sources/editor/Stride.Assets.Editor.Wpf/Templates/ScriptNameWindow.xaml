@@ -6,7 +6,7 @@
         xmlns:sd="http://schemas.stride3d.net/xaml/presentation"
         mc:Ignorable="d" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
         Style="{DynamicResource WindowChromeStyle}"
-        Title="{sd:Localize New script}" Height="300" Width="300">
+        Height="300" Width="300">
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -17,7 +17,7 @@
   <DockPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,0,20,20" DockPanel.Dock="Bottom">
       <UniformGrid Rows="1">
-        <Button Content="{sd:Localize Create script, Context=Button}" Padding="20,6" Margin="10,0,0,0" Click="ButtonOk"/>
+        <Button x:Name="CreateButton" Padding="20,6" Margin="10,0,0,0" Click="ButtonOk"/>
         <Button Content="{sd:Localize Cancel, Context=Button}" Padding="20,6" Margin="10,0,0,0" IsCancel="True" Click="ButtonCancel"/>
       </UniformGrid>
     </StackPanel>

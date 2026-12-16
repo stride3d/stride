@@ -1,0 +1,11 @@
+// Computes the color of a material: in the material, set a color (the diffuse map, for example) to Shader and pick ##Shadername##.
+namespace ##Namespace##
+{
+    shader ##Shadername## : ComputeColor
+    {
+        override float4 Compute()
+        {
+            return float4(1, 1, 1, 1);
+        }
+    };
+}

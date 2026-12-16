@@ -48,6 +48,7 @@ TemplateFolders:
         - !file Templates/Assets/Scripts/Events/EventListener.sdtpl
         - !file Templates/Assets/Scripts/Prefabs/PrefabInstance.sdtpl
         - !file Templates/Assets/Scripts/Utility/GameProfiler.sdtpl
+        - !file Templates/Assets/Shaders/ComputeColorCustom.sdtpl
         - !file Templates/Assets/Sprites/SpriteSheetSprites.sdtpl
         - !file Templates/Assets/Sprites/SpriteSheetUI.sdtpl
         - !file Templates/Assets/Textures/ColorTexture.sdtpl

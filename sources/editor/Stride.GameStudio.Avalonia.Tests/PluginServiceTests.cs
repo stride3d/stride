@@ -174,7 +174,7 @@ public sealed class PluginServiceTests
         var shared = generators.Where(x => x.GetType().Namespace == typeof(AssetTemplateGenerator).Namespace).ToList();
         Assert.All(shared, x => Assert.Equal(typeof(StrideEditorPlugin).Assembly, x.GetType().Assembly));
         Assert.Empty(Duplicates(shared, x => x.GetType(), x => x.GetType()));
-        Assert.Equal(10, shared.Count);
+        Assert.Equal(11, shared.Count);
 
         // Each kind of asset template resolves to its own generator, the specific ones before the generic ones
         foreach (var (description, expected) in AssetTemplateCases())
@@ -218,6 +218,7 @@ public sealed class PluginServiceTests
         yield return (Factory("Sprite sheet", SpriteSheetFromFileTemplateGenerator.SpriteSheetId, nameof(SpriteSheetAsset), importSource: true), typeof(SpriteSheetFromFileTemplateGenerator));
         yield return (Factory("UI sprite sheet", SpriteSheetFromFileTemplateGenerator.UISpriteSheetId, nameof(SpriteSheetAsset), importSource: true), typeof(SpriteSheetFromFileTemplateGenerator));
         yield return (new TemplateAssetDescription { Id = Guid.NewGuid(), Name = "Script", Scope = TemplateScope.Asset, AssetTypeName = "ScriptSourceFileAsset" }, typeof(ScriptTemplateGenerator));
+        yield return (new TemplateAssetDescription { Id = Guid.NewGuid(), Name = "Shader", Scope = TemplateScope.Asset, AssetTypeName = "EffectShaderAsset" }, typeof(ShaderTemplateGenerator));
     }
 
     private static string[] Duplicates<T, TKey>(IEnumerable<T> items, Func<T, TKey> key, Func<T, Type> type)

@@ -204,7 +204,7 @@ namespace Stride.GameStudio.Tests
             var shared = generators.Where(x => x.GetType().Namespace == typeof(AssetTemplateGenerator).Namespace).ToList();
             Assert.All(shared, x => Assert.Equal(typeof(GizmoBase).Assembly, x.GetType().Assembly));
             Assert.Empty(Duplicates(shared, x => x.GetType(), x => x.GetType()));
-            Assert.Equal(10, shared.Count);
+            Assert.Equal(11, shared.Count);
             // No WPF copy is left
             Assert.DoesNotContain(generators, x => x.GetType().Namespace == "Stride.Assets.Presentation.Templates" && x is AssetTemplateGenerator);
 
@@ -349,6 +349,7 @@ namespace Stride.GameStudio.Tests
             yield return (Factory("Sprite sheet", SpriteSheetFromFileTemplateGenerator.SpriteSheetId, nameof(Stride.Assets.Sprite.SpriteSheetAsset), importSource: true), typeof(SpriteSheetFromFileTemplateGenerator));
             yield return (Factory("UI sprite sheet", SpriteSheetFromFileTemplateGenerator.UISpriteSheetId, nameof(Stride.Assets.Sprite.SpriteSheetAsset), importSource: true), typeof(SpriteSheetFromFileTemplateGenerator));
             yield return (new TemplateAssetDescription { Id = Guid.NewGuid(), Name = "Script", Scope = TemplateScope.Asset, AssetTypeName = "ScriptSourceFileAsset" }, typeof(ScriptTemplateGenerator));
+            yield return (new TemplateAssetDescription { Id = Guid.NewGuid(), Name = "Shader", Scope = TemplateScope.Asset, AssetTypeName = "EffectShaderAsset" }, typeof(ShaderTemplateGenerator));
         }
 
         /// <summary>

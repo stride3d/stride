@@ -8,8 +8,8 @@ using Stride.Assets.Editor.Templates;
 namespace Stride.Assets.Editor.Avalonia.Templates;
 
 /// <summary>
-/// The dialog asking the class name, the namespace and the template of a new script (<see cref="ScriptNameViewModel"/>). It closes
-/// with <c>true</c> when the names are valid and the user accepts.
+/// The dialog asking the class name, the namespace and the template of a new script or shader (<see cref="ScriptNameViewModel"/>).
+/// It closes with <c>true</c> when the names are valid and the user accepts.
 /// </summary>
 public sealed partial class ScriptNameWindow : Window
 {
