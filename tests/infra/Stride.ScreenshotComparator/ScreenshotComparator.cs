@@ -33,11 +33,12 @@ public static class ScreenshotComparator
     /// emitted by the harness in done.json win over <paramref name="defaultThreshold"/>. Pass
     /// <paramref name="modelPath"/> to override where lpips_alex.onnx is read from (default looks in
     /// the executing assembly's <c>models/</c> sibling — works when the file is CopyToOutputDirectory'd
-    /// into the consumer's bin).
+    /// into the consumer's bin). <paramref name="prompt"/> gives the vision prompt of each sample (default: the gameplay
+    /// prompt).
     /// </summary>
-    public static List<ComparisonResult> Compare(string newDir, string baselineDir, string? sampleFilter = null, float defaultThreshold = DefaultThreshold, string? modelPath = null, ComparisonPrompt? defaultPrompt = null, bool deferWhenVisionUnavailable = false)
+    public static List<ComparisonResult> Compare(string newDir, string baselineDir, string? sampleFilter = null, float defaultThreshold = DefaultThreshold, string? modelPath = null, Func<string, ComparisonPrompt>? prompt = null, bool deferWhenVisionUnavailable = false)
     {
-        defaultPrompt ??= GameplayComparisonPrompt.Default;
+        prompt ??= _ => GameplayComparisonPrompt.Default;
         modelPath ??= Path.Combine(AppContext.BaseDirectory, "models", "lpips_alex.onnx");
         if (!File.Exists(modelPath))
             throw new FileNotFoundException($"LPIPS model not found at {modelPath}", modelPath);
@@ -105,7 +106,7 @@ public static class ScreenshotComparator
                         continue;
                     }
 
-                    visionFrames.Add(new(sample, frame, distance, frameThreshold, baselines, newPng, defaultPrompt with { ExtraHint = meta.ClaudeFallbackHint }));
+                    visionFrames.Add(new(sample, frame, distance, frameThreshold, baselines, newPng, prompt(sample) with { ExtraHint = meta.ClaudeFallbackHint }));
                     continue;
                 }
 
