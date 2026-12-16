@@ -491,19 +491,11 @@ namespace Stride.Graphics
             swapChainPresentInterval = GetSwapChainPresentInterval();
             if (swapChainPresentInterval == PresentInterval.Immediate)
             {
-                foreach (var presentMode in presentModes)
-                {
-                    // Prefer mailbox to immediate
-                    if (presentMode == VkPresentModeKHR.Immediate)
-                    {
-                        swapChainPresentMode = VkPresentModeKHR.Immediate;
-                    }
-                    else if (presentMode == VkPresentModeKHR.Mailbox)
-                    {
-                        swapChainPresentMode = VkPresentModeKHR.Mailbox;
-                        break;
-                    }
-                }
+                // Immediate tears, as Direct3D does with the tearing flag; Mailbox where the surface has no Immediate (Wayland, some Android drivers).
+                if (presentModes.Contains(VkPresentModeKHR.Immediate))
+                    swapChainPresentMode = VkPresentModeKHR.Immediate;
+                else if (presentModes.Contains(VkPresentModeKHR.Mailbox))
+                    swapChainPresentMode = VkPresentModeKHR.Mailbox;
             }
 
             // CompositeAlpha: Android typically only exposes Inherit; pick whichever supported bit
