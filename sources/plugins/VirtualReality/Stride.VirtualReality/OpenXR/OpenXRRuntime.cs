@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using Silk.NET.Core;
 using Silk.NET.OpenXR;
+using Silk.NET.OpenXR.Extensions.FB;
 using Stride.Core.Diagnostics;
 using Stride.Games;
 using Stride.Graphics;
@@ -29,12 +30,13 @@ internal sealed unsafe class OpenXRRuntime : IDisposable
     private OpenXRVulkanCreationHook? vulkanHook;
 #endif
 
-    private OpenXRRuntime(XR xr, Instance instance, ulong systemId, bool passthroughEnabled)
+    private OpenXRRuntime(XR xr, Instance instance, ulong systemId, bool passthroughEnabled, bool displayRefreshRateEnabled)
     {
         Xr = xr;
         Instance = instance;
         SystemId = systemId;
         PassthroughEnabled = passthroughEnabled;
+        DisplayRefreshRateEnabled = displayRefreshRateEnabled;
     }
 
     public XR Xr { get; }
@@ -47,6 +49,11 @@ internal sealed unsafe class OpenXRRuntime : IDisposable
     /// Whether the instance has the <c>XR_FB_passthrough</c> extension.
     /// </summary>
     public bool PassthroughEnabled { get; }
+
+    /// <summary>
+    /// Whether the instance has the <c>XR_FB_display_refresh_rate</c> extension.
+    /// </summary>
+    public bool DisplayRefreshRateEnabled { get; }
 
     /// <summary>
     /// Whether the game can render to the headset with this runtime: the graphics device was created as OpenXR needs.
@@ -74,6 +81,8 @@ internal sealed unsafe class OpenXRRuntime : IDisposable
         var extensions = new List<string>(OpenXRHmd.extensions);
         if (enablePassthrough)
             extensions.Add(OpenXRUtils.XR_FB_PASSTHROUGH_EXTENSION_NAME);
+        // CreateRuntime leaves it out when the runtime doesn't list it
+        extensions.Add(FBDisplayRefreshRate.ExtensionName);
 
         var instance = xr.CreateRuntime(extensions, Logger);
         if (instance.Handle == 0)
@@ -92,7 +101,8 @@ internal sealed unsafe class OpenXRRuntime : IDisposable
         }
 
         var passthroughEnabled = enablePassthrough && xr.IsInstanceExtensionPresent(null, OpenXRUtils.XR_FB_PASSTHROUGH_EXTENSION_NAME);
-        return new OpenXRRuntime(xr, instance, systemId, passthroughEnabled);
+        var displayRefreshRateEnabled = xr.IsInstanceExtensionPresent(null, FBDisplayRefreshRate.ExtensionName);
+        return new OpenXRRuntime(xr, instance, systemId, passthroughEnabled, displayRefreshRateEnabled);
     }
 
     /// <summary>
