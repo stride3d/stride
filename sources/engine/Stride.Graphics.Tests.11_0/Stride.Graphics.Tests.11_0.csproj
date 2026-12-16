@@ -12,11 +12,6 @@
     <!-- Force msbuild to check to rebuild this assembly instead of letting VS IDE guess -->
     <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
   </PropertyGroup>
-    <ItemGroup>
-    <Compile Remove="TestCubemapDeferred.cs" />
-    <Compile Remove="TestCubemapDisplay.cs" />
-    <Compile Remove="TestCubemapRendering.cs" />
-  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\tests\Stride.XunitRunner\Stride.XunitRunner.csproj" />
     <ProjectReference Include="..\Stride.Engine\Stride.Engine.csproj" />
