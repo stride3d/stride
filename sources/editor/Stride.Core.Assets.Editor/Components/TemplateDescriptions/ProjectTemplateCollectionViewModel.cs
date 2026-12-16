@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 #nullable disable
 
+using Stride.Core.Assets.Templates;
 using Stride.Core.IO;
 using Stride.Core.Presentation.Commands;
 using Stride.Core.Presentation.Services;
@@ -60,6 +61,16 @@ public abstract class ProjectTemplateCollectionViewModel : TemplateDescriptionCo
         }
         error = "";
         return true;
+    }
+
+    /// <summary>
+    /// Orders the templates by <see cref="TemplateDescription.Order"/> across groups, keeping the group order for equal values;
+    /// items that are not templates (recent projects) count as 0.
+    /// </summary>
+    protected override IEnumerable<ITemplateDescriptionViewModel> FilterTemplates(IEnumerable<ITemplateDescriptionViewModel> groupTemplates)
+    {
+        // OrderBy is stable
+        return groupTemplates.OrderBy(x => x.GetTemplate()?.Order ?? 0);
     }
 
     /// <summary>

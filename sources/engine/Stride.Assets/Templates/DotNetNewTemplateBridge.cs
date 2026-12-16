@@ -275,6 +275,7 @@ public static class DotNetNewTemplateBridge
                 FullDescription = sdtpl?.FullDescription,
                 DefaultOutputName = sdtpl?.DefaultOutputName ?? template.DefaultName ?? "MyGame",
                 Group = sdtpl?.Group ?? template.GroupIdentity ?? "Stride",
+                Order = sdtpl?.Order ?? 0,
                 Scope = (sdtpl?.Scope != null && Enum.TryParse<TemplateScope>(sdtpl.Scope, ignoreCase: true, out var parsedScope))
                     ? parsedScope
                     : TemplateScope.Session,

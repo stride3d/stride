@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Stride.Core.Assets.Templates;
@@ -26,6 +27,8 @@ internal sealed class SdtplMetadata
     public string? Description { get; set; }
     public string? FullDescription { get; set; }
     public string? Group { get; set; }
+    /// <summary>The order of the template in the lists (lower first); 0 when omitted.</summary>
+    public int Order { get; set; }
     public string? DefaultOutputName { get; set; }
     public string? Icon { get; set; }
     public List<string> Screenshots { get; } = new();
@@ -106,6 +109,10 @@ internal sealed class SdtplMetadata
                 case "Description":       meta.Description = ScalarOrNull(entry.Value); break;
                 case "FullDescription":   meta.FullDescription = ScalarOrNull(entry.Value); break;
                 case "Group":             meta.Group = ScalarOrNull(entry.Value); break;
+                case "Order":
+                    if (int.TryParse(ScalarOrNull(entry.Value), NumberStyles.Integer, CultureInfo.InvariantCulture, out var order))
+                        meta.Order = order;
+                    break;
                 case "DefaultOutputName": meta.DefaultOutputName = ScalarOrNull(entry.Value); break;
                 case "Icon":              meta.Icon = ScalarOrNull(entry.Value); break;
                 case "Screenshots":       AppendScalars(entry.Value, meta.Screenshots); break;
