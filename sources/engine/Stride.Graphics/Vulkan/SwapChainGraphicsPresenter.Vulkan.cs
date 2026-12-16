@@ -33,6 +33,8 @@ namespace Stride.Graphics
         private int acquireRecreateDepth;
         // Out of date while the surface is 0x0 (minimized window)
         private bool recreationPending;
+        // The present mode is fixed when the swapchain is created: Immediate or One
+        private PresentInterval swapChainPresentInterval;
         private VkSemaphore[] acquireSemaphores;
         private VkFence[] frameFences;
 
@@ -142,6 +144,12 @@ namespace Stride.Graphics
                 GraphicsDevice.CheckResult(presentResult);
             }
 
+            if (GetSwapChainPresentInterval() != swapChainPresentInterval)
+            {
+                OnRecreated();
+                return;
+            }
+
             currentFrameIndex = (currentFrameIndex + 1) % kNumberOfFramesInFlight;
 
             // Wait for frame fence to be available
@@ -150,6 +158,12 @@ namespace Stride.Graphics
 
             AcquireNextImage();
         }
+
+        // Vulkan has no present mode that waits for two refresh periods: Two presents as One
+        private PresentInterval GetSwapChainPresentInterval()
+            => (GraphicsDevice.Tags.Get(ForcedPresentInterval) ?? PresentInterval) == PresentInterval.Immediate
+                ? PresentInterval.Immediate
+                : PresentInterval.One;
 
         /// <summary>
         ///   Acquires the next swapchain image and points the back buffer at it.
@@ -474,10 +488,10 @@ namespace Stride.Graphics
             Span<VkPresentModeKHR> presentModes = stackalloc VkPresentModeKHR[(int)presentModeCount];
             GraphicsDevice.NativeInstanceApi.vkGetPhysicalDeviceSurfacePresentModesKHR(GraphicsDevice.NativePhysicalDevice, surface, presentModes);
             var swapChainPresentMode = VkPresentModeKHR.Fifo; // Always supported
-            foreach (var presentMode in presentModes)
+            swapChainPresentInterval = GetSwapChainPresentInterval();
+            if (swapChainPresentInterval == PresentInterval.Immediate)
             {
-                // TODO VULKAN: Handle PresentInterval.Two
-                if (Description.PresentationInterval == PresentInterval.Immediate)
+                foreach (var presentMode in presentModes)
                 {
                     // Prefer mailbox to immediate
                     if (presentMode == VkPresentModeKHR.Immediate)

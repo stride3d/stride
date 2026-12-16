@@ -41,5 +41,8 @@ public enum PresentInterval
     ///   The driver <strong>waits for the vertical retrace period</strong>.
     ///   Present operations are not affected more frequently than <strong>every second screen refresh</strong>.
     /// </summary>
+    /// <remarks>
+    ///   Vulkan has no such present mode: there it presents as <see cref="One"/>.
+    /// </remarks>
     Two = 2
 }
