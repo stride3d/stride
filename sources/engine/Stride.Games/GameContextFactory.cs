@@ -79,6 +79,18 @@ namespace Stride.Games
             return new GameContextWinUI3(panel, requestedWidth, requestedHeight, isUserManagingRun);
         }
 
+        /// <summary>
+        /// Creates a game context for a native platform view.
+        /// </summary>
+        /// <param name="surface">The native surface provider the game renders into.</param>
+        /// <param name="requestedWidth">The requested back-buffer width, in pixels.</param>
+        /// <param name="requestedHeight">The requested back-buffer height, in pixels.</param>
+        /// <param name="isUserManagingRun">Whether the caller manages the game loop.</param>
+        public static GameContext NewGameContextNativeSurface(Stride.Graphics.INativeSurfaceProvider surface, int requestedWidth = 0, int requestedHeight = 0, bool isUserManagingRun = false)
+        {
+            return new GameContextNativeSurface(surface, requestedWidth, requestedHeight, isUserManagingRun);
+        }
+
         public static GameContext NewGameContextiOS()
         {
 #if STRIDE_PLATFORM_IOS

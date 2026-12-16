@@ -78,4 +78,9 @@ public enum AppContextType
     ///   The <c>Game</c> runs in a WinUI 3 <c>SwapChainPanel</c>.
     /// </summary>
     WinUI3,
+
+    /// <summary>
+    ///   The <c>Game</c> runs in a native platform view that exposes an <see cref="INativeSurfaceProvider"/>.
+    /// </summary>
+    NativeSurface,
 }
