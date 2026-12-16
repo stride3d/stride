@@ -92,21 +92,6 @@ namespace Stride.Engine.Network
                     case RouterConnectionMode.Listen:
                         socketContext.StartServer(DefaultListenPort, true, 10);
                         break;
-                    case RouterConnectionMode.ConnectThenListen:
-                        bool clientException = false;
-                        try
-                        {
-                            socketContext.StartClient(serverAddress, DefaultPort);
-                        }
-                        catch (Exception) // Ideally we should filter SocketException, but not available on some platforms (maybe it should be wrapped in a type available on all paltforms?)
-                        {
-                            clientException = true;
-                        }
-                        if (clientException)
-                        {
-                            socketContext.StartServer(DefaultListenPort, true, 10);
-                        }
-                        break;
                     default:
                         throw new ArgumentOutOfRangeException();
                 }
@@ -141,8 +126,6 @@ namespace Stride.Engine.Network
             {
                 switch (Platform.Type)
                 {
-                    case PlatformType.UWP:
-                        return RouterConnectionMode.ConnectThenListen;
                     case PlatformType.Android:
                     case PlatformType.iOS:
                         return RouterConnectionMode.Listen;
@@ -163,12 +146,6 @@ namespace Stride.Engine.Network
             /// Tries to listen from a router connection.
             /// </summary>
             Listen = 2,
-
-            /// <summary>
-            /// First, tries to connect, and if not possible, listen for a router connection.
-            /// This is useful for platform where we can't be sure (no way to determine if emulator and/or run in desktop or remotely, such as UWP).
-            /// </summary>
-            ConnectThenListen = 3,
         }
     }
 }
