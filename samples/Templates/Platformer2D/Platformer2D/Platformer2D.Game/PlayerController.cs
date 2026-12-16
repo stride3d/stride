@@ -83,11 +83,11 @@ public class PlayerController : SyncScript
         powerUpTimer = PowerUpSeconds;
     }
     
+    private Vector3 moveDirection = Vector3.Zero;
+
     /// <summary>
     /// Handles both the Input of the Player via Keyboard (WAD- & Arrow-Keys) and the resulting Animation at the end according to input
     /// </summary>
-    
-    private Vector3 moveDirection = Vector3.Zero;
     private bool HandleInput()
     {
         bool isMoving = false;
