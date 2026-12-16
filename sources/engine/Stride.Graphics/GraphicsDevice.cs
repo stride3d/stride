@@ -143,6 +143,7 @@ namespace Stride.Graphics
             ArgumentNullException.ThrowIfNull(graphicsProfiles); // TODO: Why different from Array.Empty?
 
             Adapter = adapter;
+            creationFlags = ApplyDebugOverride(creationFlags);
             IsDebugMode = creationFlags.HasFlag(DeviceCreationFlags.Debug);
 
             // Default fallback
@@ -169,6 +170,32 @@ namespace Stride.Graphics
 
             // Helpers
             PrimitiveQuad = new PrimitiveQuad(this);
+        }
+
+        /// <summary>
+        ///   Applies <c>STRIDE_GRAPHICS_DEBUG</c>: <c>1</c> creates a debug device and <c>0</c> a normal one, whatever the code
+        ///   asked for. A debug device validates every call, which can halve the frame rate, so the log says when it is on.
+        /// </summary>
+        private static DeviceCreationFlags ApplyDebugOverride(DeviceCreationFlags creationFlags)
+        {
+            var variable = Environment.GetEnvironmentVariable("STRIDE_GRAPHICS_DEBUG");
+            var overridden = variable switch
+            {
+                "1" => creationFlags | DeviceCreationFlags.Debug,
+                "0" => creationFlags & ~DeviceCreationFlags.Debug,
+                _ => creationFlags,
+            };
+            if (overridden.HasFlag(DeviceCreationFlags.Debug))
+            {
+                Log.Info(variable == "1"
+                    ? "Creating a graphics debug device (STRIDE_GRAPHICS_DEBUG=1)"
+                    : "Creating a graphics debug device, which validates every call and slows rendering (STRIDE_GRAPHICS_DEBUG=0 turns it off)");
+            }
+            else if (creationFlags.HasFlag(DeviceCreationFlags.Debug))
+            {
+                Log.Info("Creating a normal graphics device instead of the debug device asked for (STRIDE_GRAPHICS_DEBUG=0)");
+            }
+            return overridden;
         }
 
         /// <summary>

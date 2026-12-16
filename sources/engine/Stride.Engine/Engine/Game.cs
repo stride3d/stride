@@ -223,9 +223,8 @@ namespace Stride.Engine
             Services.AddService<IGraphicsDeviceService>(GraphicsDeviceManager);
 
 #if DEBUG
-            // If DEBUG, default to initializing the graphics device in debug mode
+            // A Debug-built engine asks for the graphics debug device by default; STRIDE_GRAPHICS_DEBUG overrides it (GraphicsDevice)
             GraphicsDeviceManager.DeviceCreationFlags |= DeviceCreationFlags.Debug;
-            GlobalLogger.GetLogger("Game").Info("Debug-built engine: requesting graphics debug device");
 #endif
 
             AutoLoadDefaultSettings = true;
