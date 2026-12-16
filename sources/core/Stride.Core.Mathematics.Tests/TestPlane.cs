@@ -32,6 +32,19 @@ public class TestPlane
     }
 
     [Fact]
+    public void TestPlaneFromPointNormalMatchesPlaneFromPoints()
+    {
+        // The plane y = 5, with its normal toward +Y
+        var fromPoints = new Plane(new Vector3(0, 5, 0), new Vector3(0, 5, 1), new Vector3(1, 5, 0));
+        var fromPointNormal = new Plane(new Vector3(3, 5, -2), Vector3.UnitY);
+
+        Assert.Equal(fromPoints, fromPointNormal);
+        Assert.Equal(-5, fromPointNormal.D);
+        var point = new Vector3(1, 8, 1);
+        Assert.Equal(3, CollisionHelper.DistancePlanePoint(in fromPointNormal, in point));
+    }
+
+    [Fact]
     public void TestPlaneNormalize()
     {
         var plane = new Plane(2, 0, 0, 4);

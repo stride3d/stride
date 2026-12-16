@@ -350,7 +350,7 @@ public class TestToString
         DoTestToString(new Plane(0.0f), ("A:0 B:0 C:0 D:0", "A:0 B:0 C:0 D:0", "A:0 B:0 C:0 D:0", "A:0 B:0 C:0 D:0"));
         DoTestToString(new Plane(1.0f), ("A:1 B:1 C:1 D:1", "A:1 B:1 C:1 D:1", "A:1 B:1 C:1 D:1", "A:1 B:1 C:1 D:1"));
         DoTestToString(new Plane(Vector3.Zero, Vector3.UnitY), ("A:0 B:1 C:0 D:0", "A:0 B:1 C:0 D:0", "A:0 B:1 C:0 D:0", "A:0 B:1 C:0 D:0"));
-        DoTestToString(new Plane(Vector3.One, Vector3.UnitY + Vector3.UnitZ), ("A:0 B:1 C:1 D:2", "A:0 B:1 C:1 D:2", "A:0 B:1 C:1 D:2", "A:0 B:1 C:1 D:2"));
+        DoTestToString(new Plane(Vector3.One, Vector3.UnitY + Vector3.UnitZ), ("A:0 B:1 C:1 D:-2", "A:0 B:1 C:1 D:-2", "A:0 B:1 C:1 D:-2", "A:0 B:1 C:1 D:-2"));
     }
 
     [Fact]

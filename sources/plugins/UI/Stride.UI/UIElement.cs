@@ -1249,13 +1249,13 @@ namespace Stride.UI
                 Matrix.Multiply(ref localMatrixCopy, ref parentWorldMatrix, out worldMatrix);
                 WorldMatrix = worldMatrix;
 
-                // Picking (see XK-4689) - this fix relates to the inverted axis introduced in
-                //  UIRenderFeature.PickingUpdate(RenderUIElement renderUIElement, Viewport viewport, ref Matrix worldViewProj, GameTime drawTime)
-                localMatrixCopy.M13 *= -1;
-                localMatrixCopy.M31 *= -1;
-                localMatrixCopy.M23 *= -1;
-                localMatrixCopy.M32 *= -1;
-                Matrix.Multiply(ref localMatrixCopy, ref parentWorldMatrix, out worldMatrix);
+                // Picking rays are in a space whose Z axis is the opposite of the UI's (see UIPicking.GetInverseZViewProjection):
+                // the picking matrix is the world matrix seen from that space.
+                worldMatrix.M13 = -worldMatrix.M13;
+                worldMatrix.M23 = -worldMatrix.M23;
+                worldMatrix.M31 = -worldMatrix.M31;
+                worldMatrix.M32 = -worldMatrix.M32;
+                worldMatrix.M43 = -worldMatrix.M43;
                 WorldMatrixPickingInternal = worldMatrix;
 
                 LocalMatrixChanged = false;
