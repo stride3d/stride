@@ -213,8 +213,11 @@ public sealed partial class ShaderMember(
             generic.ProcessSymbol(table);
         if (!TypeName.TryResolveType(table, context, out var memberType))
         {
-            if (TypeName.Name.Contains("<"))
-                throw new NotImplementedException("Can't have member variables with generic shader types");
+            if (TypeName.Generics.Count > 0)
+            {
+                table.AddError(new(TypeName.Info, string.Format(SDSLErrorMessages.SDSL0327, Name, TypeName.Info.Text, TypeName.Name)));
+                return;
+            }
             var classSource = new ShaderClassInstantiation(TypeName.Name, []);
             var shader = SpirvBuilder.GetOrLoadShader(table.ShaderLoader, classSource, table.CurrentMacros.AsSpan(), ResolveStep.Compile, context);
             classSource.Buffer = shader;

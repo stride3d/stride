@@ -5,7 +5,7 @@ namespace Stride.Shaders.Parsers.Tests;
 
 /// <summary>
 /// Member declarations that can't be compiled get a coded error at the member: an initial value that is not a constant (SDSL0173),
-/// and a cbuffer with both stage and non-stage members (SDSL0174). The fixes they give are RenderTests
+/// a cbuffer with both stage and non-stage members (SDSL0174), and a composition with generic arguments (SDSL0327). The fixes of the first two are RenderTests
 /// <c>StaticFromMember</c> and <c>CBufferSplitStage</c>.
 /// </summary>
 public class MemberDeclarationErrorTests : IDisposable
@@ -63,6 +63,19 @@ public class MemberDeclarationErrorTests : IDisposable
             };
             """);
         Assert.Contains("SDSL0174: cbuffer PerView.Atmosphere mixes stage and non-stage members (Slices is stage, BottomRadius is not).", message);
+    }
+
+    [Fact]
+    public void CompositionOfAGenericShaderTypeIsAnError()
+    {
+        File.WriteAllText(Path.Combine(sourceDir.FullName, "GenericChild.sdsl"), "shader GenericChild<int N> { };");
+        var message = CompileError("GenericComposition", """
+            shader GenericComposition
+            {
+                compose GenericChild<3> Child;
+            };
+            """);
+        Assert.Contains("SDSL0327: Child: a composition or a member whose type has generic arguments (GenericChild<3>) isn't supported.", message);
     }
 
     private void Compile(string name, string code)
