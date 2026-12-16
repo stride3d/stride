@@ -36,6 +36,6 @@ public class TestParameterKeyDictionaryYaml
         Assert.Equal(2, request.UsedParameters.Count);
         Assert.Equal(true, request.UsedParameters[MaterialKeys.HasNormalMap]);
         Assert.Equal(true, request.UsedParameters[MaterialKeys.HasSkinningPosition]);
-        Assert.Contains(logger.Messages, x => x.Text.Contains("NotLoaded.BaseColor"));
+        Assert.Contains("NotLoaded.BaseColor", Assert.Single(logger.Messages).Text);
     }
 }
