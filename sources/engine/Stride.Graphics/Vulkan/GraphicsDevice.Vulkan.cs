@@ -222,6 +222,12 @@ namespace Stride.Graphics
             return NativeDeviceApi.vkCreateImage(NativeDevice, createInfo, allocator: null, out image);
         }
 
+        /// <summary>
+        ///   Whether VK_KHR_swapchain_mutable_format is enabled, which lets the swapchain images be viewed
+        ///   in the sRGB or UNORM twin of their format.
+        /// </summary>
+        internal bool HasSwapchainMutableFormatSupport { get; private set; }
+
 #if STRIDE_PLATFORM_ANDROID
         // True when VK_ANDROID_external_memory_android_hardware_buffer + dependencies were enabled.
         internal bool HasAndroidHardwareBufferSupport { get; private set; }
@@ -547,6 +553,8 @@ namespace Stride.Graphics
             {
                 VK_KHR_SWAPCHAIN_EXTENSION_NAME,
                 VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME,
+                // Views of the swapchain images in their sRGB or UNORM twin format
+                VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME,
 #if STRIDE_PLATFORM_IOS || STRIDE_PLATFORM_MACOS
                 // IOSurface-backed VkImage import (zero-copy CVPixelBuffer upload on Apple platforms).
                 VK_EXT_METAL_OBJECTS_EXTENSION_NAME,
@@ -609,6 +617,10 @@ namespace Stride.Graphics
                 desiredExtensionProperties.Add(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
             }
 #endif
+
+            HasSwapchainMutableFormatSupport = availableExtensionProperties.Contains(VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME);
+            if (HasSwapchainMutableFormatSupport)
+                desiredExtensionProperties.Add(VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME);
 
             // Profiling labels travel through VK_EXT_debug_utils (instance-level, enabled at factory init).
             // Replaces the deprecated VK_EXT_debug_marker which required a separate device extension and

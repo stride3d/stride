@@ -570,6 +570,23 @@ namespace Stride.Graphics
                 oldSwapchain = swapChain,
                 clipped = true
             };
+
+            // Code that draws into the back buffer from outside the engine can view it in the sRGB or UNORM twin of its format
+            var twinFormat = Description.BackBufferFormat.IsSRgb ? Description.BackBufferFormat.ToNonSRgb() : Description.BackBufferFormat.ToSRgb();
+            VkFormat* viewFormats = stackalloc VkFormat[] { backBufferFormat, VulkanConvertExtensions.ConvertPixelFormat(twinFormat) };
+            var formatListInfo = new VkImageFormatListCreateInfo
+            {
+                sType = VkStructureType.ImageFormatListCreateInfo,
+                viewFormatCount = 2,
+                pViewFormats = viewFormats,
+            };
+            if (GraphicsDevice.HasSwapchainMutableFormatSupport && twinFormat != Description.BackBufferFormat)
+            {
+                swapchainCreateInfo.flags |= VkSwapchainCreateFlagsKHR.MutableFormat;
+                formatListInfo.pNext = swapchainCreateInfo.pNext;
+                swapchainCreateInfo.pNext = &formatListInfo;
+            }
+
             GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateSwapchainKHR(GraphicsDevice.NativeDevice, &swapchainCreateInfo, null, out var newSwapChain));
 
             DestroySwapchain();
