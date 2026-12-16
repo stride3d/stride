@@ -1,6 +1,6 @@
 !Skeleton
 Id: 0c2362f2-3d92-4883-8d3d-420e05e26896
-SerializedVersion: {Stride: 2.0.0.0}
+SerializedVersion: {Stride: 2.1.0.0}
 Tags: []
 Source: !file ../../../Resources/Models/SciFi031_unityfan777.fbx
 PivotPosition: {X: 0.0, Y: 0.0, Z: 0.0}
