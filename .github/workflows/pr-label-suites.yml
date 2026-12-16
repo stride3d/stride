@@ -4,8 +4,8 @@ name: PR Label Suites
 #
 # - `labeled` runs the suite of the label just added, and only that one, even on a draft: adding the
 #   label is the request. Pushes, `reopened` and `ready_for_review` rerun every armed suite but follow
-#   main.yml's draft rule: skipped on a draft unless it has `ci-run-on-draft`. Removing a label only
-#   stops the reruns.
+#   main.yml's draft rule, the `run` output of changes.yml: skipped on a draft unless it has
+#   `ci-run-on-draft`, both read when the run starts. Removing a label only stops the reruns.
 # - `opened` runs no suite: labels picked when creating a PR arrive as `labeled` events right after it,
 #   which start their suites. The run is there so that its end starts pr-screenshot-vision-gate.yml,
 #   which then posts its status on every PR.
@@ -52,8 +52,7 @@ jobs:
     if: >
       contains(github.event.pull_request.labels.*.name, 'ci-enduser')
       && ((github.event.action == 'labeled' && github.event.label.name == 'ci-enduser')
-          || (github.event.action != 'labeled'
-              && (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))))
+          || (github.event.action != 'labeled' && needs.changes.outputs.run == 'true'))
     uses: ./.github/workflows/test-enduser.yml
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
@@ -68,8 +67,7 @@ jobs:
     if: >
       contains(github.event.pull_request.labels.*.name, 'ci-gamestudio-screenshots')
       && ((github.event.action == 'labeled' && github.event.label.name == 'ci-gamestudio-screenshots')
-          || (github.event.action != 'labeled'
-              && (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))))
+          || (github.event.action != 'labeled' && needs.changes.outputs.run == 'true'))
     uses: ./.github/workflows/test-gamestudio-screenshots.yml
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
@@ -84,10 +82,8 @@ jobs:
     if: >
       contains(github.event.pull_request.labels.*.name, 'ci-ios')
       && ((github.event.action == 'labeled' && github.event.label.name == 'ci-ios')
-          || (github.event.action != 'labeled'
-              && (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))))
-      && ((github.event.pull_request.draft == true && !contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))
-          || needs.changes.outputs.ios-tests != 'true')
+          || (github.event.action != 'labeled' && needs.changes.outputs.run == 'true'))
+      && (needs.changes.outputs.run != 'true' || needs.changes.outputs.ios-tests != 'true')
     uses: ./.github/workflows/test-ios-game.yml
     with:
       build-type: Debug
@@ -98,10 +94,8 @@ jobs:
     if: >
       contains(github.event.pull_request.labels.*.name, 'ci-android')
       && ((github.event.action == 'labeled' && github.event.label.name == 'ci-android')
-          || (github.event.action != 'labeled'
-              && (github.event.pull_request.draft != true || contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))))
-      && ((github.event.pull_request.draft == true && !contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft'))
-          || needs.changes.outputs.android != 'true')
+          || (github.event.action != 'labeled' && needs.changes.outputs.run == 'true'))
+      && (needs.changes.outputs.run != 'true' || needs.changes.outputs.android != 'true')
     uses: ./.github/workflows/test-android-game.yml
     with:
       build-type: Debug
