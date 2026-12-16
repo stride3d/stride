@@ -304,8 +304,8 @@ namespace Stride.AssetCompiler
                     PackageSessionPublicHelper.FindAndSetMSBuildVersion();
 
                     // The MSBuild nodes of the upgrade end with it: a node kept for reuse would hold the console or the output
-                    // pipes of whoever started the compiler for minutes. The salt keeps them apart from the nodes of other builds.
-                    Environment.SetEnvironmentVariable("MSBUILDNODEHANDSHAKESALT", $"Stride.AssetCompiler.{Environment.ProcessId}");
+                    // pipes of whoever started the compiler for minutes. Its own nodes only, so the shutdown leaves those of other builds.
+                    VSProjectHelper.UseOwnBuildNodes();
                     try
                     {
                         return UpgradeAssets(options);
