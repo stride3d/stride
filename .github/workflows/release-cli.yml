@@ -56,6 +56,7 @@ jobs:
     # No environment and no secrets: the package is signed by the Deploy job, in production.
     outputs:
       version: ${{ steps.version.outputs.version }}
+      notes-scope: ${{ steps.notes-scope.outputs.scope }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,6 +64,12 @@ jobs:
           fetch-depth: 0  # full history + tags for the re-publish guard
           fetch-tags: true
       - uses: ./.github/actions/runner-folders
+
+      # The sources that ship in the CLI, for the git-log notes of Deploy and the AI notes.
+      - name: Release notes scope
+        id: notes-scope
+        shell: pwsh
+        run: echo "scope=$(./.github/scripts/release-notes-scope.ps1 -Project sources/launcher/Stride.Cli/Stride.Cli.csproj)" >> $env:GITHUB_OUTPUT
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -331,18 +338,19 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ steps.release.outputs.token }}
+          NOTES_SCOPE: ${{ needs.Package.outputs.notes-scope }}
         run: |
           TAG="cli/${{ needs.Package.outputs.version }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists, skipping"
           else
             # The CLI is a separate product from the engine. Build its changelog from the previous
-            # cli/* tag and scope it to the CLI sources, so engine commits don't leak into it (and
+            # cli/* tag and scope it to the sources that ship in the CLI, so engine commits don't leak into it (and
             # so the two products' changelogs don't interleave, as GitHub's auto notes would do).
             PREV=$(git describe --tags --abbrev=0 --match 'cli/*' "$TAG^" 2>/dev/null || true)
             RANGE="$TAG"
             [ -n "$PREV" ] && RANGE="$PREV..$TAG"
-            NOTES=$(git log --no-merges --pretty='- %s (%h)' "$RANGE" -- sources/launcher/Stride.Cli)
+            NOTES=$(git log --no-merges --pretty='- %s (%h)' "$RANGE" -- $NOTES_SCOPE)  # unquoted: one pathspec per word
             [ -z "$NOTES" ] && NOTES="_No CLI-specific changes since the previous release._"
             {
               echo "## What's changed in the Stride CLI"
@@ -390,7 +398,7 @@ jobs:
       tag: cli/${{ needs.Package.outputs.version }}
       tag-match: 'cli/*'
       product: the Stride CLI
-      scope: sources/launcher/Stride.Cli
+      scope: ${{ needs.Package.outputs.notes-scope }}
       apply: true
     secrets:
       bot-private-key: ${{ secrets.STRIDE_BOT_PRIVATE_KEY }}

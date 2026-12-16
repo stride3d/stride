@@ -78,12 +78,20 @@ jobs:
       tool-version: ${{ steps.version.outputs.tool-version }}
       setup-version: ${{ steps.version.outputs.setup-version }}
       setup-built: ${{ steps.setup.outputs.built }}
+      notes-scope: ${{ steps.notes-scope.outputs.scope }}
     steps:
       - uses: actions/checkout@v7
         with:
           lfs: true
           fetch-depth: 0
       - uses: ./.github/actions/runner-folders
+
+      # The sources that ship in the launcher, for the git-log notes of Deploy and the AI notes. The bootstrapper
+      # and the setups are not references of the tool's project.
+      - name: Release notes scope
+        id: notes-scope
+        shell: pwsh
+        run: echo "scope=$(./.github/scripts/release-notes-scope.ps1 -Project sources/launcher/Stride.Launcher/Stride.Launcher.csproj -Extra sources/launcher/Stride.Launcher.Bootstrapper, sources/launcher/Setup)" >> $env:GITHUB_OUTPUT
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -257,6 +265,7 @@ jobs:
     env:
       TOOL_VERSION: ${{ needs.Package.outputs.tool-version }}
       SETUP_VERSION: ${{ needs.Package.outputs.setup-version }}
+      NOTES_SCOPE: ${{ needs.Package.outputs.notes-scope }}
     steps:
       # The Stride Release app's key is only in the production environment, and the app may pass the master ruleset.
       - name: Get the Stride Release token
@@ -289,7 +298,7 @@ jobs:
         run: |
           TAG="launcher/$TOOL_VERSION"
           # The launcher is a separate product from the engine. Build its changelog from the previous
-          # launcher/* tag and scope it to the launcher sources, so engine/CLI commits don't leak in
+          # launcher/* tag and scope it to the sources that ship in the launcher, so engine/CLI commits don't leak in
           # (and the products' changelogs don't interleave, as GitHub's auto notes would do). The
           # launcher/<version> tag is created by the release step below, so pick the previous tag from
           # the existing launcher/* tags rather than relative to it.
@@ -299,7 +308,7 @@ jobs:
           PREV=$(printf '%s\n' "$CANDIDATES" | head -n1)
           RANGE="HEAD"
           [ -n "$PREV" ] && RANGE="$PREV..HEAD"
-          NOTES=$(git log --no-merges --pretty='- %s (%h)' "$RANGE" -- sources/launcher/Stride.Launcher sources/launcher/Stride.Launcher.Bootstrapper sources/launcher/Setup sources/shared/Stride.DotNetEnvironment)
+          NOTES=$(git log --no-merges --pretty='- %s (%h)' "$RANGE" -- $NOTES_SCOPE)  # unquoted: one pathspec per word
           [ -z "$NOTES" ] && NOTES="_No launcher-specific changes since the previous release._"
           {
             echo "## What's changed in the Stride Launcher"
@@ -477,7 +486,7 @@ jobs:
       tag: launcher/${{ needs.Package.outputs.tool-version }}
       tag-match: 'launcher/*'
       product: the Stride Launcher
-      scope: sources/launcher/Stride.Launcher sources/launcher/Stride.Launcher.Bootstrapper sources/launcher/Setup sources/shared/Stride.DotNetEnvironment
+      scope: ${{ needs.Package.outputs.notes-scope }}
       apply: true
     secrets:
       bot-private-key: ${{ secrets.STRIDE_BOT_PRIVATE_KEY }}
