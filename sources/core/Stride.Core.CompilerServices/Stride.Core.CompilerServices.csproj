@@ -22,6 +22,7 @@
     <Compile Include="..\..\shared\SharedAssemblyInfo.cs">
       <Link>Properties\SharedAssemblyInfo.cs</Link>
     </Compile>
+    <Compile Include="..\..\shared\DiagnosticLinks.cs" Link="Common\DiagnosticLinks.cs" />
   </ItemGroup>
 
   <ItemGroup>

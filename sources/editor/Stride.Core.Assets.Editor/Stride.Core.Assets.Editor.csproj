@@ -15,6 +15,10 @@
     <Compile Include="../../shared/SharedAssemblyInfo.cs">
       <Link>Properties/SharedAssemblyInfo.cs</Link>
     </Compile>
+    <!-- The pages of the diagnostic codes in the docs, as the analyzers link them (ViewModels/DiagnosticCodeLink) -->
+    <Compile Include="../../shared/DiagnosticLinks.cs">
+      <Link>ViewModels/DiagnosticLinks.cs</Link>
+    </Compile>
     <!-- adb and the Android devices, for the deploy step of the Android games (Components/Build) -->
     <Compile Include="../../shared/Process/AndroidDeviceEnumerator.cs">
       <Link>Components/Build/AndroidDeviceEnumerator.cs</Link>

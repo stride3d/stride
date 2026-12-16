@@ -3,6 +3,7 @@
         xmlns:sd="http://schemas.stride3d.net/xaml/presentation"
         xmlns:caec="using:Stride.Core.Assets.Editor.Avalonia.Converters"
         xmlns:caectl="using:Stride.Core.Assets.Editor.Avalonia.Controls"
+        xmlns:caevm="using:Stride.Core.Assets.Editor.ViewModels"
         xmlns:diag="using:Stride.Core.Diagnostics">
   <!-- The grid of log messages of the Asset errors panel -->
   <Style Selector="caectl|GridLogViewer">
@@ -87,6 +88,20 @@
                           Fill="{DynamicResource TextLogErrorBrush}" Data="{StaticResource GeometryErrorMessage}"
                           IsVisible="{Binding ExceptionInfo, Converter={x:Static ObjectConverters.IsNotNull}}"
                           ToolTip.Tip="{Binding ExceptionInfo.TypeFullName}"/>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <!-- The diagnostic code of the message, as a link to its page in the docs -->
+              <DataGridTemplateColumn Header="{sd:LocalizeString Code}" Width="Auto">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate x:DataType="diag:ILogMessage">
+                    <ContentControl Content="{Binding Converter={caec:LogMessageToDiagnosticCode}}" VerticalAlignment="Center">
+                      <ContentControl.ContentTemplate>
+                        <DataTemplate x:DataType="caevm:DiagnosticCodeLink">
+                          <HyperlinkButton Classes="logCode" Padding="4,2" Content="{Binding Code}" NavigateUri="{Binding Link}" ToolTip.Tip="{Binding Link}"/>
+                        </DataTemplate>
+                      </ContentControl.ContentTemplate>
+                    </ContentControl>
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
