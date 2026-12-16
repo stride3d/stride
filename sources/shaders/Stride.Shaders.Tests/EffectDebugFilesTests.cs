@@ -71,6 +71,29 @@ public class EffectDebugFilesTests : IDisposable
     }
 
     [Fact]
+    public void ACompileSucceedsWhenItsDebugFilesCantBeWritten()
+    {
+        // A file where the cache folder should be: no debug file can be written
+        var blockedCache = Path.GetTempFileName();
+        var provider = (FileSystemProvider)VirtualFileSystem.ApplicationCache;
+        provider.ChangeBasePath(blockedCache);
+        try
+        {
+            var parameters = new CompilerParameters
+            {
+                EffectParameters = EffectCompilerParameters.Default with { Platform = GraphicsPlatform.Vulkan },
+            };
+            var log = compiler.Compile(new ShaderClassSource(shaderName), parameters).Bytecode.WaitForResult().CompilationLog;
+            Assert.False(log.HasErrors, string.Join(Environment.NewLine, log.Messages.Select(m => m.Text)));
+        }
+        finally
+        {
+            provider.ChangeBasePath(PlatformFolders.ApplicationCacheDirectory);
+            File.Delete(blockedCache);
+        }
+    }
+
+    [Fact]
     public void DebugFilesFollowARedirectedApplicationCache()
     {
         var cacheFolder = Path.Combine(Path.GetTempPath(), $"stride-cache-{Guid.NewGuid():N}");

@@ -37,6 +37,10 @@ namespace Stride.Shaders.Compiler
     {
         private bool d3dCompilerLoaded = false;
         private static readonly Object WriterLock = new Object();
+#if STRIDE_PLATFORM_DESKTOP
+        private static readonly Logger Log = GlobalLogger.GetLogger(EffectCompileLog.EffectCompilerModule);
+        private static bool debugFileWriteFailed;
+#endif
 
         private FileShaderLoader? shaderLoader;
 
@@ -215,11 +219,9 @@ namespace Stride.Shaders.Compiler
             }
 
             // -------------------------------------------------------
-            // Prepare DynamicCache folder for debug files
+            // The DynamicCache folder of the debug files, created by the first file written there
 #if STRIDE_PLATFORM_DESKTOP
             var effectUrl = EffectCompilerCache.GetEffectCacheDirectory(fullEffectName);
-            if (!VirtualFileSystem.ApplicationCache.DirectoryExists(effectUrl))
-                VirtualFileSystem.ApplicationCache.CreateDirectory(effectUrl);
 #endif
 
             if (log.HasErrors)
@@ -737,10 +739,27 @@ namespace Stride.Shaders.Compiler
 
         private static void WriteText(string url, string text) => WriteBytes(url, Encoding.UTF8.GetBytes(text));
 
+        /// <summary>
+        /// Writes a debug file to the application cache. A failed write is logged once and does not fail the compile. Caller must hold WriterLock.
+        /// </summary>
         private static void WriteBytes(string url, byte[] bytes)
         {
-            using var stream = VirtualFileSystem.ApplicationCache.OpenStream(url, VirtualFileMode.Create, VirtualFileAccess.Write);
-            stream.Write(bytes, 0, bytes.Length);
+            try
+            {
+                var folderUrl = url[..url.LastIndexOf('/')];
+                if (!VirtualFileSystem.ApplicationCache.DirectoryExists(folderUrl))
+                    VirtualFileSystem.ApplicationCache.CreateDirectory(folderUrl);
+                using var stream = VirtualFileSystem.ApplicationCache.OpenStream(url, VirtualFileMode.Create, VirtualFileAccess.Write);
+                stream.Write(bytes, 0, bytes.Length);
+            }
+            catch (Exception ex)
+            {
+                if (!debugFileWriteFailed)
+                {
+                    debugFileWriteFailed = true;
+                    Log.Warning($"Can't write a shader debug file to the application cache, and later failures are not logged: {ex.Message}");
+                }
+            }
         }
 #endif
 
