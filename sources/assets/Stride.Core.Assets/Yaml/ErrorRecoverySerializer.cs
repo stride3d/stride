@@ -10,6 +10,7 @@ namespace Stride.Core.Yaml;
 
 /// <summary>
 /// Objects that can't be loaded as valid Yaml will be converted to a proxy object implementing <see cref="IUnloadable"/>.
+/// When the proxy can't derive from the declared type, such as a sealed type, the error goes to the caller.
 /// </summary>
 class ErrorRecoverySerializer : ChainedSerializer
 {
@@ -56,7 +57,7 @@ class ErrorRecoverySerializer : ChainedSerializer
 
             // TODO: Only type from user assemblies (and plugins?)
             var type = objectContext.Descriptor?.Type;
-            if (type != null)
+            if (type != null && UnloadableObjectInstantiator.CanCreateUnloadableObject(type))
             {
                 // Dump the range of Yaml for this object
                 var parsingEvents = new List<ParsingEvent>();
