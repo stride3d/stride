@@ -129,8 +129,9 @@ project.lock.json
 # Auto-generated local developer settings (Stride.Platform.props bootstrap)
 /build/Stride.Local.props
 
-# Auto-generated version overlay (Stride.WorktreeVersion.targets / Stride.GitVersion.targets)
+# Auto-generated version overlay (Stride.WorktreeVersion.targets / Stride.GitVersion.targets), and its stamp
 /sources/shared/SharedAssemblyInfo.Generated.cs
+/sources/shared/SharedAssemblyInfo.Generated.stamp
 
 # Solution filters narrowed to the suites a run needs (build/tools/Stride.TestSuites)
 *.filtered.slnf
