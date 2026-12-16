@@ -61,17 +61,6 @@ public enum AppContextType
     /// </summary>
     Android,
 
-    /// <summary>
-    ///   The <c>Game</c> runs on UWP (<em>Universal Windows Platform</em>) in a <em>Xaml</em>
-    ///   <c>SwapChainPanel</c>.
-    /// </summary>
-    UWPXaml,
-
-    /// <summary>
-    ///   The <c>Game</c> runs on UWP (<em>Universal Windows Platform</em>) in a <c>CoreWindow</c>.
-    /// </summary>
-    UWPCoreWindow,
-
 #pragma warning disable SA1300 // Element must begin with upper-case letter
     /// <summary>
     ///   The <c>Game</c> runs on an iOS device in an <c>iPhoneOSGameView</c>.

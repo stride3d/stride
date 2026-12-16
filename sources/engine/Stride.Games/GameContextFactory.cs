@@ -51,12 +51,6 @@ namespace Stride.Games
                 case AppContextType.DesktopWPF:
                     res = NewGameContextWpf(requestedWidth, requestedHeight, isUserManagingRun);
                     break;
-                case AppContextType.UWPXaml:
-                    res = NewGameContextUWPXaml(requestedWidth, requestedHeight);
-                    break;
-                case AppContextType.UWPCoreWindow:
-                    res = NewGameContextUWPCoreWindow(requestedWidth, requestedHeight);
-                    break;
                 case AppContextType.iOS:
                     res = NewGameContextiOS();
                     break;
@@ -102,16 +96,6 @@ namespace Stride.Games
 #else
             return null;
 #endif
-        }
-
-        public static GameContext NewGameContextUWPXaml(int requestedWidth = 0, int requestedHeight = 0)
-        {
-            return null;
-        }
-
-        public static GameContext NewGameContextUWPCoreWindow(int requestedWidth = 0, int requestedHeight = 0)
-        {
-            return null;
         }
 
         public static GameContext NewGameContextSDL(int requestedWidth = 0, int requestedHeight = 0, bool isUserManagingRun = false)
