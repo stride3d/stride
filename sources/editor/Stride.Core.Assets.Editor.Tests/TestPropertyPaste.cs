@@ -87,6 +87,37 @@ public sealed class TestPropertyPaste
         Assert.Equal(new[] { "wood" }, asset.Interface);
     }
 
+    [Fact]
+    public async Task AListPastesIntoAListOfAnotherType()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Textures/Wood", "wood"));
+        fixture.Clipboard.Text = await CopyListAsync(fixture);
+        var asset = new TestListEditorAsset();
+        var target = await PresentersAsync(fixture, "Target", asset, nameof(TestListEditorAsset.OtherList));
+
+        await new PastePropertyCommand().Execute(target.Single(), null, null).WaitAsync(Timeout);
+
+        Assert.Equal(new[] { "item" }, asset.OtherList);
+    }
+
+    [Fact]
+    public async Task ASetReplacesASetOfAnotherTypeUntilTheUndo()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Textures/Wood", "wood"));
+        var source = new TestListEditorAsset();
+        source.Set.Add("pasted");
+        await new CopyPropertyCommand().Execute((await PresentersAsync(fixture, "Source", source, nameof(TestListEditorAsset.Set))).Single(), null, null);
+        var asset = new TestListEditorAsset();
+        asset.OtherSet.Add("replaced");
+        var target = await PresentersAsync(fixture, "Target", asset, nameof(TestListEditorAsset.OtherSet));
+
+        await new ReplacePropertyCommand().Execute(target.Single(), null, null).WaitAsync(Timeout);
+        Assert.Equal(new[] { "pasted" }, asset.OtherSet);
+
+        fixture.Session.Dispatcher.Invoke(fixture.Session.UndoRedoService!.Undo);
+        Assert.Equal(new[] { "replaced" }, asset.OtherSet);
+    }
+
     /// <summary>
     /// Copies the value of the wood asset to the clipboard, and returns the node presenters of the value of the oak asset.
     /// </summary>
@@ -114,6 +145,13 @@ public sealed class TestPropertyPaste
         Assert.False(string.IsNullOrEmpty(text));
         fixture.Clipboard.Text = previous;
         return text;
+    }
+
+    private static async Task<IReadOnlyCollection<INodePresenter>> PresentersAsync(EditorSessionFixture fixture, string location, TestListEditorAsset asset, string member)
+    {
+        var viewModel = fixture.Package.CreateAsset(fixture.Package.AssetMountPoint, new AssetItem(location, asset), false, null);
+        var graph = await fixture.Session.AssetViewProperties.GenerateSelectionPropertiesAsync([viewModel]);
+        return graph!.RootNode.GetChild(member)!.NodePresenters;
     }
 
     private static async Task<IReadOnlyCollection<INodePresenter>> ValuePresentersAsync(EditorSessionFixture fixture, string location)
