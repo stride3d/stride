@@ -60,7 +60,7 @@ opt in by adding a label to the PR (collaborator access required):
 - `ci-gamestudio-screenshots` — Game Studio screenshot suite (on a PR only with this label; it runs on every push to `master`)
 - `ci-ios` — iOS game suite, when its narrow path filter didn't already trigger it
 - `ci-android` — Android game suite, when its narrow path filter didn't already trigger it
-- `ci-run-on-draft` — run the normal path-gated CI on a **draft** PR (which otherwise skips CI), from the next push
+- `ci-run-on-draft` — run the normal path-gated CI on a **draft** PR (which otherwise skips CI), from the next push or re-run of CI
 
 Labels run through the PR's own workflow ([`pr-label-suites.yml`](workflows/pr-label-suites.yml) /
 [`main.yml`](workflows/main.yml)), so they use the PR head's YAML. Adding a label runs that suite
