@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/Embedding/">
+    <Project Path="../Stride.WinUI/Stride.WinUI.csproj" />
+    <Project Path="Stride.Maui.csproj" />
+  </Folder>
+  <Folder Name="/Samples/">
+    <Project Path="../Stride.Embedding.SampleGame/Stride.Embedding.SampleGame.csproj" />
+    <Project Path="../Stride.Maui.Sample/Stride.Maui.Sample.csproj" />
+  </Folder>
+</Solution>

@@ -20,7 +20,7 @@ Their paths and relative links are the site's (`en/upgrade/...`), so their links
 The other folders explain how Stride works and how to build and change it. They're published under [Engine architecture](https://doc.stride3d.net/en/contributors/engine/architecture/index.html).
 
 - [build/](build/): building Stride, its build SDK, versions and packages, plugins and NativeAOT
-- [embedding/](embedding/): hosting Stride in a WinUI 3 application
+- [embedding/](embedding/): hosting Stride in WinUI 3 and .NET MAUI applications
 - [asset-system/](asset-system/), [editor/](editor/), [quantum/](quantum/): assets, Game Studio and its property grid
 - [launcher/](launcher/): the Stride Launcher
 - [debugging/](debugging/): logging, crash reports and native crashes
