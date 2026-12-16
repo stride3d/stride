@@ -3,7 +3,7 @@
 namespace Stride.Shaders.Tests;
 
 // frexp() returns the mantissa and writes the exponent, which has the type of x. An int exponent is converted as for any
-// out argument. Each group of checks lights one channel. No negative x: FXC gives it a positive mantissa, SPIR-V a negative one
+// out argument. The mantissa has the sign of x. Each group of checks lights one channel
 shader Frexp
 {
     stream float4 ColorTarget : SV_Target0;
@@ -15,11 +15,13 @@ shader Frexp
         float mantissa = frexp(x, e);
         float negativeExponent;
         bool scalars = mantissa == 0.75 && e == 3.0 && frexp(0.25, negativeExponent) == 0.5 && negativeExponent == -1.0;
+        float negativeXExponent;
+        scalars = scalars && frexp(-0.25, negativeXExponent) == -0.5 && negativeXExponent == -1.0;
 
-        float3 v = float3(1.0, 0.5, 12.0);
+        float3 v = float3(1.0, -0.5, 12.0);
         float3 vExponent;
         float3 vMantissa = frexp(v, vExponent);
-        bool vectors = all(vMantissa == float3(0.5, 0.5, 0.75)) && all(vExponent == float3(1.0, 0.0, 4.0));
+        bool vectors = all(vMantissa == float3(0.5, -0.5, 0.75)) && all(vExponent == float3(1.0, 0.0, 4.0));
 
         int i;
         float iMantissa = frexp(x * 4.0, i);
