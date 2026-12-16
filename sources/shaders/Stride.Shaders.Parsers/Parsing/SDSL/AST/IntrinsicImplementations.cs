@@ -557,9 +557,16 @@ internal class IntrinsicImplementations : IntrinsicsDeclarations
         var instruction = builder.Insert(new GLSLFma(a.TypeId, context.Bound++, context.GetGLSL(), a.Id, b.Id, c.Id));
         return new(instruction.ResultId, instruction.ResultType);
     }
+    // exp points to the temporary of the out argument, of the type of x, but GLSL.std.450 Frexp writes an int: it goes through an int temporary
     public override SpirvValue CompileFrexp(SymbolTable table, SpirvContext context, SpirvBuilder builder, FunctionType functionType, SpirvValue x, SpirvValue exp, TextLocation location = default)
     {
-        var instruction = builder.Insert(new GLSLFrexp(context.GetOrRegister(functionType.ReturnType), context.Bound++, context.GetGLSL(), x.Id, exp.Id));
+        var xType = context.ReverseTypes[x.TypeId];
+        var intExpType = ScalarType.Int.GetVectorOrScalar(xType.GetElementCount());
+        var intExp = builder.AddFunctionVariable(context.GetOrRegister(new PointerType(intExpType, Specification.StorageClass.Function)), context.Bound++);
+        var instruction = builder.Insert(new GLSLFrexp(context.GetOrRegister(functionType.ReturnType), context.Bound++, context.GetGLSL(), x.Id, intExp));
+        var intExpValue = builder.Insert(new OpLoad(context.GetOrRegister(intExpType), context.Bound++, intExp, null, []));
+        var expValue = builder.Convert(context, new(intExpValue.ResultId, intExpValue.ResultType), xType);
+        builder.Insert(new OpStore(exp.Id, expValue.Id, null, []));
         return new(instruction.ResultId, instruction.ResultType);
     }
     public override SpirvValue CompileIsfinite(SymbolTable table, SpirvContext context, SpirvBuilder builder, FunctionType functionType, SpirvValue x, TextLocation location = default)
