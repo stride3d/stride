@@ -88,6 +88,7 @@
     <Compile Include="TestModelAssetMorphTargetNames.cs" />
     <Compile Include="TestDependencyResolver.cs" />
     <Compile Include="TestEffectLogStore.cs" />
+    <Compile Include="TestParameterKeyDictionaryYaml.cs" />
     <Compile Include="TestShaderSourceFileProvider.cs" />
     <Compile Include="TestSkyboxAssetCompiler.cs" />
     <Compile Include="TestPrefabAsset.cs" />

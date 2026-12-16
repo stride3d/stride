@@ -43,7 +43,7 @@ namespace Stride.Assets.Serializers
         {
             if (AreCollectionItemsIdentifiable(ref objectContext))
             {
-                var keyResult = objectContext.ObjectSerializerBackend.ReadDictionaryKey(ref objectContext, keyValueTypes.Key);
+                var keyResult = ReadDictionaryKey(ref objectContext, keyValueTypes.Key);
                 var peek = objectContext.SerializerContext.Reader.Peek<Scalar>();
                 if (Equals(peek?.Value, YamlDeletedKey))
                 {
@@ -55,7 +55,7 @@ namespace Stride.Assets.Serializers
             }
             else
             {
-                var keyResult = objectContext.ObjectSerializerBackend.ReadDictionaryKey(ref objectContext, keyValueTypes.Key);
+                var keyResult = ReadDictionaryKey(ref objectContext, keyValueTypes.Key);
                 var propertyKey = (PropertyKey)keyResult;
                 var valueResult = objectContext.ObjectSerializerBackend.ReadDictionaryValue(ref objectContext, propertyKey.PropertyType, keyResult);
                 return new KeyValuePair<object, object>(keyResult, valueResult);
