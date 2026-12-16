@@ -26,6 +26,11 @@ internal static class DxgiConstants
     public const int ErrorWasStillDrawing = unchecked((int) 0x887A000A);
 
     /// <summary>
+    ///   An optional component of the SDK is missing, such as the Direct3D debug layers of Windows' "Graphics Tools" feature.
+    /// </summary>
+    public const int ErrorSdkComponentMissing = unchecked((int) 0x887A002D);
+
+    /// <summary>
     ///   A resource access flag that identifies a shared resource with write access.
     /// </summary>
     public const uint SharedAccessResourceWrite = 1;
