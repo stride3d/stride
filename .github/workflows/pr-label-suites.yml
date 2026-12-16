@@ -45,6 +45,8 @@ jobs:
       github.event.action != 'opened'
       && (github.event.action != 'labeled' || startsWith(github.event.label.name, 'ci-'))
     uses: ./.github/workflows/changes.yml
+    with:
+      warnings: false # main.yml shows them
 
   # End-user packaging/screenshot suite — main.yml runs it on pushes only, never on a PR, so no overlap guard needed.
   enduser:
