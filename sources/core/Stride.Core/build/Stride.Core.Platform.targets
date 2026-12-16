@@ -24,7 +24,6 @@
     <_StrideFrameworkPlatform Condition="'$(_StrideFrameworkOS)' == 'android'">Android</_StrideFrameworkPlatform>
     <_StrideFrameworkPlatform Condition="'$(_StrideFrameworkOS)' == 'ios'">iOS</_StrideFrameworkPlatform>
     <_StrideFrameworkPlatform Condition="'$(_StrideFrameworkOS)' == 'macos'">macOS</_StrideFrameworkPlatform>
-    <_StrideFrameworkPlatform Condition="$(TargetFramework.StartsWith('uap')) Or '$(TargetPlatformIdentifier)' == 'UAP'">UWP</_StrideFrameworkPlatform>
 
     <StridePlatform Condition="'$(_StrideFrameworkPlatform)' != ''">$(_StrideFrameworkPlatform)</StridePlatform>
     <StridePlatform Condition="'$(StridePlatform)' == '' And $(RuntimeIdentifier.StartsWith('win'))">Windows</StridePlatform>

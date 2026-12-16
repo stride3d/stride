@@ -5,7 +5,6 @@
     <StrideFramework>net10.0</StrideFramework>
     <StrideFrameworkAndroid>net10.0-android</StrideFrameworkAndroid>
     <StrideFrameworkiOS>net10.0-ios</StrideFrameworkiOS>
-    <StrideFrameworkUWP>uap10.0.16299</StrideFrameworkUWP>
     <StrideFrameworkWindows>net10.0-windows</StrideFrameworkWindows>
     <StrideFrameworkmacOS>net10.0-macos</StrideFrameworkmacOS>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
