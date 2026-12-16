@@ -94,7 +94,7 @@ public class PlayerController : SyncScript
         if (Input.HasKeyboard)
         {
             moveDirection = new(
-                float.Lerp(moveDirection.X, 0f, (CharacterComponent.IsGrounded ? GroundDeceleration : AirDeceleration) * (float)Game.UpdateTime.WarpElapsed.TotalSeconds), 
+                float.Lerp(moveDirection.X, 0f, MathF.Min(1f, (CharacterComponent.IsGrounded ? GroundDeceleration : AirDeceleration) * (float)Game.UpdateTime.WarpElapsed.TotalSeconds)),
                 0f, 
                 0f
             );
