@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using NuGet.Configuration;
+using NuGet.Packaging.Core;
 using NuGet.Protocol;
 using NuGet.Protocol.Core.Types;
 
@@ -55,6 +56,14 @@ internal class NugetSourceRepositoryProvider : ISourceRepositoryProvider
     public SourceRepository CreateRepository(PackageSource source, FeedType type)
     {
         return _cachedSources.GetOrAdd(source, new SourceRepository(source, _resourceProviders, type));
+    }
+
+    /// <summary>
+    /// Creates a repository for <paramref name="source"/> in which the <paramref name="hiddenPackages"/> are not found.
+    /// </summary>
+    public SourceRepository CreateRepositoryWithout(PackageSource source, IReadOnlySet<PackageIdentity> hiddenPackages)
+    {
+        return new FilteredSourceRepository(source, _resourceProviders, (source as FeedTypePackageSource)?.FeedType ?? FeedType.Undefined, hiddenPackages);
     }
 
     /// <inheritdoc cref="ISourceRepositoryProvider"/>

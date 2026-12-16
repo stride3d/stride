@@ -126,7 +126,8 @@ public sealed class StrideVersionManager
     /// <summary>
     ///   Installs <paramref name="version"/> from the packages in <paramref name="folder"/>, such as the packages of a CI run,
     ///   and returns it, with the packages of their own version (not <paramref name="version"/>) it installed from the
-    ///   folder. The folder is a source of this install only: the NuGet.config is left as is.
+    ///   folder. The folder is a source of this install only: the NuGet.config is left as is. A package the folder has is
+    ///   installed from it, not from another source with the same version (another build of that version in a dev feed).
     /// </summary>
     /// <remarks>
     ///   A package of its own version (Stride.CrashReporter, the content templates) that is already installed, or that a
@@ -143,7 +144,7 @@ public sealed class StrideVersionManager
             name => !string.IsNullOrEmpty(store.GetInstalledPath(name.Id, name.Version)),
             async name => (await store.FindSourcePackagesById(name.Id, cancellationToken)).Any(package => package.Version == name.Version));
 
-        store.AddSessionPackageSource($"Stride {version} from {folder}", folder);
+        store.AddSessionPackageSource($"Stride {version} from {folder}", folder, exclusive: true);
         var installed = await Install(version.ToString(), includePrerelease: false, includeNightly: false, tag: null, progress, cancellationToken);
         // Only those an installed package depends on: the asset packs, for one, are installed when used
         return (installed, fromFolder.Where(name => !string.IsNullOrEmpty(store.GetInstalledPath(name.Id, name.Version))).ToList());
