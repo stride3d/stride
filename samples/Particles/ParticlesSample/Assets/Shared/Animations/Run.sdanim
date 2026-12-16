@@ -2,7 +2,7 @@
 Id: 95f54d40-98c6-43ed-9682-73ae114a238b
 SerializedVersion: {Stride: 2.0.0.0}
 Tags: []
-Source: ../../../Resources/Animation/Run.fbx
+Source: !file ../../../Resources/Animation/Run.fbx
 ClipDuration:
     Enabled: false
     StartAnimationTime: 0:00:00:00.0000000
