@@ -6,7 +6,7 @@
 <Project>
   <PropertyGroup>
     <StrideLauncherBootstrapperVersion>7.0.4</StrideLauncherBootstrapperVersion>
-    <StrideLauncherToolVersion>7.1.1</StrideLauncherToolVersion>
+    <StrideLauncherToolVersion>7.1.2</StrideLauncherToolVersion>
     <StrideLauncherToolVersion Condition="'$(VersionSuffix)' != ''">$(StrideLauncherToolVersion)-$(VersionSuffix)</StrideLauncherToolVersion>
   </PropertyGroup>
 </Project>
