@@ -100,6 +100,9 @@ namespace Stride.Games
                     return null;
 #endif
 
+                 case AppContextType.WinUI3:
+                    return new GameWindowWinUI3();
+
                  case AppContextType.Headless:
                     return new GameWindowHeadless();
 

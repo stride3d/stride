@@ -605,6 +605,9 @@ namespace Stride.Graphics
 #endif
             if (Platform.Type == PlatformType.Windows)
             {
+                if (Description.DeviceWindowHandle.Context == Games.AppContextType.WinUI3)
+                    throw new NotSupportedException("A WinUI 3 SwapChainPanel needs Direct3D 11 or Direct3D 12: don't set StrideGraphicsApi to Vulkan in the app project.");
+
                 var controlHandle = Description.DeviceWindowHandle.Handle;
                 if (controlHandle == IntPtr.Zero)
                 {
