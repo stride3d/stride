@@ -1957,20 +1957,20 @@ namespace Stride.Graphics
                 blockSize = 4;
             }
 
-            // Buffer-to-image copies need to be aligned to the pixel size and 4 (always a power of 2)
-            var alignmentMask = (blockSize < 4 ? 4 : blockSize) - 1;
+            var offsetAlignment = Texture.GetCopyOffsetAlignment(blockSize);
+            var uploadMemory = GraphicsDevice.AllocateUploadBuffer(lengthInBytes + offsetAlignment - 1, out var uploadResource, out var uploadOffset, out var uploadLease);
+            var padding = (offsetAlignment - uploadOffset % offsetAlignment) % offsetAlignment;
+            uploadMemory += padding;
+            uploadOffset += padding;
 
-            var uploadMemory = GraphicsDevice.AllocateUploadBuffer(lengthInBytes + alignmentMask, out var uploadResource, out var uploadOffset, out var uploadLease);
-            var alignment = ((uploadOffset + alignmentMask) & ~alignmentMask) - uploadOffset;
-
-            MemoryUtilities.CopyWithAlignmentFallback((void*) (uploadMemory + alignment), (void*) databox.DataPointer, (uint) lengthInBytes);
+            MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) databox.DataPointer, (uint) lengthInBytes);
 
             // Done writing the upload buffer: a replaced one is collected only after this frame, which runs the copy below
             GraphicsDevice.ReleaseUploadBuffer(uploadLease);
 
             // The host wrote the upload buffer, the copy reads it
             AddPendingBarrier(PipelineBarriers.BufferBarrier(uploadResource, VkPipelineStageFlags.Host, VkAccessFlags.HostWrite, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferRead,
-                                                             (ulong) (uploadOffset + alignment), (ulong) lengthInBytes));
+                                                             (ulong) uploadOffset, (ulong) lengthInBytes));
 
             if (texture != null)
             {
@@ -1984,7 +1984,7 @@ namespace Stride.Graphics
                 // TODO VULKAN: Handle depth-stencil (NOTE: only supported on graphics queue)
                 var bufferCopy = new VkBufferImageCopy
                 {
-                    bufferOffset = (ulong) (uploadOffset + alignment),
+                    bufferOffset = (ulong) uploadOffset,
                     imageSubresource = new VkImageSubresourceLayers { aspectMask = texture.NativeImageAspect, baseArrayLayer = (uint) arraySlice, layerCount = 1, mipLevel = (uint) mipSlice },
                     bufferRowLength = (uint) (databox.RowPitch * texture.Format.BlockWidth / texture.Format.BlockSize),
                     bufferImageHeight = (uint) (rowsPerSlice * texture.Format.BlockHeight),
@@ -2002,7 +2002,7 @@ namespace Stride.Graphics
                 {
                     var bufferCopy = new VkBufferCopy
                     {
-                        srcOffset = (ulong) (uploadOffset + alignment),
+                        srcOffset = (ulong) uploadOffset,
                         dstOffset = (ulong) region.Left,
                         size = (ulong) lengthInBytes
                     };
