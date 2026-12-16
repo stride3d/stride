@@ -256,7 +256,7 @@ namespace Stride.Core.Presentation.Graph.Behaviors
                     break;
                 case NotifyCollectionChangedAction.Reset:
                     var edges = (IList)sender;
-                    for (int index = 0; index < SelectedVertices.Count; index++)
+                    for (int index = 0; index < SelectedEdges.Count; index++)
                     {
                         if (!edges.Contains(SelectedEdges[index]))
                             SelectedEdges.RemoveAt(index--);
