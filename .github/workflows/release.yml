@@ -212,13 +212,7 @@ jobs:
         if: ${{ needs.Validate.outputs.samples-version != '' }}
         shell: pwsh
         run: |
-          $file = 'sources/templates/StrideSamplesVersion.props'
-          $version = '${{ needs.Validate.outputs.samples-version }}'
-          (Get-Content $file -Raw) -replace '<_StrideCommittedSamplesVersion>[^<]*</', "<_StrideCommittedSamplesVersion>$version</" | Set-Content $file -NoNewline
-          if (-not (Select-String -Path $file -SimpleMatch "<_StrideCommittedSamplesVersion>$version</" -Quiet)) {
-            echo "::error::Could not set the content version $version in $file"
-            exit 1
-          }
+          ./.github/scripts/set-samples-version.ps1 -Version '${{ needs.Validate.outputs.samples-version }}'
 
       - name: Build Package
         run: |
@@ -611,8 +605,7 @@ jobs:
           for ATTEMPT in 1 2 3 4 5; do
             git fetch origin "$BRANCH"
             git checkout -B "$BRANCH" FETCH_HEAD
-            sed -i "s|<_StrideCommittedSamplesVersion>[^<]*</|<_StrideCommittedSamplesVersion>$V</|" "$FILE"
-            if ! grep -q "<_StrideCommittedSamplesVersion>$V</_StrideCommittedSamplesVersion>" "$FILE"; then
+            if ! pwsh -NoProfile -File .github/scripts/set-samples-version.ps1 -Version "$V" -File "$FILE"; then
               echo "::error::Could not set the content version $V in $FILE. The samples are published; set it by hand."
               exit 1
             fi

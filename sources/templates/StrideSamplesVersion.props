@@ -3,8 +3,7 @@
      resolve this version (or this checkout's -devN pack of it), and both Game Studio packages depend on it. It is the version of
      the engine release that published them, so a later engine can name an older number. Don't edit it by hand: a release
      that includes the samples (release.yml) commits it once they are published, so it always names content that is on the
-     feed. A stable engine refuses to name prerelease content. Keep the _StrideCommittedSamplesVersion line shape: the
-     release workflows read and write it.
+     feed. A stable engine refuses to name prerelease content.
 
      Kept out of SharedAssemblyInfo.cs so committing it rebuilds only Stride.Assets, not every assembly:
      Stride.Assets embeds this file as a resource (outside its reference assembly, so its dependents don't rebuild
