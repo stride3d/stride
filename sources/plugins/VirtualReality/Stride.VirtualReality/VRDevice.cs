@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
+using System.Collections.Generic;
 using Stride.Core.Mathematics;
 using Stride.Games;
 using Stride.Graphics;
@@ -60,6 +61,25 @@ namespace Stride.VirtualReality
         /// If supported, passthrough can be started (and stopped) with the <see cref="StartPassthrough"/> method.
         /// </summary>
         public bool SupportsPassthrough { get; protected set; } = false;
+
+        /// <summary>
+        /// The display refresh rates, in Hz, that the headset can run at, or an empty list when the device can't change its rate.
+        /// </summary>
+        /// <remarks><see cref="VRDeviceSystem.PreferredRefreshRate"/> picks one of them.</remarks>
+        public virtual IReadOnlyList<float> SupportedRefreshRates => [];
+
+        /// <summary>
+        /// The display refresh rate the headset runs at, in Hz, or <see langword="null"/> when the device doesn't report it.
+        /// </summary>
+        public virtual float? RefreshRate => null;
+
+        /// <summary>
+        /// Asks the headset for the rate of <see cref="SupportedRefreshRates"/> closest to <paramref name="preferredRate"/>,
+        /// or for the rate of the VR runtime when it is <see langword="null"/>, now or once the session exists.
+        /// </summary>
+        internal virtual void RequestRefreshRate(int? preferredRate)
+        {
+        }
 
         public virtual VROverlay CreateOverlay(int width, int height, int mipLevels, int sampleCount)
         {

@@ -86,6 +86,10 @@ namespace Stride.VirtualReality
         private OpenXRExt_FB_Passthrough? passthroughExt;
         private bool passthroughRequested;
 
+        // Created with the session, when the runtime has XR_FB_display_refresh_rate
+        private OpenXRDisplayRefreshRate? displayRefreshRate;
+        private int? preferredRefreshRate;
+
         private GraphicsDevice? baseDevice;
 
         // Held around the calls in which the runtime may use the graphics queue: on Vulkan, the lock of the queue, as the
@@ -146,6 +150,18 @@ namespace Stride.VirtualReality
         }
 
         public override TrackedItem[]? TrackedItems => null;
+
+        /// <inheritdoc/>
+        public override IReadOnlyList<float> SupportedRefreshRates => displayRefreshRate?.SupportedRates ?? [];
+
+        /// <inheritdoc/>
+        public override float? RefreshRate => displayRefreshRate?.Current;
+
+        internal override void RequestRefreshRate(int? preferredRate)
+        {
+            preferredRefreshRate = preferredRate;
+            displayRefreshRate?.Request(preferredRate);
+        }
 
         private OpenXRHmd(OpenXRRuntime runtime, bool passthroughRequested)
         {
@@ -262,6 +278,13 @@ namespace Stride.VirtualReality
             Session session;
             Xr.CreateSession(Instance, &session_create_info, &session).CheckResult();
             globalSession = session;
+
+            if (runtime.DisplayRefreshRateEnabled)
+            {
+                displayRefreshRate = new OpenXRDisplayRefreshRate(runtime, session);
+                if (preferredRefreshRate is not null)
+                    displayRefreshRate.Request(preferredRefreshRate);
+            }
 
             // --- Create swapchain for main VR rendering
             Swapchain swapchain = new Swapchain();
@@ -941,6 +964,14 @@ namespace Stride.VirtualReality
                             Logger.Debug(
                                 "Profile changed to" + handProfileState.InteractionProfile.ToString()
                             );
+                            break;
+                        }
+                    case StructureType.EventDataDisplayRefreshRateChangedFB:
+                        {
+                            var rate_event = Unsafe.As<EventDataBuffer, EventDataDisplayRefreshRateChangedFB>(ref runtime_event);
+                            Logger.Info($"The display refresh rate of the headset changed from {rate_event.FromDisplayRefreshRate} to {rate_event.ToDisplayRefreshRate} Hz");
+                            if (displayRefreshRate is not null)
+                                displayRefreshRate.Current = rate_event.ToDisplayRefreshRate;
                             break;
                         }
                     default:

@@ -25,6 +25,8 @@ namespace Stride.VirtualReality
         // Started before the graphics device, until a device takes it
         private OpenXRRuntime startedRuntime;
 
+        private int? preferredRefreshRate;
+
         public VRDeviceSystem(IServiceRegistry registry) : base(registry)
         {
             EnabledChanged += OnEnabledChanged;
@@ -55,6 +57,30 @@ namespace Stride.VirtualReality
         /// </summary>
         /// <remarks>Set it before the game runs, for example from the player's own settings.</remarks>
         public VRStartup? Startup { get; set; }
+
+        /// <summary>
+        /// The display refresh rate, in Hz, to ask the headset for, or <see langword="null"/> to keep the rate of the VR runtime.
+        /// </summary>
+        /// <remarks>
+        /// The headset runs at the rate of <see cref="VRDevice.SupportedRefreshRates"/> closest to it, and
+        /// <see cref="VRDevice.RefreshRate"/> gives the rate it runs at. Only OpenXR runtimes with
+        /// <c>XR_FB_display_refresh_rate</c>, such as the Meta Quest ones, change the rate.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The rate is not positive.</exception>
+        public int? PreferredRefreshRate
+        {
+            get => preferredRefreshRate;
+            set
+            {
+                if (value <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "The refresh rate must be positive");
+                if (value == preferredRefreshRate)
+                    return;
+
+                preferredRefreshRate = value;
+                Device?.RequestRefreshRate(value);
+            }
+        }
 
         /// <inheritdoc/>
         public override void Initialize()
@@ -124,6 +150,8 @@ postswitch:
                 if (Device != null)
                 {
                     Device.RenderFrameScaling = PreferredScalings[Device.VRApi];
+                    if (PreferredRefreshRate is not null)
+                        Device.RequestRefreshRate(PreferredRefreshRate);
                     Device.Enable(GraphicsDevice, deviceManager, RequireMirror, MirrorWidth, MirrorHeight);
                     physicalDeviceInUse = true;
                 }
