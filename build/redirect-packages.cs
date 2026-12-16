@@ -432,13 +432,15 @@ Console.WriteLine($"Mirrored {generatedStubs.Count} stub package(s) into bin/pac
 // first project on a new number does it too, since a full run is rare. The -devN suffix identifies the owner:
 // any older stamp with the same suffix belongs to this worktree, a fork's (-mystudio-devN) included; its manifest
 // lists exactly what was deployed, so delete those files (their bin/packages mirrors and extracted copies) plus the
-// stamp. Other suffixes untouched. A package in use stays on the stamp, the only list of what to prune, so the next
-// run tries it again.
+// stamp, except a file the current stamp lists too: a package versioned on its own (Stride.CrashReporter) keeps its
+// name across engine versions. Other suffixes untouched. A package in use stays on the stamp, the only list of what to
+// prune, so the next run tries it again.
 if (checkoutSuffix.Length > 0)
 {
     var suffix = checkoutSuffix;
     using (new StampLock())
     {
+        var current = Lines(stampPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var oldStamp in Directory.GetFiles(nugetDevDir, ".devpackages-*"))
         {
             var stampName = Path.GetFileName(oldStamp);
@@ -448,7 +450,7 @@ if (checkoutSuffix.Length > 0)
 
             var removed = 0;
             var inUse = new List<string>();
-            foreach (var pkgName in Lines(oldStamp))
+            foreach (var pkgName in Lines(oldStamp).Where(name => !current.Contains(name)))
             {
                 var left = false;
                 foreach (var dir in new[] { nugetDevDir, binPackagesDir })
