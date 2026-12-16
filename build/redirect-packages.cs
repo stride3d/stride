@@ -224,7 +224,7 @@ int PackSolution()
         exitCode = RunProcess("dotnet", $"pack \"{packTarget}\" --no-build {packProperties}", silent: true, onLine: OnPackLine);
     if (exitCode == 0)
         return 0;
-    Console.WriteLine("  Some output is missing or the restore failed; building + packing instead...");
+    Console.WriteLine("  The restore or the pack without a build failed; building + packing instead...");
     Directory.Delete(packDir, true);
     Directory.CreateDirectory(packDir);
     return RunProcess("dotnet", $"pack \"{packTarget}\" {packProperties}", silent: true, onLine: OnPackLine);

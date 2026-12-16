@@ -271,12 +271,14 @@
   <UsingTask TaskName="StrideWriteAssetBuildManifest" AssemblyFile="$(StrideBuildTasksAssembly)" />
 
   <!-- Also before CoreCompile: another request's Build of this project finds ResolveProjectReferences completed and
-       does not run its hooks, but it runs or waits for CoreCompile, so it returns once the manifest is written -->
+       does not run its hooks, but it runs or waits for CoreCompile, so it returns once the manifest is written.
+       Not with NoBuild (a pack or a publish of built outputs): the build wrote the manifest, and asking the references
+       for theirs would build their own references. -->
   <Target Name="StrideWriteAssetBuildManifest"
           AfterTargets="ResolveProjectReferences"
           BeforeTargets="CoreCompile"
           DependsOnTargets="ResolveProjectReferences;$(GetPackageVersionDependsOn);_StrideInferEditorToolkit;_StrideCheckPackageKind;_StrideCheckEditorToolkit;_StrideResolveCompanionProjects;_StrideBuildCompanionProjects"
-          Condition="'$(StrideAssetBuildManifest)' == 'true' And '$(DesignTimeBuild)' != 'true' And '$(StrideAssetBuildManifestPath)' != '' And '$(_ComputeFilesToPublishForRuntimeIdentifiers)' != 'true'">
+          Condition="'$(StrideAssetBuildManifest)' == 'true' And '$(DesignTimeBuild)' != 'true' And '$(NoBuild)' != 'true' And '$(StrideAssetBuildManifestPath)' != '' And '$(_ComputeFilesToPublishForRuntimeIdentifiers)' != 'true'">
     <ItemGroup>
       <_StrideManifestProjectReference Include="@(_MSBuildProjectReferenceExistent)"
                                        Condition="'%(_MSBuildProjectReferenceExistent.ReferenceOutputAssembly)' != 'false'" />
