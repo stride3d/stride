@@ -331,6 +331,13 @@ public class ParserTests : ParserTestHelper
             StreamEnd);
     }
 
+    [Fact]
+    public void StrayClosingBracketThrowsYamlException()
+    {
+        var parser = new Parser(new StringReader("a: 1\n]\n"));
+        Assert.ThrowsAny<YamlException>(() => { while (parser.MoveNext()) { } });
+    }
+
     private static Parser ParserFor(string name)
     {
         return new Parser(YamlFile(name));
