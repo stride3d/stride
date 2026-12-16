@@ -339,6 +339,7 @@ namespace Stride.Profiling
             var renderTarget = RenderTarget ?? Game.GraphicsDevice.Presenter.BackBuffer;
 
             // copy those values before fast text render not to influence the game stats
+            Game.GraphicsContext.CommandList.AddDrawsToFrameCounters();
             drawCallsCount = GraphicsDevice.FrameDrawCalls;
             trianglesCount = GraphicsDevice.FrameTriangleCount;
 

@@ -4,6 +4,7 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 using Stride.Core.Mathematics;
 
@@ -28,6 +29,38 @@ namespace Stride.Graphics
         private static void ThrowCommandListClosed()
         {
             throw new InvalidOperationException("The command list is closed: record commands between Reset and Close. RenderContext.GetThreadContext().CommandList is open only inside RootRenderFeature.Draw.");
+        }
+
+        private uint drawCalls;
+        private uint drawnVertexCount;
+
+        /// <summary>
+        ///   Counts a draw call and the vertices or indices it draws, until <see cref="AddDrawsToFrameCounters"/>.
+        /// </summary>
+        private void CountDraw(int vertexCount = 0)
+        {
+            drawCalls++;
+            drawnVertexCount += (uint)vertexCount;
+        }
+
+        /// <summary>
+        ///   Adds the draws counted since the last call to <see cref="GraphicsDevice.FrameDrawCalls"/> and
+        ///   <see cref="GraphicsDevice.FrameTriangleCount"/>.
+        /// </summary>
+        /// <remarks>
+        ///   A Command List calls it when it closes. The main Command List of a game, which closes only at the end of a frame,
+        ///   is also added before the counters are read or reset.
+        /// </remarks>
+        internal void AddDrawsToFrameCounters()
+        {
+            if (drawCalls == 0)
+                return;
+
+            // Command lists of several threads close at the same time
+            Interlocked.Add(ref GraphicsDevice.FrameDrawCalls, drawCalls);
+            Interlocked.Add(ref GraphicsDevice.FrameTriangleCount, drawnVertexCount);
+            drawCalls = 0;
+            drawnVertexCount = 0;
         }
 
         #region Viewports

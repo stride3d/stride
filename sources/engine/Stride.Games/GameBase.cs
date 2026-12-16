@@ -704,11 +704,14 @@ namespace Stride.Games
                     var profilingDraw = Profiler.Begin(GameProfilingKeys.GameDrawFPS);
                     var profiler = Profiler.Begin(GameProfilingKeys.GameDraw);
 
+                    // Draws recorded outside of Draw count in no frame
+                    GraphicsContext.CommandList.AddDrawsToFrameCounters();
                     GraphicsDevice.FrameTriangleCount = 0;
                     GraphicsDevice.FrameDrawCalls = 0;
 
                     Draw(DrawTime);
 
+                    GraphicsContext.CommandList.AddDrawsToFrameCounters();
                     profiler.End("Triangle count: {0}", GraphicsDevice.FrameTriangleCount);
                     profilingDraw.End("Frame = {0}, Update = {1:0.000}ms, Draw = {2:0.000}ms, FPS = {3:0.00}", DrawTime.FrameCount, UpdateTime.TimePerFrame.TotalMilliseconds, DrawTime.TimePerFrame.TotalMilliseconds, DrawTime.FramePerSecond);
                 }
