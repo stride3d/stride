@@ -288,6 +288,7 @@ public partial class SpirvContext
             FloatLiteral lit => lit.Suffix.Size switch
             {
                 > 32 => (object)lit.DoubleValue,
+                16 => (Half)lit.DoubleValue,
                 _ => (float)lit.DoubleValue,
             },
             _ => throw new NotImplementedException()
@@ -331,7 +332,7 @@ public partial class SpirvContext
             },
             FloatLiteral lit => lit.Suffix.Size switch
             {
-                //16 => ScalarType.Half,
+                16 => ScalarType.Half,
                 32 => ScalarType.Float,
                 64 => ScalarType.Double,
                 _ => throw new NotImplementedException("Unsupported float")
