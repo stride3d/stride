@@ -47,7 +47,8 @@ namespace Stride.Core.Assets.Presentation.ViewModels
                 return;
 
             // The file comes first: a restored script with no file counts as changed, and a save would rewrite it
-            if (action == ProjectAssetUndoAction.RestoreAndWriteFile && !TryWriteFile(filePath))
+            // A source code asset is written in the encoding its file had (see DefaultTextAccessor)
+            if (action == ProjectAssetUndoAction.RestoreAndWriteFile && !Package.SaveSingleAsset(asset.AssetItem, Logger))
                 return;
 
             asset.RestoreProjectAsset(directory);
@@ -59,26 +60,6 @@ namespace Stride.Core.Assets.Presentation.ViewModels
             var filePath = asset.AssetItem.FullPath.ToOSPath();
             if (ProjectAssetDeletion.Redo(asset.IsDeleted, deletedOutside, File.Exists(filePath)))
                 asset.RemoveProjectAsset(deletedOutside);
-        }
-
-        private bool TryWriteFile(string filePath)
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(filePath));
-                if (asset.Asset is SourceCodeAsset sourceCode)
-                {
-                    File.WriteAllText(filePath, sourceCode.Text);
-                    return true;
-                }
-
-                return Package.SaveSingleAsset(asset.AssetItem, Logger);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                Logger.Error($"Could not write back the file '{filePath}'", e);
-                return false;
-            }
         }
     }
 }
