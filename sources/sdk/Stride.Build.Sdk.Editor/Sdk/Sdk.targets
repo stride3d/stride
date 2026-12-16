@@ -11,6 +11,19 @@
   <Import Project="$(StrideRoot)sources/engine/Stride.Assets/build/Stride.Assets.GraphicsApiSpecificPackages.targets" />
 
   <!--
+    As for games (Stride.Engine.targets), Game Studio, the asset compiler and the other tools write shader debug files
+    (SPIR-V, HLSL, meta) to their cache only when built without optimization. Set StrideShaderDebugFiles to choose.
+    At run time, STRIDE_SHADER_DEBUG_FILES=1 turns them on. Test projects get no switch: their checks read the files.
+  -->
+  <PropertyGroup Condition="'$(StrideShaderDebugFiles)' == ''">
+    <StrideShaderDebugFiles Condition="'$(Optimize)' != 'true'">true</StrideShaderDebugFiles>
+    <StrideShaderDebugFiles Condition="'$(Optimize)' == 'true'">false</StrideShaderDebugFiles>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsTestProject)' != 'true'">
+    <RuntimeHostConfigurationOption Include="Stride.Shaders.WriteDebugFiles" Value="$(StrideShaderDebugFiles)" />
+  </ItemGroup>
+
+  <!--
     Future editor-specific targets can go here:
     - WPF/Avalonia resource compilation
     - Localization build steps

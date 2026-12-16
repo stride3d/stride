@@ -116,8 +116,11 @@ On Direct3D 11, FXC compiles the HLSL that SPIRV-Cross generates from the SPIR-V
 messages are about that generated code, so they have a module of their own, `ShaderBackend.FXC`, and
 keep their severity. They name the HLSL `<Effect>_<stage>.spirv-cross.hlsl`, and their line and column
 are those of the HLSL, not of the `.sdsl`. The HLSL itself is written to the effect's folder in the
-application cache, `cache/effects/<Effect>/<hash>_<stage>.hlsl`. A game built in Release writes it only when the compile
-fails, or when the game runs with `-shader-debug-files`.
+application cache, `cache/effects/<Effect>/<hash>_<stage>.hlsl`. A game built in Release, and the Release
+builds of Game Studio and the asset compiler that come in the Stride packages, write it only when the
+compile fails. To have it for every compile, set the environment variable `STRIDE_SHADER_DEBUG_FILES` to
+`1` before you start Game Studio or a game. The asset compiler and the games that Game Studio starts get
+the variable too. A game also writes it when it runs with `-shader-debug-files`.
 
 The compile result keeps every back-end message. Where a result is logged (the effect compiler cache
 of a game or of Game Studio, the effect build step of the asset compiler), a back-end message passes

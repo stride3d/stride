@@ -24,7 +24,7 @@
   <!--
     A Release game does not write shader debug files (SPIR-V, HLSL, meta) to its cache. Set
     StrideShaderDebugFiles to choose. A shipped game can turn them on with the launch flag
-    -shader-debug-files, or with Stride.Shaders.WriteDebugFiles in its runtimeconfig.json.
+    -shader-debug-files, or with the environment variable STRIDE_SHADER_DEBUG_FILES=1.
     No Trim="true": the switch stays readable at run time, so the launch flag works in a trimmed build.
   -->
   <PropertyGroup Condition="'$(StrideShaderDebugFiles)' == ''">
