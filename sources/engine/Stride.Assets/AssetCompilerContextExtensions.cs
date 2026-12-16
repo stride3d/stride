@@ -53,7 +53,9 @@ namespace Stride.Assets
             switch (platformType)
             {
                 case PlatformType.Windows:
+#pragma warning disable CS0618 // PlatformType.UWP: a package can still name it
                 case PlatformType.UWP:
+#pragma warning restore CS0618
                     return GraphicsPlatform.Direct3D11;
                 case PlatformType.Android:
                 case PlatformType.iOS:

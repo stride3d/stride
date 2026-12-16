@@ -257,7 +257,9 @@ namespace Stride.Assets.Textures
                             }
                             break;
                         case PlatformType.Windows:
+#pragma warning disable CS0618 // PlatformType.UWP: a package can still name it
                         case PlatformType.UWP:
+#pragma warning restore CS0618
                         case PlatformType.Linux:
                         case PlatformType.macOS:
                             switch (parameters.GraphicsPlatform)

@@ -48,8 +48,9 @@ public enum PlatformType
     iOS,
 
     /// <summary>
-    ///   The Universal Windows Platform (UWP) for applications that run on Windows 10 and later devices, and XBox gaming consoles.
+    ///   The Universal Windows Platform (UWP), which Stride no longer supports.
     /// </summary>
+    [Obsolete("UWP is no longer supported.")]
     UWP,
 
     /// <summary>
