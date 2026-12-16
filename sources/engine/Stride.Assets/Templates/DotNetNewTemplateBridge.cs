@@ -6,9 +6,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using Microsoft.TemplateEngine.Abstractions;
 using Microsoft.TemplateEngine.Edge.Settings;
 using Stride.Core;
@@ -376,10 +376,9 @@ public static class DotNetNewTemplateBridge
         using var stream = typeof(DotNetNewTemplateBridge).Assembly
             .GetManifestResourceStream("StrideSamplesVersion.props")
             ?? throw new InvalidOperationException("StrideSamplesVersion.props is not embedded in Stride.Assets.");
-        using var reader = new StreamReader(stream);
-        var match = Regex.Match(reader.ReadToEnd(), "<_StrideCommittedSamplesVersion>([^<]+)</");
-        return match.Success
-            ? new PackageVersion(match.Groups[1].Value)
+        var version = XDocument.Load(stream).Descendants("_StrideCommittedSamplesVersion").FirstOrDefault()?.Value.Trim();
+        return !string.IsNullOrEmpty(version)
+            ? new PackageVersion(version)
             : throw new InvalidOperationException("No content version in the embedded StrideSamplesVersion.props.");
     });
 

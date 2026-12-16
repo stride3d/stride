@@ -723,19 +723,14 @@ static Dictionary<string, ProjectInfo> BuildProjectMap(string solution, string s
         var csprojPath = Path.GetFullPath(Path.Combine(slnDir, trimmed));
         if (!File.Exists(csprojPath)) continue;
 
-        var content = File.ReadAllText(csprojPath);
+        var project = XDocument.Load(csprojPath);
         var projName = Path.GetFileNameWithoutExtension(csprojPath);
         var projDir = Path.GetDirectoryName(csprojPath)!;
+        string? Property(string name) => project.Descendants().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim() is { Length: > 0 } value ? value : null;
 
-        var pkgId = projName;
-        var m = Regex.Match(content, @"<PackageId>([^<]+)</PackageId>");
-        if (m.Success) pkgId = m.Groups[1].Value;
-
-        var asmName = projName;
-        m = Regex.Match(content, @"<AssemblyName>([^<]+)</AssemblyName>");
-        if (m.Success) asmName = m.Groups[1].Value;
-
-        var isGraphicsDependent = Regex.IsMatch(content, @"<StrideGraphicsApiDependent\s*>true</StrideGraphicsApiDependent>");
+        var pkgId = Property("PackageId") ?? projName;
+        var asmName = Property("AssemblyName") ?? projName;
+        var isGraphicsDependent = string.Equals(Property("StrideGraphicsApiDependent"), "true", StringComparison.OrdinalIgnoreCase);
 
         var info = new ProjectInfo(projDir, asmName, isGraphicsDependent, csprojPath, pkgId);
 
