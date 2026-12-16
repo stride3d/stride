@@ -212,7 +212,7 @@ namespace Stride.Games
         /// When <see langword="true"/>, fullscreen is a borderless window covering the display at the desktop resolution,
         /// and the back buffer gets that size whatever size was requested. When <see langword="false"/>, fullscreen takes
         /// the display exclusively at the requested size, changing the display mode. A window that cannot take the display
-        /// exclusively (such as on UWP) falls back to a borderless window and logs a warning.
+        /// exclusively falls back to a borderless window and logs a warning.
         /// Changing it while in fullscreen switches to the other kind of fullscreen right away.
         /// </remarks>
         public bool FullscreenIsBorderlessWindow

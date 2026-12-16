@@ -106,20 +106,12 @@ namespace Stride.Games
 
         public static GameContext NewGameContextUWPXaml(int requestedWidth = 0, int requestedHeight = 0)
         {
-#if STRIDE_PLATFORM_UWP
-            return new GameContextUWPXaml(null, requestedWidth, requestedHeight);
-#else
             return null;
-#endif
         }
 
         public static GameContext NewGameContextUWPCoreWindow(int requestedWidth = 0, int requestedHeight = 0)
         {
-#if STRIDE_PLATFORM_UWP
-            return new GameContextUWPCoreWindow(null, requestedWidth, requestedHeight);
-#else
             return null;
-#endif
         }
 
         public static GameContext NewGameContextSDL(int requestedWidth = 0, int requestedHeight = 0, bool isUserManagingRun = false)

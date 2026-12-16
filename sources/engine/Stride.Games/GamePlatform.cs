@@ -66,9 +66,7 @@ namespace Stride.Games
 
         public static GamePlatform Create(GameBase game)
         {
-#if STRIDE_PLATFORM_UWP
-            return new GamePlatformUWP(game);
-#elif STRIDE_PLATFORM_ANDROID
+#if STRIDE_PLATFORM_ANDROID
             return new GamePlatformAndroid(game);
 #elif STRIDE_PLATFORM_IOS
             return new GamePlatformiOS(game);
