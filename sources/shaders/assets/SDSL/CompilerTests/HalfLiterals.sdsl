@@ -1,0 +1,15 @@
+namespace Stride.Shaders.Tests;
+
+// The h suffix makes a 16-bit float constant
+shader HalfLiterals
+{
+    stream float4 ColorTarget : SV_Target0;
+    stream float2 TexCoord : TEXCOORD0;
+
+    void PSMain()
+    {
+        half h = 1.5h;
+        float f = 0.25h + streams.TexCoord.x;
+        streams.ColorTarget = float4(h, f, 0.0, 1.0);
+    }
+};
