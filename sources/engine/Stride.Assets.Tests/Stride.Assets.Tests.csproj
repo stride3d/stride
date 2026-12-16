@@ -42,6 +42,7 @@
     <Compile Include="TestDependencyResolver.cs" />
     <Compile Include="TestDiagnosticPages.cs" />
     <Compile Include="TestEffectLogStore.cs" />
+    <Compile Include="TestParameterKeyDictionaryYaml.cs" />
     <Compile Include="TestPrefabAsset.cs" />
     <Compile Include="TestSceneUpgrader.cs" />
     <Compile Include="TestNodeNameUpgraders.cs" />
