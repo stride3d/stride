@@ -4,7 +4,6 @@
 #if STRIDE_GRAPHICS_API_VULKAN
 
 using System;
-using System.Runtime.InteropServices;
 using Vortice.Vulkan;
 using static Vortice.Vulkan.Vulkan;
 
@@ -107,23 +106,7 @@ internal static unsafe class PipelineBarriers
     ///   (gfxstream) decompresses the ETC2 / ASTC textures it emulates in <c>vkCmdPipelineBarrier</c> only, so after a
     ///   <c>vkCmdPipelineBarrier2</c> they are sampled still compressed (fixed in gfxstream 9068c3aa80, not in emulator 37.2.12).
     /// </summary>
-    internal static readonly bool UseLegacyBarriers = IsGfxstreamVulkanDriver();
-
-#if STRIDE_PLATFORM_ANDROID
-    [DllImport("libc.so")]
-    private static extern int __system_property_get(string name, byte* value);
-
-    private static bool IsGfxstreamVulkanDriver()
-    {
-        // Android loads vulkan.<ro.hardware.vulkan>.so: gfxstream's guest driver is vulkan.ranchu.so
-        const int MaxPropertyValueLength = 92;
-        var value = stackalloc byte[MaxPropertyValueLength];
-        int length = __system_property_get("ro.hardware.vulkan", value);
-        return length > 0 && new ReadOnlySpan<byte>(value, length).SequenceEqual("ranchu"u8);
-    }
-#else
-    private static bool IsGfxstreamVulkanDriver() => false;
-#endif
+    internal static readonly bool UseLegacyBarriers = VulkanDriver.IsGfxstream;
 
     // Records the barriers as one legacy vkCmdPipelineBarrier: the stages of all barriers merge into one source and one destination mask
     private static void RecordLegacy(VkDeviceApi api, VkCommandBuffer commandBuffer,

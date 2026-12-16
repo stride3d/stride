@@ -303,7 +303,10 @@ namespace Stride.Graphics
             if (enablePortabilityEnumeration)
                 desiredExtensionNames.Add(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
 
-            bool enableDebugUtils = enableValidation && availableExtensionNames.Contains(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+            // gfxstream (Android emulator) advertises VK_EXT_debug_utils but its vkSetDebugUtilsObjectNameEXT
+            // crashes, so debug utils stay off there.
+            bool enableDebugUtils = enableValidation && !VulkanDriver.IsGfxstream
+                && availableExtensionNames.Contains(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
             if (enableDebugUtils)
                 desiredExtensionNames.Add(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
             HasDebugUtilsSupport = enableDebugUtils;
