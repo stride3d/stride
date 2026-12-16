@@ -192,9 +192,9 @@
       <Grid Margin="4" DockPanel.Dock="Top" ColumnDefinitions="Auto, 20, *, Auto">
         <TextBlock Grid.Column="0" FontWeight="Bold" Text="{Binding DisplayName, FallbackValue={x:Null}}" TextTrimming="CharacterEllipsis"/>
         <TextBlock Grid.Column="2" FontWeight="Thin" FontStyle="Italic" TextAlignment="Right" TextTrimming="CharacterEllipsis"
-                   Text="{Binding Type.Namespace, StringFormat={}{0}., FallbackValue={x:Null}}"/>
+                   Text="{Binding Type, Converter={sd:TypeToNamespace}, StringFormat={}{0}., FallbackValue={x:Null}}"/>
         <TextBlock Grid.Column="3" FontWeight="Bold" FontStyle="Italic" TextAlignment="Left" TextTrimming="CharacterEllipsis"
-                   Text="{Binding Type.Name, FallbackValue={x:Null}}"/>
+                   Text="{Binding Type, Converter={sd:TypeToTypeName}, FallbackValue={x:Null}}"/>
       </Grid>
       <TextBlock Margin="4" Text="{Binding [Documentation], FallbackValue={x:Null}}" TextWrapping="Wrap" TextTrimming="WordEllipsis"/>
     </DockPanel>

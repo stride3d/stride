@@ -7,7 +7,7 @@ using Stride.Core.Annotations;
 namespace Stride.Core.Presentation.ValueConverters
 {
     /// <summary>
-    /// Converts the type to its namespace.
+    /// Converts the type to its namespace, or to the namespace of <c>T</c> for <c>Nullable&lt;T&gt;</c>.
     /// </summary>
     public class TypeToNamespace : OneWayValueConverter<TypeToNamespace>
     {
@@ -17,7 +17,8 @@ namespace Stride.Core.Presentation.ValueConverters
             if (value is null)
                 return null;
 
-            Type type = (Type)value;
+            var type = (Type)value;
+            type = Nullable.GetUnderlyingType(type) ?? type;
             if (parameter is null)
                 return type.Namespace;
             return parameter.ToString().Replace("$", type.Namespace);

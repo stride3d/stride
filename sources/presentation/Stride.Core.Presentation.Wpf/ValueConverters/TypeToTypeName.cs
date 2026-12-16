@@ -7,7 +7,7 @@ using Stride.Core.Annotations;
 namespace Stride.Core.Presentation.ValueConverters
 {
     /// <summary>
-    /// Converts the type to its type name.
+    /// Converts the type to its type name, or to <c>T?</c> for <c>Nullable&lt;T&gt;</c>.
     /// </summary>
     public class TypeToTypeName : OneWayValueConverter<TypeToTypeName>
     {
@@ -17,10 +17,11 @@ namespace Stride.Core.Presentation.ValueConverters
             if (value is null)
                 return null;
 
-            Type type = (Type)value;
+            var type = (Type)value;
+            var name = Nullable.GetUnderlyingType(type) is { } underlyingType ? underlyingType.Name + "?" : type.Name;
             if (parameter is null)
-                return type.Name;
-            return parameter.ToString().Replace("$", type.Name);
+                return name;
+            return parameter.ToString().Replace("$", name);
         }
     }
 }
