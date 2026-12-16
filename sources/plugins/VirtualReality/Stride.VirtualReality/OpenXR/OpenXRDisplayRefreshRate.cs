@@ -55,8 +55,8 @@ internal sealed unsafe class OpenXRDisplayRefreshRate
     public float Current { get; set; }
 
     /// <summary>
-    /// Asks the runtime for the supported rate closest to <paramref name="preferredRate"/>, or for its own rate when it is
-    /// <see langword="null"/>.
+    /// Asks the runtime for the supported rate closest to <paramref name="preferredRate"/> (the higher one when two are as
+    /// close), or for its own rate when it is <see langword="null"/>.
     /// </summary>
     public void Request(int? preferredRate)
     {
@@ -70,7 +70,9 @@ internal sealed unsafe class OpenXRDisplayRefreshRate
             rate = SupportedRates[0];
             foreach (var supported in SupportedRates)
             {
-                if (Math.Abs(supported - preferred) < Math.Abs(rate - preferred))
+                var distance = Math.Abs(supported - preferred);
+                var bestDistance = Math.Abs(rate - preferred);
+                if (distance < bestDistance || (distance == bestDistance && supported > rate))
                     rate = supported;
             }
         }
