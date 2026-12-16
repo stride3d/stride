@@ -9,8 +9,8 @@ namespace Stride.Graphics.Tests;
 /// <summary>
 /// Command lists record in any order but run in submission order: on first touch, a command list assumes the layout the
 /// last recorded one left, and submission corrects it when the last submitted one left another. The validation layers
-/// (Vulkan, and Direct3D 12 with GPU-based validation, on a GPU only) report a command list that finds a texture in
-/// another layout than the one its barriers start from.
+/// report a command list that finds a texture in another layout than the one its barriers start from: Vulkan's, and
+/// Direct3D 12's with GPU-based validation (<c>STRIDE_D3D12_GPU_VALIDATION=1</c>, on a GPU only).
 /// </summary>
 public class TestSubmittedLayouts : GraphicTestGameBase
 {
