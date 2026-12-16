@@ -112,4 +112,18 @@ public static class UnloadableObjectInstantiator
 
         return (IUnloadable)Activator.CreateInstance(proxyType, typeName, assemblyName, error, parsingEvents)!;
     }
+
+    /// <summary>
+    /// Checks whether <see cref="CreateUnloadableObject"/> can create a proxy of <paramref name="baseType"/>, which is a type of another assembly that derives from it.
+    /// </summary>
+    internal static bool CanCreateUnloadableObject(Type baseType)
+    {
+        if (baseType.IsInterface)
+            return true;
+
+        // An abstract member that only its own assembly can override, such as an internal abstract method, can't be implemented by the proxy
+        return !baseType.IsSealed
+            && baseType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .All(x => !x.IsAbstract || x.IsPublic || x.IsFamily || x.IsFamilyOrAssembly);
+    }
 }
