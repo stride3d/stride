@@ -25,17 +25,30 @@ on:
       - 'sources/sdk/**'
       - 'sources/native/**'
       - '.github/workflows/build-windows-full-msbuild.yml'
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read # changes.yml reads the PR's draft state
 
 concurrency:
-  group: build-windows-full-msbuild-${{ github.event.pull_request.number || github.sha }}
+  # A draft run that skips CI has its own group, so a push run queued while the PR was a draft can't cancel the
+  # ready_for_review run. A draft with ci-run-on-draft builds, so the ready run still cancels it.
+  group: build-windows-full-msbuild-${{ github.event.pull_request.number || github.sha }}${{ github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft') && '-draft' || '' }}
   cancel-in-progress: true
 
 jobs:
+  # main.yml's draft rule, read when the run starts: its `run` output is 'false' on a draft PR without ci-run-on-draft.
+  changes:
+    if: github.event_name != 'schedule' || vars.STRIDE_ENABLE_SCHEDULED_CI == 'true'
+    uses: ./.github/workflows/changes.yml
+    with:
+      warnings: false
+
   Windows-MSBuild:
     name: Windows Full (VS MSBuild, ${{ github.event.inputs.build-type || 'Debug' }})
-    if: >-
-      (github.event_name != 'schedule' || vars.STRIDE_ENABLE_SCHEDULED_CI == 'true')
-      && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     steps:

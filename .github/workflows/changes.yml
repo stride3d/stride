@@ -2,13 +2,19 @@ name: changes
 
 # Reusable path-filter: emits per-area booleans so callers can gate expensive jobs.
 # Used by main.yml (path-driven CI) and pr-label-suites.yml (label-driven suites, which
-# consult these to avoid double-running a suite main.yml is already covering).
+# consult these to avoid double-running a suite main.yml is already covering). The launcher,
+# parallel-build and VS MSBuild workflows only use its `run` output, main.yml's draft rule.
 #
 # Outputs default to 'true' for non-pull_request events (push, workflow_dispatch) so those
 # run everything regardless of which files changed.
 
 on:
   workflow_call:
+    inputs:
+      # The warnings on sample and crash reporter changes, which show on the PR once per caller that gives them
+      warnings:
+        type: boolean
+        default: true
     outputs:
       # 'false' on a draft PR without the ci-run-on-draft label, read when the run starts
       run:
@@ -113,7 +119,7 @@ jobs:
       # Editing samples is normal work, so this only warns, as a reminder. The engine-versioned
       # template sources and prose don't count.
       - name: Warn on sample changes (samples release needed)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && inputs.warnings
         run: |
           python3 - <<'EOF'
           import json, re
@@ -143,7 +149,7 @@ jobs:
       # version changes. A change shipped without a bump is pushed as a duplicate, skipped, and never reaches users.
       # Only files that end up in the package count: its tests and the probe don't.
       - name: Warn on crash reporter changes (version bump needed)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && inputs.warnings
         run: |
           python3 - <<'EOF'
           import json

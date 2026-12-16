@@ -237,6 +237,10 @@ jobs:
   UpdateTest:
     name: Update test
     needs: Package
+    # What test-launcher-update.yml asks for: a called workflow gets no more than the job that calls it
+    permissions:
+      contents: read
+      pull-requests: read
     uses: ./.github/workflows/test-launcher-update.yml
     with:
       candidate-artifact: stride-launcher-${{ needs.Package.outputs.tool-version }}

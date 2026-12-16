@@ -32,24 +32,33 @@ on:
         default: Debug
         type: string
 
+permissions:
+  contents: read
+  pull-requests: read # changes.yml reads the PR's draft state
+
 concurrency:
-  # A draft run has its own group, so a push run queued while the PR was a draft can't cancel the ready_for_review run.
-  group: build-launcher-${{ github.event.pull_request.number || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}${{ github.event.pull_request.draft && '-draft' || '' }}
+  # A draft run that skips CI has its own group, so a push run queued while the PR was a draft can't cancel the
+  # ready_for_review run. A draft with ci-run-on-draft builds, so the ready run still cancels it.
+  group: build-launcher-${{ github.event.pull_request.number || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}${{ github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'ci-run-on-draft') && '-draft' || '' }}
   cancel-in-progress: true
 
 jobs:
+  # main.yml's draft rule, read when the run starts: its `run` output is 'false' on a draft PR without ci-run-on-draft.
+  # Fork-friendly: upstream stride3d/stride always runs (the repository-name clause also covers
+  # fork→upstream PRs, where base-repo `vars` aren't readable from a fork PR's context). On forks,
+  # PRs run only when STRIDE_ENABLE_PUSH_CI is set on the fork. workflow_dispatch and workflow_call always run.
+  changes:
+    if: github.event_name != 'pull_request' || github.repository == 'stride3d/stride' || vars.STRIDE_ENABLE_PUSH_CI == 'true'
+    uses: ./.github/workflows/changes.yml
+    with:
+      warnings: false
+
   #
   # Build Stride Runtime for Windows
   #
   Launcher:
-    # Fork-friendly: upstream stride3d/stride always runs (the repository-name clause also covers
-    # fork→upstream PRs, where base-repo `vars` aren't readable from a fork PR's context). On forks,
-    # PRs run only when STRIDE_ENABLE_PUSH_CI is set on the fork.
-    # workflow_dispatch and workflow_call (chained from main.yml) always run.
-    if: >
-      github.event_name == 'workflow_dispatch'
-      || github.event_name == 'workflow_call'
-      || (github.event.pull_request.draft == false && (github.repository == 'stride3d/stride' || vars.STRIDE_ENABLE_PUSH_CI == 'true'))
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Launcher (${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }})
     runs-on: windows-2025-vs2026
     steps:
@@ -82,10 +91,8 @@ jobs:
   # The tests of the launcher's Linux and macOS code: the update script runs in a real /bin/sh there, from a folder with a
   # space, a quote and a dollar sign.
   Tests:
-    if: >
-      github.event_name == 'workflow_dispatch'
-      || github.event_name == 'workflow_call'
-      || (github.event.pull_request.draft == false && (github.repository == 'stride3d/stride' || vars.STRIDE_ENABLE_PUSH_CI == 'true'))
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: Launcher tests (${{ matrix.os }}, ${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }})
     strategy:
       fail-fast: false
