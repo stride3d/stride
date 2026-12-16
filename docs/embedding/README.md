@@ -39,3 +39,21 @@ UI events run on the UI thread, and the scene runs on the game thread. Changing 
 - Direct3D 11 and 12 only: a `SwapChainPanel` takes a DXGI swap chain, so Vulkan throws an error for this context.
 - The swap chain is opaque and has no MSAA: render to a multisampled target and resolve it instead.
 - `IsMouseVisible` and locking the mouse position don't change the cursor.
+
+## .NET MAUI
+
+`Stride.Maui.StrideView` is the MAUI control. Register its handler, place the view in a page and call `Start(Game)`, or set its `Game` property.
+
+```csharp
+builder.ConfigureMauiHandlers(handlers => handlers.AddHandler<StrideView, StrideViewHandler>());
+```
+
+The control has the same members as the WinUI 3 one: `GameStarted`, `GameStopped`, `GameFaulted`, `IsRunning`, `CurrentGame`, `LastError` and `Stop()`. `StrideViewHandler` creates a native view for each platform:
+
+- **Windows**: `Stride.WinUI.StrideView`, described above.
+- **Android**: `StrideSurfaceView`, a `SurfaceView` that gives its `ANativeWindow` to the game through `INativeSurfaceProvider`. The Vulkan presenter creates the surface with `VK_KHR_android_surface`.
+- **iOS**: `StrideMetalView`, a `UIView` whose layer is a `CAMetalLayer`. The Vulkan presenter creates the surface with `VK_EXT_metal_surface` (MoltenVK), and creates and destroys the surface and the swap chain on the main thread: MoltenVK changes the layer and observes its view there, which UIKit only allows on the main thread. The sample sets `StrideUISceneManifest` to `false`: Stride then doesn't add its UIKit scene manifest, and MAUI keeps the app lifecycle.
+
+The Android and iOS views run their game in the same `GameHost` as the WinUI 3 view. `GameContextNativeSurface` and `GameWindowNativeSurface` (in `Stride.Games`) give the surface size, visibility and focus to the game loop. The game doesn't draw while the surface is gone (Android) or the app is inactive (iOS). When the native view gives a new surface, the Vulkan presenter recreates its surface and swap chain at the next frame, without restarting the game. Touches go through `TouchInputBridge`: each finger is a pointer, and the first finger also drives the left mouse button. As in the WinUI 3 view, the simulated devices have a surface of 1 × 1, so absolute positions are in 0..1 units too.
+
+The MAUI projects need the `maui` workload, so they're not in `Stride.slnx`: build them and the sample with `sources/plugins/Embedding/Stride.Maui.slnx`.

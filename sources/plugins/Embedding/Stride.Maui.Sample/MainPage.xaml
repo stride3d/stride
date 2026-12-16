@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="Stride.Maui.Sample.MainPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:stride="clr-namespace:Stride.Maui;assembly=Stride.Maui"
+    Title="Stride MAUI Sample">
+    <Grid ColumnDefinitions="*,280">
+        <stride:StrideView x:Name="GameView" Grid.Column="0" />
+        <ScrollView Grid.Column="1">
+            <VerticalStackLayout Padding="12" Spacing="8">
+                <Label Text="Stride Sphere in .NET MAUI" FontSize="18" FontAttributes="Bold" />
+                <Label x:Name="StatusText" Text="Starting..." />
+                <Label Text="Sphere" FontAttributes="Bold" Margin="0,8,0,0" />
+                <Label x:Name="SphereInfoText" />
+                <Label Text="Position X" />
+                <Slider x:Name="SliderX" Minimum="-3" Maximum="3" Value="0" ValueChanged="OnSphereSliderChanged" />
+                <Label Text="Position Y" />
+                <Slider x:Name="SliderY" Minimum="0" Maximum="3" Value="0.5" ValueChanged="OnSphereSliderChanged" />
+                <Label Text="Position Z" />
+                <Slider x:Name="SliderZ" Minimum="-3" Maximum="3" Value="0" ValueChanged="OnSphereSliderChanged" />
+                <Label Text="Size" />
+                <Slider x:Name="SliderSize" Minimum="0.25" Maximum="2.5" Value="1" ValueChanged="OnSphereSliderChanged" />
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>
