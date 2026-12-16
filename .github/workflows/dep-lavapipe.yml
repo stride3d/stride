@@ -123,7 +123,7 @@ jobs:
       # Split restore/save so the built LLVM persists even if later steps fail.
       - name: Restore LLVM cache
         id: restore-llvm
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: llvm-install
           key: llvm-${{ env.LLVM_VERSION }}-msvc2026-static-x64-v1
@@ -149,7 +149,7 @@ jobs:
       # Save cache immediately after build, independent of subsequent step outcomes.
       - name: Save LLVM cache
         if: steps.restore-llvm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: llvm-install
           key: llvm-${{ env.LLVM_VERSION }}-msvc2026-static-x64-v1
@@ -266,7 +266,7 @@ jobs:
 
       - name: Restore LLVM cache
         id: restore-llvm
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: llvm-install
           key: llvm-${{ env.LLVM_VERSION }}-msvc2026-static-arm64-v1
@@ -291,7 +291,7 @@ jobs:
 
       - name: Save LLVM cache
         if: steps.restore-llvm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: llvm-install
           key: llvm-${{ env.LLVM_VERSION }}-msvc2026-static-arm64-v1
@@ -400,7 +400,7 @@ jobs:
       # reported fixed (it was still broken in 20.1.2).
       - name: Restore LLVM cache
         id: restore-llvm
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: llvm-install
           key: llvm-${{ env.LLVM_VERSION }}-linux-static-x64-v1
@@ -429,7 +429,7 @@ jobs:
 
       - name: Save LLVM cache
         if: steps.restore-llvm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: llvm-install
           key: llvm-${{ env.LLVM_VERSION }}-linux-static-x64-v1
