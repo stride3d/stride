@@ -170,12 +170,6 @@ partial class PackageSession
 
             // Fix relative references
             session.AnalyzeLoadedPackages(sessionResult);
-            foreach (var type in AssetRegistry.GetPackageSessionAnalysisTypes())
-            {
-                var pkgAnalysis = (PackageSessionAnalysisBase)Activator.CreateInstance(type)!;
-                pkgAnalysis.Session = session;
-                pkgAnalysis.Run().CopyTo(sessionResult);
-            }
 
             sessionResult.Session = session;
             session.IsDirty = false;
