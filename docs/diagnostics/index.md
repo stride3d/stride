@@ -49,6 +49,7 @@ The shader compiler reports `SDSLxxxx` codes when it compiles a shader class (`.
 - [SDSL0324](SDSL0324.md): a `typedef` outside a shader, in a method, with `const`, `row_major`, `column_major` or `struct`, or of a shader
 - [SDSL0325](SDSL0325.md): a `typedef` whose name is already the name of a type
 - [SDSL0326](SDSL0326.md): a member whose type has no C# type, such as a `float3x3`, which gets no parameter key
+- [SDSL0327](SDSL0327.md): a composition or a member whose type is a shader with generic arguments, such as `compose Blur<8> Filter;`
 
 ## Assets in Game Studio
 
