@@ -31,6 +31,10 @@ on:
         description: Deploy even if CI didn't pass on this commit (an urgent release while a known flake is red)
         default: false
         type: boolean
+      skip-notes-check:
+        description: Deploy even if the check of the draft release notes fails (a change not in the upgrade guide yet, a doc link not live yet). The check then only warns, and the changes not in the guide are left out of the notes.
+        default: false
+        type: boolean
       upload-binlog:
         description: Capture and upload an MSBuild binlog (parallel/race diagnostics). The build has no secrets, so it may hold the binlog.
         default: false
@@ -315,24 +319,62 @@ jobs:
           if-no-files-found: ignore
 
   #
+  # Generate the AI release notes while Package builds: they need only the range, which the version gives. On a deploy
+  # run, they go to a draft release that the release manager reads and edits before approving Deploy, which publishes it.
+  # Without deploy, they are only in the job summary and an artifact. A separate job with no 'production' environment,
+  # so it needs no approval, and its failure only leaves the release with GitHub's generated notes.
+  #
+  ReleaseNotes:
+    name: Release notes ${{ needs.Validate.outputs.version }}
+    needs: Validate
+    permissions:
+      contents: read       # passed down only as the model's read-only token; the draft uses the Stride Bot token
+      pull-requests: read  # lets the model trace commits to their PRs
+    uses: ./.github/workflows/release-notes-apply.yml
+    with:
+      tag: releases/${{ needs.Validate.outputs.version }}
+      to: ${{ github.sha }}
+      tag-match: 'releases/*'
+      product: the Stride engine
+      # Whole repo except the separately-released products.
+      scope: >-
+        . :(exclude)sources/launcher/Stride.Cli
+        :(exclude)sources/tools/Stride.VisualStudio.*
+        :(exclude)sources/launcher/Stride.Launcher
+        :(exclude)sources/launcher/Stride.Launcher.Bootstrapper
+        :(exclude)sources/launcher/Setup
+        :(exclude)sources/shared/Stride.DotNetEnvironment
+      draft: ${{ inputs.deploy }}
+      release-title: Stride ${{ needs.Validate.outputs.version }}
+      prerelease: ${{ needs.Validate.outputs.prerelease == 'true' }}
+      docs-notes: true          # engine release only: stride-docs has the engine's release notes
+    secrets:
+      bot-private-key: ${{ secrets.STRIDE_BOT_PRIVATE_KEY }}
+      anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY_RELEASE_NOTES }}
+
+  #
   # Surface the package version in the run UI. A job can't reference its own outputs in its
   # name, so this lightweight job shows Package's version even when Deploy is skipped.
   #
   Version:
     name: Packaged ${{ needs.Package.outputs.version }}
-    needs: Package
+    # Also waits for the notes, so that the summary gives their draft. A failed notes job only leaves it out.
+    needs: [Package, ReleaseNotes]
     if: ${{ always() && needs.Package.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - run: echo "::notice title=Packaged::${{ needs.Package.outputs.version }}"
 
-      # Deploy waits for its approval meanwhile, and publishes these exact packages, signed: test them before approving.
+      # Deploy waits for its approval meanwhile, and publishes these exact packages, signed, with the draft
+      # release notes as they are saved then: test the packages and read the notes before approving.
       - name: How to test this build
         shell: bash
         env:
           VERSION: ${{ needs.Package.outputs.version }}
           RUN_ID: ${{ github.run_id }}
           REPO: ${{ github.repository }}
+          RELEASE_URL: ${{ needs.ReleaseNotes.outputs.release-url }}
+          RELEASE_STATE: ${{ needs.ReleaseNotes.outputs.release-state }}
         run: |
           {
             # Quoted, so that the Markdown backticks stay: envsubst replaces the variables.
@@ -354,21 +396,43 @@ jobs:
 
           EOF
             if [ "${{ inputs.deploy }}" = "true" ]; then
-              echo "Deploy waits for a release manager's approval in the \`production\` environment: it signs and publishes these packages."
+              echo "### Release notes"
+              echo
+              case "$RELEASE_STATE" in
+                created|draft|replaced)
+                  if [ "$RELEASE_STATE" = replaced ]; then
+                    echo "> [!WARNING]"
+                    echo "> The draft release was of an older commit: it now has the notes of this run. The summary of the **Release notes** job has its old body, to carry edits over by hand."
+                    echo
+                  fi
+                  echo "**[Open the draft release]($RELEASE_URL)**: it has the release notes. Read them, and to change them, click **Edit**, change the text, then **Save draft**. Don't click **Publish release**: Deploy publishes the draft as it is saved then, once it has pushed the tag and uploaded the packages."
+                  echo
+                  echo "When a change of the release has no section in the upgrade guide yet, Breaking and behavior changes ends with **Not in the upgrade guide yet**, and the summary of the **Release notes** job has a draft section for it. To keep it, merge its section in the guide; to drop it, delete its bullet from the draft. The summary also lists the links to doc.stride3d.net that don't answer yet. Then deploy the docs (stride-docs-deploy-azure.yml in stride-docs, slot \`production\`) when the guide or the release notes of the version changed, and approve: Deploy turns each bullet left into its entry of Breaking and behavior changes, and stops before signing anything while a bullet has no section or a link doesn't answer." ;;
+                published)
+                  echo "The [release]($RELEASE_URL) is already published: Deploy adds the packages to it, and keeps its notes." ;;
+                *)
+                  echo "> [!WARNING]"
+                  echo "> No draft release notes: see the **Release notes** job. Deploy then publishes the release with GitHub's generated notes, which you can edit afterwards." ;;
+              esac
+              echo
+              echo "### Approve"
+              echo
+              echo "Deploy waits for a release manager's approval in the \`production\` environment: once the packages are tested and the notes read, approve it. It checks the notes of the draft, signs and publishes these packages, then publishes the release."
             else
-              echo "This run doesn't deploy. To publish, run Release again with \`deploy\`: it waits for an approval after the build, so its packages can be tested first."
+              echo "This run doesn't deploy. To publish, run Release again with \`deploy\`: it waits for an approval after the build, so its packages can be tested and its notes read first. This run's notes are in the summary of the **Release notes** job."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   #
-  # Sign the packages, push them to NuGet.org, tag the built commit, create the GitHub Release, and open the next number
+  # Sign the packages, push them to NuGet.org, tag the built commit, publish the GitHub Release, and open the next number
   # on the branch. The build has no secrets: the signing key is only used here, in production, after a release manager's
   # approval. The version checks ran in Validate, and Package checked the packages carry that version.
   #
   Deploy:
     name: Deploy ${{ needs.Package.outputs.version }}
-    if: ${{ inputs.deploy }}
-    needs: [Validate, Package]
+    # After the notes, so that their draft is the release it publishes; a failed notes job doesn't stop it.
+    if: ${{ !cancelled() && inputs.deploy && needs.Validate.result == 'success' && needs.Package.result == 'success' }}
+    needs: [Validate, Package, ReleaseNotes]
     runs-on: windows-2025  # the sign tool needs Windows
     environment: production  # Requires manual approval in GitHub settings
     defaults:
@@ -396,6 +460,48 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           token: ${{ steps.release.outputs.token }}  # push the tag and the post-release version-bump commit
+
+      # Before anything is signed or published, the draft release as the release manager saved it, which is what gets
+      # published: each bullet left under Not in the upgrade guide yet becomes its entry of Breaking and behavior changes
+      # once a section of the guide cites its pull request, and its links to doc.stride3d.net must answer. A change is
+      # written back to the draft. The checkout above fetched the default branch: its guide is the one of now. skip-notes-check only warns, and drops the bullets left with their block.
+      - name: Check the release notes
+        env:
+          GH_TOKEN: ${{ steps.release.outputs.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'master' }}
+          WARN_ONLY: ${{ inputs.skip-notes-check }}
+        run: |
+          TAG="releases/$VERSION"
+          if ! STATE=$(gh release view "$TAG" --json isDraft --jq 'if .isDraft then "draft" else "published" end' 2>/dev/null); then
+            echo "::notice::No draft release $TAG: no notes to check."
+            exit 0
+          fi
+          if [ "$STATE" = published ]; then
+            echo "::notice::Release $TAG is already published: its notes are left as they are."
+            exit 0
+          fi
+          mkdir -p notes-check/guide
+          gh release view "$TAG" --json body --jq .body > notes-check/draft-body.md
+          NUMBER="${VERSION%%-*}"
+          MAJOR_MINOR="${NUMBER%.*}"
+          # Every page: a change that also shipped in a patch release of an earlier version has its section in its page.
+          while read -r page; do
+            git show "origin/$DEFAULT_BRANCH:$page" > "notes-check/guide/${page##*/}"
+          done < <(git ls-tree --name-only "origin/$DEFAULT_BRANCH" docs/upgrade/ | grep '\.md$' || true)
+          GUIDE="notes-check/guide/$MAJOR_MINOR.md"
+          GUIDE_URL="https://doc.stride3d.net/en/upgrade/$MAJOR_MINOR.html"
+          [ -s "$GUIDE" ] || GUIDE_URL=""
+          ARGS=()
+          [ "$WARN_ONLY" = true ] && ARGS=(-WarnOnly)
+          RESULT=0
+          pwsh -NoProfile -File .github/actions/ai-release-notes/check-release-notes.ps1 -Body notes-check/draft-body.md \
+            -Guide "$GUIDE" -GuideUrl "$GUIDE_URL" -Repo "$GITHUB_REPOSITORY" -OutDir notes-check "${ARGS[@]}" || RESULT=$?
+          if [ -f notes-check/body.md ]; then
+            gh release edit "$TAG" --notes-file notes-check/body.md
+            echo "::notice::Wrote the checked notes back to the draft release $TAG."
+          fi
+          exit "$RESULT"
+
       # package.proj loads the build tasks DLL, an LFS file, and the prerequisites installer is built from LFS files.
       - uses: ./.github/actions/lfs-pull
 
@@ -518,15 +624,42 @@ jobs:
             npx --yes @sentry/cli@2 releases finalize "$app@$VERSION"
           done
 
-      - name: Create GitHub Release
+      # The ReleaseNotes job made a draft release, which the release manager read and saved before approving: it gets
+      # the packages, then is published as it is, now that its tag exists. A release already published (someone clicked
+      # Publish, or a re-run of this job) keeps its body and gets the packages it lacks. Without a release (the notes
+      # failed), it is created with GitHub's generated notes.
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ steps.release.outputs.token }}
         run: |
-          # A re-run of a deploy that failed in a later step.
-          if gh release view "releases/$VERSION" >/dev/null 2>&1; then
-            echo "Release releases/$VERSION already exists, skipping"
+          TAG="releases/$VERSION"
+          # The content packs go on the samples release below.
+          ASSETS=()
+          for PKG in bin/packages/*.nupkg; do
+            case "$(basename "$PKG")" in
+              Stride.Templates.Samples.*|Stride.Templates.Games.Starters.*|Stride.Templates.AssetPacks.*) ;;
+              *) ASSETS+=("$PKG");;
+            esac
+          done
+          if STATE=$(gh release view "$TAG" --json isDraft --jq 'if .isDraft then "draft" else "published" end' 2>/dev/null); then
+            UPLOADED=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+            MISSING=()
+            for PKG in "${ASSETS[@]}"; do
+              grep -qxF "$(basename "$PKG")" <<< "$UPLOADED" || MISSING+=("$PKG")
+            done
+            if [ ${#MISSING[@]} -gt 0 ]; then
+              gh release upload "$TAG" "${MISSING[@]}"
+            fi
+            if [ "$STATE" = draft ]; then
+              # The tag step above pushed the tag, so publishing makes none: see the note on --target below.
+              gh release edit "$TAG" --draft=false --verify-tag
+              echo "::notice::Published the draft release $TAG, with the notes as saved."
+            else
+              echo "::notice::Release $TAG was already published: its notes are left as they are."
+            fi
             exit 0
           fi
+          echo "::warning::No draft release $TAG: it is created with GitHub's generated notes. Edit them on the release page."
           # Base the changelog on the previous engine release, not the chronologically previous
           # tag (which could be a cli/* release and would interleave the two products' changelogs).
           PREV=$(git describe --tags --abbrev=0 --match 'releases/*' "$GITHUB_SHA^" 2>/dev/null || true)
@@ -538,17 +671,9 @@ jobs:
           # versions, and the releases of a fork (4.4.0-mystudio.7), stay eligible for the Latest label.
           PRERELEASE_ARG=()
           if [ "${{ needs.Validate.outputs.prerelease }}" = "true" ]; then PRERELEASE_ARG=(--prerelease); fi
-          # The content packs go on the samples release below.
-          ASSETS=()
-          for PKG in bin/packages/*.nupkg; do
-            case "$(basename "$PKG")" in
-              Stride.Templates.Samples.*|Stride.Templates.Games.Starters.*|Stride.Templates.AssetPacks.*) ;;
-              *) ASSETS+=("$PKG");;
-            esac
-          done
           # No --target: the tag step above already pushed the tag. With a target, GitHub refuses a token without
           # the workflow permission when the workflow files differ between that commit and the default branch.
-          gh release create "releases/$VERSION" \
+          gh release create "$TAG" \
             --title "Stride $VERSION" \
             --verify-tag \
             --generate-notes "${START_TAG_ARG[@]}" "${PRERELEASE_ARG[@]}" \
@@ -697,35 +822,38 @@ jobs:
             echo "| $id | https://www.nuget.org/packages/$id/$v |" >> $env:GITHUB_STEP_SUMMARY
           }
 
-  #
-  # Generate and apply the AI release notes. A separate job so the 5-15 min generation runs
-  # off the Deploy critical path: the release (packages + GitHub release with the default
-  # --generate-notes body) is already live when Deploy finishes; this replaces the body with
-  # the bullet list a few minutes later. No 'production' environment, so it needs no second
-  # approval.
-  #
-  ReleaseNotes:
-    name: Release notes ${{ needs.Package.outputs.version }}
-    needs: [Package, Deploy]
-    permissions:
-      contents: read       # passed down only as the model's read-only token; apply uses the Stride Bot token
-      pull-requests: read  # lets the model trace commits to their PRs
-    uses: ./.github/workflows/release-notes-apply.yml
-    with:
-      tag: releases/${{ needs.Package.outputs.version }}
-      tag-match: 'releases/*'
-      product: the Stride engine
-      # Whole repo except the separately-released products.
-      scope: >-
-        . :(exclude)sources/launcher/Stride.Cli
-        :(exclude)sources/tools/Stride.VisualStudio.*
-        :(exclude)sources/launcher/Stride.Launcher
-        :(exclude)sources/launcher/Stride.Launcher.Bootstrapper
-        :(exclude)sources/launcher/Setup
-        :(exclude)sources/shared/Stride.DotNetEnvironment
-      apply: true
-      add-contributors: true    # engine release only: New Contributors is repo-wide
-      docs-notes: true          # engine release only: stride-docs has the engine's release notes
-    secrets:
-      bot-private-key: ${{ secrets.STRIDE_BOT_PRIVATE_KEY }}
-      anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY_RELEASE_NOTES }}
+      # The short form of the notes as published, so with the edits of the draft: the Discord post, and for a stable
+      # release the entry of the docs Changelog (betas stay out of it).
+      - name: Short release notes
+        if: success()
+        continue-on-error: true  # the release is out: a failure here only loses the short form
+        env:
+          GH_TOKEN: ${{ steps.release.outputs.token }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/releases/${{ needs.Package.outputs.version }}
+          STABLE: ${{ !contains(needs.Package.outputs.version, '-') }}
+        run: |
+          gh release view "releases/$VERSION" --json body --jq .body > published-body.md
+          COMPACT=.github/actions/ai-release-notes/compact-notes.ps1
+          DISCORD=$(pwsh -NoProfile -File "$COMPACT" -Body published-body.md -Format discord -Version "$VERSION" -Url "$URL")
+          {
+            echo "## Announce $VERSION"
+            echo
+            echo "Post this on Discord:"
+            echo
+            echo '````markdown'
+            printf '%s\n' "$DISCORD"
+            echo '````'
+            if [ "${#DISCORD}" -gt 2000 ]; then
+              echo
+              echo "> [!WARNING]"
+              echo "> It has ${#DISCORD} characters: a Discord message takes 2000. Shorten it, or post it in two."
+            fi
+            if [ "$STABLE" = "true" ]; then
+              echo
+              echo "Add this entry at the top of \`## Changelog\` in \`en/release-notes/${VERSION%.*}.md\` of stride-docs:"
+              echo
+              echo '````markdown'
+              pwsh -NoProfile -File "$COMPACT" -Body published-body.md -Format changelog -Version "$VERSION" -Url "$URL"
+              echo '````'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

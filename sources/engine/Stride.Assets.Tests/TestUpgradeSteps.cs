@@ -176,7 +176,7 @@ public class TestUpgradeSteps
         }
 
         Assert.True(missing.Count == 0,
-            $"The upgrade guide has no section for {string.Join(", ", missing)}. Add a section to the page of its version, with a heading that starts with the ID: ### <ID> <title>.");
+            $"The upgrade guide has no section for {string.Join(", ", missing)}. Add a section to the page of its version, with a heading that starts with the ID: ### <ID> <title>. End it with a line that cites the pull request: Changed by [#N](https://github.com/stride3d/stride/pull/N).");
     }
 
     private static string WriteStepList(IEnumerable<DeclaredUpgradeStep> steps)

@@ -41,6 +41,8 @@ public sealed class NewGameGenerationTests
             .OfType<TemplateDotNetNewDescription>()
             .FirstOrDefault(x => x.TemplateShortName == "stride-game");
         Skip.If(template is null, "The Stride.Templates.Games package is not installed on this machine: the new game template is not available.");
+        // Listed by the project selection window and by the window that adds a project to an open solution
+        Assert.Equal(TemplateOffer.NewSolution | TemplateOffer.ExistingSolution, template.TemplateOffer);
 
         var platform = MultiChoiceTemplateParameterViewModel.CurrentHostPlatformChoice();
         var platformName = MultiChoiceTemplateParameterViewModel.ToPlatform(platform)?.ToString();

@@ -5,7 +5,8 @@ name: Triage
 #
 # Uses pull_request_target so the GITHUB_TOKEN can label fork PRs. Safe because the tool comes from the
 # base branch and only reads PRs through the API: it never checks out or runs PR code. Claude only
-# returns values from fixed lists, and the tool builds every comment from fixed sentences.
+# returns values from fixed lists, and the tool builds every comment from fixed sentences (a draft of an
+# upgrade guide section is the one free text, posted on its own PR as a code block).
 #
 # The repo variable TRIAGE_DRY_RUN=true makes every run report what it would do in the job summary
 # and change nothing.

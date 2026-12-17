@@ -1,0 +1,26 @@
+# Releasing Stride
+
+The steps for every engine release: beta, first stable of an X.Y, or patch. How the workflow works is in [Release flow](versioning.md#release-flow).
+
+1. **Start.** Run [Release](https://github.com/stride3d/stride/actions/workflows/release.yml) on `master` (or `master-X.Y` for a patch of an older version), with **deploy** ticked.
+2. **Wait for the build.** Meanwhile, the release notes are written into a **draft GitHub release**. Only maintainers see a draft, at the top of the [Releases](https://github.com/stride3d/stride/releases) list. The run summary links to it, and has the commands to install the packages.
+3. **Test the packages** with those commands, then uninstall them.
+4. **Review the draft release.** To change it, click **Edit**, then **Save draft**. Never **Publish release**: Deploy publishes it as you saved it. A hidden `<!-- picture: ... -->` in a Highlights section says what screenshot would help: drag the picture into the editor in its place, or leave it. The summary of the **Release notes** job lists what needs you:
+   - **Not in the upgrade guide yet** (a block at the end of Breaking and behavior changes): to keep a change, merge its section into `docs/upgrade/X.Y.md` (the summary has a draft of it). To drop it, delete its bullet from the draft.
+   - **Links not live yet:** deploy the docs (step 5), or fix the link.
+   - **Labels to check:** remove the label, or write the guide section. Optional.
+   - *First beta of X.Y:* start `## Highlights` of `en/release-notes/X.Y.md` in stride-docs from the draft's tour. Optional for the beta.
+   - *First stable of X.Y:* the release opens with those highlights, so finish them on stride-docs `master` first. If they changed after the draft was written, [regenerate it](#regenerate-the-notes), then edit.
+   - *Patch release with a highlight:* add its `###` section to `## Highlights` of `X.Y.md` in stride-docs, with `Since Stride X.Y.Z` (this release) as its first line. Once it is on `master`, the release opens with the highlights that name it, so [regenerate](#regenerate-the-notes) if the draft was written before.
+5. **Deploy the docs** if the upgrade guide or the X.Y release notes changed: run [stride-docs-deploy-azure](https://github.com/stride3d/stride-docs/actions/workflows/stride-docs-deploy-azure.yml) on `master`, slot `production`. The release links to doc.stride3d.net, which a merge doesn't update.
+6. **Approve Deploy** (on the run page, **Review deployments**, then `production`). It first checks the draft: each bullet left under "Not in the upgrade guide yet" must now have its guide section, and each doc.stride3d.net link must work. If not, it stops before publishing anything: fix it, then re-run Deploy. Then it publishes the packages and the release.
+7. **Announce.** The Deploy summary has the Discord post. For a stable release, it also has the Changelog entry: add it at the top of `## Changelog` in `en/release-notes/X.Y.md` of stride-docs, then deploy the docs again.
+
+## Regenerate the notes
+
+Run [Release Notes: Generate](https://github.com/stride3d/stride/actions/workflows/release-notes.yml) with `to` = `releases/<version>` and **apply-to-release** ticked. This works on a draft too. It replaces the whole body; the run summary keeps the old one, to copy your edits back.
+
+## Special cases
+
+- **Urgent release:** tick **skip-notes-check** when you start Release. Deploy's check then only warns, and drops the "Not in the upgrade guide yet" block.
+- **Release run again for the same version** (a bug found while testing): if the draft was made for another commit, it gets new notes, and the summary keeps the old body.

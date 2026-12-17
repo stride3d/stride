@@ -322,7 +322,7 @@ jobs:
 
   #
   # AI release notes, off the Deploy critical path (see release-notes-apply.yml). Runs after
-  # the release exists; replaces the scoped git-log body with the AI bullet list.
+  # the release exists; replaces the scoped git-log body with the AI release notes.
   #
   ReleaseNotes:
     name: Release notes vspackage/${{ needs.Package.outputs.version }}
