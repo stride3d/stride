@@ -30,7 +30,7 @@ namespace Stride.Core.Assets.Editor.Components.TemplateDescriptions.ViewModels
             
             foreach (TemplateDescription template in session.FindTemplates(TemplateScope.Session))
             {
-                if (!IsAssetsOnlyTemplate(template))
+                if (!AddsProjectToSession(template))
                     continue;
 
                 var viewModel = new PackageTemplateViewModel(serviceProvider, template, session);
@@ -45,16 +45,14 @@ namespace Stride.Core.Assets.Editor.Components.TemplateDescriptions.ViewModels
             SelectedGroup = rootGroup;
         }
 
-        // Library template Id from samples/Library/Library/Library.sdtpl. Hardcoded here until a
-        // TemplateDescription-level "adds a project to existing session" marker replaces the
-        // path-suffix check below (legacy ProjectExecutable.sdtpl still uses the path form).
+        // Template Ids from samples/Library/Library/Library.sdtpl and samples/NewGame/NewGame/NewGame.sdtpl. Hardcoded here
+        // until a TemplateDescription-level "adds a project to existing session" marker replaces this check.
         private static readonly Guid StrideLibraryTemplateId = new("7B79F1B7-3A55-4C84-AED9-3F4F3EE4B6E5");
+        private static readonly Guid StrideGameTemplateId = new("81D2ADEA-37B1-4711-834C-0D73A05C206C");
 
-        private bool IsAssetsOnlyTemplate(TemplateDescription template)
+        private static bool AddsProjectToSession(TemplateDescription template)
         {
-            if (template.Id == StrideLibraryTemplateId)
-                return true;
-            return template.FullPath.FullPath.EndsWith("ProjectExecutable.sdtpl", StringComparison.Ordinal);
+            return template.Id == StrideLibraryTemplateId || template.Id == StrideGameTemplateId;
         }
 
         public SessionViewModel Session { get; }
