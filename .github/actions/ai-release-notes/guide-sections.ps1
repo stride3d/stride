@@ -138,14 +138,14 @@ function Format-BreakingEntry($section, [string]$repo, [string[]]$prs) {
 $BreakingEntryPattern = '^- \*\*(?:[^*\[\]]+:\*\* )?(\[[^\]]*\]\([^)\s]+\))'
 
 # The line after the list about the upgrade steps of the release, given in the order of the guide: how many, the first
-# one, and where they are. "also" when the list has entries before it.
+# one (its title is an imperative, so it follows a colon), and where they are. "also" when the list has entries before it.
 $StepsLinePattern = '^The project upgrade (also )?makes \d+ changes? for you'
 function Get-StepsLine([object[]]$steps, [string]$guideUrl, [bool]$also) {
     $title = ($steps[0].Title -replace '^\S+-\d+\.\d+\.\d+(\.\d+)?-[A-Z]\d+\s+', '').TrimEnd('.')
     if ($title -cmatch '^\p{Lu}\p{Ll}') { $title = $title.Substring(0, 1).ToLowerInvariant() + $title.Substring(1) }
     $guide = "[upgrade guide]($guideUrl#$(Get-Anchor $StepsHeading))"
     $what = if ($steps.Count -eq 1) { "1 change for you: $title. Game Studio lists it in ``upgrade-report.md``; the $guide describes it." }
-    else { "$($steps.Count) changes for you, such as $title. Game Studio lists them in ``upgrade-report.md``; the $guide describes each." }
+    else { "$($steps.Count) changes for you, for example: $title. Game Studio lists them in ``upgrade-report.md``; the $guide describes each." }
     "The project upgrade $(if ($also) { 'also ' })makes $what"
 }
 
