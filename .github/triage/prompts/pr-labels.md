@@ -25,10 +25,24 @@ Area meanings: `area-Graphics` (graphics API, rendering, materials, particles, v
 
 ## Flags
 
-Set a flag only when the diff shows it, not because the description claims it:
+Set a flag only when the diff shows it, not because the description claims it. Each flag asks the PR for a section in the upgrade guide, and puts it in the "Good to know" of the release notes: set one only for what a game developer must act on after upgrading.
 
 - `breaking_change`: user code or projects can stop compiling or loading: a public type or member removed, renamed or changed in signature, a serialized format changed without an upgrader, a required project change. Internal and `[Obsolete]`-only changes are not breaking.
-- `behavioral_change`: not breaking, but a game developer should check their project after upgrading, because their code or content can behave differently: a setting ignored or with a new default, a different rendering result, content that no longer loads, events in a different order. Not for a bug fix whose new behavior is what users expected anyway, and not for changes to Stride's own build, tests, tooling outputs or internals that user projects do not see. Expect it on a few PRs only.
+- `behavioral_change`: not breaking, but a game developer **must check or change something in their project** after upgrading, because their code or content may depend on the old behavior, and now works differently with no build error. The test: could a game that worked with the old behavior now do something wrong, until its developer changes it? For example:
+  - a public API that gives another result for the same input, which callers may have worked around (the sign of `Plane.D`);
+  - a default that turns something on or off that projects relied on (GPU validation now opt-in);
+  - a setting now ignored or with a new default, content that no longer loads, or renders or plays differently in a way developers tuned for, events in a different order.
+
+  Not `behavioral_change`, although the behavior changed:
+  - a fix that makes wrong or inconsistent behavior right, when no game could rely on the old one: a result that differed between graphics APIs or platforms (the sign of `frexp` on one API), a crash, a wrong error, a leak;
+  - a new feature, or a new option that keeps the old default;
+  - speed or memory work with the same results;
+  - Stride's own build, CI, tests, samples, packaging and tooling, and internals that user projects don't see, even when they change a lot;
+  - a backport (the PR's base is a release branch such as `master-4.4`, and it picks changes of master): the original PR has the flags.
+
+  When unsure, leave it off: a maintainer adds it. Expect it on very few PRs, far fewer than bug fixes.
+
+A backport gets no `breaking_change` either.
 - `performance`: the main point of the PR is speed or memory.
 
 ## CI suites
@@ -38,5 +52,17 @@ Set a flag only when the diff shows it, not because the description claims it:
 - `ci-gamestudio-screenshots`: opens Game Studio and compares screenshots of its windows. For changes to what the editor shows: views, controls, themes, layout, the property grid, the asset and scene views, thumbnails and previews, and rendering code the editor's viewports use (gizmos, the editor's render pipeline).
 - `ci-enduser`: creates games from the templates, builds and runs the samples and compares their screenshots, and tests the NuGet packages. For changes to the templates or the samples, to packaging and the SDK (`sources/sdk`, `.targets`, `.props`), to the asset pipeline (asset compiler, importers, build engine), and to graphics, materials, shaders and effects that change what a game draws.
 - `ci-ios`, `ci-android`: build the game tests for the device and run them on a simulator or an emulator, with Vulkan. For changes that can work differently there: the Vulkan backend, shader compilation for Vulkan, audio, input, file and threading code with platform differences. Not needed when the PR changes `sources/native`, `sources/sdk`, `Stride.Games`, or files and folders named for that platform: the normal CI already runs these suites then.
+
+## Upgrade guide draft
+
+`upgrade_guide_draft`: only when you set `breaking_change` or `behavioral_change`, else an empty string. A draft of the section the PR should add to the upgrade guide (`docs/upgrade/X.Y.md`), under **Needs your review**, for a game developer who upgrades: plain, simple English, short sentences, no em dashes. Write only what the diff shows:
+
+- `### <title>`: a few plain words that name the feature or the API, such as `### Models and normal maps`. No code, links or punctuation.
+- What changed, and which projects it affects, in a few short sentences.
+- How the developer notices it: the build error it gives, or, when it gives none, what to check.
+- What to do, concretely. When code changes, a short before and after example in a code block.
+- Last line, exactly: `Changed by [#PR](PR_URL).`
+
+When the PR adds an upgrader (a code or package upgrader that `StridePackageUpgrader` runs) that makes the whole change, the section belongs under **Upgrade steps** instead: still write the draft, and say in its first sentence that an upgrade step makes it.
 
 `reason`: one or two short sentences for the maintainers: why these areas and type, what the flags are based on, and why these suites.

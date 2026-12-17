@@ -8,7 +8,8 @@
 
 - Area labels (`area-*`): from the changed paths (`areas` in `config.json`, weighted by changed lines), then Claude keeps or corrects them, for example a refactor across many folders, or the plugin system.
 - Type label: `bug-fix`, `enhancement` or `engineering`.
-- Flags, only when the diff shows it: `breaking-change`, `behavioral-change`, `performance`. These sort the release notes.
+- Flags, only when the diff shows it: `breaking-change`, `behavioral-change`, `performance`. These sort GitHub's list of changes, and the release notes check that the upgrade guide describes each breaking or behavioral change. So `behavioral-change` means that a game developer must check or change something after upgrading, because their code or content may depend on the old behavior (the sign of `Plane.D`, GPU validation turned off by default): not every change of behavior. Fixes that make wrong behavior right, internal and CI work, and backports don't get it.
+- When it adds `breaking-change` or `behavioral-change` and the PR doesn't change `docs/upgrade/`: one comment that asks for the section of the upgrade guide (under "Needs your review" in `docs/upgrade/X.Y.md`, X.Y from `SharedAssemblyInfo.cs` of the base branch), with Claude's draft of it.
 - CI suites (`suiteLabels` in `config.json`: `ci-gamestudio-screenshots`, `ci-enduser`, `ci-ios`, `ci-android`): the long suites the diff can break. Adding the label starts the suite (`pr-label-suites.yml`), so they are set with the Stride Bot app's token: labels set with `GITHUB_TOKEN` start no workflow. Never `ci-run-on-draft`. Once someone added or removed a suite label, the suites are theirs to pick.
 
 Drafts get none of these: they are picked when the PR is marked ready. A PR that already has an area and a type label keeps them, and only gets its suites picked. A label a maintainer set or removed is never touched again.
@@ -51,7 +52,7 @@ The labels this workflow uses but the repo does not have yet (the status labels,
 ## Safety
 
 - The workflow uses `pull_request_target` to label fork PRs, so it runs from the base branch and never checks out or runs PR code. It reads PRs and issues through the API.
-- Claude returns structured output: labels from fixed lists, missing-info keys, and issue numbers it was given. The tool checks each value again, and builds every comment from fixed sentences. The text of a PR or issue cannot make it post anything else.
+- Claude returns structured output: labels from fixed lists, missing-info keys, and issue numbers it was given. The tool checks each value again, and builds every comment from fixed sentences. The text of a PR or issue cannot make it post anything else. The one free text is the draft of an upgrade guide section, on the PR it was written from: it is posted as a code block (four backticks, longer fences in it cut down, at most 6000 characters), so it shows no link, mention or markup.
 - The Stride Bot token is made only for the `pr` command, and can only write to PRs (`permission-pull-requests: write`). At worst, a PR's text makes Claude pick every suite: the suites of a fork PR still wait for a maintainer's approval, and they run through `pull_request`, without secrets.
 
 ## Running it locally
