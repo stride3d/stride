@@ -910,7 +910,8 @@ runs:
         if [ "$DOCS_NOTES" = "true" ]; then
           mkdir -p "$GUIDE_DIR"
           printf '%s\n' "$ALL_PRS" > "$GUIDE_DIR/range-prs.txt"
-          # LABELED: PR, its labels of the two, title. 100 PRs per GraphQL query.
+          # LABELED: PR, its labels of the two, title. 100 PRs per GraphQL query. gh_value drops the
+          # last newline, which awk puts back, so that each batch starts a line of its own.
           LABELED="$GUIDE_DIR/labeled-prs.tsv"
           : > "$LABELED"
           while read -r batch; do
@@ -919,7 +920,7 @@ runs:
             for n in $batch; do q+=" p$n: pullRequest(number: $n) { number title labels(first: 30) { nodes { name } } }"; done
             gh_value graphql -f query="$q} }" --jq '.data.repository[] | select(.)
               | [.number, ([.labels.nodes[].name | select(. == "breaking-change" or . == "behavioral-change")] | join(",")), .title]
-              | select(.[1] != "") | @tsv' >> "$LABELED"
+              | select(.[1] != "") | @tsv' | awk 1 >> "$LABELED"
           done < <(xargs -n 100 <<< "$ALL_PRS")
           CHECK_PRS=$(awk '/^#+ / { on = /Upgrade check/ } on' "$BULLETS" | grep -oE "/$REPO/pull/[0-9]+" | grep -oE '[0-9]+$' || true)
           : > "$GUIDE_DIR/guide-prs.txt"
