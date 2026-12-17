@@ -24,7 +24,7 @@ namespace Stride.GameStudio.Avalonia.Desktop;
 
 internal sealed class Program
 {
-    private const int MaxLogMessageCount = 10;
+    private const int MaxLogMessageCount = 50;
     private static readonly ConcurrentQueue<string> logRingbuffer = new();
     private static int terminating;
     private static bool resetGraphicsApiPreference;
@@ -245,7 +245,7 @@ internal sealed class Program
 
     private static void OnGlobalMessageLogged(ILogMessage logMessage)
     {
-        if (logMessage.Type <= LogMessageType.Warning) return;
+        if (logMessage.Type < LogMessageType.Warning) return;
 
         logRingbuffer.Enqueue(logMessage.ToString()!);
         while (logRingbuffer.Count > MaxLogMessageCount)
