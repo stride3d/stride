@@ -34,6 +34,7 @@ namespace Stride.GameStudio.Layout
         private readonly GameStudioWindow gameStudioWindow;
         private readonly SessionViewModel session;
         private bool isInEditorLayout;
+        private bool ignoreLayoutSwitches;
 
         private struct BindingInfo
         {
@@ -115,33 +116,48 @@ namespace Stride.GameStudio.Layout
         public void SwitchToNormalLayout() => SwitchToLayout(false);
 
         /// <summary>
-        /// Reloads the currently active layout from settings file (or default if the layout cannot be loaded from settings).
+        /// Applies the Editor or the Normal layout from the settings file (or the default one if it cannot be loaded), without saving the current one.
         /// </summary>
-        /// <remarks>The current state of the active layout will be lost after calling this method.</remarks>
-        public void ReloadCurrentLayout()
+        /// <param name="editorLayout"><c>true</c> for the Editor layout, when editors open next; <c>false</c> for the Normal layout.</param>
+        public void LoadLayout(bool editorLayout)
         {
+            isInEditorLayout = editorLayout;
             LoadLayoutFromSettings(mruDataCollection.GetData(session.SolutionPath));
         }
 
         /// <summary>
-        /// Resets all layouts to factory settings and reload the current layout.
+        /// Closes the editors, then resets all layouts to factory settings and applies the default Editor or Normal layout.
         /// </summary>
-        /// <remarks>This does not affect currently open assets and does not change the currently active layout.</remarks>
-        public void ResetAllLayouts()
+        /// <param name="closeEditors">Closes all the editors, and returns <c>false</c> when some stay open.</param>
+        /// <param name="editorLayout"><c>true</c> for the Editor layout, when editors open next; <c>false</c> for the Normal layout.</param>
+        /// <returns><c>false</c> when some editors stayed open: the layouts are then unchanged.</returns>
+        public bool ResetAllLayouts(Func<bool> closeEditors, bool editorLayout)
         {
+            // Closing the last editor must not apply the Normal layout: the default layout replaces it right after.
+            ignoreLayoutSwitches = true;
+            try
+            {
+                if (!closeEditors())
+                    return false;
+            }
+            finally
+            {
+                ignoreLayoutSwitches = false;
+            }
+
             mruDataCollection.ResetAllLayouts(session.SolutionPath);
             GameStudioViewModel.GameStudio.Panels.SetAllPanelVisible();
-            ReloadCurrentLayout();
+            LoadLayout(editorLayout);
+            return true;
         }
 
         private void SwitchToLayout(bool toEditorLayout)
         {
-            if (isInEditorLayout == toEditorLayout)
+            if (isInEditorLayout == toEditorLayout || ignoreLayoutSwitches)
                 return;
 
             SaveCurrentLayout();
-            isInEditorLayout = toEditorLayout;
-            ReloadCurrentLayout();
+            LoadLayout(toEditorLayout);
         }
 
         private void LoadLayoutFromSettings(MRUAdditionalData data, bool resetLayoutIfFailed = true)
@@ -190,6 +206,8 @@ namespace Stride.GameStudio.Layout
             }
         }
 
+        // Apply at most one layout per dispatcher operation: AvalonDock shows the floating windows of a layout in a later
+        // operation, and throws when the next layout already closed them.
         private void ApplyDockingLayout(string text)
         {
             // Save the binding expressions of all the current anchorables
