@@ -50,6 +50,7 @@ namespace Stride.Rendering.Sprites
         // Cached states
         private Matrix lastWorldMatrix;
         private Vector2 lastHalfSpriteSize;
+        private Vector2 lastCenterOffset;
         private SpriteType lastSpriteType;
 
         public Matrix WorldMatrix;
@@ -65,13 +66,34 @@ namespace Stride.Rendering.Sprites
         public bool PremultipliedAlpha;
         public Color4 Color;
 
+        internal static Vector2 CalculateCenterOffset(Sprite sprite)
+        {
+            if (sprite == null)
+                return Vector2.Zero;
+
+            var sourceRegion = sprite.Region;
+            var normalizedCenter = new Vector2(
+                sourceRegion.Width != 0f ? sprite.Center.X / sourceRegion.Width - 0.5f : 0f,
+                sourceRegion.Height != 0f ? 0.5f - sprite.Center.Y / sourceRegion.Height : 0f);
+
+            if (sprite.Orientation == ImageOrientation.Rotated90)
+            {
+                var oldCenterX = normalizedCenter.X;
+                normalizedCenter.X = -normalizedCenter.Y;
+                normalizedCenter.Y = oldCenterX;
+            }
+
+            return Vector2.Modulate(normalizedCenter, sprite.SizeInternal);
+        }
+
         internal void CalculateBoundingBox()
         {
             // update the sprite bounding box
             var halfSpriteSize = Sprite?.Size / 2 ?? Vector2.Zero;
+            var centerOffset = CalculateCenterOffset(Sprite);
 
             // Only calculate if we've changed...
-            if (lastWorldMatrix != WorldMatrix || lastHalfSpriteSize != halfSpriteSize || lastSpriteType != SpriteType)
+            if (lastWorldMatrix != WorldMatrix || lastHalfSpriteSize != halfSpriteSize || lastCenterOffset != centerOffset || lastSpriteType != SpriteType)
             {
                 Vector3 halfBoxSize;
                 var boxWorldPosition = WorldMatrix.TranslationVector;
@@ -81,10 +103,15 @@ namespace Stride.Rendering.Sprites
                     // Make a gross estimation here as we don't have access to the camera view matrix
                     // TODO: move this code or grant camera view matrix access to this processor
                     var maxScale = Math.Max(WorldMatrix.Row1.Length(), Math.Max(WorldMatrix.Row2.Length(), WorldMatrix.Row3.Length()));
-                    halfBoxSize = maxScale * halfSpriteSize.Length() * Vector3.One;
+                    var maxLocalExtent = new Vector2(MathF.Abs(centerOffset.X) + halfSpriteSize.X, MathF.Abs(centerOffset.Y) + halfSpriteSize.Y);
+                    halfBoxSize = maxScale * maxLocalExtent.Length() * Vector3.One;
                 }
                 else
                 {
+                    boxWorldPosition.X -= centerOffset.X * WorldMatrix.M11 + centerOffset.Y * WorldMatrix.M21;
+                    boxWorldPosition.Y -= centerOffset.X * WorldMatrix.M12 + centerOffset.Y * WorldMatrix.M22;
+                    boxWorldPosition.Z -= centerOffset.X * WorldMatrix.M13 + centerOffset.Y * WorldMatrix.M23;
+
                     halfBoxSize = new Vector3(
                         Math.Abs(WorldMatrix.M11 * halfSpriteSize.X) + Math.Abs(WorldMatrix.M21 * halfSpriteSize.Y),
                         Math.Abs(WorldMatrix.M12 * halfSpriteSize.X) + Math.Abs(WorldMatrix.M22 * halfSpriteSize.Y),
@@ -97,6 +124,7 @@ namespace Stride.Rendering.Sprites
                 // Save current state for next check
                 lastWorldMatrix = WorldMatrix;
                 lastHalfSpriteSize = halfSpriteSize;
+                lastCenterOffset = centerOffset;
                 lastSpriteType = SpriteType;
             }
         }
