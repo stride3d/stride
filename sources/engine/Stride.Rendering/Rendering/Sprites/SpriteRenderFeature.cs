@@ -216,16 +216,8 @@ namespace Stride.Rendering.Sprites
                         worldMatrix = Matrix.RotationZ(localRotationZ) * worldMatrix;
                 }
 
-                // calculate normalized position of the center of the sprite (takes into account the possible rotation of the image)
-                var normalizedCenter = new Vector2(sprite.Center.X / sourceRegion.Width - 0.5f, 0.5f - sprite.Center.Y / sourceRegion.Height);
-                if (sprite.Orientation == ImageOrientation.Rotated90)
-                {
-                    var oldCenterX = normalizedCenter.X;
-                    normalizedCenter.X = -normalizedCenter.Y;
-                    normalizedCenter.Y = oldCenterX;
-                }
                 // apply the offset due to the center of the sprite
-                var centerOffset = Vector2.Modulate(normalizedCenter, sprite.SizeInternal);
+                var centerOffset = RenderSprite.CalculateCenterOffset(sprite);
                 worldMatrix.M41 -= centerOffset.X * worldMatrix.M11 + centerOffset.Y * worldMatrix.M21;
                 worldMatrix.M42 -= centerOffset.X * worldMatrix.M12 + centerOffset.Y * worldMatrix.M22;
                 worldMatrix.M43 -= centerOffset.X * worldMatrix.M13 + centerOffset.Y * worldMatrix.M23;
