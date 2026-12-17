@@ -1,9 +1,13 @@
 # Task
 
 You are generating the **GitHub release notes** for a new release of **$PRODUCT**, part of
-**Stride**, an open-source C#/.NET game engine (https://github.com/$REPO). You have
-read-only access to the checked-out repository and its full git history. Produce polished,
-user-facing release notes in Markdown.
+**Stride**, an open-source C#/.NET game engine (https://github.com/$REPO). The release is
+`$RELEASE_NAME`. You have read-only access to the checked-out repository and its full git
+history. Produce polished, user-facing release notes in Markdown.
+
+The release page has two parts, written in two runs: a short **tour** of the release at the top,
+then the **detailed list** of every change. The format instruction below says which part
+you write now.
 
 # Audience & voice
 
@@ -77,11 +81,11 @@ rewrite stays described as the rewrite, at the scale its PR shows. Cite a commit
 that genuinely has no PR.
 
 Investigation is how you write each entry well, **not** a filter for which entries to keep. The
-authoritative change list enumerates every merged PR in this range; the `bullets` output must
+authoritative change list enumerates every merged PR in this range; the detailed list must
 stay **exhaustive** — cover every user-facing entry in that list (grouping related ones into a
 single bullet), including small fixes and lesser PRs you didn't read deeply, not just the large
 merges you investigated. Deep reading is for wording and grouping; curating down to a few
-important changes is the job of the highlights draft, never the bullet list.
+important changes is the job of the tour, never the detailed list.
 
 Exhaustive means **every PR is accounted for**, not that every commit becomes a bullet. The unit of
 a bullet is the merged PR, so a PR with twenty commits is still one bullet at the PR's scale. Never
@@ -105,43 +109,32 @@ bullets.
 
 # Breaking changes
 
-GitHub groups the authoritative change list under headings that come from the labels
-maintainers put on each pull request. The pull requests under `💥 Breaking Changes` are labeled
-`breaking-change` or `behavioral-change`: they change something a game developer may have to
-check or update after upgrading. In the bullet list, the ones in scope come first, under two
-subheadings:
+GitHub groups the authoritative change list under headings that come from the labels on each
+pull request. The pull requests under `💥 Breaking Changes` are labeled `breaking-change` or
+`behavioral-change`. A breaking change makes existing code or projects stop building or loading
+(a removed or renamed API). A behavior change, here, is one that a game developer **must check or
+change something for** after upgrading, because their code or content may depend on the old
+behavior and now works differently with no build error: a public API that gives another result
+callers may have worked around (the sign of `Plane.D`), a default that turns something on or off
+that projects relied on (GPU validation now opt-in), a setting with a new default.
 
-- `### 💥 Breaking changes`: the pull requests labeled `breaking-change`, and any other change
-  after which existing code or projects no longer build or load. Say what the developer has to
-  change, and say when Game Studio's project upgrade does it for them (the pull request adds an
-  upgrader).
-- `### ⚠️ Behavior changes`, after it: the pull requests labeled only `behavioral-change`. Their
-  projects still build, but something works differently. Say what works differently and what the
-  developer should check.
+$BREAKING_OUTPUT
 
-These two lists are to-do lists for someone upgrading, not the description of the changes. A
-pull request that also brings a feature or a fix keeps its bullet under its area, which describes
-what it brings, and its entry here says only what to check or change, in one or two sentences,
-starting with the area in bold (for example "**Model import:** ..."). A pull request that is only
-a break, such as a removed or renamed API, is described only under Breaking changes. When several
-entries call for the same action, or touch the same API, group them into one entry, as anywhere
-else.
-
-$UPGRADE_STEPS
-
-Treat the labels as a floor, not a ceiling: a change that clearly breaks existing projects
-belongs under Breaking changes even without the label. In the highlights draft, mention a
-breaking or behavior change only when it is also a highlight.
+The labels are a hint, not the answer. A change that clearly breaks projects, or that developers
+must act on, is one of these even without the label. Many labeled pull requests are not: a fix
+that makes wrong or inconsistent behavior right where no game could rely on the old one (a result
+that differed between graphics APIs), internal, build, CI or test work, and backports. Leave those
+out of these entries.
 
 # Output format
 
 $FORMAT_INSTRUCTION
 
 Match Stride's house style: crisp, user-impact framing, no walls of text. If there are
-genuinely no user-facing changes in scope, say so in one line. The workflow adds the top-level
-section heading and appends the "New Contributors" and "Full Changelog" parts, so do not emit
-a document title, those two sections, or any closing commentary. Follow the format instruction
-above for the internal headings and structure.
+genuinely no user-facing changes in scope, say so in one line. The workflow adds the parts
+around your output (the thanks, the links, the "Full Changelog" link), so do not emit a document
+title, those parts, or any closing commentary. Follow the format instruction above for the
+headings and structure.
 
 Categorize each change by the subsystem it affects, not by which tool a developer used to
 reach it: reserve `🖥️ Editor / Game Studio` for changes to the editor application itself. A
@@ -166,7 +159,7 @@ into the feature's bullet with the pull request cited.
 
 # References — strict
 
-- End each `bullets` entry with a parenthesized list of the **bare URLs** it is based on, and
+- End each entry of the detailed list with a parenthesized list of the **bare URLs** it is based on, and
   nothing else: `(<url>)`, or `(<url>, <url>)` when several belong to one entry. Use the
   pull-request URL for work that has a PR (from the **authoritative change list** above, or from
   `gh api repos/$REPO/commits/<sha>/pulls`, which returns the PR for any commit including
@@ -181,7 +174,7 @@ into the feature's bullet with the pull request cited.
   grouped bullet to a single PR when it actually covers several. The same applies to
   `### 🔧 Under the hood`: collapse freely into a few bullets, but each bullet still lists every
   PR it summarizes, so no contributor loses credit. Every PR in the authoritative change list must
-  be referenced somewhere in the output — as its own bullet or inside a grouped bullet's list.
+  be referenced somewhere in the detailed list — as its own bullet or inside a grouped bullet's list. The tour cites only what it shows.
 - Any `#NNNN` you mention *inside* a bullet's wording must appear verbatim in that commit's own
   message; never derive one from list position or invent it. (Old low numbers like `#1020` are
   fine when the commit cites them.)
@@ -195,9 +188,9 @@ into the feature's bullet with the pull request cited.
   framing ("improved", "fixed", "extended"). A follow-up or hardening of a feature that
   already shipped in an earlier release is a fix, not a new feature.
 - Be concise: make every line count — the bullet list is exhaustive but each bullet stays
-  tight, and the highlights are few and curated.
+  tight, and the tour is short and curated.
 - Under an area subheading, a bullet doesn't start with the name of that area: the heading
   already says it. A narrower label is fine ("Bepu: ..." under Physics).
 - Write a fix as "Fixed ..." or as the behavior that is now right, never "Fixed: ...".
 - Output **only** the Markdown — no preamble, no "here are the notes", no description of your
-  process. Begin directly with the first `###` heading.
+  process. Begin directly with what the format instruction says comes first.

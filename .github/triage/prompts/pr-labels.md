@@ -25,7 +25,7 @@ Area meanings: `area-Graphics` (graphics API, rendering, materials, particles, v
 
 ## Flags
 
-Set a flag only when the diff shows it, not because the description claims it. Each flag asks the PR for a section in the upgrade guide, and puts it in the "Good to know" of the release notes: set one only for what a game developer must act on after upgrading.
+Set a flag only when the diff shows it, not because the description claims it. Each flag asks the PR for a section in the upgrade guide, and puts it in the "Breaking and behavior changes" of the release notes: set one only for what a game developer must act on after upgrading.
 
 - `breaking_change`: user code or projects can stop compiling or loading: a public type or member removed, renamed or changed in signature, a serialized format changed without an upgrader, a required project change. Internal and `[Obsolete]`-only changes are not breaking.
 - `behavioral_change`: not breaking, but a game developer **must check or change something in their project** after upgrading, because their code or content may depend on the old behavior, and now works differently with no build error. The test: could a game that worked with the old behavior now do something wrong, until its developer changes it? For example:
@@ -57,12 +57,13 @@ A backport gets no `breaking_change` either.
 
 `upgrade_guide_draft`: only when you set `breaking_change` or `behavioral_change`, else an empty string. A draft of the section the PR should add to the upgrade guide (`docs/upgrade/X.Y.md`), under **Needs your review**, for a game developer who upgrades: plain, simple English, short sentences, no em dashes. Write only what the diff shows:
 
-- `### <title>`: a few plain words that name the feature or the API, such as `### Models and normal maps`. No code, links or punctuation.
-- What changed, and which projects it affects, in a few short sentences.
+- First line: `### <Area>`, the area of the guide it goes in, in one or two plain words, such as `### Shaders`, `### Graphics` or `### Core`. Then `#### <title>`: a few plain words that name the feature or the API, such as `#### Models and normal maps`. No code, links or punctuation.
+- First sentence: what changed, from what to what, or what was removed, such as "Models now get correct tangents when they are built, in every format." The release notes show it alone as the summary of the section, so it must make sense on its own: no background first.
+- Then which projects it affects, and why it changed when that helps, in a few short sentences.
 - How the developer notices it: the build error it gives, or, when it gives none, what to check.
 - What to do, concretely. When code changes, a short before and after example in a code block.
 - Last line, exactly: `Changed by [#PR](PR_URL).`
 
-When the PR adds an upgrader (a code or package upgrader that `StridePackageUpgrader` runs) that makes the whole change, the section belongs under **Upgrade steps** instead: still write the draft, and say in its first sentence that an upgrade step makes it.
+When the PR adds an upgrader (a code or package upgrader that `StridePackageUpgrader` runs) that makes the whole change, the section belongs under **Upgrade steps** instead: still write the draft, and say right after its first sentence that an upgrade step makes it.
 
 `reason`: one or two short sentences for the maintainers: why these areas and type, what the flags are based on, and why these suites.

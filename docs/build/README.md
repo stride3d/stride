@@ -137,6 +137,7 @@ Another version of Lavapipe can render slightly different images, so compare wit
 
 - [SDK-GUIDE.md](SDK-GUIDE.md) — Stride build SDK internals (target structure, project SDK selection, native build modes)
 - [versioning.md](versioning.md) — versioning &amp; release: engine version, per-checkout `-devN` dev versions, the release flow, and sample/template package versions
+- [releasing.md](releasing.md) — the steps of a release manager for each release: the draft notes, the tests, the docs, the approval and the announcement, with the highlights of the first beta and first stable release of an X.Y
 - [aot.md](aot.md) — NativeAOT &amp; trimming: publishing games, feature switches for optional subsystems, keeping the engine AOT-clean
 - [plugins.md](plugins.md) — plugins: runtime, Assets and Editor packages, how the tools find them, plugins inside a game's solution, the `stride-plugin` and `stride-plugin-example` templates
 - [../../sources/templates/README.md](../../sources/templates/README.md) — `dotnet new` template packages (Stride.Templates.Games / .Games.Starters / .Samples): end-user usage, local dev workflow, adding a new sample

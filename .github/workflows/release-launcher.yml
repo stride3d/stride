@@ -472,7 +472,7 @@ jobs:
 
   #
   # AI release notes, off the Deploy critical path (see release-notes-apply.yml). Runs after
-  # the release exists; replaces the scoped git-log body with the AI bullet list. The separate
+  # the release exists; replaces the scoped git-log body with the AI release notes. The separate
   # job fetches the tag gh release create pushed, so no local-tag mirror step is needed.
   #
   ReleaseNotes:

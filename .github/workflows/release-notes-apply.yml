@@ -2,7 +2,8 @@ name: "Release Notes: Apply (reusable)"
 
 # Shared release-notes step used by every release workflow (engine/cli/launcher/vspackage)
 # and by the on-demand "Release Notes: Generate" workflow. It checks out the repo, runs the
-# ai-release-notes action (bullets -> release body, highlights draft -> run summary), and
+# ai-release-notes action (the release body, and the draft of the upgrade guide's missing
+# sections), writes the body to the release (apply) or to the draft release of a deploy (draft), and
 # uploads each output as a downloadable artifact. Keeping it here avoids repeating the same
 # job in five places.
 
@@ -10,7 +11,7 @@ on:
   workflow_call:
     inputs:
       to:
-        description: Range end (tag/SHA/branch). Defaults to `tag`, else HEAD.
+        description: Range end (tag/SHA/branch). Defaults to `tag` when it exists, else to the target of its draft release, else HEAD.
         required: false
         default: ''
         type: string
@@ -20,7 +21,7 @@ on:
         default: ''
         type: string
       tag:
-        description: Release tag to apply to (when apply=true) and the base for deriving `from`.
+        description: Release tag to apply to (when apply=true) or to draft (when draft=true), and the version that gives `from`. It may not exist yet.
         required: false
         default: ''
         type: string
@@ -39,17 +40,30 @@ on:
         default: ''
         type: string
       apply:
-        description: Write the generated bullet notes to the `tag` release body.
+        description: Write the generated notes to the body of the `tag` release, draft or published.
         required: false
         default: false
         type: boolean
-      add-contributors:
-        description: Append GitHub's "New Contributors" section (engine release only).
+      draft:
+        description: >-
+          Create a draft release for `tag` with the generated notes, its tag to be made at `to`.
+          A draft of `to` that exists already is left as it is; a draft of another commit gets the
+          new notes and `to`; a published release is left as it is.
+        required: false
+        default: false
+        type: boolean
+      release-title:
+        description: Title of the draft release.
+        required: false
+        default: ''
+        type: string
+      prerelease:
+        description: Mark the draft release as a prerelease.
         required: false
         default: false
         type: boolean
       docs-notes:
-        description: Use the written release notes from stride-docs (engine release only).
+        description: Use the documentation and the upgrade guide of the engine (engine release only).
         required: false
         default: false
         type: boolean
@@ -57,21 +71,31 @@ on:
       bot-private-key:
         description: >-
           The Stride Bot app's private key. Its write-capable token does the checkout, the changelog fetch,
-          author resolution, and editing the release body on apply; the job's built-in GITHUB_TOKEN is
-          read-only and cannot apply. Never exposed to the model's tool calls.
+          author resolution, and writing the release body on apply or draft; the job's built-in GITHUB_TOKEN
+          is read-only and cannot. Never exposed to the model's tool calls.
         required: true
       anthropic-api-key:
         description: Anthropic API key. If empty, note generation no-ops.
         required: false
+    outputs:
+      release-url:
+        description: The page of the draft release (draft=true), whether this run created it or it existed already.
+        value: ${{ jobs.Generate.outputs.release-url }}
+      release-state:
+        description: "`created` (a new draft), `draft` (a draft of this commit that existed already), `replaced` (a stale draft of another commit, now with these notes), `published`, or empty."
+        value: ${{ jobs.Generate.outputs.release-state }}
 
 jobs:
   Generate:
     runs-on: ubuntu-latest
     # The built-in GITHUB_TOKEN is read-only and goes to the model; the write-capable Stride Bot
-    # token applies the notes and never reaches it.
+    # token writes the notes and never reaches it.
     permissions:
       contents: read
       pull-requests: read  # let the model trace commits to their PRs (gh api / gh pr)
+    outputs:
+      release-url: ${{ steps.draft.outputs.url }}
+      release-state: ${{ steps.draft.outputs.state }}
     steps:
       - name: Get the Stride Bot token
         id: bot
@@ -88,38 +112,123 @@ jobs:
           fetch-tags: true
           token: ${{ steps.bot.outputs.token }}
 
-      # Failures go red rather than passing silently; this job runs after the deploy, so that
-      # never rolls back a release.
+      # The release that `tag` names, looked up with the Bot token: only a token that can write
+      # sees drafts. A draft's tag doesn't exist until Deploy pushes it, so unless `to` names
+      # another end, its notes end at its target commit.
+      - name: Find the release
+        id: release
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          TAG: ${{ inputs.tag }}
+          TO: ${{ inputs.to }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          RANGE_END="$TO"
+          if [ -n "$TAG" ]; then
+            if INFO=$(gh release view "$TAG" --json isDraft,targetCommitish --jq 'if .isDraft then "draft\t\(.targetCommitish)" else "published\t" end' 2>/dev/null); then
+              TARGET="${INFO#*$'\t'}"
+              if [ "${INFO%%$'\t'*}" = draft ] && ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null \
+                && { [ -z "$TO" ] || [ "$TO" = "$TAG" ]; }; then
+                # The target is a commit, or a branch for a draft made by hand.
+                RANGE_END=$(git rev-parse -q --verify "$TARGET^{commit}" || git rev-parse "origin/$TARGET^{commit}")
+                echo "::notice::$TAG is a draft release: its notes end at its target, $TARGET ($RANGE_END)."
+              fi
+            elif [ "$APPLY" = "true" ]; then
+              echo "::warning::apply is on, but there is no release $TAG; generating without applying."
+              APPLY=false
+            fi
+          fi
+          { echo "to=$RANGE_END"; echo "apply=$APPLY"; } >> "$GITHUB_OUTPUT"
+
+      # Failures go red rather than passing silently. They never block a release: without notes,
+      # it is published with GitHub's generated notes.
       - id: notes
         uses: ./.github/actions/ai-release-notes
         with:
-          to: ${{ inputs.to }}
+          to: ${{ steps.release.outputs.to }}
           from: ${{ inputs.from }}
           tag: ${{ inputs.tag }}
           tag-match: ${{ inputs.tag-match }}
           product: ${{ inputs.product }}
           scope: ${{ inputs.scope }}
-          apply: ${{ inputs.apply }}
-          add-contributors: ${{ inputs.add-contributors }}
+          apply: ${{ steps.release.outputs.apply == 'true' }}
           docs-notes: ${{ inputs.docs-notes }}
           anthropic-api-key: ${{ secrets.anthropic-api-key }}
           github-token: ${{ steps.bot.outputs.token }}      # write-capable: shell reads + apply
           readonly-token: ${{ github.token }}         # read-only: the model's own tool calls
 
+      # The draft that the release manager reads and edits before approving the deploy, which
+      # publishes it. Its tag doesn't exist yet: Deploy pushes it, then publishes. A draft of the
+      # same commit is a re-run: it keeps its body, which may have edits. A draft of another commit
+      # is stale (a deploy rejected, then run again on a newer commit with the same version): it
+      # gets the new notes and commit, and its old body goes to the summary and an artifact, so its
+      # edits can be carried over. A published release is never touched.
+      - name: Create the draft release
+        id: draft
+        if: ${{ inputs.draft && steps.notes.outputs.notes-file != '' }}
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          TAG: ${{ inputs.tag }}
+          TO: ${{ steps.release.outputs.to }}
+          TITLE: ${{ inputs.release-title }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          NOTES: ${{ steps.notes.outputs.notes-file }}
+        run: |
+          TARGET=$(git rev-parse "${TO:-HEAD}^{commit}")
+          # draft or published, then the target commit (or branch) of a draft
+          if INFO=$(gh release view "$TAG" --json isDraft,targetCommitish --jq 'if .isDraft then "draft\t\(.targetCommitish)" else "published\t" end' 2>/dev/null); then
+            STATE="${INFO%%$'\t'*}"
+            OLD_TARGET="${INFO#*$'\t'}"
+            if [ "$STATE" = published ]; then
+              echo "::notice::Release $TAG is already published: its body is left as it is."
+            elif [ "$OLD_TARGET" = "$TARGET" ]; then
+              echo "::notice::The draft release $TAG is of this commit already: its body is left as it is."
+            else
+              OLD_BODY="$PWD/release-body-before-draft.md"
+              gh release view "$TAG" --json body --jq .body > "$OLD_BODY"
+              gh release edit "$TAG" --notes-file "$NOTES" --target "$TARGET"
+              STATE=replaced
+              echo "::warning::The draft release $TAG was of $OLD_TARGET: it now has the notes of $TARGET. Its old body is in this job's summary and the release-body-before artifact: carry its edits over by hand."
+              {
+                echo "> [!WARNING]"
+                echo "> The draft release $TAG was of another commit, \`$OLD_TARGET\`. Its body is now the notes above, of \`$TARGET\`. Edits made to the old draft are below: carry them over by hand."
+                echo
+                echo "<details><summary>Body of the replaced draft</summary>"
+                echo
+                echo '````markdown'
+                cat "$OLD_BODY"
+                echo '````'
+                echo
+                echo "</details>"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            PRERELEASE_ARG=()
+            [ "$PRERELEASE" = "true" ] && PRERELEASE_ARG=(--prerelease)
+            gh release create "$TAG" --draft --title "${TITLE:-$TAG}" --target "$TARGET" \
+              --notes-file "$NOTES" "${PRERELEASE_ARG[@]}"
+            STATE=created
+            echo "::notice::Created the draft release $TAG."
+          fi
+          URL=$(gh release view "$TAG" --json url --jq .url)
+          { echo "state=$STATE"; echo "url=$URL"; } >> "$GITHUB_OUTPUT"
+
       # always(): when applying failed, this artifact is the copy a maintainer needs.
-      - name: Upload bullet notes artifact
+      - name: Upload release notes artifact
         if: ${{ always() && steps.notes.outputs.notes-file != '' }}
         uses: actions/upload-artifact@v7
         with:
-          name: release-notes-bullets
+          name: release-notes
           path: ${{ steps.notes.outputs.notes-file }}
 
-      - name: Upload highlights draft artifact
-        if: ${{ always() && steps.notes.outputs.highlights-file != '' }}
+      # The body that apply or a stale draft replaced: GitHub keeps no history of a release body.
+      - name: Upload the replaced release body
+        if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: release-notes-highlights
-          path: ${{ steps.notes.outputs.highlights-file }}
+          name: release-body-before
+          path: release-body-before-*.md
+          if-no-files-found: ignore
 
       - name: Upload upgrade guide draft artifact
         if: ${{ always() && steps.notes.outputs.upgrade-guide-file != '' }}

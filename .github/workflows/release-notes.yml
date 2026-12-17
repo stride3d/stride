@@ -19,40 +19,32 @@ on:
         default: ''
         type: string
       apply-to-release:
-        description: Replace the notes on the existing release named by 'to'. Unticked, or if no such release exists, only generates a preview.
+        description: Replace the notes of the release named by 'to', draft or published (for example once the highlights of the docs changed). For a draft, the notes end at its target commit. Unticked, or if no such release exists, only generates a preview.
         required: false
         default: false
         type: boolean
-      add-contributors:
-        description: Append GitHub's "New Contributors" section (repo-wide for the range).
-        required: false
-        default: true
-        type: boolean
       docs-notes:
-        description: Use the written release notes from stride-docs (engine only). For the first stable X.Y release, master's notes (without their breaking changes) also open the release body; a later patch links to them.
+        description: Use the documentation and the upgrade guide of the engine (engine only). The first release of an X.Y opens with the Highlights of its notes on stride-docs master; Breaking and behavior changes come from the upgrade guide.
         required: false
         default: true
         type: boolean
 
 jobs:
   # Detect the product from the 'to' tag prefix (releases/ cli/ vspackage/ launcher/); a
-  # SHA/branch/HEAD (no product prefix) is treated as the engine. Also validate the apply
-  # target: applying needs 'to' to be an EXISTING release tag (releases are keyed by tag, so a
-  # SHA can't be applied to); otherwise generate without applying.
+  # SHA/branch/HEAD (no product prefix) is treated as the engine. Applying needs 'to' to be a
+  # release tag (releases are keyed by tag, so a SHA can't be applied to); otherwise generate
+  # without applying.
   Config:
     runs-on: ubuntu-latest
     outputs:
       product: ${{ steps.cfg.outputs.product }}
       tag-match: ${{ steps.cfg.outputs.tag-match }}
       scope: ${{ steps.cfg.outputs.scope }}
-      apply-tag: ${{ steps.cfg.outputs.apply-tag }}
+      tag: ${{ steps.cfg.outputs.tag }}
       docs-notes: ${{ steps.cfg.outputs.docs-notes }}
     steps:
       - id: cfg
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # No checkout here, so gh cannot infer the repo and every `gh release view` fails.
-          GH_REPO: ${{ github.repository }}
           TO: ${{ inputs.to }}
           APPLY: ${{ inputs.apply-to-release }}
           DOCS_NOTES: ${{ inputs.docs-notes }}
@@ -65,15 +57,13 @@ jobs:
           esac
           # stride-docs only has release notes for the engine.
           case "$M" in releases/*) D="$DOCS_NOTES" ;; *) D=false ;; esac
-          APPLY_TAG=""
-          if [ "$APPLY" = "true" ]; then
-            if [ -n "$TO" ] && gh release view "$TO" >/dev/null 2>&1; then
-              APPLY_TAG="$TO"
-            else
-              echo "::warning::apply-to-release is on, but '$TO' is not an existing release tag; generating without applying."
-            fi
+          # A release tag, which may be the pending tag of a draft: release-notes-apply.yml looks
+          # the release up with the Bot token, as the built-in token here cannot see drafts.
+          case "$TO" in releases/*|cli/*|vspackage/*|launcher/*) T="$TO" ;; *) T="" ;; esac
+          if [ "$APPLY" = "true" ] && [ -z "$T" ]; then
+            echo "::warning::apply-to-release is on, but '$TO' is not a release tag; generating without applying."
           fi
-          { echo "product=$P"; echo "tag-match=$M"; echo "scope=$S"; echo "apply-tag=$APPLY_TAG"; echo "docs-notes=$D"; } >> "$GITHUB_OUTPUT"
+          { echo "product=$P"; echo "tag-match=$M"; echo "scope=$S"; echo "tag=$T"; echo "docs-notes=$D"; } >> "$GITHUB_OUTPUT"
 
   Notes:
     needs: Config
@@ -84,12 +74,11 @@ jobs:
     with:
       to: ${{ inputs.to }}
       from: ${{ inputs.from }}
-      tag: ${{ needs.Config.outputs.apply-tag }}
+      tag: ${{ needs.Config.outputs.tag }}
       tag-match: ${{ needs.Config.outputs.tag-match }}
       product: ${{ needs.Config.outputs.product }}
       scope: ${{ needs.Config.outputs.scope }}
-      apply: ${{ needs.Config.outputs.apply-tag != '' }}
-      add-contributors: ${{ inputs.add-contributors }}
+      apply: ${{ inputs.apply-to-release && needs.Config.outputs.tag != '' }}
       docs-notes: ${{ needs.Config.outputs.docs-notes == 'true' }}
     secrets:
       bot-private-key: ${{ secrets.STRIDE_BOT_PRIVATE_KEY }}  # shell reads + apply (model uses the read-only GITHUB_TOKEN)
