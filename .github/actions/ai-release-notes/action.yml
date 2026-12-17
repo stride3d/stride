@@ -181,6 +181,13 @@ runs:
           fi
         }
         MAJOR_MINOR=$(major_minor "${VERSION_REF:-$TO}")
+        # X.Y.Z of the release, the same way: the "Since Stride" line of the guide sections drafted for it.
+        if [[ "${VERSION_REF:-$TO}" =~ ([0-9]+\.[0-9]+\.[0-9]+)[^/]*$ ]]; then
+          SECTION_VERSION="${BASH_REMATCH[1]}"
+        else
+          SECTION_VERSION=$(git show "${VERSION_REF:-$TO}:sources/shared/SharedAssemblyInfo.cs" 2>/dev/null \
+            | perl -0ne 'print "$1.$2" if /const string MajorMinor = "(\d+\.\d+)".*?const string Patch = "(\d+)"/s' || true)
+        fi
         # A release whose range starts in an older X.Y (the first beta, the first stable release) is
         # the first one of X.Y that its users see: its tour shows the highlights of all of X.Y.
         NEW_MINOR=0
@@ -285,8 +292,9 @@ runs:
         @INDEX@
 
         Find the release notes that describe **this** release (`@TAG@`), if any, with Glob, Grep
-        and Read: its entry in a `## Changelog`, or, for the first release of a minor version, the
-        highlights of that version. Prefer `master/`. Use a PR draft only when master has nothing
+        and Read: its entry in a `## Changelog`, for the first release of a minor version the
+        highlights of that version, and the highlights that a patch release added, whose first line
+        names it (`Since Stride 4.5.13`). Prefer `master/`. Use a PR draft only when master has nothing
         for this release, or the draft is clearly the newer version of the same notes. If no notes
         match this release (for example a patch release whose changes they don't cover), ignore
         them all.
@@ -761,6 +769,7 @@ runs:
           PROMPT="${PROMPT//\$WRITTEN_NOTES/"$DOCS_SECTION"}"
           PROMPT="${PROMPT//\$BREAKING_OUTPUT/"$BREAKING"}"
           PROMPT="${PROMPT//\$GUIDE_VERSION/"$GUIDE_VERSION"}"
+          PROMPT="${PROMPT//\$SECTION_VERSION/"$SECTION_VERSION"}"
           PROMPT="${PROMPT//\$GUIDE_NOTE/"$GUIDE_NOTE"}"
           PROMPT="${PROMPT//\$MISSING_FILE/"$GUIDE_DIR/review-missing.md"}"
           PROMPT="${PROMPT//\$DOCS_MASTER/"$DOCS_DIR/master"}"
@@ -932,21 +941,45 @@ runs:
         fi
 
         # --- The tour: what opens the body. ---
-        # The first release of X.Y (its range starts in an older X.Y) shows the highlights of X.Y:
-        # the `## Highlights` of master's X.Y notes, when they have them. Only master: a draft in a
-        # PR is never published. Its relative links become absolute: manual and API pages to the X.Y
-        # docs, the rest unversioned, images to the LFS media URL at the docs commit read here (it
-        # serves them before the docs site is deployed, and a later docs change that moves or
-        # replaces an image leaves this release as it is). Its `###` sections are the sections of the
-        # body's Highlights as they are. Without them, and for any other release, the model writes
-        # the tour.
+        # The tour is the `## Highlights` of master's X.Y notes, when they have some for this release:
+        # all of them for the first release of X.Y (its range starts in an older X.Y), else the `###`
+        # sections that a patch release added, whose first line names it (`Since Stride 4.5.13`).
+        # Only master: a draft in a PR is never published. The `Since Stride` lines go, a section
+        # whose line names a later release stays out, and its relative links become absolute:
+        # manual and API pages to the X.Y docs, the rest unversioned, images to the LFS media URL at
+        # the docs commit read here (it serves them before the docs site is deployed, and a later
+        # docs change that moves or replaces an image leaves this release as it is). Its `###`
+        # sections are the sections of the body's Highlights as they are. Without them, the model
+        # writes the tour.
         TOUR=""
         TOUR_WARNING=""
         DOCS_NOTES_PAGE="$DOCS_DIR/master/en/release-notes/$MAJOR_MINOR.md"
-        if [ "$NEW_MINOR" = 1 ] && [ -s "$DOCS_NOTES_PAGE" ]; then
+        if [ -s "$DOCS_NOTES_PAGE" ] && { [ "$NEW_MINOR" = 1 ] || [ -n "$SECTION_VERSION" ]; }; then
           DOCS_SHA=$(git -C "$DOCS_DIR/master" rev-parse HEAD)
           TOUR=$(tr -d '\r' < "$DOCS_NOTES_PAGE" \
             | awk '/^## / { on = (tolower($0) ~ /^## highlights/); next } on' \
+            | awk -v first="$NEW_MINOR" -v release="$SECTION_VERSION" '
+                # -1, 0 or 1 as a is below, equal to or above b, two X.Y.Z versions.
+                function compare(a, b,   x, y, i) {
+                  split(a, x, "."); split(b, y, ".")
+                  for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) return x[i] + 0 < y[i] + 0 ? -1 : 1
+                  return 0
+                }
+                function flush() { if (keep) printf "%s", text; text = "" }
+                # The text before the first section belongs to the first release.
+                BEGIN { keep = first == 1 }
+                /^### / { flush(); keep = first == 1; head = 1; text = $0 "\n"; next }
+                head && /^[[:space:]]*$/ { text = text $0 "\n"; next }
+                head && /^Since Stride [0-9]+\.[0-9]+\.[0-9]+(, changed in [0-9., and]+)?[[:space:]]*$/ {
+                  head = 0; blank = 1
+                  n = split($0, words, /[ ,]+/)
+                  if (first == 1) keep = release == "" || compare(words[3], release) <= 0
+                  else for (i = 3; i <= n; i++) if (words[i] == release) keep = 1
+                  next
+                }
+                blank && /^[[:space:]]*$/ { blank = 0; next }
+                { head = 0; blank = 0; text = text $0 "\n" }
+                END { flush() }' \
             | perl -pe '
                 s{(\]\(|<img\b[^>]*\bsrc=")media/}{$1https://media.githubusercontent.com/media/'"$DOCS_REPO/$DOCS_SHA"'/en/release-notes/media/}g;
                 s{\]\(\.\./(manual|api)/([^)#]*)\.md(#[^)]*)?\)}{](https://doc.stride3d.net/'"$MAJOR_MINOR"'/en/$1/$2.html$3)}g;
@@ -954,7 +987,7 @@ runs:
                 s{\]\(([\w.-]+)\.md(#[^)]*)?\)}{](https://doc.stride3d.net/en/release-notes/$1.html$2)}g' \
             | awk 'NF { p = 1 } p')
           if [ -n "$(tr -d '[:space:]' <<< "$TOUR")" ]; then
-            echo "::notice::The tour is the Highlights of $DOCS_REPO master:en/release-notes/$MAJOR_MINOR.md."
+            echo "::notice::The tour is the Highlights$([ "$NEW_MINOR" = 1 ] || echo " of $SECTION_VERSION") of $DOCS_REPO master:en/release-notes/$MAJOR_MINOR.md."
             if grep -q 'TODO' <<< "$TOUR"; then
               TOUR_WARNING="The $MAJOR_MINOR highlights of $DOCS_REPO master still have TODOs: they are in this body."
             fi

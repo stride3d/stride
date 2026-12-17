@@ -25,11 +25,13 @@ function Get-PullRequests([string]$text, [string]$repo) {
 
 function Get-PrUrl([string]$repo, [string]$number) { "https://github.com/$repo/pull/$number" }
 
-# The first sentence of the first paragraph of prose (not a note, a list, a table or code), without its links.
+# The first sentence of the first paragraph of prose (not the "Since Stride" line, a note, a list, a table or code),
+# without its links.
 function Get-Lead([string]$text) {
     $paragraphs = ($text -split "\n\s*\n") | ForEach-Object { $_.Trim() } | Where-Object { $_ }
     foreach ($p in $paragraphs) {
         if ($p -match '^(>|\||```|~~~|[-*+] |\d+\. |<|!|#|Changed by )') { continue }
+        if ($p -match '^Since Stride \d+\.\d+\.\d+(, changed in \d+\.\d+\.\d+((,| and) \d+\.\d+\.\d+)*)?$') { continue }
         $p = ($p -replace '\s*\n\s*', ' ') -replace '\[([^\]]*)\]\([^)]*\)', '$1'
         if ($p -match '^(.+?[.!?])(?=\s|$)') { return $Matches[1] }
         return $p

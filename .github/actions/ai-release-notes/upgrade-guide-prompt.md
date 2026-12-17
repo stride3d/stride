@@ -34,6 +34,7 @@ APIs removed with no upgrade step, may share one section.
 - `#### <title>`: a few plain words that name the feature or the API, such as
   `#### Models and normal maps`. No code, links or punctuation: the title gives the address of the
   section.
+- Under the title, a line of its own: `Since Stride $SECTION_VERSION`, the release that ships the change.
 - First sentence: what changed, from what to what, or what was removed, such as
   "Models now get correct tangents when they are built, in every format." The release notes show
   it alone as the summary of the section, so it must make sense on its own: no background first.
