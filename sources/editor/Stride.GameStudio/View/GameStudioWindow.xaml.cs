@@ -80,8 +80,7 @@ namespace Stride.GameStudio.View
 
         private async Task ResetAllLayouts()
         {
-            var assets = assetEditorsManager.OpenedAssets.Select(x => x.Id).ToList();
-            if (assets.Count > 0)
+            if (assetEditorsManager.OpenedAssets.Count > 0)
             {
                 var message = Tr._p("Message", "To reset the layout, Game Studio needs to close and re-open all asset and document editors. You won't lose unsaved changes.");
                 var buttons = DialogHelper.CreateButtons(new[] { "Reset layout", "Cancel" }, 1, 2);
@@ -90,18 +89,12 @@ namespace Stride.GameStudio.View
                     return;
             }
 
-            // Close all editors
-            assetEditorsManager.CloseAllEditorWindows(null);
-
-            // Check if user cancelled closing some of the editors.
-            if (assetEditorsManager.OpenedAssets.Any())
+            // Close all editors, then apply the default layout of the editors that reopen
+            var assets = GetAssetsToOpen(assetEditorsManager.OpenedAssets.Select(x => x.Id));
+            if (!dockingLayout.ResetAllLayouts(() => assetEditorsManager.CloseAllEditorWindows(null), editorLayout: assets.Count > 0))
                 return;
 
-            // Safely reset layout
-            dockingLayout.ResetAllLayouts();
-
-            // Reopen editors
-            await ReopenAssetEditors(assets);
+            await OpenAssetEditors(assets);
         }
 
         protected override void OnClosed(EventArgs e)
@@ -223,14 +216,14 @@ namespace Stride.GameStudio.View
             {
                 // Size the window to best fit the current screen size
                 InitializeWindowSize();
-                // Load the docking layout
-                dockingLayout.ReloadCurrentLayout();
+                // Load the docking layout of the editors that open: the assets edited in the previous session, else the default scene
+                var assets = GetAssetsToOpen(dockingLayout.LoadOpenAssets());
+                dockingLayout.LoadLayout(editorLayout: assets.Count > 0);
                 // Restore visible/hidden status of panes
                 GameStudioViewModel.GameStudio.Panels.LoadFromSettings();
                 // Initialize plugins
                 Editor.Session.ServiceProvider.Get<IAssetsPluginService>().Plugins.ForEach(x => x.InitializeSession(Editor.Session));
-                // Open assets that were being edited in the previous session
-                InitialEditorsOpened = ReopenAssetEditors(dockingLayout.LoadOpenAssets().ToList());
+                InitialEditorsOpened = OpenAssetEditors(assets);
                 InitialEditorsOpened.Forget();
 
                 // Listen to clipboard
@@ -310,20 +303,25 @@ namespace Stride.GameStudio.View
         }
 
         /// <summary>
-        /// Opens assets that were being edited in the previous session.
+        /// Gets the assets of the given ids that still exist or, when there are none, the default scene.
         /// </summary>
-        /// <param name="assetIds">The list of asset ids for which to reopen the editor.</param>
-        private async Task ReopenAssetEditors(IReadOnlyCollection<AssetId> assetIds)
+        private List<AssetViewModel> GetAssetsToOpen(IEnumerable<AssetId> assetIds)
         {
-            // Open assets
             var assets = assetIds.Select(x => Editor.Session.GetAssetById(x)).NotNull().ToList();
+            if (assets.Count == 0 && GetDefaultScene(Editor.Session) is { } defaultScene)
+                assets.Add(defaultScene);
+            return assets;
+        }
+
+        /// <summary>
+        /// Opens an editor for each of the given assets, one after the other, and saves them as the open assets.
+        /// </summary>
+        private async Task OpenAssetEditors(IReadOnlyList<AssetViewModel> assets)
+        {
             if (assets.Count == 0)
-            {
-                // If no data, or none of the assets exists anymore, try to open the default scene
-                await OpenDefaultScene(Editor.Session);
                 return;
-            }
-            Editor.Session.ActiveAssetView.SelectAssets(assets.Last().Yield());
+
+            Editor.Session.ActiveAssetView.SelectAssets(assets[^1].Yield());
             foreach (var asset in assets)
             {
                 // HACK: temporary open and await asset editor sequentially
@@ -335,11 +333,11 @@ namespace Stride.GameStudio.View
             dockingLayout.SaveOpenAssets(assetEditorsManager.OpenedAssets);
         }
 
-        private async Task OpenDefaultScene(SessionViewModel session)
+        private static AssetViewModel GetDefaultScene(SessionViewModel session)
         {
             var startupPackage = session.LocalPackages.OfType<ProjectViewModel>().SingleOrDefault(x => x.IsCurrentProject);
             if (startupPackage == null)
-                return;
+                return null;
 
             var gameSettingsAsset = startupPackage.Assets.FirstOrDefault(x => x.AssetItem.UnqualifiedUrl == Assets.GameSettingsAsset.GameSettingsLocation);
             if (gameSettingsAsset == null)
@@ -362,24 +360,12 @@ namespace Stride.GameStudio.View
                 }
             }
 
-            if (gameSettingsAsset == null)
-                return;
-
             var defaultScene = ((Assets.GameSettingsAsset)gameSettingsAsset?.Asset)?.DefaultScene;
             if (defaultScene == null)
-                return;
+                return null;
 
             var defaultSceneReference = AttachedReferenceManager.GetAttachedReference(defaultScene);
-            if (defaultSceneReference == null)
-                return;
-
-            var asset = session.GetAssetById(defaultSceneReference.Id);
-            if (asset == null)
-                return;
-
-            Editor.Session.ActiveAssetView.SelectAssets(asset.Yield());
-
-            await assetEditorsManager.OpenAssetEditorWindow(asset);
+            return defaultSceneReference != null ? session.GetAssetById(defaultSceneReference.Id) : null;
         }
 
         private void OpenDebugWindow()
