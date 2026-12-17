@@ -667,7 +667,8 @@ namespace Stride.Graphics
             // Profiling labels travel through VK_EXT_debug_utils (instance-level, enabled at factory init).
             // Replaces the deprecated VK_EXT_debug_marker which required a separate device extension and
             // a VK_EXT_debug_report dependency to satisfy validation.
-            IsProfilingSupported = IsDebugMode && GraphicsAdapterFactory.GetInstance(IsDebugMode).HasDebugUtilsSupport;
+            IsProfilingSupported = (IsDebugMode || deviceCreationFlags.HasFlag(DeviceCreationFlags.GpuMarkers))
+                && GraphicsAdapterFactory.GetInstance(IsDebugMode).HasDebugUtilsSupport;
 
             // Activate VK_KHR_uniform_buffer_standard_layout (promoted Vulkan 1.2)
             // Query supported features through the aggregate per-version structs, then enable

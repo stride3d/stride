@@ -1312,7 +1312,7 @@ namespace Stride.Graphics
             // Tier 2 (tree) is added when IsDebugMode is set.
             GraphicsDevice.PushDebugScope(name);
 
-            if (!IsDebugMode)
+            if (!GraphicsDevice.IsProfilingSupported)
                 return;
 
             if (WinPixNative.IsAvailable)
@@ -1340,7 +1340,7 @@ namespace Stride.Graphics
         {
             GraphicsDevice.PopDebugScope();
 
-            if (!IsDebugMode)
+            if (!GraphicsDevice.IsProfilingSupported)
                 return;
 
             if (WinPixNative.IsAvailable)

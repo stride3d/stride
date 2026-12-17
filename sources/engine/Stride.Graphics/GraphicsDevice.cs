@@ -143,7 +143,7 @@ namespace Stride.Graphics
             ArgumentNullException.ThrowIfNull(graphicsProfiles); // TODO: Why different from Array.Empty?
 
             Adapter = adapter;
-            creationFlags = ApplyDebugOverride(creationFlags);
+            creationFlags = ApplyMarkersOverride(ApplyDebugOverride(creationFlags));
             IsDebugMode = creationFlags.HasFlag(DeviceCreationFlags.Debug);
 
             // Default fallback
@@ -196,6 +196,20 @@ namespace Stride.Graphics
                 Log.Info("Creating a normal graphics device instead of the debug device asked for (STRIDE_GRAPHICS_DEBUG=0)");
             }
             return overridden;
+        }
+
+        /// <summary>
+        ///   Applies <c>STRIDE_GRAPHICS_MARKERS=1</c>, which adds <see cref="DeviceCreationFlags.GpuMarkers"/> whatever the code asked for.
+        /// </summary>
+        private static DeviceCreationFlags ApplyMarkersOverride(DeviceCreationFlags creationFlags)
+        {
+            if (Environment.GetEnvironmentVariable("STRIDE_GRAPHICS_MARKERS") == "1")
+                creationFlags |= DeviceCreationFlags.GpuMarkers;
+
+            if (creationFlags.HasFlag(DeviceCreationFlags.GpuMarkers))
+                Log.Info("Creating a graphics device with GPU markers");
+
+            return creationFlags;
         }
 
         /// <summary>
@@ -367,10 +381,11 @@ namespace Stride.Graphics
         public bool IsDeferred { get; private set; }
 
         /// <summary>
-        ///   Gets a value indicating whether the Graphics Device supports GPU markers and profiling.
+        ///   Gets a value indicating whether the Graphics Device passes the names of profile scopes to graphics debuggers, as GPU markers.
         /// </summary>
         /// <value>
-        ///   <see langword="true"/> if the Graphics Device allows profiling and creating GPU markers; otherwise, <see langword="false"/>.
+        ///   <see langword="true"/> if the Graphics Device was created with <see cref="DeviceCreationFlags.Debug"/> or
+        ///   <see cref="DeviceCreationFlags.GpuMarkers"/> and can write GPU markers; otherwise, <see langword="false"/>.
         /// </value>
         public bool IsProfilingSupported { get; private set; }
 

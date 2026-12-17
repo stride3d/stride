@@ -19,6 +19,15 @@ public enum DeviceCreationFlags : int
     Debug = 2,
 
     /// <summary>
+    ///   Creates a Graphics Device that passes the names of profile scopes to graphics debuggers such as RenderDoc,
+    ///   without the debug layer.
+    /// </summary>
+    /// <remarks>
+    ///   A device created with <see cref="Debug"/> always does. <c>STRIDE_GRAPHICS_MARKERS=1</c> adds this flag to every device.
+    /// </remarks>
+    GpuMarkers = 1 << 30,
+
+    /// <summary>
     ///   Creates a Graphics Device requiring BGRA pixel format support, which is required for
     ///   Direct2D interoperability with Direct3D resources.
     /// </summary>

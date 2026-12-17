@@ -331,10 +331,8 @@ namespace Stride.Graphics
         {
             rendererName = Adapter.Description;
 
-            // Profiling is supported through PIX markers
-            IsProfilingSupported = true;
-
-            creationFlags = (CreateDeviceFlag) deviceCreationFlags;
+            // GpuMarkers is not a Direct3D 11 flag: CreateDevice would reject it
+            creationFlags = (CreateDeviceFlag) (deviceCreationFlags & ~DeviceCreationFlags.GpuMarkers);
 
             var d3d11 = D3D11.GetApi(window: null);
 
@@ -403,6 +401,8 @@ namespace Stride.Graphics
                 RequestedProfile = graphicsProfile;
                 break;
             }
+
+            IsProfilingSupported = IsDebugMode || deviceCreationFlags.HasFlag(DeviceCreationFlags.GpuMarkers);
 
             if (IsDebugMode)
             {
