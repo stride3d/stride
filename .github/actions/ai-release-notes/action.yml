@@ -782,18 +782,22 @@ runs:
           # Stream events so the log shows live progress; tee the stream to a file and
           # extract the final result from it.
           STREAM="$PWD/claude-$fmt.jsonl"
+          # The prompt goes in on stdin: Linux limits one argument to 128 KiB, and the pull-request
+          # list of a whole minor version is larger.
+          PROMPT_IN="$PWD/prompt-$fmt.md"
+          printf '%s\n' "$PROMPT" > "$PROMPT_IN"
           echo "Running Claude ($fmt) for $FROM..$TO (large ranges can take a few minutes)..."
           set +e
           # Give the model the read-only token in its environment only; the shell keeps the
           # write-capable one for the changelog, author lookups and apply. Falls back to it when
           # no read-only token was supplied.
           GH_TOKEN="${READONLY_TOKEN:-$GH_TOKEN}" \
-          claude -p "$PROMPT" \
+          claude -p \
             --model "$MODEL" \
             --allowedTools "$ALLOWED_TOOLS" \
             --max-turns 100 \
             --verbose \
-            --output-format stream-json < /dev/null \
+            --output-format stream-json < "$PROMPT_IN" \
             | tee "$STREAM" \
             | jq -r --unbuffered '
                 if .type=="assistant" then (.message.content[]?
