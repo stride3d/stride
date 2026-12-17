@@ -5,6 +5,7 @@ using Xunit;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
 using Stride.Graphics.Regression;
+using Stride.Rendering.Sprites;
 
 namespace Stride.Engine.Tests
 {
@@ -301,6 +302,148 @@ namespace Stride.Engine.Tests
                 Assert.Equal(sprite.SizeInPixels, clone.SizeInPixels);
                 Assert.Equal(sprite.PixelsPerUnit, clone.PixelsPerUnit);
             });
+        }
+
+        [Fact]
+        public void RenderSpriteBoundingBoxAccountsForSpriteCenter()
+        {
+            var sprite = new Sprite
+            {
+                Region = new RectangleF(0, 0, 1920, 1080),
+                PixelsPerUnit = new Vector2(100, 100),
+                // Bottom-middle pivot (equivalent to CenterFromMiddle=true with Center=(0, 540))
+                Center = new Vector2(960, 1080),
+            };
+
+            var renderSprite = new RenderSprite
+            {
+                Sprite = sprite,
+                SpriteType = SpriteType.Sprite,
+                WorldMatrix = Matrix.Identity,
+            };
+
+            renderSprite.CalculateBoundingBox();
+
+            // Sprite spans X in [-9.6, 9.6] and Y in [0, 10.8] -> center (0, 5.4, 0), extent (9.6, 5.4, 0)
+            Assert.Equal(0f, renderSprite.BoundingBox.Center.X, 4);
+            Assert.Equal(5.4f, renderSprite.BoundingBox.Center.Y, 4);
+            Assert.Equal(0f, renderSprite.BoundingBox.Center.Z, 4);
+            Assert.Equal(9.6f, renderSprite.BoundingBox.Extent.X, 4);
+            Assert.Equal(5.4f, renderSprite.BoundingBox.Extent.Y, 4);
+            Assert.Equal(0f, renderSprite.BoundingBox.Extent.Z, 4);
+
+            // Cache invalidation: changing Center without changing WorldMatrix or Size must update bounds
+            sprite.Center = new Vector2(0, 540);
+            renderSprite.CalculateBoundingBox();
+
+            // Left-middle pivot: sprite spans X in [0, 19.2] and Y in [-5.4, 5.4] -> center (9.6, 0, 0)
+            Assert.Equal(9.6f, renderSprite.BoundingBox.Center.X, 4);
+            Assert.Equal(0f, renderSprite.BoundingBox.Center.Y, 4);
+            Assert.Equal(0f, renderSprite.BoundingBox.Center.Z, 4);
+        }
+
+        [Fact]
+        public void RenderSpriteBoundingBoxTransformsCenterOffsetWithWorldMatrix()
+        {
+            var sprite = new Sprite
+            {
+                Region = new RectangleF(0, 0, 200, 100),
+                PixelsPerUnit = new Vector2(100, 100),
+                // Bottom-middle pivot: local offset (0, -0.5) -> sprite spans X in [-1, 1], Y in [0, 1]
+                Center = new Vector2(100, 100),
+            };
+
+            // Rotate +90 deg around Z, scale by 2, translate to (10, 20, 30)
+            // Local +Y maps to world -X, so center (0, +0.5, 0) maps to (-1, 0, 0) + (10, 20, 30) = (9, 20, 30)
+            var renderSprite = new RenderSprite
+            {
+                Sprite = sprite,
+                SpriteType = SpriteType.Sprite,
+                WorldMatrix = Matrix.Scaling(2f, 2f, 1f) * Matrix.RotationZ(MathUtil.PiOverTwo) * Matrix.Translation(10f, 20f, 30f),
+            };
+
+            renderSprite.CalculateBoundingBox();
+
+            Assert.Equal(9f, renderSprite.BoundingBox.Center.X, 4);
+            Assert.Equal(20f, renderSprite.BoundingBox.Center.Y, 4);
+            Assert.Equal(30f, renderSprite.BoundingBox.Center.Z, 4);
+            Assert.Equal(1f, renderSprite.BoundingBox.Extent.X, 4);
+            Assert.Equal(2f, renderSprite.BoundingBox.Extent.Y, 4);
+            Assert.Equal(0f, renderSprite.BoundingBox.Extent.Z, 4);
+        }
+
+        [Fact]
+        public void RenderSpriteBoundingBoxAccountsForRotated90SpriteCenter()
+        {
+            var sprite = new Sprite
+            {
+                Region = new RectangleF(0, 0, 200, 100),
+                PixelsPerUnit = new Vector2(100, 100),
+                Orientation = ImageOrientation.Rotated90,
+                // Right-middle of unrotated 200x100 texture -> after Rotated90, shifted +1 along Y so box centers at (0, -1, 0)
+                Center = new Vector2(200, 50),
+            };
+
+            var renderSprite = new RenderSprite
+            {
+                Sprite = sprite,
+                SpriteType = SpriteType.Sprite,
+                WorldMatrix = Matrix.Identity,
+            };
+
+            renderSprite.CalculateBoundingBox();
+
+            Assert.Equal(0f, renderSprite.BoundingBox.Center.X, 4);
+            Assert.Equal(-1f, renderSprite.BoundingBox.Center.Y, 4);
+            Assert.Equal(0f, renderSprite.BoundingBox.Center.Z, 4);
+            Assert.Equal(0.5f, renderSprite.BoundingBox.Extent.X, 4);
+            Assert.Equal(1f, renderSprite.BoundingBox.Extent.Y, 4);
+            Assert.Equal(0f, renderSprite.BoundingBox.Extent.Z, 4);
+        }
+
+        [Fact]
+        public void RenderSpriteBillboardBoundingBoxAccountsForSpriteCenter()
+        {
+            var sprite = new Sprite
+            {
+                Region = new RectangleF(0, 0, 600, 800),
+                PixelsPerUnit = new Vector2(100, 100),
+                // Bottom-middle pivot: halfSize = (3, 4), centerOffset = (0, -4) -> furthest corner at (3, 8)
+                Center = new Vector2(300, 800),
+            };
+
+            var renderSprite = new RenderSprite
+            {
+                Sprite = sprite,
+                SpriteType = SpriteType.Billboard,
+                WorldMatrix = Matrix.Scaling(2f, 2f, 2f) * Matrix.Translation(1f, 2f, 3f),
+            };
+
+            renderSprite.CalculateBoundingBox();
+
+            var expectedHalfExtent = 2f * new Vector2(3f, 8f).Length();
+            Assert.Equal(1f, renderSprite.BoundingBox.Center.X, 4);
+            Assert.Equal(2f, renderSprite.BoundingBox.Center.Y, 4);
+            Assert.Equal(3f, renderSprite.BoundingBox.Center.Z, 4);
+            Assert.Equal(expectedHalfExtent, renderSprite.BoundingBox.Extent.X, 4);
+            Assert.Equal(expectedHalfExtent, renderSprite.BoundingBox.Extent.Y, 4);
+            Assert.Equal(expectedHalfExtent, renderSprite.BoundingBox.Extent.Z, 4);
+        }
+
+        [Fact]
+        public void RenderSpriteBoundingBoxHandlesEmptyRegionWithoutNaN()
+        {
+            var renderSprite = new RenderSprite
+            {
+                Sprite = new Sprite(),
+                SpriteType = SpriteType.Sprite,
+                WorldMatrix = Matrix.Identity,
+            };
+
+            renderSprite.CalculateBoundingBox();
+
+            Assert.Equal(Vector3.Zero, renderSprite.BoundingBox.Center);
+            Assert.Equal(Vector3.Zero, renderSprite.BoundingBox.Extent);
         }
     }
 }
