@@ -3,7 +3,6 @@
 
 #if STRIDE_PLATFORM_DESKTOP
 
-using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Stride.Core.IO;
@@ -152,10 +151,10 @@ public class DirectoryWatcherTests : IDisposable
     }
 
     [SkippableFact]
-    [SupportedOSPlatform("windows")]
     public void AWatchThatCannotStartStartsOnceTheSystemAllowsIt()
     {
-        Skip.IfNot(OperatingSystem.IsWindows(), "The test makes the watch fail to start with an access rule of Windows");
+        Skip.IfNot(OperatingSystem.IsWindows() || OperatingSystem.IsLinux(), "The test denies the listing of a folder on Windows or Linux");
+        Skip.If(OperatingSystem.IsLinux() && Environment.UserName == "root", "root can list every folder");
 
         using var missed = new ManualResetEventSlim();
         watcher.ChangesMissed += (sender, e) => missed.Set();
@@ -166,12 +165,9 @@ public class DirectoryWatcherTests : IDisposable
                 created.Set();
         };
 
-        // The folder can't be listed, so its watch can't start, as on Linux past the inotify limits
-        var directory = new DirectoryInfo(testDirectory);
-        var denyList = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
-        var security = directory.GetAccessControl();
-        security.AddAccessRule(denyList);
-        directory.SetAccessControl(security);
+        // The folder can't be listed, so its watch fails, as past the inotify limits on Linux: Windows throws, .NET on Linux raises an
+        // error while the watch starts
+        SetListable(testDirectory, false);
         try
         {
             watcher.Track(testDirectory);
@@ -179,14 +175,32 @@ public class DirectoryWatcherTests : IDisposable
         }
         finally
         {
-            security.RemoveAccessRule(denyList);
-            directory.SetAccessControl(security);
+            SetListable(testDirectory, true);
         }
 
         // The check thread starts the watch, which then reports the changes
         Assert.True(missed.Wait(TimeSpan.FromSeconds(10)));
         File.WriteAllText(Path.Combine(testDirectory, "after.txt"), "content");
         Assert.True(created.Wait(TimeSpan.FromSeconds(10)));
+    }
+
+    private static void SetListable(string directory, bool listable)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var info = new DirectoryInfo(directory);
+            var denyList = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+            var security = info.GetAccessControl();
+            if (listable)
+                security.RemoveAccessRule(denyList);
+            else
+                security.AddAccessRule(denyList);
+            info.SetAccessControl(security);
+        }
+        else
+        {
+            File.SetUnixFileMode(directory, listable ? UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute : UnixFileMode.None);
+        }
     }
 
     [Fact]
