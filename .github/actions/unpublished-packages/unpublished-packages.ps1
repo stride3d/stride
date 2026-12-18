@@ -1,8 +1,9 @@
 # Makes every restore of the job take the packages of the dep-* runs listed in deps/unpublished-packages.txt
-# (one run id or run URL per line), instead of nuget.org. Those runs wait for the approval of their publish.
+# (one run URL per line, or the id of a run of $DefaultRepository), instead of nuget.org. Those runs wait for the
+# approval of their publish. The artifacts of a public repository download with the token of any run.
 param(
     [string]$List = 'deps/unpublished-packages.txt',
-    [string]$Repository = $env:GITHUB_REPOSITORY,
+    [string]$DefaultRepository = 'stride3d/stride-deps',
     [string]$Token = $env:GH_TOKEN
 )
 
@@ -11,8 +12,11 @@ $ErrorActionPreference = 'Stop'
 $runs = foreach ($line in Get-Content $List) {
     $line = ($line -replace '#.*', '').Trim()
     if (-not $line) { continue }
-    if ($line -notmatch '^(?:.*/actions/runs/)?(\d+)(?:/.*)?$') { throw "${List}: '$line' is neither a run id nor a run URL" }
-    $Matches[1]
+    if ($line -notmatch '^(?:https://github\.com/(?<repository>[^/]+/[^/]+)/actions/runs/)?(?<id>\d+)(?:/.*)?$') {
+        throw "${List}: '$line' is neither a run id nor a run URL"
+    }
+    $repository = $Matches.repository ?? $DefaultRepository
+    [pscustomobject]@{ Repository = $repository; Id = $Matches.id; Url = "$env:GITHUB_SERVER_URL/$repository/actions/runs/$($Matches.id)" }
 }
 if (-not $runs) { throw "$List lists no run: remove it" }
 
@@ -28,11 +32,11 @@ New-Item -ItemType Directory -Force $download, $feed, bin/packages | Out-Null
 
 $packages = [ordered]@{}
 foreach ($run in $runs) {
-    $artifacts = @((Invoke-RestMethod "$env:GITHUB_API_URL/repos/$Repository/actions/runs/$run/artifacts?per_page=100" -Headers $headers).artifacts |
+    $artifacts = @((Invoke-RestMethod "$env:GITHUB_API_URL/repos/$($run.Repository)/actions/runs/$($run.Id)/artifacts?per_page=100" -Headers $headers).artifacts |
         Where-Object name -like '*.nupkg')
-    if (-not $artifacts) { throw "Run $run has no .nupkg artifact" }
+    if (-not $artifacts) { throw "Run $($run.Url) has no .nupkg artifact" }
     foreach ($artifact in $artifacts) {
-        if ($artifact.expired) { throw "The $($artifact.name) artifact of run $run expired: run its workflow again" }
+        if ($artifact.expired) { throw "The $($artifact.name) artifact of run $($run.Url) expired: run its workflow again" }
         $zip = Join-Path $download "$($artifact.id).zip"
         # The download redirects to a storage URL, which gets no Authorization header
         Invoke-WebRequest $artifact.archive_download_url -Headers $headers -OutFile $zip
@@ -44,11 +48,11 @@ foreach ($run in $runs) {
                 try { $metadata = ([xml]$reader.ReadToEnd()).package.metadata } finally { $reader.Dispose() }
             } finally { $archive.Dispose() }
             $id = $metadata.id
-            if ($packages.Contains($id)) { throw "Runs $($packages[$id].Run) and $run both build $id" }
+            if ($packages.Contains($id)) { throw "Runs $($packages[$id].Run.Url) and $($run.Url) both build $id" }
             # Otherwise CI would pass on the package of nuget.org without testing this one.
             # Without the build metadata (+...), which NuGet ignores and the nuspec keeps.
             if (("$($pins[$id])" -replace '\+.*') -ne ($metadata.version -replace '\+.*')) {
-                throw "Run $run built $id $($metadata.version), but sources/Directory.Packages.props pins $($pins[$id] ?? 'no version of it')"
+                throw "Run $($run.Url) built $id $($metadata.version), but sources/Directory.Packages.props pins $($pins[$id] ?? 'no version of it')"
             }
             Copy-Item $nupkg.FullName bin/packages
             Copy-Item $nupkg.FullName $feed
@@ -99,7 +103,8 @@ if ($mapping = $config.SelectSingleNode('/configuration/packageSourceMapping')) 
 $config.Save($path)
 
 $rows = foreach ($entry in $packages.GetEnumerator()) {
-    "| $($entry.Key) | $($entry.Value.Version) | [$($entry.Value.Run)]($env:GITHUB_SERVER_URL/$Repository/actions/runs/$($entry.Value.Run)) |"
+    $run = $entry.Value.Run
+    "| $($entry.Key) | $($entry.Value.Version) | [$($run.Repository) $($run.Id)]($($run.Url)) |"
 }
 $summary = @('### Unpublished packages', '', 'This job restores these packages from the runs that built them, not from nuget.org.', '', '| Package | Version | Run |', '|---|---|---|') + $rows
 $summary | Write-Host

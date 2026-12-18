@@ -5,4 +5,4 @@ Commit: 0affb51aaf0e0de3a8b038fa32487d59754a1eed
 Stride: https://github.com/stride3d/stride @ 0a2141a095bd3a4d144fd607080f31bd917b99fc
 Built: 2026-11-25
 Workflow: https://github.com/stride3d/stride/actions/runs/45553945856
-Debug files: https://github.com/stride3d/stride/releases/tag/deps/astcenc/5.7.1.1
+Debug files: https://github.com/stride3d/stride-deps/releases/tag/deps/astcenc/5.7.1.1

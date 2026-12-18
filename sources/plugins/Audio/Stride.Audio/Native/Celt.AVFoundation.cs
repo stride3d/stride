@@ -109,7 +109,7 @@ namespace Stride.Audio
         {
             // opus_custom_decoder_ctl is C-variadic and Mono on Apple rejects __arglist in
             // DllImport ("Vararg calling convention not supported"). stride_celt_get_lookahead
-            // is a tiny non-variadic shim in libCelt.a (built from deps/Celt/celt_extras.c).
+            // is a tiny non-variadic shim in libCelt.a (built from celt/celt_extras.c of stride3d/stride-deps).
             // Re-evaluate this shim once Apple platforms move to CoreCLR — at that point a
             // pure-managed __arglist call should work and the shim can be retired.
             int delay = 0;

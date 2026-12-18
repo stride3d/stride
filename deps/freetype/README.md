@@ -10,7 +10,8 @@ Pre-built FreeType binaries for all Stride target platforms.
 
 ## Build
 
-Binaries are built using the GitHub Actions workflow `.github/workflows/dep-freetype.yml`.
+Binaries are built using the GitHub Actions workflow `.github/workflows/dep-freetype.yml` of
+[stride3d/stride-deps](https://github.com/stride3d/stride-deps).
 
 To rebuild:
 1. Trigger the "Dep: Build FreeType" workflow with the desired version tag
