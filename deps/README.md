@@ -1,15 +1,10 @@
 # Dependencies
 
 The libraries that Stride uses but doesn't build with the engine. A few folders hold third-party SDKs as they are
-released. The others are built by the `Dep: ...` workflows, which you start by hand:
-
-- The third-party libraries are built in [stride3d/stride-deps](https://github.com/stride3d/stride-deps), which has
-  their build files, their patches and their workflows. Its README explains how their versions are numbered and how to
-  debug with their debug files.
-- The wrappers of Stride (`sources/tools/Stride.TextureConverter.Wrappers/DxtWrapper`,
-  `sources/tools/Stride.Assets.Wrappers/MsdfgenWrapper` and `VhacdWrapper`) are built here, by `dep-dxtwrapper.yml`,
-  `dep-msdfgen.yml` and `dep-vhacd.yml`. They use the scripts of stride3d/stride-deps, and keep their debug files there
-  too.
+released. The others are built by the `Dep: ...` workflows of
+[stride3d/stride-deps](https://github.com/stride3d/stride-deps), which you start by hand. That repository has their
+build files, their patches and the sources of the C++ wrappers of Stride (DirectXTex, msdfgen, V-HACD). Its README
+explains how their versions are numbered and how to debug with their debug files.
 
 ## Two kinds of dependencies
 
