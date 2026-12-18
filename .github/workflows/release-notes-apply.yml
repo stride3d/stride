@@ -30,6 +30,11 @@ on:
         required: false
         default: ''
         type: string
+      tools-release:
+        description: The `tag` release of a tool, in stride-tools-releases (same owner), its git tag being here.
+        required: false
+        default: false
+        type: boolean
       product:
         description: Human-readable product name (e.g. 'the Stride CLI').
         required: true
@@ -103,6 +108,8 @@ jobs:
         with:
           client-id: ${{ vars.STRIDE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.bot-private-key }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}${{ inputs.tools-release && ',stride-tools-releases' || '' }}
           permission-contents: write
           permission-pull-requests: read
 
@@ -119,6 +126,7 @@ jobs:
         id: release
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
+          GH_REPO: ${{ inputs.tools-release && format('{0}/stride-tools-releases', github.repository_owner) || github.repository }}
           TAG: ${{ inputs.tag }}
           TO: ${{ inputs.to }}
           APPLY: ${{ inputs.apply }}
@@ -148,6 +156,7 @@ jobs:
           to: ${{ steps.release.outputs.to }}
           from: ${{ inputs.from }}
           tag: ${{ inputs.tag }}
+          tools-release: ${{ inputs.tools-release }}
           tag-match: ${{ inputs.tag-match }}
           product: ${{ inputs.product }}
           scope: ${{ inputs.scope }}

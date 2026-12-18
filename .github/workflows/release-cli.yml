@@ -4,7 +4,8 @@ name: Release CLI
 #
 # Versioned independently of the engine: the SemVer in sources/launcher/Stride.Cli/Stride.Cli.csproj
 # is the source of truth - bump <Version> by hand before a stable release. A deploy pushes to
-# NuGet.org, tags cli/<version> at the built commit, and creates a GitHub Release.
+# NuGet.org, tags cli/<version> at the built commit, and creates the GitHub Release in stride3d/stride-tools-releases,
+# so that the releases of this repository are those of the engine.
 
 on:
   workflow_dispatch:
@@ -21,6 +22,9 @@ on:
 concurrency:
   group: release-cli-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  RELEASES_REPOSITORY: ${{ github.repository_owner }}/stride-tools-releases
 
 jobs:
   Validate:
@@ -250,6 +254,8 @@ jobs:
         with:
           client-id: ${{ vars.STRIDE_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.STRIDE_RELEASE_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }},stride-tools-releases
           permission-contents: write
           permission-members: read
 
@@ -335,9 +341,12 @@ jobs:
             npx --yes @sentry/cli@2 releases finalize "$app@$VERSION"
           done
 
+      # The release tags the default branch of stride-tools-releases (its README) with the name of the tag here, and its
+      # notes name the commit it was built from.
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ steps.release.outputs.token }}
+          GH_REPO: ${{ env.RELEASES_REPOSITORY }}
           NOTES_SCOPE: ${{ needs.Package.outputs.notes-scope }}
         run: |
           TAG="cli/${{ needs.Package.outputs.version }}"
@@ -360,8 +369,11 @@ jobs:
                 echo ""
                 echo "**Full CLI changelog**: ${{ github.server_url }}/${{ github.repository }}/compare/$PREV...$TAG"
               fi
+              echo ""
+              echo "Built from ${{ github.server_url }}/${{ github.repository }}/commit/$GITHUB_SHA (tag [$TAG](${{ github.server_url }}/${{ github.repository }}/tree/$TAG))."
             } > cli-notes.md
             gh release create "$TAG" \
+              --target "$(gh api "repos/$GH_REPO" --jq .default_branch)" \
               --title "Stride CLI ${{ needs.Package.outputs.version }}" \
               --notes-file cli-notes.md \
               --latest=false \
@@ -377,7 +389,7 @@ jobs:
             echo "## Published Stride.Cli $V"
             echo ""
             echo "- [nuget.org](https://www.nuget.org/packages/Stride.Cli/$V)"
-            echo "- [GitHub Release](${{ github.server_url }}/${{ github.repository }}/releases/tag/cli/$V)"
+            echo "- [GitHub Release](${{ github.server_url }}/$RELEASES_REPOSITORY/releases/tag/cli/$V)"
             echo ""
             echo "Install: \`dotnet tool install -g Stride.Cli --version $V\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -396,6 +408,7 @@ jobs:
     uses: ./.github/workflows/release-notes-apply.yml
     with:
       tag: cli/${{ needs.Package.outputs.version }}
+      tools-release: true
       tag-match: 'cli/*'
       product: the Stride CLI
       scope: ${{ needs.Package.outputs.notes-scope }}
