@@ -63,7 +63,7 @@ namespace Stride.Assets.Tests
             catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
             {
                 // The bundled stride_msdfgen native library predates the msdfgenGenerateGlyph
-                // entry point; rebuild it via the dep-msdfgen.yml workflow to run this test.
+                // entry point; rebuild it with the dep-msdfgen.yml workflow of stride3d/stride-deps to run this test.
                 output.WriteLine($"Skipped: {e.Message}");
                 return;
             }

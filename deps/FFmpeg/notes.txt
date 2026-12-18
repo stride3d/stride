@@ -1,5 +1,5 @@
 FFmpeg 7.1.1 (LGPL libs, GPL CLI with libx264 + platform HW encoders)
-Built by .github/workflows/dep-ffmpeg.yml — re-run that workflow and copy
+Built by the dep-ffmpeg.yml workflow of stride3d/stride-deps — re-run that workflow and copy
 the artifacts to refresh.
 
 Layout:

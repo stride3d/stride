@@ -27,7 +27,7 @@ This sets `STRIDE_TESTS_GPU=1`, which skips software rendering. Note that GPU re
 
 ### Vulkan — Lavapipe
 
-[Lavapipe](https://docs.mesa3d.org/drivers/llvmpipe.html) is Mesa's CPU-based Vulkan driver (the Vulkan front-end of `llvmpipe`). The `Stride.Dependencies.Lavapipe` NuGet package provides the software-Vulkan driver (`vulkan_lvp.dll` and its ICD JSON) for Windows (x64 and arm64), Linux x64 and macOS arm64, built from Mesa source in `.github/workflows/dep-lavapipe.yml`.
+[Lavapipe](https://docs.mesa3d.org/drivers/llvmpipe.html) is Mesa's CPU-based Vulkan driver (the Vulkan front-end of `llvmpipe`). The `Stride.Dependencies.Lavapipe` NuGet package provides the software-Vulkan driver (`vulkan_lvp.dll` and its ICD JSON) for Windows (x64 and arm64), Linux x64 and macOS arm64, built from Mesa source by `.github/workflows/dep-lavapipe.yml` of [stride3d/stride-deps](https://github.com/stride3d/stride-deps).
 
 Gold images are stored under `tests/<TestProject>/Windows.Vulkan/Lavapipe/` (and `Linux.Vulkan/Lavapipe/`, plus `Android.Vulkan/Lavapipe-LinuxHost/` and `Lavapipe-WindowsHost/` for the emulator).
 
@@ -76,7 +76,7 @@ dotnet run --project build/tools/Stride.CompareGold
 
 Gold images should be generated using the **software renderers** to ensure they are reproducible in CI. Run the tests locally with the software renderer profile and commit the resulting screenshots.
 
-Important: gold images must be generated with the **same Lavapipe build** used in CI. The `Stride.Dependencies.Lavapipe` NuGet package is built from Mesa source (see `.github/workflows/dep-lavapipe.yml`) so local and CI binaries are identical. A different Mesa/Lavapipe build may produce subtly different images due to compiler flags and CPU-specific floating-point behavior.
+Important: gold images must be generated with the **same Lavapipe build** used in CI. The `Stride.Dependencies.Lavapipe` NuGet package is built from Mesa source (see `.github/workflows/dep-lavapipe.yml` of [stride3d/stride-deps](https://github.com/stride3d/stride-deps)) so local and CI binaries are identical. A different Mesa/Lavapipe build may produce subtly different images due to compiler flags and CPU-specific floating-point behavior.
 
 ### Generating Gold Across All Platforms (CI)
 

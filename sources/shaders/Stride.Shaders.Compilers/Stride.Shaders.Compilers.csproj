@@ -30,7 +30,7 @@
     <PackageReference Include="CommunityToolkit.HighPerformance" PrivateAssets="compile" />
     <!-- SPIRV-Cross: we use the managed bindings from Silk.NET but replace the native
          library with our own build (stride3d/SPIRV-Cross) which includes tessellation
-         and other fixes not yet upstream. See dep-spirv-cross.yml workflow. -->
+         and other fixes not yet upstream. See the dep-spirv-cross.yml workflow of stride3d/stride-deps. -->
     <PackageReference Include="Silk.NET.SPIRV.Cross" PrivateAssets="compile" />
     <PackageReference Include="Silk.NET.SPIRV.Cross.Native" ExcludeAssets="all" PrivateAssets="all" />
     <PackageReference Include="Stride.Dependencies.SpirvCross" PrivateAssets="compile" />

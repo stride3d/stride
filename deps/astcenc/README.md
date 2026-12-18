@@ -31,8 +31,8 @@ deps/astcenc/
 
 ## Refreshing the binaries
 
-1. Trigger the **"Dep: Build astcenc"** workflow on GitHub Actions
-   (`.github/workflows/dep-astcenc.yml`) via `workflow_dispatch`, supplying the
+1. Trigger the **"Dep: Build astcenc"** workflow on GitHub Actions of
+   [stride3d/stride-deps](https://github.com/stride3d/stride-deps) (`.github/workflows/dep-astcenc.yml`) via `workflow_dispatch`, supplying the
    astcenc git tag (e.g. `5.3.0`).
 2. Wait for the matrix to complete (~5–10 minutes across the three runners).
 3. Download the **`astcenc-all-platforms`** artifact from the workflow run.

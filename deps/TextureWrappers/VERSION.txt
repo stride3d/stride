@@ -7,4 +7,4 @@ DirectXMath: may2026
 Stride: https://github.com/stride3d/stride @ 8882c0ba218c63543b60540ba9d2c980749a80fd
 Built: 2026-12-15
 Workflow: https://github.com/stride3d/stride/actions/runs/49527054891
-Debug files: https://github.com/stride3d/stride/releases/tag/deps/dxtwrapper/2.1.1.1
+Debug files: https://github.com/stride3d/stride-deps/releases/tag/deps/dxtwrapper/2.1.1.1
