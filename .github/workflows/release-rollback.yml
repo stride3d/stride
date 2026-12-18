@@ -80,26 +80,15 @@ jobs:
         with:
           client-id: ${{ vars.STRIDE_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.STRIDE_RELEASE_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }},stride-tools-releases
           permission-contents: write
 
-      # The tools release in stride-tools-releases, except the older ones, still here. The git tag is here in any case.
       - name: Resolve tag
         id: resolve
-        env:
-          GH_TOKEN: ${{ steps.release.outputs.token }}
         run: |
           VERSION='${{ inputs.version }}'
           TAG='${{ inputs.tag }}'
           [ -n "$TAG" ] || TAG="releases/$VERSION"
-          REPOSITORY="${{ github.repository }}"
-          TOOLS="${{ github.repository_owner }}/stride-tools-releases"
-          if [[ "$TAG" != releases/* ]] && gh release view "$TAG" --repo "$TOOLS" >/dev/null 2>&1; then
-            REPOSITORY="$TOOLS"
-          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "repository=$REPOSITORY" >> "$GITHUB_OUTPUT"
           echo "::notice::Rolling back version=$VERSION tag=$TAG (dry-run=${{ inputs.dry-run }})"
 
       # Authoritative package list = the .nupkg assets on the release (fresh, no search-index lag).
@@ -113,7 +102,7 @@ jobs:
         run: |
           TAG='${{ steps.resolve.outputs.tag }}'
           VERSION='${{ inputs.version }}'
-          IDS=$(gh release view "$TAG" --repo "${{ steps.resolve.outputs.repository }}" --json assets -q '.assets[].name' 2>/dev/null \
+          IDS=$(gh release view "$TAG" --repo "${{ github.repository }}" --json assets -q '.assets[].name' 2>/dev/null \
                 | grep -E '\.nupkg$' | grep -vE '\.snupkg$' \
                 | sed -E "s/\.${VERSION}\.nupkg\$//" | sort -u | tr '\n' ' ')
           echo "ids=$IDS" >> "$GITHUB_OUTPUT"
@@ -196,8 +185,8 @@ jobs:
           TAG='${{ steps.resolve.outputs.tag }}'
           if [ "${{ inputs.dry-run }}" = "true" ]; then
             echo "DRY RUN: would delete GitHub release $TAG"
-          elif gh release view "$TAG" --repo "${{ steps.resolve.outputs.repository }}" >/dev/null 2>&1; then
-            gh release delete "$TAG" --repo "${{ steps.resolve.outputs.repository }}" --yes
+          elif gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release delete "$TAG" --repo "${{ github.repository }}" --yes
             echo "Deleted GitHub release $TAG"
           else
             echo "GitHub release $TAG not found (already gone)."

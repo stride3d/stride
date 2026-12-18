@@ -30,11 +30,6 @@ on:
         required: false
         default: ''
         type: string
-      tools-release:
-        description: The `tag` release (apply or draft) of a tool, in stride-tools-releases (same owner), its git tag being here.
-        required: false
-        default: false
-        type: boolean
       product:
         description: Human-readable product name (e.g. 'the Stride CLI').
         required: true
@@ -108,8 +103,6 @@ jobs:
         with:
           client-id: ${{ vars.STRIDE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.bot-private-key }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}${{ inputs.tools-release && ',stride-tools-releases' || '' }}
           permission-contents: write
           permission-pull-requests: read
 
@@ -126,8 +119,6 @@ jobs:
         id: release
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
-          GH_REPO: ${{ inputs.tools-release && format('{0}/stride-tools-releases', github.repository_owner) || github.repository }}
-          TOOLS_RELEASE: ${{ inputs.tools-release }}
           TAG: ${{ inputs.tag }}
           TO: ${{ inputs.to }}
           APPLY: ${{ inputs.apply }}
@@ -138,11 +129,7 @@ jobs:
               TARGET="${INFO#*$'\t'}"
               if [ "${INFO%%$'\t'*}" = draft ] && ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null \
                 && { [ -z "$TO" ] || [ "$TO" = "$TAG" ]; }; then
-                # The target is a commit, or a branch for a draft made by hand. A tools draft names its commit in its
-                # last line instead: its target is a branch of stride-tools-releases.
-                if [ "$TOOLS_RELEASE" = true ]; then
-                  TARGET=$(gh release view "$TAG" --json body --jq .body | grep -oE '^Built from .*/commit/[0-9a-f]{40}' | tail -n 1 | grep -oE '[0-9a-f]{40}$')
-                fi
+                # The target is a commit, or a branch for a draft made by hand
                 RANGE_END=$(git rev-parse -q --verify "$TARGET^{commit}" || git rev-parse "origin/$TARGET^{commit}")
                 echo "::notice::$TAG is a draft release: its notes end at its target, $TARGET ($RANGE_END)."
               fi
@@ -161,7 +148,6 @@ jobs:
           to: ${{ steps.release.outputs.to }}
           from: ${{ inputs.from }}
           tag: ${{ inputs.tag }}
-          tools-release: ${{ inputs.tools-release }}
           tag-match: ${{ inputs.tag-match }}
           product: ${{ inputs.product }}
           scope: ${{ inputs.scope }}
@@ -177,17 +163,11 @@ jobs:
       # is stale (a deploy rejected, then run again on a newer commit with the same version): it
       # gets the new notes and commit, and its old body goes to the summary and an artifact, so its
       # edits can be carried over. A published release is never touched.
-      # A tools release is in stride-tools-releases, which doesn't have the commits of this repository: its draft targets
-      # the default branch there, where Deploy's publish creates the tag, and its last line names the commit it was built
-      # from, which also tells a stale draft.
       - name: Create the draft release
         id: draft
         if: ${{ inputs.draft && steps.notes.outputs.notes-file != '' }}
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
-          GH_REPO: ${{ inputs.tools-release && format('{0}/stride-tools-releases', github.repository_owner) || github.repository }}
-          TOOLS_RELEASE: ${{ inputs.tools-release }}
-          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit
           TAG: ${{ inputs.tag }}
           TO: ${{ steps.release.outputs.to }}
           TITLE: ${{ inputs.release-title }}
@@ -195,21 +175,10 @@ jobs:
           NOTES: ${{ steps.notes.outputs.notes-file }}
         run: |
           TARGET=$(git rev-parse "${TO:-HEAD}^{commit}")
-          RELEASE_TARGET="$TARGET"
-          EXTRA_ARGS=()
-          if [ "$TOOLS_RELEASE" = true ]; then
-            printf '\nBuilt from %s/%s.\n' "$COMMIT_URL" "$TARGET" >> "$NOTES"
-            RELEASE_TARGET=$(gh api "repos/$GH_REPO" --jq .default_branch)
-            # The launcher setup is the "Latest" of that repository
-            EXTRA_ARGS=(--latest=false)
-          fi
           # draft or published, then the target commit (or branch) of a draft
           if INFO=$(gh release view "$TAG" --json isDraft,targetCommitish --jq 'if .isDraft then "draft\t\(.targetCommitish)" else "published\t" end' 2>/dev/null); then
             STATE="${INFO%%$'\t'*}"
             OLD_TARGET="${INFO#*$'\t'}"
-            if [ "$TOOLS_RELEASE" = true ] && [ "$STATE" = draft ]; then
-              OLD_TARGET=$(gh release view "$TAG" --json body --jq .body | grep -oE '^Built from .*/commit/[0-9a-f]{40}' | tail -n 1 | grep -oE '[0-9a-f]{40}$' || true)
-            fi
             if [ "$STATE" = published ]; then
               echo "::notice::Release $TAG is already published: its body is left as it is."
             elif [ "$OLD_TARGET" = "$TARGET" ]; then
@@ -217,7 +186,7 @@ jobs:
             else
               OLD_BODY="$PWD/release-body-before-draft.md"
               gh release view "$TAG" --json body --jq .body > "$OLD_BODY"
-              gh release edit "$TAG" --notes-file "$NOTES" --target "$RELEASE_TARGET"
+              gh release edit "$TAG" --notes-file "$NOTES" --target "$TARGET"
               STATE=replaced
               echo "::warning::The draft release $TAG was of $OLD_TARGET: it now has the notes of $TARGET. Its old body is in this job's summary and the release-body-before artifact: carry its edits over by hand."
               {
@@ -236,8 +205,8 @@ jobs:
           else
             PRERELEASE_ARG=()
             [ "$PRERELEASE" = "true" ] && PRERELEASE_ARG=(--prerelease)
-            gh release create "$TAG" --draft --title "${TITLE:-$TAG}" --target "$RELEASE_TARGET" \
-              --notes-file "$NOTES" "${PRERELEASE_ARG[@]}" "${EXTRA_ARGS[@]}"
+            gh release create "$TAG" --draft --title "${TITLE:-$TAG}" --target "$TARGET" \
+              --notes-file "$NOTES" "${PRERELEASE_ARG[@]}"
             STATE=created
             echo "::notice::Created the draft release $TAG."
           fi

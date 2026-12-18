@@ -14,10 +14,6 @@ inputs:
       previous tag. It may not exist yet: the notes of a release are written while it builds.
     required: false
     default: ''
-  tools-release:
-    description: The `tag` release of a tool, in stride-tools-releases (same owner), its git tag being here.
-    required: false
-    default: 'false'
   to:
     description: Range end ref (tag/SHA/branch). Defaults to `tag` when it exists, else HEAD.
     required: false
@@ -97,7 +93,6 @@ runs:
         GH_TOKEN: ${{ inputs.github-token }}
         READONLY_TOKEN: ${{ inputs.readonly-token }}
         REPO: ${{ github.repository }}
-        RELEASE_REPO: ${{ inputs.tools-release == 'true' && format('{0}/stride-tools-releases', github.repository_owner) || github.repository }}
         TAG: ${{ inputs.tag }}
         INPUT_TO: ${{ inputs.to }}
         INPUT_FROM: ${{ inputs.from }}
@@ -565,8 +560,7 @@ runs:
           : > "$BRANCH_NOTES"
           READ_TAGS=""
           for t in "${BRANCH_TAGS[@]}"; do
-            body=$(gh release view "$t" -R "$RELEASE_REPO" --json body --jq '.body' 2>/dev/null \
-              || gh release view "$t" -R "$REPO" --json body --jq '.body' 2>/dev/null || true)
+            body=$(gh release view "$t" -R "$REPO" --json body --jq '.body' 2>/dev/null || true)
             [ -n "$body" ] || continue
             printf '# %s\n\n%s\n\n' "$t" "$body" >> "$BRANCH_NOTES"
             READ_TAGS+="${READ_TAGS:+, }$t"
@@ -939,7 +933,7 @@ runs:
           # release leave it out, and its changes are only in the summary.
           GUIDE_ARGS=()
           if [ "$APPLY" = "true" ] && [ -n "$TAG" ] \
-            && [ "$(gh release view "$TAG" -R "$RELEASE_REPO" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+            && [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
             GUIDE_ARGS=(-Published)
           fi
           if summary=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/upgrade-guide.ps1" "$GUIDE" "$GUIDE_URL" "$REPO" "$BULLETS" "$GUIDE_DIR" "${GUIDE_ARGS[@]}"); then
@@ -1101,17 +1095,13 @@ runs:
         if [ "$APPLY" = "true" ] && [ -n "$TAG" ]; then
           # Replaces the whole body. GitHub keeps no history of a release body, so snapshot it
           # first: the summary then holds the only copy of whatever this overwrites.
-          PREV=$(gh release view "$TAG" -R "$RELEASE_REPO" --json body --jq '.body' 2>/dev/null || true)
+          PREV=$(gh release view "$TAG" --json body --jq '.body' 2>/dev/null || true)
           if [ -n "$(printf '%s' "$PREV" | tr -d '[:space:]')" ]; then
             PREV_BODY_FILE="$PWD/release-body-before-apply.md"
             printf '%s\n' "$PREV" > "$PREV_BODY_FILE"
             echo "::warning::Release $TAG had a body ($(wc -c < "$PREV_BODY_FILE") bytes): it is in the run summary and the release-body-before artifact. Carry its hand edits over to the new notes."
           fi
-          # A tools release, in another repository, names the commit it was built from in its last line
-          if [ "$RELEASE_REPO" != "$REPO" ]; then
-            printf '\nBuilt from https://github.com/%s/commit/%s.\n' "$REPO" "$(git rev-parse "$TO^{commit}")" >> "$OUT"
-          fi
-          if gh release edit "$TAG" -R "$RELEASE_REPO" --notes-file "$OUT"; then
+          if gh release edit "$TAG" --notes-file "$OUT"; then
             echo "::notice::Applied generated notes to release $TAG."
           else
             # The notes exist (and are still uploaded as an artifact), but the release kept its
@@ -1225,7 +1215,7 @@ runs:
         COMPACT_DISCORD=""
         COMPACT_CHANGELOG=""
         if [ -n "$VERSION_REF" ]; then
-          RELEASE_URL="https://github.com/$RELEASE_REPO/releases/tag/$VERSION_REF"
+          RELEASE_URL="https://github.com/$REPO/releases/tag/$VERSION_REF"
           COMPACT_DISCORD=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/compact-notes.ps1" -Body "$OUT" -Format discord -Version "${VERSION_REF##*/}" -Url "$RELEASE_URL" || true)
           [ "$STABLE" = 1 ] && COMPACT_CHANGELOG=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/compact-notes.ps1" -Body "$OUT" -Format changelog -Version "${VERSION_REF##*/}" -Url "$RELEASE_URL" || true)
         fi

@@ -4,9 +4,8 @@ name: Release CLI
 #
 # Versioned independently of the engine: the SemVer in sources/launcher/Stride.Cli/Stride.Cli.csproj
 # is the source of truth - bump <Version> by hand before a stable release. A deploy pushes to
-# NuGet.org, tags cli/<version> at the built commit, and publishes the GitHub Release in stride3d/stride-tools-releases,
-# so that the releases of this repository are those of the engine. Its notes are a draft release there, which the release
-# manager reads before approving Deploy, as for the engine (release.yml).
+# NuGet.org, tags cli/<version> at the built commit, and publishes the GitHub Release. Its notes are a draft release,
+# which the release manager reads before approving Deploy, as for the engine (release.yml).
 
 on:
   workflow_dispatch:
@@ -23,9 +22,6 @@ on:
 concurrency:
   group: release-cli-${{ github.ref }}
   cancel-in-progress: false
-
-env:
-  RELEASES_REPOSITORY: ${{ github.repository_owner }}/stride-tools-releases
 
 jobs:
   Validate:
@@ -142,7 +138,6 @@ jobs:
     with:
       tag: cli/${{ needs.Package.outputs.version }}
       to: ${{ github.sha }}
-      tools-release: true
       tag-match: 'cli/*'
       product: the Stride CLI
       scope: ${{ needs.Package.outputs.notes-scope }}
@@ -309,8 +304,6 @@ jobs:
         with:
           client-id: ${{ vars.STRIDE_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.STRIDE_RELEASE_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }},stride-tools-releases
           permission-contents: write
           permission-members: read
 
@@ -397,13 +390,12 @@ jobs:
           done
 
       # The ReleaseNotes job made a draft release, which the release manager read and saved before approving: it gets the
-      # package, then is published as it is. Publishing creates its tag on the default branch of stride-tools-releases
-      # (its README), with the name of the tag here; its notes name the commit it was built from. A release already
-      # published keeps its body. Without a release (the notes failed), it is created with the git log of the CLI.
+      # package, then is published as it is, on the tag pushed above. --latest=false: the "Latest" release of this
+      # repository is the engine's. A release already published keeps its body. Without a release (the notes failed), it
+      # is created with the git log of the CLI.
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ steps.release.outputs.token }}
-          GH_REPO: ${{ env.RELEASES_REPOSITORY }}
           NOTES_SCOPE: ${{ needs.Package.outputs.notes-scope }}
         run: |
           TAG="cli/${{ needs.Package.outputs.version }}"
@@ -413,7 +405,7 @@ jobs:
               grep -qxF "$(basename "$PKG")" <<< "$UPLOADED" || gh release upload "$TAG" "$PKG"
             done
             if [ "$STATE" = draft ]; then
-              gh release edit "$TAG" --draft=false --latest=false
+              gh release edit "$TAG" --draft=false --latest=false --verify-tag
               echo "::notice::Published the draft release $TAG, with the notes as saved."
             else
               echo "::notice::Release $TAG was already published: its notes are left as they are."
@@ -436,11 +428,9 @@ jobs:
                 echo ""
                 echo "**Full CLI changelog**: ${{ github.server_url }}/${{ github.repository }}/compare/$PREV...$TAG"
               fi
-              echo ""
-              echo "Built from ${{ github.server_url }}/${{ github.repository }}/commit/$GITHUB_SHA."
             } > cli-notes.md
             gh release create "$TAG" \
-              --target "$(gh api "repos/$GH_REPO" --jq .default_branch)" \
+              --verify-tag \
               --title "Stride CLI ${{ needs.Package.outputs.version }}" \
               --notes-file cli-notes.md \
               --latest=false \
@@ -456,7 +446,7 @@ jobs:
             echo "## Published Stride.Cli $V"
             echo ""
             echo "- [nuget.org](https://www.nuget.org/packages/Stride.Cli/$V)"
-            echo "- [GitHub Release](${{ github.server_url }}/$RELEASES_REPOSITORY/releases/tag/cli/$V)"
+            echo "- [GitHub Release](${{ github.server_url }}/${{ github.repository }}/releases/tag/cli/$V)"
             echo ""
             echo "Install: \`dotnet tool install -g Stride.Cli --version $V\`"
           } >> "$GITHUB_STEP_SUMMARY"

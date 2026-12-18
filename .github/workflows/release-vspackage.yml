@@ -26,10 +26,7 @@ concurrency:
   group: release-vspackage-${{ github.ref }}
   cancel-in-progress: false
 
-# Its GitHub releases are in stride-tools-releases, so that the releases of this repository are those of the engine. The
-# vspackage/<version> tags stay here. The notes are a draft release there, read before approving Deploy, which publishes it.
-env:
-  RELEASES_REPOSITORY: ${{ github.repository_owner }}/stride-tools-releases
+# The notes of its GitHub release are a draft, read before approving Deploy, which publishes it.
 
 jobs:
   Validate:
@@ -214,7 +211,6 @@ jobs:
     with:
       tag: vspackage/${{ needs.Package.outputs.version }}
       to: ${{ github.sha }}
-      tools-release: true
       tag-match: 'vspackage/*'
       product: the Stride Visual Studio package
       scope: sources/tools/Stride.VisualStudio.*
@@ -281,8 +277,6 @@ jobs:
         with:
           client-id: ${{ vars.STRIDE_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.STRIDE_RELEASE_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }},stride-tools-releases
           permission-contents: write
 
       - uses: actions/checkout@v7  # full history + tags for the vspackage-scoped changelog and tagging
@@ -344,13 +338,12 @@ jobs:
           fi
 
       # The ReleaseNotes job made a draft release, which the release manager read and saved before approving: it gets the
-      # package, then is published as it is. Publishing creates its tag on the default branch of stride-tools-releases
-      # (its README), with the name of the tag here; its notes name the commit it was built from. A release already
-      # published keeps its body. Without a release (the notes failed), it is created with the git log of the VS package.
+      # package, then is published as it is, on the tag pushed above. --latest=false: the "Latest" release of this
+      # repository is the engine's. A release already published keeps its body. Without a release (the notes failed), it
+      # is created with the git log of the VS package.
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ steps.release.outputs.token }}
-          GH_REPO: ${{ env.RELEASES_REPOSITORY }}
         run: |
           TAG="vspackage/${{ needs.Package.outputs.version }}"
           if STATE=$(gh release view "$TAG" --json isDraft --jq 'if .isDraft then "draft" else "published" end' 2>/dev/null); then
@@ -359,7 +352,7 @@ jobs:
               grep -qxF "$(basename "$PKG")" <<< "$UPLOADED" || gh release upload "$TAG" "$PKG"
             done
             if [ "$STATE" = draft ]; then
-              gh release edit "$TAG" --draft=false --latest=false
+              gh release edit "$TAG" --draft=false --latest=false --verify-tag
               echo "::notice::Published the draft release $TAG, with the notes as saved."
             else
               echo "::notice::Release $TAG was already published: its notes are left as they are."
@@ -382,12 +375,9 @@ jobs:
                 echo ""
                 echo "**Full VS package changelog**: ${{ github.server_url }}/${{ github.repository }}/compare/$PREV...$TAG"
               fi
-              echo ""
-              echo "Built from ${{ github.server_url }}/${{ github.repository }}/commit/$GITHUB_SHA."
             } > vspackage-notes.md
-            # The launcher setup is the "Latest" of stride-tools-releases
             gh release create "$TAG" \
-              --target "$(gh api "repos/$GH_REPO" --jq .default_branch)" \
+              --verify-tag \
               --title "Stride VS Package ${{ needs.Package.outputs.version }}" \
               --notes-file vspackage-notes.md \
               --latest=false \
@@ -402,5 +392,5 @@ jobs:
             echo "## Published Stride.VisualStudio.Package $V"
             echo ""
             echo "- [nuget.org](https://www.nuget.org/packages/Stride.VisualStudio.Package/$V)"
-            echo "- [GitHub Release](${{ github.server_url }}/$RELEASES_REPOSITORY/releases/tag/vspackage/$V)"
+            echo "- [GitHub Release](${{ github.server_url }}/${{ github.repository }}/releases/tag/vspackage/$V)"
           } >> "$GITHUB_STEP_SUMMARY"

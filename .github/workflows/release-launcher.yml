@@ -26,11 +26,7 @@ concurrency:
   group: release-launcher-${{ github.ref }}
   cancel-in-progress: false
 
-# Its GitHub releases (launcher/<version>, and launcher-setup/<version> with the MSIs) are in stride-tools-releases, so
-# that the releases of this repository are those of the engine; the tags stay here. The setups released before the move
-# are still here. The notes are a draft release there, read before approving Deploy, which publishes it.
-env:
-  RELEASES_REPOSITORY: ${{ github.repository_owner }}/stride-tools-releases
+# The notes of its GitHub release are a draft, read before approving Deploy, which publishes it.
 
 jobs:
   #
@@ -142,12 +138,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "launcher-setup/${{ steps.version.outputs.setup-version }}"
-          $repository = $env:RELEASES_REPOSITORY
-          gh release view $tag --repo $repository --json tagName 2>$null | Out-Null
-          if ($LASTEXITCODE -ne 0) {
-            $repository = $env:GITHUB_REPOSITORY
-            gh release view $tag --repo $repository --json tagName 2>$null | Out-Null
-          }
+          gh release view $tag --json tagName 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) {
             echo "No $tag release: building the setups"
             echo "built=true" >> $env:GITHUB_OUTPUT
@@ -167,7 +158,7 @@ jobs:
           if ($shared) {
             echo "::warning::The setups of $tag keep the bootstrapper without the changes to $($shared -join ', '). Bump StrideLauncherBootstrapperVersion if it needs them."
           }
-          gh release download $tag --repo $repository --pattern 'StrideSetup-*.msi' --dir bin/launcher-setup
+          gh release download $tag --pattern 'StrideSetup-*.msi' --dir bin/launcher-setup
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-ChildItem bin/launcher-setup | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }
           echo "built=false" >> $env:GITHUB_OUTPUT
@@ -279,7 +270,6 @@ jobs:
     with:
       tag: launcher/${{ needs.Package.outputs.tool-version }}
       to: ${{ github.sha }}
-      tools-release: true
       tag-match: 'launcher/*'
       product: the Stride Launcher
       scope: ${{ needs.Package.outputs.notes-scope }}
@@ -337,7 +327,7 @@ jobs:
       TOOL_VERSION: ${{ needs.Package.outputs.tool-version }}
       SETUP_VERSION: ${{ needs.Package.outputs.setup-version }}
       NOTES_SCOPE: ${{ needs.Package.outputs.notes-scope }}
-      INSTALL_LINE: Install it with the [Windows setup](${{ github.server_url }}/${{ github.repository_owner }}/stride-tools-releases/releases/tag/launcher-setup/${{ needs.Package.outputs.setup-version }}), or with `dotnet tool install -g Stride.Launcher`.
+      INSTALL_LINE: Install it with the [Windows setup](${{ github.server_url }}/${{ github.repository }}/releases/tag/launcher-setup/${{ needs.Package.outputs.setup-version }}), or with `dotnet tool install -g Stride.Launcher`.
     steps:
       # The Stride Release app's key is only in the production environment, and the app may pass the master ruleset.
       - name: Get the Stride Release token
@@ -347,7 +337,7 @@ jobs:
           client-id: ${{ vars.STRIDE_RELEASE_CLIENT_ID }}
           private-key: ${{ secrets.STRIDE_RELEASE_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: stride,stride-tools-releases,stride-website
+          repositories: stride,stride-website
           permission-contents: write
 
       - uses: actions/checkout@v7  # full history + tags for the launcher-scoped changelog
@@ -392,28 +382,23 @@ jobs:
               echo ""
               echo "**Full launcher changelog**: ${{ github.server_url }}/${{ github.repository }}/compare/$PREV...$TAG"
             fi
-            echo ""
-            echo "Built from ${{ github.server_url }}/${{ github.repository }}/commit/$GITHUB_SHA."
           } > launcher-notes.md
 
       # gh rather than a release action: stride3d/stride only allows selected third-party actions (as release-cli.yml).
-      # The tag here is on the commit that built the setups; the release, in stride-tools-releases, on its default branch
-      # (its README). A setup released here before the move gets its release there too, with the same MSIs.
+      # --latest=false: the "Latest" release of this repository is the engine's. The tag is pushed first, so no --target.
       - name: Create the GitHub release of the setups
+        if: ${{ needs.Package.outputs.setup-built == 'true' }}
         env:
           GH_TOKEN: ${{ steps.release.outputs.token }}
-          GH_REPO: ${{ env.RELEASES_REPOSITORY }}
         run: |
           TAG="launcher-setup/$SETUP_VERSION"
           # Already there when this job runs again ("Re-run failed jobs"): upload the same setups again, in case the first
           # run failed during its upload
           if gh release view "$TAG" > /dev/null 2>&1; then
-            if [ "${{ needs.Package.outputs.setup-built }}" = true ]; then
-              gh release upload "$TAG" bin/launcher-setup/*.msi --clobber
-            fi
+            gh release upload "$TAG" bin/launcher-setup/*.msi --clobber
             exit 0
           fi
-          if [ "${{ needs.Package.outputs.setup-built }}" = true ] && ! git rev-parse "$TAG" >/dev/null 2>&1; then
+          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
             git tag "$TAG" "$GITHUB_SHA"
             git push origin "$TAG"
           fi
@@ -422,30 +407,27 @@ jobs:
             "" \
             "It installs the launcher's bootstrapper for the current user, without administrator rights. On its first start, the bootstrapper installs the .NET SDK when the one the launcher needs is missing (this asks for administrator rights), then the launcher as a .NET tool, which keeps itself up to date." > setup-notes.md
           gh release create "$TAG" \
-            --target "$(gh api "repos/$GH_REPO" --jq .default_branch)" \
+            --verify-tag \
             --title "Stride Launcher setup $SETUP_VERSION" \
             --notes-file setup-notes.md \
             --latest=false \
             ${{ inputs.version-suffix != '' && '--prerelease' || '' }} \
             bin/launcher-setup/*.msi
 
-      # A release of the tool makes the setups it carries a release too, when a pre-release published them, and the
-      # "Latest" release of stride-tools-releases: the download of Stride.
+      # A release of the tool makes the setups it carries a release too, when a pre-release published them. --latest=false
+      # as at their creation: GitHub may otherwise make a release that stops being a pre-release the repository's "Latest".
       - name: Mark the setups as released
         if: ${{ inputs.version-suffix == '' }}
         env:
           GH_TOKEN: ${{ steps.release.outputs.token }}
-          GH_REPO: ${{ env.RELEASES_REPOSITORY }}
-        run: gh release edit "launcher-setup/$SETUP_VERSION" --prerelease=false --latest
+        run: gh release edit "launcher-setup/$SETUP_VERSION" --prerelease=false --latest=false
 
       # The ReleaseNotes job made a draft release, which the release manager read and saved before approving: it gets
-      # the line of the setup, then is published as it is. Publishing creates its tag on the default branch of
-      # stride-tools-releases, with the name of the tag here; its notes name the commit it was built from. A release
-      # already published keeps its body. Without a release (the notes failed), it is created with the git log.
+      # the line of the setup, then is published as it is, on the tag pushed here. A release already published keeps its
+      # body. Without a release (the notes failed), it is created with the git log.
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ steps.release.outputs.token }}
-          GH_REPO: ${{ env.RELEASES_REPOSITORY }}
         run: |
           TAG="launcher/$TOOL_VERSION"
           if ! git rev-parse "$TAG" >/dev/null 2>&1; then
@@ -459,7 +441,7 @@ jobs:
                 printf '\n%s\n' "$INSTALL_LINE" >> draft-body.md
                 gh release edit "$TAG" --notes-file draft-body.md
               fi
-              gh release edit "$TAG" --draft=false --latest=false
+              gh release edit "$TAG" --draft=false --latest=false --verify-tag
               echo "::notice::Published the draft release $TAG, with the notes as saved."
             else
               echo "::notice::Release $TAG was already published: its notes are left as they are."
@@ -468,7 +450,7 @@ jobs:
           fi
           echo "::warning::No draft release $TAG: it is created with the git log of the launcher. Edit its notes on the release page."
           gh release create "$TAG" \
-            --target "$(gh api "repos/$GH_REPO" --jq .default_branch)" \
+            --verify-tag \
             --title "Stride Launcher $TOOL_VERSION" \
             --notes-file launcher-notes.md \
             --latest=false \
@@ -543,7 +525,7 @@ jobs:
           gh auth setup-git
           git clone --depth 1 https://github.com/stride3d/stride-website.git website
           cd website
-          URL="https://github.com/$RELEASES_REPOSITORY/releases/download/launcher-setup/$SETUP_VERSION"
+          URL="https://github.com/$GITHUB_REPOSITORY/releases/download/launcher-setup/$SETUP_VERSION"
           # Setting a key the site doesn't have (renamed) would add one that nothing reads
           for KEY in stride-download-url stride-download-url-arm64; do
             if ! jq -e --arg key "$KEY" '.links | has($key)' _data/site.json > /dev/null; then
@@ -561,6 +543,6 @@ jobs:
           git config user.name "$BOT"
           git config user.email "$(gh api "users/$BOT" --jq .id)+$BOT@users.noreply.github.com"
           git commit -am "feat: The download links point to the Stride Launcher setup $SETUP_VERSION (GitHub release)" \
-            -m "https://github.com/$RELEASES_REPOSITORY/releases/tag/launcher-setup/$SETUP_VERSION" \
+            -m "https://github.com/$GITHUB_REPOSITORY/releases/tag/launcher-setup/$SETUP_VERSION" \
             -m "Updated by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           git push
