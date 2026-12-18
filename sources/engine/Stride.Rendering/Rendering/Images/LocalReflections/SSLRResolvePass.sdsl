@@ -95,7 +95,7 @@ namespace Stride.Rendering.Images
 			    result.rgb /= 1 - Luminance(result.rgb);
 
             result.rgb = max(1e-5, result.rgb);
-    	    return result;
+            return result;
         }
     };
 
