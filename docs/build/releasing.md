@@ -16,6 +16,10 @@ The steps for every engine release: beta, first stable of an X.Y, or patch. How 
 6. **Approve Deploy** (on the run page, **Review deployments**, then `production`). It first checks the draft: each bullet left under "Not in the upgrade guide yet" must now have its guide section, and each doc.stride3d.net link must work. If not, it stops before publishing anything: fix it, then re-run Deploy. Then it publishes the packages and the release.
 7. **Announce.** The Deploy summary has the Discord post. For a stable release, it also has the Changelog entry: add it at the top of `## Changelog` in `en/release-notes/X.Y.md` of stride-docs, then deploy the docs again.
 
+## The tools: CLI, launcher, VS package
+
+Run [Release CLI](https://github.com/stride3d/stride/actions/workflows/release-cli.yml), [Release Launcher](https://github.com/stride3d/stride/actions/workflows/release-launcher.yml) or [Release VS Package](https://github.com/stride3d/stride/actions/workflows/release-vspackage.yml) on `master` with **deploy** ticked. Their release notes are written into a draft release of [stride-tools-releases](https://github.com/stride3d/stride-tools-releases/releases), which the run summary links to. Review it as above (**Edit**, then **Save draft**, never **Publish release**), and keep its last line, `Built from ...`: it names the commit of the release. Then approve Deploy: it pushes the packages to nuget.org and the tag here (`cli/<version>`, `launcher/<version>`, `vspackage/<version>`), then publishes the draft. A launcher release also links its notes to the Windows setup, and makes the stable setup the "Latest" release of stride-tools-releases.
+
 ## Regenerate the notes
 
 Run [Release Notes: Generate](https://github.com/stride3d/stride/actions/workflows/release-notes.yml) with `to` = `releases/<version>` and **apply-to-release** ticked. This works on a draft too. It replaces the whole body; the run summary keeps the old one, to copy your edits back.

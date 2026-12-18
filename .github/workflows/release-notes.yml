@@ -39,6 +39,7 @@ jobs:
     outputs:
       product: ${{ steps.cfg.outputs.product }}
       tag-match: ${{ steps.cfg.outputs.tag-match }}
+      tools-release: ${{ steps.cfg.outputs.tools-release }}
       scope: ${{ steps.cfg.outputs.scope }}
       tag: ${{ steps.cfg.outputs.tag }}
       docs-notes: ${{ steps.cfg.outputs.docs-notes }}
@@ -63,7 +64,9 @@ jobs:
           if [ "$APPLY" = "true" ] && [ -z "$T" ]; then
             echo "::warning::apply-to-release is on, but '$TO' is not a release tag; generating without applying."
           fi
-          { echo "product=$P"; echo "tag-match=$M"; echo "scope=$S"; echo "tag=$T"; echo "docs-notes=$D"; } >> "$GITHUB_OUTPUT"
+          # The releases in stride-tools-releases
+          case "$M" in cli/*|vspackage/*|launcher/*) R=true ;; *) R=false ;; esac
+          { echo "product=$P"; echo "tag-match=$M"; echo "scope=$S"; echo "tag=$T"; echo "docs-notes=$D"; echo "tools-release=$R"; } >> "$GITHUB_OUTPUT"
 
   Notes:
     needs: Config
@@ -76,6 +79,7 @@ jobs:
       from: ${{ inputs.from }}
       tag: ${{ needs.Config.outputs.tag }}
       tag-match: ${{ needs.Config.outputs.tag-match }}
+      tools-release: ${{ needs.Config.outputs.tools-release == 'true' }}
       product: ${{ needs.Config.outputs.product }}
       scope: ${{ needs.Config.outputs.scope }}
       apply: ${{ inputs.apply-to-release && needs.Config.outputs.tag != '' }}

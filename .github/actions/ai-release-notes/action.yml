@@ -1107,6 +1107,10 @@ runs:
             printf '%s\n' "$PREV" > "$PREV_BODY_FILE"
             echo "::warning::Release $TAG had a body ($(wc -c < "$PREV_BODY_FILE") bytes): it is in the run summary and the release-body-before artifact. Carry its hand edits over to the new notes."
           fi
+          # A tools release, in another repository, names the commit it was built from in its last line
+          if [ "$RELEASE_REPO" != "$REPO" ]; then
+            printf '\nBuilt from https://github.com/%s/commit/%s.\n' "$REPO" "$(git rev-parse "$TO^{commit}")" >> "$OUT"
+          fi
           if gh release edit "$TAG" -R "$RELEASE_REPO" --notes-file "$OUT"; then
             echo "::notice::Applied generated notes to release $TAG."
           else
