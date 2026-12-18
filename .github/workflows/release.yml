@@ -309,6 +309,37 @@ jobs:
           path: bin/packages/*.nupkg
           if-no-files-found: error
 
+      # In this job, the first summary of the run, so that it comes before the release notes
+      - name: How to test this build
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Single-quoted, so that the Markdown backticks stay
+          $summary = @'
+          ### Test Stride {VERSION}
+
+          To test the packages, install them with the `stride` CLI. The first command installs the CLI, or updates it. The install downloads the packages of this run, which needs a GitHub token: the login of `gh`, or `GH_TOKEN`. Game Studio, the launcher and `stride` then use this version like any installed one.
+
+          ```
+          dotnet tool update -g Stride.Cli
+          stride sdk install --run {RUN_ID} --repo {REPO}
+          ```
+
+          When the tests are done, uninstall it. Its packages have the release's version, so they would otherwise be used in place of the published packages:
+
+          ```
+          stride sdk uninstall {VERSION}
+          ```
+
+          '@
+          if ('${{ inputs.deploy }}' -eq 'true') {
+            $summary += "`nThe summary of **Packaged**, at the end of this page, links to the draft release and says how to approve Deploy.`n"
+          }
+          $summary.Replace('{VERSION}', $env:VERSION).Replace('{RUN_ID}', $env:RUN_ID).Replace('{REPO}', $env:REPO) |
+            Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
 
       - name: Upload build log
         uses: actions/upload-artifact@v7
@@ -366,35 +397,15 @@ jobs:
       - run: echo "::notice title=Packaged::${{ needs.Package.outputs.version }}"
 
       # Deploy waits for its approval meanwhile, and publishes these exact packages, signed, with the draft
-      # release notes as they are saved then: test the packages and read the notes before approving.
-      - name: How to test this build
+      # release notes as they are saved then: test the packages (the Package summary says how) and read the notes
+      # before approving.
+      - name: Release notes and approval
         shell: bash
         env:
-          VERSION: ${{ needs.Package.outputs.version }}
-          RUN_ID: ${{ github.run_id }}
-          REPO: ${{ github.repository }}
           RELEASE_URL: ${{ needs.ReleaseNotes.outputs.release-url }}
           RELEASE_STATE: ${{ needs.ReleaseNotes.outputs.release-state }}
         run: |
           {
-            # Quoted, so that the Markdown backticks stay: envsubst replaces the variables.
-            envsubst '$VERSION $RUN_ID $REPO' <<'EOF'
-          ### Test Stride $VERSION
-
-          To test the packages, install them with the `stride` CLI. The first command installs the CLI, or updates it. The install downloads the packages of this run, which needs a GitHub token: the login of `gh`, or `GH_TOKEN`. Game Studio, the launcher and `stride` then use this version like any installed one.
-
-          ```
-          dotnet tool update -g Stride.Cli
-          stride sdk install --run $RUN_ID --repo $REPO
-          ```
-
-          When the tests are done, uninstall it. Its packages have the release's version, so they would otherwise be used in place of the published packages:
-
-          ```
-          stride sdk uninstall $VERSION
-          ```
-
-          EOF
             if [ "${{ inputs.deploy }}" = "true" ]; then
               echo "### Release notes"
               echo
