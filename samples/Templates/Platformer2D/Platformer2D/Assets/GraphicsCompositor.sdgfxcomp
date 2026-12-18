@@ -1,6 +1,6 @@
 !GraphicsCompositorAsset
 Id: 26e6e1f6-f549-49f2-a395-ca58f7e17b89
-SerializedVersion: {Stride: 3.1.0.3}
+SerializedVersion: {Stride: 3.1.0.4}
 Tags: []
 Archetype: 823a81bf-bac0-4552-9267-aeed499c40df:/Stride.Engine/DefaultGraphicsCompositorLevel10
 Cameras:
@@ -132,10 +132,6 @@ SharedRenderers:
         GBufferRenderStage: ref!! a1e7e6ad-7626-4eb6-a125-13275a9531c2
         PostEffects: !PostProcessingEffects ref!! 1aafafbc-ebfa-40a4-bfff-b1153b651a9f
         LightShafts: null
-        VRSettings:
-            Enabled: false
-            RequiredApis: {}
-            Overlays: {}
         SubsurfaceScatteringBlurEffect: null
         MSAALevel: None
         MSAAResolver: {}
@@ -154,10 +150,6 @@ SharedRenderers:
         GBufferRenderStage: ref!! a1e7e6ad-7626-4eb6-a125-13275a9531c2
         PostEffects: null
         LightShafts: null
-        VRSettings:
-            Enabled: false
-            RequiredApis: {}
-            Overlays: {}
         SubsurfaceScatteringBlurEffect: null
         MSAALevel: None
         MSAAResolver: {}

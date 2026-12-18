@@ -1,6 +1,6 @@
 !GraphicsCompositorAsset
 Id: c3b08bc2-7b1c-4c48-8982-d32cb86a08de
-SerializedVersion: {Stride: 3.1.0.3}
+SerializedVersion: {Stride: 3.1.0.4}
 Tags: []
 Archetype: 9af53371-51ba-49fc-b420-ee7874892e75:/Stride.Engine/DefaultGraphicsCompositorLevel9
 Cameras:
@@ -88,10 +88,6 @@ SharedRenderers:
         GBufferRenderStage: null
         PostEffects: null
         LightShafts: null
-        VRSettings:
-            Enabled: false
-            RequiredApis: {}
-            Overlays: {}
         SubsurfaceScatteringBlurEffect: null
         MSAALevel: None
         MSAAResolver: {}

@@ -1,6 +1,6 @@
 !Skeleton
 Id: b906bf22-0ae2-4b1d-943e-8377d7d34303
-SerializedVersion: {Stride: 2.0.0.0}
+SerializedVersion: {Stride: 2.1.0.0}
 Tags: []
 Source: !file ../../Resources/Models/HandModelLeft.fbx
 PivotPosition: {X: 0.0, Y: 0.0, Z: 0.0}
@@ -26,5 +26,6 @@ Nodes:
     89d21f07fa62bd0aa29c046d96a07809: {Name: CATRigLArmDigit52, Depth: 6}
     78a8cf90d1739f16b9c67d3c05dcfcf1: {Name: CATRigLArmDigit53, Depth: 7}
     c1051fb7bb692408e4f30531eaacbfd8: {Name: handLeft, Depth: 2}
+HumanoidBones: {}
 ~SourceHashes:
     56f80657105e08688c8ec240cb5a44b8~../../Resources/Models/HandModelLeft.fbx: 335e0e2de46ea68c9918da4ae7680215

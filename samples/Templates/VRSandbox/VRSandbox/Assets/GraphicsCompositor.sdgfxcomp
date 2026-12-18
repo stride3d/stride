@@ -1,6 +1,6 @@
 !GraphicsCompositorAsset
 Id: 8d329486-e5dc-4222-be4d-93c697dcdae8
-SerializedVersion: {Stride: 3.1.0.3}
+SerializedVersion: {Stride: 3.1.0.4}
 Tags: []
 Archetype: 823a81bf-bac0-4552-9267-aeed499c40df:/Stride.Engine/DefaultGraphicsCompositorLevel10
 Cameras:
@@ -148,18 +148,18 @@ SharedRenderers:
             Enabled: false
             LightBufferDownsampleLevel: 2
             BoundingVolumeBufferDownsampleLevel: 8
-        VRSettings:
-            Enabled*: true
-            IgnoreCameraRotation*: false
+        VirtualReality*: !Stride.VirtualReality.VRHeadsetProvider,Stride.VirtualReality
+            Enabled: true
+            IgnoreCameraRotation: false
             RequiredApis:
-                e54e77659c7d764b872af6789f118f45*:
-                    Api: Oculus
+                e54e77659c7d764b872af6789f118f45:
+                    Api: OpenXR
                     ResolutionScale: 1.0
-                0ab34c4183f45b0246cd106c551cd65b*:
+                0ab34c4183f45b0246cd106c551cd65b:
                     Api: OpenVR
                     ResolutionScale: 1.2
             Overlays:
-                ad67969a3c195a685d2a7f55b9d05528*:
+                ad67969a3c195a685d2a7f55b9d05528:
                     Texture: f9768e6e-2d83-470e-925e-8a1db9342c5d:UIRenderTexture
                     LocalPosition: {X: 0.1, Y: 0.05, Z: -0.25}
                     LocalRotation: {X: 0.0, Y: 0.0, Z: 0.0, W: 1.0}
@@ -188,11 +188,6 @@ SharedRenderers:
         LightShafts:
             LightBufferDownsampleLevel: 2
             BoundingVolumeBufferDownsampleLevel: 8
-        VRSettings:
-            Enabled: false
-            IgnoreCameraRotation: false
-            RequiredApis: {}
-            Overlays: {}
         SubsurfaceScatteringBlurEffect: null
         MSAALevel: None
         MSAAResolver: {}
@@ -211,10 +206,6 @@ SharedRenderers:
         GBufferRenderStage: ref!! 07a126dc-39ad-4bf7-88e9-6b051a66b1eb
         PostEffects: null
         LightShafts: null
-        VRSettings:
-            Enabled: false
-            RequiredApis: {}
-            Overlays: {}
         SubsurfaceScatteringBlurEffect: null
         MSAALevel: X4
         MSAAResolver: {}
