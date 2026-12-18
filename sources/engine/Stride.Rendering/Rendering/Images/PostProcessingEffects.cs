@@ -254,7 +254,7 @@ namespace Stride.Rendering.Images
             var environmentSpecularIndex = outputValidator.Find<EnvironmentSpecularTargetSemantic>();
             if (environmentSpecularIndex >= 0)
             {
-                SetInput(5, inputs[environmentSpecularIndex]);
+                SetInput(4, inputs[environmentSpecularIndex]);
             }
 
             var velocityIndex = outputValidator.Find<VelocityTargetSemantic>();
@@ -392,7 +392,7 @@ namespace Stride.Rendering.Images
             {
                 var normalsBuffer = GetInput(2);
                 var specularRoughnessBuffer = GetInput(3);
-                var environmentSpecularBuffer = InputCount > 5 ? GetInput(5) : null;
+                var environmentSpecularBuffer = InputCount > 4 ? GetInput(4) : null;
 
                 if (normalsBuffer != null && specularRoughnessBuffer != null && environmentSpecularBuffer != null)
                 {
