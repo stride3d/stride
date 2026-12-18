@@ -20,5 +20,6 @@ CODEOWNERS
 LICENSE
 cstddef
 ffmpeg
+funding-manifest-urls
 index
 new
