@@ -6,7 +6,7 @@ namespace Stride.Rendering.Materials.Shaders
     /// <summary>
     /// Outputs the environment specular lighting contribution of the material.
     /// </summary>
-    shader GBufferOutputEnvironmentSpecular : ComputeColor, LightStream
+    shader GBufferOutputEnvironmentSpecular : ComputeColor, MaterialPixelShadingStream
     {
         override float4 Compute()
         {
