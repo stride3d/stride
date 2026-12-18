@@ -3,7 +3,7 @@
 The steps for every engine release: beta, first stable of an X.Y, or patch. How the workflow works is in [Release flow](versioning.md#release-flow).
 
 1. **Start.** Run [Release](https://github.com/stride3d/stride/actions/workflows/release.yml) on `master` (or `master-X.Y` for a patch of an older version), with **deploy** ticked.
-2. **Wait for the build.** Meanwhile, the release notes are written into a **draft GitHub release**. Only maintainers see a draft, at the top of the [Releases](https://github.com/stride3d/stride/releases) list. The run summary links to it, and has the commands to install the packages.
+2. **Wait for the build.** Meanwhile, the release notes are written into a **draft GitHub release**. Only maintainers see a draft, at the top of the [Releases](https://github.com/stride3d/stride/releases) list. The run summary opens with the commands to install the packages, then how to review the draft and approve.
 3. **Test the packages** with those commands, then uninstall them.
 4. **Review the draft release.** To change it, click **Edit**, then **Save draft**. Never **Publish release**: Deploy publishes it as you saved it. A hidden `<!-- picture: ... -->` in a Highlights section says what screenshot would help: drag the picture into the editor in its place, or leave it. The summary of the **Release notes** job lists what needs you:
    - **Not in the upgrade guide yet** (a block at the end of Breaking and behavior changes): to keep a change, merge its section into `docs/upgrade/X.Y.md` (the summary has a draft of it). To drop it, delete its bullet from the draft.

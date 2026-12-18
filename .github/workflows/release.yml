@@ -309,6 +309,48 @@ jobs:
           path: bin/packages/*.nupkg
           if-no-files-found: error
 
+      # In this job, the first summary of the run, so that it comes before the release notes
+      - name: How to test this build
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Single-quoted, so that the Markdown backticks stay
+          $summary = @'
+          ### Test Stride {VERSION}
+
+          To test the packages, install them with the `stride` CLI. The first command installs the CLI, or updates it. The install downloads the packages of this run, which needs a GitHub token: the login of `gh`, or `GH_TOKEN`. Game Studio, the launcher and `stride` then use this version like any installed one.
+
+          ```
+          dotnet tool update -g Stride.Cli
+          stride sdk install --run {RUN_ID} --repo {REPO}
+          ```
+
+          When the tests are done, uninstall it. Its packages have the release's version, so they would otherwise be used in place of the published packages:
+
+          ```
+          stride sdk uninstall {VERSION}
+          ```
+
+          '@
+          if ('${{ inputs.deploy }}' -eq 'true') {
+            $summary += @'
+
+          ### Review and approve
+
+          The **Release notes** job writes the notes into a draft release, at the top of the [Releases](https://github.com/{REPO}/releases) list (only maintainers see drafts). Its summary, below, lists what needs you: the changes not in the upgrade guide yet, the links to doc.stride3d.net that don't answer yet, and the suggested Highlights. To change the notes, click **Edit** on the draft, then **Save draft**. Never **Publish release**: Deploy publishes the draft as it is saved then.
+
+          Deploy the docs when the upgrade guide or the release notes of the version changed (stride-docs-deploy-azure.yml in stride-docs, slot `production`). Then approve Deploy: **Review deployments** on this page, then `production`. It stops before signing anything while a change has no section in the guide or a link doesn't answer; otherwise it signs and publishes these packages, then the release.
+
+          '@
+          }
+          else {
+            $summary += "`nThis run doesn't deploy. To publish, run Release again with **deploy**: it waits for an approval after the build, so its packages can be tested and its notes read first.`n"
+          }
+          $summary.Replace('{VERSION}', $env:VERSION).Replace('{RUN_ID}', $env:RUN_ID).Replace('{REPO}', $env:REPO) |
+            Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
 
       - name: Upload build log
         uses: actions/upload-artifact@v7
@@ -358,70 +400,10 @@ jobs:
   #
   Version:
     name: Packaged ${{ needs.Package.outputs.version }}
-    # Also waits for the notes, so that the summary gives their draft. A failed notes job only leaves it out.
-    needs: [Package, ReleaseNotes]
-    if: ${{ always() && needs.Package.result == 'success' }}
+    needs: Package
     runs-on: ubuntu-latest
     steps:
       - run: echo "::notice title=Packaged::${{ needs.Package.outputs.version }}"
-
-      # Deploy waits for its approval meanwhile, and publishes these exact packages, signed, with the draft
-      # release notes as they are saved then: test the packages and read the notes before approving.
-      - name: How to test this build
-        shell: bash
-        env:
-          VERSION: ${{ needs.Package.outputs.version }}
-          RUN_ID: ${{ github.run_id }}
-          REPO: ${{ github.repository }}
-          RELEASE_URL: ${{ needs.ReleaseNotes.outputs.release-url }}
-          RELEASE_STATE: ${{ needs.ReleaseNotes.outputs.release-state }}
-        run: |
-          {
-            # Quoted, so that the Markdown backticks stay: envsubst replaces the variables.
-            envsubst '$VERSION $RUN_ID $REPO' <<'EOF'
-          ### Test Stride $VERSION
-
-          To test the packages, install them with the `stride` CLI. The first command installs the CLI, or updates it. The install downloads the packages of this run, which needs a GitHub token: the login of `gh`, or `GH_TOKEN`. Game Studio, the launcher and `stride` then use this version like any installed one.
-
-          ```
-          dotnet tool update -g Stride.Cli
-          stride sdk install --run $RUN_ID --repo $REPO
-          ```
-
-          When the tests are done, uninstall it. Its packages have the release's version, so they would otherwise be used in place of the published packages:
-
-          ```
-          stride sdk uninstall $VERSION
-          ```
-
-          EOF
-            if [ "${{ inputs.deploy }}" = "true" ]; then
-              echo "### Release notes"
-              echo
-              case "$RELEASE_STATE" in
-                created|draft|replaced)
-                  if [ "$RELEASE_STATE" = replaced ]; then
-                    echo "> [!WARNING]"
-                    echo "> The draft release was of an older commit: it now has the notes of this run. The summary of the **Release notes** job has its old body, to carry edits over by hand."
-                    echo
-                  fi
-                  echo "**[Open the draft release]($RELEASE_URL)**: it has the release notes. Read them, and to change them, click **Edit**, change the text, then **Save draft**. Don't click **Publish release**: Deploy publishes the draft as it is saved then, once it has pushed the tag and uploaded the packages."
-                  echo
-                  echo "When a change of the release has no section in the upgrade guide yet, Breaking and behavior changes ends with **Not in the upgrade guide yet**, and the summary of the **Release notes** job has a draft section for it. To keep it, merge its section in the guide; to drop it, delete its bullet from the draft. The summary also lists the links to doc.stride3d.net that don't answer yet. Then deploy the docs (stride-docs-deploy-azure.yml in stride-docs, slot \`production\`) when the guide or the release notes of the version changed, and approve: Deploy turns each bullet left into its entry of Breaking and behavior changes, and stops before signing anything while a bullet has no section or a link doesn't answer." ;;
-                published)
-                  echo "The [release]($RELEASE_URL) is already published: Deploy adds the packages to it, and keeps its notes." ;;
-                *)
-                  echo "> [!WARNING]"
-                  echo "> No draft release notes: see the **Release notes** job. Deploy then publishes the release with GitHub's generated notes, which you can edit afterwards." ;;
-              esac
-              echo
-              echo "### Approve"
-              echo
-              echo "Deploy waits for a release manager's approval in the \`production\` environment: once the packages are tested and the notes read, approve it. It checks the notes of the draft, signs and publishes these packages, then publishes the release."
-            else
-              echo "This run doesn't deploy. To publish, run Release again with \`deploy\`: it waits for an approval after the build, so its packages can be tested and its notes read first. This run's notes are in the summary of the **Release notes** job."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
 
   #
   # Sign the packages, push them to NuGet.org, tag the built commit, publish the GitHub Release, and open the next number
