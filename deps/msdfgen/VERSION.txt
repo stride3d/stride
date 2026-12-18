@@ -6,4 +6,4 @@ FreeType: VER-2-15-0
 Stride: https://github.com/stride3d/stride @ 417bd2fb3c67568b96cf963643a18e71d6e24a76
 Built: 2026-12-16
 Workflow: https://github.com/stride3d/stride/actions/runs/49732359838
-Debug files: https://github.com/stride3d/stride/releases/tag/deps/msdfgen/1.13.1.2
+Debug files: https://github.com/stride3d/stride-deps/releases/tag/deps/msdfgen/1.13.1.2

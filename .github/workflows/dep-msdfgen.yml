@@ -16,9 +16,9 @@ name: "Dep: Build msdfgen"
 #
 # RIDs covered: win-x64, win-arm64, linux-x64, osx-arm64.
 #
-# Debug files: as in dep-freetype.yml, every build compiles with debug info, the libraries ship without it
-# (dep-split-debug.sh), and the debug files go to the symbols pre-release (dep-symbols.yml). The job-level flags also
-# give debug info to the static FreeType, which the wrapper links in.
+# Debug files: as in the builds of stride3d/stride-deps, every build compiles with debug info, the libraries ship without it
+# (dep-split-debug.sh), and the debug files go to the symbols release of stride3d/stride-deps (dep-symbols.yml).
+# The job-level flags also give debug info to the static FreeType, which the wrapper links in.
 
 on:
   workflow_dispatch:
@@ -43,7 +43,7 @@ jobs:
       number: ${{ steps.version.outputs.number }}
     steps:
       - uses: actions/checkout@v7
-        with: { path: stride-src, sparse-checkout: .github/scripts }
+        with: { repository: stride3d/stride-deps, path: deps-src, sparse-checkout: .github/scripts }
 
       - name: Resolve ref to a commit
         id: resolve
@@ -60,7 +60,7 @@ jobs:
         run: |
           $commit = '${{ steps.resolve.outputs.commit }}'
           $official = ((git -C msdfgen-src show "${commit}:vcpkg.json") -join "`n" | ConvertFrom-Json).version
-          stride-src/.github/scripts/dep-version.ps1 -Name msdfgen -Official $official `
+          deps-src/.github/scripts/dep-version.ps1 -Name msdfgen -Official $official `
             -Source msdfgen-src -Commit $commit -Upstream https://github.com/Chlumsky/msdfgen.git -UpstreamBranch master -TagPrefix v
 
   build-windows:
@@ -149,9 +149,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: stride-src
-          sparse-checkout: |
-            sources/tools/Stride.Assets.Wrappers/MsdfgenWrapper
-            .github/scripts
+          sparse-checkout: sources/tools/Stride.Assets.Wrappers/MsdfgenWrapper
+
+      - uses: actions/checkout@v7
+        with: { repository: stride3d/stride-deps, path: deps-src, sparse-checkout: .github/scripts }
 
       - name: Checkout msdfgen
         uses: actions/checkout@v7
@@ -195,7 +196,7 @@ jobs:
           cmake --build _build
 
       - name: Collect output
-        run: stride-src/.github/scripts/dep-split-debug.sh _build/stride_msdfgen.so out/linux-x64 symbols/linux-x64
+        run: deps-src/.github/scripts/dep-split-debug.sh _build/stride_msdfgen.so out/linux-x64 symbols/linux-x64
 
       - uses: actions/upload-artifact@v7
         with:
@@ -216,9 +217,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: stride-src
-          sparse-checkout: |
-            sources/tools/Stride.Assets.Wrappers/MsdfgenWrapper
-            .github/scripts
+          sparse-checkout: sources/tools/Stride.Assets.Wrappers/MsdfgenWrapper
+
+      - uses: actions/checkout@v7
+        with: { repository: stride3d/stride-deps, path: deps-src, sparse-checkout: .github/scripts }
 
       - name: Checkout msdfgen
         uses: actions/checkout@v7
@@ -262,7 +264,7 @@ jobs:
           cmake --build _build
 
       - name: Collect output
-        run: stride-src/.github/scripts/dep-split-debug.sh _build/stride_msdfgen.dylib out/osx-arm64 symbols/osx-arm64
+        run: deps-src/.github/scripts/dep-split-debug.sh _build/stride_msdfgen.dylib out/osx-arm64 symbols/osx-arm64
 
       - uses: actions/upload-artifact@v7
         with:
@@ -301,7 +303,7 @@ jobs:
             "$(date -u +%Y-%m-%d)" \
             "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             > $OUT/VERSION.txt
-          echo "Debug files: ${{ github.server_url }}/${{ github.repository }}/releases/tag/deps/msdfgen/${{ needs.resolve.outputs.number }}" >> $OUT/VERSION.txt
+          echo "Debug files: ${{ github.server_url }}/${{ github.repository == 'stride3d/stride' && 'stride3d/stride-deps' || github.repository }}/releases/tag/deps/msdfgen/${{ needs.resolve.outputs.number }}" >> $OUT/VERSION.txt
 
       - name: List contents
         run: find stride_msdfgen-out -type f | sort
@@ -316,8 +318,12 @@ jobs:
     permissions:
       actions: read
       contents: write
-    uses: ./.github/workflows/dep-symbols.yml
+    uses: stride3d/stride-deps/.github/workflows/dep-symbols.yml@main
     with:
+      # The Stride Bot app creates the release in stride3d/stride-deps; a fork keeps it in the fork
+      app-client-id: ${{ github.repository == 'stride3d/stride' && vars.STRIDE_BOT_CLIENT_ID || '' }}
       name: msdfgen
       version: ${{ needs.resolve.outputs.number }}
       notes-artifact: stride_msdfgen-all-platforms
+    secrets:
+      app-private-key: ${{ secrets.STRIDE_BOT_PRIVATE_KEY }}

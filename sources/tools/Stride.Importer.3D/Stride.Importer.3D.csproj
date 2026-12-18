@@ -17,7 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Assimp: we use the managed bindings from Silk.NET but replace the native library with our own build,
-         which has fixes not upstream. See deps/assimp and the dep-assimp.yml workflow. -->
+         which has fixes not upstream. See assimp and the dep-assimp.yml workflow of stride3d/stride-deps. -->
     <PackageReference Include="Silk.NET.Assimp" />
     <PackageReference Include="Ultz.Native.Assimp" ExcludeAssets="all" PrivateAssets="all" />
     <PackageReference Include="Stride.Dependencies.Assimp" />

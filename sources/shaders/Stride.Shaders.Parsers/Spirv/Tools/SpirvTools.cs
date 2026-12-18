@@ -9,7 +9,7 @@ namespace Stride.Shaders.Spirv.Tools;
 /// backed by the Stride.Dependencies.SPIRVTools native payload.
 /// <para>
 /// The bindings are the stable C API from <c>spirv-tools/libspirv.h</c>, in the
-/// <c>stride_spirv_tools</c> library; see <c>deps/spirv-tools/</c>.
+/// <c>stride_spirv_tools</c> library; see <c>spirv-tools/</c> in stride3d/stride-deps.
 /// </para>
 /// </summary>
 public static unsafe class SpirvTools

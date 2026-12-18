@@ -1,6 +1,6 @@
 FFmpeg 9.1 (LGPL libs, GPL CLI with libx264 + platform HW encoders)
-Built by .github/workflows/dep-ffmpeg.yml — re-run that workflow and copy
-the artifacts to refresh.
+Built by the dep-ffmpeg.yml workflow of stride3d/stride-deps — re-run that
+workflow and copy the artifacts to refresh.
 
 Layout:
   win-x64/ffmpeg.exe       Windows x64 CLI    (libx264 + MF + NVENC)
