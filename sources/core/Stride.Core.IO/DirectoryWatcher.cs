@@ -22,8 +22,8 @@ public partial class DirectoryWatcher : IDisposable
     /// changes in that directory in the meantime may never be reported by <see cref="Modified"/>.
     /// </summary>
     /// <remarks>
-    /// It is raised once the new watch runs, so a listener that reads the files of the directory again then misses nothing; it can
-    /// find what changed with a <see cref="FileWriteTimes"/>.
+    /// It is raised once the new watch runs without error, so a listener that reads the files of the directory again then misses
+    /// nothing; it can find what changed with a <see cref="FileWriteTimes"/>.
     /// </remarks>
     public event EventHandler<ChangesMissedEventArgs>? ChangesMissed;
 
