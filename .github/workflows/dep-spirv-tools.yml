@@ -1,9 +1,8 @@
 name: "Dep: Build & Deploy SPIRV-Tools"
 
 # Ships a single combined library — stride_spirv_tools — that bundles
-# SPIRV-Tools-static + SPIRV-Tools-opt + a thin C shim (stride_spvopt_shim.cpp),
-# re-exporting both the upstream libspirv.h C API (validator, etc.) and our
-# stride_spv* optimizer entry points. See deps/spirv-tools/CMakeLists.txt.
+# SPIRV-Tools-static + SPIRV-Tools-opt and exports the upstream libspirv.h C API
+# (validator and optimizer). See deps/spirv-tools/CMakeLists.txt.
 #
 # Upstream: https://github.com/KhronosGroup/SPIRV-Tools
 #   Dependencies fetched via `python utils/git-sync-deps` (gets SPIRV-Headers).

@@ -1,6 +1,6 @@
-# Bundles SPIRV-Tools-static + SPIRV-Tools-opt + the C shim into a single
-# shared library, stride_spirv_tools, re-exporting both the upstream libspirv.h
-# C API and the shim's stride_spv* entry points.
+# Bundles SPIRV-Tools-static + SPIRV-Tools-opt into a single shared library,
+# stride_spirv_tools, that exports the upstream libspirv.h C API (validator and
+# optimizer).
 #
 # Usage (from dep-spirv-tools.yml):
 #   cmake -S deps/spirv-tools -B _build \
@@ -28,16 +28,9 @@ add_compile_definitions(SPIRV_TOOLS_IMPLEMENTATION SPIRV_TOOLS_SHAREDLIB)
 
 add_subdirectory(${SPIRV_TOOLS_SOURCE_DIR} spirv-tools-build EXCLUDE_FROM_ALL)
 
-add_library(stride_spirv_tools SHARED stride_spvopt_shim.cpp)
-set_target_properties(stride_spirv_tools PROPERTIES
-    CXX_STANDARD 17
-    CXX_STANDARD_REQUIRED ON
-    POSITION_INDEPENDENT_CODE ON
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON)
-
-target_include_directories(stride_spirv_tools PRIVATE
-    ${SPIRV_TOOLS_SOURCE_DIR}/include)
+# A library needs a source file of its own: everything it exports comes from the static libraries
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/empty.cpp "")
+add_library(stride_spirv_tools SHARED ${CMAKE_CURRENT_BINARY_DIR}/empty.cpp)
 
 # Android 16+ requires 16 KB page-aligned segments.
 if(ANDROID)
@@ -45,8 +38,8 @@ if(ANDROID)
 endif()
 
 # Whole-archive both static libs so no public symbol gets dropped by dead-code
-# stripping. The SPIRV_TOOLS_EXPORT/STRIDE_SPV_EXPORT attributes drive what's
-# actually exposed in the final symbol table.
+# stripping. The SPIRV_TOOLS_EXPORT attribute drives what's actually exposed in
+# the final symbol table.
 if(WIN32)
     target_link_options(stride_spirv_tools PRIVATE
         /WHOLEARCHIVE:$<TARGET_FILE_NAME:SPIRV-Tools-static>
