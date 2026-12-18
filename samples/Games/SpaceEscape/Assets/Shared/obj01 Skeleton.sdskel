@@ -1,6 +1,6 @@
 !Skeleton
 Id: 9308887f-54ac-4b52-b52b-78f2075df74a
-SerializedVersion: {Stride: 2.0.0.0}
+SerializedVersion: {Stride: 2.1.0.0}
 Tags: []
 Source: !file ../../Resources/model/BG/scene/obj01.FBX
 PivotPosition: {X: 0.0, Y: 0.0, Z: 0.0}
@@ -13,5 +13,6 @@ Nodes:
     ee4f1aec15c3374caa33a6be1d393f47: {Name: obj01_B, Depth: 3}
     41d4ef0bb9d33140b6bd69a93b725897: {Name: obj01_02, Depth: 4}
     f4bb6b174aed0041b6679dcf44830023: {Name: obj01_00, Depth: 3}
+HumanoidBones: {}
 ~SourceHashes:
     3945f939d4e82e9d93932951ff213d05~../../Resources/model/BG/scene/obj01.FBX: 9207feb70ceb80973a90773b634d213e

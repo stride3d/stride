@@ -1,6 +1,6 @@
 !Skeleton
 Id: 1e2af2c8-b557-4f60-88b5-bbe764539fd4
-SerializedVersion: {Stride: 2.0.0.0}
+SerializedVersion: {Stride: 2.1.0.0}
 Tags: []
 Source: !file ../../../Resources/Knight/knight.fbx
 PivotPosition: {X: 0.0, Y: 0.0, Z: 0.0}
@@ -77,5 +77,6 @@ Nodes:
     ebfc7bf49562307ff0b5da8ba7097efc: {Name: ch00_Knight_directionalLight1, Depth: 2}
     da2d3bd3d448cc793075b306f6013752: {Name: ch00_Knight_directionalLight2, Depth: 2}
     2fce07ad46758179789fd1f17c2f356e: {Name: ch00_Knight_ambientLight1, Depth: 2}
+HumanoidBones: {}
 ~SourceHashes:
     6160985aea84edf6155ace2226f759cc~../../../Resources/Knight/knight.fbx: af4ac6da9a62b02bd84f4a8147dd38a7
