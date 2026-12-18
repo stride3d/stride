@@ -56,28 +56,14 @@ public class ParlotParsingTests
     public void BlogPostShaderMatchesCustomParser()
     {
         var custom = SDSLParser.Parse(BlogPostShader);
-        var parlot = ParlotSDSLParser.Parse(BlogPostShader);
         var generated = ParlotGeneratedSDSLParser.Parse(BlogPostShader);
 
         Assert.Empty(custom.Errors);
-        Assert.Empty(parlot.Errors);
         Assert.Empty(generated.Errors);
         Assert.NotNull(custom.AST);
-        Assert.NotNull(parlot.AST);
         Assert.NotNull(generated.AST);
 
-        AssertAstEquivalent(custom.AST!, parlot.AST!, "BlogPostShader (Fluent)");
-        AssertAstEquivalent(custom.AST!, generated.AST!, "BlogPostShader (SourceGenerated)");
-    }
-
-    [Fact]
-    public void GrammarAnalyzerHasZeroFindings()
-    {
-        var sdslFindings = ParlotSDSLParser.AnalyzeGrammar(isEffectFile: false);
-        var sdfxFindings = ParlotSDSLParser.AnalyzeGrammar(isEffectFile: true);
-
-        Assert.True(sdslFindings.Count == 0, "SDSL grammar findings:\n" + string.Join("\n", sdslFindings));
-        Assert.True(sdfxFindings.Count == 0, "SDFX grammar findings:\n" + string.Join("\n", sdfxFindings));
+        AssertAstEquivalent(custom.AST!, generated.AST!, "BlogPostShader");
     }
 
     [Theory]
@@ -88,18 +74,14 @@ public class ParlotParsingTests
         var isEffectFile = path.EndsWith(".sdfx", StringComparison.OrdinalIgnoreCase);
 
         var custom = SDSLParser.Parse(text, isEffectFile);
-        var parlot = ParlotSDSLParser.Parse(text, isEffectFile);
         var generated = ParlotGeneratedSDSLParser.Parse(text, isEffectFile);
 
         Assert.True(custom.Errors.Count == 0, $"Custom parser failed on {path}:\n" + string.Join("\n", custom.Errors));
-        Assert.True(parlot.Errors.Count == 0, $"Parlot fluent parser failed on {path}:\n" + string.Join("\n", parlot.Errors));
         Assert.True(generated.Errors.Count == 0, $"Parlot source-generated parser failed on {path}:\n" + string.Join("\n", generated.Errors));
         Assert.NotNull(custom.AST);
-        Assert.NotNull(parlot.AST);
         Assert.NotNull(generated.AST);
 
-        AssertAstEquivalent(custom.AST!, parlot.AST!, path + " (Fluent)");
-        AssertAstEquivalent(custom.AST!, generated.AST!, path + " (SourceGenerated)");
+        AssertAstEquivalent(custom.AST!, generated.AST!, path);
     }
 
     [Theory]
@@ -119,10 +101,6 @@ public class ParlotParsingTests
     [InlineData("!(bool)(uint)x", "!(bool)(uint)x", typeof(PrefixExpression))]
     public void CastOperandParses(string text, string expected, Type expectedType)
     {
-        Assert.True(ParlotSDSLParser.TryParseExpression(text, out var parsed), text);
-        Assert.Equal(expected, parsed!.ToString());
-        Assert.IsType(expectedType, parsed);
-
         Assert.True(ParlotGeneratedSDSLParser.TryParseExpression(text, out var genParsed), text);
         Assert.Equal(expected, genParsed!.ToString());
         Assert.IsType(expectedType, genParsed);
@@ -132,11 +110,6 @@ public class ParlotParsingTests
     [MemberData(nameof(NumberLiteralParsingTests.ValidFloatLiterals), MemberType = typeof(NumberLiteralParsingTests))]
     public void ValidFloatLiteralParses(string text, double expected)
     {
-        Assert.True(ParlotSDSLParser.TryParseNumber(text, out var lit, out var consumedAll), text);
-        Assert.True(consumedAll, text);
-        var floatLit = Assert.IsType<FloatLiteral>(lit);
-        Assert.Equal(expected, floatLit.Value, precision: 10);
-
         Assert.True(ParlotGeneratedSDSLParser.TryParseNumber(text, out var genLit), text);
         var genFloatLit = Assert.IsType<FloatLiteral>(genLit);
         Assert.Equal(expected, genFloatLit.Value, precision: 10);
@@ -146,9 +119,6 @@ public class ParlotParsingTests
     [MemberData(nameof(NumberLiteralParsingTests.IncompleteOrInvalidFloatLiterals), MemberType = typeof(NumberLiteralParsingTests))]
     public void InvalidOrIncompleteFloatLiteralNotFullyConsumed(string text)
     {
-        var matched = ParlotSDSLParser.TryParseNumber(text, out _, out var consumedAll);
-        Assert.False(matched && consumedAll, text);
-
         Assert.False(ParlotGeneratedSDSLParser.TryParseNumber(text, out _), text);
     }
 
@@ -165,9 +135,6 @@ public class ParlotParsingTests
     public void DanglingPostfixAccessorIsAnError(string statement)
     {
         var text = "shader Foo { void Bar() { float a = 0; " + statement + " } };";
-        var result = ParlotSDSLParser.Parse(text);
-        Assert.True(result.Errors.Count > 0, "Expected a parse error for '" + statement + "'");
-
         var genResult = ParlotGeneratedSDSLParser.Parse(text);
         Assert.True(genResult.Errors.Count > 0, "Expected a generated parse error for '" + statement + "'");
     }
@@ -187,12 +154,9 @@ public class ParlotParsingTests
     {
         var text = "shader Foo { void Bar() { float a = 0; " + statement + " } };";
         var custom = SDSLParser.Parse(text);
-        var parlot = ParlotSDSLParser.Parse(text);
         var generated = ParlotGeneratedSDSLParser.Parse(text);
-        Assert.Empty(parlot.Errors);
         Assert.Empty(generated.Errors);
-        AssertAstEquivalent(custom.AST!, parlot.AST!, statement + " (Fluent)");
-        AssertAstEquivalent(custom.AST!, generated.AST!, statement + " (SourceGenerated)");
+        AssertAstEquivalent(custom.AST!, generated.AST!, statement);
     }
 
     internal static void AssertAstEquivalent(Node expected, Node actual, string context)

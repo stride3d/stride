@@ -14,12 +14,6 @@ public static class Program
 {
     public static void Main(string[] args)
     {
-        if (args.Length > 0 && args[0] == "--analyze")
-        {
-            foreach (var (ruleId, category, message) in ParlotSDSLParser.AnalyzeGrammar(isEffectFile: false))
-                Console.WriteLine($"[{ruleId}] ({category}) {message}");
-            return;
-        }
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     }
 }
@@ -88,16 +82,13 @@ public class SDSLParserBenchmarks
             _ => throw new InvalidOperationException($"Unknown shader: {ShaderName}")
         };
 
-        // Sanity-check all 3 parsers before benchmarking
+        // Sanity-check both parsers before benchmarking
         var r1 = SDSLParser.Parse(_code);
-        var r2 = ParlotSDSLParser.Parse(_code);
-        var r3 = ParlotGeneratedSDSLParser.Parse(_code);
+        var r2 = ParlotGeneratedSDSLParser.Parse(_code);
         if (r1.Errors.Count > 0 || r1.AST is null)
             throw new InvalidOperationException($"Custom parser failed on {ShaderName}: {string.Join("; ", r1.Errors)}");
         if (r2.Errors.Count > 0 || r2.AST is null)
-            throw new InvalidOperationException($"ParlotFluent failed on {ShaderName}: {string.Join("; ", r2.Errors)}");
-        if (r3.Errors.Count > 0 || r3.AST is null)
-            throw new InvalidOperationException($"ParlotSourceGenerated failed on {ShaderName}: {string.Join("; ", r3.Errors)}");
+            throw new InvalidOperationException($"ParlotSourceGenerated failed on {ShaderName}: {string.Join("; ", r2.Errors)}");
     }
 
     private static string LoadShader(string relativePath)
@@ -113,9 +104,6 @@ public class SDSLParserBenchmarks
 
     [Benchmark(Baseline = true)]
     public ParseResult CustomParser() => SDSLParser.Parse(_code);
-
-    [Benchmark]
-    public ParseResult ParlotFluent() => ParlotSDSLParser.Parse(_code);
 
     [Benchmark]
     public ParseResult ParlotSourceGenerated() => ParlotGeneratedSDSLParser.Parse(_code);

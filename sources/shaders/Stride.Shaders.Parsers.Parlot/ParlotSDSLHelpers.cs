@@ -102,9 +102,8 @@ public readonly record struct ColonTailResult(
     Expression? InitialValue = null);
 
 /// <summary>
-/// Shared AST construction helpers used by both the Parlot fluent parser
-/// and the Parlot source-generated parser. All lexing and token recognition
-/// is handled by Parlot's built-in combinators.
+/// AST construction helpers used by the Parlot source-generated SDSL/SDFX parser.
+/// All lexing and token recognition is handled by Parlot's built-in combinators.
 /// </summary>
 public static class ParlotSDSLHelpers
 {
