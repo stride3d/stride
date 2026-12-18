@@ -84,6 +84,37 @@ public sealed class NugetStoreMirrorTests : IDisposable
     }
 
     [Fact]
+    public async Task NewerCopyOfTheInstalledNupkgIsTheSamePackage()
+    {
+        var nupkg = WritePackage("content");
+        await Mirror(nupkg);
+        var hashPath = resolver.GetHashPath(identity.Id, identity.Version);
+        File.SetLastWriteTimeUtc(hashPath, DateTime.UtcNow.AddHours(-1));
+        var hashTime = File.GetLastWriteTimeUtc(hashPath);
+
+        await Mirror(nupkg);
+
+        Assert.Equal(hashTime, File.GetLastWriteTimeUtc(hashPath));
+    }
+
+    [Fact]
+    public async Task OlderBuildInUseKeepsItsCompleteCopy()
+    {
+        await Mirror(WritePackage("old"));
+        File.SetLastWriteTimeUtc(resolver.GetHashPath(identity.Id, identity.Version), DateTime.UtcNow.AddHours(-1));
+        var nupkg = WritePackage("new");
+
+        // A program runs from the package
+        using (new FileStream(Path.Combine(resolver.GetInstallPath(identity.Id, identity.Version), "content", "file.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            await Mirror(nupkg);
+
+        Assert.True(File.Exists(resolver.GetNupkgMetadataPath(identity.Id, identity.Version)));
+        Assert.Equal("old", ReadContent());
+        await Mirror(nupkg);
+        Assert.Equal("new", ReadContent());
+    }
+
+    [Fact]
     public async Task NupkgOfAnotherPackageWithTheSameFileNameIsNotExtracted()
     {
         await Mirror(WritePackage("Stride.MirrorTest"));

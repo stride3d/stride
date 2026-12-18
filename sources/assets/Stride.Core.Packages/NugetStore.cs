@@ -635,12 +635,12 @@ public partial class NugetStore : INugetDownloadProgress
 
     /// <summary>
     /// Extracts <paramref name="nupkgPath"/> into <paramref name="globalPackagesFolder"/>, unless the extracted copy there is
-    /// as new as it or the nupkg holds another package than <paramref name="identity"/>.
+    /// as new as it or the same package, or the nupkg holds another package than <paramref name="identity"/>.
     /// </summary>
     /// <remarks>
     /// Other processes restore into the same folder: the package folder changes only under NuGet's lock of the package, which
     /// their extraction holds. A folder without its hash file is one they are extracting, or left unfinished: NuGet's own
-    /// extraction waits for the first and completes the second.
+    /// extraction waits for the first and completes the second. A copy a program runs from is kept until it is closed.
     /// </remarks>
     public static async Task MirrorLocalPackageAsync(string source, PackageIdentity identity, string nupkgPath, string globalPackagesFolder,
         ClientPolicyContext clientPolicyContext, NuGet.Common.ILogger logger, CancellationToken token)
@@ -648,7 +648,10 @@ public partial class NugetStore : INugetDownloadProgress
         var resolver = new VersionFolderPathResolver(globalPackagesFolder);
         var hashPath = resolver.GetHashPath(identity.Id, identity.Version);
         var nupkgWriteTime = File.GetLastWriteTimeUtc(nupkgPath);
-        bool IsStale() => File.Exists(hashPath) && File.GetLastWriteTimeUtc(hashPath) < nupkgWriteTime;
+        string? nupkgHash = null;
+        // A copy of the installed nupkg, newer on disk only (such as a download of the same packages), is no other build
+        bool IsStale() => File.Exists(hashPath) && File.GetLastWriteTimeUtc(hashPath) < nupkgWriteTime
+            && File.ReadAllText(hashPath).Trim() != (nupkgHash ??= HashOf(nupkgPath));
 
         if (File.Exists(hashPath) && !IsStale())
             return;
@@ -663,24 +666,33 @@ public partial class NugetStore : INugetDownloadProgress
         if (IsStale())
         {
             // NuGet keeps an extracted package of the same version: a copy of an older build of it goes first
-            await ConcurrencyUtilities.ExecuteWithFileLockedAsync(resolver.GetPackageFilePath(identity.Id, identity.Version), _ =>
+            var installPath = resolver.GetInstallPath(identity.Id, identity.Version);
+            var replaceable = await ConcurrencyUtilities.ExecuteWithFileLockedAsync(resolver.GetPackageFilePath(identity.Id, identity.Version), _ =>
             {
                 if (!IsStale())
+                    return Task.FromResult(true);
+                // Neither a delete nor NuGet's extraction can replace a DLL a program loaded
+                if (IsInUse(installPath))
                     return Task.FromResult(false);
                 try
                 {
                     // The markers of a complete package first: a delete stopped by a file in use leaves an unfinished
-                    // package, which the extraction below completes, not a complete-looking one with files missing
+                    // package, which a later extraction completes, not a complete-looking one with files missing
                     File.Delete(resolver.GetNupkgMetadataPath(identity.Id, identity.Version));
                     File.Delete(hashPath);
-                    Directory.Delete(resolver.GetInstallPath(identity.Id, identity.Version), recursive: true);
+                    Directory.Delete(installPath, recursive: true);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    // A file of the package in use: with its hash, the old copy stays
+                    // A file opened since the check
                 }
                 return Task.FromResult(true);
             }, token).ConfigureAwait(false);
+            if (!replaceable)
+            {
+                logger.LogWarning($"{identity} in {globalPackagesFolder} is in use: it is replaced by the build of {source} once the programs that use it are closed.");
+                return;
+            }
         }
 
         using var stream = File.OpenRead(nupkgPath);
@@ -694,6 +706,32 @@ public partial class NugetStore : INugetDownloadProgress
             clientPolicyContext: clientPolicyContext,
             logger: logger,
             token: token).ConfigureAwait(false);
+    }
+
+    // As NuGet writes it in the .nupkg.sha512 file of an extracted package
+    private static string HashOf(string nupkgPath)
+    {
+        using var stream = File.OpenRead(nupkgPath);
+        return Convert.ToBase64String(System.Security.Cryptography.SHA512.HashData(stream));
+    }
+
+    // Whether a file of the folder can't be opened for writing, as a DLL a program loaded
+    private static bool IsInUse(string folder)
+    {
+        if (!Directory.Exists(folder))
+            return false;
+        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            try
+            {
+                using var _ = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>
