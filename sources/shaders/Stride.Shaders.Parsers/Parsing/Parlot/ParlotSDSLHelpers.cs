@@ -3,7 +3,6 @@
 
 using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using Stride.Shaders.Core;
 using Stride.Shaders.Parsing.SDFX.AST;
@@ -12,16 +11,6 @@ using Stride.Shaders.Parsing.SDSL.AST;
 using Stride.Shaders.Spirv;
 
 namespace Stride.Shaders.Parsing.Parlot;
-
-public enum NumericConstructorKind : byte
-{
-    None = 0,
-    Scalar = 1,
-    Vector = 2,
-    Matrix = 3,
-}
-
-public readonly record struct NumericConstructorInfo(NumericConstructorKind Kind, byte Rows, byte Cols);
 
 public enum ElementModifierKind : byte
 {
@@ -113,8 +102,9 @@ public readonly record struct ColonTailResult(
     Expression? InitialValue = null);
 
 /// <summary>
-/// Shared scanning and AST construction helpers used by both the Parlot fluent compiled parser
-/// and the Parlot source-generated parser.
+/// Shared AST construction helpers used by both the Parlot fluent parser
+/// and the Parlot source-generated parser. All lexing and token recognition
+/// is handled by Parlot's built-in combinators.
 /// </summary>
 public static class ParlotSDSLHelpers
 {
@@ -123,87 +113,8 @@ public static class ParlotSDSLHelpers
     public static readonly string IdentifierPartChars = AsciiIdentifierPart
         + new string(Enumerable.Range(0x80, 0xFFFE - 0x80 + 1).Select(static i => (char)i).ToArray());
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsIdentStartCodePoint(int c)
-        => c == '_' || (c < 0x10000 && char.IsLetter((char)c));
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsIdentPartCodePoint(int c)
-        => c == '_' || (c < 0x10000 && char.IsLetterOrDigit((char)c));
-
     private static readonly FrozenSet<string> KeywordsSet = Reserved.Keywords.ToFrozenSet(StringComparer.Ordinal);
     private static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> KeywordsLookup = KeywordsSet.GetAlternateLookup<ReadOnlySpan<char>>();
-
-    private static readonly FrozenSet<string> TypeNamesSet = Reserved.TypeNames.ToFrozenSet(StringComparer.Ordinal);
-    private static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> TypeNamesLookup = TypeNamesSet.GetAlternateLookup<ReadOnlySpan<char>>();
-
-    private static readonly FrozenDictionary<string, NumericConstructorInfo> NumericConstructors;
-    private static readonly FrozenDictionary<string, NumericConstructorInfo>.AlternateLookup<ReadOnlySpan<char>> NumericConstructorsLookup;
-
-    private static readonly FrozenDictionary<string, ElementModifierKind> ElementModifiersMap;
-    private static readonly FrozenDictionary<string, ElementModifierKind>.AlternateLookup<ReadOnlySpan<char>> ElementModifiersLookup;
-
-    static ParlotSDSLHelpers()
-    {
-        var ctors = new Dictionary<string, NumericConstructorInfo>(StringComparer.Ordinal);
-        string[] baseTypes = ["bool", "half", "float", "double", "short", "ushort", "int", "uint", "long", "ulong"];
-        foreach (var t in baseTypes)
-        {
-            ctors[t] = new(NumericConstructorKind.Scalar, 1, 1);
-            if (SymbolType.TryGetNumeric($"{t}1", out var s1) && s1 is ScalarType)
-                ctors[$"{t}1"] = new(NumericConstructorKind.Scalar, 1, 1);
-            if (SymbolType.TryGetNumeric($"{t}1x1", out var s11) && s11 is ScalarType)
-                ctors[$"{t}1x1"] = new(NumericConstructorKind.Scalar, 1, 1);
-
-            for (byte r = 2; r <= 4; r++)
-            {
-                ctors[$"{t}{r}"] = new(NumericConstructorKind.Vector, r, 1);
-                for (byte c = 2; c <= 4; c++)
-                    ctors[$"{t}{r}x{c}"] = new(NumericConstructorKind.Matrix, r, c);
-            }
-        }
-        NumericConstructors = ctors.ToFrozenDictionary(StringComparer.Ordinal);
-        NumericConstructorsLookup = NumericConstructors.GetAlternateLookup<ReadOnlySpan<char>>();
-
-        var mods = new Dictionary<string, ElementModifierKind>(StringComparer.Ordinal)
-        {
-            ["stage"] = ElementModifierKind.Stage,
-            ["static"] = ElementModifierKind.Static,
-            ["override"] = ElementModifierKind.Override,
-            ["clone"] = ElementModifierKind.Clone,
-            ["abstract"] = ElementModifierKind.Abstract,
-            ["inline"] = ElementModifierKind.Inline,
-            ["compose"] = ElementModifierKind.Compose,
-            ["stream"] = ElementModifierKind.Stream,
-            ["patchstream"] = ElementModifierKind.PatchStream,
-            ["linear"] = ElementModifierKind.Linear,
-            ["centroid"] = ElementModifierKind.Centroid,
-            ["nointerpolation"] = ElementModifierKind.NoInterpolation,
-            ["noperspective"] = ElementModifierKind.NoPerspective,
-            ["sample"] = ElementModifierKind.Sample,
-            ["extern"] = ElementModifierKind.Extern,
-            ["precise"] = ElementModifierKind.Precise,
-            ["shared"] = ElementModifierKind.Shared,
-            ["groupshared"] = ElementModifierKind.GroupShared,
-            ["uniform"] = ElementModifierKind.Uniform,
-            ["volatile"] = ElementModifierKind.Volatile,
-            ["const"] = ElementModifierKind.Const,
-            ["row_major"] = ElementModifierKind.RowMajor,
-            ["column_major"] = ElementModifierKind.ColumnMajor,
-        };
-        ElementModifiersMap = mods.ToFrozenDictionary(StringComparer.Ordinal);
-        ElementModifiersLookup = ElementModifiersMap.GetAlternateLookup<ReadOnlySpan<char>>();
-    }
-
-    public const string NumberStartHints = "0123456789.";
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsIdentPart(char c)
-        => (uint)(c - 'a') <= ('z' - 'a')
-        || (uint)(c - 'A') <= ('Z' - 'A')
-        || (uint)(c - '0') <= ('9' - '0')
-        || c == '_'
-        || (c >= 0x80 && char.IsLetterOrDigit(c));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsKeyword(ReadOnlySpan<char> span) => KeywordsLookup.Contains(span);
@@ -212,16 +123,37 @@ public static class ParlotSDSLHelpers
     public static bool IsKeyword(string name) => KeywordsSet.Contains(name);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsUnsignedIntTarget(ReadOnlySpan<char> span)
-        => span.SequenceEqual("int") || (span.StartsWith("int") && TypeNamesLookup.Contains(span));
+    public static Literal CreateHexOrIntLiteral(ulong value, string suffix, TextLocation loc)
+    {
+        if (suffix.Length == 0)
+            return new HexLiteral(value, loc);
+
+        var parsedSuffix = ParseIntegerSuffix(suffix);
+        if ((suffix is "l" or "L") && value > int.MaxValue)
+            parsedSuffix = parsedSuffix with { Signed = false };
+        return new IntegerLiteral(parsedSuffix, unchecked((long)value), loc);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryGetNumericConstructor(ReadOnlySpan<char> span, out NumericConstructorInfo info)
-        => NumericConstructorsLookup.TryGetValue(span, out info);
+    public static Literal CreateIntLiteral(ulong value, string suffix, bool isOctal, TextLocation loc)
+    {
+        if (suffix.Length == 0)
+            return IntegerLiteral.FromUnsuffixed(value, loc);
+
+        var parsedSuffix = ParseIntegerSuffix(suffix);
+        if (isOctal && (suffix is "l" or "L") && value > int.MaxValue)
+            parsedSuffix = parsedSuffix with { Signed = false };
+        return new IntegerLiteral(parsedSuffix, unchecked((long)value), loc);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryGetElementModifier(ReadOnlySpan<char> span, out ElementModifierKind kind)
-        => ElementModifiersLookup.TryGetValue(span, out kind);
+    private static Suffix ParseIntegerSuffix(string suffix) => suffix switch
+    {
+        "u" or "U" or "ul" or "uL" or "Ul" or "UL" or "lu" or "lU" or "Lu" or "LU" or "u32" => new Suffix(32, false, false),
+        "l" or "L" or "i32" => new Suffix(32, false, true),
+        "ll" or "LL" or "i64" => new Suffix(64, false, true),
+        _ => new Suffix(64, false, false),
+    };
 
     public static ShaderElementModifiers CombineElementModifiers(IReadOnlyList<ElementModifierKind> modifiers)
     {
@@ -256,289 +188,6 @@ public static class ParlotSDSLHelpers
             }
         }
         return m;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int ScanRegisterBody(ReadOnlySpan<char> span)
-    {
-        var idx = span.IndexOf(')');
-        return idx >= 0 ? idx + 1 : 0;
-    }
-
-    /// <summary>
-    /// Scans an SDSL/HLSL number literal (hex, float, or integer with optional suffix) in a single pass.
-    /// </summary>
-    public static int ScanNumberLiteral(ReadOnlySpan<char> span)
-    {
-        if (span.IsEmpty)
-            return 0;
-
-        var c0 = span[0];
-        if (c0 == '.')
-        {
-            // .digits [exponent] [floatSuffix]
-            if (span.Length < 2 || !IsAsciiDigit(span[1]))
-                return 0;
-            var i = 2;
-            while (i < span.Length && IsAsciiDigit(span[i]))
-                i++;
-            return ScanFloatTail(span, i);
-        }
-
-        if (!IsAsciiDigit(c0))
-            return 0;
-
-        // Hex: 0x... or 0X...
-        if (c0 == '0' && span.Length >= 2 && (span[1] == 'x' || span[1] == 'X'))
-        {
-            var i = 2;
-            while (i < span.Length && IsHexDigit(span[i]))
-                i++;
-            if (i == 2)
-                return 0;
-            var suffixStart = i;
-            while (i < span.Length && IsIdentPart(span[i]))
-                i++;
-            if (i > suffixStart && !TryParseIntegerSuffix(span[suffixStart..i], out _))
-                return 0;
-            return i;
-        }
-
-        // Decimal digits
-        var pos = 1;
-        while (pos < span.Length && IsAsciiDigit(span[pos]))
-            pos++;
-
-        if (pos < span.Length)
-        {
-            var next = span[pos];
-            if (next == '.')
-            {
-                pos++;
-                while (pos < span.Length && IsAsciiDigit(span[pos]))
-                    pos++;
-                return ScanFloatTail(span, pos);
-            }
-            if (next == 'e' || next == 'E')
-            {
-                return ScanFloatTail(span, pos);
-            }
-            var floatSuffixLen = MatchFloatSuffixLength(span[pos..]);
-            if (floatSuffixLen > 0)
-            {
-                return pos + floatSuffixLen;
-            }
-        }
-
-        // Integer literal (decimal or octal)
-        if (pos > 1 && c0 == '0')
-        {
-            for (var j = 1; j < pos; j++)
-            {
-                if (span[j] > '7')
-                    return 0;
-            }
-        }
-
-        var intSuffixStart = pos;
-        while (pos < span.Length && IsIdentPart(span[pos]))
-            pos++;
-        if (pos > intSuffixStart && !TryParseIntegerSuffix(span[intSuffixStart..pos], out _))
-            return 0;
-        return pos;
-    }
-
-    private static int ScanFloatTail(ReadOnlySpan<char> span, int pos)
-    {
-        if (pos < span.Length && (span[pos] == 'e' || span[pos] == 'E'))
-        {
-            pos++;
-            if (pos < span.Length && (span[pos] == '+' || span[pos] == '-'))
-                pos++;
-            if (pos >= span.Length || !IsAsciiDigit(span[pos]))
-                return 0;
-            pos++;
-            while (pos < span.Length && IsAsciiDigit(span[pos]))
-                pos++;
-        }
-
-        if (pos < span.Length)
-            pos += MatchFloatSuffixLength(span[pos..]);
-        return pos;
-    }
-
-    public static bool TryCreateNumberLiteral(ReadOnlySpan<char> text, TextLocation loc, [MaybeNullWhen(false)] out Literal literal)
-    {
-        literal = null;
-        if (text.IsEmpty)
-            return false;
-
-        // Hex
-        if (text.Length > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X'))
-        {
-            var i = 2;
-            ulong sum = 0;
-            while (i < text.Length && IsHexDigit(text[i]))
-            {
-                if ((sum >> 60) != 0)
-                    return false;
-                sum = (sum << 4) + (uint)HexVal(text[i]);
-                i++;
-            }
-            var suffixSpan = text[i..];
-            if (suffixSpan.IsEmpty)
-            {
-                literal = new HexLiteral(sum, loc);
-                return true;
-            }
-            if (!TryParseIntegerSuffix(suffixSpan, out var hexSuffix))
-                return false;
-            if ((suffixSpan is "l" or "L") && sum > int.MaxValue)
-                hexSuffix = hexSuffix with { Signed = false };
-            literal = new IntegerLiteral(hexSuffix, unchecked((long)sum), loc);
-            return true;
-        }
-
-        // Determine if float or integer
-        var hasDotOrExp = false;
-        var digitEnd = 0;
-        if (text[0] == '.')
-        {
-            hasDotOrExp = true;
-        }
-        else
-        {
-            while (digitEnd < text.Length && IsAsciiDigit(text[digitEnd]))
-                digitEnd++;
-            if (digitEnd < text.Length && (text[digitEnd] == '.' || text[digitEnd] == 'e' || text[digitEnd] == 'E' || MatchFloatSuffixLength(text[digitEnd..]) > 0))
-                hasDotOrExp = true;
-        }
-
-        if (hasDotOrExp)
-        {
-            var numberEnd = text.Length;
-            Suffix? floatSuffix = null;
-            // Check suffix at the end: f16, f32, f64, h, f, d
-            if (text.Length >= 3 && text[^3] == 'f' && text[^2] == '1' && text[^1] == '6')
-            {
-                floatSuffix = new Suffix(16, true, true);
-                numberEnd -= 3;
-            }
-            else if (text.Length >= 3 && text[^3] == 'f' && text[^2] == '3' && text[^1] == '2')
-            {
-                floatSuffix = new Suffix(32, true, true);
-                numberEnd -= 3;
-            }
-            else if (text.Length >= 3 && text[^3] == 'f' && text[^2] == '6' && text[^1] == '4')
-            {
-                floatSuffix = new Suffix(64, true, true);
-                numberEnd -= 3;
-            }
-            else
-            {
-                switch (text[^1])
-                {
-                    case 'h': floatSuffix = new Suffix(16, true, true); numberEnd--; break;
-                    case 'f': floatSuffix = new Suffix(32, true, true); numberEnd--; break;
-                    case 'd': floatSuffix = new Suffix(64, true, true); numberEnd--; break;
-                }
-            }
-
-            if (!double.TryParse(text[..numberEnd], NumberStyles.Float, CultureInfo.InvariantCulture, out var dval))
-                return false;
-
-            literal = floatSuffix is { } fs
-                ? new FloatLiteral(fs, dval, loc)
-                : new FloatLiteral(new Suffix(32, true, true), dval, loc) { Unsuffixed = true };
-            return true;
-        }
-
-        // Integer (decimal or octal)
-        var digits = text[..digitEnd];
-        var octal = digits.Length > 1 && digits[0] == '0';
-        var radix = octal ? 8UL : 10UL;
-        ulong value = 0;
-        for (var i = 0; i < digits.Length; i++)
-        {
-            var digit = (uint)(digits[i] - '0');
-            if (octal && digit > 7)
-                return false;
-            if (value > (ulong.MaxValue - digit) / radix)
-                return false;
-            value = value * radix + digit;
-        }
-
-        var intSuffixSpan = text[digitEnd..];
-        if (intSuffixSpan.IsEmpty)
-        {
-            literal = IntegerLiteral.FromUnsuffixed(value, loc);
-            return true;
-        }
-        if (!TryParseIntegerSuffix(intSuffixSpan, out var intSuffix))
-            return false;
-        if ((intSuffixSpan is "l" or "L") && octal && value > int.MaxValue)
-            intSuffix = intSuffix with { Signed = false };
-        literal = new IntegerLiteral(intSuffix, unchecked((long)value), loc);
-        return true;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsAsciiDigit(char c) => (uint)(c - '0') <= 9;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsHexDigit(char c)
-        => (uint)(c - '0') <= 9
-        || (uint)(c - 'a') <= 5
-        || (uint)(c - 'A') <= 5;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int HexVal(char c)
-    {
-        if (c <= '9') return c - '0';
-        if (c <= 'F') return c - 'A' + 10;
-        return c - 'a' + 10;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int MatchFloatSuffixLength(ReadOnlySpan<char> span)
-    {
-        if (span.IsEmpty)
-            return 0;
-        switch (span[0])
-        {
-            case 'f':
-                if (span.Length >= 3 && ((span[1] == '1' && span[2] == '6') || (span[1] == '3' && span[2] == '2') || (span[1] == '6' && span[2] == '4')))
-                    return 3;
-                return 1;
-            case 'h':
-            case 'd':
-                return 1;
-            default:
-                return 0;
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool TryParseIntegerSuffix(ReadOnlySpan<char> span, out Suffix suffix)
-    {
-        switch (span)
-        {
-            case "u" or "U" or "ul" or "uL" or "Ul" or "UL" or "lu" or "lU" or "Lu" or "LU" or "u32":
-                suffix = new Suffix(32, false, false);
-                return true;
-            case "l" or "L" or "i32":
-                suffix = new Suffix(32, false, true);
-                return true;
-            case "ll" or "LL" or "i64":
-                suffix = new Suffix(64, false, true);
-                return true;
-            case "ull" or "uLL" or "Ull" or "ULL" or "llu" or "llU" or "LLu" or "LLU" or "u64":
-                suffix = new Suffix(64, false, false);
-                return true;
-            default:
-                suffix = default;
-                return false;
-        }
     }
 
     public static string MinPrecisionTo32Bit(string name)
@@ -599,20 +248,6 @@ public static class ParlotSDSLHelpers
         return new PrefixExpression(op, operand, loc);
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Expression AppendPostfix(Expression source, Expression accessor, TextLocation fullLoc)
-    {
-        if (source is AccessorChainExpression chain)
-        {
-            chain.Accessors.Add(accessor);
-            chain.Info = fullLoc;
-            return chain;
-        }
-        var newChain = new AccessorChainExpression(source, fullLoc);
-        newChain.Accessors.Add(accessor);
-        return newChain;
-    }
-
     public static Expression CreatePostfixChain(Expression source, IReadOnlyList<Expression> accessors, Expression? trailingIncDec, TextLocation fullLoc)
     {
         if (accessors.Count == 0 && trailingIncDec is null)
@@ -623,6 +258,88 @@ public static class ParlotSDSLHelpers
         if (trailingIncDec is not null)
             chain.Accessors.Add(trailingIncDec);
         return chain;
+    }
+
+    public static bool TryBuildPrimaryCallOrIdent(
+        string name,
+        TextLocation headLoc,
+        IdentPrimaryTail tail,
+        TextLocation fullLoc,
+        [MaybeNullWhen(false)] out Expression result)
+    {
+        result = null!;
+
+        if (tail.Kind == 0)
+        {
+            if (name == "true")
+            {
+                result = new BoolLiteral(true, fullLoc);
+                return true;
+            }
+            if (name == "false")
+            {
+                result = new BoolLiteral(false, fullLoc);
+                return true;
+            }
+            if (KeywordsSet.Contains(name))
+                return false;
+
+            result = new Identifier(name, fullLoc);
+            return true;
+        }
+
+        if (tail.Kind == 1)
+        {
+            var args = tail.Args!;
+            if (SymbolType.TryGetNumeric(name, out var numericType))
+            {
+                for (var i = 0; i < args.Values.Count; i++)
+                {
+                    if (args.Values[i] is StringLiteral)
+                        return false;
+                }
+
+                if (numericType is ScalarType)
+                {
+                    if (args.Values.Count != 1)
+                        return false;
+                    result = new ExpressionLiteral(args.Values[0], new TypeName(name, headLoc), fullLoc);
+                    return true;
+                }
+                if (numericType is VectorType vec)
+                {
+                    if (args.Values.Count == 0 || args.Values.Count > vec.Size)
+                        return false;
+                    result = new VectorLiteral(new TypeName(name, headLoc), fullLoc)
+                    {
+                        Values = args.Values
+                    };
+                    return true;
+                }
+                if (numericType is MatrixType mat)
+                {
+                    if (args.Values.Count == 0 || args.Values.Count > mat.Rows * mat.Columns)
+                        return false;
+                    result = new MatrixLiteral(new TypeName(name, headLoc), mat.Columns, mat.Rows, fullLoc)
+                    {
+                        Values = args.Values
+                    };
+                    return true;
+                }
+            }
+
+            if (KeywordsSet.Contains(name))
+                return false;
+
+            result = new MethodCall(new Identifier(name, headLoc), args, fullLoc);
+            return true;
+        }
+
+        if (KeywordsSet.Contains(name))
+            return false;
+
+        result = new GenericIdentifier(new Identifier(name, headLoc), tail.Args!, fullLoc);
+        return true;
     }
 
     public static void SetLoopAttribute(Flow flow, ShaderAttribute? attr)

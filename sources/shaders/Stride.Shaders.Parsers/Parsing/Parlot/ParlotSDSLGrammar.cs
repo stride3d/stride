@@ -67,22 +67,20 @@ internal static class ParlotSDSLGrammar
 
     private static GrammarParts BuildCoreGrammar(bool isEffectFile)
     {
-        // --- Terminals ---
+        // --- Terminals (100% built-in Parlot combinators, zero custom Scan) ---
         // Native Terms.Keyword with SDSL identifier boundary (unlocks span code & packed keyword/prefix lookups)
         Parser<string> Kw(string word) => Terms.Keyword(word, ParlotSDSLHelpers.IdentifierPartChars);
+        Parser<string> LitKw(string word) => Literals.Keyword(word, ParlotSDSLHelpers.IdentifierPartChars);
 
         // Built-in Terms.Identifier (inline span code + automatic ASCII/non-ASCII seek hints)
         var rawIdentToken = Terms.Identifier(
-            ParlotSDSLHelpers.IsIdentStartCodePoint,
-            ParlotSDSLHelpers.IsIdentPartCodePoint,
+            static c => c == '_' || (c < 0x10000 && char.IsLetter((char)c)),
+            static c => c == '_' || (c < 0x10000 && char.IsLetterOrDigit((char)c)),
             IdentifierOptions.None);
         var nonKwIdentToken = rawIdentToken.When(static (_, span) => !ParlotSDSLHelpers.IsKeyword(span.Span));
 
         // Built-in Terms.String (single-line double-quoted raw string without escape decoding)
         var stringToken = Terms.String(StringLiteralQuotes.Double, StringEscapes.SingleLine, returnDecoded: false);
-
-        // Direct Terms.Scan with static lambda (avoids delegate thunk at runtime) for HLSL/SDSL numeric literals
-        var numberToken = Terms.Scan(static span => ParlotSDSLHelpers.ScanNumberLiteral(span), ParlotSDSLHelpers.NumberStartHints.AsSpan());
 
         var openParen = Terms.Char('(');
         var closeParen = Terms.Char(')');
@@ -112,13 +110,79 @@ internal static class ParlotSDSLGrammar
         var effectBlock = Deferred<BlockStatement>();
         var shaderStruct = Deferred<ShaderStruct>();
 
-        // --- Basic Identifiers & Literals (using Parlot's lock-free ToPooledString()) ---
+        // --- Basic Identifiers & Literals (using Parlot's lock-free ToPooledString() & built-in numeric parsers) ---
         var identifier = nonKwIdentToken.ToPooledString()
             .Then(static (context, start, end, name) =>
                 new Identifier(name, ParlotSDSLHelpers.CreateLocation(context.Scanner.Buffer, start, end)));
 
-        var numberLiteral = numberToken.ThenTry(static (ParseContext context, int start, int end, TextSpan span, out Literal result) =>
-            ParlotSDSLHelpers.TryCreateNumberLiteral(span.Span, ParlotSDSLHelpers.CreateLocation(context.Scanner.Buffer, start, end), out result!));
+        var floatSuffix = OneOf(
+            Literals.Text("f16").Then(16),
+            Literals.Text("f32").Then(32),
+            Literals.Text("f64").Then(64),
+            Literals.Text("h").Then(16),
+            Literals.Text("f").Then(32),
+            Literals.Text("d").Then(64));
+
+        var intSuffix = OneOf(
+            LitKw("ull"), LitKw("uLL"), LitKw("Ull"), LitKw("ULL"),
+            LitKw("llu"), LitKw("llU"), LitKw("LLu"), LitKw("LLU"), LitKw("u64"),
+            LitKw("ll"), LitKw("LL"), LitKw("i64"),
+            LitKw("ul"), LitKw("uL"), LitKw("Ul"), LitKw("UL"),
+            LitKw("lu"), LitKw("lU"), LitKw("Lu"), LitKw("LU"), LitKw("u32"),
+            LitKw("u"), LitKw("U"), LitKw("l"), LitKw("L"), LitKw("i32"));
+
+        var identPartChar = Literals.AnyOf(ParlotSDSLHelpers.AsciiIdentifierPart);
+        var intContinuationChar = Literals.AnyOf("." + ParlotSDSLHelpers.AsciiIdentifierPart);
+
+        var hexLiteral = Literals.Text("0x", caseInsensitive: true)
+            .SkipAnd(Literals.Hexadecimal<ulong>())
+            .And(intSuffix.Else(""))
+            .WhenNotFollowedBy(identPartChar)
+            .Then(static (context, start, end, tuple) =>
+                ParlotSDSLHelpers.CreateHexOrIntLiteral(tuple.Item1, tuple.Item2, ParlotSDSLHelpers.CreateLocation(context.Scanner.Buffer, start, end)));
+
+        var octalLiteral = Literals.Char('0')
+            .SkipAnd(Literals.Octal<ulong>())
+            .And(intSuffix.Else(""))
+            .WhenNotFollowedBy(intContinuationChar)
+            .Then(static (context, start, end, tuple) =>
+                ParlotSDSLHelpers.CreateIntLiteral(tuple.Item1, tuple.Item2, isOctal: true, ParlotSDSLHelpers.CreateLocation(context.Scanner.Buffer, start, end)));
+
+        var decimalIntLiteral = Literals.Number<ulong>(NumberOptions.None)
+            .And(intSuffix.Else(""))
+            .WhenNotFollowedBy(intContinuationChar)
+            .ThenTry(static (ParseContext context, int start, int end, (ulong, string) tuple, out Literal result) =>
+            {
+                var (val, suffix) = tuple;
+                var span = context.Scanner.Buffer.AsSpan(start, end - start);
+                if (span.Length > 1 && span[0] == '0' && span[1] is >= '0' and <= '9')
+                {
+                    result = null!;
+                    return false;
+                }
+                result = ParlotSDSLHelpers.CreateIntLiteral(val, suffix, isOctal: false, ParlotSDSLHelpers.CreateLocation(context.Scanner.Buffer, start, end));
+                return true;
+            });
+
+        var floatLiteral = Literals.Number<double>(NumberOptions.AllowDecimalSeparator | NumberOptions.AllowExponent)
+            .And(floatSuffix.Else(0))
+            .ThenTry(static (ParseContext context, int start, int end, (double, int) tuple, out Literal result) =>
+            {
+                var (dval, bits) = tuple;
+                var span = context.Scanner.Buffer.AsSpan(start, end - start);
+                if (bits == 0 && span.IndexOfAny('.', 'e', 'E') < 0)
+                {
+                    result = null!;
+                    return false;
+                }
+                var loc = ParlotSDSLHelpers.CreateLocation(context.Scanner.Buffer, start, end);
+                result = bits != 0
+                    ? new FloatLiteral(new Suffix(bits, true, true), dval, loc)
+                    : new FloatLiteral(new Suffix(32, true, true), dval, loc) { Unsuffixed = true };
+                return true;
+            });
+
+        var numberLiteral = SkipWhiteSpace(OneOf(hexLiteral, octalLiteral, decimalIntLiteral, floatLiteral));
 
         var stringLiteral = stringToken.ToPooledString()
             .Then(static (context, start, end, text) =>
@@ -141,10 +205,18 @@ internal static class ParlotSDSLGrammar
 
         var typeGenerics = Between(openAngle, Separated(comma, typeNameOrNumber), closeAngle);
 
+        var unsignedIntTarget = OneOf(
+            Kw("int"),
+            Kw("int1"), Kw("int2"), Kw("int3"), Kw("int4"),
+            Kw("int1x1"), Kw("int1x2"), Kw("int1x3"), Kw("int1x4"),
+            Kw("int2x1"), Kw("int2x2"), Kw("int2x3"), Kw("int2x4"),
+            Kw("int3x1"), Kw("int3x2"), Kw("int3x3"), Kw("int3x4"),
+            Kw("int4x1"), Kw("int4x2"), Kw("int4x3"), Kw("int4x4"));
+
         var unsignedTypeHead = Kw("unsigned")
-            .SkipAnd(rawIdentToken.When(static (_, span) => ParlotSDSLHelpers.IsUnsignedIntTarget(span.Span)))
-            .Then(static (context, start, end, span) =>
-                new TypeName($"u{span.Span}", ParlotSDSLHelpers.CreateLocation(context.Scanner.Buffer, start, end)));
+            .SkipAnd(unsignedIntTarget)
+            .Then(static (context, start, end, name) =>
+                new TypeName($"u{name}", ParlotSDSLHelpers.CreateLocation(context.Scanner.Buffer, start, end)));
 
         var regularTypeHead = rawIdentToken
             .When(static (_, span) => !span.Span.SequenceEqual("unsigned"))
@@ -235,84 +307,14 @@ internal static class ParlotSDSLGrammar
             .And(OneOf(parenTail, genericTail).Else(static _ => default(IdentPrimaryTail)))
             .ThenTry(static (ParseContext context, int start, int end, ((string, int, int), IdentPrimaryTail) item, out Expression result) =>
             {
-                result = null!;
                 var ((name, headStart, headEnd), tail) = item;
-                var nameSpan = name.AsSpan();
-                var fullLoc = ParlotSDSLHelpers.CreateLocation(context.Scanner.Buffer, start, end);
-
-                if (tail.Kind == 0)
-                {
-                    if (name == "true")
-                    {
-                        result = new BoolLiteral(true, fullLoc);
-                        return true;
-                    }
-                    if (name == "false")
-                    {
-                        result = new BoolLiteral(false, fullLoc);
-                        return true;
-                    }
-                    if (ParlotSDSLHelpers.IsKeyword(nameSpan))
-                        return false;
-
-                    result = new Identifier(name, fullLoc);
-                    return true;
-                }
-
-                var headLoc = ParlotSDSLHelpers.CreateLocation(context.Scanner.Buffer, headStart, headEnd);
-
-                if (tail.Kind == 1)
-                {
-                    var args = tail.Args!;
-                    if (ParlotSDSLHelpers.TryGetNumericConstructor(nameSpan, out var ctorInfo))
-                    {
-                        for (var i = 0; i < args.Values.Count; i++)
-                        {
-                            if (args.Values[i] is StringLiteral)
-                                return false;
-                        }
-
-                        if (ctorInfo.Kind == NumericConstructorKind.Scalar)
-                        {
-                            if (args.Values.Count != 1)
-                                return false;
-                            result = new ExpressionLiteral(args.Values[0], new TypeName(name, headLoc), fullLoc);
-                            return true;
-                        }
-                        if (ctorInfo.Kind == NumericConstructorKind.Vector)
-                        {
-                            if (args.Values.Count == 0 || args.Values.Count > ctorInfo.Rows)
-                                return false;
-                            result = new VectorLiteral(new TypeName(name, headLoc), fullLoc)
-                            {
-                                Values = args.Values
-                            };
-                            return true;
-                        }
-                        if (ctorInfo.Kind == NumericConstructorKind.Matrix)
-                        {
-                            if (args.Values.Count == 0 || args.Values.Count > ctorInfo.Rows * ctorInfo.Cols)
-                                return false;
-                            result = new MatrixLiteral(new TypeName(name, headLoc), ctorInfo.Rows, ctorInfo.Cols, fullLoc)
-                            {
-                                Values = args.Values
-                            };
-                            return true;
-                        }
-                    }
-
-                    if (ParlotSDSLHelpers.IsKeyword(nameSpan))
-                        return false;
-
-                    result = new MethodCall(new Identifier(name, headLoc), args, fullLoc);
-                    return true;
-                }
-
-                if (ParlotSDSLHelpers.IsKeyword(nameSpan))
-                    return false;
-
-                result = new GenericIdentifier(new Identifier(name, headLoc), tail.Args!, fullLoc);
-                return true;
+                var buffer = context.Scanner.Buffer;
+                return ParlotSDSLHelpers.TryBuildPrimaryCallOrIdent(
+                    name,
+                    ParlotSDSLHelpers.CreateLocation(buffer, headStart, headEnd),
+                    tail,
+                    ParlotSDSLHelpers.CreateLocation(buffer, start, end),
+                    out result!);
             });
 
         var primary = OneOf(
@@ -724,7 +726,7 @@ internal static class ParlotSDSLGrammar
             expressionStatement);
 
         // --- Qualifiers (: register(...) | : packoffset(...) | : SEMANTIC) ---
-        var registerBody = Literals.Scan(static span => ParlotSDSLHelpers.ScanRegisterBody(span));
+        var registerBody = Literals.NoneOf(")").Optional().AndSkip(Literals.Char(')'));
         var registerQualifier = OneOf(Kw("register"), Kw("packoffset"))
             .And(openParen)
             .And(registerBody)
@@ -905,10 +907,29 @@ internal static class ParlotSDSLGrammar
                 Kw("linear"), Kw("centroid"), Kw("nointerpolation"), Kw("noperspective"), Kw("sample"),
                 Kw("extern"), Kw("precise"), Kw("shared"), Kw("groupshared"), Kw("uniform"), Kw("volatile"),
                 Kw("const"))
-            .Then(static kw =>
+            .Then(static kw => kw switch
             {
-                ParlotSDSLHelpers.TryGetElementModifier(kw, out var kind);
-                return kind;
+                "stage" => ElementModifierKind.Stage,
+                "static" => ElementModifierKind.Static,
+                "override" => ElementModifierKind.Override,
+                "clone" => ElementModifierKind.Clone,
+                "abstract" => ElementModifierKind.Abstract,
+                "inline" => ElementModifierKind.Inline,
+                "compose" => ElementModifierKind.Compose,
+                "stream" => ElementModifierKind.Stream,
+                "patchstream" => ElementModifierKind.PatchStream,
+                "linear" => ElementModifierKind.Linear,
+                "centroid" => ElementModifierKind.Centroid,
+                "nointerpolation" => ElementModifierKind.NoInterpolation,
+                "noperspective" => ElementModifierKind.NoPerspective,
+                "sample" => ElementModifierKind.Sample,
+                "extern" => ElementModifierKind.Extern,
+                "precise" => ElementModifierKind.Precise,
+                "shared" => ElementModifierKind.Shared,
+                "groupshared" => ElementModifierKind.GroupShared,
+                "uniform" => ElementModifierKind.Uniform,
+                "volatile" => ElementModifierKind.Volatile,
+                _ => ElementModifierKind.Const,
             });
 
         var elementModifierToken = OneOf(
