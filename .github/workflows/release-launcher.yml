@@ -141,11 +141,11 @@ jobs:
             /p:VersionSuffix=${{ inputs.version-suffix }} `
             /p:StrideLauncherUpdateCheckpoint=${{ inputs.checkpoint }}
         env:
-          StrideSignTenantId: ${{ secrets.STRIDE_SIGN_TENANT_ID }}
-          StrideSignClientId: ${{ secrets.STRIDE_SIGN_CLIENT_ID }}
+          StrideSignTenantId: ${{ vars.STRIDE_SIGN_TENANT_ID }}
+          StrideSignClientId: ${{ vars.STRIDE_SIGN_CLIENT_ID }}
           StrideSignClientSecret: ${{ secrets.STRIDE_SIGN_CLIENT_SECRET }}
-          StrideSignKeyVaultCertificate: ${{ secrets.STRIDE_SIGN_KEYVAULT_CERTIFICATE }}
-          StrideSignKeyVaultName: ${{ secrets.STRIDE_SIGN_KEYVAULT_NAME }}
+          StrideSignKeyVaultCertificate: ${{ vars.STRIDE_SIGN_KEYVAULT_CERTIFICATE }}
+          StrideSignKeyVaultName: ${{ vars.STRIDE_SIGN_KEYVAULT_NAME }}
 
       # What this run built, with the update lines read back from the packages
       - name: Summary
