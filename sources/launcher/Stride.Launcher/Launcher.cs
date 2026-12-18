@@ -266,8 +266,10 @@ internal static class Launcher
         if (releases.Count == 0)
             return null;
 
-        var packages = StridePackageReferences.FindRemovable(store, releases, [.. mainPackages.Where(store.IsDevRedirectPackage)]);
-        return ([.. releases.Select(x => x.Version).Distinct().OrderDescending()], packages, packages.Sum(x => GetDirectorySize(x.Path)));
+        // With all the Stride packages of those versions, also those nothing installed depends on
+        List<PackageVersion> versions = [.. releases.Select(x => x.Version).Distinct().OrderDescending()];
+        var packages = StridePackageReferences.FindRemovable(store, [.. releases, .. versions.SelectMany(store.GetStridePackagesInstalled)], [.. mainPackages.Where(store.IsDevRedirectPackage)]);
+        return (versions, packages, packages.Sum(x => GetDirectorySize(x.Path)));
 
         static long GetDirectorySize(string path)
         {

@@ -515,6 +515,34 @@ public partial class NugetStore : INugetDownloadProgress
     }
 
     /// <summary>
+    /// The packages of the global packages folder whose id starts with <c>Stride.</c>, at exactly <paramref name="version"/>,
+    /// including those nothing installed depends on (restored by games).
+    /// </summary>
+    public List<NugetLocalPackage> GetStridePackagesInstalled(PackageVersion version)
+    {
+        var result = new List<NugetLocalPackage>();
+        if (!Directory.Exists(InstallPath))
+            return result;
+
+        var nugetVersion = version.ToNuGetVersion();
+        // The folders of the global packages folder are named by lowercase id
+        foreach (var folder in Directory.EnumerateDirectories(InstallPath, "stride.*"))
+        {
+            if (LocalFolderUtility.GetPackageV3(InstallPath, Path.GetFileName(folder), nugetVersion, NativeLogger) is { } info
+                && TryCreateLocalPackage(info) is { } package)
+                result.Add(package);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Extracts the package file <paramref name="nupkgPath"/> of the local folder <paramref name="source"/> into the
+    /// global packages folder, in place of an older build of the same version.
+    /// </summary>
+    public Task AddPackageFile(string source, PackageIdentity identity, string nupkgPath, CancellationToken token)
+        => MirrorLocalPackageAsync(source, identity, nupkgPath, InstallPath, ClientPolicyContext.GetClientPolicy(settings, NativeLogger), NativeLogger, token);
+
+    /// <summary>
     /// Mirrors the .nupkg files of <paramref name="packageId"/> from configured local-folder NuGet sources
     /// (e.g. a worktree's <c>bin/packages</c>) into the global packages folder when the source nupkg
     /// is newer than the extracted form. Lets dev-built packages flow into <see cref="GetLocalPackages"/>

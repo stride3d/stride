@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using NuGet.Common;
+using NuGet.Packaging.Core;
 using NuGet.Protocol;
 using Stride.Assets.Templates;
 using Stride.Core;
@@ -130,8 +131,14 @@ public sealed class StrideVersionManager
     ///   installed from it, not from another source with the same version (another build of that version in a dev feed).
     /// </summary>
     /// <remarks>
-    ///   A package of its own version (Stride.CrashReporter, the content templates) that is already installed, or that a
-    ///   configured source publishes, is deleted from the folder first: it is taken from there, as for any install.
+    ///   <para>
+    ///     Every package of the folder at <paramref name="version"/> is installed, also those only games use (Stride.Audio):
+    ///     their restores take a package at the exact version they ask for from the global packages folder.
+    ///   </para>
+    ///   <para>
+    ///     A package of its own version (Stride.CrashReporter, the content templates) that is already installed, or that a
+    ///     configured source publishes, is deleted from the folder first: it is taken from there, as for any install.
+    ///   </para>
     /// </remarks>
     public async Task<(StrideVersion Version, IReadOnlyList<PackageName> OwnVersionPackages)> InstallFrom(string folder, PackageVersion version, IProgress<InstallProgress>? progress, CancellationToken cancellationToken)
     {
@@ -146,6 +153,15 @@ public sealed class StrideVersionManager
 
         store.AddSessionPackageSource($"Stride {version} from {folder}", folder, exclusive: true);
         var installed = await Install(version.ToString(), includePrerelease: false, includeNightly: false, tag: null, progress, cancellationToken);
+
+        var others = packages.Where(package => package.Name.Version == version).ToList();
+        for (var i = 0; i < others.Count; i++)
+        {
+            var (name, path) = others[i];
+            progress?.Report(new InstallProgress(InstallStage.Installing, version.ToString(), name.Id, i + 1, others.Count));
+            await store.AddPackageFile(folder, new PackageIdentity(name.Id, name.Version.ToNuGetVersion()), path, cancellationToken);
+        }
+
         // Only those an installed package depends on: the asset packs, for one, are installed when used
         return (installed, fromFolder.Where(name => !string.IsNullOrEmpty(store.GetInstalledPath(name.Id, name.Version))).ToList());
     }
@@ -235,8 +251,9 @@ public sealed class StrideVersionManager
     }
 
     /// <summary>
-    ///   Uninstalls the given Stride version (each of its Game Studios) along with any dependencies they pulled in
-    ///   that are no longer used by another installed version. Returns false if it was not installed.
+    ///   Uninstalls the given Stride version (each of its Game Studios) along with the dependencies they pulled in and the
+    ///   other Stride packages of that version, except those another installed version still uses. Returns false if it was
+    ///   not installed.
     /// </summary>
     /// <exception cref="VersionInUseException">A program runs from the packages to remove; nothing was removed.</exception>
     public Task<bool> Uninstall(string versionSpec, IProgress<InstallProgress>? progress = null)
@@ -251,10 +268,12 @@ public sealed class StrideVersionManager
         if (locals.Count == 0)
             return false;
 
-        // Dependency closure of the version being removed.
+        // Dependency closure of the version being removed, and its packages nothing installed depends on (see InstallFrom).
         var removing = new Dictionary<string, NugetLocalPackage>();
         foreach (var local in locals)
             CollectStrideDependencies(local, removing);
+        foreach (var package in store.GetStridePackagesInstalled(version))
+            removing.TryAdd($"{package.Id}/{package.Version}", package);
 
         // Dependencies still referenced by another installed version are kept.
         var stillReferenced = new Dictionary<string, NugetLocalPackage>();

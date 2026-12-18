@@ -9,6 +9,7 @@ using Stride.Core.Presentation.Collections;
 using Stride.Core.Presentation.Commands;
 using Stride.Core.Presentation.Services;
 using Stride.Launcher.Assets.Localization;
+using Stride.Launcher.Services;
 
 namespace Stride.Launcher.ViewModels;
 
@@ -413,11 +414,17 @@ public sealed class StrideStoreVersionViewModel : StrideVersionViewModel
         return Launcher.RetrieveAllStrideVersions(unusedPackagesProgress);
     }
 
-    // Every Game Studio of the build, together: the running processes are checked once for all of them, and none is left
-    // behind to keep the version in the list
+    // Every Game Studio of the build, then the Stride packages of its version no other version uses, which the cleanup of
+    // unused packages misses when nothing installed depends on them. Together: the running processes are checked once.
     /// <inheritdoc/>
     protected override Task UninstallLocalPackage(ProgressReport progressReport)
-        => Store.UninstallPackages([.. Store.MainPackageIds.Select(id => Store.FindLocalPackage(id, LocalPackage!.Version)).OfType<NugetPackage>()], null);
+    {
+        var version = LocalPackage!.Version;
+        var used = StridePackageReferences.Find(Store, Store.GetPackagesInstalled(Store.MainPackageIds).Where(package => package.Version != version));
+        return Store.UninstallPackages([.. Store.GetStridePackagesInstalled(version)
+            .Where(package => !used.Contains(package))
+            .OrderBy(package => !Store.MainPackageIds.Contains(package.Id))], null);
+    }
 
     /// <inheritdoc/>
     protected override void UpdateStatus()
