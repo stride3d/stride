@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Stride.Shaders.Parsing.SDSL.AST;
 
 namespace Stride.Shaders.Parsing.Parlot;
@@ -12,6 +13,12 @@ namespace Stride.Shaders.Parsing.Parlot;
 /// </summary>
 public static partial class ParlotGeneratedSDSLParser
 {
+    [ModuleInitializer]
+    internal static void Register()
+    {
+        SDSLParser.ParlotParser ??= Parse;
+    }
+
     public static partial bool TryParseShaderFile(string text, [MaybeNullWhen(false)] out ShaderFile value, out (int Offset, int Line, int Column) failure);
 
     public static partial bool TryParseEffectFile(string text, [MaybeNullWhen(false)] out ShaderFile value, out (int Offset, int Line, int Column) failure);

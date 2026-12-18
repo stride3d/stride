@@ -55,8 +55,8 @@ public class ParlotParsingTests
     [Fact]
     public void BlogPostShaderMatchesCustomParser()
     {
-        var custom = SDSLParser.Parse(BlogPostShader);
-        var generated = ParlotGeneratedSDSLParser.Parse(BlogPostShader);
+        var custom = SDSLParser.ParseLegacy(BlogPostShader);
+        var generated = SDSLParser.ParseParlot(BlogPostShader);
 
         Assert.Empty(custom.Errors);
         Assert.Empty(generated.Errors);
@@ -66,6 +66,28 @@ public class ParlotParsingTests
         AssertAstEquivalent(custom.AST!, generated.AST!, "BlogPostShader");
     }
 
+    [Fact]
+    public void UseParlotFlagSwitchesParser()
+    {
+        var previous = SDSLParser.UseParlot;
+        try
+        {
+            SDSLParser.UseParlot = false;
+            var legacyResult = SDSLParser.Parse(BlogPostShader);
+
+            SDSLParser.UseParlot = true;
+            var parlotResult = SDSLParser.Parse(BlogPostShader);
+
+            Assert.Empty(legacyResult.Errors);
+            Assert.Empty(parlotResult.Errors);
+            AssertAstEquivalent(legacyResult.AST!, parlotResult.AST!, "UseParlot flag switch");
+        }
+        finally
+        {
+            SDSLParser.UseParlot = previous;
+        }
+    }
+
     [Theory]
     [MemberData(nameof(ParsingTests1.GetShaderFilePaths), MemberType = typeof(ParsingTests1))]
     public void ParseFileMatchesCustomParser(string path)
@@ -73,8 +95,8 @@ public class ParlotParsingTests
         var text = MonoGamePreProcessor.OpenAndRun(path, []);
         var isEffectFile = path.EndsWith(".sdfx", StringComparison.OrdinalIgnoreCase);
 
-        var custom = SDSLParser.Parse(text, isEffectFile);
-        var generated = ParlotGeneratedSDSLParser.Parse(text, isEffectFile);
+        var custom = SDSLParser.ParseLegacy(text, isEffectFile);
+        var generated = SDSLParser.ParseParlot(text, isEffectFile);
 
         Assert.True(custom.Errors.Count == 0, $"Custom parser failed on {path}:\n" + string.Join("\n", custom.Errors));
         Assert.True(generated.Errors.Count == 0, $"Parlot source-generated parser failed on {path}:\n" + string.Join("\n", generated.Errors));

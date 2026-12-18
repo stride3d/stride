@@ -83,8 +83,8 @@ public class SDSLParserBenchmarks
         };
 
         // Sanity-check both parsers before benchmarking
-        var r1 = SDSLParser.Parse(_code);
-        var r2 = ParlotGeneratedSDSLParser.Parse(_code);
+        var r1 = SDSLParser.ParseLegacy(_code);
+        var r2 = SDSLParser.ParseParlot(_code);
         if (r1.Errors.Count > 0 || r1.AST is null)
             throw new InvalidOperationException($"Custom parser failed on {ShaderName}: {string.Join("; ", r1.Errors)}");
         if (r2.Errors.Count > 0 || r2.AST is null)
@@ -103,8 +103,8 @@ public class SDSLParserBenchmarks
     }
 
     [Benchmark(Baseline = true)]
-    public ParseResult CustomParser() => SDSLParser.Parse(_code);
+    public ParseResult CustomParser() => SDSLParser.ParseLegacy(_code);
 
     [Benchmark]
-    public ParseResult ParlotSourceGenerated() => ParlotGeneratedSDSLParser.Parse(_code);
+    public ParseResult ParlotSourceGenerated() => SDSLParser.ParseParlot(_code);
 }
