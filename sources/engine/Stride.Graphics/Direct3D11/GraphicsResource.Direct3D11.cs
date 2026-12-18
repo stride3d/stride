@@ -26,7 +26,7 @@ public abstract unsafe partial class GraphicsResource
     {
         base.OnNameChanged();
 
-        if (IsDebugMode)
+        if (GraphicsDevice is { IsProfilingSupported: true })
         {
             if (shaderResourceView is not null)
             {
@@ -73,7 +73,7 @@ public abstract unsafe partial class GraphicsResource
                     previousShaderResourceView->Release();
             }
 
-            if (IsDebugMode && shaderResourceView is not null)
+            if (GraphicsDevice is { IsProfilingSupported: true } && shaderResourceView is not null)
             {
                 NativeShaderResourceView.SetDebugName(Name is null ? null : $"{Name} SRV");
             }
@@ -111,7 +111,7 @@ public abstract unsafe partial class GraphicsResource
                     previousUnorderedAccessView->Release();
             }
 
-            if (IsDebugMode && unorderedAccessView is not null)
+            if (GraphicsDevice is { IsProfilingSupported: true } && unorderedAccessView is not null)
             {
                 NativeUnorderedAccessView.SetDebugName(Name is null ? null : $"{Name} UAV");
             }
