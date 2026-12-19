@@ -1,4 +1,4 @@
-﻿<Project>
+<Project>
   <Import Project="$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'Directory.Build.props'))/sdk/Stride.Build.Sdk/Sdk/Sdk.props" />
   <PropertyGroup>
     <TargetFrameworks>$(StrideRuntimeTargetFrameworks)</TargetFrameworks>
@@ -15,6 +15,7 @@
     <PackageReference Include="CommunityToolkit.HighPerformance" PrivateAssets="compile" />
     <!-- SPIRV-Tools: in-process spirv-val + spirv-opt via Stride's combined stride_spirv_tools native library. -->
     <PackageReference Include="Stride.Dependencies.SPIRVTools" />
+    <InternalsVisibleTo Include="Stride.Shaders.Parsers.Parlot" />
   </ItemGroup>
 
   <PropertyGroup>
