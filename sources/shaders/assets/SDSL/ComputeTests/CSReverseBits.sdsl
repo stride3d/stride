@@ -1,0 +1,31 @@
+// CSMain(structuredbuffer.Input="4: 1u 12u 4294967294u", structuredbuffer.Output="4: 0u 0u 0u 0u 0u 0u", expected.Output="-2147483648 2147483647 -2147483648 805306368 805306368 2147483647")
+
+namespace Stride.Shaders.Tests;
+
+// reversebits on uint and int, as scalars and as vectors
+shader CSReverseBits
+{
+    stage stream uint3 DispatchThreadId : SV_DispatchThreadID;
+
+    StructuredBuffer<int> Input;
+    RWStructuredBuffer<int> Output;
+
+    [numthreads(1, 1, 1)]
+    void CSMain()
+    {
+        if (streams.DispatchThreadId.x == 0 && streams.DispatchThreadId.y == 0)
+        {
+            int3 values = int3(Input[0], Input[1], Input[2]);
+            Output[0] = (int)reversebits((uint)values.x);
+            Output[1] = reversebits(values.z);
+
+            uint2 unsignedPair = reversebits((uint2)values.xy);
+            Output[2] = (int)unsignedPair.x;
+            Output[3] = (int)unsignedPair.y;
+
+            int2 signedPair = reversebits(values.yz);
+            Output[4] = signedPair.x;
+            Output[5] = signedPair.y;
+        }
+    }
+};
