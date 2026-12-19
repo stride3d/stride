@@ -48,6 +48,13 @@ namespace Stride.Editor.Engine
         }
 
         /// <inheritdoc />
+        protected override void RawTickProducer()
+        {
+            Host?.WaitForNextFrame(this);
+            base.RawTickProducer();
+        }
+
+        /// <inheritdoc />
         protected override bool BeginDraw()
         {
             Host?.BeginDraw(this);

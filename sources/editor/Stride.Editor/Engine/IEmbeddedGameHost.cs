@@ -20,6 +20,12 @@ namespace Stride.Editor.Engine
         void Initialize(EmbeddedGame game);
 
         /// <summary>
+        /// Called before each tick of the game, before it measures the time elapsed: the host paces the game, as the
+        /// present of a game in a window waits for the refresh of its screen.
+        /// </summary>
+        void WaitForNextFrame(EmbeddedGame game);
+
+        /// <summary>
         /// Called at the beginning of each frame the game draws, before the game prepares its graphics context.
         /// </summary>
         void BeginDraw(EmbeddedGame game);

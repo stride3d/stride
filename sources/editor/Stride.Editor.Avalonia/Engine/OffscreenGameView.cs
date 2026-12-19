@@ -26,7 +26,8 @@ namespace Stride.Editor.Avalonia.Engine;
 /// </para>
 /// <para>
 /// A published frame the control had no time to draw is skipped (<see cref="SkippedFrameCount"/>): the control never
-/// waits for the game, and the game never waits for the control.
+/// waits for the game, and the game never waits for the control to draw. The game only waits for the next frame of the
+/// compositor (<see cref="AnimationFrame"/>), to draw at its pace.
 /// </para>
 /// </remarks>
 public sealed class OffscreenGameView : Control, IOffscreenFrameSink
@@ -78,6 +79,12 @@ public sealed class OffscreenGameView : Control, IOffscreenFrameSink
     /// Raised on the UI thread when the size of the control in device pixels changes: the game sizes its back buffer after it.
     /// </summary>
     public event EventHandler<PixelSize>? PixelSizeChanged;
+
+    /// <summary>
+    /// Raised on the UI thread at each frame of the compositor, while the control is in a visual tree: the game draws its
+    /// frames at this pace.
+    /// </summary>
+    internal event Action? AnimationFrame;
 
     /// <summary>
     /// Gets the size of the control in device pixels.
@@ -244,6 +251,7 @@ public sealed class OffscreenGameView : Control, IOffscreenFrameSink
             hasPending = pending != null;
         if (hasPending)
             InvalidateVisual();
+        AnimationFrame?.Invoke();
         RequestAnimationFrame();
     }
 

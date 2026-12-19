@@ -25,6 +25,9 @@ namespace Stride.Editor.Avalonia.Engine;
 /// </remarks>
 public sealed class OffscreenGameViewport : IEditorGameViewport, IEditorGameMultiViewport
 {
+    // The longest the game waits for a frame of the compositor, which has none while no view is in a visual tree
+    private static readonly TimeSpan MaxFrameInterval = TimeSpan.FromSeconds(1.0 / 60);
+
     private readonly IDispatcherService dispatcher;
     private readonly Logger logger;
     private readonly ViewSlot primary;
@@ -35,6 +38,8 @@ public sealed class OffscreenGameViewport : IEditorGameViewport, IEditorGameMult
     private SimulatedInputDevices? devices;
     private volatile int requestedActiveView = IEditorGameMultiViewport.PrimaryView;
     private volatile int activeView = IEditorGameMultiViewport.PrimaryView;
+    private readonly object compositorFrameLock = new();
+    private bool compositorFrameArrived;
 
     /// <summary>
     /// Creates the viewport and its view, on the UI thread of <paramref name="dispatcher"/>.
@@ -147,9 +152,8 @@ public sealed class OffscreenGameViewport : IEditorGameViewport, IEditorGameMult
 
         game.Host = this;
         // A game renders an unfocused window like a minimized one, 15 frames a second, and the window-less game is never
-        // focused: a shown game renders at most 60 frames a second; a hidden editor game is still throttled
+        // focused: the viewport paces it instead (WaitForNextFrame)
         game.TreatNotFocusedLikeMinimized = false;
-        game.WindowMinimumUpdateRate.SetMaxFrequency(60);
         UseCompositorAdapter(game);
 
         // No window: the game renders into an offscreen back buffer that the view shows
@@ -161,6 +165,26 @@ public sealed class OffscreenGameViewport : IEditorGameViewport, IEditorGameMult
     {
         // A window-less game counts as hidden, and a hidden game renders 15 frames a second: the view shows it
         game.Window.Visible = true;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The game draws one frame for each frame of the compositor, at the refresh rate of the screen, and its time steps
+    /// follow the compositor's. A hidden editor game, or one with no view in a visual tree, ticks at most 60 times a second.
+    /// </remarks>
+    public void WaitForNextFrame(EmbeddedGame game)
+    {
+        if (game is EditorServiceGame { IsEditorHidden: true })
+        {
+            Thread.Sleep(MaxFrameInterval);
+            return;
+        }
+        lock (compositorFrameLock)
+        {
+            if (!compositorFrameArrived)
+                Monitor.Wait(compositorFrameLock, MaxFrameInterval);
+            compositorFrameArrived = false;
+        }
     }
 
     /// <inheritdoc />
@@ -235,6 +259,8 @@ public sealed class OffscreenGameViewport : IEditorGameViewport, IEditorGameMult
     {
         var view = new OffscreenGameView();
         var slot = new ViewSlot(viewId, view, new AvaloniaInputBridge(view));
+        // The views share the render loop of the compositor: any of them wakes the game
+        view.AnimationFrame += OnCompositorFrame;
         // The view the pointer comes over becomes the active view; the game switches between two frames, once no button
         // is down
         view.PointerEntered += (_, e) => RequestActive(slot, e);
@@ -245,6 +271,15 @@ public sealed class OffscreenGameViewport : IEditorGameViewport, IEditorGameMult
         view.AttachedToVisualTree += (_, _) => slot.IsShown = true;
         view.DetachedFromVisualTree += (_, _) => slot.IsShown = false;
         return slot;
+    }
+
+    private void OnCompositorFrame()
+    {
+        lock (compositorFrameLock)
+        {
+            compositorFrameArrived = true;
+            Monitor.Pulse(compositorFrameLock);
+        }
     }
 
     private void RequestActive(ViewSlot slot, PointerEventArgs e)

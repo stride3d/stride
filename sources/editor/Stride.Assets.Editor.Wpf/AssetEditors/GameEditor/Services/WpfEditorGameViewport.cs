@@ -97,6 +97,8 @@ namespace Stride.Assets.Presentation.AssetEditors.GameEditor.Services
 
         void IEmbeddedGameHost.Initialize(EmbeddedGame game) { }
 
+        void IEmbeddedGameHost.WaitForNextFrame(EmbeddedGame game) { }
+
         void IEmbeddedGameHost.BeginDraw(EmbeddedGame game) { }
 
         void IEmbeddedGameHost.EndDraw(EmbeddedGame game, bool present) { }
