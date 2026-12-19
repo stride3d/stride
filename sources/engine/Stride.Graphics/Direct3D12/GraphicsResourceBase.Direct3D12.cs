@@ -120,7 +120,7 @@ namespace Stride.Graphics
             if (this is Texture { ParentTexture: not null })
                 return;
 
-            if (IsDebugMode && NativeDeviceChild.IsNotNull())
+            if (GraphicsDevice is { IsProfilingSupported: true } && NativeDeviceChild.IsNotNull())
                 NativeDeviceChild.SetDebugName($"{Name} ({(nint) NativeDeviceChild.Handle:X16})");
         }
 
