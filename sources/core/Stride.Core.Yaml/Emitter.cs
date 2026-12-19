@@ -1257,22 +1257,24 @@ namespace Stride.Core.Yaml
                             break;
 
                         default:
-                            short code = (short) character;
+                            // A surrogate pair is one character in YAML. A lone surrogate has no escape that can be read back.
+                            int code = Rune.TryGetRuneAt(value, index, out var rune) ? rune.Value : Rune.ReplacementChar.Value;
                             if (code <= 0xFF)
                             {
                                 Write('x');
                                 Write(code.ToString("X02", CultureInfo.InvariantCulture));
                             }
-                            else
+                            else if (code <= 0xFFFF)
                             {
-                                //if (code <= 0xFFFF) {
                                 Write('u');
                                 Write(code.ToString("X04", CultureInfo.InvariantCulture));
                             }
-                            //else {
-                            //	Write('U');
-                            //	Write(code.ToString("X08"));
-                            //}
+                            else
+                            {
+                                Write('U');
+                                Write(code.ToString("X08", CultureInfo.InvariantCulture));
+                                index++;
+                            }
                             break;
                     }
                     previous_space = false;
