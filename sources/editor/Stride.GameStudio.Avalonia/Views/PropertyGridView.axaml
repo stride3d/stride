@@ -160,7 +160,7 @@
     </ItemsControl>
     <DockPanel Grid.Row="2" Margin="6,2">
       <!-- Open in editor -->
-      <Button x:Name="EditSelectedContentButton" DockPanel.Dock="Top" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,0,8"
+      <Button x:Name="EditSelectedContentButton" DockPanel.Dock="Top" HorizontalAlignment="Stretch" Margin="0,0,0,8"
               Command="{Binding ((caevm:SessionViewModel)Session).EditSelectedContentCommand}"
               IsVisible="{sd:MultiBinding {Binding ((caevm:SessionViewModel)Session).EditSelectedContentCommand.IsEnabled, FallbackValue={sd:False}}, {Binding IsAssetSelection}, Converter={sd:AndMulti}}">
         <Panel>

@@ -77,7 +77,7 @@
 
     <!-- Left panel: the sprite sheet properties and the sprites -->
     <DockPanel Grid.Column="0">
-      <Button DockPanel.Dock="Top" Margin="8" Padding="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+      <Button DockPanel.Dock="Top" Margin="8" Padding="4" HorizontalAlignment="Stretch"
               Content="{sd:LocalizeString Sprite sheet properties, Context=Button}"
               Command="{Binding DisplaySpriteSheetPropertiesCommand}"/>
       <DockPanel DockPanel.Dock="Top">
