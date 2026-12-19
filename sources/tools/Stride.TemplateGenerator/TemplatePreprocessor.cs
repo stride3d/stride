@@ -38,6 +38,7 @@ internal class TemplatePreprocessor
 # IDE files
 _ReSharper*
 .vs/
+.vscode/
 .idea/
 
 # Building
