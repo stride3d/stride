@@ -234,10 +234,6 @@
                 Name="MainToolBar"
                 IsVisible="{Binding Session, Converter={sd:ObjectToBool}}">
       <sd:ToolBar.Styles>
-        <!-- The icon of a disabled button is dimmed -->
-        <Style Selector="Button:disabled Image">
-          <Setter Property="Opacity" Value="0.25"/>
-        </Style>
         <!-- The reload button blinks while the game code has changes to load -->
         <Style Selector="Button#ReloadGameCodeButton:not(:disabled) Image">
           <Style.Animations>
@@ -268,15 +264,18 @@
               ToolTip.ShowOnDisabled="True">
         <Image Source="{StaticResource ImageStopBuild}" Width="16" Height="16"/>
       </Button>
-      <!-- Open in IDE (the IDE of the settings), and the installed IDEs to open the solution with -->
+      <!-- Open in IDE (the IDE of the settings), and the installed IDEs to open the solution with: the chevron sits against
+           the icon, as one button -->
       <Button Name="OpenInIDEButton"
               Command="{cmd:Command Stride.Project.OpenInIDE, ToolTip={sd:LocalizeString Open in IDE, Context=ToolTip}}"
-              ToolTip.ShowOnDisabled="True">
+              ToolTip.ShowOnDisabled="True"
+              Margin="1,0,0,0" Padding="4,4,1,4">
         <Image Source="{StaticResource ImageCodeEditor}" Width="16" Height="16"/>
       </Button>
       <DropDownButton Name="OpenWithIDEButton"
-                      Padding="0"
-                      ToolTip.Tip="{sd:LocalizeString Open with..., Context=ToolTip}">
+                      ToolTip.Tip="{sd:LocalizeString Open with..., Context=ToolTip}"
+                      Margin="0,0,1,0" Padding="1,4,3,4" VerticalAlignment="Stretch">
+        <PathIcon Data="{StaticResource ChevronDownGeometry}" Width="8" Height="5"/>
         <DropDownButton.Flyout>
           <MenuFlyout Placement="BottomEdgeAlignedLeft"/>
         </DropDownButton.Flyout>

@@ -12,11 +12,14 @@
              x:DataType="caep:ReferencesPanelViewModel">
   <!-- The assets the selected assets use, or the assets that use them -->
   <DockPanel>
-    <!-- Toolbar -->
-    <sd:ToolBar DockPanel.Dock="Top">
-      <ToggleButton IsChecked="{Binding !References.ShowReferencers}" Content="{sd:LocalizeString References}" MinWidth="80"/>
-      <ToggleButton IsChecked="{Binding References.ShowReferencers}" Content="{sd:LocalizeString Referenced by}" MinWidth="80"/>
-    </sd:ToolBar>
+    <!-- Toolbar: which references, then the view options and the filters of the list -->
+    <DockPanel DockPanel.Dock="Top" Margin="0,4,4,0">
+      <sd:ToolBar DockPanel.Dock="Left">
+        <ToggleButton IsChecked="{Binding !References.ShowReferencers}" Content="{sd:LocalizeString References}" MinWidth="80"/>
+        <ToggleButton IsChecked="{Binding References.ShowReferencers}" Content="{sd:LocalizeString Referenced by}" MinWidth="80"/>
+      </sd:ToolBar>
+      <gsv:AssetViewFilterBar DataContext="{Binding References.DisplayedReferences}" ShowDisplayModes="False" Margin="8,0,0,0"/>
+    </DockPanel>
     <!-- Asset references -->
     <Border DockPanel.Dock="Bottom"
             Padding="8,4">
@@ -29,33 +32,36 @@
       </TextBlock>
     </Border>
     <!-- The tiles of the asset view, with a thumbnail of fixed size; a double-click selects the asset in the asset view -->
-    <ListBox ItemsSource="{Binding References.DisplayedReferences.Assets}"
-             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-             Margin="4">
-      <ListBox.Resources>
-        <x:Double x:Key="TileThumbnailSize">64</x:Double>
-        <x:Double x:Key="TileWidth">68</x:Double>
-      </ListBox.Resources>
-      <ItemsControl.ItemsPanel>
-        <ItemsPanelTemplate>
-          <sd:VirtualizingTilePanel ItemSlotSize="76,132" MinimumItemSpacing="4" MaximumItemSpacing="24"/>
-        </ItemsPanelTemplate>
-      </ItemsControl.ItemsPanel>
-      <ListBox.Styles>
-        <StyleInclude Source="avares://Stride.GameStudio.Avalonia/Views/AssetTileStyles.axaml"/>
-      </ListBox.Styles>
-      <ItemsControl.ItemTemplate>
-        <DataTemplate DataType="{x:Type capvm:AssetViewModel}">
-          <gsv:AssetTileView>
-            <Interaction.Behaviors>
-              <EventTriggerBehavior EventName="DoubleTapped">
-                <InvokeCommandAction Command="{Binding ((caevm:SessionViewModel)Session).AssetCollection.SelectAssetCommand}"
-                                     CommandParameter="{Binding}"/>
-              </EventTriggerBehavior>
-            </Interaction.Behaviors>
-          </gsv:AssetTileView>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ListBox>
+    <Panel DataContext="{Binding References.DisplayedReferences}">
+      <ListBox x:DataType="caevm:AssetCollectionViewModel"
+               ItemsSource="{Binding FilteredContent}"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               Margin="4">
+        <ListBox.Resources>
+          <x:Double x:Key="TileThumbnailSize">64</x:Double>
+          <x:Double x:Key="TileWidth">68</x:Double>
+        </ListBox.Resources>
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <sd:VirtualizingTilePanel ItemSlotSize="76,126" MinimumItemSpacing="4" MaximumItemSpacing="24"/>
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ListBox.Styles>
+          <StyleInclude Source="avares://Stride.GameStudio.Avalonia/Views/AssetTileStyles.axaml"/>
+        </ListBox.Styles>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="{x:Type capvm:AssetViewModel}">
+            <gsv:AssetTileView>
+              <Interaction.Behaviors>
+                <EventTriggerBehavior EventName="DoubleTapped">
+                  <InvokeCommandAction Command="{Binding ((caevm:SessionViewModel)Session).AssetCollection.SelectAssetCommand}"
+                                       CommandParameter="{Binding}"/>
+                </EventTriggerBehavior>
+              </Interaction.Behaviors>
+            </gsv:AssetTileView>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ListBox>
+    </Panel>
   </DockPanel>
 </UserControl>

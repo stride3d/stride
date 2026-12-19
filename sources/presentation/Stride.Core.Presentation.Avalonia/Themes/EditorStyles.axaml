@@ -20,6 +20,11 @@
     <SolidColorBrush x:Key="WhiteBrush" Color="White"/>
   </Styles.Resources>
 
+  <!-- The icon of a disabled button is dimmed: Fluent dims only the text -->
+  <Style Selector=":is(Button):disabled Image">
+    <Setter Property="Opacity" Value="0.4"/>
+  </Style>
+
   <!-- Style for NumericTextBox -->
   <Style Selector="sd|NumericTextBox">
     <Setter Property="Template">

@@ -23,6 +23,8 @@
       <SolidColorBrush x:Key="TileThumbnailBrush">#FF3E3E40</SolidColorBrush>
       <SolidColorBrush x:Key="TileBadgeBrush">#FF3E3E40</SolidColorBrush>
       <SolidColorBrush x:Key="TileBorderBrush">#FF333333</SolidColorBrush>
+      <!-- The text size of the controls: 12 as in the WPF Game Studio, instead of Fluent's 14 -->
+      <x:Double x:Key="ControlContentThemeFontSize">12</x:Double>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
           <SolidColorBrush x:Key="PropertyFocusedBackground"
@@ -88,7 +90,8 @@
     </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
-    <FluentTheme>
+    <!-- Compact, as dense as the WPF Game Studio -->
+    <FluentTheme DensityStyle="Compact">
       <FluentTheme.Palettes>
         <!-- The dark grays of the WPF Game Studio, instead of Fluent's black background -->
         <ColorPaletteResources x:Key="Dark"
