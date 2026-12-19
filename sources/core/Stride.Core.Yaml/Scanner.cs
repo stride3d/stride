@@ -1688,7 +1688,7 @@ namespace Stride.Core.Yaml
                                 throw new SyntaxErrorException(start, mark, "While parsing a quoted scalar, find invalid Unicode character escape code.");
                             }
 
-                            scanScalarValue.Append((char) character);
+                            scanScalarValue.Append(char.ConvertFromUtf32((int) character));
 
                             // Advance the pointer.
 
