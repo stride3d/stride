@@ -23,6 +23,13 @@
     <Compile Include="../../shared/Process/AndroidDeviceEnumerator.cs">
       <Link>Components/Build/AndroidDeviceEnumerator.cs</Link>
     </Compile>
+    <!-- The Stride version of the recent projects, read without MSBuild (Components/TemplateDescriptions/ExistingProjectViewModel) -->
+    <Compile Include="../../assets/Stride.Core.Assets/PackageSessionHelper.Solution.cs">
+      <Link>Packages/PackageSessionHelper.Solution.cs</Link>
+    </Compile>
+    <Compile Include="../../shared/Stride.NuGetResolver/ProjectVersionReader.cs">
+      <Link>Packages/ProjectVersionReader.cs</Link>
+    </Compile>
   </ItemGroup>
 
   <ItemGroup>

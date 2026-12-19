@@ -3,7 +3,6 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using NuGet.ProjectModel;
 using Stride.Core.Extensions;
 using Stride.Core.Solutions;
 
@@ -14,33 +13,24 @@ internal partial class PackageSessionHelper
     // Not used since Xenko 3.1 anymore, so doesn't apply to Stride
     private static readonly string[] SolutionPackageIdentifier = ["XenkoPackage", "SiliconStudioPackage"];
 
-    public static async Task<PackageVersion?> GetPackageVersion(string fullPath)
+    /// <summary>
+    /// Gets the Stride version a solution or a project references, read from its files without MSBuild or a restore.
+    /// </summary>
+    public static PackageVersion? GetPackageVersion(string fullPath)
     {
         try
         {
-            // A project opened on its own (a .csproj), else the C# projects of the solution
-            var projectPaths = Path.GetExtension(fullPath).Equals(".csproj", StringComparison.OrdinalIgnoreCase)
-                ? [fullPath]
+            // A project opened on its own: a .csproj, or a .sdpkg, which the session loads with the .csproj next to it (Package.LoadProject).
+            // Else the C# projects of the solution
+            var extension = Path.GetExtension(fullPath);
+            var projectPaths = extension.Equals(".csproj", StringComparison.OrdinalIgnoreCase) ? [fullPath]
+                : extension.Equals(".sdpkg", StringComparison.OrdinalIgnoreCase) ? [Path.ChangeExtension(fullPath, ".csproj")]
                 : Solution.FromFile(fullPath).Projects
                     .Where(project => project.TypeGuid == KnownProjectTypeGuid.CSharp || project.TypeGuid == KnownProjectTypeGuid.CSharpLegacy)
                     .Select(project => project.FullPath);
 
             foreach (var projectPath in projectPaths)
             {
-#if !STRIDE_LAUNCHER && !STRIDE_VSPACKAGE
-                var projectAssetsJsonPath = Path.Combine(Path.GetDirectoryName(projectPath), "obj", LockFileFormat.AssetsFileName);
-                if (!File.Exists(projectAssetsJsonPath))
-                {
-                    try
-                    {
-                        await VSProjectHelper.RestoreNugetPackages(new Stride.Core.Diagnostics.LoggerResult(), projectPath);
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        // The version written in the project still tells
-                    }
-                }
-#endif
                 // The restored version, or the one written in the project when edited since its restore
                 if (ProjectVersionReader.ReadVersion(projectPath, "Stride.Engine", "Xenko.Engine") is { } version
                     && PackageVersion.TryParse(version, out var packageVersion))

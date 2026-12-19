@@ -118,13 +118,15 @@ public sealed class ProjectVersionReaderTests : IDisposable
         Assert.True(ProjectVersionReader.ReferencesPackage(project, "Stride.Engine"));
     }
 
-    [Fact]
-    public async Task ProjectOpenedOnItsOwnHasItsVersion()
+    [Theory]
+    [InlineData(".csproj")]
+    [InlineData(".sdpkg")]
+    public void ProjectOpenedOnItsOwnHasItsVersion(string extension)
     {
-        // A recent project can be a .csproj, not only a solution
+        // A recent project can be a .csproj or the .sdpkg next to it, not only a solution
         var project = WriteProject("4.3.0.2503", DateTime.UtcNow);
 
-        Assert.Equal("4.3.0.2503", (await PackageSessionHelper.GetPackageVersion(project))?.ToString());
+        Assert.Equal("4.3.0.2503", PackageSessionHelper.GetPackageVersion(Path.ChangeExtension(project, extension))?.ToString());
     }
 
     private static string? ReadVersion(string project) => ProjectVersionReader.ReadVersion(project, "Stride.Engine", "Xenko.Engine");
