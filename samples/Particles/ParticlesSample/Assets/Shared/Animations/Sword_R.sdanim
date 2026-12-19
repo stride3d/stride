@@ -15,5 +15,5 @@ RootMotion: false
 PreviewModel: f576f6eb-4550-4684-ad23-2b93f72f17d7:Models/Character
 AnimationTimeMinimum: 0:00:00:00.0000000
 ~SourceHashes:
-    f7d0b6d487e4e59cc610f1209e962b9d~../../../Resources/Animation/Sword_R.fbx: 140c2370216a7c9bac337b9b2e47e5d8
+    f7d0b6d487e4e59cc610f1209e962b9d~../../../Resources/Animation/Sword_R.fbx: 54759d6987eb2b8821fcefaaa1217b2c
 AnimationTimeMaximum: 0:00:00:00.8330000

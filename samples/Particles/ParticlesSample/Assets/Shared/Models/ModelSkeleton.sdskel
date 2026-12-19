@@ -51,10 +51,10 @@ Nodes:
     d22510eee02c92f0a45de39a2f47109c: {Name: CATRigHub002Bone001, Depth: 6}
     4d058678f43b7ce46daf36d1d58254c0: {Name: CATRigHub002Bone002, Depth: 6}
     139756edb26ed568dda79adfd298d1c4: {Name: CATRigHub002Bone003, Depth: 6}
-    be4551ce09a526bafd78b46dc92065bc: {Name: CATRigSpin4435f, Depth: 6}
-    2da75d995d134ea2c294347961aeda66: {Name: CATRigSpine3294, Depth: 7}
-    eeeef5f812638697464e54e294cf0538: {Name: CATRigSpineneck043, Depth: 8}
-    27427c089d844193d5698f3f2ab46539: {Name: CATRigRibcage0rtee, Depth: 9}
+    be4551ce09a526bafd78b46dc92065bc: {Name: CATRigNeck1, Depth: 6}
+    2da75d995d134ea2c294347961aeda66: {Name: CATRigNeck2, Depth: 7}
+    eeeef5f812638697464e54e294cf0538: {Name: CATRigNeck3, Depth: 8}
+    27427c089d844193d5698f3f2ab46539: {Name: CATRigHead, Depth: 9}
     60d73fb5a492a62b5d06aecaca653a4b: {Name: CATRigHub002Bone004, Depth: 6}
     5f5b249bfad987867194ce477879a180: {Name: CATRigRArmCollarbone, Depth: 6}
     aca57232cb4a7e59f7d954f112a32f09: {Name: CATRigRArm1, Depth: 7}
@@ -99,4 +99,4 @@ Nodes:
     149861784d2d7288eb41824229d7a683: {Name: CATRigLArmIKTarget, Depth: 1}
 HumanoidBones: {}
 ~SourceHashes:
-    6eb9d97c22c2bff9a4cf1aef5fa11ed2~../../../Resources/Models/mannequinModel.fbx: 41531d1299044bd0f0b265374610fb1d
+    6eb9d97c22c2bff9a4cf1aef5fa11ed2~../../../Resources/Models/mannequinModel.fbx: ba17a42fbeaeaae99b01ec35003ada22

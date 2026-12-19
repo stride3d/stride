@@ -31,4 +31,4 @@ Materials:
         MaterialInstance:
             Material: 4aa96392-897e-4068-9e9c-8a8ed61af153:lambert1
 ~SourceHashes:
-    1b82138aefb179cb98cd2ca556567441~../../../data/tests/knight/scenes/mannequinModel.fbx: 41531d1299044bd0f0b265374610fb1d
+    1b82138aefb179cb98cd2ca556567441~../../../data/tests/knight/scenes/mannequinModel.fbx: 12641fb4a8686150756afdd2c643391d

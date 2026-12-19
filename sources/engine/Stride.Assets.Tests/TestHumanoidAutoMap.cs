@@ -217,10 +217,10 @@ public class TestHumanoidAutoMap
                     CATRigHub002Bone001
                     CATRigHub002Bone002
                     CATRigHub002Bone003
-                    CATRigSpin4435f
-                      CATRigSpine3294
-                        CATRigSpineneck043
-                          CATRigRibcage0rtee
+                    CATRigNeck1
+                      CATRigNeck2
+                        CATRigNeck3
+                          CATRigHead
                     CATRigHub002Bone004
                     CATRigRArmCollarbone
                       CATRigRArm1
@@ -329,13 +329,14 @@ public class TestHumanoidAutoMap
     }
 
     [Fact]
-    public void MannequinMapsAllButNeckAndHead()
+    public void MannequinMapsAllItsBones()
     {
         var mapping = HumanoidAutoMapper.Map(ParseNodes(Mannequin), out var preset);
 
         Assert.Equal("CAT", preset);
-        Assert.Equal([HumanoidBone.Head], HumanoidBones.GetMissingRequired(ToMappings(mapping)));
-        Assert.DoesNotContain(HumanoidBone.Neck, mapping.Keys);
+        Assert.Empty(HumanoidBones.GetMissingRequired(ToMappings(mapping)));
+        Assert.Equal("CATRigNeck1", mapping[HumanoidBone.Neck]);
+        Assert.Equal("CATRigHead", mapping[HumanoidBone.Head]);
         Assert.Equal("CATRigHub001", mapping[HumanoidBone.Hips]);
         Assert.Equal("CATRigSpine3", mapping[HumanoidBone.UpperChest]);
         Assert.Equal("CATRigLArmCollarbone", mapping[HumanoidBone.LeftShoulder]);
@@ -368,12 +369,12 @@ public class TestHumanoidAutoMap
     {
         var skeleton = new SkeletonAsset();
         skeleton.Nodes.AddRange(ParseNodes(Mannequin).Select(x => new NodeInformation(x.Name, x.Depth, false)));
-        skeleton.HumanoidBones.Add(new HumanoidBoneMapping { Bone = HumanoidBone.Head, NodeName = "CATRigSpineneck043" });
+        skeleton.HumanoidBones.Add(new HumanoidBoneMapping { Bone = HumanoidBone.Head, NodeName = "CATRigNeck3" });
         skeleton.HumanoidBones.Add(new HumanoidBoneMapping { Bone = HumanoidBone.Hips, NodeName = "CATRigHub002" });
 
         var added = HumanoidAutoMapper.Apply(skeleton);
 
-        Assert.Equal("CATRigSpineneck043", skeleton.HumanoidBones[0].NodeName);
+        Assert.Equal("CATRigNeck3", skeleton.HumanoidBones[0].NodeName);
         Assert.Equal("CATRigHub002", skeleton.HumanoidBones[1].NodeName);
         Assert.DoesNotContain(added, x => x.Bone is HumanoidBone.Head or HumanoidBone.Hips);
         Assert.DoesNotContain(added, x => x.NodeName == "CATRigHub002");
