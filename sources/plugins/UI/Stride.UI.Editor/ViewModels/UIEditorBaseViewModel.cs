@@ -923,6 +923,10 @@ namespace Stride.UI.Editor.ViewModels
                 {
                 }
 
+                public void WaitForNextFrame(EmbeddedGame game)
+                {
+                }
+
                 public void BeginDraw(EmbeddedGame game)
                 {
                 }

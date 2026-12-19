@@ -86,6 +86,8 @@ public sealed class SceneEditorGameTests
 
         public void Initialize(EmbeddedGame game) { }
 
+        public void WaitForNextFrame(EmbeddedGame game) { }
+
         public void BeginDraw(EmbeddedGame game) { }
 
         public void EndDraw(EmbeddedGame game, bool present) { }
