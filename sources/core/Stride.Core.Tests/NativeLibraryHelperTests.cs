@@ -3,6 +3,8 @@
 
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using Xunit;
 
 namespace Stride.Core.Tests;
@@ -10,6 +12,34 @@ namespace Stride.Core.Tests;
 public class NativeLibraryHelperTests
 {
     private static readonly string LibraryExtension = OperatingSystem.IsWindows() ? ".dll" : OperatingSystem.IsMacOS() ? ".dylib" : ".so";
+
+#if STRIDE_PLATFORM_DESKTOP
+    [Fact]
+    public void RegisteredResolverAllowsCollectibleContextToUnload()
+    {
+        var context = RegisterAndUnload();
+        for (int i = 0; i < 10 && context.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(context.IsAlive);
+    }
+
+    // Keep the JIT's local references out of the frame that checks for collection.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference RegisterAndUnload()
+    {
+        var context = new AssemblyLoadContext("native resolver test", isCollectible: true);
+        var assembly = context.LoadFromAssemblyPath(typeof(NativeLibraryHelperTests).Assembly.Location);
+        NativeLibraryHelper.RegisterResolverFor(assembly);
+        NativeLibraryHelper.RegisterResolverFor(assembly);
+        var reference = new WeakReference(context, trackResurrection: true);
+        context.Unload();
+        return reference;
+    }
+#endif
 
     [Fact]
     public void NativeLibrariesFlattenedNextToTheAssembliesAreRegistered()

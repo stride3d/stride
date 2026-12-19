@@ -9,7 +9,9 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Reflection.PortableExecutable;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Loader;
 
 namespace Stride.Core;
 
@@ -38,7 +40,7 @@ public static partial class NativeLibraryHelper
     private static readonly List<string> flatDirectories = [];
     private static bool globalResolverRegistered;
 #if STRIDE_PLATFORM_DESKTOP
-    private static readonly HashSet<System.Runtime.Loader.AssemblyLoadContext> resolvedLoadContexts = [];
+    private static readonly ConditionalWeakTable<AssemblyLoadContext, object> resolvedLoadContexts = new();
 #endif
 
     private static readonly Dictionary<string, string> nativeDependenciesWithoutExtensions = new(StringComparer.OrdinalIgnoreCase);
@@ -624,7 +626,7 @@ public static partial class NativeLibraryHelper
         if (!globalResolverRegistered)
         {
             globalResolverRegistered = true;
-            System.Runtime.Loader.AssemblyLoadContext.Default.ResolvingUnmanagedDll += ResolvePreloadedLibrary;
+            AssemblyLoadContext.Default.ResolvingUnmanagedDll += ResolvePreloadedLibrary;
         }
     }
 #endif
@@ -640,15 +642,16 @@ public static partial class NativeLibraryHelper
     {
         ArgumentNullException.ThrowIfNull(assembly);
 #if STRIDE_PLATFORM_DESKTOP
-        var context = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(assembly);
-        if (context is null || context == System.Runtime.Loader.AssemblyLoadContext.Default)
+        var context = AssemblyLoadContext.GetLoadContext(assembly);
+        if (context is null || context == AssemblyLoadContext.Default)
             return;
         lock (loadedLibrariesLock)
         {
-            if (!resolvedLoadContexts.Add(context))
+            if (resolvedLoadContexts.TryGetValue(context, out _))
                 return;
+            resolvedLoadContexts.Add(context, new object());
+            context.ResolvingUnmanagedDll += ResolvePreloadedLibrary;
         }
-        context.ResolvingUnmanagedDll += ResolvePreloadedLibrary;
 #endif
     }
 
