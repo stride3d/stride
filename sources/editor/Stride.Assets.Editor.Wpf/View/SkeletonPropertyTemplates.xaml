@@ -10,7 +10,7 @@
   </ResourceDictionary.MergedDictionaries>
 
   <!-- The header of the lists of a skeleton, like HeaderReadOnlyProperty with buttons: All and None keep all the nodes or none,
-       Auto-map fills the humanoid bones from the node names, and the humanoid bones can be added by hand. Each button shows on
+       Auto-map fills the humanoid bones from the node names, Clear removes them, and the humanoid bones can be added by hand. Each button shows on
        the list whose command it runs. -->
   <DataTemplate x:Key="SkeletonListHeaderTemplate">
     <Grid Visibility="{Binding IsVisible, Converter={sd:VisibleOrCollapsed}}" sd:PropertyViewHelper.Increment="0"
@@ -31,6 +31,10 @@
               ToolTip="{sd:Localize Find the humanoid bones from the names of the nodes. Bones already set are kept., Context=ToolTip}"
               Command="{Binding HumanoidAutoMap}"
               Visibility="{Binding HasCommand_HumanoidAutoMap, Converter={sd:VisibleOrCollapsed}}"/>
+          <Button Margin="6,0" Padding="8,2" VerticalAlignment="Center" Content="{sd:Localize Clear, Context=Button}"
+              ToolTip="{sd:Localize Remove all the humanoid bones., Context=ToolTip}"
+              Command="{Binding HumanoidClear}"
+              Visibility="{Binding HasCommand_HumanoidClear, Converter={sd:VisibleOrCollapsed}}"/>
           <Button Style="{StaticResource AddNewItemButtonStyle}"/>
         </StackPanel>
         <!-- Difference from HeaderReadOnlyProperty ends here -->
