@@ -63,8 +63,8 @@ namespace Stride.Rendering
                 queryEvents.Enqueue(query);
             }
 
-            // Sets a debug marker if debug mode is enabled
-            if (commandList.GraphicsDevice.IsDebugMode)
+            // Sets a GPU marker if the device writes them
+            if (commandList.GraphicsDevice.IsProfilingSupported)
             {
                 commandList.BeginProfile(profileColor, profilingKey.Name);
             }
@@ -99,8 +99,8 @@ namespace Stride.Rendering
                 queryEvents.Enqueue(query);
             }
 
-            // End the debug marker
-            if (commandList.GraphicsDevice.IsDebugMode)
+            // Ends the GPU marker
+            if (commandList.GraphicsDevice.IsProfilingSupported)
             {
                 commandList.EndProfile();
             }

@@ -275,7 +275,7 @@ namespace Stride.Graphics
         {
             base.OnNameChanged();
 
-            if (GraphicsDevice is not { IsDebugMode: true })
+            if (GraphicsDevice is not { IsProfilingSupported: true })
                 return;
 
             if (NativeShaderResourceView.IsNotNull())

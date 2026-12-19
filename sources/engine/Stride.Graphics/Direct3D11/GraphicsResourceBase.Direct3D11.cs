@@ -110,11 +110,11 @@ public abstract unsafe partial class GraphicsResourceBase
 
     /// <summary>
     ///   Sets the debug name for the Graphics Resource to <see cref="Core.ComponentBase.Name"/>
-    ///   if <see cref="IsDebugMode"/> is <see langword="true"/>.
+    ///   if the device writes GPU markers.
     /// </summary>
     private void SetDebugName()
     {
-        if (IsDebugMode && nativeDeviceChild is not null)
+        if (GraphicsDevice is { IsProfilingSupported: true } && nativeDeviceChild is not null)
         {
             NativeDeviceChild.SetDebugName(Name);
         }

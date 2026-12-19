@@ -303,10 +303,10 @@ namespace Stride.Graphics
             if (enablePortabilityEnumeration)
                 desiredExtensionNames.Add(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
 
-            bool enableDebugUtils = enableValidation && availableExtensionNames.Contains(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+            // Also without validation: this instance is created before a device asks for GPU markers
+            bool enableDebugUtils = availableExtensionNames.Contains(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
             if (enableDebugUtils)
                 desiredExtensionNames.Add(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-            HasDebugUtilsSupport = enableDebugUtils;
 
             bool enableSyncValidation = enableValidation
                 && Environment.GetEnvironmentVariable("STRIDE_VULKAN_SYNC_VALIDATION") == "1";
@@ -413,10 +413,15 @@ namespace Stride.Graphics
 
             NativeInstanceApi = new VkInstanceApi(NativeInstance);
 
-            // Create debug messenger only if the extension was actually enabled and the function is available.
+            HasDebugUtilsSupport = enableDebugUtils
+                && NativeInstanceApi.vkCmdBeginDebugUtilsLabelEXT_ptr != default
+                && NativeInstanceApi.vkCmdEndDebugUtilsLabelEXT_ptr != default
+                && NativeInstanceApi.vkSetDebugUtilsObjectNameEXT_ptr != default;
+
+            // Create debug messenger only with the validation layer, and if the extension was actually enabled and the function is available.
             // The Vulkan loader may advertise VK_EXT_debug_utils but fail to provide the function
             // if no validation layers are installed.
-            if (enableDebugUtils && NativeInstanceApi.vkCreateDebugUtilsMessengerEXT_ptr != default)
+            if (enableValidation && enableDebugUtils && NativeInstanceApi.vkCreateDebugUtilsMessengerEXT_ptr != default)
             {
                 var createInfo = new VkDebugUtilsMessengerCreateInfoEXT
                 {

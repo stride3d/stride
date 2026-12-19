@@ -456,8 +456,8 @@ namespace Stride.Graphics
 
             rendererName = Adapter.Description;
 
-            // Profiling is supported through PIX markers
-            IsProfilingSupported = true;
+            // Through PIX events
+            IsProfilingSupported = IsDebugMode || deviceCreationFlags.HasFlag(DeviceCreationFlags.GpuMarkers);
 
             // Command lists are thread-safe and execute deferred
             IsDeferred = true;

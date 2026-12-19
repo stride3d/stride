@@ -129,7 +129,7 @@ namespace Stride.Graphics
             SetNativeDeviceChild(NativeDeviceContext.AsDeviceChild());
 
             ComPtr<ID3DUserDefinedAnnotation> deviceProfiler = default;
-            if (device.IsDebugMode)
+            if (device.IsProfilingSupported)
             {
                 HResult result = nativeDeviceContext->QueryInterface(out deviceProfiler);
                 if (result.IsFailure)
@@ -1040,8 +1040,7 @@ namespace Stride.Graphics
             if (GraphicsDevice.IsDebugMode)
                 GraphicsDevice.ProcessInfoQueueMessages();
             GraphicsDevice.PushDebugScope(name);
-            // TODO: We only initialize `nativeDeviceProfiler` in debug mode. Should BeginProfile() check this?
-            if (IsDebugMode)
+            if (nativeDeviceProfiler is not null)
                 nativeDeviceProfiler->BeginEvent(name);
         }
 
@@ -1055,8 +1054,7 @@ namespace Stride.Graphics
             if (GraphicsDevice.IsDebugMode)
                 GraphicsDevice.ProcessInfoQueueMessages();
             GraphicsDevice.PopDebugScope();
-            // TODO: We only initialize `nativeDeviceProfiler` in debug mode. Should BeginProfile() check this?
-            if (IsDebugMode)
+            if (nativeDeviceProfiler is not null)
                 nativeDeviceProfiler->EndEvent();
         }
 
