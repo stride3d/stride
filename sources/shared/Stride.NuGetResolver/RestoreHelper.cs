@@ -13,6 +13,7 @@ using NuGet.Common;
 using NuGet.Configuration;
 using NuGet.Frameworks;
 using NuGet.LibraryModel;
+using NuGet.Packaging;
 using NuGet.ProjectModel;
 using NuGet.Protocol;
 using NuGet.Protocol.Core.Types;
@@ -245,11 +246,34 @@ namespace Stride.Core.Assets
         public static (RestoreRequest, RestoreResult) Restore(ILogger logger, NuGetFramework nugetFramework, string runtimeIdentifier, string packageName, VersionRange versionRange, string settingsRoot = null)
         {
             var settings = NuGet.Configuration.Settings.LoadDefaultSettings(settingsRoot);
-            var configFilePaths = settings.GetConfigFilePaths();
             var packagesPath = SettingsUtility.GetGlobalPackagesFolder(settings);
+            var fallbackFolders = SettingsUtility.GetFallbackPackageFolders(settings).ToList();
 
-            var assemblies = new List<string>();
+            // A build-only package's own runtime dependencies are only known from its nuspec. When the package is
+            // already in one of our package folders, read it now and restore once. Otherwise (first use, or the game
+            // restored it to a folder of its own) restore the package first, then read the nuspec where that restore
+            // put it and restore again with those dependencies.
+            var nuspecPath = versionRange.HasLowerAndUpperBounds && versionRange.MinVersion == versionRange.MaxVersion
+                ? FindManifest([packagesPath, .. fallbackFolders], packageName, versionRange.MinVersion)
+                : null;
+            var extraDependencies = nuspecPath != null ? GetRuntimeExcludedDependencies(nuspecPath, nugetFramework) : [];
+            var (request, result) = Restore(logger, settings, nugetFramework, runtimeIdentifier, packageName, versionRange, packagesPath, fallbackFolders, extraDependencies);
 
+            if (nuspecPath == null && result.Success
+                && result.LockFile.Libraries.FirstOrDefault(library => library.Type == "package" && string.Equals(library.Name, packageName, StringComparison.OrdinalIgnoreCase)) is { } restoredPackage
+                && FindManifest(result.LockFile.PackageFolders.Select(folder => folder.Path), restoredPackage.Name, restoredPackage.Version) is { } restoredNuspecPath)
+            {
+                extraDependencies = GetRuntimeExcludedDependencies(restoredNuspecPath, nugetFramework);
+                if (extraDependencies.Count > 0)
+                    (request, result) = Restore(logger, settings, nugetFramework, runtimeIdentifier, packageName, versionRange, packagesPath, fallbackFolders, extraDependencies);
+            }
+
+            return (request, result);
+        }
+
+        private static (RestoreRequest, RestoreResult) Restore(ILogger logger, ISettings settings, NuGetFramework nugetFramework, string runtimeIdentifier, string packageName, VersionRange versionRange, string packagesPath, List<string> fallbackFolders, List<LibraryDependency> extraDependencies)
+        {
+            var configFilePaths = settings.GetConfigFilePaths();
             var projectPath = Path.Combine("StrideNugetResolver.json");
             var spec = new PackageSpec()
             {
@@ -264,7 +288,8 @@ namespace Stride.Core.Assets
                             new LibraryDependency
                             {
                                 LibraryRange = new LibraryRange(packageName, versionRange, LibraryDependencyTarget.Package),
-                            }
+                            },
+                            .. extraDependencies,
                         ],
                     }
                 },
@@ -280,7 +305,7 @@ namespace Stride.Core.Assets
                     ConfigFilePaths = configFilePaths,
                     PackagesPath = packagesPath,
                     Sources = SettingsUtility.GetEnabledSources(settings).ToList(),
-                    FallbackFolders = SettingsUtility.GetFallbackPackageFolders(settings).ToList()
+                    FallbackFolders = fallbackFolders
                 },
                 RuntimeGraph = new RuntimeGraph(new[] { new RuntimeDescription(runtimeIdentifier) }),
             };
@@ -350,6 +375,45 @@ namespace Stride.Core.Assets
 
                 throw new InvalidOperationException("Unreachable code");
             }
+        }
+
+        /// <summary>
+        /// The nuspec of the given package version in the first of <paramref name="packageFolders"/> that has it, or null.
+        /// </summary>
+        private static string? FindManifest(IEnumerable<string> packageFolders, string packageName, NuGetVersion version)
+        {
+            return packageFolders
+                .Select(folder => new VersionFolderPathResolver(folder).GetManifestFilePath(packageName, version))
+                .FirstOrDefault(File.Exists);
+        }
+
+        /// <summary>
+        /// The dependencies a build-only package (no lib/, e.g. Stride.AssetCompiler, a tool that runs from its own
+        /// package) keeps out of its consumers' runtime, read from its nuspec. They are the package's own runtime
+        /// dependencies, so they are restored as direct dependencies to get their runtime assets. None for a package
+        /// with a lib/ folder.
+        /// </summary>
+        private static List<LibraryDependency> GetRuntimeExcludedDependencies(string nuspecPath, NuGetFramework nugetFramework)
+        {
+            if (Directory.Exists(Path.Combine(Path.GetDirectoryName(nuspecPath)!, "lib")))
+                return [];
+
+            var dependencyGroup = NuGetFrameworkUtility.GetNearest(new NuspecReader(nuspecPath).GetDependencyGroups(), nugetFramework);
+            if (dependencyGroup == null)
+                return [];
+
+            return dependencyGroup.Packages
+                .Where(dependency =>
+                {
+                    var includeFlags = dependency.Include.Count > 0 ? LibraryIncludeFlagUtils.GetFlags(dependency.Include) : LibraryIncludeFlags.All;
+                    includeFlags &= ~LibraryIncludeFlagUtils.GetFlags(dependency.Exclude);
+                    return (includeFlags & LibraryIncludeFlags.Runtime) == 0;
+                })
+                .Select(dependency => new LibraryDependency
+                {
+                    LibraryRange = new LibraryRange(dependency.Id, dependency.VersionRange, LibraryDependencyTarget.Package),
+                })
+                .ToList();
         }
     }
 }
