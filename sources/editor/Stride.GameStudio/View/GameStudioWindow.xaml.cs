@@ -151,11 +151,7 @@ namespace Stride.GameStudio.View
         {
             base.OnClosing(e);
             if (forceClose)
-            {
-                // Stop listening to clipboard
-                ClipboardMonitor.UnregisterListener(this);
                 return;
-            }
             // We need to run async stuff before closing, so let's always cancel the close at first.
             e.Cancel = true;
             // A second close request can come while the first one still awaits
@@ -238,8 +234,6 @@ namespace Stride.GameStudio.View
                 InitialEditorsOpened = OpenAssetEditors(assets);
                 InitialEditorsOpened.Forget();
 
-                // Listen to clipboard
-                ClipboardMonitor.RegisterListener(this);
                 // Notify start
                 Program.NotifyGameStudioStarted();
 

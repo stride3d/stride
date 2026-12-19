@@ -135,12 +135,6 @@ namespace Stride.Core.Presentation.Interop
         [DllImport(ExternDll.User32)]
         public static extern bool IsChild(IntPtr hWndParent, IntPtr hWnd);
 
-        [DllImport(ExternDll.User32, CharSet = CharSet.Unicode, SetLastError = true)]
-        public static extern IntPtr SetClipboardViewer(IntPtr hWndNewViewer);
-
-        [DllImport(ExternDll.User32, CharSet = CharSet.Unicode, SetLastError = true)]
-        public static extern bool ChangeClipboardChain(IntPtr hWndRemove, IntPtr hWndNewNext);
-
         #endregion // Methods
 
         #region Structures
