@@ -9,6 +9,7 @@
              xmlns:vm2="using:Stride.Core.Assets.Editor.ViewModels"
              xmlns:dd="using:Stride.Core.Assets.Editor.Avalonia.DragDrop"
              xmlns:caeb="using:Stride.Core.Assets.Editor.Avalonia.Behaviors"
+             xmlns:aet="using:Stride.Assets.Editor.Avalonia.Templates"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="Stride.GameStudio.Avalonia.Views.SolutionExplorerView"
              x:DataType="vm2:SessionViewModel">
@@ -182,6 +183,17 @@
           </MenuItem>
         </ContextMenu>
       </TreeView.ContextMenu>
+      <TreeView.Styles>
+        <Style Selector="TreeViewItem Image.icon">
+          <Setter Property="Width" Value="16"/>
+          <Setter Property="Height" Value="16"/>
+          <Setter Property="Margin" Value="0,0,5,0"/>
+          <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TreeViewItem TextBlock.current">
+          <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+      </TreeView.Styles>
       <Control.DataTemplates>
         <TreeDataTemplate DataType="{x:Type vm:AssetMountPointViewModel}"
                           ItemsSource="{Binding SubDirectories}">
@@ -190,14 +202,23 @@
             <Interaction.Behaviors>
               <dd:AddChildDropBehavior ImportFiles="True"/>
             </Interaction.Behaviors>
+            <Image Classes="icon" Source="{StaticResource ImageRootFolder}"/>
             <TextBlock Text="{Binding Name}" />
             <TextBlock Text="*" IsVisible="{Binding IsDirty}" />
           </StackPanel>
         </TreeDataTemplate>
+        <TreeDataTemplate DataType="{x:Type vm:DependencyCategoryViewModel}"
+                          ItemsSource="{Binding Content}">
+          <StackPanel Orientation="Horizontal">
+            <Image Classes="icon" Source="{StaticResource ImageDepsRoot}"/>
+            <TextBlock Text="{Binding Name}" />
+            <TextBlock Text="*" IsVisible="{Binding IsDirty}" />
+          </StackPanel>
+        </TreeDataTemplate>
+        <!-- The solution and the external packages -->
         <TreeDataTemplate DataType="{x:Type vm:ICategoryViewModel}"
                            ItemsSource="{Binding Content}">
           <StackPanel Orientation="Horizontal">
-            <TextBlock Text="Category: " />
             <TextBlock Text="{Binding Name}" />
             <TextBlock Text="*" IsVisible="{Binding IsDirty}" />
           </StackPanel>
@@ -210,7 +231,7 @@
             <Interaction.Behaviors>
               <dd:AddChildDropBehavior ImportFiles="True"/>
             </Interaction.Behaviors>
-            <TextBlock Text="Directory: " />
+            <Image Classes="icon" Source="{StaticResource ImageFolder}"/>
             <TextBlock Text="{Binding Name}" IsVisible="{Binding !IsEditing}" />
             <!-- Renaming in place (F2): the box replaces the name while the folder is editing -->
             <TextBox Text="{Binding Name, Mode=OneWay}" IsVisible="{Binding IsEditing}" MinWidth="80">
@@ -223,29 +244,32 @@
         </TreeDataTemplate>
         <TreeDataTemplate DataType="{x:Type vm:ProjectViewModel}"
                           ItemsSource="{Binding Content}">
+          <!-- The icon of its platform, or of its kind for a project of every platform; the current project in bold -->
           <StackPanel Orientation="Horizontal">
-            <TextBlock Text="Project: " />
-            <TextBlock Text="{Binding Name}" />
+            <Image Classes="icon" Source="{Binding GenericType, Converter={x:Static aet:PlatformIconConverter.Instance}}"/>
+            <TextBlock Text="{Binding Name}" Classes.current="{Binding IsCurrentProject}" />
             <TextBlock Text="*" IsVisible="{Binding IsDirty}" />
           </StackPanel>
         </TreeDataTemplate>
         <TreeDataTemplate DataType="{x:Type vm:PackageViewModel}"
                           ItemsSource="{Binding Content}">
-          <StackPanel Orientation="Horizontal">
-            <TextBlock Text="Package: " />
+          <StackPanel Orientation="Horizontal" ToolTip.Tip="{Binding PackagePath, Converter={sd:UFileToString}}">
+            <Image Classes="icon" Source="{StaticResource ImagePackage}"/>
             <TextBlock Text="{Binding Name}" />
             <TextBlock Text="*" IsVisible="{Binding IsDirty}" />
+            <TextBlock Text="{sd:LocalizeString (Errors)}" Margin="4,0,0,0" IsVisible="{Binding !IsLoaded}" />
           </StackPanel>
         </TreeDataTemplate>
         <DataTemplate DataType="{x:Type vm:PackageReferenceViewModel}">
           <StackPanel Orientation="Horizontal">
-            <TextBlock Text="Reference: " />
+            <Image Classes="icon" Source="{StaticResource ImagePackageReference}"/>
             <TextBlock Text="{Binding Name}" />
           </StackPanel>
         </DataTemplate>
         <TreeDataTemplate DataType="{x:Type vm:ProjectCodeViewModel}"
                           ItemsSource="{Binding SubDirectories}">
           <StackPanel Orientation="Horizontal">
+            <Image Classes="icon" Source="{StaticResource ImageRootFolder}"/>
             <TextBlock Text="{Binding Name}" />
             <TextBlock Text="*" IsVisible="{Binding IsDirty}" />
           </StackPanel>

@@ -18,6 +18,11 @@
       <DrawingImage x:Key="EditorIcon">
         <GeometryDrawing Brush="#CCCCCC" Geometry="F1 M18,20z M0,0z M9.3457031,0.17382812L1.5566406,4.7675781 9,9.140625 16.791016,4.5488281 9.3457031,0.17382812z M0.86132812,5.9941406L0.86132812,9.5488281 8.3046875,13.923828 8.3046875,10.369141 0.86132812,5.9941406z M13.417969,8.1816406L9.6953125,10.369141 9.6953125,13.923828 16.443359,9.9589844 13.417969,8.1816406z M17.140625,11.185547L14.810547,12.554688 17.140625,13.923828 17.140625,11.185547z M4.4140625,13.248047L1.0117188,15.171875 8.9785156,19.826172 16.705078,15.279297 13.417969,13.373047 9,15.96875 4.4140625,13.248047z" />
       </DrawingImage>
+      <!-- The asset tiles (asset view, references) keep dark colors whatever the theme: the static thumbnails are white icons,
+           nearly invisible on a light background -->
+      <SolidColorBrush x:Key="TileThumbnailBrush">#FF3E3E40</SolidColorBrush>
+      <SolidColorBrush x:Key="TileBadgeBrush">#FF3E3E40</SolidColorBrush>
+      <SolidColorBrush x:Key="TileBorderBrush">#FF333333</SolidColorBrush>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
           <SolidColorBrush x:Key="PropertyFocusedBackground"
@@ -34,6 +39,42 @@
                            Color="{DynamicResource SystemAccentColorDark1}"/>
           <SolidColorBrush x:Key="PropertyHoveredBackground"
                            Color="{StaticResource SystemListMediumColor}"/>
+          <!-- The frames of the docked panels: Dock derives them from the base color of the text, near white on the dark palette -->
+          <SolidColorBrush x:Key="DockThemeBorderLowBrush" Color="#FF333337"/>
+          <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="#FF333337"/>
+          <SolidColorBrush x:Key="DockBorderStrongBrush" Color="#FF333337"/>
+          <SolidColorBrush x:Key="DockSeparatorBrush" Color="#FF333337"/>
+          <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="#FF1A1A1D"/>
+          <SolidColorBrush x:Key="DockDocumentContentBorderBrush" Color="#FF333337"/>
+          <SolidColorBrush x:Key="DockSurfaceHeaderBrush" Color="#FF2D2D30"/>
+          <SolidColorBrush x:Key="DockChromeButtonPressedBackgroundBrush" Color="#FF3E3E40"/>
+          <!-- Buttons and fields: Fluent fills buttons with 20% white, which stands out on the dark grays. The frames of fields and
+               check boxes keep a contrast of 3:1 or more with the panels and bands around them, as WCAG 2.2 asks of controls -->
+          <SolidColorBrush x:Key="ButtonBackground" Color="#FF333337"/>
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FF3E3E42"/>
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FF4A4A4F"/>
+          <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#FF262629"/>
+          <SolidColorBrush x:Key="RepeatButtonBackground" Color="#FF333337"/>
+          <SolidColorBrush x:Key="RepeatButtonBackgroundPointerOver" Color="#FF3E3E42"/>
+          <SolidColorBrush x:Key="RepeatButtonBackgroundPressed" Color="#FF4A4A4F"/>
+          <SolidColorBrush x:Key="RepeatButtonBackgroundDisabled" Color="#FF262629"/>
+          <SolidColorBrush x:Key="ToggleButtonBackground" Color="#FF333337"/>
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#FF3E3E42"/>
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#FF4A4A4F"/>
+          <SolidColorBrush x:Key="ToggleButtonBackgroundDisabled" Color="#FF262629"/>
+          <SolidColorBrush x:Key="TextControlBackground" Color="#FF141416"/>
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FF141416"/>
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FF101011"/>
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#FF7A7A85"/>
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#FFA0A0A8"/>
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#FF141416"/>
+          <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#FF202023"/>
+          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#FF7A7A85"/>
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#FFA0A0A8"/>
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#FFA0A0A8"/>
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#FF7A7A85"/>
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="#FFA0A0A8"/>
+          <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPressed" Color="#FFA0A0A8"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="PropertyFocusedBackground"
@@ -49,7 +90,12 @@
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark"/>
+        <!-- The dark grays of the WPF Game Studio, instead of Fluent's black background -->
+        <ColorPaletteResources x:Key="Dark"
+                               RegionColor="#FF1A1A1D"
+                               AltHigh="#FF1A1A1D" AltMediumHigh="#CC1A1A1D" AltMedium="#991A1A1D"
+                               AltMediumLow="#661A1A1D" AltLow="#331A1A1D"
+                               ChromeLow="#FF141416" ChromeMedium="#FF202023" ChromeMediumLow="#FF252528"/>
         <ColorPaletteResources x:Key="Light"/>
       </FluentTheme.Palettes>
     </FluentTheme>

@@ -34,20 +34,20 @@
           <dd:ContentReferenceDropBehavior/>
         </Interaction.Behaviors>
         <UniformGrid Rows="1" DockPanel.Dock="Right">
-          <Button IsVisible="{Binding [HasCommand_PickupComponent]}"
+          <Button Theme="{StaticResource ImageButtonTheme}" IsVisible="{Binding [HasCommand_PickupComponent]}"
                   Command="{Binding [PickupComponent]}"
                   CommandParameter="{sd:MultiBinding {Binding [OwnerAsset]}, {Binding Type},
                                                      Converter={sd:MultiToTuple}}"
                   ToolTip.Tip="{sd:LocalizeString Select an asset, Context=ToolTip}">
             <Image Source="{StaticResource ImagePickup}" Width="16" Height="16"/>
           </Button>
-          <Button IsVisible="{Binding [HasCommand_CreateNewInstance]}"
+          <Button Theme="{StaticResource ImageButtonTheme}" IsVisible="{Binding [HasCommand_CreateNewInstance]}"
                   Command="{Binding [CreateNewInstance]}"
                   CommandParameter="{x:Static caeqnpc:AbstractNodeValue.Null}"
                   ToolTip.Tip="{sd:LocalizeString Clear the reference, Context=ToolTip}">
             <Image Source="{StaticResource ImageClear}" Width="16" Height="16"/>
           </Button>
-          <Button IsVisible="{Binding [HasCommand_FetchEntity]}"
+          <Button Theme="{StaticResource ImageButtonTheme}" IsVisible="{Binding [HasCommand_FetchEntity]}"
                   Command="{Binding [FetchEntity]}"
                   CommandParameter="{Binding [OwnerAsset]}"
                   ToolTip.Tip="{sd:LocalizeString Select the referenced asset, Context=ToolTip}">
@@ -91,20 +91,20 @@
           <dd:ContentReferenceDropBehavior/>
         </Interaction.Behaviors>
         <UniformGrid Rows="1" DockPanel.Dock="Right">
-          <Button IsVisible="{Binding [HasCommand_PickupEntity]}"
+          <Button Theme="{StaticResource ImageButtonTheme}" IsVisible="{Binding [HasCommand_PickupEntity]}"
                   Command="{Binding [PickupEntity]}"
                   CommandParameter="{sd:MultiBinding {Binding [OwnerAsset]}, {Binding Source={x:Static AvaloniaProperty.UnsetValue}},
                                                      Converter={sd:MultiToTuple}}"
                   ToolTip.Tip="{sd:LocalizeString Select an asset, Context=ToolTip}">
             <Image Source="{StaticResource ImagePickup}" Width="16" Height="16"/>
           </Button>
-          <Button IsVisible="{Binding [HasCommand_CreateNewInstance]}"
+          <Button Theme="{StaticResource ImageButtonTheme}" IsVisible="{Binding [HasCommand_CreateNewInstance]}"
                   Command="{Binding [CreateNewInstance]}"
                   CommandParameter="{x:Static caeqnpc:AbstractNodeValue.Null}"
                   ToolTip.Tip="{sd:LocalizeString Clear the reference, Context=ToolTip}">
             <Image Source="{StaticResource ImageClear}" Width="16" Height="16"/>
           </Button>
-          <Button IsVisible="{Binding [HasCommand_FetchEntity]}"
+          <Button Theme="{StaticResource ImageButtonTheme}" IsVisible="{Binding [HasCommand_FetchEntity]}"
                   Command="{Binding [FetchEntity]}"
                   CommandParameter="{Binding [OwnerAsset]}"
                   ToolTip.Tip="{sd:LocalizeString Select the referenced asset, Context=ToolTip}">

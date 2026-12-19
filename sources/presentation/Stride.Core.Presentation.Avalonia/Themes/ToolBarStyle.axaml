@@ -29,6 +29,8 @@
   </Styles.Resources>
   <Style Selector="sd|ToolBar">
     <Setter Property="Margin" Value="4 0 0 0"/>
+    <!-- As high as a text field, so that the toolbar keeps its height when one shows (the key boxes of the curve editor) -->
+    <Setter Property="MinHeight" Value="{DynamicResource TextControlThemeMinHeight}"/>
     <Setter Property="Template">
       <ControlTemplate>
         <Grid x:Name="Grid"
@@ -71,6 +73,32 @@
       <Style Selector="^ /template/ Border#MainPanelBorder">
         <Setter Property="Margin" Value="0 0 13 0"/>
       </Style>
+    </Style>
+
+    <!-- The buttons of a toolbar are flat: a background only on hover, press or while checked, none while disabled; they
+         take the height of the toolbar -->
+    <Style Selector="^ :is(Button)">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Padding" Value="4"/>
+      <Setter Property="Margin" Value="1 0"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="^ :is(Button):disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="^ DropDownButton:disabled /template/ Border#RootBorder">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="^ DropDownButton">
+      <Setter Property="MinHeight" Value="0"/>
+    </Style>
+    <Style Selector="^ DropDownButton /template/ PathIcon#DropDownGlyph">
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="Height" Value="8"/>
+      <Setter Property="Margin" Value="3 0"/>
     </Style>
 
     <Style Selector="^[Orientation=Vertical]">

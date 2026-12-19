@@ -31,9 +31,9 @@ public class DialogService : IDialogService
 
     /// <summary>
     /// The window the dialogs and the pickers are shown over: the visible window owned by the main window (a modal dialog, the deepest
-    /// one when they stack), else the main window itself.
+    /// one when they stack), else the main window itself; none while the main window is hidden, when the dialogs stand alone.
     /// </summary>
-    public static Window? ActiveWindow => GetActiveWindow(MainWindow);
+    public static Window? ActiveWindow => MainWindow is { IsVisible: true } mainWindow ? GetActiveWindow(mainWindow) : null;
 
     protected IDispatcherService Dispatcher { get; }
 

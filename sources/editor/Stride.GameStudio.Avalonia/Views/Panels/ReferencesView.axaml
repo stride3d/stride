@@ -3,7 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:sd="http://schemas.stride3d.net/xaml/presentation"
-             xmlns:caec="using:Stride.Core.Assets.Editor.Avalonia.Converters"
+             xmlns:gsv="using:Stride.GameStudio.Avalonia.Views"
              xmlns:caevm="using:Stride.Core.Assets.Editor.ViewModels"
              xmlns:caep="using:Stride.Core.Assets.Editor.Panels"
              xmlns:capvm="using:Stride.Core.Assets.Presentation.ViewModels"
@@ -28,27 +28,32 @@
         </ToolTip.Tip>
       </TextBlock>
     </Border>
+    <!-- The tiles of the asset view, with a thumbnail of fixed size; a double-click selects the asset in the asset view -->
     <ListBox ItemsSource="{Binding References.DisplayedReferences.Assets}"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
              Margin="4">
+      <ListBox.Resources>
+        <x:Double x:Key="TileThumbnailSize">64</x:Double>
+        <x:Double x:Key="TileWidth">68</x:Double>
+      </ListBox.Resources>
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
-          <WrapPanel />
+          <sd:VirtualizingTilePanel ItemSlotSize="76,132" MinimumItemSpacing="4" MaximumItemSpacing="24"/>
         </ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
+      <ListBox.Styles>
+        <StyleInclude Source="avares://Stride.GameStudio.Avalonia/Views/AssetTileStyles.axaml"/>
+      </ListBox.Styles>
       <ItemsControl.ItemTemplate>
         <DataTemplate DataType="{x:Type capvm:AssetViewModel}">
-          <StackPanel Orientation="Horizontal">
+          <gsv:AssetTileView>
             <Interaction.Behaviors>
               <EventTriggerBehavior EventName="DoubleTapped">
                 <InvokeCommandAction Command="{Binding ((caevm:SessionViewModel)Session).AssetCollection.SelectAssetCommand}"
                                      CommandParameter="{Binding}"/>
               </EventTriggerBehavior>
             </Interaction.Behaviors>
-            <TextBlock Text="Asset: " />
-            <TextBlock Text="{Binding Name}" />
-            <Image Source="{Binding ThumbnailData.Presenter, Converter={caec:ThumbnailToImage}, FallbackValue={x:Static AvaloniaProperty.UnsetValue}}"
-                   Width="64" Height="64"/>
-          </StackPanel>
+          </gsv:AssetTileView>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ListBox>
