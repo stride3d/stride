@@ -197,6 +197,15 @@ public class EmitterTests : YamlTest
         Assert.Equal("'a' b", ((YamlScalarNode)((YamlSequenceNode)stream.Documents[0].RootNode).Children[0]).Value);
     }
 
+    [Fact]
+    public void AnEmojiIsReadBack()
+    {
+        var yaml = EmitScalar(new Scalar("Level \U0001F600 1"));
+        var stream = new YamlStream();
+        stream.Load(new StringReader(yaml));
+        Assert.Equal("Level \U0001F600 1", ((YamlScalarNode)((YamlSequenceNode)stream.Documents[0].RootNode).Children[0]).Value);
+    }
+
     [Theory]
     [InlineData("LF hello\nworld")]
     [InlineData("CRLF hello\r\nworld")]
