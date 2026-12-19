@@ -4,6 +4,7 @@
 
 using Stride.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.Assets.Editor.Avalonia.Views;
+using Stride.Core.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.Presentation.Quantum.ViewModels;
 using Stride.Engine;
 
@@ -19,6 +20,7 @@ public sealed class ModelNodeNameTemplateProvider : NodeViewModelTemplateProvide
 
     public override bool MatchNode(NodeViewModel node)
     {
-        return node.Name == nameof(ModelNodeLinkComponent.NodeName) && (node.Parent?.AssociatedData.ContainsKey(ModelNodeLinkData.AvailableNodes) ?? false);
+        // The node name of a humanoid bone is inlined in the row of the bone
+        return node.Name is nameof(ModelNodeLinkComponent.NodeName) or InlineData.InlinedProperty && (node.Parent?.AssociatedData.ContainsKey(ModelNodeLinkData.AvailableNodes) ?? false);
     }
 }

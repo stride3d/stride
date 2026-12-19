@@ -46,6 +46,9 @@ internal sealed class SkeletonAssetNodeUpdater : AssetNodePresenterUpdaterBase
         if (typeof(HumanoidBoneMapping).IsAssignableFrom(node.Type) && node.Asset.Asset is SkeletonAsset skeleton)
         {
             node.AttachedProperties.Set(ModelNodeLinkData.Key, skeleton.Nodes);
+            // An entry of the list is named by its bone; its node name is inlined in the same row
+            node.DisplayName = ((HumanoidBoneMapping)node.Value).Bone.ToString();
+            node.AddDependency(node[nameof(HumanoidBoneMapping.Bone)], false);
         }
 
         if (node.Name == nameof(SkeletonAsset.HumanoidBones) && node.Parent is not null && node.Value is IEnumerable<HumanoidBoneMapping>)

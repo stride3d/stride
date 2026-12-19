@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core;
+using Stride.Core.Annotations;
 
 namespace Stride.Assets.Models.Humanoid;
 
@@ -24,6 +25,7 @@ public sealed class HumanoidBoneMapping
     /// </summary>
     /// <userdoc>The node of the skeleton that plays this bone. The node must be preserved.</userdoc>
     [DataMember(20)]
+    [InlineProperty]
     public string NodeName { get; set; }
 
     /// <inheritdoc/>

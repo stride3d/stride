@@ -14,6 +14,7 @@ using Stride.Assets.Models;
 using Stride.Assets.Models.Humanoid;
 using Stride.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.Assets.Editor.Avalonia.Tests.Helpers;
+using Stride.Core.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.Presentation.Quantum.Presenters;
 using Stride.Core.Presentation.Quantum.ViewModels;
 
@@ -53,16 +54,20 @@ public sealed class NodeNamePickerTests
         var skeleton = new SkeletonAsset();
         skeleton.Nodes.AddRange(Nodes);
         skeleton.HumanoidBones.Add(new HumanoidBoneMapping { Bone = HumanoidBone.Head, NodeName = "Head" });
-        // What SkeletonAssetNodeUpdater sets on each humanoid bone: the nodes of the skeleton
+        // What SkeletonAssetNodeUpdater sets on each humanoid bone (the nodes of the skeleton), and InlineMemberNodeUpdater does
+        // to its node name, inlined in the row of the bone
         var context = new NodeViewModelContext(new Updater(node =>
         {
             if (node.Type == typeof(HumanoidBoneMapping))
+            {
                 node.AttachedProperties.Set(ModelNodeLinkData.Key, skeleton.Nodes);
+                node[nameof(HumanoidBoneMapping.NodeName)].Rename(InlineData.InlinedProperty);
+            }
         }));
 
         var bone = Assert.Single(context.RootOf(skeleton).GetChild(nameof(SkeletonAsset.HumanoidBones))!.Children);
 
-        Assert.True(Provider().Match(bone.GetChild(nameof(HumanoidBoneMapping.NodeName))!));
+        Assert.True(Provider().Match(bone.GetChild(InlineData.InlinedProperty)!));
         Assert.False(Provider().Match(bone.GetChild(nameof(HumanoidBoneMapping.Bone))!));
     }
 
