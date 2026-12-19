@@ -87,9 +87,14 @@
     <Project Path="sources/engine/Stride.Input/Stride.Input.csproj" />
     <Project Path="sources/engine/Stride.Native/Stride.Native.csproj" />
     <Project Path="sources/engine/Stride.Rendering/Stride.Rendering.csproj" />
+    <Project Path="sources/engine/Stride.WinUI/Stride.WinUI.csproj" />
   </Folder>
   <Folder Name="/20-StrideRuntime/Stride.Shared/">
     <Project Path="sources/shared/Stride.Core.ShellHelper/Stride.Core.ShellHelper.shproj" />
+  </Folder>
+  <Folder Name="/21-StrideRuntime.Samples/">
+    <Project Path="sources/engine/Stride.Embedding.SampleGame/Stride.Embedding.SampleGame.csproj" />
+    <Project Path="sources/engine/Stride.WinUI.Sample/Stride.WinUI.Sample.csproj" />
   </Folder>
   <Folder Name="/22-StrideRuntime.Shaders/">
     <Project Path="sources/shaders/Stride.Shaders.Compilers/Stride.Shaders.Compilers.csproj" />
