@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
@@ -46,11 +47,13 @@ public sealed class AssetViewTileTests
                 Assert.Equal(fixture.Asset("Sheet").TypeDisplayName, TypeText(sheet));
                 Assert.Single(sheet.GetVisualDescendants().OfType<Button>(), x => x.Classes.Contains("buildStatus"));
 
-                // The thumbnails are on the dark backdrop of the tiles, whatever the theme
+                // The thumbnails, white icons for most assets, are on something dark whatever the theme: the backdrop of the
+                // thumbnail, or the card of the tile under it
                 foreach (var tile in new[] { folder, sheet })
                 {
                     var backdrop = tile.GetVisualDescendants().OfType<Border>().Single(x => x.Classes.Contains("tileThumbnail"));
-                    Assert.Equal(Color.Parse("#FF3E3E40"), Assert.IsAssignableFrom<ISolidColorBrush>(backdrop.Background).Color);
+                    var behind = backdrop.GetSelfAndVisualAncestors().Select(Background).OfType<ISolidColorBrush>().First(x => x.Color.A == 255).Color;
+                    Assert.True((0.299 * behind.R + 0.587 * behind.G + 0.114 * behind.B) / 255 < 0.3, $"A thumbnail is on {behind}.");
                 }
             }
             finally
@@ -111,6 +114,15 @@ public sealed class AssetViewTileTests
         var container = list.ContainerFromItem(item) ?? throw new InvalidOperationException($"No container for {name}");
         return container.GetVisualDescendants().OfType<StackPanel>().First(x => x.Classes.Contains("tile"));
     }
+
+    private static IBrush? Background(Visual visual) => visual switch
+    {
+        Border border => border.Background,
+        Panel panel => panel.Background,
+        global::Avalonia.Controls.Presenters.ContentPresenter presenter => presenter.Background,
+        global::Avalonia.Controls.Primitives.TemplatedControl control => control.Background,
+        _ => null,
+    };
 
     private static string? TypeText(StackPanel tile) => tile.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Classes.Contains("tileType")).Text;
 

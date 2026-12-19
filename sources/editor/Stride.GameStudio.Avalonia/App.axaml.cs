@@ -99,7 +99,7 @@ public partial class App : Application
         InitializeLogging();
         InitializeLanguage();
         SetAccent(GameStudioEditorSettings.ThemeAccent.GetValue().ToAvaloniaColor());
-        SetVariant(GameStudioEditorSettings.ThemeVariant.GetValue());
+        RequestedThemeVariant = ToThemeVariant(GameStudioEditorSettings.ThemeVariant.GetValue());
         GameStudioEditorSettings.ThemeAccent.ChangesValidated += ThemeAccent_ChangesValidated;
         GameStudioEditorSettings.ThemeVariant.ChangesValidated += ThemeVariant_ChangesValidated;
         // Floating windows of the OS, or drawn inside the main window; the setting applies to the next window that floats
@@ -120,23 +120,18 @@ public partial class App : Application
             if (sender is SettingsKey<string> setting)
             {
                 var accent = GetPalette()?.Accent ?? default;
-                switch (setting.GetValue())
+                var variant = ToThemeVariant(setting.GetValue());
+                // Following the system, either palette may show
+                if (variant == ThemeVariant.Default)
                 {
-                    case nameof(ThemeVariant.Dark):
-                        SetAccent(accent, ThemeVariant.Dark);
-                        SetVariant(nameof(ThemeVariant.Dark));
-                        break;
-                    case nameof(ThemeVariant.Light):
-                        SetAccent(accent, ThemeVariant.Light);
-                        SetVariant(nameof(ThemeVariant.Light));
-                        break;
-                    default:
-                        // we don't know which variant is the system one
-                        SetAccent(accent, ThemeVariant.Dark);
-                        SetAccent(accent, ThemeVariant.Light);
-                        SetVariant(nameof(ThemeVariant.Default));
-                        break;
+                    SetAccent(accent, ThemeVariant.Dark);
+                    SetAccent(accent, ThemeVariant.Light);
                 }
+                else
+                {
+                    SetAccent(accent, variant);
+                }
+                RequestedThemeVariant = variant;
             }
         }
 
@@ -154,15 +149,12 @@ public partial class App : Application
             }
         }
 
-        void SetVariant(string variant)
+        static ThemeVariant ToThemeVariant(string name) => name switch
         {
-            RequestedThemeVariant = variant switch
-            {
-                nameof(ThemeVariant.Dark) => ThemeVariant.Dark,
-                nameof(ThemeVariant.Light) => ThemeVariant.Light,
-                _ => ThemeVariant.Default
-            };
-        }
+            GameStudioEditorSettings.ThemeLight => ThemeVariant.Light,
+            GameStudioEditorSettings.ThemeSystem => ThemeVariant.Default,
+            _ => ThemeVariant.Dark,
+        };
     }
 
     public override void OnFrameworkInitializationCompleted()

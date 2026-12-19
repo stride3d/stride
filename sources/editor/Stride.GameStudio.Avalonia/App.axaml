@@ -3,8 +3,8 @@
              xmlns:dockt="using:Dock.Avalonia.Themes.Fluent"
              xmlns:dockc="using:Dock.Avalonia.Controls"
              x:Class="Stride.GameStudio.Avalonia.App"
-             RequestedThemeVariant="Default">
-  <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+             RequestedThemeVariant="Dark">
+  <!-- The setting Interface/Theme/Variant chooses the variant at startup (GameStudioEditorSettings.ThemeVariant) -->
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
