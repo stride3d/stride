@@ -6,6 +6,7 @@ using Silk.NET.SPIRV.Cross;
 using System.Buffers.Binary;
 using Stride.Shaders.Compiler;
 using Stride.Shaders.Compilers;
+using Stride.Shaders.Compilers.Direct3D;
 using Stride.Shaders.Compilers.SDSL;
 using Stride.Shaders.Parsing;
 using Stride.Shaders.Parsing.Analysis;
@@ -28,6 +29,7 @@ namespace Stride.Shaders.Parsers.Tests;
 public enum RendererBackend
 {
     Direct3D11,
+    Direct3D12,
     Vulkan,
 }
 
@@ -38,16 +40,18 @@ public partial class RenderingTests
     static int height = 1;
 
     /// <summary>
-    /// Backends testable on the current platform. D3D11 goes through SPIRV-Cross HLSL + FXC;
-    /// Vulkan consumes the mixer's SPIR-V directly (skipped at run time if no Vulkan 1.2+ device).
+    /// Backends the tests run on, on the current platform. D3D11 goes through SPIRV-Cross HLSL + FXC;
+    /// D3D12 through spirv_to_dxil (DxilCompiler); Vulkan consumes the mixer's SPIR-V directly
+    /// (skipped at run time if no Vulkan 1.2+ device).
     /// </summary>
     public static RendererBackend[] SupportedBackends { get; } = OperatingSystem.IsWindows()
-        ? [RendererBackend.Direct3D11, RendererBackend.Vulkan]
+        ? [RendererBackend.Direct3D11, RendererBackend.Direct3D12, RendererBackend.Vulkan]
         : [RendererBackend.Vulkan];
 
     private static ShaderMixer.Options GetMixerOptions(RendererBackend backend) => EffectCompiler.GetMixerOptions(backend switch
     {
         RendererBackend.Direct3D11 => GraphicsPlatform.Direct3D11,
+        RendererBackend.Direct3D12 => GraphicsPlatform.Direct3D12,
         RendererBackend.Vulkan => GraphicsPlatform.Vulkan,
         _ => throw new NotSupportedException(),
     });
@@ -86,7 +90,7 @@ public partial class RenderingTests
         shaderMixer.ShaderLoader.LoadExternalBuffer(shaderName, [], out _, out _, out _);
 
         var log = new Stride.Core.Diagnostics.LoggerResult();
-        shaderMixer.MergeSDSL(shaderSource, GetMixerOptions(backend), log, out var bytecode, out var effectReflection, out _, out _);
+        shaderMixer.MergeSDSL(shaderSource, GetMixerOptions(backend), log, out var bytecode, out var effectReflection, out _, out var mixerEntryPoints);
 
         var outputName = backend == RendererBackend.Direct3D11 ? shaderName : $"{shaderName}.{backend}";
         File.WriteAllBytes($"{outputName}.spv", bytecode);
@@ -110,6 +114,13 @@ public partial class RenderingTests
             Console.WriteLine(codeCS);
 
             renderer = new D3D11FrameRenderer((uint)width, (uint)height) { ComputeShaderSource = codeCS };
+        }
+        else if (backend == RendererBackend.Direct3D12)
+        {
+            var stages = mixerEntryPoints.Select(e => (e.Name, e.Stage)).ToList();
+            var compiled = DxilCompiler.TryCompile(bytecode, stages, out var dxil, out var error);
+            Assert.True(compiled, error);
+            renderer = new D3D12FrameRenderer((uint)width, (uint)height, dxil);
         }
         else
         {
@@ -306,7 +317,7 @@ public partial class RenderingTests
         shaderMixer.ShaderLoader.LoadExternalBuffer(shaderName, [], out _, out _, out _);
 
         var log = new Stride.Core.Diagnostics.LoggerResult();
-        shaderMixer.MergeSDSL(shaderSource, GetMixerOptions(backend), log, out var bytecode, out var effectReflection, out _, out _);
+        shaderMixer.MergeSDSL(shaderSource, GetMixerOptions(backend), log, out var bytecode, out var effectReflection, out _, out var mixerEntryPoints);
 
         if (log.HasErrors)
             Assert.Fail(string.Join(Environment.NewLine, log.Messages.Where(m => m.Type == Stride.Core.Diagnostics.LogMessageType.Error).Select(m => m.Text)));
@@ -352,6 +363,27 @@ public partial class RenderingTests
             if (codePS != null)
                 d3d11Renderer.PixelShaderSource = codePS;
             renderer = d3d11Renderer;
+        }
+        else if (backend == RendererBackend.Direct3D12)
+        {
+            // spirv_to_dxil links the stages of an effect: a test without a vertex shader is merged with the passthrough one,
+            // so the pixel shader reads varyings that the vertex shader writes
+            if (!mixerEntryPoints.Any(e => e.Stage == ShaderStage.Vertex))
+            {
+                var quadMixer = new ShaderMixer(new ShaderLoader("./assets/SDSL/RenderTests", "./assets/SDSL/Common"));
+                quadMixer.ShaderLoader.LoadExternalBuffer(shaderName, [], out _, out _, out _);
+                var quadMixin = shaderSource is ShaderMixinGeneratorSource generatorSource
+                    ? (ShaderMixinSource)ShaderMixinManager.Generate(generatorSource.Name, new())
+                    : new ShaderMixinSource { Mixins = { new ShaderClassSource(shaderName) } };
+                quadMixin.Mixins.Insert(0, new ShaderClassSource("QuadVS"));
+                var quadLog = new Stride.Core.Diagnostics.LoggerResult();
+                var merged = quadMixer.MergeSDSL(quadMixin, GetMixerOptions(backend), quadLog, out bytecode, out effectReflection, out _, out mixerEntryPoints);
+                Assert.True(merged && !quadLog.HasErrors, string.Join(Environment.NewLine, quadLog.Messages.Select(m => m.Text)));
+            }
+            var stages = mixerEntryPoints.Select(e => (e.Name, e.Stage)).ToList();
+            var compiled = DxilCompiler.TryCompile(bytecode, stages, out var dxil, out var error);
+            Assert.True(compiled, error);
+            renderer = new D3D12FrameRenderer((uint)width, (uint)height, dxil);
         }
         else
         {
