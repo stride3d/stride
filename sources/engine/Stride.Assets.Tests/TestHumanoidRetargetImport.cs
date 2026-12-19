@@ -18,7 +18,7 @@ using Xunit;
 namespace Stride.Assets.Tests;
 
 /// <summary>
-/// The retargeting of a real animation file: the walk of the mannequin pack, from the mannequin onto itself.
+/// The retargeting of real animation files: the walk of the mannequin pack onto the mannequin itself, and the run of the knight onto the mannequin.
 /// </summary>
 /// <remarks>
 /// The skeleton asset is a copy of the pack's, since the test lanes check out without the samples.
@@ -27,6 +27,7 @@ public class TestHumanoidRetargetImport
 {
     private static readonly string ModelPath = Path.Combine(AppContext.BaseDirectory, "app_data", "Stride.Assets.Tests", "bones", "mannequinModel.fbx");
     private static readonly string AnimationPath = Path.Combine(AppContext.BaseDirectory, "app_data", "Stride.Assets.Tests", "retarget", "Walk.fbx");
+    private static readonly string KnightRunPath = Path.Combine(AppContext.BaseDirectory, "app_data", "Stride.Assets.Tests", "retarget", "he03_run.fbx");
     private static readonly string SkeletonPath = Path.Combine(AppContext.BaseDirectory, "app_data", "Stride.Assets.Tests", "retarget", "mannequinModel Skeleton.sdskel");
 
     [Fact]
@@ -61,24 +62,9 @@ public class TestHumanoidRetargetImport
             var time = hipsPositions.KeyFrames[key].Time;
 
             // The plain import plays the curves of the file on the nodes of the same name
+            PlayFile(skeleton, animation.AnimationClips, time, plainLocals);
             for (var i = 0; i < skeleton.Nodes.Length; ++i)
-                plainLocals[i] = retargetedLocals[i] = skeleton.Nodes[i].Transform;
-            foreach (var (nodeName, nodeClip) in animation.AnimationClips)
-            {
-                var node = Array.FindIndex(skeleton.Nodes, x => x.Name == nodeName);
-                if (node < 0)
-                    continue;
-                foreach (var (channelName, channel) in nodeClip.Channels)
-                {
-                    var curve = nodeClip.Curves[channel.CurveIndex];
-                    if (channelName == "Transform.Position")
-                        plainLocals[node].Position = ImportModelCommand.Sample((AnimationCurve<Vector3>)curve, time, Vector3.Lerp);
-                    else if (channelName == "Transform.Rotation")
-                        plainLocals[node].Rotation = ImportModelCommand.Sample((AnimationCurve<Quaternion>)curve, time, (a, b, amount) => Quaternion.Slerp(a, b, amount));
-                    else if (channelName == "Transform.Scale")
-                        plainLocals[node].Scale = ImportModelCommand.Sample((AnimationCurve<Vector3>)curve, time, Vector3.Lerp);
-                }
-            }
+                retargetedLocals[i] = skeleton.Nodes[i].Transform;
 
             // The retargeted clip: every curve is keyed at the same times
             foreach (var (channelName, channel) in clip.Channels)
@@ -181,7 +167,126 @@ public class TestHumanoidRetargetImport
             asset.HumanoidBones.OrderBy(x => x.Bone).Select(x => (x.Bone, x.NodeName)));
     }
 
+    [Fact]
+    public void HeadOfTheMannequinTurnsWithTheHeadOfAnotherRig()
+    {
+        var knight = new MeshConverter(null).ConvertSkeleton(KnightRunPath, KnightRunPath);
+        var animation = new MeshConverter(null).ConvertAnimation(KnightRunPath, KnightRunPath, 0);
+        var mannequin = new MeshConverter(null).ConvertSkeleton(ModelPath, ModelPath);
+        var knightBones = MapKnight(knight);
+        var mannequinBones = MapMannequin(mannequin);
+
+        var clip = new AnimationClip { Duration = animation.Duration };
+        new ImportThreeDCommand { Retarget = new() { SourceBones = knightBones, TargetBones = mannequinBones } }
+            .RetargetAnimation(knight, knight, mannequin, animation.AnimationClips, animation.Duration, clip);
+
+        // The head the skin follows: the mapped head, or its nearest ancestor that moves vertices
+        var skinBones = new MeshConverter(null).Convert(ModelPath, ModelPath, false).Meshes
+            .Where(x => x.Skinning != null).SelectMany(x => x.Skinning.Bones).Select(x => x.NodeIndex).ToHashSet();
+        var head = NodeOf(mannequin, mannequinBones, HumanoidBone.Head);
+        while (!skinBones.Contains(head))
+            head = mannequin.Nodes[head].ParentIndex;
+        var chest = NodeOf(mannequin, mannequinBones, HumanoidBone.UpperChest);
+        var knightHead = NodeOf(knight, knightBones, HumanoidBone.Head);
+        var knightChest = NodeOf(knight, knightBones, HumanoidBone.Chest);
+
+        // How far each head turns from its rest against its chest, over the run
+        var knightLocals = new TransformTRS[knight.Nodes.Length];
+        var mannequinLocals = mannequin.Nodes.Select(x => x.Transform).ToArray();
+        var knightRest = HeadInChest(knight, knight.Nodes.Select(x => x.Transform).ToArray(), knightChest, knightHead);
+        var mannequinRest = HeadInChest(mannequin, mannequinLocals, chest, head);
+        var knightTurns = new List<float>();
+        var mannequinTurns = new List<float>();
+        var hips = NodeOf(mannequin, mannequinBones, HumanoidBone.Hips);
+        var hipsPositions = Curve<Vector3>(clip, $"[ModelComponent.Key].Skeleton.NodeTransformations[{hips}].Transform.Position");
+        for (var key = 0; key < hipsPositions.KeyFrames.Count; ++key)
+        {
+            // Every curve of the retargeted clip is keyed at the same times
+            foreach (var (channelName, channel) in clip.Channels)
+            {
+                if (clip.Curves[channel.CurveIndex] is AnimationCurve<Quaternion> rotation)
+                    mannequinLocals[int.Parse(channelName.Split('[', ']')[3])].Rotation = rotation.KeyFrames[key].Value;
+            }
+            PlayFile(knight, animation.AnimationClips, hipsPositions.KeyFrames[key].Time, knightLocals);
+            knightTurns.Add(TurnAngle(HeadInChest(knight, knightLocals, knightChest, knightHead) * Quaternion.Invert(knightRest)));
+            mannequinTurns.Add(TurnAngle(HeadInChest(mannequin, mannequinLocals, chest, head) * Quaternion.Invert(mannequinRest)));
+        }
+
+        var knightRange = knightTurns.Max() - knightTurns.Min();
+        var mannequinRange = mannequinTurns.Max() - mannequinTurns.Min();
+        Assert.True(knightRange > 20, $"the knight's head turns {knightRange} degrees");
+        Assert.True(mannequinRange > knightRange / 2, $"the mannequin's head turns {mannequinRange} degrees, the knight's {knightRange}");
+    }
+
     private static SkeletonAsset LoadMannequinSkeleton() => AssetFileSerializer.Load<SkeletonAsset>(SkeletonPath).Asset;
+
+    /// <summary>
+    /// The humanoid bones of the knight, whose node names no preset of Auto-map knows.
+    /// </summary>
+    private static List<HumanoidBoneMapping> MapKnight(Skeleton skeleton)
+    {
+        var bones = new List<HumanoidBoneMapping>();
+        void Map(HumanoidBone bone, string name) => bones.Add(new HumanoidBoneMapping
+        {
+            Bone = bone,
+            NodeName = skeleton.Nodes.Single(x => x.Name == name || x.Name.EndsWith(":" + name, StringComparison.Ordinal)).Name,
+        });
+
+        Map(HumanoidBone.Hips, "CenterRoot");
+        Map(HumanoidBone.Spine, "CenterSpineA");
+        Map(HumanoidBone.Chest, "CenterSpineB");
+        Map(HumanoidBone.Neck, "CenterNeck");
+        Map(HumanoidBone.Head, "CenterHead");
+        foreach (var side in new[] { "Left", "Right" })
+        {
+            foreach (var (bone, node) in new[] { ("Shoulder", "Collar"), ("UpperArm", "Shoulder"), ("LowerArm", "Elbow"), ("Hand", "Hand"), ("UpperLeg", "Hip"), ("LowerLeg", "Knee"), ("Foot", "Foot"), ("Toes", "MiddleToe") })
+                Map(Enum.Parse<HumanoidBone>(side + bone), side + node);
+        }
+        return bones;
+    }
+
+    private static int NodeOf(Skeleton skeleton, List<HumanoidBoneMapping> bones, HumanoidBone bone)
+        => Array.FindIndex(skeleton.Nodes, x => x.Name == bones.Single(b => b.Bone == bone).NodeName);
+
+    /// <summary>
+    /// Plays the curves of an animation file on the nodes of the same name, from the rest pose.
+    /// </summary>
+    private static void PlayFile(Skeleton skeleton, Dictionary<string, AnimationClip> clips, CompressedTimeSpan time, TransformTRS[] locals)
+    {
+        for (var i = 0; i < skeleton.Nodes.Length; ++i)
+            locals[i] = skeleton.Nodes[i].Transform;
+        foreach (var (nodeName, nodeClip) in clips)
+        {
+            var node = Array.FindIndex(skeleton.Nodes, x => x.Name == nodeName);
+            if (node < 0)
+                continue;
+            foreach (var (channelName, channel) in nodeClip.Channels)
+            {
+                var curve = nodeClip.Curves[channel.CurveIndex];
+                if (channelName == "Transform.Position")
+                    locals[node].Position = ImportModelCommand.Sample((AnimationCurve<Vector3>)curve, time, Vector3.Lerp);
+                else if (channelName == "Transform.Rotation")
+                    locals[node].Rotation = ImportModelCommand.Sample((AnimationCurve<Quaternion>)curve, time, (a, b, amount) => Quaternion.Slerp(a, b, amount));
+                else if (channelName == "Transform.Scale")
+                    locals[node].Scale = ImportModelCommand.Sample((AnimationCurve<Vector3>)curve, time, Vector3.Lerp);
+            }
+        }
+    }
+
+    private static Quaternion HeadInChest(Skeleton skeleton, TransformTRS[] locals, int chest, int head)
+    {
+        var world = new Matrix[skeleton.Nodes.Length];
+        HumanoidRetargeter.ComputeWorldMatrices(skeleton.Nodes, locals, world);
+        world[chest].Decompose(out _, out Quaternion chestRotation, out _);
+        world[head].Decompose(out _, out Quaternion headRotation, out _);
+        return headRotation * Quaternion.Invert(chestRotation);
+    }
+
+    private static float TurnAngle(Quaternion rotation)
+    {
+        rotation.Normalize();
+        return 2 * MathF.Acos(Math.Min(1, MathF.Abs(rotation.W))) * 180 / MathF.PI;
+    }
 
     /// <summary>
     /// The humanoid bones of the mannequin, as in its skeleton asset.

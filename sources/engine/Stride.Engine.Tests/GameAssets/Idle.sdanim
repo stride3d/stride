@@ -16,4 +16,4 @@ PreviewModel: 10df5408-fbd1-4177-b0c2-e0190d6311a3:mannequinModel
 AnimationTimeMinimum: 0:00:00:00.0000000
 AnimationTimeMaximum: 0:00:00:02.6330000
 ~SourceHashes:
-    8e8c1004e5c13167722a1f8bdd0010ea~../../../data/tests/knight/scenes/Idle.fbx: 2a01516677e38fe11a044f941eb8f0c6
+    8e8c1004e5c13167722a1f8bdd0010ea~../../../data/tests/knight/scenes/Idle.fbx: bec6fff8c364b0f7178f2a760376b36b

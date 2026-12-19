@@ -53,8 +53,8 @@ Nodes:
     a5a9623bd2df19a14ecce22a082bb96a: {Name: CATRigHub002Bone003, Depth: 6}
     7e0047d77fdbe63dd32c7467cf4cacd2: {Name: CATRigNeck1, Depth: 6}
     32816436a954c7cb36483c32f0bb6e48: {Name: CATRigNeck2, Depth: 7}
-    0c4fa727db117f2e2ddceb394a17dfe5: {Name: CATRigNeck3, Depth: 8}
-    08f3c7b146a9f4c990e3dfb0aec5839e: {Name: CATRigHead, Depth: 9}
+    0c4fa727db117f2e2ddceb394a17dfe5: {Name: CATRigHead, Depth: 8}
+    08f3c7b146a9f4c990e3dfb0aec5839e: {Name: CATRigHeadNub, Depth: 9}
     53dec297eb9a403c71d9ce2749f3a94d: {Name: CATRigHub002Bone004, Depth: 6}
     047a99f30b59c2d932db0db47bd8e621: {Name: CATRigRArmCollarbone, Depth: 6}
     f3b2789eff6965875670b87bcd65484b: {Name: CATRigRArm1, Depth: 7}
@@ -98,4 +98,4 @@ Nodes:
     a0cc1df8db6b8b119c92c280cdd8c888: {Name: CATRigRArmIKTarget, Depth: 1}
     4b138af07b41e114911ea8001197598e: {Name: CATRigLArmIKTarget, Depth: 1}
 ~SourceHashes:
-    eb479acde9931cb69c792affb3b585bf~../../../data/tests/knight/scenes/mannequinModel.fbx: 12641fb4a8686150756afdd2c643391d
+    eb479acde9931cb69c792affb3b585bf~../../../data/tests/knight/scenes/mannequinModel.fbx: 7a04cf47395e983bb9bfeeeb181a0e13

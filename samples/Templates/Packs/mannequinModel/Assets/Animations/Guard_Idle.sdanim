@@ -17,4 +17,4 @@ PreviewModel: f68ea240-695a-4de5-9884-60d77544fcd6:Models/mannequinModel
 AnimationTimeMinimum: 0:00:00:00.0000000
 AnimationTimeMaximum: 0:00:00:02.6666600
 ~SourceHashes:
-    6f895b7ab12572da37128120c11baae9~../../Resources/Animation/Guard_Idle.fbx: 94bf85935d333750a988803a2294817e
+    6f895b7ab12572da37128120c11baae9~../../Resources/Animation/Guard_Idle.fbx: f02b3239361d84fa55626075bb8cdae2

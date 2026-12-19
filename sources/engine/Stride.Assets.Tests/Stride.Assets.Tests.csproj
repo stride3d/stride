@@ -113,7 +113,7 @@
       <Link>app_data\Stride.Assets.Tests\bones\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="..\..\data\tests\knight\scenes\Walk.fbx;retarget\mannequinModel Skeleton.sdskel">
+    <Content Include="..\..\data\tests\knight\scenes\Walk.fbx;..\..\data\tests\knight\scenes\he03_run.fbx;retarget\mannequinModel Skeleton.sdskel">
       <Link>app_data\Stride.Assets.Tests\retarget\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

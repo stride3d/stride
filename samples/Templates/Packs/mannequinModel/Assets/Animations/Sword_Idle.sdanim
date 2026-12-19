@@ -17,4 +17,4 @@ PreviewModel: f68ea240-695a-4de5-9884-60d77544fcd6:Models/mannequinModel
 AnimationTimeMinimum: 0:00:00:00.0000000
 AnimationTimeMaximum: 0:00:00:02.6670000
 ~SourceHashes:
-    38cc21a3aa0a09afeda38db4e12c7c99~../../Resources/Animation/Sword_Idle.fbx: f8cd473eb80d40242dc30d913c2e4d57
+    38cc21a3aa0a09afeda38db4e12c7c99~../../Resources/Animation/Sword_Idle.fbx: 67e6e08fa798a3d878abbe22bb7ac681

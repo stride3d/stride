@@ -22,4 +22,4 @@ PreviewModel: 10df5408-fbd1-4177-b0c2-e0190d6311a3:mannequinModel
 AnimationTimeMinimum: 0:00:00:00.0000000
 AnimationTimeMaximum: 0:00:00:02.6670000
 ~SourceHashes:
-    aa36c580a7a0debbc192ed51db561e21~../../../data/tests/knight/scenes/Guard_Idle.fbx: 94bf85935d333750a988803a2294817e
+    aa36c580a7a0debbc192ed51db561e21~../../../data/tests/knight/scenes/Guard_Idle.fbx: f02b3239361d84fa55626075bb8cdae2
