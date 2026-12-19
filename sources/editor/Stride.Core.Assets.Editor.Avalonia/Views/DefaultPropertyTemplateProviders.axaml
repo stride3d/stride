@@ -148,7 +148,7 @@
     <Setter Property="SelectedItem" Value="{Binding NodeValue}"/>
     <Setter Property="ItemsSource" Value="{Binding Type, Converter={sd:EnumValues}, Mode=OneWay}"/>
     <Setter Property="ItemTemplate">
-      <DataTemplate DataType="cpqvm:NodeViewModel">
+      <DataTemplate x:DataType="s:Enum">
         <TextBlock Text="{Binding Converter={sd:EnumToDisplayName}}"/>
       </DataTemplate>
     </Setter>
