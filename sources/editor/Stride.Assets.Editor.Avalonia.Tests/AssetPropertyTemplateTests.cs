@@ -110,7 +110,7 @@ public sealed class AssetPropertyTemplateTests
     }
 
     [AvaloniaFact]
-    public void TheAutoMapButtonOfTheHumanoidBonesOfASkeletonFillsThem()
+    public void TheAutoMapButtonOfTheHumanoidBonesOfASkeletonFillsThemAndClearRemovesThem()
     {
         var asset = new SkeletonAsset();
         foreach (var (name, depth) in new[] { ("Hips", 0), ("Spine", 1), ("Head", 2), ("LeftArm", 2), ("LeftForeArm", 3), ("LeftHand", 4) })
@@ -118,6 +118,7 @@ public sealed class AssetPropertyTemplateTests
         var context = new NodeViewModelContext();
         context.Commands.Add(new SkeletonNodePreserveAllCommand());
         context.Commands.Add(new HumanoidAutoMapCommand());
+        context.Commands.Add(new HumanoidClearCommand());
         var node = context.RootOf(asset).GetChild(nameof(SkeletonAsset.HumanoidBones))!;
 
         var (window, content) = Show<HumanoidBoneListTemplateProvider>(node, PropertyViewHelper.Category.PropertyHeader);
@@ -128,6 +129,10 @@ public sealed class AssetPropertyTemplateTests
 
         Assert.Contains(asset.HumanoidBones, x => x.Bone == HumanoidBone.LeftLowerArm && x.NodeName == "LeftForeArm");
         Assert.True(asset.Nodes.Single(x => x.Name == "LeftForeArm").Preserve);
+
+        Click(window, buttons.Single(x => (string?)x.Content == "Clear"));
+
+        Assert.Empty(asset.HumanoidBones);
         window.Close();
     }
 

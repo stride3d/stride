@@ -41,7 +41,8 @@
   </aev:SpriteFontFontNameTemplateProvider>
 
   <!-- The header of the lists of a skeleton, with buttons: All and None keep all the nodes or none, Auto-map fills the humanoid
-       bones from the node names, and the humanoid bones can be added by hand. Each button shows on the list whose command it runs -->
+       bones from the node names, Clear removes them, and the humanoid bones can be added by hand. Each button shows on the list
+       whose command it runs -->
   <DataTemplate x:Key="SkeletonListHeaderTemplate" DataType="cpqvm:NodeViewModel">
     <Grid x:Name="Grid" caev:PropertyViewHelper.Increment="0"
           IsVisible="{Binding IsVisible}"
@@ -65,6 +66,11 @@
                   ToolTip.Tip="{sd:LocalizeString Find the humanoid bones from the names of the nodes. Bones already set are kept., Context=ToolTip}"
                   Command="{Binding [HumanoidAutoMap]}"
                   IsVisible="{Binding [HasCommand_HumanoidAutoMap]}"/>
+          <Button Margin="6,0" Padding="8,2" VerticalAlignment="Center"
+                  Content="{sd:LocalizeString Clear, Context=Button}"
+                  ToolTip.Tip="{sd:LocalizeString Remove all the humanoid bones., Context=ToolTip}"
+                  Command="{Binding [HumanoidClear]}"
+                  IsVisible="{Binding [HasCommand_HumanoidClear]}"/>
           <Button Theme="{StaticResource AddNewItemButtonTheme}"/>
         </StackPanel>
         <ToggleButton DockPanel.Dock="Left"
