@@ -36,7 +36,8 @@
   </UserControl.Resources>
   <DockPanel>
     <!-- Asset toolbar -->
-    <DockPanel DockPanel.Dock="Top" Margin="4,4,4,0">
+    <Border Classes="toolBand" DockPanel.Dock="Top">
+    <DockPanel>
       <!-- Add asset: the templates drop down from the button; the view is wired when the
            flyout opens, see the code-behind -->
       <Button x:Name="AddAssetButton" DockPanel.Dock="Left" Margin="0,0,4,0" Padding="4,2"
@@ -76,6 +77,7 @@
       <!-- View options and filters -->
       <gsv:AssetViewFilterBar/>
     </DockPanel>
+    </Border>
     <!-- Asset list -->
     <!-- Focusable, so that the Edit commands reach the view through an empty folder too -->
     <ListBox x:Name="AssetList"

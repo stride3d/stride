@@ -25,6 +25,12 @@
     <Setter Property="Opacity" Value="0.4"/>
   </Style>
 
+  <!-- The band behind the toolbar of a panel or an editor: the color of the window, a little lighter than the panels -->
+  <Style Selector="Border.toolBand">
+    <Setter Property="Background" Value="{DynamicResource SystemRegionBrush}"/>
+    <Setter Property="Padding" Value="4"/>
+  </Style>
+
   <!-- Style for NumericTextBox -->
   <Style Selector="sd|NumericTextBox">
     <Setter Property="Template">

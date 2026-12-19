@@ -1,6 +1,7 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dockt="using:Dock.Avalonia.Themes.Fluent"
+             xmlns:dockc="using:Dock.Avalonia.Controls"
              x:Class="Stride.GameStudio.Avalonia.App"
              RequestedThemeVariant="Default">
   <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
@@ -20,7 +21,6 @@
       </DrawingImage>
       <!-- The asset tiles (asset view, references) keep dark colors whatever the theme: the static thumbnails are white icons,
            nearly invisible on a light background -->
-      <SolidColorBrush x:Key="TileThumbnailBrush">#FF3E3E40</SolidColorBrush>
       <SolidColorBrush x:Key="TileBadgeBrush">#FF3E3E40</SolidColorBrush>
       <SolidColorBrush x:Key="TileBorderBrush">#FF333333</SolidColorBrush>
       <!-- The text size of the controls: 12 as in the WPF Game Studio, instead of Fluent's 14 -->
@@ -33,6 +33,9 @@
                            Color="#FF316B8F"/>
           <SolidColorBrush x:Key="PropertyHoveredBackground"
                            Color="#FF525252"/>
+          <!-- An asset tile is a card, a little darker than the list; its thumbnail stays dark for the white icons -->
+          <SolidColorBrush x:Key="TileCardBrush" Color="#FFE4E4E4"/>
+          <SolidColorBrush x:Key="TileThumbnailBrush" Color="#FF3E3E40"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="PropertyFocusedBackground"
@@ -41,6 +44,15 @@
                            Color="{DynamicResource SystemAccentColorDark1}"/>
           <SolidColorBrush x:Key="PropertyHoveredBackground"
                            Color="{StaticResource SystemListMediumColor}"/>
+          <!-- As in WPF, the panels and editors are darker than the window (the palette's region color below), whose color the
+               toolbar bands and the asset tiles take; Dock draws its panels and documents with these brushes. The thumbnail of a tile
+               is on the card, which the selection colors. -->
+          <Color x:Key="PanelBackgroundColor">#FF101011</Color>
+          <SolidColorBrush x:Key="DockSurfacePanelBrush" Color="{StaticResource PanelBackgroundColor}"/>
+          <SolidColorBrush x:Key="DockSurfaceEditorBrush" Color="{StaticResource PanelBackgroundColor}"/>
+          <SolidColorBrush x:Key="DockDocumentTabStripBackgroundBrush" Color="{DynamicResource SystemRegionColor}"/>
+          <SolidColorBrush x:Key="TileCardBrush" Color="{DynamicResource SystemRegionColor}"/>
+          <SolidColorBrush x:Key="TileThumbnailBrush" Color="Transparent"/>
           <!-- The frames of the docked panels: Dock derives them from the base color of the text, near white on the dark palette -->
           <SolidColorBrush x:Key="DockThemeBorderLowBrush" Color="#FF333337"/>
           <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="#FF333337"/>
@@ -104,6 +116,14 @@
     </FluentTheme>
     <!-- The docking of the panels and editors of the main window -->
     <dockt:DockFluentTheme/>
+    <!-- Dock draws no background under its documents, which show the window's color: they take the editors' -->
+    <Style Selector="dockc|DocumentControl /template/ Border#PART_Border">
+      <Setter Property="Background" Value="{DynamicResource DockSurfaceEditorBrush}"/>
+    </Style>
+    <!-- Dock draws the title of a panel with the brush of its content: it takes the toolbar bands' color, and stays blue when active -->
+    <Style Selector="dockc|ToolChromeControl:not(:active) /template/ Grid#PART_Grip">
+      <Setter Property="Background" Value="{DynamicResource SystemRegionBrush}"/>
+    </Style>
     <StyleInclude Source="avares://MarkView.Avalonia/Themes/MarkdownTheme.axaml" />
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>

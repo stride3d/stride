@@ -100,6 +100,14 @@
     <Style Selector="^ DropDownButton">
       <Setter Property="MinHeight" Value="0"/>
     </Style>
+    <!-- A separator between groups of buttons: a vertical line -->
+    <Style Selector="^ Separator">
+      <Setter Property="Width" Value="1"/>
+      <Setter Property="Height" Value="16"/>
+      <Setter Property="Margin" Value="4 0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Background" Value="{DynamicResource SystemControlForegroundBaseLowBrush}"/>
+    </Style>
     <!-- A drop-down of a toolbar shows its chevron as its content (ChevronDownGeometry), centered as in the other buttons: the
          template sets the size and the margin of its own chevron, which a style cannot change -->
     <Style Selector="^ DropDownButton /template/ PathIcon#DropDownGlyph">

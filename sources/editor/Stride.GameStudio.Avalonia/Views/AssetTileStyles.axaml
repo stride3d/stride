@@ -2,10 +2,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- The styles of the asset tiles (the asset view and the references): included by the list that holds them, which defines
        their size with the resources TileThumbnailSize and TileWidth -->
+  <!-- The list shows the background of the panel, and each tile is a card on it -->
+  <Style Selector="ListBox">
+    <Setter Property="Background" Value="Transparent"/>
+  </Style>
   <!-- The tile panel sets the size of the items: their slot (TileSlotSize) -->
   <Style Selector="ListBoxItem">
     <Setter Property="Padding" Value="4,2,4,4"/>
     <Setter Property="VerticalContentAlignment" Value="Top"/>
+    <Setter Property="Background" Value="{DynamicResource TileCardBrush}"/>
   </Style>
   <Style Selector="StackPanel.tile">
     <Setter Property="Width" Value="{DynamicResource TileWidth}"/>
@@ -16,7 +21,7 @@
     <Setter Property="BorderThickness" Value="2"/>
     <Setter Property="CornerRadius" Value="3"/>
     <Setter Property="BorderBrush" Value="{StaticResource TileBorderBrush}"/>
-    <Setter Property="Background" Value="{StaticResource TileThumbnailBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource TileThumbnailBrush}"/>
   </Style>
   <Style Selector="Border.tileThumbnail > Image">
     <Setter Property="Width" Value="{DynamicResource TileThumbnailSize}"/>

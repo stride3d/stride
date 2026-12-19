@@ -24,7 +24,8 @@
   </UserControl.Resources>
   <DockPanel>
     <!-- Expands or collapses the folders of the tree; the command palette has the same commands -->
-    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,4,4,0" Spacing="2">
+    <Border Classes="toolBand" DockPanel.Dock="Top">
+    <StackPanel Orientation="Horizontal" Spacing="2">
       <StackPanel.Styles>
         <Style Selector="Button">
           <Setter Property="Padding" Value="4"/>
@@ -44,6 +45,7 @@
         <Image Source="{StaticResource ImageCollapseAllFolders}" Width="16" Height="16"/>
       </Button>
     </StackPanel>
+    </Border>
     <!-- A "*" follows the name of an item with unsaved changes -->
     <TreeView x:Name="SolutionTree"
               Focusable="True"

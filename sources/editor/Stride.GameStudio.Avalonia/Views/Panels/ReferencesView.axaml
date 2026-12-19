@@ -13,13 +13,15 @@
   <!-- The assets the selected assets use, or the assets that use them -->
   <DockPanel>
     <!-- Toolbar: which references, then the view options and the filters of the list -->
-    <DockPanel DockPanel.Dock="Top" Margin="0,4,4,0">
-      <sd:ToolBar DockPanel.Dock="Left">
-        <ToggleButton IsChecked="{Binding !References.ShowReferencers}" Content="{sd:LocalizeString References}" MinWidth="80"/>
-        <ToggleButton IsChecked="{Binding References.ShowReferencers}" Content="{sd:LocalizeString Referenced by}" MinWidth="80"/>
-      </sd:ToolBar>
-      <gsv:AssetViewFilterBar DataContext="{Binding References.DisplayedReferences}" ShowDisplayModes="False" Margin="8,0,0,0"/>
-    </DockPanel>
+    <Border Classes="toolBand" DockPanel.Dock="Top" Padding="0,0,4,0">
+      <DockPanel>
+        <sd:ToolBar DockPanel.Dock="Left" Margin="0">
+          <ToggleButton IsChecked="{Binding !References.ShowReferencers}" Content="{sd:LocalizeString References}" MinWidth="80"/>
+          <ToggleButton IsChecked="{Binding References.ShowReferencers}" Content="{sd:LocalizeString Referenced by}" MinWidth="80"/>
+        </sd:ToolBar>
+        <gsv:AssetViewFilterBar DataContext="{Binding References.DisplayedReferences}" ShowDisplayModes="False" Margin="8,0,0,0"/>
+      </DockPanel>
+    </Border>
     <!-- Asset references -->
     <Border DockPanel.Dock="Bottom"
             Padding="8,4">

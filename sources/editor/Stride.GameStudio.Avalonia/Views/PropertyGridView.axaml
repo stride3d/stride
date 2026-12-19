@@ -74,7 +74,8 @@
        a footer with the description of the property under the mouse. The tags and "Open this asset in editor" act on the selected assets:
        they show only while the properties are those of assets. -->
   <Grid RowDefinitions="Auto, Auto, Auto, *, 5, 70">
-    <DockPanel Grid.Row="0" Margin="6,6,6,2">
+    <Border Classes="toolBand" Grid.Row="0" Padding="6,4">
+    <DockPanel>
       <!-- Adding tag -->
       <TextBox x:Name="NewTagTextBox" DockPanel.Dock="Right" MinWidth="90"
                PlaceholderText="{sd:LocalizeString Add new tag}"
@@ -121,6 +122,7 @@
         <Run Text="{Binding Name, Mode=OneWay}"/>
       </TextBlock>
     </DockPanel>
+    </Border>
     <!-- Tags -->
     <ItemsControl x:Name="Tags" Grid.Row="1" Margin="6,2"
                   ItemsSource="{Binding ((caevm:SessionViewModel)Session).AssetTags.Tags}"

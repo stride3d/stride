@@ -17,7 +17,8 @@
     <Setter Property="Template">
       <ControlTemplate>
         <DockPanel>
-          <sd:ToolBarTray DockPanel.Dock="Top" IsVisible="{TemplateBinding IsToolBarVisible}">
+          <Border Classes="toolBand" DockPanel.Dock="Top" Padding="0" IsVisible="{TemplateBinding IsToolBarVisible}">
+          <sd:ToolBarTray>
             <sd:ToolBar Margin="0" IsVisible="{TemplateBinding ToolBarContent, Converter={x:Static ObjectConverters.IsNotNull}}">
               <ContentPresenter Content="{TemplateBinding ToolBarContent}"/>
             </sd:ToolBar>
@@ -49,6 +50,7 @@
               </ToggleButton>
             </sd:ToolBar>
           </sd:ToolBarTray>
+          </Border>
           <DataGrid Name="PART_LogGridView"
                     ItemsSource="{Binding FilteredLogMessages, RelativeSource={RelativeSource TemplatedParent}}"
                     AutoGenerateColumns="False"

@@ -204,12 +204,18 @@ public partial class MainView : UserControl
     }
 
     /// <summary>
-    /// Fills File > Open recent: one item per recent session (its version and its path, the full path in the tool
-    /// tip), then "Clear list".
+    /// Fills File > Open recent and the toolbar's drop-down next to Open: one item per recent session (its version and its
+    /// path, the full path in the tool tip), then "Clear list".
     /// </summary>
     private void UpdateRecentSessionsMenu()
     {
-        var items = RecentSessionsMenu.Items;
+        FillRecentSessions(RecentSessionsMenu.Items);
+        if (OpenRecentButton.Flyout is MenuFlyout openRecent)
+            FillRecentSessions(openRecent.Items);
+    }
+
+    private void FillRecentSessions(ItemCollection items)
+    {
         items.Clear();
         if (viewModel is null)
             return;
