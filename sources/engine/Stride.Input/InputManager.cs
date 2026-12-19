@@ -753,8 +753,10 @@ namespace Stride.Input
                     }
 #endif
                     break;
+                case AppContextType.WinUI3:
+                case AppContextType.NativeSurface:
                 case AppContextType.Headless:
-                    break; // No input sources in headless mode
+                    break; // No platform source: headless has no input, and an embedding host adds a simulated source
                 default:
                     throw new InvalidOperationException("GameContext type is not supported by the InputManager");
             }

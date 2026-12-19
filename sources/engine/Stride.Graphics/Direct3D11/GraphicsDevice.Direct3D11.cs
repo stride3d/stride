@@ -335,6 +335,9 @@ namespace Stride.Graphics
             IsProfilingSupported = true;
 
             creationFlags = (CreateDeviceFlag) deviceCreationFlags;
+            // A WinUI 3 SwapChainPanel presents through DirectComposition, which needs a BGRA-capable device.
+            if (windowHandle is WindowHandle { Context: Stride.Games.AppContextType.WinUI3 })
+                creationFlags |= CreateDeviceFlag.BgraSupport;
 
             var d3d11 = D3D11.GetApi(window: null);
 

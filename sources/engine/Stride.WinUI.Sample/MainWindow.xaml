@@ -1,0 +1,30 @@
+<Window
+    x:Class="Stride.WinUI.Sample.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:winui="using:Stride.WinUI"
+    Title="Stride + WinUI 3">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="280" />
+        </Grid.ColumnDefinitions>
+        <winui:StrideView x:Name="StrideView" Grid.Column="0" />
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Padding="12" Spacing="8">
+                <TextBlock Text="Stride Sphere in WinUI 3" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock x:Name="StatusText" Text="Starting..." />
+                <TextBlock Text="Sphere" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <TextBlock x:Name="SphereInfoText" TextWrapping="Wrap" />
+                <TextBlock Text="Position X" />
+                <Slider x:Name="SliderX" Minimum="-3" Maximum="3" StepFrequency="0.05" Value="0" ValueChanged="OnSphereSliderChanged" />
+                <TextBlock Text="Position Y" />
+                <Slider x:Name="SliderY" Minimum="0" Maximum="3" StepFrequency="0.05" Value="0.5" ValueChanged="OnSphereSliderChanged" />
+                <TextBlock Text="Position Z" />
+                <Slider x:Name="SliderZ" Minimum="-3" Maximum="3" StepFrequency="0.05" Value="0" ValueChanged="OnSphereSliderChanged" />
+                <TextBlock Text="Size" />
+                <Slider x:Name="SliderSize" Minimum="0.25" Maximum="2.5" StepFrequency="0.05" Value="1" ValueChanged="OnSphereSliderChanged" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>
