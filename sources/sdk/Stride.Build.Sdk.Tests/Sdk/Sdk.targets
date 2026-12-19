@@ -184,6 +184,17 @@
     <ReferenceNativeSymbol Include="SDL_OnApplicationWillEnterForeground;SDL_OnApplicationWillResignActive;SDL_OnApplicationWillTerminate" SymbolType="Function" SymbolMode="Ignore" />
   </ItemGroup>
 
+  <!-- The .app leaves out the standalone GCs, which CoreCLR loads only when DOTNET_GCName names one. Required while a build can take
+       runtime 10.0.16: codesign refuses to re-sign its libclrgc.dylib (https://github.com/dotnet/dotnet/issues/11831). -->
+  <Target Name="_StrideRemoveStandaloneGCs" AfterTargets="ResolveRuntimePackAssets"
+          Condition=" '$(StridePlatform)' == 'macOS' And '$(StrideTargetFramework)' == '$(StrideFrameworkmacOS)' ">
+    <ItemGroup>
+      <_StrideStandaloneGC Include="@(RuntimePackAsset)" Condition="'%(Filename)%(Extension)' == 'libclrgc.dylib' Or '%(Filename)%(Extension)' == 'libclrgcexp.dylib'" />
+      <RuntimePackAsset Remove="@(_StrideStandaloneGC)" />
+      <ReferenceCopyLocalPaths Remove="@(_StrideStandaloneGC)" />
+    </ItemGroup>
+  </Target>
+
 
   <!-- ================================================================ -->
   <!-- Intermediate output path, once the platform and the API are known -->
