@@ -1,6 +1,7 @@
 // PSMain(ExpectedResult=#404040FF, texture.Texture0=#808080FF, texture.Texture1=#808080FF, texture.Texture2=#8080FFFF, texture.Texture3=#FFFFFF00, texture.Texture4=#000000FF, texture.Texture5=#404040FF, cbuffer.PerDraw=(MatrixTransform=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)), cbuffer.Data=(CameraPosWS=(0,0,1), V=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1), IVP=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)))
 // PSMain(ExpectedResult=#A0A0A0FF, texture.Texture0=#808080FF, texture.Texture1=#808080FF, texture.Texture2=#8080FFFF, texture.Texture3=#FFFFFF00, texture.Texture4=#40404080, texture.Texture5=#404040FF, cbuffer.PerDraw=(MatrixTransform=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)), cbuffer.Data=(CameraPosWS=(0,0,1), V=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1), IVP=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)))
 // PSMain(ExpectedResult=#808080FF, texture.Texture0=#808080FF, texture.Texture1=#808080FF, texture.Texture2=#8080FFFF, texture.Texture3=#FFFFFF00, texture.Texture4=#00000000, texture.Texture5=#404040FF, cbuffer.PerDraw=(MatrixTransform=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)), cbuffer.Data=(CameraPosWS=(0,0,1), V=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1), IVP=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)))
+// PSMain(ExpectedResult=#404040FF, texture.Texture0=#202020FF, texture.Texture1=#808080FF, texture.Texture2=#8080FFFF, texture.Texture3=#FFFFFF00, texture.Texture4=#404040FF, texture.Texture5=#808080FF, cbuffer.PerDraw=(MatrixTransform=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)), cbuffer.Data=(CameraPosWS=(0,0,1), V=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1), IVP=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)))
 
 namespace Stride.Rendering.Images;
 

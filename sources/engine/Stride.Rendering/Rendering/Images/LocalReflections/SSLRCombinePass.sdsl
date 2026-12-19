@@ -69,7 +69,7 @@ namespace Stride.Rendering.Images
 			// Calculate reflection color
 			float3 viewVector = normalize(CameraPosWS.xyz - positionWS);
 			float NoV = saturate(dot(normalWS, viewVector));
-			sceneColor.rgb += ssr.rgb * EnvBRDFApprox(specularColor, roughness, NoV) - environmentSpecular * ssr.a;
+			sceneColor.rgb = max(sceneColor.rgb - environmentSpecular * ssr.a, 0) + ssr.rgb * EnvBRDFApprox(specularColor, roughness, NoV);
 			
 			return sceneColor;
 		}
