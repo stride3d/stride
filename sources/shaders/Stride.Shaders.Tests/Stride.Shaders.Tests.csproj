@@ -29,6 +29,7 @@
     <!-- Vulkan test renderer uses Vortice, like the engine's Vulkan backend -->
     <PackageReference Include="Vortice.Vulkan" />
     <PackageReference Include="Silk.NET.Direct3D11" />
+    <PackageReference Include="Silk.NET.Direct3D12" />
     <!-- Direct reference so Vulkan-only builds keep the DLL (Stride's graphics API filter strips
          it as D3D-only otherwise); xunit v3 discovery force-loads it through GetExportedTypes
          because FrameRenderer.D3D11 exposes DXGI types. -->
