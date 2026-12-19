@@ -20,7 +20,6 @@ using Stride.Core;
 using Stride.Core.Diagnostics;
 using Stride.Core.Extensions;
 using Stride.Core.IO;
-using Stride.GameStudio.Logs;
 using Stride.GameStudio.Debugging;
 using Stride.GameStudio.Deployment;
 using Stride.GameStudio.Helpers;

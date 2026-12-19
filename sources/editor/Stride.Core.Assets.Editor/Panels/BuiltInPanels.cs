@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Stride.Core.Assets.Editor.Components.Build;
+using Stride.Core.Presentation.ViewModel;
 using Stride.Core.Translation;
 
 namespace Stride.Core.Assets.Editor.Panels;
@@ -101,12 +102,14 @@ public static class BuiltInPanels
     }
 
     /// <summary>
-    /// The Output: the log of the builds and of the games started from the editor.
+    /// The Output: the log of the builds and of the games started from the editor, and the warnings and errors of the editor.
     /// </summary>
     /// <param name="build">The builds of the editor's shell.</param>
-    public static PanelDescriptor CreateOutputPanel(BuildAndRunViewModel build)
+    /// <param name="editorLog">The warnings and errors of the editor (<see cref="Services.GlobalLogBuffer"/>).</param>
+    public static PanelDescriptor CreateOutputPanel(BuildAndRunViewModel build, LoggerViewModel editorLog)
     {
         ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(editorLog);
         return new PanelDescriptor
         {
             Id = BuildLog,
@@ -114,7 +117,7 @@ public static class BuiltInPanels
             MenuGroup = LogsMenuGroup,
             Order = 410,
             DefaultPlacement = PanelPlacement.Bottom,
-            CreateViewModel = context => new OutputPanelViewModel(context, build),
+            CreateViewModel = context => new OutputPanelViewModel(context, build, editorLog),
         };
     }
 

@@ -1,23 +1,27 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
-using System.Collections.Generic;
 using Stride.Core.Diagnostics;
 
-namespace Stride.GameStudio.Logs;
+namespace Stride.Core.Assets.Editor.Services;
 
 /// <summary>
 /// Keeps the warnings and errors of the global log (<see cref="GlobalLogger"/>) from startup, and forwards them
 /// to the Editor tab of the Output panel once it exists.
 /// </summary>
-internal sealed class GlobalLogBuffer
+public sealed class GlobalLogBuffer
 {
     private readonly object syncRoot = new();
     private readonly List<ILogMessage> messages = [];
-    private Logger target;
+    private Logger? target;
+
+    private GlobalLogBuffer() { }
 
     public static GlobalLogBuffer Instance { get; } = new();
 
+    /// <summary>
+    /// Starts keeping the messages; the editor calls it once, at startup.
+    /// </summary>
     public void Start() => GlobalLogger.GlobalMessageLogged += OnMessageLogged;
 
     /// <summary>
@@ -42,7 +46,7 @@ internal sealed class GlobalLogBuffer
         if (message.Type < LogMessageType.Warning)
             return;
 
-        Logger currentTarget;
+        Logger? currentTarget;
         lock (syncRoot)
         {
             messages.Add(message);

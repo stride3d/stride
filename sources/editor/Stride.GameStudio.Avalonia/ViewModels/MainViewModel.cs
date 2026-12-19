@@ -26,6 +26,7 @@ using Stride.Core.MostRecentlyUsedFiles;
 using Stride.Core.Presentation.Collections;
 using Stride.Core.Presentation.Commands;
 using Stride.Core.Presentation.Services;
+using Stride.Core.Presentation.ViewModel;
 using Stride.Core.Presentation.ViewModels;
 using Stride.Core.Presentation.Windows;
 using Stride.Core.Translation;
@@ -103,6 +104,11 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
         CodeReload = new GameCodeReloadViewModel(serviceProvider, Build, ReloadSessionAsync);
         Notifications = serviceProvider.TryGet<INotificationService>();
         Build.PropertyChanged += BuildPropertyChanged;
+        // The warnings and errors of the editor since it started (Program starts the buffer), in the Output
+        EditorLog = new LoggerViewModel(serviceProvider);
+        var editorLogger = new LoggerResult("Editor");
+        EditorLog.AddLogger(editorLogger);
+        GlobalLogBuffer.Instance.ForwardTo(editorLogger);
 
         // The panels of the main window: the editor's and the plugins' (the plugin host owns the registry, and removes the
         // panels of a plugin that leaves); their layouts are kept per session
@@ -170,6 +176,11 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
     /// Builds the current project of the session and starts its game (the Project menu, the toolbar and the Output pane).
     /// </summary>
     public BuildAndRunViewModel Build { get; }
+
+    /// <summary>
+    /// The warnings and errors of the editor, in the Editor tab of the Output.
+    /// </summary>
+    public LoggerViewModel EditorLog { get; }
 
     /// <summary>
     /// The router of the Edit commands of the main view (Undo, Copy, Paste...), which act on the control that last had the
@@ -603,7 +614,7 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
         registry.UnregisterOwner(BuiltInPanelsOwner);
         foreach (var descriptor in BuiltInPanels.CreateSessionPanels())
             registry.Register(descriptor, BuiltInPanelsOwner);
-        registry.Register(BuiltInPanels.CreateOutputPanel(Build), BuiltInPanelsOwner);
+        registry.Register(BuiltInPanels.CreateOutputPanel(Build, EditorLog), BuiltInPanelsOwner);
         // The preview service exists once the plugins have initialized the session, before the panels are created
         registry.Register(BuiltInPanels.CreatePreviewPanel(context => new AssetPreviewPanelViewModel(context, Preview ?? throw new InvalidOperationException("The session has no preview."))), BuiltInPanelsOwner);
         // The plugins of the session, switched under the file it was opened from; "Restart to apply" opens it again
@@ -868,6 +879,7 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
         panelCommands?.Dispose();
         SafeModeBanner?.Dispose();
         UpgradeReportBanner.Dispose();
+        EditorLog.Destroy();
         base.Destroy();
     }
 

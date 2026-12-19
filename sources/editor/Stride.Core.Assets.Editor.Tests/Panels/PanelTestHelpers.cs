@@ -21,7 +21,8 @@ internal static class PanelTestHelpers
         var registry = new PanelRegistry();
         foreach (var descriptor in BuiltInPanels.CreateSessionPanels())
             registry.Register(descriptor);
-        registry.Register(BuiltInPanels.CreateOutputPanel(new Components.Build.BuildAndRunViewModel(Stride.Core.Presentation.ViewModels.ViewModelServiceProvider.NullServiceProvider)));
+        var services = Stride.Core.Presentation.ViewModels.ViewModelServiceProvider.NullServiceProvider;
+        registry.Register(BuiltInPanels.CreateOutputPanel(new Components.Build.BuildAndRunViewModel(services), new Stride.Core.Presentation.ViewModel.LoggerViewModel(services)));
         registry.Register(BuiltInPanels.CreatePreviewPanel(_ => throw new NotSupportedException()));
         return registry;
     }
