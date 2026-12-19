@@ -251,6 +251,12 @@ namespace Stride.Rendering.Images
                 SetInput(3, inputs[specularRoughnessIndex]);
             }
 
+            var environmentSpecularIndex = outputValidator.Find<EnvironmentSpecularTargetSemantic>();
+            if (environmentSpecularIndex >= 0)
+            {
+                SetInput(4, inputs[environmentSpecularIndex]);
+            }
+
             var velocityIndex = outputValidator.Find<VelocityTargetSemantic>();
             if (velocityIndex != -1)
             {
@@ -266,6 +272,8 @@ namespace Stride.Rendering.Images
         public bool RequiresNormalBuffer => LocalReflections.Enabled;
 
         public bool RequiresSpecularRoughnessBuffer => LocalReflections.Enabled;
+
+        public bool RequiresEnvironmentSpecularBuffer => LocalReflections.Enabled;
 
         protected override void DrawCore(RenderDrawContext context)
         {
@@ -384,12 +392,20 @@ namespace Stride.Rendering.Images
             {
                 var normalsBuffer = GetInput(2);
                 var specularRoughnessBuffer = GetInput(3);
+                var environmentSpecularBuffer = InputCount > 4 ? GetInput(4) : null;
 
                 if (normalsBuffer != null && specularRoughnessBuffer != null)
                 {
                     // Local reflections
                     var rlrOutput = NewScopedRenderTarget2D(input.Width, input.Height, input.Format);
-                    LocalReflections.SetInputSurfaces(currentInput, inputDepthTexture, normalsBuffer, specularRoughnessBuffer);
+                    if (environmentSpecularBuffer != null)
+                    {
+                        LocalReflections.SetInputSurfaces(currentInput, inputDepthTexture, normalsBuffer, specularRoughnessBuffer, environmentSpecularBuffer);
+                    }
+                    else
+                    {
+                        LocalReflections.SetInputSurfaces(currentInput, inputDepthTexture, normalsBuffer, specularRoughnessBuffer);
+                    }
                     LocalReflections.SetOutput(rlrOutput);
                     LocalReflections.Draw(context);
                     currentInput = rlrOutput;

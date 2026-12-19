@@ -241,6 +241,13 @@ namespace Stride.Rendering.Compositing
                     renderOutputValidator.Add<SpecularColorRoughnessTargetSemantic>(PixelFormat.R8G8B8A8_UNorm);
                 }
 
+                if (PostEffects.RequiresEnvironmentSpecularBuffer)
+                {
+                    renderOutputValidator.Add<EnvironmentSpecularTargetSemantic>(Platform.Type == PlatformType.Android || Platform.Type == PlatformType.iOS
+                        ? PixelFormat.R16G16B16A16_Float
+                        : PixelFormat.R11G11B10_Float);
+                }
+
                 if (PostEffects.RequiresVelocityBuffer)
                 {
                     renderOutputValidator.Add<VelocityTargetSemantic>(PixelFormat.R16G16_Float);

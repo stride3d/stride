@@ -93,9 +93,9 @@ namespace Stride.Rendering.Images
             result /= ResolveSamples;
             if(ReduceHighlights)
 			    result.rgb /= 1 - Luminance(result.rgb);
-            result.rgb *= result.a;
 
-    	    return max(1e-5, result);
+            result.rgb = max(1e-5, result.rgb);
+            return result;
         }
     };
 

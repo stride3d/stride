@@ -17535,11 +17535,12 @@
           },
           "ShadingColor1": "GBufferOutputNormals",
           "ShadingColor2": "GBufferOutputSpecularColorRoughness",
+          "ShadingColor3": "GBufferOutputEnvironmentSpecular",
           "streamInitializerPixelStage": {
             "mixins": ["MaterialStream", "MaterialPixelShadingStream"]
           }
         },
-        "macros": [["STRIDE_RENDER_TARGET_COUNT", "3"], ["STRIDE_MULTISAMPLE_COUNT", "4"]]
+        "macros": [["STRIDE_RENDER_TARGET_COUNT", "4"], ["STRIDE_MULTISAMPLE_COUNT", "4"]]
       }
     },
     {
@@ -19252,11 +19253,12 @@
           },
           "ShadingColor1": "GBufferOutputNormals",
           "ShadingColor2": "GBufferOutputSpecularColorRoughness",
+          "ShadingColor3": "GBufferOutputEnvironmentSpecular",
           "streamInitializerPixelStage": {
             "mixins": ["MaterialStream", "MaterialPixelShadingStream"]
           }
         },
-        "macros": [["STRIDE_RENDER_TARGET_COUNT", "3"], ["STRIDE_MULTISAMPLE_COUNT", "4"]]
+        "macros": [["STRIDE_RENDER_TARGET_COUNT", "4"], ["STRIDE_MULTISAMPLE_COUNT", "4"]]
       }
     },
     {
@@ -23120,11 +23122,12 @@
           },
           "ShadingColor1": "GBufferOutputNormals",
           "ShadingColor2": "GBufferOutputSpecularColorRoughness",
+          "ShadingColor3": "GBufferOutputEnvironmentSpecular",
           "streamInitializerPixelStage": {
             "mixins": ["MaterialStream", "MaterialPixelShadingStream"]
           }
         },
-        "macros": [["STRIDE_RENDER_TARGET_COUNT", "3"], ["STRIDE_MULTISAMPLE_COUNT", "4"]]
+        "macros": [["STRIDE_RENDER_TARGET_COUNT", "4"], ["STRIDE_MULTISAMPLE_COUNT", "4"]]
       }
     },
     {
@@ -25315,11 +25318,12 @@
           },
           "ShadingColor1": "GBufferOutputNormals",
           "ShadingColor2": "GBufferOutputSpecularColorRoughness",
+          "ShadingColor3": "GBufferOutputEnvironmentSpecular",
           "streamInitializerPixelStage": {
             "mixins": ["MaterialStream", "MaterialPixelShadingStream"]
           }
         },
-        "macros": [["STRIDE_RENDER_TARGET_COUNT", "3"], ["STRIDE_MULTISAMPLE_COUNT", "1"]]
+        "macros": [["STRIDE_RENDER_TARGET_COUNT", "4"], ["STRIDE_MULTISAMPLE_COUNT", "1"]]
       }
     },
     {
@@ -37083,11 +37087,12 @@
           },
           "ShadingColor1": "GBufferOutputNormals",
           "ShadingColor2": "GBufferOutputSpecularColorRoughness",
+          "ShadingColor3": "GBufferOutputEnvironmentSpecular",
           "streamInitializerPixelStage": {
             "mixins": ["MaterialStream", "MaterialPixelShadingStream"]
           }
         },
-        "macros": [["STRIDE_RENDER_TARGET_COUNT", "3"], ["STRIDE_MULTISAMPLE_COUNT", "1"]]
+        "macros": [["STRIDE_RENDER_TARGET_COUNT", "4"], ["STRIDE_MULTISAMPLE_COUNT", "1"]]
       }
     },
     {
@@ -37178,11 +37183,12 @@
           },
           "ShadingColor1": "GBufferOutputNormals",
           "ShadingColor2": "GBufferOutputSpecularColorRoughness",
+          "ShadingColor3": "GBufferOutputEnvironmentSpecular",
           "streamInitializerPixelStage": {
             "mixins": ["MaterialStream", "MaterialPixelShadingStream"]
           }
         },
-        "macros": [["STRIDE_RENDER_TARGET_COUNT", "3"], ["STRIDE_MULTISAMPLE_COUNT", "1"]]
+        "macros": [["STRIDE_RENDER_TARGET_COUNT", "4"], ["STRIDE_MULTISAMPLE_COUNT", "1"]]
       }
     },
     {
@@ -39981,11 +39987,12 @@
           },
           "ShadingColor1": "GBufferOutputNormals",
           "ShadingColor2": "GBufferOutputSpecularColorRoughness",
+          "ShadingColor3": "GBufferOutputEnvironmentSpecular",
           "streamInitializerPixelStage": {
             "mixins": ["MaterialStream", "MaterialPixelShadingStream"]
           }
         },
-        "macros": [["STRIDE_RENDER_TARGET_COUNT", "3"], ["STRIDE_MULTISAMPLE_COUNT", "1"]]
+        "macros": [["STRIDE_RENDER_TARGET_COUNT", "4"], ["STRIDE_MULTISAMPLE_COUNT", "1"]]
       }
     },
     {
@@ -40041,11 +40048,12 @@
           },
           "ShadingColor1": "GBufferOutputNormals",
           "ShadingColor2": "GBufferOutputSpecularColorRoughness",
+          "ShadingColor3": "GBufferOutputEnvironmentSpecular",
           "streamInitializerPixelStage": {
             "mixins": ["MaterialStream", "MaterialPixelShadingStream"]
           }
         },
-        "macros": [["STRIDE_RENDER_TARGET_COUNT", "3"], ["STRIDE_MULTISAMPLE_COUNT", "4"]]
+        "macros": [["STRIDE_RENDER_TARGET_COUNT", "4"], ["STRIDE_MULTISAMPLE_COUNT", "4"]]
       }
     },
     {

@@ -7,10 +7,13 @@ namespace Stride.Rendering.Materials
         override void Compute()
         {
             var backupShadingColor = streams.shadingColor;
+            var backupEnvLightSpecularContribution = streams.envLightSpecularContribution;
 			var blending = streams.matBlend;
             streams.shadingColor = 0;
+            streams.envLightSpecularContribution = 0;
             base.Compute();
             streams.shadingColor = lerp(backupShadingColor, streams.shadingColor, blending);
+            streams.envLightSpecularContribution = lerp(backupEnvLightSpecularContribution, streams.envLightSpecularContribution, blending);
         }
     };
 }
