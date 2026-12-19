@@ -17,4 +17,4 @@ PreviewModel: f68ea240-695a-4de5-9884-60d77544fcd6:Models/mannequinModel
 AnimationTimeMinimum: 0:00:00:00.0000000
 AnimationTimeMaximum: 0:00:00:00.5330000
 ~SourceHashes:
-    a39cc96a3c1f762b72a0cce914aebcfe~../../Resources/Animation/Run.fbx: 42d3e01b2a1e02183f01e280d2b58424
+    a39cc96a3c1f762b72a0cce914aebcfe~../../Resources/Animation/Run.fbx: f24d8ad45bce3e8fbef2e143331babe5

@@ -15,5 +15,5 @@ RootMotion: false
 PreviewModel: f576f6eb-4550-4684-ad23-2b93f72f17d7:Models/Character
 AnimationTimeMinimum: 0:00:00:00.0000000
 ~SourceHashes:
-    662763693717ce8fcbc2d3b4e555d97a~../../../Resources/Animation/Run.fbx: 42d3e01b2a1e02183f01e280d2b58424
+    662763693717ce8fcbc2d3b4e555d97a~../../../Resources/Animation/Run.fbx: f24d8ad45bce3e8fbef2e143331babe5
 AnimationTimeMaximum: 0:00:00:00.5330000

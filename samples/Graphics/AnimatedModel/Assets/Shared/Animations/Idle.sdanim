@@ -15,5 +15,5 @@ RootMotion: false
 PreviewModel: cfb9a357-ac8d-4b98-b49b-923308cf386d:Models/mannequinModel
 AnimationTimeMinimum: 0:00:00:00.0000000
 ~SourceHashes:
-    1dc48611fe4fc44e47eb2938eddaca40~../../../Resources/Animation/Idle.fbx: 425da9e0d3fa578a8427ead97d6200b6
+    1dc48611fe4fc44e47eb2938eddaca40~../../../Resources/Animation/Idle.fbx: 2a01516677e38fe11a044f941eb8f0c6
 AnimationTimeMaximum: 0:00:00:02.6330000

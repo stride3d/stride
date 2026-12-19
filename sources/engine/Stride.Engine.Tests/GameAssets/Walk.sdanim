@@ -16,4 +16,4 @@ PreviewModel: 10df5408-fbd1-4177-b0c2-e0190d6311a3:mannequinModel
 AnimationTimeMinimum: 0:00:00:00.0000000
 AnimationTimeMaximum: 0:00:00:01.0170000
 ~SourceHashes:
-    01659d2b51315f677753a965fdd0a8d4~../../../data/tests/knight/scenes/Walk.fbx: 493f0507021c5337c97df93d778acdf4
+    01659d2b51315f677753a965fdd0a8d4~../../../data/tests/knight/scenes/Walk.fbx: b311202f1525736686228d8ddc2b35a2

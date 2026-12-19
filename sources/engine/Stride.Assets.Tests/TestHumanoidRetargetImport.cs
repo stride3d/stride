@@ -176,9 +176,9 @@ public class TestHumanoidRetargetImport
         Assert.Empty(HumanoidBones.GetMissingRequired(asset.HumanoidBones));
         Assert.Equal(asset.HumanoidBones.Count, asset.HumanoidBones.Select(x => x.Bone).Distinct().Count());
         Assert.All(asset.HumanoidBones, x => Assert.True(asset.Nodes.Single(n => n.Name == x.NodeName).Preserve, x.NodeName));
-        // The CAT names of its neck and head are custom: they are picked by hand
-        Assert.Equal("CATRigSpin4435f", asset.HumanoidBones.Single(x => x.Bone == HumanoidBone.Neck).NodeName);
-        Assert.Equal("CATRigRibcage0rtee", asset.HumanoidBones.Single(x => x.Bone == HumanoidBone.Head).NodeName);
+        // Its node names are the CAT names: auto-map finds the same bones
+        Assert.Equal(HumanoidAutoMapper.Map(asset.Nodes, out _).OrderBy(x => x.Key).Select(x => (x.Key, x.Value)),
+            asset.HumanoidBones.OrderBy(x => x.Bone).Select(x => (x.Bone, x.NodeName)));
     }
 
     private static SkeletonAsset LoadMannequinSkeleton() => AssetFileSerializer.Load<SkeletonAsset>(SkeletonPath).Asset;
