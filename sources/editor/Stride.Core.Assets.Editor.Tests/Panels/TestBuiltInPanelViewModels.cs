@@ -5,6 +5,7 @@ using Stride.Core.Assets.Editor.Components.Build;
 using Stride.Core.Assets.Editor.Panels;
 using Stride.Core.Assets.Editor.Tests.Helpers;
 using Stride.Core.Diagnostics;
+using Stride.Core.Presentation.ViewModel;
 
 namespace Stride.Core.Assets.Editor.Tests.Panels;
 
@@ -15,7 +16,8 @@ public sealed class TestBuiltInPanelViewModels
     {
         await using var fixture = await EditorSessionFixture.OpenAsync();
         var build = new BuildAndRunViewModel(fixture.ServiceProvider);
-        var panels = BuiltInPanels.CreateSessionPanels().Append(BuiltInPanels.CreateOutputPanel(build)).ToDictionary(x => x.Id);
+        var editorLog = new LoggerViewModel(fixture.ServiceProvider);
+        var panels = BuiltInPanels.CreateSessionPanels().Append(BuiltInPanels.CreateOutputPanel(build, editorLog)).ToDictionary(x => x.Id);
         IPanelViewModel Create(string id) => panels[id].CreateViewModel(new PanelContext { Descriptor = panels[id], Session = fixture.Session, ServiceProvider = fixture.Session.ServiceProvider });
 
         var explorer = Assert.IsType<SolutionExplorerPanelViewModel>(Create(BuiltInPanels.SolutionExplorer));
@@ -53,8 +55,23 @@ public sealed class TestBuiltInPanelViewModels
         Assert.Equal("Output*", output.Title);
         output.IsShown = true;
         Assert.Equal("Output", output.Title);
+
+        // The tabs: the one shown has no new messages, the other marks them; an error of the build shows the Build tab
+        var editorLogger = new LoggerResult();
+        editorLog.AddLogger(editorLogger);
+        editorLogger.Warning("A thumbnail failed");
+        editorLog.Flush();
+        Assert.True(editorLog.HasNewMessages);
+        output.IsBuildLogSelected = false;
+        Assert.False(editorLog.HasNewMessages);
+        logger.Error("The build failed");
+        build.BuildLog.Flush();
+        Assert.True(output.IsBuildLogSelected);
+        Assert.False(build.BuildLog.HasNewMessages);
+
         output.Destroy();
         build.BuildLog.RemoveLogger(logger);
         build.Destroy();
+        editorLog.Destroy();
     }
 }

@@ -7,7 +7,45 @@
              mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="300"
              x:Class="Stride.GameStudio.Avalonia.Views.Panels.OutputView"
              x:DataType="caep:OutputPanelViewModel">
-  <!-- The log of the last build and the output of the games started from the editor -->
-  <sd:TextLogViewer LogMessages="{Binding Build.BuildLog.Messages}"
-                    ShowDebugMessages="False" ShowVerboseMessages="False"/>
+  <UserControl.Styles>
+    <!-- A log with messages that were not seen is bold, with a "*" -->
+    <Style Selector="TabStripItem StackPanel.new TextBlock">
+      <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <!-- Fluent's tabs at the size of the text: the header sits at the top, so that the selection line at the bottom stays under it -->
+    <Style Selector="TabStripItem">
+      <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}"/>
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="Padding" Value="10,4,10,0"/>
+      <Setter Property="VerticalContentAlignment" Value="Top"/>
+    </Style>
+  </UserControl.Styles>
+  <DockPanel>
+    <!-- Which log: the tabs only switch between the two viewers below -->
+    <Border Classes="toolBand" DockPanel.Dock="Top" Padding="0">
+      <TabStrip>
+        <TabStripItem IsSelected="{Binding IsBuildLogSelected, Mode=TwoWay}">
+          <StackPanel Orientation="Horizontal" Classes.new="{Binding Build.BuildLog.HasNewMessages}">
+            <TextBlock Text="{sd:LocalizeString Build, Context=Header}"/>
+            <TextBlock Text="*" IsVisible="{Binding Build.BuildLog.HasNewMessages}"/>
+          </StackPanel>
+        </TabStripItem>
+        <TabStripItem IsSelected="{Binding IsBuildLogSelected, Mode=TwoWay, Converter={sd:InvertBool}}">
+          <StackPanel Orientation="Horizontal" Classes.new="{Binding EditorLog.HasNewMessages}">
+            <TextBlock Text="{sd:LocalizeString Editor, Context=Header}"/>
+            <TextBlock Text="*" IsVisible="{Binding EditorLog.HasNewMessages}"/>
+          </StackPanel>
+        </TabStripItem>
+      </TabStrip>
+    </Border>
+    <!-- Both stay in the tree, so that each keeps its filters and scroll position -->
+    <Panel>
+      <!-- The log of the last build and the output of the games started from the editor -->
+      <sd:TextLogViewer LogMessages="{Binding Build.BuildLog.Messages}" IsVisible="{Binding IsBuildLogSelected}"
+                        ShowDebugMessages="False" ShowVerboseMessages="False"/>
+      <!-- The warnings and errors of the editor (preview, thumbnails, plugins, editors...) -->
+      <sd:TextLogViewer LogMessages="{Binding EditorLog.Messages}" IsVisible="{Binding !IsBuildLogSelected}"
+                        ShowDebugMessages="False" ShowVerboseMessages="False"/>
+    </Panel>
+  </DockPanel>
 </UserControl>

@@ -196,7 +196,7 @@ public sealed class BuildAndRunTests
             // The Output comes forward and shows the log of the build
             await WindowTestHelper.WaitUntilAsync(() => output.ViewModel.IsShown, "the Output in front");
             Assert.Equal("Output", output.Title);
-            var log = window.GetVisualDescendants().OfType<OutputView>().Single().GetVisualDescendants().OfType<TextLogViewer>().Single();
+            var log = window.GetVisualDescendants().OfType<OutputView>().Single().GetVisualDescendants().OfType<TextLogViewer>().Single(x => x.IsVisible);
             await WindowTestHelper.WaitUntilAsync(() => log.LogMessages?.Any(x => x.Text == $"{ShellSessionFixture.PackageName} started (process 1000).") == true, "the log of the start");
             Assert.Contains(log.LogMessages!, x => x.Text == $"Build of {ShellSessionFixture.PackageName} succeeded.");
             Assert.Equal("Build successful", fixture.Main.Status.CurrentStatus);

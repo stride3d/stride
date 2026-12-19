@@ -41,7 +41,6 @@ using Stride.Editor.Build;
 using Stride.Editor.Preview;
 using Stride.GameStudio.Helpers;
 using Stride.GameStudio.Layout;
-using Stride.GameStudio.Logs;
 using Stride.GameStudio.Plugin;
 using Stride.GameStudio.Services;
 using Stride.GameStudio.View;
