@@ -219,8 +219,8 @@ public class TestHumanoidAutoMap
                     CATRigHub002Bone003
                     CATRigNeck1
                       CATRigNeck2
-                        CATRigNeck3
-                          CATRigHead
+                        CATRigHead
+                          CATRigHeadNub
                     CATRigHub002Bone004
                     CATRigRArmCollarbone
                       CATRigRArm1
@@ -369,12 +369,12 @@ public class TestHumanoidAutoMap
     {
         var skeleton = new SkeletonAsset();
         skeleton.Nodes.AddRange(ParseNodes(Mannequin).Select(x => new NodeInformation(x.Name, x.Depth, false)));
-        skeleton.HumanoidBones.Add(new HumanoidBoneMapping { Bone = HumanoidBone.Head, NodeName = "CATRigNeck3" });
+        skeleton.HumanoidBones.Add(new HumanoidBoneMapping { Bone = HumanoidBone.Head, NodeName = "CATRigNeck2" });
         skeleton.HumanoidBones.Add(new HumanoidBoneMapping { Bone = HumanoidBone.Hips, NodeName = "CATRigHub002" });
 
         var added = HumanoidAutoMapper.Apply(skeleton);
 
-        Assert.Equal("CATRigNeck3", skeleton.HumanoidBones[0].NodeName);
+        Assert.Equal("CATRigNeck2", skeleton.HumanoidBones[0].NodeName);
         Assert.Equal("CATRigHub002", skeleton.HumanoidBones[1].NodeName);
         Assert.DoesNotContain(added, x => x.Bone is HumanoidBone.Head or HumanoidBone.Hips);
         Assert.DoesNotContain(added, x => x.NodeName == "CATRigHub002");
