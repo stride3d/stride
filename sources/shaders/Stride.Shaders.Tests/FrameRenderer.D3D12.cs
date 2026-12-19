@@ -76,6 +76,9 @@ public unsafe class D3D12FrameRenderer(uint width = 800, uint height = 600, Shad
     public override void SetupTest()
     {
         EnsureSharedContext();
+        // A test that threw can leave messages behind: they belong to it, not to this one
+        if (infoQueue.Handle != null)
+            infoQueue.ClearStoredMessages();
     }
 
     private static void CreateDevice()
@@ -699,10 +702,11 @@ public unsafe class D3D12FrameRenderer(uint width = 800, uint height = 600, Shad
                 PRootSignature = rootSignature,
                 CS = new Silk.NET.Direct3D12.ShaderBytecode { PShaderBytecode = dxilPtr, BytecodeLength = (nuint)computeDxil.Length },
             };
-            Check(device.CreateComputePipelineState(in pipelineDesc, out ComPtr<ID3D12PipelineState> createdPipelineState));
+            var pipelineResult = device.CreateComputePipelineState(in pipelineDesc, out ComPtr<ID3D12PipelineState> createdPipelineState);
+            CheckDebugLayer();
+            Check(pipelineResult);
             pipelineState = createdPipelineState;
         }
-        CheckDebugLayer();
 
         OneTimeCommands(commandList =>
         {
