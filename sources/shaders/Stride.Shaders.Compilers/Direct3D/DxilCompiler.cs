@@ -17,7 +17,7 @@ public static class DxilCompiler
 {
     /// <summary>Compiles the stages of SPIR-V to DXIL in one linked call, and signs the DXIL.</summary>
     /// <returns>True on success; otherwise false, and <paramref name="error"/> holds what spirv_to_dxil logged.</returns>
-    /// <remarks>One call for all stages lets spirv_to_dxil match the inputs of a stage to the outputs of the one before it when some varyings are unused.</remarks>
+    /// <remarks>One call for all stages lets spirv_to_dxil match the inputs of a stage to the outputs of the one before it when some varyings are unused. Windows only, like the Direct3D 12 path of the effect compiler.</remarks>
     public static unsafe bool TryCompile(ReadOnlySpan<byte> spirv, IReadOnlyList<(string EntryPoint, StrideShaderStage Stage)> stages,
         out ShaderBytecode[] bytecodes, out string error)
     {
