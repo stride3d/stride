@@ -15,6 +15,22 @@ public abstract class PackageUpgrader
     public PackageUpgraderAttribute Attribute { get; internal set; } = null!; // note: set right after being intialized
 
     /// <summary>
+    /// Gets what opening a project that references the upgraded package at <paramref name="version"/> does with this upgrader.
+    /// </summary>
+    public ProjectVersionStatus CheckVersion(PackageVersion version)
+    {
+        var editorVersion = Attribute.UpdatedVersionRange!.MinVersion!;
+        if (version == editorVersion)
+            return ProjectVersionStatus.Current;
+        // A local build's label (dev15) compares as text with the other's (beta, nightly.20261216.59): no build is newer
+        if (version.Version == editorVersion.Version && (version.IsLocalBuild || editorVersion.IsLocalBuild))
+            return ProjectVersionStatus.Switch;
+        if (version > editorVersion)
+            return PackageSession.IsVersionSwitch(version, editorVersion) ? ProjectVersionStatus.Downgrade : ProjectVersionStatus.TooNew;
+        return version < Attribute.PackageMinimumVersion ? ProjectVersionStatus.TooOld : ProjectVersionStatus.Upgrade;
+    }
+
+    /// <summary>
     /// The MSBuild item in which a project records, for each upgrader, the version it last moved the project to: its
     /// <c>Include</c> is the <see cref="PackageUpgraderAttribute.Name"/> of the upgrader, its <c>Version</c> the version.
     /// </summary>

@@ -47,7 +47,7 @@
         <!-- A recent project, with its context menu (the first template, as a recent project is also a template description) -->
         <DataTemplate DataType="vm:ExistingProjectViewModel">
           <!-- Transparent background: the context menu opens anywhere on the row, not only over the text -->
-          <DockPanel Height="56" Background="Transparent">
+          <DockPanel Height="56" Background="Transparent" ToolTip.Tip="{Binding ToolTip}">
             <DockPanel.ContextMenu>
               <ContextMenu>
                 <!-- The default action (the same as a double-click), in bold -->
@@ -78,8 +78,15 @@
             </DockPanel.ContextMenu>
             <Image DockPanel.Dock="Left" Width="48" Height="48" Margin="2"
                    Source="{Binding Icon, Converter={x:Static conv:TemplateImageConverter.Instance}}"/>
-            <DockPanel Margin="18,0">
-              <TextBlock DockPanel.Dock="Top" FontSize="16" Text="{Binding Name}"/>
+            <DockPanel Margin="18,0,4,0">
+              <!-- The name, then on the right the version, cut first when the row is narrow, and a symbol when opening the
+                   project does more than open it (the tooltip says what) -->
+              <DockPanel DockPanel.Dock="Top">
+                <TextBlock DockPanel.Dock="Left" FontSize="16" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                <!-- A slot of the same width in every row, with or without a symbol: the versions stay aligned -->
+                <TextBlock DockPanel.Dock="Right" VerticalAlignment="Bottom" Width="14" Margin="5,0,0,1" TextAlignment="Center" Text="{Binding VersionIcon}"/>
+                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10,0,0,1" Opacity="0.4" Text="{Binding Version}" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
               <TextBlock Text="{Binding Description}" TextWrapping="Wrap" TextTrimming="WordEllipsis"/>
             </DockPanel>
           </DockPanel>

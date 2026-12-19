@@ -129,9 +129,9 @@ public sealed class RecentProjectViewModel : DispatcherViewModel
             return;
         }
 
-        Task.Run(async () =>
+        Task.Run(() =>
         {
-            var packageVersion = await PackageSessionHelper.GetPackageVersion(fullPath);
+            var packageVersion = PackageSessionHelper.GetPackageVersion(fullPath);
             stridePackageVersion = packageVersion?.ToString();
             projectVersion = packageVersion;
             StrideVersion = packageVersion is not null ? new Version(packageVersion.Version.Major, packageVersion.Version.Minor) : null;

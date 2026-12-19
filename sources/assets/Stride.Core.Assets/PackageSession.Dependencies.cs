@@ -264,7 +264,8 @@ partial class PackageSession
                     // Check if upgrade is necessary: references raised by hand are upgraded from the version the last upgrade recorded
                     var editorVersion = packageUpgrader.Attribute.UpdatedVersionRange.MinVersion;
                     var raisedByHandFrom = msProject is not null ? FindRaisedByHandFrom(package, msProject, packageUpgrader, dependencyVersion.MinVersion, loadParameters) : null;
-                    if (dependencyVersion.MinVersion == editorVersion && raisedByHandFrom is null)
+                    var versionStatus = packageUpgrader.CheckVersion(dependencyVersion.MinVersion);
+                    if (versionStatus == ProjectVersionStatus.Current && raisedByHandFrom is null)
                     {
                         // A record behind these references, not a hand bump: the user chose to upgrade from the references, or
                         // gave a version at or above them to start from
@@ -274,29 +275,25 @@ partial class PackageSession
                             CountStepsDoneByHand(project, packageUpgrader, dependencyVersion.MinVersion, loadParameters, log);
                         continue;
                     }
-                    if (dependencyVersion.MinVersion > editorVersion)
+                    // A project on a newer version is never downgraded, unless it's a switch (see IsVersionSwitch)
+                    if (versionStatus == ProjectVersionStatus.TooNew)
                     {
-                        // A project on a newer version: never downgraded, unless it's a switch between two versions
-                        // with the same gates, or between builds where one is a local or nightly build
-                        if (!IsVersionSwitch(dependencyVersion.MinVersion, editorVersion))
+                        // References raised by hand above this editor: the record says how far the upgrades went, so going
+                        // back below them is safe
+                        if (msProject is not null && VSProjectHelper.GetUpgradeRecordVersion(msProject, packageUpgrader.Attribute.Name) is { } recorded
+                            && PackageVersion.TryParse(recorded, out var recordedVersion) && recordedVersion.Version < dependencyVersion.MinVersion.Version)
                         {
-                            // References raised by hand above this editor: the record says how far the upgrades went, so going
-                            // back below them is safe
-                            if (msProject is not null && VSProjectHelper.GetUpgradeRecordVersion(msProject, packageUpgrader.Attribute.Name) is { } recorded
-                                && PackageVersion.TryParse(recorded, out var recordedVersion) && recordedVersion.Version < dependencyVersion.MinVersion.Version)
-                            {
-                                var putBack = recordedVersion.Version < editorVersion.Version ? $"the upgrade from [{recordedVersion}] is then offered" : "it then opens as it is";
-                                log.Error($"The package references of project [{project.Name}] to [{dependencyName}] were raised by hand to [{dependencyVersion.MinVersion}], newer than this editor's [{editorVersion}], and its [{packageUpgrader.Attribute.Name}] upgrade record says [{recordedVersion}]: no upgrade ran past [{recordedVersion}]. To use [{dependencyVersion.MinVersion}], open it with Stride [{dependencyVersion.MinVersion}] or newer (the Stride launcher installs it). To stay on [{editorVersion}], put its package references back to [{editorVersion}] or lower and open it again: {putBack}.");
-                            }
-                            else
-                                log.Error($"Project [{project.Name}] uses [{dependencyName}] version [{dependencyVersion.MinVersion}], newer than this editor's [{editorVersion}]: open it with version [{dependencyVersion.MinVersion}] or newer");
-                            return;
+                            var putBack = recordedVersion.Version < editorVersion.Version ? $"the upgrade from [{recordedVersion}] is then offered" : "it then opens as it is";
+                            log.Error($"The package references of project [{project.Name}] to [{dependencyName}] were raised by hand to [{dependencyVersion.MinVersion}], newer than this editor's [{editorVersion}], and its [{packageUpgrader.Attribute.Name}] upgrade record says [{recordedVersion}]: no upgrade ran past [{recordedVersion}]. To use [{dependencyVersion.MinVersion}], open it with Stride [{dependencyVersion.MinVersion}] or newer (the Stride launcher installs it). To stay on [{editorVersion}], put its package references back to [{editorVersion}] or lower and open it again: {putBack}.");
                         }
-                        log.Warning($"Project [{project.Name}] moves [{dependencyName}] to an older version, from [{dependencyVersion.MinVersion}] to [{editorVersion}]: it may not load correctly, and upgrades can run again when it goes back to a newer version");
+                        else
+                            log.Error($"Project [{project.Name}] uses [{dependencyName}] version [{dependencyVersion.MinVersion}], newer than this editor's [{editorVersion}]: open it with version [{dependencyVersion.MinVersion}] or newer");
+                        return;
                     }
+                    if (versionStatus == ProjectVersionStatus.Downgrade)
+                        log.Warning($"Project [{project.Name}] moves [{dependencyName}] to an older version, from [{dependencyVersion.MinVersion}] to [{editorVersion}]: it may not load correctly, and upgrades can run again when it goes back to a newer version");
 
-                    // Check if upgrade is allowed
-                    if (dependencyVersion.MinVersion < packageUpgrader.Attribute.PackageMinimumVersion)
+                    if (versionStatus == ProjectVersionStatus.TooOld)
                     {
                         // Throw an exception, because the package update is not allowed and can't be done
                         throw new InvalidOperationException($"Upgrading project [{project.Name}] to use [{dependencyName}] from version [{dependencyVersion}] to [{packageUpgrader.Attribute.UpdatedVersionRange.MinVersion}] is not supported (supported only from version [{packageUpgrader.Attribute.PackageMinimumVersion}]");
