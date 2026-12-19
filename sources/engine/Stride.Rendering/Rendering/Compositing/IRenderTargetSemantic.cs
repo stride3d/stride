@@ -31,6 +31,9 @@ namespace Stride.Rendering.Compositing
         public ShaderSource ShaderClass { get; } = new ShaderClassSource("GBufferOutputSpecularColorRoughness");
     }
 
+    /// <summary>
+    /// The environment specular lighting of the surface, which local reflections replace where their rays hit.
+    /// </summary>
     public class EnvironmentSpecularTargetSemantic : IRenderTargetSemantic
     {
         public ShaderSource ShaderClass { get; } = new ShaderClassSource("GBufferOutputEnvironmentSpecular");
