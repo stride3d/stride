@@ -5,18 +5,17 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Stride.Templates.Tests;
 
 /// <summary>
 /// The packages in <c>bin/packages</c>: the authoring package Stride.Templates.Build, and the shape the engine's template
-/// packages keep.
+/// packages keep. A package that is not there yet is built first.
 /// </summary>
-public sealed class TemplateBuildPackageTests
+public sealed class TemplateBuildPackageTests(ITestOutputHelper output)
 {
     private static readonly string[] Platforms = ["Windows", "Linux", "macOS", "iOS", "Android"];
-
-    private readonly string packagesDir = Path.Combine(DotnetCommand.FindRepoRoot(), "bin", "packages");
 
     [Fact]
     public void TheAuthoringPackageHasItsParts()
@@ -78,12 +77,8 @@ public sealed class TemplateBuildPackageTests
     [Fact]
     public void TheEnginesTemplatePackagesKeepTheirShape()
     {
-        var checkedPackages = 0;
         foreach (var packageId in new[] { "Stride.Templates.Games", "Stride.Templates.Games.Starters", "Stride.Templates.Samples", "Stride.Templates.AssetPacks" })
         {
-            // The content packs are only in a build that packs them (CI, or StridePackContentTemplates)
-            if (StrideGameTemplateSmokeTests.FindNupkg(packagesDir, packageId) is null)
-                continue;
             using var package = Open(packageId);
             var metadata = Metadata(package);
 
@@ -105,17 +100,10 @@ public sealed class TemplateBuildPackageTests
                 using var json = JsonDocument.Parse(templateJson.Open(), new JsonDocumentOptions { AllowTrailingCommas = true });
                 Assert.Equal("Stride", json.RootElement.GetProperty("author").GetString());
             }
-            checkedPackages++;
         }
-        Assert.NotEqual(0, checkedPackages);
     }
 
-    private ZipArchive Open(string packageId)
-    {
-        var nupkg = StrideGameTemplateSmokeTests.FindNupkg(packagesDir, packageId);
-        Assert.True(nupkg is not null, $"No {packageId} package in {packagesDir}: building this test project packs it.");
-        return ZipFile.OpenRead(nupkg);
-    }
+    private ZipArchive Open(string packageId) => ZipFile.OpenRead(TemplatePackages.FindOrBuild(output, packageId));
 
     private static XElement Metadata(ZipArchive package)
     {

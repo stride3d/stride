@@ -1,4 +1,5 @@
-<!-- TreatAsLocalProperty="StrideSkipAutoPack": as the template packages, this package always packs on build. -->
+<!-- TreatAsLocalProperty="StrideSkipAutoPack": as the template packages, this package packs on build, unless the build is
+     given StrideSkipAutoPack=true (as the CI test lanes are). -->
 <Project Sdk="Microsoft.Build.NoTargets" TreatAsLocalProperty="StrideSkipAutoPack">
   <PropertyGroup>
     <PackageId>Stride.Templates.Build</PackageId>

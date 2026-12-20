@@ -52,25 +52,11 @@ public class StrideGameTemplateSmokeTests
         var nupkgs = new List<string>();
         foreach (var (packageId, _, _) in packagesToPack)
         {
-            var csproj = Path.Combine(repoRoot, "sources", "templates", packageId, $"{packageId}.csproj");
-            Assert.True(File.Exists(csproj), $"Templates csproj not found at {csproj}");
-
-            // Stride.Templates.Common.targets sets PackageOutputPath=$(StrideRoot)bin\packages\,
-            // so all Stride.Templates.* pack outputs land in the engine's shared package feed
-            // dir (same one consumers will restore from). Building this test project packs
-            // Stride.Templates.Games; the content packs exist only after a build with
-            // StridePackContentTemplates on (CI), so locally the build below makes them.
-            string? nupkg = FindNupkg(enginePackagesDir, packageId);
-            if (nupkg == null)
-            {
-                output.WriteLine($"No pre-built nupkg for {packageId}; building it.");
-                // These projects pack on build ('dotnet pack' would skip building the preprocessor they use). The
-                // content packs (Starters, Samples, AssetPacks) only pack when opted in; Games ignores the flag.
-                var packResult = RunDotnet(repoRoot, "build", csproj, "-c", "Debug", "--nologo", "-v", "minimal", "-p:StridePackContentTemplates=true");
-                Assert.True(packResult.exitCode == 0, $"dotnet build {packageId} failed:\n{packResult.output}");
-                nupkg = FindNupkg(enginePackagesDir, packageId);
-            }
-            Assert.NotNull(nupkg);
+            // Stride.Templates.Common.targets sets PackageOutputPath=$(StrideRoot)bin\packages\, so all
+            // Stride.Templates.* pack outputs land in the engine's shared package feed dir (same one consumers will
+            // restore from). A package that is not there yet (a build with StrideSkipAutoPack, or without
+            // StridePackContentTemplates for the content packs) is built here.
+            var nupkg = TemplatePackages.FindOrBuild(output, packageId);
             output.WriteLine($"Using nupkg: {nupkg}");
             nupkgs.Add(nupkg);
         }
