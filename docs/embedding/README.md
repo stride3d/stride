@@ -18,9 +18,11 @@ The application defines its own `Game` subclass and builds its scene there, for 
 
 Tab moves the focus to the next control of the page, as with other controls. Set `AcceptsTab` to give the Tab key to the game instead.
 
+The sample, `Stride.WinUI.Sample`, isn't in `Stride.slnx`: open `sources/plugins/Embedding/Stride.WinUI.slnx` to build and run it.
+
 ### How it works
 
-- `GameHost`, in `sources/shared/Stride.Embedding` and compiled into each host assembly, owns the game thread and starts, stops and disposes the game. The view only gives it the panel and the input, through `IGameHostView` and `IGameHostInput`.
+- `GameHost`, in `sources/plugins/Embedding/Shared` and compiled into each host assembly, owns the game thread and starts, stops and disposes the game. The view only gives it the panel and the input, through `IGameHostView` and `IGameHostInput`.
 - The game loop runs on a background thread. The UI thread only takes snapshots of the panel (size, composition scale, focus, visibility) and raises `ISwapChainPanelProvider.SizeChanged` and `FocusChanged`. `GameWindowWinUI3` raises `ClientSizeChanged` for a new size on the game thread, before the next frame, as the other game windows do.
 - `GameContextWinUI3` and `GameWindowWinUI3` (in `Stride.Games`) connect the provider to the graphics device. The Direct3D presenter creates a composition swap chain (`CreateSwapChainForComposition`) for this context, hands it to the panel through `ISwapChainPanelProvider.SetSwapChain`, and applies the inverse of the composition scale with `SetMatrixTransform`, so the back buffer has the panel's size in pixels.
 - `ISwapChainPanelProvider.SetSwapChain` runs on the UI thread: the game thread waits for it when it attaches a swap chain, and doesn't wait when it detaches one.

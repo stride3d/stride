@@ -134,9 +134,6 @@
     <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Video;</_StrideGraphicsApiDependentProjectList>
     <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Graphics.Regression;</_StrideGraphicsApiDependentProjectList>
     <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Graphics.RenderDocPlugin;</_StrideGraphicsApiDependentProjectList>
-    <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.WinUI;</_StrideGraphicsApiDependentProjectList>
-    <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.WinUI.Sample;</_StrideGraphicsApiDependentProjectList>
-    <_StrideGraphicsApiDependentProjectList>$(_StrideGraphicsApiDependentProjectList)Stride.Embedding.SampleGame;</_StrideGraphicsApiDependentProjectList>
     <!-- Current API for this evaluation. In an API-dep inner build this is the dispatched
          API (set via global from _ComputeTargetFrameworkItems); in a non-API-dep build it
          falls back to StrideDefaultGraphicsApi, an API of the referenced library's own list, so
