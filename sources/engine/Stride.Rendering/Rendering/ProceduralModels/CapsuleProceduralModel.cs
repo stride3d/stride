@@ -53,7 +53,7 @@ namespace Stride.Rendering.ProceduralModels
         /// <value>The length.</value>
         /// <userdoc>The length of the capsule. That is the distance between the center of two extremity spheres.</userdoc>
         [DataMember(10)]
-        [DefaultValue(0.5f)]
+        [DefaultValue(1f)]
         public float Length { get; set; }
 
         /// <summary>
@@ -62,7 +62,7 @@ namespace Stride.Rendering.ProceduralModels
         /// <value>The radius.</value>
         /// <userdoc>The radius of the capsule.</userdoc>
         [DataMember(20)]
-        [DefaultValue(0.35f)]
+        [DefaultValue(0.5f)]
         public float Radius { get; set; }
 
         /// <summary>
