@@ -20,8 +20,8 @@ A companion states what it carries with `StridePackageKind` (which also makes it
   <StridePackageKind>Assets</StridePackageKind>
 </PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="Stride.Core.Assets" Version="4.5.0" />
-  <PackageReference Include="Stride.AssetCompiler" Version="4.5.0" IncludeAssets="build;buildTransitive" />
+  <PackageReference Include="Stride.Core.Assets" Version="..." />
+  <PackageReference Include="Stride.AssetCompiler" Version="..." />
   <ProjectReference Include="..\MyPlugin\MyPlugin.csproj" />
 </ItemGroup>
 ```

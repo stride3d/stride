@@ -11,6 +11,6 @@
     <PackageReference Include="Stride.Navigation" Version="4.5.12-beta" />
     <PackageReference Include="Stride.Particles" Version="4.5.12-beta" />
     <PackageReference Include="Stride.UI" Version="4.5.12-beta" />
-    <PackageReference Include="Stride.AssetCompiler" Version="4.5.12-beta" IncludeAssets="build;buildTransitive" />
+    <PackageReference Include="Stride.AssetCompiler" Version="4.5.12-beta" />
   </ItemGroup>
 </Project>

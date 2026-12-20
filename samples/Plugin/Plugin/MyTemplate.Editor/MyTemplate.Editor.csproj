@@ -11,7 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Stride.Assets.Editor" Version="$EngineVersion$" />
-    <PackageReference Include="Stride.AssetCompiler" Version="$EngineVersion$" IncludeAssets="build;buildTransitive" />
+    <PackageReference Include="Stride.AssetCompiler" Version="$EngineVersion$" />
     <ProjectReference Include="..\MyTemplate\MyTemplate.csproj" />
     <ProjectReference Include="..\MyTemplate.Assets\MyTemplate.Assets.csproj" />
   </ItemGroup>
