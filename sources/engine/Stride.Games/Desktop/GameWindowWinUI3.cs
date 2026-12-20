@@ -3,6 +3,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Threading;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
 
@@ -17,6 +18,7 @@ internal sealed class GameWindowWinUI3 : GameWindow<ISwapChainPanelProvider>
     private WindowHandle windowHandle;
     private bool isMouseVisible = true;
     private volatile bool focused;
+    private int sizeChangedPending;
 
     public override bool AllowUserResizing
     {
@@ -107,6 +109,9 @@ internal sealed class GameWindowWinUI3 : GameWindow<ISwapChainPanelProvider>
 
         while (!Exiting)
         {
+            if (Interlocked.Exchange(ref sizeChangedPending, 0) != 0)
+                OnClientSizeChanged(this, EventArgs.Empty);
+
             RunCallback?.Invoke();
         }
 
@@ -127,10 +132,9 @@ internal sealed class GameWindowWinUI3 : GameWindow<ISwapChainPanelProvider>
         base.Destroy();
     }
 
-    private void OnPanelSizeChanged(object sender, EventArgs e)
-    {
-        OnClientSizeChanged(sender, e);
-    }
+    // The panel raises SizeChanged on the UI thread. Run raises ClientSizeChanged on the game thread, between two frames,
+    // where GraphicsDeviceManager doesn't change the device and the handlers of the game run as with the other windows.
+    private void OnPanelSizeChanged(object sender, EventArgs e) => Interlocked.Exchange(ref sizeChangedPending, 1);
 
     private void OnPanelFocusChanged(object sender, EventArgs e)
     {
