@@ -469,8 +469,14 @@ runs:
           echo "::notice::PRs merged into a PR that shipped whole, left out: $(wc -w <<< "$STACKED_PRS")${STACKED_PRS:+ ($STACKED_PRS)}."
           SHIPPED_PRS=$(xargs -n 1 <<< "$SHIPPED_PRS $STACKED_PRS" | sort -un | paste -sd' ' -)
         fi
-        # The PRs that already shipped in FROM leave the list.
+        # The PRs that already shipped in FROM leave the list. Their lines stay in a file of their own,
+        # for the review of the Highlights of a new X.Y, which presents them too.
+        SHIPPED_LIST="$PWD/shipped-prs.md"
+        : > "$SHIPPED_LIST"
         if [ -n "$SHIPPED_PRS" ]; then
+          awk -v prs="$SHIPPED_PRS" '
+              BEGIN { n = split(prs, a, " "); for (i = 1; i <= n; i++) s[a[i]] }
+              match($0, /\/pull\/[0-9]+$/) && substr($0, RSTART + 6) in s' <<< "$WHATS_CHANGED" > "$SHIPPED_LIST"
           WHATS_CHANGED=$(awk -v prs="$SHIPPED_PRS" '
               BEGIN { n = split(prs, a, " "); for (i = 1; i <= n; i++) s[a[i]] }
               match($0, /\/pull\/[0-9]+$/) && substr($0, RSTART + 6) in s { next }
@@ -774,6 +780,16 @@ runs:
         developer would not notice. Write no `Since Stride` line on a new section.
         EOF
                 )
+                if [ -s "$SHIPPED_LIST" ]; then
+                  scope+=$'\n\n'$(cat <<'EOF'
+        The pull requests listed in `@SHIPPED@` shipped first in `@FROM@` or an earlier patch release of
+        its version, so the detailed list leaves them out. Check them too: one that the page doesn't
+        present is added like the other changes, when it is worth a section or a line.
+        EOF
+                  )
+                  scope="${scope//@SHIPPED@/"$SHIPPED_LIST"}"
+                  scope="${scope//@FROM@/"$FROM"}"
+                fi
               else
                 scope=$(cat <<'EOF'
         This release is a patch release, `@VERSION@`: it opens with the sections whose `Since Stride`
