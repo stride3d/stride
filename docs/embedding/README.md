@@ -16,6 +16,8 @@ StrideView.Start(new MyGame());
 
 The application defines its own `Game` subclass and builds its scene there, for example in `LoadContent`. `Start` hands the game to the view, which owns it from then on: stopping the game disposes it, so starting again needs a new `Game` instance. The view starts the game when it is loaded and has a non-zero size, and stops it when it is unloaded. Like any WinUI control, it is used from the UI thread.
 
+Tab moves the focus to the next control of the page, as with other controls. Set `AcceptsTab` to give the Tab key to the game instead.
+
 ### How it works
 
 - `GameHost`, in `sources/shared/Stride.Embedding` and compiled into each host assembly, owns the game thread and starts, stops and disposes the game. The view only gives it the panel and the input, through `IGameHostView` and `IGameHostInput`.
@@ -31,6 +33,7 @@ UI events run on the UI thread, and the scene runs on the game thread. Changing 
 ### Limitations
 
 - Input is mouse and keyboard only: touch and pen arrive as the left mouse button, and there's no text input for `EditText`.
+- The simulated mouse has a surface of 1 × 1, so `Input.AbsoluteMousePosition` and `Input.AbsoluteMouseDelta` are in 0..1 units, like `Input.MousePosition`, not in pixels.
 - Direct3D 11 and 12 only: a `SwapChainPanel` takes a DXGI swap chain, so Vulkan throws an error for this context.
 - The swap chain is opaque and has no MSAA: render to a multisampled target and resolve it instead.
 - `IsMouseVisible` and locking the mouse position don't change the cursor.

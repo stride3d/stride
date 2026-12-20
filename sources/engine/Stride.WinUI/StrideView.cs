@@ -90,6 +90,11 @@ public sealed class StrideView : UserControl, IDisposable, IGameHostView
         set => host.InitializeDatabase = value;
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the game gets the Tab key; by default, Tab moves the focus to the next control.
+    /// </summary>
+    public bool AcceptsTab { get; set; }
+
     bool IGameHostView.CanStartGame => isLoaded && provider.Width > 0 && provider.Height > 0;
 
     int IGameHostView.PixelWidth => provider.Width;

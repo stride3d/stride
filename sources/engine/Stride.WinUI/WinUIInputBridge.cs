@@ -198,7 +198,8 @@ internal sealed class WinUIInputBridge : IGameHostInput
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (!KeyMap.TryGetValue(e.Key, out var key))
+        // An unhandled Tab lets XAML move the focus to the next control.
+        if (!KeyMap.TryGetValue(e.Key, out var key) || (key == StrideKeys.Tab && !view.AcceptsTab))
             return;
 
         // Enqueue every KeyDown, including OS key repeats, so Stride sees the same repeat counts as with WinForms and SDL.
