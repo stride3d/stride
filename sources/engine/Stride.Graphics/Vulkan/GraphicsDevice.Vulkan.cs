@@ -502,6 +502,8 @@ namespace Stride.Graphics
 
             if (PipelineBarriers.UseLegacyBarriers)
                 Log.Info("Vulkan: Android emulator driver (gfxstream), barriers are recorded with vkCmdPipelineBarrier (its vkCmdPipelineBarrier2 leaves emulated ETC2 / ASTC textures compressed)");
+            if (VulkanDriver.IsGfxstream)
+                Log.Info("Vulkan: Android emulator driver (gfxstream), no GPU markers or resource names (its vkSetDebugUtilsObjectNameEXT crashes)");
 
             NativeInstanceApi.vkGetPhysicalDeviceProperties(NativePhysicalDevice, out var physicalDeviceProperties);
             ConstantBufferDataPlacementAlignment = (int)physicalDeviceProperties.limits.minUniformBufferOffsetAlignment;
@@ -668,7 +670,9 @@ namespace Stride.Graphics
             // Replaces the deprecated VK_EXT_debug_marker which required a separate device extension and
             // a VK_EXT_debug_report dependency to satisfy validation.
             IsProfilingSupported = (IsDebugMode || deviceCreationFlags.HasFlag(DeviceCreationFlags.GpuMarkers))
-                && GraphicsAdapterFactory.GetInstance(IsDebugMode).HasDebugUtilsSupport;
+                && GraphicsAdapterFactory.GetInstance(IsDebugMode).HasDebugUtilsSupport
+                // gfxstream (Android emulator) advertises VK_EXT_debug_utils, but its vkSetDebugUtilsObjectNameEXT crashes
+                && !VulkanDriver.IsGfxstream;
 
             // Activate VK_KHR_uniform_buffer_standard_layout (promoted Vulkan 1.2)
             // Query supported features through the aggregate per-version structs, then enable
