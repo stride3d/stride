@@ -306,7 +306,13 @@ public class AssetUrlConstantsGenerator : IIncrementalGenerator
     private static void EmitClass(SourceProductionContext context, StringBuilder builder, Node node, string className, Config config, Dictionary<string, string> extensionTypes, int indent)
     {
         var pad = new string(' ', indent * 4);
+        // Preserve asset-derived names, suppressing the warning only on this declaration.
+        var suppressReservedTypeWarning = className.All(c => c is >= 'a' and <= 'z');
+        if (suppressReservedTypeWarning)
+            builder.AppendLine("#pragma warning disable CS8981");
         builder.Append(pad).Append("internal static partial class ").AppendLine(className);
+        if (suppressReservedTypeWarning)
+            builder.AppendLine("#pragma warning restore CS8981");
         builder.Append(pad).AppendLine("{");
 
         // Members and nested classes share one declaration space, and none may shadow the container

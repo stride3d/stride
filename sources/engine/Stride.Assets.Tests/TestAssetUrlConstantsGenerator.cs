@@ -28,6 +28,33 @@ namespace Stride.Assets.Tests
         }
 
         [Fact]
+        public void LowercaseFoldersKeepTheirNamesWithoutReservedTypeWarnings()
+        {
+            var result = Run([Asset("brick/nested/Ground.sdtex")], source: "public class usertype { }");
+
+            Assert.Contains("internal static partial class brick", result.Source);
+            Assert.Contains("internal static partial class nested", result.Source);
+            Assert.Contains("UrlReference<global::Stride.Graphics.Texture> Ground", result.Source);
+            Assert.Contains("\"/MyGame/brick/nested/Ground\"", result.Source);
+            AssertCompiles(result);
+
+            // CS8981 is enabled by warning wave 7, not the default warning level 4.
+            var output = (CSharpCompilation)result.Output;
+            output = output.WithOptions(output.Options.WithWarningLevel(7));
+            var warning = Assert.Single(output.GetDiagnostics().Where(diagnostic => diagnostic.Id == "CS8981"));
+            Assert.Equal("usertype", warning.Location.SourceTree!.GetText().ToString(warning.Location.SourceSpan));
+
+            // Check restoration in the generated file as well as isolation from user source.
+            var generated = output.SyntaxTrees.Single(tree => tree.FilePath.EndsWith("StrideAssetConstants.g.cs"));
+            output = output.ReplaceSyntaxTree(generated, CSharpSyntaxTree.ParseText(
+                generated.GetText() + "\nclass aftergenerated { }\n#warning Still enabled\n", path: generated.FilePath));
+            var diagnostics = output.GetDiagnostics();
+            Assert.Equal(2, diagnostics.Count(diagnostic => diagnostic.Id == "CS8981"));
+            Assert.Contains(diagnostics, diagnostic => diagnostic.Id == "CS1030");
+            Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        }
+
+        [Fact]
         public void AssetPathsAreUriEscapedBeforePipeDelimited()
         {
             var result = Run([Asset(@"folder|name\Ground texture.sdtex")]);
