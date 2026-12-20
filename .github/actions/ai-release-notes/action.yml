@@ -1298,6 +1298,7 @@ runs:
             && HIGHLIGHTS_CHANGES=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/suggest-highlights.ps1" \
                  -Page "$DOCS_NOTES_PAGE" -Suggestion "$HIGHLIGHTS_RAW" -OutDir "$HIGHLIGHTS_DIR"); then
             echo "::notice::Suggested Highlights for $DOCS_REPO:$HIGHLIGHTS_PAGE_PATH: $HIGHLIGHTS_CHANGES change(s)."
+            while IFS= read -r line; do echo "  $line"; done < "$HIGHLIGHTS_DIR/highlights-changes.md"
             if [ "$HIGHLIGHTS_CHANGES" != 0 ]; then
               echo "highlights-file=$HIGHLIGHTS_DIR/highlights-suggested.md" >> "$GITHUB_OUTPUT"
             fi
