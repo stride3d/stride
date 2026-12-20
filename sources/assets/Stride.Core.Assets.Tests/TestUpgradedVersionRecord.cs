@@ -773,6 +773,24 @@ public class TestUpgradedVersionRecord : IDisposable
     }
 
     [Fact]
+    public void AProjectUpgradesFromItsOwnReferencesNotFromThoseOfAProjectItReferences()
+    {
+        WriteLocalFeed(("UpgradeRecord.CodeRules", "1.0.0"), ("UpgradeRecord.CodeRules", "1.1.0-nightly.20261118.81"), ("UpgradeRecord.CodeRules", "2.0.0"));
+        var pack = WriteProject("Pack", """<PackageReference Include="UpgradeRecord.CodeRules" Version="1.0.0" />""", sdk: true);
+        var game = WriteProject("Game", """
+            <PackageReference Include="UpgradeRecord.CodeRules" Version="1.1.0-dev14" />
+            <ProjectReference Include="..\Pack\Pack.csproj" />
+            """, sdk: true);
+
+        var result = LoadAndSave(WriteSolution(pack, game), out var report, parameters => parameters.AutoCompileProjects = true);
+
+        Assert.False(result.HasErrors, string.Join("\n", result.Messages.Select(x => x.Text)));
+        Assert.Equal(new PackageVersion("1.1.0-dev14"), report.Find(new UFile(game), "UpgradeRecord.CodeRules")!.FromVersion);
+        Assert.Equal("1.1.0-nightly.20261118.81", CodeRunner.MigratedCodeRulesReferences[new UFile(game)]);
+        Assert.Equal("1.0.0", CodeRunner.MigratedCodeRulesReferences[new UFile(pack)]);
+    }
+
+    [Fact]
     public void ABuildThatAPinnedPackageDoesNotHaveIsPassedOver()
     {
         // Only the first package has the nightly of the number, as when a project restored it alone: the code steps run against a
