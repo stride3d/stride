@@ -307,7 +307,7 @@ public partial class RenderingTests
     private static FrameRenderer CreateRenderer(string shaderName, RendererBackend backend)
     {
         // Compiler shader
-        var shaderMixer = new ShaderMixer(new ShaderLoader("./assets/SDSL/RenderTests"));
+        var shaderMixer = new ShaderMixer(new ShaderLoader("./assets/SDSL/RenderTests", "./assets/Stride/SDSL"));
         var shaderSource = ShaderMixinManager.Contains(shaderName)
             ? new ShaderMixinGeneratorSource(shaderName)
             : (ShaderSource)new ShaderClassSource(shaderName);

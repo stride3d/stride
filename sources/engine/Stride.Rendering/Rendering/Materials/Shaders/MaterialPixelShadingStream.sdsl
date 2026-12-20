@@ -7,6 +7,9 @@ namespace Stride.Rendering.Materials
         // Output of shading a material surface
         stage stream float3 shadingColor;
 
+        // The environment specular part of the shading color
+        stage stream float3 envLightSpecularContribution;
+
         // Output of the shading color alpha
         stage stream float  shadingColorAlpha;
 

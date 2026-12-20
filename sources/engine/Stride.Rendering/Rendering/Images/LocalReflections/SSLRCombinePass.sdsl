@@ -11,7 +11,7 @@ namespace Stride.Rendering.Images
 		// Enable/disable blurring SSR during sampling results and mixing with reflections buffer
 		#define SSR_MIX_BLUR 1
 		
-		float3 SampleSSR(float2 uv)
+		float4 SampleSSR(float2 uv)
 		{
 			float4 ssr = Texture4.SampleLevel(LinearSampler, uv, 0);
 			
@@ -45,13 +45,15 @@ namespace Stride.Rendering.Images
 			// Texture1 - Depth
 			// Texture2 - World Space Normals
 			// Texture3 - Specular Color + Roughness
-			// Texture4 - Reflections result
+			// Texture4 - Reflections result (RGB: hit-weighted color, A: hit confidence)
+			// Texture5 - Environment specular lighting
 			
 			float2 uv = streams.TexCoord;
 			
 			// Sample inputs
 			float4 sceneColor = Texture0.SampleLevel(PointSampler, uv, 0);
-			float3 ssr = SampleSSR(uv);
+			float4 ssr = SampleSSR(uv);
+			float3 environmentSpecular = Texture5.SampleLevel(PointSampler, uv, 0).rgb;
 			float3 positionWS = ComputeWorldPosition(uv);
 			
 			// Calculate view space normal vector
@@ -67,7 +69,7 @@ namespace Stride.Rendering.Images
 			// Calculate reflection color
 			float3 viewVector = normalize(CameraPosWS.xyz - positionWS);
 			float NoV = saturate(dot(normalWS, viewVector));
-			sceneColor.rgb += ssr * EnvBRDFApprox(specularColor, roughness, NoV);
+			sceneColor.rgb = max(sceneColor.rgb - environmentSpecular * ssr.a, 0) + ssr.rgb * EnvBRDFApprox(specularColor, roughness, NoV);
 			
 			return sceneColor;
 		}

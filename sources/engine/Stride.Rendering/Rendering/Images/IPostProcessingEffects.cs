@@ -19,5 +19,7 @@ namespace Stride.Rendering.Images
         bool RequiresNormalBuffer { get; }
 
         bool RequiresSpecularRoughnessBuffer { get; }
+
+        bool RequiresEnvironmentSpecularBuffer => false;
     }
 }
