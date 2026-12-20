@@ -6,7 +6,8 @@ using System.Collections.Generic;
 using System.Linq;
 using BepuPhysics.Collidables;
 using BepuPhysics.CollisionDetection;
-using NBepuBufferPool = BepuUtilities.Memory.BufferPool;
+using BufferPool = BepuUtilities.Memory.BufferPool;
+using NRigidPose = BepuPhysics.RigidPose;
 using Stride.BepuPhysics.Components;
 using Stride.BepuPhysics.Constraints;
 using Stride.BepuPhysics.Debug;
@@ -98,7 +99,7 @@ namespace Stride.BepuPhysics.Tests
             ];
             var hull = new DecomposedHulls([new DecomposedHulls.DecomposedMesh([new DecomposedHulls.Hull(points, [])])]);
             var collider = new ConvexHullCollider { Hull = hull };
-            var pool = new NBepuBufferPool();
+            var pool = new BufferPool();
             var shapes = new Shapes(pool, 1);
             var builder = new CompoundBuilder(pool, shapes, 1);
 
@@ -106,7 +107,7 @@ namespace Stride.BepuPhysics.Tests
             {
                 var position = new System.Numerics.Vector3(1, 2, 3);
                 var orientation = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, MathF.PI / 2);
-                var localPose = new global::BepuPhysics.RigidPose(position, orientation);
+                var localPose = new NRigidPose(position, orientation);
 
                 collider.AddToCompoundBuilder(null!, pool, ref builder, localPose);
 
@@ -118,6 +119,7 @@ namespace Stride.BepuPhysics.Tests
             finally
             {
                 builder.Dispose();
+                shapes.Dispose();
                 collider.OnDetach(pool);
                 pool.Clear();
             }
