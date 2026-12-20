@@ -640,14 +640,7 @@ jobs:
           GH_TOKEN: ${{ steps.release.outputs.token }}
         run: |
           TAG="releases/$VERSION"
-          # The content packs go on the samples release below.
-          ASSETS=()
-          for PKG in bin/packages/*.nupkg; do
-            case "$(basename "$PKG")" in
-              Stride.Templates.Samples.*|Stride.Templates.Games.Starters.*|Stride.Templates.AssetPacks.*) ;;
-              *) ASSETS+=("$PKG");;
-            esac
-          done
+          ASSETS=(bin/packages/*.nupkg)
           if STATE=$(gh release view "$TAG" --json isDraft --jq 'if .isDraft then "draft" else "published" end' 2>/dev/null); then
             UPLOADED=$(gh release view "$TAG" --json assets --jq '.assets[].name')
             MISSING=()
@@ -686,7 +679,8 @@ jobs:
             --generate-notes "${START_TAG_ARG[@]}" "${PRERELEASE_ARG[@]}" \
             "${ASSETS[@]}"
 
-      - name: Tag and release the samples
+      # The samples ship with the engine, at its version: their packs are on its release, and their changes go at its end
+      - name: Tag the samples and list their changes in the release
         if: ${{ needs.Validate.outputs.samples-version != '' }}
         env:
           GH_TOKEN: ${{ steps.release.outputs.token }}
@@ -697,34 +691,40 @@ jobs:
             git tag "$TAG" "$GITHUB_SHA"
             git push origin "$TAG"
           fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists, skipping"
+          RELEASE="releases/$VERSION"
+          gh release view "$RELEASE" --json body --jq .body > release-body.md
+          if grep -qF '<!-- samples -->' release-body.md; then
+            echo "The release $RELEASE lists the samples already"
             exit 0
           fi
-          # The changelog is the sample commits since the previous samples/* tag, so engine commits don't leak into it.
+          # The sample commits since the previous samples/* tag, so engine commits don't leak into it.
           PREV=$(git describe --tags --abbrev=0 --match 'samples/*' "$TAG^" 2>/dev/null || true)
           RANGE="$TAG"
           [ -n "$PREV" ] && RANGE="$PREV..$TAG"
           NOTES=$(git log --no-merges --pretty='- %s (%h)' "$RANGE" -- samples ':(exclude)samples/NewGame' ':(exclude)samples/Library')
-          [ -z "$NOTES" ] && NOTES="_No sample changes since the previous samples release._"
+          COUNT=$(grep -c '^- ' <<< "$NOTES" || true)
           {
-            echo "## What's changed in the Stride samples"
-            echo ""
-            echo "$NOTES"
-            if [ -n "$PREV" ]; then
-              echo ""
-              echo "**Full samples changelog**: ${{ github.server_url }}/${{ github.repository }}/compare/$PREV...$TAG"
+            echo
+            echo '<!-- samples -->'
+            echo '## 📦 Samples and templates'
+            echo
+            echo "The samples, the game starters and the asset packs of $V are the \`Stride.Templates.*\` packages of this release."
+            echo
+            if [ "$COUNT" -gt 0 ]; then
+              echo "<details><summary>$COUNT change(s) to the samples${PREV:+ since ${PREV#samples/}}</summary>"
+              echo
+              echo "$NOTES"
+              if [ -n "$PREV" ]; then
+                echo
+                echo "**Full samples changelog**: ${{ github.server_url }}/${{ github.repository }}/compare/$PREV...$TAG"
+              fi
+              echo
+              echo '</details>'
+            else
+              echo '_No sample changes since the previous samples release._'
             fi
-          } > samples-notes.md
-          PRERELEASE_ARG=()
-          case "$V" in *-*) PRERELEASE_ARG=(--prerelease);; esac
-          gh release create "$TAG" \
-            --title "Stride samples $V" \
-            --notes-file samples-notes.md \
-            --verify-tag \
-            --latest=false \
-            "${PRERELEASE_ARG[@]}" \
-            bin/packages/Stride.Templates.Samples.*.nupkg bin/packages/Stride.Templates.Games.Starters.*.nupkg bin/packages/Stride.Templates.AssetPacks.*.nupkg
+          } >> release-body.md
+          gh release edit "$RELEASE" --notes-file release-body.md
 
       # Once the content is on the feed, the branch names it, so engines built from here on use it.
       - name: Commit the content version
