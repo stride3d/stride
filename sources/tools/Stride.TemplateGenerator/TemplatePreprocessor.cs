@@ -39,6 +39,12 @@ internal class TemplatePreprocessor
 _ReSharper*
 .vs/
 .vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+*.lscache
 .idea/
 
 # Building
