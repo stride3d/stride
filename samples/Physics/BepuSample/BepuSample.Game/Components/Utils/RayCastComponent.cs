@@ -4,6 +4,7 @@
 using Stride.BepuPhysics;
 using Stride.Core.Mathematics;
 using Stride.Engine;
+using System.Numerics;
 
 namespace BepuSample.Game.Components.Utils
 {
@@ -31,7 +32,7 @@ namespace BepuSample.Game.Components.Utils
 
             Entity.Transform.GetWorldTransformation(out var position, out var rotation, out var scale);
             var worldDir = Dir;
-            rotation.Rotate(ref worldDir);
+            worldDir = Vector3.Transform(worldDir, rotation);
             System.Span<HitInfoStack> buffer = stackalloc HitInfoStack[16];
             int j = 0;
             foreach (var hitInfo in _bepuConfig.BepuSimulations[SimulationIndex].RayCastPenetrating(Entity.Transform.GetWorldPos() + Offset, worldDir, MaxT, buffer))
