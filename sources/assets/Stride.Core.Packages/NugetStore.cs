@@ -907,8 +907,9 @@ public partial class NugetStore : INugetDownloadProgress
         ActivityCorrelationId.StartNew();
 
         // In case it's a package without any TFM (i.e. Visual Studio plugin), we still need to specify one
-        if (!targetFrameworks.Any())
-            targetFrameworks = ["net10.0"];
+        var frameworks = targetFrameworks.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (frameworks.Count == 0)
+            frameworks = ["net10.0"];
 
         // The synthetic project name must never collide with a dependency
         var projectPath = projectName + ".json";
@@ -923,18 +924,20 @@ public partial class NugetStore : INugetDownloadProgress
                 ProjectStyle = ProjectStyle.PackageReference,
                 ProjectUniqueName = projectPath,
                 OutputPath = outputPath,
-                OriginalTargetFrameworks = targetFrameworks.ToList(),
+                OriginalTargetFrameworks = frameworks,
                 ConfigFilePaths = restoreSettings.GetConfigFilePaths(),
                 PackagesPath = installPath,
                 Sources = [.. SettingsUtility.GetEnabledSources(restoreSettings), .. (additionalSources ?? []).Select(x => new PackageSource(x))],
                 FallbackFolders = [.. SettingsUtility.GetFallbackPackageFolders(restoreSettings)]
             },
         };
-        foreach (var targetFramework in targetFrameworks)
+        foreach (var targetFramework in frameworks)
         {
             var framework = NuGetFramework.Parse(targetFramework);
             spec.TargetFrameworks.Add(new TargetFrameworkInformation
             {
+                // NuGet tells the frameworks of a restore apart by their alias, as the TargetFramework of a project
+                TargetAlias = targetFramework,
                 FrameworkName = framework,
                 Dependencies =
                     [
