@@ -761,11 +761,17 @@ runs:
               if [ "$NEW_MINOR" = 1 ]; then
                 scope=$(cat <<'EOF'
         This release is the first release of Stride @MAJOR_MINOR@ that its users get: it opens with all
-        of these Highlights. Check each section against the pull requests of the range: a section
-        must describe what this release ships. Add a section for a change that a developer learns to
-        use, or that changes how they work, and that no section covers. A smaller change goes in the
-        section of its area when one lists such changes, as a bullet like its others. Write no
-        `Since Stride` line on a new section.
+        of these Highlights, which present all of @MAJOR_MINOR@ against the previous version. Check
+        each section against the pull requests of the range. A change that a patch release of the
+        previous version also shipped (a backport, often released before this release) is part of
+        @MAJOR_MINOR@ all the same: it stays, although the detailed list leaves it out.
+
+        Add a section for a change that a developer learns to use, or that changes how they work, and
+        that no section covers. A smaller change worth a line goes in the section of its area when one
+        lists such changes, as a bullet like its others; else in a `### 🎁 And also` section at the
+        end, which you add when the page has none: one bullet per area, like
+        `- 🖥️ **Game Studio**: what changed for the developer`, with no credits line. Leave out what a
+        developer would not notice. Write no `Since Stride` line on a new section.
         EOF
                 )
               else
@@ -773,10 +779,16 @@ runs:
         This release is a patch release, `@VERSION@`: it opens with the sections whose `Since Stride`
         line names it. Add a section only for a change of this release that a developer learns to use,
         at most about three, often none. Its first line, after the title and a blank line, is
-        `Since Stride @VERSION@`. When this release changes what an existing section describes, rewrite
-        that section and add `, changed in @VERSION@` to its `Since Stride` line. A section without
-        such a line came with the first release of @MAJOR_MINOR@, the oldest `releases/@MAJOR_MINOR@.*` tag:
-        give it the line `Since Stride <that version>, changed in @VERSION@`.
+        `Since Stride @VERSION@`. When this release changes the feature of an existing section, rewrite
+        that section and add `, changed in @VERSION@` to its `Since Stride` line: the release page then
+        shows the whole section. A section without such a line came with the first release of
+        @MAJOR_MINOR@, the oldest `releases/@MAJOR_MINOR@.*` tag: give it the line
+        `Since Stride <that version>, changed in @VERSION@`. A smaller change that fits a section listing
+        such changes is a bullet there, with no `changed in`.
+
+        When a change of this release is a backport of a change that the release notes page of a later
+        version, in `@DOCS@/en/release-notes/`, presents in a section, the section or bullet you write
+        says so in a few words and links to that section, as `<version>.md#<anchor>`.
         EOF
                 )
               fi
@@ -788,8 +800,8 @@ runs:
 
         Also fix what a section gets wrong about this release: a feature that was renamed, changed or
         reverted later in the range, an API or setting name that the code no longer has (search the
-        repository), a manual page that doesn't exist in `@DOCS@`. Remove a section only when its
-        feature doesn't ship in this release. Never change a section for style or wording alone: the
+        repository), a manual page that doesn't exist in `@DOCS@`. Remove a section, or a part of one,
+        only when its feature doesn't ship in this release at all: reverted, or removed. Never change a section for style or wording alone: the
         maintainers chose it. A section whose `Since Stride` line names a later release than
         `@VERSION@` is not part of this release: keep it.
 
