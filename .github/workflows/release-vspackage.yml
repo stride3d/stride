@@ -323,9 +323,15 @@ jobs:
           Get-ChildItem -Path bin/vsix -Filter "*.nupkg" | ForEach-Object {
             echo "Pushing $($_.Name)..."
             dotnet nuget push $_.FullName --api-key $env:STRIDE_NUGET_API_KEY --source "https://api.nuget.org/v3/index.json" --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { exit 1 }
           }
         env:
           STRIDE_NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+
+      # The release is published once a restore finds the new version
+      - name: Wait for nuget.org to serve the packages
+        shell: pwsh
+        run: ./.github/scripts/wait-nuget-packages.ps1 (Get-ChildItem bin/vsix -Filter *.nupkg).FullName
 
       - name: Tag release
         run: |

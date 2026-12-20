@@ -546,41 +546,58 @@ jobs:
         with:
           user: ${{ vars.STRIDE_NUGET_USER }}
 
+      # GameStudio is pushed in the next steps, once nuget.org serves its dependencies: the launcher finds no Game Studio
+      # it can't restore.
       - name: Push NuGet packages
         shell: pwsh
         run: |
-          $packages = Get-ChildItem -Path bin/packages -Filter "*.nupkg"
-          $gameStudio = $packages | Where-Object { $_.Name -match 'GameStudio' }
-          $main = $packages | Where-Object { $_.Name -notmatch 'GameStudio' }
+          $main = @(Get-ChildItem -Path bin/packages -Filter "*.nupkg" | Where-Object { $_.Name -notmatch 'GameStudio' })
 
           # --skip-duplicate keeps a re-run of this job working after a partial deploy. The shell only checks the last
           # command's exit code, so each push is checked here: a real failure stops before GameStudio.
           $skipped = @()
-          function Push-Package($pkg) {
+          echo "::group::Pushing main packages ($($main.Count))"
+          foreach ($pkg in $main) {
             echo "Pushing $($pkg.Name)..."
             dotnet nuget push $pkg.FullName --api-key $env:STRIDE_NUGET_API_KEY --source "https://api.nuget.org/v3/index.json" --timeout 1800 --skip-duplicate | Tee-Object -Variable out
             if ($LASTEXITCODE -ne 0) {
               echo "::error::Push failed for $($pkg.Name)"
               exit 1
             }
-            if ("$out" -match 'already exists') { $script:skipped += $pkg.Name }
+            if ("$out" -match 'already exists') { $skipped += $pkg.Name }
           }
-
-          echo "::group::Pushing main packages ($($main.Count))"
-          foreach ($pkg in $main) { Push-Package $pkg }
           echo "::endgroup::"
 
-          if ($gameStudio) {
-            echo "::group::Pushing GameStudio (last, so dependencies are already available)"
-            foreach ($pkg in $gameStudio) { Push-Package $pkg }
-            echo "::endgroup::"
-          }
-
           if ($skipped.Count -gt 0) {
-            echo "::warning title=Packages already on the feed::$($skipped.Count) of $($packages.Count) package(s) were already on nuget.org and were skipped. Normal for a re-run of this job. Otherwise, the feed now has mixed packages."
+            echo "::warning title=Packages already on the feed::$($skipped.Count) of $($main.Count) package(s) were already on nuget.org and were skipped. Normal for a re-run of this job. Otherwise, the feed now has mixed packages."
           }
+          ./.github/scripts/wait-nuget-packages.ps1 $main.FullName
         env:
           STRIDE_NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+
+      # The key of the first login lasts an hour, which the wait above can take
+      - name: NuGet login for GameStudio
+        id: nuget-login-gamestudio
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.STRIDE_NUGET_USER }}
+
+      # The release is published once a restore finds GameStudio
+      - name: Push GameStudio
+        shell: pwsh
+        run: |
+          $gameStudio = @(Get-ChildItem -Path bin/packages -Filter "*.nupkg" | Where-Object { $_.Name -match 'GameStudio' })
+          foreach ($pkg in $gameStudio) {
+            echo "Pushing $($pkg.Name)..."
+            dotnet nuget push $pkg.FullName --api-key $env:STRIDE_NUGET_API_KEY --source "https://api.nuget.org/v3/index.json" --timeout 1800 --skip-duplicate
+            if ($LASTEXITCODE -ne 0) {
+              echo "::error::Push failed for $($pkg.Name)"
+              exit 1
+            }
+          }
+          ./.github/scripts/wait-nuget-packages.ps1 $gameStudio.FullName
+        env:
+          STRIDE_NUGET_API_KEY: ${{ steps.nuget-login-gamestudio.outputs.NUGET_API_KEY }}
 
       - name: Tag release
         run: |

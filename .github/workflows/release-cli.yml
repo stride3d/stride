@@ -363,6 +363,11 @@ jobs:
         env:
           STRIDE_NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
 
+      # The release is published once `dotnet tool update` finds the new version
+      - name: Wait for nuget.org to serve the packages
+        shell: pwsh
+        run: ./.github/scripts/wait-nuget-packages.ps1 (Get-ChildItem bin/cli -Filter *.nupkg).FullName
+
       - name: Tag release
         run: |
           TAG="cli/${{ needs.Package.outputs.version }}"
