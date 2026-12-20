@@ -2,8 +2,8 @@ name: "Release Notes: Apply (reusable)"
 
 # Shared release-notes step used by every release workflow (engine/cli/launcher/vspackage)
 # and by the on-demand "Release Notes: Generate" workflow. It checks out the repo, runs the
-# ai-release-notes action (the release body, and the draft of the upgrade guide's missing
-# sections), writes the body to the release (apply) or to the draft release of a deploy (draft), and
+# ai-release-notes action (the release body, the draft of the upgrade guide's missing
+# sections, and the suggested Highlights of the docs release notes), writes the body to the release (apply) or to the draft release of a deploy (draft), and
 # uploads each output as a downloadable artifact. Keeping it here avoids repeating the same
 # job in five places.
 
@@ -236,3 +236,10 @@ jobs:
         with:
           name: upgrade-guide-needs-your-review
           path: ${{ steps.notes.outputs.upgrade-guide-file }}
+
+      - name: Upload suggested Highlights artifact
+        if: ${{ always() && steps.notes.outputs.highlights-file != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: highlights-suggested
+          path: ${{ steps.notes.outputs.highlights-file }}
