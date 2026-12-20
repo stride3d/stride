@@ -24,7 +24,7 @@ on:
         default: false
         type: boolean
       docs-notes:
-        description: Use the documentation and the upgrade guide of the engine (engine only). The first release of an X.Y opens with the Highlights of its notes on stride-docs master; Breaking and behavior changes come from the upgrade guide.
+        description: Use the documentation and the upgrade guide of the engine (engine only). The first release of an X.Y opens with the Highlights of its notes on stride-docs master, and the summary suggests what to add or fix there; Breaking and behavior changes come from the upgrade guide.
         required: false
         default: true
         type: boolean

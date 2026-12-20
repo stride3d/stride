@@ -45,7 +45,8 @@ inputs:
       (the first beta, the first stable release) opens with the `## Highlights` of master's X.Y
       notes when they have them. The upgrade guide, docs/upgrade/X.Y.md of the default branch,
       gives the "Breaking and behavior changes" section, and the breaking changes of the range are
-      checked against it.
+      checked against it. The model also reviews those Highlights against the range, and the
+      summary suggests what to add or fix there (the highlights-file output).
     required: false
     default: 'false'
   model:
@@ -82,6 +83,11 @@ outputs:
       Path to the draft of the upgrade guide's "Needs your review" sections that the breaking changes
       of the range call for and the guide doesn't have yet (empty if it has them all, or none was produced).
     value: ${{ steps.gen.outputs.upgrade-guide-file }}
+  highlights-file:
+    description: >-
+      Path to the suggested `## Highlights` of the docs X.Y release notes, with what this release
+      adds or fixes (empty if nothing to change, or none was produced).
+    value: ${{ steps.gen.outputs.highlights-file }}
 
 runs:
   using: composite
@@ -687,8 +693,8 @@ runs:
         }
 
         # generate <format> <output-file>: build the prompt for that format (bullets, the detailed
-        # list; tour, the top of the release page; or guide, the draft of the upgrade guide's missing
-        # sections, from its own template), run Claude, and write the model's markdown (chatty
+        # list; tour, the top of the release page; highlights, the review of the docs Highlights; or
+        # guide, the draft of the upgrade guide's missing sections, from its own template), run Claude, and write the model's markdown (chatty
         # preamble stripped) to <output-file>. Returns non-zero (no file) on failure.
         generate() {
           local fmt="$1" out="$2" template="$PROMPT_FILE" FMT="" BREAKING="" PROMPT STREAM status NOTES
@@ -747,6 +753,72 @@ runs:
               FMT="${FMT//@PRODUCT@/"$PRODUCT"}"
               FMT="${FMT//@SCOPE@/"$scope"}"
               FMT="${FMT//@MANUAL@/"$manual"}"
+              FMT="${FMT//@BULLETS@/"$BULLETS"}"
+              BREAKING="$TOUR_BREAKING"
+              ;;
+            highlights)
+              local scope
+              if [ "$NEW_MINOR" = 1 ]; then
+                scope=$(cat <<'EOF'
+        This release is the first release of Stride @MAJOR_MINOR@ that its users get: it opens with all
+        of these Highlights. Check each section against the pull requests of the range: a section
+        must describe what this release ships. Add a section for a change that a developer learns to
+        use, or that changes how they work, and that no section covers. A smaller change goes in the
+        section of its area when one lists such changes, as a bullet like its others. Write no
+        `Since Stride` line on a new section.
+        EOF
+                )
+              else
+                scope=$(cat <<'EOF'
+        This release is a patch release, `@VERSION@`: it opens with the sections whose `Since Stride`
+        line names it. Add a section only for a change of this release that a developer learns to use,
+        at most about three, often none. Its first line, after the title and a blank line, is
+        `Since Stride @VERSION@`. When this release changes what an existing section describes, rewrite
+        that section and add `, changed in @VERSION@` to its `Since Stride` line. A section without
+        such a line came with the first release of @MAJOR_MINOR@, the oldest `releases/@MAJOR_MINOR@.*` tag:
+        give it the line `Since Stride <that version>, changed in @VERSION@`.
+        EOF
+                )
+              fi
+              FMT=$(cat <<'EOF'
+        Output a **review of the Highlights** of the release notes page of Stride @MAJOR_MINOR@,
+        `@PAGE@`, which the maintainers wrote: the release page copies its `## Highlights` as they are.
+        Read that page first, then the detailed list of this release, already written in `@BULLETS@`,
+        and the pull requests it cites. @SCOPE@
+
+        Also fix what a section gets wrong about this release: a feature that was renamed, changed or
+        reverted later in the range, an API or setting name that the code no longer has (search the
+        repository), a manual page that doesn't exist in `@DOCS@`. Remove a section only when its
+        feature doesn't ship in this release. Never change a section for style or wording alone: the
+        maintainers chose it. A section whose `Since Stride` line names a later release than
+        `@VERSION@` is not part of this release: keep it.
+
+        Output every `###` section of the page, in its order, with the new sections where they belong.
+        Under each title, the next line is one marker:
+
+        - `<!-- keep -->` for a section that stays as it is. Write only its title and this marker,
+          never its text: the workflow copies the section from the page.
+        - `<!-- changed: <why, in one short sentence> -->` for a section you rewrite. Then the whole
+          section as it should be. Change only what needs it, and keep the rest word for word.
+        - `<!-- new: <why, in one short sentence> -->` for a new section, then the section.
+        - `<!-- remove: <why, in one short sentence> -->` for a section that goes, with nothing else.
+
+        Copy each title of the page exactly. Write a changed or new section in the form of the page,
+        not of the release page: like its other sections, a `### <emoji> <Title>` of a few plain words,
+        a bold lead sentence, at most two short paragraphs or a short list, the links relative to the
+        page (`../manual/<path>.md` for a page of the manual), no links to pull requests, and the line
+        `*Credits to [<login>](https://github.com/<login>).*` with the authors of its pull requests.
+        Where a picture would help, put one hidden comment after the lead, as a paragraph of its own:
+        `<!-- picture: what a screenshot could show -->`.
+
+        Write nothing else: no `##` heading, no text before the first section, no closing words.
+        EOF
+              )
+              FMT="${FMT//@SCOPE@/"$scope"}"
+              FMT="${FMT//@MAJOR_MINOR@/"$MAJOR_MINOR"}"
+              FMT="${FMT//@VERSION@/"$SECTION_VERSION"}"
+              FMT="${FMT//@PAGE@/"$DOCS_NOTES_PAGE"}"
+              FMT="${FMT//@DOCS@/"$DOCS_DIR/master"}"
               FMT="${FMT//@BULLETS@/"$BULLETS"}"
               BREAKING="$TOUR_BREAKING"
               ;;
@@ -1210,6 +1282,31 @@ runs:
           fi
         fi
 
+        # --- Suggested Highlights of the docs release notes, never applied. ---
+        # The release copies the Highlights of master's X.Y notes, which only a maintainer changes. The
+        # model reviews them against this release: the sections it keeps are copied from the page by
+        # suggest-highlights.ps1, never rewritten, so the diff in the summary shows only its additions
+        # and fixes. Runs whenever the tour can come from the page, even when this release has no
+        # section of its own there yet.
+        HIGHLIGHTS_DIR="$PWD/highlights"
+        HIGHLIGHTS_CHANGES=""
+        HIGHLIGHTS_PAGE_PATH="en/release-notes/$MAJOR_MINOR.md"
+        if [ -n "$DOCS_DIR" ] && grep -qi '^## *highlights' "$DOCS_NOTES_PAGE" 2>/dev/null \
+          && { [ "$NEW_MINOR" = 1 ] || [ -n "$SECTION_VERSION" ]; }; then
+          HIGHLIGHTS_RAW="$PWD/highlights-raw.md"
+          if generate highlights "$HIGHLIGHTS_RAW" \
+            && HIGHLIGHTS_CHANGES=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/suggest-highlights.ps1" \
+                 -Page "$DOCS_NOTES_PAGE" -Suggestion "$HIGHLIGHTS_RAW" -OutDir "$HIGHLIGHTS_DIR"); then
+            echo "::notice::Suggested Highlights for $DOCS_REPO:$HIGHLIGHTS_PAGE_PATH: $HIGHLIGHTS_CHANGES change(s)."
+            if [ "$HIGHLIGHTS_CHANGES" != 0 ]; then
+              echo "highlights-file=$HIGHLIGHTS_DIR/highlights-suggested.md" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            HIGHLIGHTS_CHANGES=""
+            echo "::warning::No suggested Highlights: the review of $HIGHLIGHTS_PAGE_PATH failed."
+          fi
+        fi
+
         # The short form of this body (Discord, and the docs Changelog for a stable release), as it
         # will be if the body is published as it is. Deploy writes it again from the published body.
         COMPACT_DISCORD=""
@@ -1236,7 +1333,36 @@ runs:
             echo
             printf '%s\n\n' "$DEAD_LINKS"
           fi
-          if [ -s "$GUIDE_DIR/guide-check.md" ] || [ -n "$DEAD_LINKS" ]; then echo "---"; echo; fi
+          if [ -n "$HIGHLIGHTS_CHANGES" ]; then
+            echo "### 📝 Suggested Highlights for $HIGHLIGHTS_PAGE_PATH"
+            echo
+            if [ "$HIGHLIGHTS_CHANGES" = 0 ]; then
+              echo "The Highlights of $DOCS_REPO master cover this release: nothing to change."
+            else
+              echo "This release copies the Highlights of $DOCS_REPO master as they are. A review against the release suggests the changes below, never applied: to take them, [edit the page](https://github.com/$DOCS_REPO/edit/master/$HIGHLIGHTS_PAGE_PATH) and replace its \`## Highlights\` with the suggested ones, or take only the parts you want. Then regenerate the notes of the release, so that it copies them."
+            fi
+            echo
+            if [ -s "$HIGHLIGHTS_DIR/highlights-changes.md" ]; then cat "$HIGHLIGHTS_DIR/highlights-changes.md"; echo; fi
+            if [ "$HIGHLIGHTS_CHANGES" != 0 ]; then
+              echo "<details><summary>Diff against the page</summary>"
+              echo
+              echo '````diff'
+              git diff --no-index --no-color -U3 "$HIGHLIGHTS_DIR/highlights-current.md" "$HIGHLIGHTS_DIR/highlights-suggested.md" | tail -n +5 || true
+              echo '````'
+              echo
+              echo "</details>"
+              echo
+              echo "<details><summary>Suggested Highlights (copy-paste source)</summary>"
+              echo
+              echo '````markdown'
+              cat "$HIGHLIGHTS_DIR/highlights-suggested.md"
+              echo '````'
+              echo
+              echo "</details>"
+              echo
+            fi
+          fi
+          if [ -s "$GUIDE_DIR/guide-check.md" ] || [ -n "$DEAD_LINKS" ] || [ -n "$HIGHLIGHTS_CHANGES" ]; then echo "---"; echo; fi
           cat "$OUT"
           echo
           echo "---"
