@@ -120,6 +120,7 @@ public sealed class StrideVersionManager
         var installed = await InstallWithProgress(target, progress)
             ?? throw new InvalidOperationException($"Failed to install Stride {target.Version}.");
         await InstallCompanions(installed.Version, progress, cancellationToken);
+        await InstallAssetCompiler(installed.Version, progress, cancellationToken);
 
         return ToStrideVersion(installed.Version);
     }
@@ -211,6 +212,20 @@ public sealed class StrideVersionManager
                 && await InstallWithProgress(build, progress) is null)
                 throw new InvalidOperationException($"Failed to install the {editor.DisplayName()} Game Studio of Stride {version}.");
         }
+    }
+
+    // Installs the asset compiler of a version, which upgrade and new run: a build-only package, which no Game Studio
+    // depends on from 4.5.12. Before that, Game Studio's dependency already installed it.
+    private async Task InstallAssetCompiler(PackageVersion version, IProgress<InstallProgress>? progress, CancellationToken cancellationToken)
+    {
+        var packageId = AssetCompilerPackageId(version);
+        if (store.FindLocalPackage(packageId, version) is not null)
+            return;
+
+        var published = await store.FindSourcePackagesById(packageId, cancellationToken);
+        if (published.FirstOrDefault(package => package.Version == version) is { } build
+            && await InstallWithProgress(build, progress) is null)
+            throw new InvalidOperationException($"Failed to install the Asset Compiler of Stride {version}.");
     }
 
     // Installs a resolved package, forwarding NuGet's restore events as InstallProgress updates.
@@ -791,10 +806,33 @@ public sealed class StrideVersionManager
     /// </summary>
     public string? LocateAssetCompiler(PackageVersion version)
     {
-        var packageId = version.Version >= new Version(4, 4, 0) ? "Stride.AssetCompiler" : "Stride.Core.Assets.CompilerApp";
+        var packageId = AssetCompilerPackageId(version);
         // Tools.Run starts the apphost next to it when there is one, else the .dll via `dotnet`.
         return LocateExecutable(packageId, version, packageId + ".dll");
     }
+
+    /// <summary>
+    ///   Locates the asset compiler of an installed version, installing its package first when it's missing (a version
+    ///   installed by the launcher, which installs only the Game Studios). Null if the sources don't have it either.
+    /// </summary>
+    public async Task<string?> LocateOrInstallAssetCompiler(PackageVersion version, IProgress<InstallProgress>? progress, CancellationToken cancellationToken)
+    {
+        if (LocateAssetCompiler(version) is { } compiler)
+            return compiler;
+
+        try
+        {
+            await InstallAssetCompiler(version, progress, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return null;
+        }
+        return LocateAssetCompiler(version);
+    }
+
+    private static string AssetCompilerPackageId(PackageVersion version)
+        => version.Version >= new Version(4, 4, 0) ? "Stride.AssetCompiler" : "Stride.Core.Assets.CompilerApp";
 
     // The csproj files referenced by a solution file, or those in a folder plus those referenced by any
     // .sln/.slnx/.slnf there. Mirrors how `dotnet build` finds its target: the folder only, not a recursive scan.

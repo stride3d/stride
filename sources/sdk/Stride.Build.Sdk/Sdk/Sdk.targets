@@ -479,4 +479,11 @@
            Text="StrideAssemblyProcessorPath '$(StrideAssemblyProcessorPath)' does not exist. Rebuild the assembly processor or check the path." />
   </Target>
 
+  <!-- The asset compiler is a tool, and its package has no lib/: a compile reference makes the serializer factory of the
+       referencing assembly load Stride.AssetCompiler at start-up, which fails once packaged. -->
+  <Target Name="_StrideCheckNoAssetCompilerReference" AfterTargets="ResolveAssemblyReferences">
+    <Error Condition="'@(ReferencePath->WithMetadataValue('Filename', 'Stride.AssetCompiler'))' != ''"
+           Text="$(MSBuildProjectName) references Stride.AssetCompiler at compile time. It is a tool, not a library: reference its project with ReferenceOutputAssembly=&quot;false&quot; (build order only)." />
+  </Target>
+
 </Project>

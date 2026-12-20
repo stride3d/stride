@@ -162,7 +162,7 @@ internal static class NewCommand
                 var templateVersion = NewTemplateRules.VersionToUpgradeFrom(isItemTemplate, version, () => ReadGeneratedEngineVersion(output));
                 if (solutionFile is not null && templateVersion is not null)
                 {
-                    var compiler = manager.LocateAssetCompiler(version);
+                    var compiler = await manager.LocateOrInstallAssetCompiler(version, progress: null, cancellationToken);
                     if (compiler is null)
                         Console.Error.WriteLine($"Warning: no Asset Compiler for Stride {version} is installed; leaving the project on {templateVersion}.");
                     else

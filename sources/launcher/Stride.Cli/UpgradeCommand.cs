@@ -248,6 +248,15 @@ internal static class UpgradeCommand
         if (manager.LocateAssetCompiler(target) is { } compiler)
             return compiler;
 
+        // Installed by the launcher, which installs only the Game Studios
+        if (manager.GetInstalled().Any(installed => installed.Version == target))
+        {
+            compiler = await manager.LocateOrInstallAssetCompiler(target, progress: null, cancellationToken);
+            if (compiler is null)
+                Console.Error.WriteLine($"Stride {target} is installed, but its Asset Compiler isn't and couldn't be installed.");
+            return compiler;
+        }
+
         Console.WriteLine($"Stride {target} isn't installed; installing it first...");
         if (target.IsNightly && !SdkCommand.AddNightlyFeed(manager))
             return null;

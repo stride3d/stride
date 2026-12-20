@@ -21,12 +21,10 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
-    <!-- A Game Studio run from the source tree builds games with the compiler built here, and the packaged Game Studio
-         depends on the Stride.AssetCompiler package through this reference (the launcher installs Stride.GameStudio, then
-         looks for the compiler among its dependencies). Nothing in the editor loads the compiler in-process, and its
-         package has no lib/ assembly to load. Private=false keeps the compiler out of our bin and still emits the nuspec
-         <dependency>; ReferenceOutputAssembly=false would suppress it. -->
-    <ProjectReference Include="..\..\assets\Stride.AssetCompiler\Stride.AssetCompiler.csproj" Private="false" />
+    <!-- Build order only: a Game Studio run from the source tree builds games with the compiler built here. No compile
+         reference: the serializer factory would then load Stride.AssetCompiler at start-up, and its package has no lib/.
+         The stride CLI installs the compiler package with each Stride version (StrideVersionManager.Install). -->
+    <ProjectReference Include="..\..\assets\Stride.AssetCompiler\Stride.AssetCompiler.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\..\presentation\Stride.Core.Presentation.Quantum\Stride.Core.Presentation.Quantum.csproj" />
     <ProjectReference Include="..\..\engine\Stride.Assets\Stride.Assets.csproj" />
     <ProjectReference Include="..\..\engine\Stride.Assets.Models\Stride.Assets.Models.csproj" />
