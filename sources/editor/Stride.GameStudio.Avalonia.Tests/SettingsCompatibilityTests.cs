@@ -208,6 +208,13 @@ public sealed class SettingsCompatibilityTests : IDisposable
             await window.ClickAsync(reset!);
             Assert.Equal(1, resets);
 
+            // An enum shows the display names of its values
+            ComboBox? language = null;
+            await WindowTestHelper.WaitUntilAsync(() => (language = window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(x => x.SelectedItem is SupportedLanguage)) is not null, "the Language box");
+            language!.IsDropDownOpen = true;
+            await WindowTestHelper.WaitUntilAsync(() => language.GetRealizedContainers().Any(x => x.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Chinese (Simplified)")), "the display name of a language");
+            language.IsDropDownOpen = false;
+
             // A whole number shows its value (the number box clamped it to 0 without the range of its type)
             viewModel.SelectedCategory = viewModel.Categories.Single(x => x.Name == RemoteSettings.Remote);
             NumericTextBox? port = null;

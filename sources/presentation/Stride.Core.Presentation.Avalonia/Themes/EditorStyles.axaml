@@ -20,6 +20,22 @@
     <SolidColorBrush x:Key="WhiteBrush" Color="White"/>
   </Styles.Resources>
 
+  <!-- The content of a button wider than its content is centered, as in WPF: Fluent puts it on the left -->
+  <Style Selector="Button">
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+  </Style>
+
+  <!-- The icon of a disabled button is dimmed: Fluent dims only the text -->
+  <Style Selector=":is(Button):disabled Image">
+    <Setter Property="Opacity" Value="0.4"/>
+  </Style>
+
+  <!-- The band behind the toolbar of a panel or an editor: the color of the window, a little lighter than the panels -->
+  <Style Selector="Border.toolBand">
+    <Setter Property="Background" Value="{DynamicResource SystemRegionBrush}"/>
+    <Setter Property="Padding" Value="4"/>
+  </Style>
+
   <!-- Style for NumericTextBox -->
   <Style Selector="sd|NumericTextBox">
     <Setter Property="Template">

@@ -1,0 +1,111 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sd="http://schemas.stride3d.net/xaml/presentation"
+             xmlns:caec="using:Stride.Core.Assets.Editor.Avalonia.Converters"
+             xmlns:dd="using:Stride.Core.Assets.Editor.Avalonia.DragDrop"
+             xmlns:capvm="using:Stride.Core.Assets.Presentation.ViewModels"
+             x:Class="Stride.GameStudio.Avalonia.Views.AssetTileView"
+             x:DataType="capvm:AssetViewModel">
+  <!-- The tile of an asset (the asset view and the references): its thumbnail on a dark backdrop (white icons stay visible on a
+       light theme), the badges of its build status, of its source update and of the asset it replaces, its name and its type.
+       Its styles are in AssetTileStyles.axaml; the list that holds it sets its size and what a double-click does. -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Stride.Core.Assets.Editor.Avalonia/Views/ImageResources.axaml"/>
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel Classes="tile" ToolTip.ShowDelay="1">
+    <Interaction.Behaviors>
+      <!-- Drags the asset onto a reference of the property grid -->
+      <dd:AssetDragBehavior/>
+    </Interaction.Behaviors>
+    <ToolTip.Tip>
+      <StackPanel>
+        <TextBlock Text="{Binding Url, StringFormat='URL: {0}'}" FontWeight="Bold"/>
+        <TextBlock Text="{Binding TypeDisplayName, StringFormat='Type: {0}'}"/>
+        <StackPanel Orientation="Horizontal" IsVisible="{Binding Tags.Count, Converter={sd:NumericToBool}}">
+          <TextBlock Text="Tags: "/>
+          <ItemsControl ItemsSource="{Binding Tags}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="4"/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </StackPanel>
+        <StackPanel Classes="tipBadge" IsVisible="{Binding IsReplacing}">
+          <Image Source="{StaticResource ImageAssetOverride}"/>
+          <TextBlock Text="{Binding ReplacesUrl, StringFormat='Replaces {0}'}"/>
+        </StackPanel>
+        <StackPanel Classes="tipBadge" IsVisible="{Binding IsReplaced}">
+          <Image Source="{StaticResource ImageAssetOverride}"/>
+          <TextBlock Text="{Binding ReplacedByUrl, StringFormat='Replaced by {0}'}"/>
+        </StackPanel>
+        <StackPanel Classes="tipBadge" IsVisible="{Binding Dependencies.IsBuiltAsRoot}">
+          <Image Source="{StaticResource ImageAssetIsRoot}"/>
+          <TextBlock Text="{Binding Dependencies.RootInclusionDescription}"/>
+        </StackPanel>
+        <StackPanel Classes="tipBadge" IsVisible="{Binding Dependencies.IsBuiltAsDependency}">
+          <Image Source="{StaticResource ImageAssetIsIndirectlyIncluded}"/>
+          <TextBlock Text="{sd:LocalizeString Included in build as dependency}"/>
+        </StackPanel>
+        <StackPanel Classes="tipBadge" IsVisible="{Binding Dependencies.IsOverridden}">
+          <Image Source="{StaticResource ImageAssetIsOverridden}"/>
+          <TextBlock Text="{sd:LocalizeString Overridden in build (content not used)}"/>
+        </StackPanel>
+        <StackPanel Classes="tipBadge" IsVisible="{Binding Dependencies.IsExcluded}">
+          <Image Source="{StaticResource ImageAssetIsExcluded}"/>
+          <TextBlock Text="{sd:LocalizeString Excluded from build}"/>
+        </StackPanel>
+      </StackPanel>
+    </ToolTip.Tip>
+    <Panel>
+      <Border Classes="tileThumbnail">
+        <Image Source="{Binding ThumbnailData.Presenter, Converter={caec:ThumbnailToImage}, FallbackValue={x:Null}}"/>
+      </Border>
+      <!-- The thumbnail is being made -->
+      <ProgressBar Width="32" Height="8" MinWidth="32" IsIndeterminate="True"
+                   IsVisible="{Binding ThumbnailData, Converter={x:Static ObjectConverters.IsNull}}"/>
+      <!-- Build status: root, included as a dependency, overridden or excluded; a click includes or removes the asset as root -->
+      <Button Classes="buildStatus" Command="{Binding Dependencies.ToggleIsRootOnSelectedAssetCommand}">
+        <Panel>
+          <Image Source="{StaticResource ImageAssetIsRoot}" IsVisible="{Binding Dependencies.IsBuiltAsRoot}"/>
+          <Image Source="{StaticResource ImageAssetIsIndirectlyIncluded}" IsVisible="{Binding Dependencies.IsBuiltAsDependency}"/>
+          <Image Source="{StaticResource ImageAssetIsOverridden}" IsVisible="{Binding Dependencies.IsOverridden}"/>
+          <Image Source="{StaticResource ImageAssetIsExcluded}" IsVisible="{Binding Dependencies.IsExcluded}"/>
+        </Panel>
+      </Button>
+      <!-- The source file changed: a click updates the asset -->
+      <Border Classes="badge" HorizontalAlignment="Right" VerticalAlignment="Top" IsVisible="{Binding Sources.NeedUpdateFromSource}">
+        <Button Classes="updateFromSource" Command="{Binding Sources.UpdateFromSourceCommand}"
+                ToolTip.Tip="{sd:LocalizeString Update the asset from its source, Context=ToolTip}">
+          <Image Source="avares://Stride.Core.Assets.Editor.Avalonia/Assets/reimport-24.png"/>
+        </Button>
+      </Border>
+      <Border Classes="badge" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsVisible="{Binding IsReplacing}"
+              ToolTip.Tip="{Binding ReplacesUrl, StringFormat='Replaces {0}'}">
+        <Image Source="{StaticResource ImageAssetOverride}"/>
+      </Border>
+      <Border Classes="badge" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsVisible="{Binding IsReplaced}"
+              ToolTip.Tip="{Binding ReplacedByUrl, StringFormat='Replaced by {0}'}">
+        <Image Source="{StaticResource ImageAssetOverride}"/>
+      </Border>
+    </Panel>
+    <Panel Classes="tileName">
+      <!-- Unsaved changes -->
+      <DockPanel HorizontalAlignment="Center" IsVisible="{Binding !IsEditing}">
+        <TextBlock DockPanel.Dock="Right" Text="*" IsVisible="{Binding IsDirty}"/>
+        <TextBlock Classes="tileLabel" Text="{Binding Name, Converter={caec:NameBreakingLine}}"/>
+      </DockPanel>
+      <!-- Renaming in place (F2): the box replaces the name while the asset is editing -->
+      <TextBox Text="{Binding Name, Mode=OneWay}" IsVisible="{Binding IsEditing}">
+        <Interaction.Behaviors>
+          <sd:InlineEditBehavior Name="{Binding Name, Mode=TwoWay}" IsEditing="{Binding IsEditing, Mode=TwoWay}"/>
+        </Interaction.Behaviors>
+      </TextBox>
+    </Panel>
+    <TextBlock Classes="tileType" Text="{Binding TypeDisplayName}"/>
+  </StackPanel>
+</UserControl>

@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sd="http://schemas.stride3d.net/xaml/presentation">
   <Styles.Resources>
+    <StreamGeometry x:Key="ChevronDownGeometry">M 0 0.9 L 0.9 0 L 4 3.1 L 7.1 0 L 8 0.9 L 4 4.9 Z</StreamGeometry>
     <ControlTheme x:Key="HorizontalToolBarOverflowButton" TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
       <Setter Property="HorizontalAlignment" Value="Left" />
       <Setter Property="VerticalAlignment" Value="Stretch" />
@@ -29,6 +30,7 @@
   </Styles.Resources>
   <Style Selector="sd|ToolBar">
     <Setter Property="Margin" Value="4 0 0 0"/>
+    <Setter Property="Padding" Value="3"/>
     <Setter Property="Template">
       <ControlTemplate>
         <Grid x:Name="Grid"
@@ -60,7 +62,10 @@
                   CornerRadius="{TemplateBinding CornerRadius}"
                   Padding="{TemplateBinding Padding}"
                   Margin="0">
+            <!-- As high as a text field, so that the toolbar keeps its height when one shows (the key boxes of the curve
+                 editor) -->
             <sd:ToolBarPanel x:Name="PART_ToolBarPanel"
+                             MinHeight="{DynamicResource TextControlThemeMinHeight}"
                              Orientation="{TemplateBinding Orientation}"/>
           </Border>
         </Grid>
@@ -71,6 +76,42 @@
       <Style Selector="^ /template/ Border#MainPanelBorder">
         <Setter Property="Margin" Value="0 0 13 0"/>
       </Style>
+    </Style>
+
+    <!-- The buttons of a toolbar are flat: a background only on hover, press or while checked, none while disabled; they
+         are centered in the toolbar, as high as their content, and their content is centered -->
+    <Style Selector="^ :is(Button)">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Padding" Value="4"/>
+      <Setter Property="Margin" Value="1 0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="^ :is(Button):disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="^ DropDownButton:disabled /template/ Border#RootBorder">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="^ DropDownButton">
+      <Setter Property="MinHeight" Value="0"/>
+    </Style>
+    <!-- A separator between groups of buttons: a vertical line -->
+    <Style Selector="^ Separator">
+      <Setter Property="Width" Value="1"/>
+      <Setter Property="Height" Value="16"/>
+      <Setter Property="Margin" Value="4 0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Background" Value="{DynamicResource SystemControlForegroundBaseLowBrush}"/>
+    </Style>
+    <!-- A drop-down of a toolbar shows its chevron as its content (ChevronDownGeometry), centered as in the other buttons: the
+         template sets the size and the margin of its own chevron, which a style cannot change -->
+    <Style Selector="^ DropDownButton /template/ PathIcon#DropDownGlyph">
+      <Setter Property="IsVisible" Value="False"/>
     </Style>
 
     <Style Selector="^[Orientation=Vertical]">

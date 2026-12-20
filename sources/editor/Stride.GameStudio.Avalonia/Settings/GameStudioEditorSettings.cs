@@ -28,10 +28,13 @@ internal static class GameStudioEditorSettings
         {
             DisplayName = $"{EditorSettings.Interface}/{Tr._p("Settings", "Theme Accent")}",
         };
-        ThemeVariant = new SettingsKey<string>("Interface/Theme/Variant", EditorSettings.SettingsContainer, "Default")
+        // A name rather than an enum, so that a theme can be added without changing the setting, and a name this version
+        // doesn't know stays in the settings file (it shows as Dark)
+        ThemeVariant = new SettingsKey<string>("Interface/Theme/Variant", EditorSettings.SettingsContainer, ThemeDark)
         {
             DisplayName = $"{EditorSettings.Interface}/{Tr._p("Settings", "Theme Variant")}",
-            GetAcceptableValues = () => ["Default", "Dark", "Light"],
+            Description = Tr._p("Settings", "Dark, Light (a preview: the colors of the editor are tuned for Dark), or System to follow the light or dark mode of the operating system."),
+            GetAcceptableValues = () => [ThemeDark, ThemeLight, ThemeSystem],
         };
         // A way out on a system where the windows of the OS misbehave (the panels cannot leave the main window then)
         FloatingWindowsInsideMainWindow = new SettingsKey<bool>("Interface/FloatingWindowsInsideMainWindow", EditorSettings.SettingsContainer, false)
@@ -64,7 +67,16 @@ internal static class GameStudioEditorSettings
 
     public static SettingsKey<Color> ThemeAccent { get; }
 
+    /// <summary>
+    /// The name of the theme variant: <see cref="ThemeDark"/>, <see cref="ThemeLight"/> or <see cref="ThemeSystem"/>.
+    /// </summary>
     public static SettingsKey<string> ThemeVariant { get; }
+
+    public const string ThemeDark = "Dark";
+
+    public const string ThemeLight = "Light";
+
+    public const string ThemeSystem = "System";
 
     /// <summary>
     /// Whether a floating panel or editor is drawn inside the main window rather than in a window of its own.

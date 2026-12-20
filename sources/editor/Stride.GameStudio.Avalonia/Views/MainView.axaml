@@ -228,16 +228,12 @@
       </MenuItem>
     </Menu>
 
-    <!-- Toolbar: the build buttons, while a session is open, then the command buttons and the widgets that
-         the editor and the plugins place there (MainCommandSlots) -->
+    <!-- Toolbar, while a session is open: the editor's buttons, then the command buttons and the widgets that the editor and
+         the plugins place there (MainCommandSlots) -->
     <sd:ToolBar Grid.Row="1"
                 Name="MainToolBar"
                 IsVisible="{Binding Session, Converter={sd:ObjectToBool}}">
       <sd:ToolBar.Styles>
-        <!-- The icon of a disabled button is dimmed -->
-        <Style Selector="Button:disabled Image">
-          <Setter Property="Opacity" Value="0.25"/>
-        </Style>
         <!-- The reload button blinks while the game code has changes to load -->
         <Style Selector="Button#ReloadGameCodeButton:not(:disabled) Image">
           <Style.Animations>
@@ -252,7 +248,75 @@
           </Style.Animations>
         </Style>
       </sd:ToolBar.Styles>
-      <!-- The editor's buttons bind its commands by id: their tool tips end with the user's shortcut -->
+      <!-- The editor's buttons bind its commands by id: their tool tips end with the user's shortcut. As in the WPF Game Studio:
+           the session, the history, the code, then the build. -->
+      <Button Name="NewSessionButton"
+              Command="{cmd:Command Stride.File.New, ToolTip={sd:LocalizeString Create a project, Context=ToolTip}}"
+              ToolTip.ShowOnDisabled="True">
+        <Image Source="{StaticResource ImageNewSolution}" Width="16" Height="16"/>
+      </Button>
+      <!-- Open, and the recent sessions (the items of File > Open recent): the chevron sits against the icon, as one button -->
+      <Button Name="OpenSessionButton"
+              Command="{cmd:Command Stride.File.Open, ToolTip={sd:LocalizeString Open an existing project, Context=ToolTip}}"
+              ToolTip.ShowOnDisabled="True"
+              Margin="1,0,0,0" Padding="4,4,1,4">
+        <Image Source="{StaticResource ImageOpen}" Width="16" Height="16"/>
+      </Button>
+      <DropDownButton Name="OpenRecentButton"
+                      ToolTip.Tip="{sd:LocalizeString Open recent, Context=ToolTip}"
+                      IsEnabled="{Binding RecentFiles.Count, Mode=OneWay, Converter={sd:NumericToBool}}"
+                      Margin="0,0,1,0" Padding="1,4,3,4" VerticalAlignment="Stretch">
+        <PathIcon Data="{StaticResource ChevronDownGeometry}" Width="8" Height="5"/>
+        <DropDownButton.Flyout>
+          <MenuFlyout Placement="BottomEdgeAlignedLeft"/>
+        </DropDownButton.Flyout>
+      </DropDownButton>
+      <Button Name="SaveSessionButton"
+              Command="{cmd:Command Stride.File.Save, ToolTip={sd:LocalizeString Save the project and all its documents, Context=ToolTip}}"
+              ToolTip.ShowOnDisabled="True">
+        <Image Source="{StaticResource ImageSave}" Width="16" Height="16"/>
+      </Button>
+      <Separator/>
+      <Button Name="ReloadSessionButton"
+              Command="{cmd:Command Stride.File.ReloadProject, ToolTip={sd:LocalizeString Reload the project (asks to save), Context=ToolTip}}"
+              ToolTip.ShowOnDisabled="True">
+        <Image Source="{StaticResource ImageReloadProject}" Width="16" Height="16"/>
+      </Button>
+      <Separator/>
+      <!-- Undo and Redo act on the panel that had the focus: they don't take it -->
+      <Button Name="UndoButton" Focusable="False"
+              Command="{cmd:Command Stride.Edit.Undo, ToolTip={sd:LocalizeString Undo the last action, Context=ToolTip}}"
+              ToolTip.ShowOnDisabled="True">
+        <Image Source="{StaticResource ImageUndo}" Width="16" Height="16"/>
+      </Button>
+      <Button Name="RedoButton" Focusable="False"
+              Command="{cmd:Command Stride.Edit.Redo, ToolTip={sd:LocalizeString Redo the last undone action, Context=ToolTip}}"
+              ToolTip.ShowOnDisabled="True">
+        <Image Source="{StaticResource ImageRedo}" Width="16" Height="16"/>
+      </Button>
+      <Separator/>
+      <!-- Open in IDE (the IDE of the settings), and the installed IDEs to open the solution with: the chevron sits against
+           the icon, as one button -->
+      <Button Name="OpenInIDEButton"
+              Command="{cmd:Command Stride.Project.OpenInIDE, ToolTip={sd:LocalizeString Open in IDE, Context=ToolTip}}"
+              ToolTip.ShowOnDisabled="True"
+              Margin="1,0,0,0" Padding="4,4,1,4">
+        <Image Source="{StaticResource ImageCodeEditor}" Width="16" Height="16"/>
+      </Button>
+      <DropDownButton Name="OpenWithIDEButton"
+                      ToolTip.Tip="{sd:LocalizeString Open with..., Context=ToolTip}"
+                      Margin="0,0,1,0" Padding="1,4,3,4" VerticalAlignment="Stretch">
+        <PathIcon Data="{StaticResource ChevronDownGeometry}" Width="8" Height="5"/>
+        <DropDownButton.Flyout>
+          <MenuFlyout Placement="BottomEdgeAlignedLeft"/>
+        </DropDownButton.Flyout>
+      </DropDownButton>
+      <Button Name="ReloadGameCodeButton"
+              Command="{cmd:Command Stride.Project.ReloadGameAssemblies, ToolTip={sd:LocalizeString Reload the game assemblies: build the changed code and open the project in a new editor, Context=ToolTip}}"
+              ToolTip.ShowOnDisabled="True">
+        <Image Source="{StaticResource ImageReloadAssemblies}" Width="16" Height="16"/>
+      </Button>
+      <Separator/>
       <Button Name="BuildProjectButton"
               Command="{cmd:Command Stride.Project.Build, ToolTip={sd:LocalizeString Build the project, Context=ToolTip}}"
               ToolTip.ShowOnDisabled="True">
@@ -267,24 +331,6 @@
               Command="{cmd:Command Stride.Project.CancelBuild, ToolTip={sd:LocalizeString Cancel the current build, Context=ToolTip}}"
               ToolTip.ShowOnDisabled="True">
         <Image Source="{StaticResource ImageStopBuild}" Width="16" Height="16"/>
-      </Button>
-      <!-- Open in IDE (the IDE of the settings), and the installed IDEs to open the solution with -->
-      <Button Name="OpenInIDEButton"
-              Command="{cmd:Command Stride.Project.OpenInIDE, ToolTip={sd:LocalizeString Open in IDE, Context=ToolTip}}"
-              ToolTip.ShowOnDisabled="True">
-        <Image Source="{StaticResource ImageCodeEditor}" Width="16" Height="16"/>
-      </Button>
-      <DropDownButton Name="OpenWithIDEButton"
-                      Padding="0"
-                      ToolTip.Tip="{sd:LocalizeString Open with..., Context=ToolTip}">
-        <DropDownButton.Flyout>
-          <MenuFlyout Placement="BottomEdgeAlignedLeft"/>
-        </DropDownButton.Flyout>
-      </DropDownButton>
-      <Button Name="ReloadGameCodeButton"
-              Command="{cmd:Command Stride.Project.ReloadGameAssemblies, ToolTip={sd:LocalizeString Reload the game assemblies: build the changed code and open the project in a new editor, Context=ToolTip}}"
-              ToolTip.ShowOnDisabled="True">
-        <Image Source="{StaticResource ImageReloadAssemblies}" Width="16" Height="16"/>
       </Button>
     </sd:ToolBar>
 

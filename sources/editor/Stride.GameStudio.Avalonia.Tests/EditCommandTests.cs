@@ -447,7 +447,8 @@ public sealed class EditCommandTests
     /// </summary>
     private static TextBox FilterBox(MainWindow window)
     {
-        var filter = window.GetVisualDescendants().OfType<SearchComboBox>().Single(x => x.Name == "FilterSearchComboBox");
+        var assetView = window.GetVisualDescendants().OfType<AssetExplorerView>().Single();
+        var filter = assetView.GetVisualDescendants().OfType<SearchComboBox>().Single(x => x.Name == "FilterSearchComboBox");
         return filter.GetVisualDescendants().OfType<TextBox>().First();
     }
 

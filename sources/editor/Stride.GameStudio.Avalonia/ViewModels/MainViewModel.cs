@@ -71,23 +71,23 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
     public MainViewModel(IViewModelServiceProvider serviceProvider)
         : base(serviceProvider)
     {
-        AboutCommand = new AnonymousTaskCommand(serviceProvider, OnAbout, () => DialogService.HasMainWindow);
+        AboutCommand = new AnonymousTaskCommand(serviceProvider, OnAbout, () => HasMainWindow);
         CloseCommand = new AnonymousTaskCommand(serviceProvider, OnClose);
 #if DEBUG
         CrashCommand = new AnonymousCommand(serviceProvider, () => throw new Exception("Boom!"));
 #else
         CrashCommand = DisabledCommand.Instance;
 #endif
-        ExitCommand = new AnonymousCommand(serviceProvider, OnExit, () => DialogService.HasMainWindow);
+        ExitCommand = new AnonymousCommand(serviceProvider, OnExit, () => HasMainWindow);
         OpenCommand = new AnonymousTaskCommand<UFile?>(serviceProvider, OnOpen);
-        NewSessionCommand = new AnonymousTaskCommand(serviceProvider, OnNewSession, () => DialogService.HasMainWindow);
-        SelectProjectCommand = new AnonymousTaskCommand(serviceProvider, () => SelectProjectAsync(exitOnCancel: false), () => DialogService.HasMainWindow);
-        SelectInitialProjectCommand = new AnonymousTaskCommand(serviceProvider, () => SelectProjectAsync(exitOnCancel: true), () => DialogService.HasMainWindow);
+        NewSessionCommand = new AnonymousTaskCommand(serviceProvider, OnNewSession, () => HasMainWindow);
+        SelectProjectCommand = new AnonymousTaskCommand(serviceProvider, () => SelectProjectAsync(exitOnCancel: false), () => HasMainWindow);
+        SelectInitialProjectCommand = new AnonymousTaskCommand(serviceProvider, () => SelectProjectAsync(exitOnCancel: true), () => HasMainWindow);
         OpenInitialSessionCommand = new AnonymousTaskCommand<UFile?>(serviceProvider, OnOpenInitialSession);
         ClearRecentFilesCommand = new AnonymousCommand(serviceProvider, ClearRecentFiles);
-        OpenDebugWindowCommand = new AnonymousTaskCommand(serviceProvider, OnOpenDebugWindow, () => DialogService.HasMainWindow);
-        OpenSettingsWindowCommand = new AnonymousTaskCommand(serviceProvider, OnOpenSettingsWindow, () => DialogService.HasMainWindow);
-        OpenKeyboardShortcutsCommand = new AnonymousTaskCommand(serviceProvider, () => DialogService.ShowSettingsWindowAsync(showShortcuts: true), () => DialogService.HasMainWindow);
+        OpenDebugWindowCommand = new AnonymousTaskCommand(serviceProvider, OnOpenDebugWindow, () => HasMainWindow);
+        OpenSettingsWindowCommand = new AnonymousTaskCommand(serviceProvider, OnOpenSettingsWindow, () => HasMainWindow);
+        OpenKeyboardShortcutsCommand = new AnonymousTaskCommand(serviceProvider, () => DialogService.ShowSettingsWindowAsync(showShortcuts: true), () => HasMainWindow);
         OpenWebPageCommand = new AnonymousTaskCommand<string>(serviceProvider, OnOpenWebPage);
         CommandPaletteCommand = new AnonymousCommand(serviceProvider, () => ShowCommandPalette?.Invoke(null));
         ReloadCommand = new AnonymousTaskCommand(serviceProvider, OnReload);
@@ -325,6 +325,9 @@ internal sealed class MainViewModel : ViewModelBase, IMainViewModel, IEditorRest
     public ICommandBase RedoCommand { get; }
 
     private EditorDialogService DialogService => ServiceProvider.Get<EditorDialogService>();
+
+    // Whether the commands that show a window can run: a host without the editor's dialogs (a test) has no main window
+    private bool HasMainWindow => ServiceProvider.TryGet<EditorDialogService>()?.HasMainWindow == true;
 
     /// <summary>
     /// Starts the editor in a new process; <c>null</c> when the host cannot (the editor then restarts in this process).

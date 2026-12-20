@@ -8,6 +8,7 @@
         x:Class="Stride.GameStudio.Avalonia.Views.ProgressWindow"
         x:DataType="vm:WorkProgressViewModel"
         Title="{Binding Title}" Width="640" Height="480"
+        Icon="/Assets/GameStudio.ico"
         WindowStartupLocation="CenterOwner">
   <Grid RowDefinitions="Auto, *, Auto">
     <DockPanel Grid.Row="0">

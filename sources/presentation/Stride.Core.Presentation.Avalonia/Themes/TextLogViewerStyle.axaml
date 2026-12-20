@@ -30,8 +30,9 @@
     <Setter Property="Template">
       <ControlTemplate>
         <DockPanel>
-          <sd:ToolBarTray DockPanel.Dock="Top" x:Name="ToolBarTray"
-                          IsVisible="{TemplateBinding IsToolBarVisible}">
+          <Border Classes="toolBand" DockPanel.Dock="Top" Padding="0"
+                  IsVisible="{TemplateBinding IsToolBarVisible}">
+          <sd:ToolBarTray x:Name="ToolBarTray">
             <sd:ToolBar x:Name="ToolBarClear"
                         IsVisible="{TemplateBinding CanClearLog}"
                         Margin="0">
@@ -43,6 +44,7 @@
             <sd:ToolBar x:Name="ToolBarFilter"
                         IsVisible="{TemplateBinding CanFilterLog}"
                         Margin="8 0 0 0">
+              <TextBlock Text="{sd:LocalizeString Filters:, Context=Label}" VerticalAlignment="Center" Margin="0 0 4 0"/>
               <ToggleButton IsChecked="{TemplateBinding ShowDebugMessages, Mode=TwoWay}"
                             ToolTip.Tip="{sd:LocalizeString Toggle Debug, Context=ToolTip}">
                 <Path Width="12" Height="12" Stretch="Uniform" Fill="{DynamicResource TextLogDebugBrush}" Data="{StaticResource GeometryDebugMessage}"/>
@@ -75,9 +77,10 @@
             <sd:ToolBar x:Name="ToolBarSearch"
                         IsVisible="{TemplateBinding CanSearchLog}"
                         Margin="8 0 0 0">
+              <TextBlock Text="{sd:LocalizeString Search:, Context=Label}" VerticalAlignment="Center" Margin="0 0 4 0"/>
               <TextBox x:Name="PART_SearchTextBox"
                        Text="{Binding SearchToken, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, Delay=300}"
-                       Width="256"
+                       Width="150"
                        PlaceholderText="Search"></TextBox>
               <Button x:Name="PART_PreviousResult"
                       ToolTip.Tip="{sd:LocalizeString Go to previous search result, Context=ToolTip}">
@@ -97,6 +100,7 @@
               </ToggleButton>
             </sd:ToolBar>
           </sd:ToolBarTray>
+          </Border>
           <ScrollViewer x:Name="PART_LogScrollViewer"
                         HorizontalScrollBarVisibility="Disabled">
             <SelectableTextBlock x:Name="PART_LogText"

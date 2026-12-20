@@ -86,19 +86,19 @@
 
     <!-- Buttons -->
     <UniformGrid Grid.Row="5" Rows="1" Margin="20">
-      <Button x:Name="DoneButton" Margin="10,0,0,0" Padding="10,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+      <Button x:Name="DoneButton" Margin="10,0,0,0" Padding="10,4" HorizontalAlignment="Stretch"
               IsDefault="True"
               Content="{sd:LocalizeString Done, Context=Button}"
               Command="{Binding FixReferencesCommand}"/>
-      <Button x:Name="ClearReferencesButton" Margin="10,0,0,0" Padding="10,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+      <Button x:Name="ClearReferencesButton" Margin="10,0,0,0" Padding="10,4" HorizontalAlignment="Stretch"
               Content="{sd:LocalizeString Clear references, Context=Button}"
               Command="{Binding ClearReferencesCommand}"
               ToolTip.Tip="{sd:LocalizeString Clear the references of the current asset, Context=ToolTip}"/>
-      <Button x:Name="ClearAllReferencesButton" Margin="10,0,0,0" Padding="10,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+      <Button x:Name="ClearAllReferencesButton" Margin="10,0,0,0" Padding="10,4" HorizontalAlignment="Stretch"
               Content="{sd:LocalizeString Clear all references, Context=Button}"
               Command="{Binding ClearAllReferencesCommand}"
               ToolTip.Tip="{sd:LocalizeString Clear references for all assets being deleted, Context=ToolTip}"/>
-      <Button x:Name="CancelButton" Margin="10,0,0,0" Padding="10,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+      <Button x:Name="CancelButton" Margin="10,0,0,0" Padding="10,4" HorizontalAlignment="Stretch"
               IsCancel="True"
               Content="{sd:LocalizeString Cancel, Context=Button}"
               ToolTip.Tip="{sd:LocalizeString Cancel operation, Context=ToolTip}"

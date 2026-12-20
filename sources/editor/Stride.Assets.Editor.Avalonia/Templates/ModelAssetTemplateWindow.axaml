@@ -52,11 +52,11 @@
     </DockPanel>
 
     <Grid ColumnDefinitions="*,20,*" Margin="0,14,0,0">
-      <Button x:Name="OkButton" Grid.Column="0" Padding="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+      <Button x:Name="OkButton" Grid.Column="0" Padding="8" HorizontalAlignment="Stretch"
               Content="{sd:LocalizeString OK, Context=Button}"
               IsDefault="True"
               Click="OnOkClick"/>
-      <Button x:Name="CancelButton" Grid.Column="2" Padding="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+      <Button x:Name="CancelButton" Grid.Column="2" Padding="8" HorizontalAlignment="Stretch"
               Content="{sd:LocalizeString Cancel, Context=Button}"
               IsCancel="True"
               Click="OnCancelClick"/>

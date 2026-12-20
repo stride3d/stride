@@ -16,6 +16,79 @@
     </DrawingImage.Drawing>
   </DrawingImage>
 
+  <DrawingImage x:Key="ImageOpen">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M0,0L16,0 16,16 0,16z" />
+        <GeometryDrawing Brush="#FFF6F6F6"
+                         Geometry="F1M0,2.9688L0,11.9688C0,12.5858 0.227,13.0718 0.57,13.4038 1.14,13.9478 2,13.9688 2,13.9688L13.677,13.9688 16,8.1648 16,6.9688 15,6.9688 15,4.9688C15,3.6698,13.97,2.9688,13,2.9688L10.116,2.9688 9.116,0.9688 2,0.9688C1.005,0.9688,0,1.6658,0,2.9688" />
+        <GeometryDrawing Brush="#FFDCB67A"
+                         Geometry="F1M1,3L1,12C1,12.97,1.94,12.984,1.997,12.984L2,12.984 2,3 8,3 9,5 13,5 13,8 4,8 2,13 13,13 15,8 14,8 14,5C14,4,12.764,4,13,4L9.5,4 8.5,2 2,2C2,2,1,2,1,3" />
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+  <!-- A window, the Stride logo and a spark -->
+  <DrawingImage x:Key="ImageNewSolution">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <DrawingGroup>
+          <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M16,16L0,16 0,0 16,0z" />
+          <GeometryDrawing Brush="#FFF6F6F6"
+                           Geometry="F1M0,0.999700000000001L0,15.9997 7,15.9997 7,14.9997 16,14.9997 16,0.999700000000001z" />
+          <GeometryDrawing Brush="#FF414141" Geometry="F1M15,2L15,14 7,14 7,13 14,13 14,5 2,5 2,9 1,9 1,2z" />
+          <GeometryDrawing Brush="#FFF0EFF1" Geometry="F1M2,5L2,9 7,9 7,13 14,13 14,5z" />
+        </DrawingGroup>
+        <DrawingGroup>
+          <DrawingGroup.Transform>
+            <TransformGroup>
+              <ScaleTransform ScaleX="0.36" ScaleY="0.36" />
+              <TranslateTransform X="0.3" Y="8.6" />
+            </TransformGroup>
+          </DrawingGroup.Transform>
+          <GeometryDrawing Brush="#FFE2324E"
+                           Geometry="F1 M9.3457031,0.17382812L1.5566406,4.7675781 9,9.140625 16.791016,4.5488281 9.3457031,0.17382812z M0.86132812,5.9941406L0.86132812,9.5488281 8.3046875,13.923828 8.3046875,10.369141 0.86132812,5.9941406z M13.417969,8.1816406L9.6953125,10.369141 9.6953125,13.923828 16.443359,9.9589844 13.417969,8.1816406z M17.140625,11.185547L14.810547,12.554688 17.140625,13.923828 17.140625,11.185547z M4.4140625,13.248047L1.0117188,15.171875 8.9785156,19.826172 16.705078,15.279297 13.417969,13.373047 9,15.96875 4.4140625,13.248047z" />
+        </DrawingGroup>
+        <DrawingGroup>
+          <DrawingGroup.Transform>
+            <TransformGroup>
+              <ScaleTransform ScaleX="0.4" ScaleY="0.4" />
+              <TranslateTransform X="9" Y="0.5" />
+            </TransformGroup>
+          </DrawingGroup.Transform>
+          <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M16,16L0,16 0,0 16,0z" />
+          <GeometryDrawing Brush="#FFF6F6F6"
+                           Geometry="F1M13.9736,8.9829L12.0156,8.9829 13.3096,10.2759 11.2196,12.3599 9.9996,11.1409 9.9996,12.9999 7.0016,12.9999 7.0016,11.0129 5.6536,12.3609 3.5676,10.2749 4.8596,8.9829 2.9996,8.9829 2.9996,5.9999 4.8596,5.9999 3.5666,4.7069 5.6546,2.6209 7.0176,3.9839 7.0176,1.9999 9.9996,1.9999 9.9996,3.8429 11.2236,2.6199 13.3086,4.7089 12.0156,5.9999 13.9736,5.9999z" />
+          <GeometryDrawing Brush="#FFC27D1A"
+                           Geometry="F1M8.8345,6.4214L9.5055,7.0944 11.8945,4.7074 11.2225,4.0344z M4.9815,10.2754L5.6535,10.9474 8.0405,8.5604 7.3675,7.8874z M9.5725,7.0004L9.5705,7.9824 12.9735,7.9834 12.9735,7.0004z M4.0005,7.9824L7.4015,7.9824 7.4015,7.0004 4.0005,7.0004z M9.5055,7.8874L8.8335,8.5604 11.2205,10.9474 11.8945,10.2754z M5.6535,4.0344L4.9805,4.7074 7.3675,7.0934 8.0395,6.4214z M9.0005,8.5974L8.0025,8.5974 8.0025,11.9994 9.0005,11.9994z M9.0005,6.4004L8.0185,6.4004 8.0185,2.9994 9.0005,2.9994z" />
+        </DrawingGroup>
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+  <!-- A window and a blue arrow that turns -->
+  <DrawingImage x:Key="ImageReloadProject">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <DrawingGroup>
+          <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M16,16L0,16 0,0 16,0z" />
+          <GeometryDrawing Brush="#FFF6F6F6" Geometry="F1M0,15L16,15 16,1 0,1z" />
+          <GeometryDrawing Brush="#FF424242" Geometry="F1M14,13L2,13 2,5 14,5z M1,14L15,14 15,2 1,2z" />
+          <GeometryDrawing Brush="#FFEFEFF0" Geometry="F1M14,13L2,13 2,5 14,5z" />
+        </DrawingGroup>
+        <DrawingGroup>
+          <DrawingGroup.Transform>
+            <TransformGroup>
+              <ScaleTransform ScaleX="0.3" ScaleY="0.3"/>
+              <TranslateTransform X="11" Y="10"/>
+            </TransformGroup>
+          </DrawingGroup.Transform>
+          <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M16,16L0,16 0,0 16,0z" />
+          <GeometryDrawing Brush="#FFF6F6F6" Geometry="F1M16,8C16,12.411 12.411,16 8,16 3.589,16 0,12.411 0,8 0,6.597 0.384,5.212 1.088,4L0,4 0,0 8,0 8,8 4,8C4,10.206 5.794,12 8,12 10.206,12 12,10.206 12,8 12,6.656 11.331,5.41 10.21,4.666L9.377,4.112 11.592,0.78 12.425,1.333C14.663,2.822,16,5.314,16,8" />
+          <GeometryDrawing Brush="#FF00529C" Geometry="F1M15,8C15,11.859 11.859,15 8,15 4.14,15 1,11.859 1,8 1,6.076 1.801,4.292 3.121,3L1,3 1,1 7,1 7,7 5,7 5,4.002C3.766,4.931 3,6.401 3,8 3,10.757 5.243,13 8,13 10.757,13 13,10.757 13,8 13,6.321 12.164,4.763 10.764,3.833L11.871,2.167C13.83,3.469,15,5.649,15,8" />
+        </DrawingGroup>
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+
   <!--  Property edition icons  -->
   <DrawingImage x:Key="ImageAdd">
     <DrawingImage.Drawing>
@@ -899,6 +972,141 @@
   </DrawingImage>
 
   <!--  Solution explorer icons  -->
+  <!-- The items of the tree: packages and their references, projects by kind, asset and code roots, folders, dependencies -->
+  <DrawingImage x:Key="ImagePackage">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <DrawingGroup>
+          <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M16,16L0,16 0,0 16,0z" />
+          <GeometryDrawing Brush="#FFF6F6F6"
+                           Geometry="F1M0,0.999700000000001L0,15.9997 7,15.9997 7,14.9997 16,14.9997 16,0.999700000000001z" />
+          <GeometryDrawing Brush="#FF414141" Geometry="F1M15,2L15,14 7,14 7,13 14,13 14,5 2,5 2,9 1,9 1,2z" />
+          <GeometryDrawing Brush="#FFF0EFF1" Geometry="F1M2,5L2,9 7,9 7,13 14,13 14,5z" />
+        </DrawingGroup>
+        <DrawingGroup>
+          <DrawingGroup.Transform>
+            <TransformGroup>
+              <ScaleTransform ScaleX="0.7" ScaleY="0.7" />
+              <TranslateTransform X="0.3" Y="10" />
+            </TransformGroup>
+          </DrawingGroup.Transform>
+          <GeometryDrawing Brush="#8F0520"
+                           Geometry="F1 M0,6.5 L 1.5,6.5 3,4.5 6,4.5 7.5,6.5 9,6.5 7,3.5 2,3.5z M0,0 L 1.5,0 3,2 6,2 7.5,0 9,0 7,3 2,3z " />
+        </DrawingGroup>
+
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+  <DrawingImage x:Key="ImagePackageReference">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <DrawingGroup>
+          <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M16,16L0,16 0,0 16,0z" />
+          <GeometryDrawing Brush="#FFF6F6F6"
+                           Geometry="F1M0,0.999700000000001L0,15.9997 7,15.9997 7,14.9997 16,14.9997 16,0.999700000000001z" />
+          <GeometryDrawing Brush="#FF414141" Geometry="F1M15,2L15,14 7,14 7,13 14,13 14,5 2,5 2,9 1,9 1,2z" />
+          <GeometryDrawing Brush="#FFF0EFF1" Geometry="F1M2,5L2,9 7,9 7,13 14,13 14,5z" />
+        </DrawingGroup>
+        <DrawingGroup>
+          <DrawingGroup.Transform>
+            <TransformGroup>
+              <ScaleTransform ScaleX="0.7" ScaleY="0.7" />
+              <TranslateTransform X="0.3" Y="10" />
+            </TransformGroup>
+          </DrawingGroup.Transform>
+          <GeometryDrawing Brush="#8F0520"
+                           Geometry="F1 M0,6.5 L 1.5,6.5 3,4.5 6,4.5 7.5,6.5 9,6.5 7,3.5 2,3.5z M0,0 L 1.5,0 3,2 6,2 7.5,0 9,0 7,3 2,3z " />
+        </DrawingGroup>
+
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+  <DrawingImage x:Key="ImageRootFolder">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M16,16L0,16 0,0 16,0z" />
+        <GeometryDrawing Brush="#FFF6F6F6"
+                         Geometry="F1M16,3.5L16,10.5C16,11.327,15.327,12,14.5,12L9,12 9,16 0,16 0,5 2,5 2,1.5C2,0.673,2.673,0,3.5,0L10.618,0 11.618,2 14.5,2C15.327,2,16,2.673,16,3.5" />
+        <GeometryDrawing Brush="#FFDBB679"
+                         Geometry="F1M4,3L4,2 9,2 9.5,3z M14.5,3L11,3 10,1 3.5,1C3.224,1,3,1.224,3,1.5L3,5 5.621,5 9,8.379 9,11 14.5,11C14.776,11,15,10.776,15,10.5L15,3.5C15,3.224,14.776,3,14.5,3" />
+        <GeometryDrawing Brush="#FF424242"
+                         Geometry="F1M5,9L5,7.207 6.793,9z M7,14L2,14 2,7 4,7 4,10 7,10z M5.207,6L1,6 1,15 8,15 8,8.793z" />
+        <GeometryDrawing Brush="#FFEFEFF0" Geometry="F1M3.9996,1.9996L3.9996,3.0006 9.5006,3.0006 8.9996,1.9996z" />
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+
+  <DrawingImage x:Key="ImageFolder">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <DrawingGroup.Children>
+          <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M0,0L16,0 16,16 0,16z" />
+          <GeometryDrawing Brush="#FFF6F6F6"
+                           Geometry="F1M1.5,1L9.61,1 10.61,3 13.496,3C14.323,3,14.996,3.673,14.996,4.5L14.996,12.5C14.996,13.327,14.323,14,13.496,14L1.5,14C0.673,14,0,13.327,0,12.5L0,2.5C0,1.673,0.673,1,1.5,1" />
+          <GeometryDrawing Brush="#FFDCB67A"
+                           Geometry="F1M2,3L8.374,3 8.874,4 2,4z M13.496,4L10,4 9.992,4 8.992,2 1.5,2C1.225,2,1,2.224,1,2.5L1,12.5C1,12.776,1.225,13,1.5,13L13.496,13C13.773,13,13.996,12.776,13.996,12.5L13.996,4.5C13.996,4.224,13.773,4,13.496,4" />
+          <GeometryDrawing Brush="#FFEFEFF0" Geometry="F1M2,3L8.374,3 8.874,4 2,4z" />
+        </DrawingGroup.Children>
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+  <DrawingImage x:Key="ImageDepsRoot">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <DrawingGroup.Children>
+          <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M16,16L0,16 0,0 16,0z" />
+          <GeometryDrawing Brush="#FFF6F6F6"
+                           Geometry="F1M8.0001,3.0004L8.0001,6.0004 6.0001,6.0004 6.0001,4.0004 9.99999999997669E-05,4.0004 9.99999999997669E-05,10.9994 6.0001,10.9994 6.0001,8.9994 8.0001,8.9994 8.0001,12.0004 16.0001,12.0004 16.0001,3.0004z" />
+          <GeometryDrawing Brush="#FF414141" Geometry="F1M1,10L5,10 5,5 1,5z" />
+          <GeometryDrawing Brush="#FF414141" Geometry="F1M9,11L15,11 15,4 9,4z" />
+          <GeometryDrawing Brush="#FF414141" Geometry="F1M6,8L8,8 8,7 6,7z" />
+        </DrawingGroup.Children>
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+
+  <DrawingImage x:Key="ImageProjectExecutable">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <DrawingGroup.Children>
+          <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M16,16L0,16 0,0 16,0z" />
+          <GeometryDrawing Brush="#FFF6F6F6" Geometry="F1M0,15L16,15 16,1 0,1z" />
+          <GeometryDrawing Brush="#FF424242" Geometry="F1M14,13L2,13 2,5 14,5z M1,14L15,14 15,2 1,2z" />
+          <GeometryDrawing Brush="#FFEFEFF0" Geometry="F1M14,13L2,13 2,5 14,5z" />
+        </DrawingGroup.Children>
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+
+  <DrawingImage x:Key="ImageProjectLibrary">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <DrawingGroup>
+          <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M16,16L0,16 0,0 16,0z" />
+          <GeometryDrawing Brush="#FFF6F6F6"
+                           Geometry="F1M1.9998,-0.000199999999999534L1.9998,15.9998 15.0008,15.9998 15.0008,4.3788 10.6208,-0.000199999999999534z" />
+          <GeometryDrawing Brush="#424242"
+                           Geometry="F1M13,14L9,14 7,14 4,14 4,2 9,2 9,6 13,6z M10,2.207L12.793,5 10,5z M10.207,1L3,1 3,15 14,15 14,4.793z" />
+          <GeometryDrawing Brush="#FFEFEFF0" Geometry="F1M13,5L10,5 10,2z M9,6L9,2 4,2 4,6 4,14 9,14 13,14 13,6z" />
+        </DrawingGroup>
+        <DrawingGroup>
+          <DrawingGroup.Transform>
+            <TransformGroup>
+              <ScaleTransform />
+              <SkewTransform />
+              <RotateTransform />
+              <TranslateTransform X="-3" Y="2.5" />
+            </TransformGroup>
+          </DrawingGroup.Transform>
+          <GeometryDrawing Brush="#00FFFFFF" Geometry="F1M16,16L0,16 0,0 16,0z" />
+          <GeometryDrawing Brush="#FF378A33"
+                           Geometry="F1M12,7L11,7 11,6 12,6z M14,6L14,5 13,5 13,4 12,4 12,5 11,5 11,4 10,4 10,5 9,5 9,6 10,6 10,7 9,7 9,8 10,8 10,9 11,9 11,8 12,8 12,9 13,9 13,8 14,8 14,7 13,7 13,6z" />
+        </DrawingGroup>
+
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+
   <DrawingImage x:Key="ImageExpandAssetFolders">
     <DrawingImage.Drawing>
       <DrawingGroup>

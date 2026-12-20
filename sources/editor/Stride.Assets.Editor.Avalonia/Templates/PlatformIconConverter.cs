@@ -6,11 +6,13 @@ using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Markup.Xaml.Styling;
 using Stride.Core;
+using Stride.Core.Assets;
 
 namespace Stride.Assets.Editor.Avalonia.Templates;
 
 /// <summary>
-/// Converts a <see cref="PlatformType"/> to its icon (the <c>ImagePlatform*</c> resources of the core editor views).
+/// Converts a <see cref="PlatformType"/> to its icon (the <c>ImagePlatform*</c> resources of the core editor views), and a
+/// <see cref="ProjectType"/> to the icon of that kind of project (<c>ImageProject*</c>).
 /// </summary>
 public sealed class PlatformIconConverter : IValueConverter
 {
@@ -24,11 +26,17 @@ public sealed class PlatformIconConverter : IValueConverter
     /// <inheritdoc/>
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (value is not PlatformType platform)
+        var key = value switch
+        {
+            PlatformType platform => $"ImagePlatform{platform}",
+            ProjectType project => $"ImageProject{project}",
+            _ => null,
+        };
+        if (key is null)
             return null;
         try
         {
-            return Images.Value.TryGetResource($"ImagePlatform{platform}", null, out var image) ? image : null;
+            return Images.Value.TryGetResource(key, null, out var image) ? image : null;
         }
         catch (Exception)
         {

@@ -55,7 +55,8 @@
 
     <DockPanel Grid.Column="2">
       <!-- The view of the selected curve -->
-      <sd:ToolBarTray DockPanel.Dock="Top" IsVisible="{Binding SelectedCurve, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Border Classes="toolBand" DockPanel.Dock="Top" Padding="0" IsVisible="{Binding SelectedCurve, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <sd:ToolBarTray>
         <sd:ToolBar Name="ViewToolBar">
           <ToggleButton Name="TrackerToggleButton" IsChecked="True"
                         ToolTip.Tip="{sd:LocalizeString Show or hide the tracker, Context=ToolTip}">
@@ -130,6 +131,7 @@
           </ContentControl>
         </sd:ToolBar>
       </sd:ToolBarTray>
+      </Border>
 
       <!-- The curve area -->
       <Grid Name="CurveArea" Background="Transparent" Margin="20" Focusable="True">

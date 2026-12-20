@@ -9,6 +9,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
 using MarkView.Avalonia;
 using MarkView.Avalonia.Rendering;
 using Stride.Assets;
@@ -21,6 +22,7 @@ using Stride.Core.Assets.Editor.Settings;
 using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Diagnostics;
 using Stride.Core.IO;
+using Stride.Core.Presentation.Avalonia.Drawing;
 using Stride.Core.Presentation.Avalonia.Extensions;
 using Stride.Core.Presentation.Avalonia.Services;
 using Stride.Core.Presentation.Avalonia.Windows;
@@ -98,7 +100,9 @@ public partial class App : Application
         InitializeLogging();
         InitializeLanguage();
         SetAccent(GameStudioEditorSettings.ThemeAccent.GetValue().ToAvaloniaColor());
-        SetVariant(GameStudioEditorSettings.ThemeVariant.GetValue());
+        RequestedThemeVariant = ToThemeVariant(GameStudioEditorSettings.ThemeVariant.GetValue());
+        // The icons are drawn for a light background
+        ThemedIcons.Enable();
         GameStudioEditorSettings.ThemeAccent.ChangesValidated += ThemeAccent_ChangesValidated;
         GameStudioEditorSettings.ThemeVariant.ChangesValidated += ThemeVariant_ChangesValidated;
         // Floating windows of the OS, or drawn inside the main window; the setting applies to the next window that floats
@@ -119,23 +123,18 @@ public partial class App : Application
             if (sender is SettingsKey<string> setting)
             {
                 var accent = GetPalette()?.Accent ?? default;
-                switch (setting.GetValue())
+                var variant = ToThemeVariant(setting.GetValue());
+                // Following the system, either palette may show
+                if (variant == ThemeVariant.Default)
                 {
-                    case nameof(ThemeVariant.Dark):
-                        SetAccent(accent, ThemeVariant.Dark);
-                        SetVariant(nameof(ThemeVariant.Dark));
-                        break;
-                    case nameof(ThemeVariant.Light):
-                        SetAccent(accent, ThemeVariant.Light);
-                        SetVariant(nameof(ThemeVariant.Light));
-                        break;
-                    default:
-                        // we don't know which variant is the system one
-                        SetAccent(accent, ThemeVariant.Dark);
-                        SetAccent(accent, ThemeVariant.Light);
-                        SetVariant(nameof(ThemeVariant.Default));
-                        break;
+                    SetAccent(accent, ThemeVariant.Dark);
+                    SetAccent(accent, ThemeVariant.Light);
                 }
+                else
+                {
+                    SetAccent(accent, variant);
+                }
+                RequestedThemeVariant = variant;
             }
         }
 
@@ -153,30 +152,48 @@ public partial class App : Application
             }
         }
 
-        void SetVariant(string variant)
+        static ThemeVariant ToThemeVariant(string name) => name switch
         {
-            RequestedThemeVariant = variant switch
-            {
-                nameof(ThemeVariant.Dark) => ThemeVariant.Dark,
-                nameof(ThemeVariant.Light) => ThemeVariant.Light,
-                _ => ThemeVariant.Default
-            };
-        }
+            GameStudioEditorSettings.ThemeLight => ThemeVariant.Light,
+            GameStudioEditorSettings.ThemeSystem => ThemeVariant.Default,
+            _ => ThemeVariant.Dark,
+        };
     }
 
     public override void OnFrameworkInitializationCompleted()
     {
         InitializeMarkdownViewer();
 
-        // The initial session opens once the main window (or view) is up: the progress window and the message boxes of the
-        // loading are dialogs of the main window, which must be visible by then
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             RegisterProjectTemplates();
             var mainWindow = new MainWindow();
             desktop.MainWindow = mainWindow;
             Restart();
-            mainWindow.Opened += (_, _) => OpenInitialSession();
+            if (GetInitialSessionPath() is null)
+            {
+                // The project selection window is a dialog of the main window, which must be visible by then
+                mainWindow.Opened += async (_, _) => await OpenInitialSessionAsync();
+            }
+            else
+            {
+                // The main window shows once the session it starts with has loaded: until then, only the windows of the loading
+                // show (its progress, its questions), on their own. The lifetime shows its main window when it starts: it gets
+                // it back right after.
+                desktop.MainWindow = null;
+                Dispatcher.UIThread.Post(async () =>
+                {
+                    desktop.MainWindow = mainWindow;
+                    try
+                    {
+                        await OpenInitialSessionAsync();
+                    }
+                    finally
+                    {
+                        mainWindow.Show();
+                    }
+                });
+            }
         }
         else if (ApplicationLifetime is ISingleViewApplicationLifetime singleViewPlatform)
         {
@@ -184,14 +201,14 @@ public partial class App : Application
             var mainView = new MainView();
             singleViewPlatform.MainView = mainView;
             Restart();
-            mainView.Loaded += (_, _) => OpenInitialSession();
+            mainView.Loaded += async (_, _) => await OpenInitialSessionAsync();
         }
     }
 
     /// <summary>
     /// Opens the session the editor starts with, if any (see <see cref="GetInitialSessionPath"/>), guarded against a crash loop.
     /// </summary>
-    private async void OpenInitialSession()
+    private async Task OpenInitialSessionAsync()
     {
         if (mainViewModel is not { } viewModel)
             return;
@@ -204,7 +221,7 @@ public partial class App : Application
             Log.Error("The plugin loading markers could not be checked.", e);
         }
         if (GetInitialSessionPath() is { } initialPath)
-            viewModel.OpenInitialSessionCommand.Execute(initialPath);
+            await viewModel.OpenInitialSessionAsync(initialPath);
         else
             // No session to open: the project selection window (its Cancel exits the editor)
             viewModel.SelectInitialProjectCommand.Execute();
@@ -440,7 +457,7 @@ public partial class App : Application
         serviceProvider.RegisterService(new EditorDebugService(serviceProvider));
         // The notification bar of the main view: the dialog service shows the background operations there
         serviceProvider.RegisterService(new NotificationsViewModel(serviceProvider));
-        serviceProvider.RegisterService(new EditorDialogService(serviceProvider));
+        serviceProvider.RegisterService(new EditorDialogService(serviceProvider) { ApplicationName = StrideGameStudio.EditorName });
         return serviceProvider;
     }
 }

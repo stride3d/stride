@@ -39,7 +39,7 @@ public partial class AssetExplorerView : UserControl
 
     // The room that a tile takes around its thumbnail: its border and the padding of its item, then its name and its type
     private const double TileHorizontalRoom = 12.0;
-    private const double TileVerticalRoom = 64.0;
+    private const double TileVerticalRoom = 62.0;
 
     private readonly List<MenuItem> assetCommandItems = [];
     private VirtualizingTilePanel? tilePanel;
