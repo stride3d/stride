@@ -17,9 +17,8 @@ public class GameContextWinUI3 : GameContext<ISwapChainPanelProvider>
     /// <param name="panel">The panel provider the game renders into.</param>
     /// <param name="requestedWidth">The requested back-buffer width, in pixels.</param>
     /// <param name="requestedHeight">The requested back-buffer height, in pixels.</param>
-    /// <param name="isUserManagingRun">Whether the caller manages the game loop.</param>
-    public GameContextWinUI3(ISwapChainPanelProvider panel, int requestedWidth = 0, int requestedHeight = 0, bool isUserManagingRun = false)
-        : base(panel ?? throw new ArgumentNullException(nameof(panel)), requestedWidth, requestedHeight, isUserManagingRun)
+    public GameContextWinUI3(ISwapChainPanelProvider panel, int requestedWidth = 0, int requestedHeight = 0)
+        : base(panel ?? throw new ArgumentNullException(nameof(panel)), requestedWidth, requestedHeight)
     {
         ContextType = AppContextType.WinUI3;
     }

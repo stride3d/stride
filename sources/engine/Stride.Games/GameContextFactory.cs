@@ -73,10 +73,9 @@ namespace Stride.Games
         /// <param name="panel">The panel provider the game renders into.</param>
         /// <param name="requestedWidth">The requested back-buffer width, in pixels.</param>
         /// <param name="requestedHeight">The requested back-buffer height, in pixels.</param>
-        /// <param name="isUserManagingRun">Whether the caller manages the game loop.</param>
-        public static GameContext NewGameContextWinUI3(Stride.Graphics.ISwapChainPanelProvider panel, int requestedWidth = 0, int requestedHeight = 0, bool isUserManagingRun = false)
+        public static GameContext NewGameContextWinUI3(Stride.Graphics.ISwapChainPanelProvider panel, int requestedWidth = 0, int requestedHeight = 0)
         {
-            return new GameContextWinUI3(panel, requestedWidth, requestedHeight, isUserManagingRun);
+            return new GameContextWinUI3(panel, requestedWidth, requestedHeight);
         }
 
         public static GameContext NewGameContextiOS()
