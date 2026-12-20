@@ -324,6 +324,11 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           token: ${{ steps.release.outputs.token }}  # push the cli/<version> tag
+
+      # GitHub refuses this job's tag push when the workflows of the branch changed since the build: stop here, not halfway
+      - name: Check that Deploy can push its tags
+        shell: pwsh
+        run: ./.github/scripts/check-deploy-workflows.ps1 -Branch $env:GITHUB_REF_NAME -Tags "cli/${{ needs.Package.outputs.version }}"
       # package.proj loads the build tasks DLL, an LFS file.
       - uses: ./.github/actions/lfs-pull
 

@@ -443,6 +443,14 @@ jobs:
           fetch-tags: true
           token: ${{ steps.release.outputs.token }}  # push the tag and the post-release version-bump commit
 
+      # GitHub refuses this job's tag push when the workflows of the branch changed since the build: stop here, not halfway
+      - name: Check that Deploy can push its tags
+        shell: pwsh
+        run: |
+          $tags = @("releases/$env:VERSION")
+          if ($env:SAMPLES_VERSION) { $tags += "samples/$env:SAMPLES_VERSION" }
+          ./.github/scripts/check-deploy-workflows.ps1 -Branch $env:GITHUB_REF_NAME -Tags $tags
+
       # Before anything is signed or published, the draft release as the release manager saved it, which is what gets
       # published: each bullet left under Not in the upgrade guide yet becomes its entry of Breaking and behavior changes
       # once a section of the guide cites its pull request, and its links to doc.stride3d.net must answer. A change is

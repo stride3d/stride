@@ -346,6 +346,14 @@ jobs:
           fetch-tags: true
           token: ${{ steps.release.outputs.token }}  # push the launcher/<version> tag
 
+      # GitHub refuses this job's tag push when the workflows of the branch changed since the build: stop here, not halfway
+      - name: Check that Deploy can push its tags
+        shell: pwsh
+        run: |
+          $tags = @("launcher/$env:TOOL_VERSION")
+          if ('${{ needs.Package.outputs.setup-built }}' -eq 'true') { $tags += "launcher-setup/$env:SETUP_VERSION" }
+          ./.github/scripts/check-deploy-workflows.ps1 -Branch $env:GITHUB_REF_NAME -Tags $tags
+
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
