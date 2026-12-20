@@ -774,8 +774,9 @@ runs:
 
         Add a section for a change that a developer learns to use, or that changes how they work, and
         that no section covers. A smaller change worth a line goes in the section of its area when one
-        lists such changes, as a bullet like its others; else in a `### 🎁 And also` section at the
-        end, which you add when the page has none: one bullet per area, like
+        lists such changes, as a bullet like its others; else in the "And also" section of the page,
+        whatever its emoji, as a bullet of its area. When the page has none, add `### 🎁 And also` at
+        the end: one bullet per area, like
         `- 🖥️ **Game Studio**: what changed for the developer`, with no credits line. Leave out what a
         developer would not notice. Write no `Since Stride` line on a new section.
         EOF
