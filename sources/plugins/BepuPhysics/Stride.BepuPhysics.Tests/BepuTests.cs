@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Linq;
 using BepuPhysics.Collidables;
 using BepuPhysics.CollisionDetection;
+using BufferPool = BepuUtilities.Memory.BufferPool;
+using NRigidPose = BepuPhysics.RigidPose;
 using Stride.BepuPhysics.Components;
 using Stride.BepuPhysics.Constraints;
 using Stride.BepuPhysics.Debug;
@@ -83,6 +85,44 @@ namespace Stride.BepuPhysics.Tests
             collisions.Set(CollisionLayer.Layer3, CollisionLayer.Layer8, false);
 
             Assert.Equal(new CollisionMatrix(), collisions);
+        }
+
+        [Fact]
+        public static void ConvexHullRotationLocalAppliesToRecenteringOffset()
+        {
+            Vector3[] points =
+            [
+                new(0, 0, 0),
+                new(2, 0, 0),
+                new(0, 2, 0),
+                new(0, 0, 2),
+            ];
+            var hull = new DecomposedHulls([new DecomposedHulls.DecomposedMesh([new DecomposedHulls.Hull(points, [])])]);
+            var collider = new ConvexHullCollider { Hull = hull };
+            var pool = new BufferPool();
+            var shapes = new Shapes(pool, 1);
+            var builder = new CompoundBuilder(pool, shapes, 1);
+
+            try
+            {
+                var position = new System.Numerics.Vector3(1, 2, 3);
+                var orientation = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, MathF.PI / 2);
+                var localPose = new NRigidPose(position, orientation);
+
+                collider.AddToCompoundBuilder(null!, pool, ref builder, localPose);
+
+                var center = new System.Numerics.Vector3(0.5f);
+                var expected = position + System.Numerics.Vector3.Transform(center, orientation);
+                var actual = builder.Children[0].LocalPose.Position;
+                Assert.True((actual - expected).Length() < 0.0001f, $"Expected hull center {expected}, got {actual}");
+            }
+            finally
+            {
+                builder.Dispose();
+                shapes.Dispose();
+                collider.OnDetach(pool);
+                pool.Clear();
+            }
         }
 
         [Fact]
