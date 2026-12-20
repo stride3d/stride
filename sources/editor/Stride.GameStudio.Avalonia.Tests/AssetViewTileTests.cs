@@ -133,9 +133,11 @@ public sealed class AssetViewTileTests
     {
         var images = badge.GetVisualDescendants().OfType<Image>().Where(x => x.IsVisible).ToList();
         var image = Assert.Single(images);
+        // The icon of the image, which the dark theme shows with converted colors
+        var icon = image.GetBaseValue(Image.SourceProperty).GetValueOrDefault();
         foreach (var key in new[] { "ImageAssetIsRoot", "ImageAssetIsIndirectlyIncluded", "ImageAssetIsOverridden", "ImageAssetIsExcluded" })
         {
-            if (badge.TryFindResource(key, out var resource) && ReferenceEquals(resource, image.Source))
+            if (badge.TryFindResource(key, out var resource) && ReferenceEquals(resource, icon))
                 return key;
         }
         return null;

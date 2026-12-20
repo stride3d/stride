@@ -22,6 +22,7 @@ using Stride.Core.Assets.Editor.Settings;
 using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Diagnostics;
 using Stride.Core.IO;
+using Stride.Core.Presentation.Avalonia.Drawing;
 using Stride.Core.Presentation.Avalonia.Extensions;
 using Stride.Core.Presentation.Avalonia.Services;
 using Stride.Core.Presentation.Avalonia.Windows;
@@ -100,6 +101,8 @@ public partial class App : Application
         InitializeLanguage();
         SetAccent(GameStudioEditorSettings.ThemeAccent.GetValue().ToAvaloniaColor());
         RequestedThemeVariant = ToThemeVariant(GameStudioEditorSettings.ThemeVariant.GetValue());
+        // The icons are drawn for a light background
+        ThemedIcons.Enable();
         GameStudioEditorSettings.ThemeAccent.ChangesValidated += ThemeAccent_ChangesValidated;
         GameStudioEditorSettings.ThemeVariant.ChangesValidated += ThemeVariant_ChangesValidated;
         // Floating windows of the OS, or drawn inside the main window; the setting applies to the next window that floats
