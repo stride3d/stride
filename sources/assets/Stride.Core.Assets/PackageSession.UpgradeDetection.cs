@@ -29,8 +29,9 @@ partial class PackageSession
         // confirmed before it
         return RevertedUnfinishedUpgrade is null ? result : [];
 
-        // As in PreLoadPackageDependencies, a project gets the upgraders of the projects it references: an executable
-        // gets Stride through its game library, and its code is migrated with the library's
+        // As in PreLoadPackageDependencies, a project gets the upgraders of the projects it references that it has no reference
+        // of its own to: an executable gets Stride through its game library, and its code is migrated with the library's. Its
+        // own references name the version its code was written for.
         List<(PendingCodeUpgrade Code, PendingPackageUpgrade Package)>? Detect(SolutionProject project)
         {
             if (upgradesPerProject.TryGetValue(project, out var detected))
@@ -59,6 +60,7 @@ partial class PackageSession
             }
             var sourceFiles = SourceFilesOf(msProject);
 
+            var referencedUpgrades = new List<(PendingCodeUpgrade Code, PendingPackageUpgrade Package)>();
             foreach (var projectReference in msProject.GetItems("ProjectReference").ToList())
             {
                 var projectFile = new UFile(Path.Combine(Path.GetDirectoryName(projectPath)!, projectReference.EvaluatedInclude));
@@ -66,15 +68,12 @@ partial class PackageSession
                     continue;
 
                 // PreLoadPackageDependencies stops the upgrade of a project that references a project not upgraded
-                if (Detect(referencedProject) is not { } referencedUpgrades)
+                if (Detect(referencedProject) is not { } upgradesOfReference)
                     return upgradesPerProject[project] = null;
-                foreach (var (code, package) in referencedUpgrades)
-                {
-                    if (!upgrades.Any(x => x.Code.Upgrader == code.Upgrader))
-                        upgrades.Add((code with { ProjectFullPath = project.FullPath, SourceFiles = sourceFiles }, package));
-                }
+                referencedUpgrades.AddRange(upgradesOfReference);
             }
 
+            var ownUpgraders = new HashSet<PackageUpgrader>();
             foreach (var packageReference in msProject.GetItems("PackageReference"))
             {
                 if (!packageReference.HasMetadata("Version")
@@ -85,6 +84,7 @@ partial class PackageSession
                 var upgrader = AssetRegistry.GetPackageUpgrader(packageReference.EvaluatedInclude);
                 if (upgrader is null)
                     continue;
+                ownUpgraders.Add(upgrader);
                 var raisedByHandFrom = FindRaisedByHandFrom(project.Package, msProject, upgrader, range.MinVersion, loadParameters);
                 // Already at/above the target, or below the minimum supported (the real upgrade path reports that).
                 if ((range.MinVersion >= upgrader.Attribute.UpdatedVersionRange.MinVersion && raisedByHandFrom is null)
@@ -100,6 +100,12 @@ partial class PackageSession
                     {
                         RaisedByHandTo = raisedByHandFrom is not null ? range.MinVersion : null,
                     }));
+            }
+
+            foreach (var (code, package) in referencedUpgrades)
+            {
+                if (!ownUpgraders.Contains(code.Upgrader) && !upgrades.Any(x => x.Code.Upgrader == code.Upgrader))
+                    upgrades.Add((code with { ProjectFullPath = project.FullPath, SourceFiles = sourceFiles }, package));
             }
 
             if (upgrades.Count == 0)

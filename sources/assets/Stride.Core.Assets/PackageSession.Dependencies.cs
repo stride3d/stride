@@ -137,6 +137,8 @@ partial class PackageSession
             log.Verbose($"Process dependencies for {project.Name}...");
 
             var packageReferences = new Dictionary<string, PackageVersionRange>();
+            // The upgrades of the projects it references, which it gets for the upgraders it has no package reference of its own to
+            var referencedPackageUpgrades = new List<PendingPackageUpgrade>();
 
             // Check if there is any package upgrade to do
             var pendingPackageUpgrades = new List<PendingPackageUpgrade>();
@@ -229,16 +231,7 @@ partial class PackageSession
                                 // versions, and the session uses those when they are newer (e.g. switching to an older local build).
                                 if (dependencyPackageUpgraders.Count > 0)
                                     referencesUpgraded = true;
-
-                                foreach (var dependencyPackageUpgrader in dependencyPackageUpgraders)
-                                {
-                                    // Make sure this upgrader is not already added
-                                    if (!pendingPackageUpgrades.Any(x => x.DependencyPackage == dependencyPackageUpgrader.DependencyPackage))
-                                    {
-                                        // Note: it's important to clone because once upgraded, each instance will have its Dependency.Version tested/updated
-                                        pendingPackageUpgrades.Add(dependencyPackageUpgrader.Clone());
-                                    }
-                                }
+                                referencedPackageUpgrades.AddRange(dependencyPackageUpgraders);
                             }
                         }
                     }
@@ -310,6 +303,15 @@ partial class PackageSession
 
                     pendingPackageUpgrades.Add(new PendingPackageUpgrade(packageUpgrader, new PackageDependency(dependencyName, dependencyVersion), null));
                 }
+            }
+
+            // Its own references name the version its code was written for: an executable gets Stride through its game library
+            var ownUpgraders = packageReferences.Keys.Select(AssetRegistry.GetPackageUpgrader).ToHashSet();
+            foreach (var referencedPackageUpgrade in referencedPackageUpgrades)
+            {
+                // Cloned: once upgraded, each instance has its Dependency.Version tested and updated
+                if (!ownUpgraders.Contains(referencedPackageUpgrade.PackageUpgrader) && !pendingPackageUpgrades.Any(x => x.PackageUpgrader == referencedPackageUpgrade.PackageUpgrader))
+                    pendingPackageUpgrades.Add(referencedPackageUpgrade.Clone());
             }
 
             // Without an upgrade pending, the steps an upgrade kept unfinished left can run again now. Those that changed the
