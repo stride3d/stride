@@ -398,14 +398,7 @@ namespace Stride.Rendering.Images
                 {
                     // Local reflections
                     var rlrOutput = NewScopedRenderTarget2D(input.Width, input.Height, input.Format);
-                    if (environmentSpecularBuffer != null)
-                    {
-                        LocalReflections.SetInputSurfaces(currentInput, inputDepthTexture, normalsBuffer, specularRoughnessBuffer, environmentSpecularBuffer);
-                    }
-                    else
-                    {
-                        LocalReflections.SetInputSurfaces(currentInput, inputDepthTexture, normalsBuffer, specularRoughnessBuffer);
-                    }
+                    LocalReflections.SetInputSurfaces(currentInput, inputDepthTexture, normalsBuffer, specularRoughnessBuffer, environmentSpecularBuffer);
                     LocalReflections.SetOutput(rlrOutput);
                     LocalReflections.Draw(context);
                     currentInput = rlrOutput;
