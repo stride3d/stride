@@ -69,7 +69,6 @@
     <PackageReference Include="MarkView.Avalonia.Mermaid" />
     <PackageReference Include="MarkView.Avalonia.Svg" />
     <PackageReference Include="MarkView.Avalonia.SyntaxHighlighting" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
   </ItemGroup>
 
   <ItemGroup>
