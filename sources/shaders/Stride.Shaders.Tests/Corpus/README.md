@@ -206,8 +206,8 @@ Game tests, end-user sample tests and Game Studio opt in at startup. Set `STRIDE
 before launching one of these hosts to record its effect permutations. `STRIDE_SHADER_CORPUS_TAG=<source name>`
 can label the entries. The default tag is the test suite for a game test and the entry assembly name for other hosts.
 A host that runs several applications in one process, each with a game of its own, tags each one with the
-`ShaderCorpusSource` of its effect compiler (`EffectSystem.Compiler`). A process writes each permutation once, under
-the tag of the first compiler that compiles it.
+`ShaderCorpusSource` of its effect compiler (`EffectSystem.Compiler`). Each tag gets its own file for a permutation
+that several applications compile, and reading the folder merges them into one entry with every tag as a source.
 
 Games opt in from their own code. In a diagnostic build, call
 `Stride.Shaders.Compiler.ShaderCorpusCapture.Enable("shader-corpus")` before starting the game, or call
