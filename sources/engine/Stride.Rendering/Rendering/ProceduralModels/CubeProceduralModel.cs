@@ -12,26 +12,49 @@ using Stride.Graphics.GeometricPrimitives;
 namespace Stride.Rendering.ProceduralModels
 {
     /// <summary>
-    /// A cube procedural model
+    /// Describes how to generate a cube.
     /// </summary>
+    /// <remarks>
+    /// You can use this class to generate a 3D model of a cube procedurally using your own parameters.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// var modelDescriptor = new CubeProceduralModel(10f, 1f, 10f);
+    /// Entity.Get<ModelComponent>().Model = modelDescriptor.Generate(Services);
+    /// </code>
+    /// </example>
     [DataContract("CubeProceduralModel")]
     [Display("Cube")]
     public class CubeProceduralModel : PrimitiveProceduralModelBase
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="CubeProceduralModel"/> class.
+        /// Initializes a new instance of the <see cref="CubeProceduralModel"/> class with a 1x1x1 size.
         /// </summary>
-        public CubeProceduralModel()
+        public CubeProceduralModel() : this(Vector3.One) { }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="CubeProceduralModel"/> class with a size.
+        /// </summary>
+        /// <param name="sizeX"/>Size of the cube in the X axis.</param>
+        /// <param name="sizeY"/>Size of the cube in the Y axis.</param>
+        /// <param name="sizeZ"/>Size of the cube in the Z axis.</param>
+        public CubeProceduralModel(float sizeX, float sizeY, float sizeZ) : this(new(sizeX, sizeY, sizeZ)) { }
+        
+        /// <summary>
+        /// Initializes a new instance of the <see cref="CubeProceduralModel"/> class with a size.
+        /// </summary>
+        /// <param name="size">Size of the cube</param>
+        public CubeProceduralModel(Vector3 size)
         {
+            Size = size;
         }
 
         /// <summary>
         /// Gets or sets the size of the cube.
         /// </summary>
-        /// <value>The size.</value>
-        /// <userdoc>The size of the cube along the Ox, Oy and Oz axis.</userdoc>
+        /// <userdoc>The size of the cube along the X, Y and Z axis.</userdoc>
         [DataMember(10)]
-        public Vector3 Size { get; set; } = Vector3.One;
+        public Vector3 Size { get; set; }
 
         /// <summary>
         /// Gets or sets the number of cuts added along each edge of a face.
