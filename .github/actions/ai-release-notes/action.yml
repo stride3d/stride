@@ -1091,6 +1091,36 @@ runs:
                 s{\]\(\.\./(manual|api)/([^)#]*)\.md(#[^)]*)?\)}{](https://doc.stride3d.net/'"$MAJOR_MINOR"'/en/$1/$2.html$3)}g;
                 s{\]\(\.\./([^)#:]*)\.md(#[^)]*)?\)}{](https://doc.stride3d.net/en/$1.html$2)}g;
                 s{\]\(([\w.-]+)\.md(#[^)]*)?\)}{](https://doc.stride3d.net/en/release-notes/$1.html$2)}g' \
+            | perl -ne '
+                # A pair of images for the light and the dark theme, on two lines, becomes one <picture>: a release
+                # shows both images of a pair, as it ignores the #gh-light-mode-only and #gh-dark-mode-only of the page.
+                sub image {
+                  my ($line) = @_;
+                  if ($line =~ /^!\[([^\]]*)\]\(([^)\s#]+)#gh-(light|dark)-mode-only\)\s*$/) {
+                    my %image = (alt => $1, src => $2, mode => $3);
+                    $image{alt} =~ s/&/&amp;/g; $image{alt} =~ s/"/&quot;/g;
+                    return \%image;
+                  }
+                  return unless $line =~ /^<img\b([^>]*)>\s*$/;
+                  my $attributes = $1;
+                  return unless $attributes =~ /\bsrc="([^"#]+)#gh-(light|dark)-mode-only"/;
+                  my %image = (src => $1, mode => $2);
+                  $image{alt} = $attributes =~ /\balt="([^"]*)"/ ? $1 : "";
+                  $image{width} = $1 if $attributes =~ /\bwidth="([^"]*)"/;
+                  return \%image;
+                }
+                my $image = image($_);
+                if ($image && $held && $image->{mode} ne $held->{mode}) {
+                  my ($light, $dark) = $image->{mode} eq "light" ? ($image, $held) : ($held, $image);
+                  my $width = defined $light->{width} ? qq( width="$light->{width}") : "";
+                  print qq(<picture>\n  <source media="(prefers-color-scheme: dark)" srcset="$dark->{src}">\n  <img alt="$light->{alt}" src="$light->{src}"$width>\n</picture>\n);
+                  undef $held; undef $heldLine;
+                  next;
+                }
+                print $heldLine if defined $heldLine;
+                ($held, $heldLine) = $image ? ($image, $_) : (undef, undef);
+                print unless $image;
+                END { print $heldLine if defined $heldLine }' \
             | awk 'NF { p = 1 } p')
           if [ -n "$(tr -d '[:space:]' <<< "$TOUR")" ]; then
             echo "::notice::The tour is the Highlights$([ "$NEW_MINOR" = 1 ] || echo " of $SECTION_VERSION") of $DOCS_REPO master:en/release-notes/$MAJOR_MINOR.md."
