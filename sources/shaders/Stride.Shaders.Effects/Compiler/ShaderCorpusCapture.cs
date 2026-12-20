@@ -21,8 +21,8 @@ namespace Stride.Shaders.Compiler
         private static string? captureDirectory;
         private static readonly AsyncLocal<bool> NotRecording = new();
         private static readonly ConcurrentDictionary<string, string> Versions = new(StringComparer.Ordinal);
-        // The entries this process wrote to the capture folder, whatever their source
-        private static readonly ConcurrentDictionary<string, byte> Recorded = new(StringComparer.Ordinal);
+        // The entries this process wrote to the capture folder, by permutation and source
+        private static readonly ConcurrentDictionary<(string Id, string Source), byte> Recorded = new();
 
         /// <summary>
         /// The entry source when <c>STRIDE_SHADER_CORPUS_TAG</c> and the compiler's
@@ -80,9 +80,8 @@ namespace Stride.Shaders.Compiler
 
         /// <summary>
         /// Writes <paramref name="mixinTree"/> as a corpus entry file in the capture folder. Does nothing when capture is off,
-        /// inside <see cref="WithoutRecording{T}"/>, for a tree without a name, or when this permutation was already written:
-        /// by this process under any source (the first source that compiles it names it), or by another under the same
-        /// source. Never throws: a failed write only skips the entry.
+        /// inside <see cref="WithoutRecording{T}"/>, for a tree without a name, or when this permutation was already written
+        /// under the same source, by this process or another. Never throws: a failed write only skips the entry.
         /// </summary>
         /// <param name="mixinTree">The mixin tree given to the effect compiler, before the platform macros are added.</param>
         /// <param name="effectParameters">The parameters of the compile; their profile is part of the entry.</param>
@@ -117,15 +116,14 @@ namespace Stride.Shaders.Compiler
                     ?? Assembly.GetEntryAssembly()?.GetName().Name
                     ?? Process.GetCurrentProcess().ProcessName;
                 var entry = new ShaderCorpusEntry(mixinTree.Name, effectParameters.Profile, mixinTree, inMemorySource != null ? InMemoryClasses(mixinTree, inMemorySource) : null);
-                // One file per permutation in a process, whatever compiler compiles it again
-                if (!Recorded.TryAdd(entry.Id, 0))
+                // One file per permutation and tag: merging the folder gives each permutation every source that compiled it,
+                // whatever the order
+                if (!Recorded.TryAdd((entry.Id, tag), 0))
                     return;
                 entry.Sources.Add(tag);
                 foreach (var (upgrader, version) in Versions)
                     entry.Versions[upgrader] = version;
 
-                // One file per permutation and tag: two processes never write the same file, and merging the folder gives
-                // each permutation every source that compiled it, whatever the order
                 Directory.CreateDirectory(outputDirectory);
                 var safeTag = string.Concat(Array.ConvertAll(tag.ToCharArray(), c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_'));
                 var path = Path.Combine(outputDirectory, $"{entry.Id}.{safeTag}.json");

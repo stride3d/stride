@@ -81,7 +81,7 @@ public class ShaderCorpusCaptureTests
     }
 
     [Fact]
-    public void ThePermutationTakesTheSourceOfTheFirstCompilerThatCompilesIt()
+    public void ThePermutationTakesTheSourceOfEveryCompilerThatCompilesIt()
     {
         const string code = "shader CorpusSourceFill { RWBuffer<float> Output; [numthreads(1, 1, 1)] void CSMain() { Output[0] = 1.0f; } };";
         var temp = Directory.CreateTempSubdirectory();
@@ -92,11 +92,12 @@ public class ShaderCorpusCaptureTests
             Compile("AppA", "SharedEffect");
             Compile("AppB", "SharedEffect");
             Compile("AppB", "OwnEffect");
+            Compile("AppA", "SharedEffect");
 
-            var sources = Directory.EnumerateFiles(temp.FullName, "*.json")
-                .SelectMany(ShaderCorpusEntry.ReadFile)
-                .ToDictionary(entry => entry.EffectName, entry => Assert.Single(entry.Sources));
-            Assert.Equal(new Dictionary<string, string> { ["SharedEffect"] = "AppA", ["OwnEffect"] = "AppB" }, sources);
+            Assert.Equal(3, Directory.EnumerateFiles(temp.FullName, "*.json").Count());
+            var sources = ShaderCorpusEntry.Read(temp.FullName).ToDictionary(entry => entry.EffectName, entry => entry.Sources.ToArray());
+            Assert.Equal(["AppA", "AppB"], sources["SharedEffect"]);
+            Assert.Equal(["AppB"], sources["OwnEffect"]);
         }
         finally
         {
