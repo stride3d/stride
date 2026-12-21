@@ -23,9 +23,10 @@ namespace Stride.Assets.Models
     [AssetContentType(typeof(Model))]
     [Display((int)AssetDisplayPriority.Models + 40, "Procedural model")]
     [AssetFormatVersion(StrideConfig.LogicalPackageName, CurrentVersion, "2.0.0.0")]
+    [AssetUpgrader("Stride", "2.0.0.0", "2.0.1.0", typeof(CapsuleValuesUpgrader))]
     public sealed class ProceduralModelAsset : Asset, IModelAsset
     {
-        private const string CurrentVersion = "2.0.0.0";
+        private const string CurrentVersion = "2.0.1.0";
 
         /// <summary>
         /// The default file extension used by the <see cref="ProceduralModelAsset"/>.
@@ -45,5 +46,20 @@ namespace Stride.Assets.Models
         /// <inheritdoc/>
         [DataMemberIgnore]
         public List<ModelMaterial> Materials => Type.MaterialInstances.Select(x => new ModelMaterial { Name = x.Key, MaterialInstance = x.Value }).ToList();
+
+        private class CapsuleValuesUpgrader : AssetUpgraderBase
+        {
+            protected override void UpgradeAsset(AssetMigrationContext context, PackageVersion currentVersion, PackageVersion targetVersion, dynamic asset, PackageLoadingAssetFile assetFile, OverrideUpgraderHint overrideHint)
+            {
+                if (asset.Archetype != null) return;
+                dynamic type = asset.Type;
+                if (type.Node.Tag != "!CapsuleProceduralModel") return;
+
+                if (!type.ContainsChild("Radius"))
+                    type.Radius = 0.35f;
+                if (!type.ContainsChild("Length"))
+                    type.Length = 0.5f;
+            }
+        }
     }
 }

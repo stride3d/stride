@@ -18,7 +18,7 @@ namespace Stride.Rendering.ProceduralModels
     /// <example>
     /// <code>
     /// var modelDescriptor = new TorusProceduralModel(0.5f, 0.1f);
-    /// Entity.Get<ModelComponent>().Model = modelDescriptor.Generate(Services);
+    /// Entity.Get&lt;ModelComponent&gt;().Model = modelDescriptor.Generate(Services);
     /// </code>
     /// </example>
     [DataContract("TorusProceduralModel")]
@@ -33,9 +33,9 @@ namespace Stride.Rendering.ProceduralModels
         /// <summary>
         /// Initializes a new instance of the <see cref="TorusProceduralModel"/> class with a radius, thickness and an optional tessellation factor.
         /// </summary>
-        /// <para name="radius">Radius of the torus.</para>
-        /// <para name="radius">Thickness of the torus.</para>
-        /// <para name="radius">Tessellation factor of the torus.</para>
+        /// <param name="radius">Radius of the torus.</param>
+        /// <param name="thickness">Thickness of the torus.</param>
+        /// <param name="tesselation">Tessellation factor of the torus.</param>
         public TorusProceduralModel(float radius, float thickness, int tessellation = 32)
         {
             Radius = radius;
@@ -49,7 +49,7 @@ namespace Stride.Rendering.ProceduralModels
         /// <userdoc>The major radius of the torus.</userdoc>
         [DataMember(10)]
         [DefaultValue(0.375f)]
-        public float Radius { get; set; } = 0.375f;
+        public float Radius { get; set; }
 
         /// <summary>
         /// Gets or sets the thickness of the torus. That is the radius of the ring.
@@ -57,15 +57,15 @@ namespace Stride.Rendering.ProceduralModels
         /// <userdoc>Thickness of the torus. That is the radius of the ring.</userdoc>
         [DataMember(20)]
         [DefaultValue(0.125f)]
-        public float Thickness { get; set; } = 0.125f;
+        public float Thickness { get; set; }
 
         /// <summary>
-        /// Gets or sets the tessellation factor (default: 3). The higher the value, the smoother the torus will be.
+        /// Gets or sets the tessellation factor (default: 32). The higher the value, the smoother the torus will be.
         /// </summary>
         /// <userdoc>The tessellation of the torus. That is the number of polygons composing it. The higher the value, the smoother the torus will be.</userdoc>
         [DataMember(30)]
         [DefaultValue(32)]
-        public int Tessellation { get; set; } = 32;
+        public int Tessellation { get; set; }
 
         protected override GeometricMeshData<VertexPositionNormalTexture> CreatePrimitiveMeshData()
         {
