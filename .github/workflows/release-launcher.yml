@@ -392,6 +392,47 @@ jobs:
             fi
           } > launcher-notes.md
 
+      # A short-lived key from nuget.org's trusted publishing policy for this workflow file, instead of a stored one
+      - name: NuGet login
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.STRIDE_NUGET_USER }}
+
+      # The RID packages first, then the pointer package that names them, once nuget.org serves them: no install finds the
+      # pointer package without what it points to.
+      - name: Push the RID packages to NuGet
+        shell: pwsh
+        run: |
+          $ridPackages = @(Get-ChildItem bin/launcher-tool -Filter "Stride.Launcher.*.nupkg" | Where-Object { $_.Name -ne "Stride.Launcher.$env:TOOL_VERSION.nupkg" })
+          foreach ($package in $ridPackages) {
+            echo "Pushing $($package.Name)..."
+            dotnet nuget push $package.FullName --api-key $env:STRIDE_NUGET_API_KEY --source "https://api.nuget.org/v3/index.json" --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          ./.github/scripts/wait-nuget-packages.ps1 $ridPackages.FullName
+        env:
+          STRIDE_NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+
+      # The key of the first login lasts an hour, which the wait above can take
+      - name: NuGet login for the pointer package
+        id: nuget-login-pointer
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.STRIDE_NUGET_USER }}
+
+      # The release is published once `dotnet tool update` finds the pointer package
+      - name: Push the pointer package to NuGet
+        shell: pwsh
+        run: |
+          $pointer = Get-Item "bin/launcher-tool/Stride.Launcher.$env:TOOL_VERSION.nupkg"
+          echo "Pushing $($pointer.Name)..."
+          dotnet nuget push $pointer.FullName --api-key $env:STRIDE_NUGET_API_KEY --source "https://api.nuget.org/v3/index.json" --skip-duplicate
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./.github/scripts/wait-nuget-packages.ps1 $pointer.FullName
+        env:
+          STRIDE_NUGET_API_KEY: ${{ steps.nuget-login-pointer.outputs.NUGET_API_KEY }}
+
       # gh rather than a release action: stride3d/stride only allows selected third-party actions (as release-cli.yml).
       # --latest=false: the "Latest" release of this repository is the engine's. The tag is pushed first, so no --target.
       - name: Create the GitHub release of the setups
@@ -479,47 +520,6 @@ jobs:
             npx --yes @sentry/cli@2 releases set-commits "$app@$VERSION" --commit "stride3d/stride@$GITHUB_SHA" --ignore-missing
             npx --yes @sentry/cli@2 releases finalize "$app@$VERSION"
           done
-
-      # A short-lived key from nuget.org's trusted publishing policy for this workflow file, instead of a stored one
-      - name: NuGet login
-        id: nuget-login
-        uses: NuGet/login@v1
-        with:
-          user: ${{ vars.STRIDE_NUGET_USER }}
-
-      # The RID packages first, then the pointer package that names them, once nuget.org serves them: no install finds the
-      # pointer package without what it points to.
-      - name: Push the RID packages to NuGet
-        shell: pwsh
-        run: |
-          $ridPackages = @(Get-ChildItem bin/launcher-tool -Filter "Stride.Launcher.*.nupkg" | Where-Object { $_.Name -ne "Stride.Launcher.$env:TOOL_VERSION.nupkg" })
-          foreach ($package in $ridPackages) {
-            echo "Pushing $($package.Name)..."
-            dotnet nuget push $package.FullName --api-key $env:STRIDE_NUGET_API_KEY --source "https://api.nuget.org/v3/index.json" --skip-duplicate
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
-          ./.github/scripts/wait-nuget-packages.ps1 $ridPackages.FullName
-        env:
-          STRIDE_NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-
-      # The key of the first login lasts an hour, which the wait above can take
-      - name: NuGet login for the pointer package
-        id: nuget-login-pointer
-        uses: NuGet/login@v1
-        with:
-          user: ${{ vars.STRIDE_NUGET_USER }}
-
-      # The release is published once `dotnet tool update` finds the pointer package
-      - name: Push the pointer package to NuGet
-        shell: pwsh
-        run: |
-          $pointer = Get-Item "bin/launcher-tool/Stride.Launcher.$env:TOOL_VERSION.nupkg"
-          echo "Pushing $($pointer.Name)..."
-          dotnet nuget push $pointer.FullName --api-key $env:STRIDE_NUGET_API_KEY --source "https://api.nuget.org/v3/index.json" --skip-duplicate
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          ./.github/scripts/wait-nuget-packages.ps1 $pointer.FullName
-        env:
-          STRIDE_NUGET_API_KEY: ${{ steps.nuget-login-pointer.outputs.NUGET_API_KEY }}
 
       # Points the stride3d.net download links to the x64 and arm64 setups: committed to stride-website master, live once
       # someone runs its deploy (stride-website-release-azure.yml, a manual dispatch on master)
