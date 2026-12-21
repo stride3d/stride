@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
+using System.Globalization;
 using System.Windows.Markup;
 using Stride.Core.Annotations;
 
@@ -13,7 +14,7 @@ namespace Stride.Core.Presentation.MarkupExtensions
 
         public DoubleExtension(object value)
         {
-            Value = Convert.ToDouble(value);
+            Value = Convert.ToDouble(value, CultureInfo.InvariantCulture);
         }
 
         [NotNull]
