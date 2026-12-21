@@ -10,15 +10,18 @@
         x:Class="Stride.GameStudio.Avalonia.Views.SettingsWindow"
         x:DataType="caevm:SettingsViewModel"
         Title="{sd:LocalizeString Settings, Context=Title}"
-        Width="800" Height="600" WindowStartupLocation="CenterOwner">
+        Width="800" Height="600" WindowStartupLocation="CenterOwner"
+        WindowDecorations="{OnPlatform BorderOnly, macOS=Full}" ExtendClientAreaToDecorationsHint="True">
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Stride.Core.Presentation.Avalonia/Windows/GeometryResources.axaml"/>
+        <ResourceInclude Source="avares://Stride.Core.Presentation.Avalonia/Windows/TitleBar.axaml"/>
         <ResourceInclude Source="avares://Stride.Core.Assets.Editor.Avalonia/Themes/PropertyViewTheme.axaml"/>
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Window.Resources>
-  <DockPanel>
+  <DockPanel Margin="0,32,0,0">
     <UniformGrid DockPanel.Dock="Bottom"
                  Rows="1"
                  HorizontalAlignment="Right"

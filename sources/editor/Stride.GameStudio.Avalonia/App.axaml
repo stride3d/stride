@@ -10,6 +10,8 @@
       <ResourceDictionary.MergedDictionaries>
         <!-- The control themes of the editor host (the preview view); the plugins merge theirs when they initialize -->
         <ResourceInclude Source="avares://Stride.Editor.Avalonia/Themes/Generic.axaml"/>
+        <ResourceInclude Source="avares://Stride.Core.Presentation.Avalonia/Windows/GeometryResources.axaml"/>
+        <ResourceInclude Source="avares://Stride.Core.Presentation.Avalonia/Windows/TitleBar.axaml" />
         <!-- The images of the editor, for the panels in the main window and in the floating windows -->
         <ResourceInclude Source="avares://Stride.Core.Assets.Editor.Avalonia/Views/ImageResources.axaml"/>
       </ResourceDictionary.MergedDictionaries>

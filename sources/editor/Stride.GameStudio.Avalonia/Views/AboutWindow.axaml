@@ -12,11 +12,18 @@
         Icon="/Assets/GameStudio.ico"
         Title="{sd:LocalizeString About Stride, Context=About}" ShowInTaskbar="False"
         CanResize="False" SizeToContent="WidthAndHeight"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        WindowDecorations="{OnPlatform BorderOnly, macOS=Full}" ExtendClientAreaToDecorationsHint="True">
   <Window.Resources>
-    <sd:Double x:Key="ControlWidth" Value="512" />
+    <ResourceDictionary>
+      <sd:Double x:Key="ControlWidth" Value="512" />
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Stride.Core.Presentation.Avalonia/Windows/GeometryResources.axaml" />
+        <ResourceInclude Source="avares://Stride.Core.Presentation.Avalonia/Windows/TitleBar.axaml"/>
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
   </Window.Resources>
-  <StackPanel Margin="20">
+  <StackPanel Margin="20,32,20,20">
     <!-- Stride logo -->
     <Image DockPanel.Dock="Top" x:Name="Logo"
            HorizontalAlignment="Center" VerticalAlignment="Center"

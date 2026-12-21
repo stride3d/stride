@@ -3,12 +3,16 @@
         xmlns:vm="using:Stride.GameStudio.Avalonia.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        
+        xmlns:w="using:Stride.Core.Presentation.Avalonia.Windows"
         xmlns:gsvw="using:Stride.GameStudio.Avalonia.Views"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
         x:Class="Stride.GameStudio.Avalonia.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/GameStudio.ico"
         Title="{Binding Title}"
-        Width="1280" Height="900">
-  <gsvw:MainView x:Name="View"/>
+        Width="1280" Height="900"        
+        WindowStartupLocation="CenterOwner"   
+        WindowDecorations="{OnPlatform BorderOnly, macOS=Full}" ExtendClientAreaToDecorationsHint="True">
+  <gsvw:MainView x:Name="View" Margin="0,32,0,0" />
 </Window>
