@@ -110,7 +110,7 @@ namespace Stride.Core.Yaml.Schemas
             AddScalarRule<double>("!!float", @"[-+]?(0|[1-9][0-9_]*)\.[0-9_]*([eE][-+]?[0-9]+)?",
                 m => Convert.ToDouble(m.Value.Replace("_", ""), CultureInfo.InvariantCulture), null);
             AddScalarRule<double>("!!float", @"[-+]?\._*[0-9][0-9_]*([eE][-+]?[0-9]+)?",
-                m => Convert.ToDouble(m.Value.Replace("_", "")), null);
+                m => Convert.ToDouble(m.Value.Replace("_", ""), CultureInfo.InvariantCulture), null);
             AddScalarRule<double>("!!float", @"[-+]?(0|[1-9][0-9_]*)([eE][-+]?[0-9]+)",
                 m => Convert.ToDouble(m.Value.Replace("_", ""), CultureInfo.InvariantCulture), null);
             AddScalarRule<double>("!!float", @"\+?(\.inf|\.Inf|\.INF)", m => double.PositiveInfinity, null);
