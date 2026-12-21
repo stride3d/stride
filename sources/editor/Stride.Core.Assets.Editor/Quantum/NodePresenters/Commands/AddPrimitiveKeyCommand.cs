@@ -3,6 +3,7 @@
 #nullable disable
 
 using System.ComponentModel;
+using System.Globalization;
 using Stride.Core.Annotations;
 using Stride.Core.Reflection;
 using Stride.Core.Presentation.Quantum;
@@ -106,9 +107,11 @@ public class AddPrimitiveKeyCommand : SyncNodePresenterCommandBase
         // TODO: use a dialog service and popup a message when the given key is invalid
         var dictionaryDescriptor = descriptor as DictionaryDescriptor;
         var keyType = dictionaryDescriptor.KeyType;
-        var key = keyType.Default();
-
-        key = TypeDescriptor.GetConverter(keyType).ConvertFrom(baseValue);
+        var converter = TypeDescriptor.GetConverter(keyType);
+        // A dot or a comma is the decimal separator in every culture, as in the number boxes of the property grid
+        var key = baseValue is string text && IsDecimal(keyType)
+            ? converter.ConvertFrom(null, CultureInfo.InvariantCulture, text.Replace(CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator, ".").Replace(',', '.'))
+            : converter.ConvertFrom(baseValue);
 
         if (!dictionaryDescriptor.ContainsKey(dictionary, key))
         {
@@ -117,4 +120,6 @@ public class AddPrimitiveKeyCommand : SyncNodePresenterCommandBase
 
         return null;
     }
+
+    private static bool IsDecimal(Type type) => type == typeof(float) || type == typeof(double) || type == typeof(decimal);
 }

@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
@@ -75,6 +76,30 @@ public sealed class DictionaryKeyTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData("es-ES", "1.5")]
+    [InlineData("es-ES", "1,5")]
+    [InlineData("en-US", "1,5")]
+    public void ADecimalKeyTakesADotOrAComma(string culture, string text)
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+        var sample = new KeyedSample();
+        var (window, _, _) = OpenKeyBox(sample, nameof(KeyedSample.Decimals));
+        try
+        {
+            window.KeyTextInput(text);
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+
+            Assert.Equal([1.5f], sample.Decimals.Keys);
+        }
+        finally
+        {
+            window.Close();
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     private static (Window Window, PropertyViewItem Item, TextBox Box) OpenKeyBox(KeyedSample sample, string property)
     {
         // The updater gives a dictionary the type of its keys, which picks the template that asks for a key
@@ -101,5 +126,7 @@ public sealed class DictionaryKeyTests
         public Dictionary<string, int> Names { get; set; } = new() { ["a"] = 1 };
 
         public Dictionary<int, int> Numbers { get; set; } = new() { [1] = 1 };
+
+        public Dictionary<float, int> Decimals { get; set; } = [];
     }
 }
