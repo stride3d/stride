@@ -463,6 +463,13 @@ jobs:
         run: |
           TAG="releases/$VERSION"
           if ! STATE=$(gh release view "$TAG" --json isDraft --jq 'if .isDraft then "draft" else "published" end' 2>/dev/null); then
+            # A draft that lost its tag stops Deploy, which would otherwise publish GitHub's generated notes instead.
+            ID=$(TITLE="Stride $VERSION" gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+              --jq '.[] | select(.draft and .name == env.TITLE and (.tag_name | startswith("untagged-"))) | .id' | head -n1)
+            if [ -n "$ID" ]; then
+              echo "::error::The draft release 'Stride $VERSION' lost its tag $TAG: an API update of a draft must send tag_name. Give it back with 'gh api -X PATCH repos/$GITHUB_REPOSITORY/releases/$ID -f tag_name=$TAG', then re-run Deploy."
+              exit 1
+            fi
             echo "::notice::No draft release $TAG: no notes to check."
             exit 0
           fi
