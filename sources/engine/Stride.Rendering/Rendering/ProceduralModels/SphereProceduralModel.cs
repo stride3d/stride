@@ -23,7 +23,7 @@ namespace Stride.Rendering.ProceduralModels
     /// <example>
     /// <code>
     /// var modelDescriptor = new SphereProceduralModel(3f);
-    /// Entity.Get<ModelComponent>().Model = modelDescriptor.Generate(Services);
+    /// Entity.Get&lt;ModelComponent&gt;().Model = modelDescriptor.Generate(Services);
     /// </code>
     /// </example>
     [DataContract("SphereProceduralModel")]
@@ -56,7 +56,7 @@ namespace Stride.Rendering.ProceduralModels
         public float Radius { get; set; }
 
         /// <summary>
-        /// Gets or sets the tessellation factor (default: 3). The higher the value, the smoother the sphere will be.
+        /// Gets or sets the tessellation factor (default: 16). The higher the value, the smoother the sphere will be.
         /// </summary>
         /// <userdoc>The tessellation of the sphere. That is the number of polygons composing it. The higher the value, the smoother the sphere will be.</userdoc>
         [DataMember(20)]

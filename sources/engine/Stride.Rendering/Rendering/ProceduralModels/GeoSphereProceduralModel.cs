@@ -24,7 +24,7 @@ namespace Stride.Rendering.ProceduralModels
     /// <example>
     /// <code>
     /// var modelDescriptor = new GeoSphereProceduralModel(3f, 5);
-    /// Entity.Get<ModelComponent>().Model = modelDescriptor.Generate(Services);
+    /// Entity.Get&lt;ModelComponent&gt;().Model = modelDescriptor.Generate(Services);
     /// </code>
     /// </example>
     [DataContract("GeoSphereProceduralModel")]
@@ -40,7 +40,7 @@ namespace Stride.Rendering.ProceduralModels
         /// Initializes a new instance of the <see cref="GeoSphereProceduralModel"/> class with a radius and tessellation factor.
         /// </summary>
         /// <param name="radius">Radius of the sphere.</param>
-        /// <param name="radius">Tessellation factor of the sphere.</param>
+        /// <param name="tessellation">Tessellation factor of the sphere.</param>
         public GeoSphereProceduralModel(float radius, int tessellation = 3)
         {
             Radius = radius;

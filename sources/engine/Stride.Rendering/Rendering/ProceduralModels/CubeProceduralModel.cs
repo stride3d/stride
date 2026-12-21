@@ -20,7 +20,7 @@ namespace Stride.Rendering.ProceduralModels
     /// <example>
     /// <code>
     /// var modelDescriptor = new CubeProceduralModel(10f, 1f, 10f);
-    /// Entity.Get<ModelComponent>().Model = modelDescriptor.Generate(Services);
+    /// Entity.Get&lt;ModelComponent&gt;().Model = modelDescriptor.Generate(Services);
     /// </code>
     /// </example>
     [DataContract("CubeProceduralModel")]
@@ -35,9 +35,9 @@ namespace Stride.Rendering.ProceduralModels
         /// <summary>
         /// Initializes a new instance of the <see cref="CubeProceduralModel"/> class with a size.
         /// </summary>
-        /// <param name="sizeX"/>Size of the cube in the X axis.</param>
-        /// <param name="sizeY"/>Size of the cube in the Y axis.</param>
-        /// <param name="sizeZ"/>Size of the cube in the Z axis.</param>
+        /// <param name="sizeX">Size of the cube in the X axis.</param>
+        /// <param name="sizeY">Size of the cube in the Y axis.</param>
+        /// <param name="sizeZ">Size of the cube in the Z axis.</param>
         public CubeProceduralModel(float sizeX, float sizeY, float sizeZ) : this(new(sizeX, sizeY, sizeZ)) { }
         
         /// <summary>

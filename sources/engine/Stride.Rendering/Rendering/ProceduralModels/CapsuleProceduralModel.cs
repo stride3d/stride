@@ -19,7 +19,7 @@ namespace Stride.Rendering.ProceduralModels
     /// <example>
     /// <code>
     /// var modelDescriptor = new CapsuleProceduralModel(1f, 0.5f);
-    /// Entity.Get<ModelComponent>().Model = modelDescriptor.Generate(Services);
+    /// Entity.Get&lt;ModelComponent&gt;().Model = modelDescriptor.Generate(Services);
     /// </code>
     /// </example>
     [DataContract("CapsuleProceduralModel")]
@@ -29,7 +29,7 @@ namespace Stride.Rendering.ProceduralModels
         /// <summary>
         /// Initializes a new instance of the <see cref="CapsuleProceduralModel"/> class with the length of 0.5, radius of 0.5 and a tessellation factor of 8.
         /// </summary>
-        public CapsuleProceduralModel() : this(0.5f, 0.5f) { }
+        public CapsuleProceduralModel() : this(1f, 0.5f) { }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="CapsuleProceduralModel"/> class with a length, radius and an optional tessellation factor.

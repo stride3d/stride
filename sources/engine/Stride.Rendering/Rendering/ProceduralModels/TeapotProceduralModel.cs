@@ -20,7 +20,7 @@ namespace Stride.Rendering.ProceduralModels
     /// <example>
     /// <code>
     /// var modelDescriptor = new TeapotProceduralModel();
-    /// Entity.Get<ModelComponent>().Model = modelDescriptor.Generate(Services);
+    /// Entity.Get&lt;ModelComponent&gt;().Model = modelDescriptor.Generate(Services);
     /// </code>
     /// </example>
     [DataContract("TeapotProceduralModel")]
@@ -35,8 +35,8 @@ namespace Stride.Rendering.ProceduralModels
         /// <summary>
         /// Initializes a new instance of the <see cref="TeapotProceduralModel"/> class with a size and an optional tessellation factor.
         /// </summary>
-        /// <para name="size">Size of the model.</para>
-        /// <para name="size">Tessellation factor of the model.</para>
+        /// <param name="size">Size of the model.</param>
+        /// <param name="size">Tessellation factor of the model.</param>
         public TeapotProceduralModel(float size, int tessellation = 8)
         {
             Size = size;
@@ -54,7 +54,7 @@ namespace Stride.Rendering.ProceduralModels
         /// <summary>
         /// Gets or sets the tessellation factor (default: 8). The higher the value, the smoother the teapot will be.
         /// </summary>
-        /// <value>The tessellation of the teapot. That is the number of polygons composing it. The higher the value, the smoother the capsule will be.</value>
+        /// <userdoc>The tessellation of the teapot. That is the number of polygons composing it. The higher the value, the smoother the teapot will be.</userdoc>
         [DataMember(20)]
         [DefaultValue(8)]
         public int Tessellation { get; set; }
