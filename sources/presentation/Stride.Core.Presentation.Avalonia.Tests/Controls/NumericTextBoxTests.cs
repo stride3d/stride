@@ -129,6 +129,31 @@ public sealed class NumericTextBoxTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData("es-ES")]
+    [InlineData("fr-FR")]
+    [InlineData("en-US")]
+    public void ADotAndACommaAreBothDecimalSeparators(string culture)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        var (window, box) = Show(new NumericTextBox { Value = 1.25 });
+        try
+        {
+            box.Text = "1.1";
+            Assert.Equal(1.1, box.Value);
+            box.Text = "1,2";
+            Assert.Equal(1.2, box.Value);
+            box.Text = "-1.255";
+            Assert.Equal(-1.255, box.Value);
+        }
+        finally
+        {
+            window.Close();
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     [AvaloniaFact]
     public void TextUpdatesTheValueWithinBounds()
     {

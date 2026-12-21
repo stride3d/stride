@@ -374,11 +374,23 @@ public sealed class NumericTextBox : TemplatedControl
         if (Equals(currentValueText, text))
             return Value;
 
-        if (double.TryParse(text, NumberStyles.Any, NumberFormatInfo.CurrentInfo, out var result))
+        if (TryParse(text, out var result))
             return MathUtil.Clamp(result, Minimum, Maximum);
 
         throw new InvalidDataException("Input string was not in a correct format.");
 
+    }
+
+    /// <summary>
+    /// Parses a number whose decimal separator is a dot or a comma, whatever the current culture.
+    /// </summary>
+    private static bool TryParse(string text, out double result)
+    {
+        // No thousands separators: the dot or comma of a decimal number would be read as one
+        const NumberStyles style = NumberStyles.Any & ~NumberStyles.AllowThousands;
+        return double.TryParse(text, style, CultureInfo.CurrentCulture, out result)
+               || double.TryParse(text, style, CultureInfo.InvariantCulture, out result)
+               || double.TryParse(text.Replace(',', '.'), style, CultureInfo.InvariantCulture, out result);
     }
 
     private string ConvertValueToText(double? value)
