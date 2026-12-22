@@ -157,8 +157,8 @@
     <Exec Command="&quot;$(StrideTemplateDotnet)&quot; &quot;$(StrideTemplateGeneratorDll)&quot; aggregate-sdtpls --output=&quot;$(StrideTemplateContentRoot)/templates.sdtpls&quot; @(_StrideSampleSdtplArgs, ' ')" />
 
     <ItemGroup>
-      <!-- nuget.config is preprocessor staging machinery for `dotnet restore` against sample
-           templates; sources/modifiers strips it on instantiation. -->
+      <!-- The generator stages no nuget.config (a sample's one names the feeds of its own repository); none goes in
+           the package either -->
       <_StrideTemplateFiles Include="$(StrideTemplateContentRoot)/**/*" Exclude="$(StrideTemplateContentRoot)/**/nuget.config;$(StrideTemplateContentRoot)/**/bin/**;$(StrideTemplateContentRoot)/**/obj/**" />
       <None Include="@(_StrideTemplateFiles)">
         <Pack>true</Pack>
