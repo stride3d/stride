@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Mono.Options;
@@ -152,17 +153,17 @@ internal static class Program
     /// </summary>
     private static int RunVerify(string[] args, ILogger logger)
     {
-        string? contentPath = null, shortName = null, workPath = null;
-        var buildArguments = new System.Collections.Generic.List<string>();
+        string? contentPath = null, shortName = null, workPath = null, buildArgumentsFile = null;
         var showHelp = false;
         var options = new OptionSet
         {
-            "Usage: Stride.TemplateGenerator verify-template --content-path=<dir> --short-name=<name> --work-path=<dir> [--build-argument=<arg> ...]",
+            "Usage: Stride.TemplateGenerator verify-template --content-path=<dir> --short-name=<name> --work-path=<dir> [--build-arguments-file=<file>]",
             { "h|help", "Show this message", v => showHelp = v != null },
             { "content-path=", "The generated template folder, with its .template.config", v => contentPath = v },
             { "short-name=", "The dotnet new short name of the template", v => shortName = v },
             { "work-path=", "The folder where the project is made; emptied first, removed when it builds", v => workPath = v },
-            { "build-argument=", "An argument added to each dotnet build (repeatable)", buildArguments.Add },
+            // A file rather than arguments: an argument goes through no shell quoting, which a trailing backslash breaks on Windows
+            { "build-arguments-file=", "A file of arguments added to each dotnet build, one per line", v => buildArgumentsFile = v },
         };
 
         var extra = options.Parse(args);
@@ -174,6 +175,9 @@ internal static class Program
             return 1;
         }
 
+        string[] buildArguments = buildArgumentsFile is null
+            ? []
+            : [.. File.ReadAllLines(buildArgumentsFile).Where(line => line.Length > 0)];
         var verifier = new TemplateVerifier { ContentPath = contentPath, ShortName = shortName, WorkPath = workPath, BuildArguments = buildArguments };
         return verifier.Run(logger) ? 0 : 1;
     }

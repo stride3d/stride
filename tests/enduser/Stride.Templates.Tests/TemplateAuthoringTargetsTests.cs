@@ -315,6 +315,33 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
         Assert.Contains("Template 'acme-demo': built TemplateCheck.Game", log);
     }
 
+    [Fact]
+    public void AVerifyBuildArgumentCanEndWithABackslash()
+    {
+        // A game library that builds only when it gets the argument as written: on Windows, a backslash before a
+        // closing quote would escape it. Elsewhere, MSBuild turns the backslashes of an item into slashes.
+        Game(gameProject: """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+              </PropertyGroup>
+              <Target Name="AcmeCheckFeed" BeforeTargets="Build">
+                <PropertyGroup>
+                  <AcmeFeedSeen>$(AcmeFeed.Replace('/', '\'))</AcmeFeedSeen>
+                </PropertyGroup>
+                <Error Condition="'$(AcmeFeedSeen)' != 'C:\feed\'" Text="AcmeFeed is [$(AcmeFeed)]" />
+              </Target>
+            </Project>
+            """);
+        DesktopHeads();
+        Project("""<StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />""");
+
+        var (exitCode, log) = MSBuild("StrideGenerateTemplateContent", "-p:StrideVerifyTemplates=true", @"-p:StrideVerifyTemplatesBuildArguments=-p:AcmeFeed=C:\feed\");
+
+        Assert.True(exitCode == 0, log);
+        Assert.Contains("Template 'acme-demo': built TemplateCheck.Game", log);
+    }
+
     private void AssertPluginPackage(string packageId, string version)
     {
         var project = XDocument.Load(Content("acme-demo/MyTemplate.Game/MyTemplate.Game.csproj"));

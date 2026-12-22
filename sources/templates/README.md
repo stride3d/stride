@@ -189,9 +189,9 @@ is compared as written: give a number, not a range.
 | `StrideTemplateMarkerCheck` | `false`: the marker is not checked. |
 | `StrideTemplatesSkipPrune` | `true`: keep the assets of a game that no scene or root asset uses (faster, larger package). |
 | `StrideTemplateContentRoot` | Where the templates are made before the pack (default: `obj/template-content`). Emptied at each pack. |
-| `StrideVerifyTemplates` | `true`: after the templates are made, install them in a private `dotnet new` registry, create a game from each game template in a folder where no `Directory.Build.*` file applies, and build it. Asset packs are not checked this way. |
+| `StrideVerifyTemplates` | `true`: after the templates are made, install them in a private `dotnet new` registry, create a game from each game template in a folder where no `Directory.Build.*` file applies, and build it: its game library and other projects, then the project of the platform of the machine (`.Windows`, `.Linux` or `.macOS`), whose build compiles the assets. The other platforms are not built: they need their workloads. Asset packs are not checked this way. |
 | `StrideVerifyTemplatesPath` | Where those games are made, one folder per template (default: `obj/template-verify/`). A game that does not build is left there. A folder of that name with files the check did not make stops it. |
-| `StrideVerifyTemplatesBuildArguments` | Arguments of those builds, separated by `;`, such as `--source` with a folder of packages that are not on nuget.org yet. |
+| `StrideVerifyTemplatesBuildArguments` | Arguments of those builds, separated by `;`, such as `--source` with a folder of packages that are not on nuget.org yet. On Windows, a trailing `\` is kept. |
 
 What a sample must be:
 

@@ -178,9 +178,13 @@
     </ItemGroup>
     <PropertyGroup>
       <_StrideVerifyTemplatesPath>$([MSBuild]::EnsureTrailingSlash('$(StrideVerifyTemplatesPath)'))</_StrideVerifyTemplatesPath>
-      <_StrideVerifyBuildArgs>@(_StrideVerifyBuildArgument->'--build-argument=&quot;%(Identity)&quot;', ' ')</_StrideVerifyBuildArgs>
+      <!-- In a file, one per line: on a command line, a trailing backslash would escape the closing quote on Windows,
+           and Exec turns backslashes into slashes elsewhere -->
+      <_StrideVerifyBuildArgumentsFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'template-verify.args'))</_StrideVerifyBuildArgumentsFile>
+      <_StrideVerifyBuildArgumentsOption Condition="'@(_StrideVerifyBuildArgument)' != ''">--build-arguments-file=&quot;$(_StrideVerifyBuildArgumentsFile)&quot;</_StrideVerifyBuildArgumentsOption>
     </PropertyGroup>
-    <Exec Command="&quot;$(StrideTemplateDotnet)&quot; &quot;$(StrideTemplateGeneratorDll)&quot; verify-template --content-path=&quot;$(StrideTemplateContentRoot)/%(StrideSampleTemplate.Identity)&quot; --short-name=%(StrideSampleTemplate.Identity) --work-path=&quot;$(_StrideVerifyTemplatesPath)%(StrideSampleTemplate.Identity)&quot; $(_StrideVerifyBuildArgs)"
+    <WriteLinesToFile Condition="'@(_StrideVerifyBuildArgument)' != ''" File="$(_StrideVerifyBuildArgumentsFile)" Lines="@(_StrideVerifyBuildArgument)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="&quot;$(StrideTemplateDotnet)&quot; &quot;$(StrideTemplateGeneratorDll)&quot; verify-template --content-path=&quot;$(StrideTemplateContentRoot)/%(StrideSampleTemplate.Identity)&quot; --short-name=%(StrideSampleTemplate.Identity) --work-path=&quot;$(_StrideVerifyTemplatesPath)%(StrideSampleTemplate.Identity)&quot; $(_StrideVerifyBuildArgumentsOption)"
           StandardOutputImportance="high"
           CustomErrorRegularExpression="\]: Error: " />
   </Target>
