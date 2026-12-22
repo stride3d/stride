@@ -30,7 +30,7 @@ on:
 
 env:
   # Branches the scheduled run starts besides master (each needs this workflow and the nightly environment)
-  NIGHTLY_BRANCHES: master-4.4
+  NIGHTLY_BRANCHES: master-4.4 master-4.5
   # Newest nightlies kept per major.minor (the newest of each major.minor.patch is kept besides, until nuget.org has that number)
   NIGHTLY_KEEP: 14
 
