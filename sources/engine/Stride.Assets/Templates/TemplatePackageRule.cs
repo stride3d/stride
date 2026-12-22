@@ -88,13 +88,19 @@ public static class TemplatePackageRule
     /// <param name="candidates">The installed packages.</param>
     /// <param name="engine">The engine version of the host.</param>
     /// <param name="pinnedIds">The ids the engine resolves itself, never discovered.</param>
-    public static IReadOnlyList<TemplatePackageCandidate> Select(IEnumerable<TemplatePackageCandidate> candidates, PackageVersion engine, IReadOnlySet<string> pinnedIds)
+    /// <param name="preferred">
+    /// The versions to take for some ids (the ones a project's plugins name), when they are installed and not made for a newer
+    /// engine; else the rule applies as for the other ids. Null for none.
+    /// </param>
+    public static IReadOnlyList<TemplatePackageCandidate> Select(IEnumerable<TemplatePackageCandidate> candidates, PackageVersion engine, IReadOnlySet<string> pinnedIds,
+        IReadOnlyDictionary<string, PackageVersion>? preferred = null)
         => candidates
             .Where(candidate => candidate.IsTemplatePackage && candidate.HasTemplateTag)
             .Where(candidate => !pinnedIds.Any(pinned => string.Equals(pinned, candidate.Id, StringComparison.OrdinalIgnoreCase)))
             .GroupBy(candidate => candidate.Id, StringComparer.OrdinalIgnoreCase)
             .Select(group =>
-                group.Where(candidate => IsCompatible(candidate.MarkerFloor, engine))
+                Preferred(group, engine, preferred)
+                ?? group.Where(candidate => IsCompatible(candidate.MarkerFloor, engine))
                     .OrderByDescending(candidate => candidate.Version)
                     .FirstOrDefault()
                 ?? group.Where(candidate => candidate.MarkerFloor is null)
@@ -103,6 +109,15 @@ public static class TemplatePackageRule
             .OfType<TemplatePackageCandidate>()
             .OrderBy(candidate => candidate.Id, StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+    // The version a project names is taken without a marker too: unlike the newest one, it was chosen by someone.
+    private static TemplatePackageCandidate? Preferred(IGrouping<string, TemplatePackageCandidate> group, PackageVersion engine, IReadOnlyDictionary<string, PackageVersion>? preferred)
+    {
+        var version = preferred?.FirstOrDefault(entry => string.Equals(entry.Key, group.Key, StringComparison.OrdinalIgnoreCase)).Value;
+        return version is null
+            ? null
+            : group.FirstOrDefault(candidate => candidate.Version.Equals(version) && (candidate.MarkerFloor is null || IsCompatible(candidate.MarkerFloor, engine)));
+    }
 
     /// <summary>
     /// The candidate for an installed package.
