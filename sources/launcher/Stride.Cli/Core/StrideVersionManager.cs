@@ -570,13 +570,16 @@ public sealed class StrideVersionManager
     // Template packages versioned with the engine, which Stride.GameStudio depends on at its own version.
     private static readonly string[] EngineTemplatePackageIds = ["Stride.Templates.Games"];
 
+    // All of Stride's own template packages: never added, removed nor discovered as a third party's
+    private static readonly IReadOnlySet<string> BuiltInTemplatePackageIds =
+        new HashSet<string>([.. EngineTemplatePackageIds, .. ContentTemplateResolver.PackageIds], StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     ///   Adds and removes the third-party template packages for <paramref name="version"/> (`stride template`), with the
     ///   checks and texts of Game Studio's Template packages window. Stride's own template packages are never touched.
     /// </summary>
     public TemplatePackageInstaller CreateTemplatePackageInstaller(PackageVersion version)
-        => new(NugetTemplatePackageStore.For(store), version,
-            new HashSet<string>([.. EngineTemplatePackageIds, .. ContentTemplateResolver.PackageIds], StringComparer.OrdinalIgnoreCase));
+        => new(NugetTemplatePackageStore.For(store), version, BuiltInTemplatePackageIds);
 
     /// <summary>
     ///   Opens a template registry over the installed template packages compatible with the given version,
@@ -614,7 +617,7 @@ public sealed class StrideVersionManager
             var result = await registry.InstallThirdPartyPackageAsync(candidate.InstallSource, taken, cancellationToken);
             installedAny |= result.Installed;
             if (result.ConflictIdentity is not null)
-                warnings?.Add($"Skipped {candidate.Id} {candidate.Version}: its template {result.ConflictIdentity} is also in {result.ConflictSource}.");
+                warnings?.Add($"Skipped {candidate.Id} {candidate.Version}: its template {result.ConflictIdentity} is also in {DotNetNewTemplateRegistry.PackageIdOf(result.ConflictSource!, discovered, BuiltInTemplatePackageIds)}.");
         }
 
         if (!installedAny)

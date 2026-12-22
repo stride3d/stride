@@ -279,6 +279,24 @@ public sealed class DotNetNewTemplateRegistry : IDisposable
         return string.Equals(NormalizeFolder(mountPointUri), NormalizeFolder(source), StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// The id of the package mounted at <paramref name="mountPointUri"/>: a candidate's, else the id folder of NuGet's
+    /// global packages folder layout (<c>&lt;id&gt;/&lt;version&gt;</c>), spelled as the host pins it when it is one of the
+    /// host's own (NuGet writes the folder in lower case). A loose .nupkg is named by its file name.
+    /// </summary>
+    public static string PackageIdOf(string mountPointUri, IEnumerable<TemplatePackageCandidate> candidates, IReadOnlySet<string> pinnedIds)
+    {
+        var candidate = candidates.FirstOrDefault(candidate => MountPointMatches(mountPointUri, candidate.InstallSource));
+        if (candidate is not null)
+            return candidate.Id;
+        var trimmed = mountPointUri.TrimEnd('\\', '/');
+        if (trimmed.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase))
+            return Path.GetFileName(trimmed);
+        if (Path.GetFileName(Path.GetDirectoryName(trimmed)) is not { Length: > 0 } folder)
+            return trimmed;
+        return pinnedIds.FirstOrDefault(pinned => string.Equals(pinned, folder, StringComparison.OrdinalIgnoreCase)) ?? folder;
+    }
+
     private static string NormalizeFolder(string path)
     {
         try

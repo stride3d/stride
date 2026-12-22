@@ -127,4 +127,19 @@ public sealed class TestDotNetNewTemplateRegistry : IDisposable
     [Fact]
     public async Task ANotInstalledSourceIsAChange()
         => Assert.False(await registry.IsUnchangedAsync(Write(Packages, "Foo.Templates", "1.0.0", new Template("foo-game", "Foo.Game"))));
+
+    [Fact]
+    public void PackageIdOfNamesTheCandidateMountedThere()
+        => Assert.Equal("Foo.Templates", DotNetNewTemplateRegistry.PackageIdOf("/store/Foo.Templates/1.0.0/", [Candidate("Foo.Templates", "/store/Foo.Templates/1.0.0")], new HashSet<string>()));
+
+    [Fact]
+    public void PackageIdOfNamesAPinnedPackageAsTheHostSpellsIt()
+        => Assert.Equal("Stride.Templates.Games", DotNetNewTemplateRegistry.PackageIdOf("/nuget/stride.templates.games/4.5.6", [], new HashSet<string>(["Stride.Templates.Games"])));
+
+    [Fact]
+    public void PackageIdOfNamesALooseNupkgByItsFileName()
+        => Assert.Equal("Foo.Templates.1.0.0.nupkg", DotNetNewTemplateRegistry.PackageIdOf("/feed/Foo.Templates.1.0.0.nupkg", [], new HashSet<string>()));
+
+    private static TemplatePackageCandidate Candidate(string id, string installSource)
+        => new(id, new Stride.Core.PackageVersion("1.0.0"), true, true, null, installSource, LocalFolderSource: null, Authors: "Someone", License: null, Description: "Templates");
 }
