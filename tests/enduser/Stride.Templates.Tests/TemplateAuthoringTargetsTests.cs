@@ -271,6 +271,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
               </PropertyGroup>
             </Project>
             """);
+        DesktopHeads();
         Pack();
         Project("""
             <StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />
@@ -280,7 +281,8 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
         var (exitCode, log) = MSBuild("StrideGenerateTemplateContent", $"-p:StrideVerifyTemplates={verify}");
 
         Assert.True(exitCode == 0, log);
-        Assert.Equal(verify, log.Contains("Template 'acme-demo': built TemplateCheck.Game", StringComparison.Ordinal));
+        var host = OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : "Linux";
+        Assert.Equal(verify, log.Contains($"Template 'acme-demo': built TemplateCheck.Game, TemplateCheck.{host}", StringComparison.Ordinal));
         Assert.Equal(verify, log.Contains("Template 'acme-pack-rocks' is an asset pack", StringComparison.Ordinal));
         Assert.False(Directory.Exists(workspace.FullPath("My Templates/obj/template-verify/acme-demo")));
     }
@@ -295,6 +297,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
               </PropertyGroup>
             </Project>
             """);
+        DesktopHeads();
         Project("""<StrideSampleTemplate Include="acme-demo" SamplePath="../Demo Game" />""");
         workspace.Write("checks/acme-demo/mine.txt", "not the verifier's");
 
@@ -344,6 +347,22 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
                 Name: Demo.Game
                 Version: 1.0.0
             """);
+    }
+
+    // The platform projects of the sample, which build without Stride's packages: the verify step builds the one of
+    // this machine, and New Game's (which reference Stride) would take the place of a missing one
+    private void DesktopHeads()
+    {
+        foreach (var platform in new[] { "Windows", "Linux", "macOS" })
+        {
+            workspace.Write($"Demo Game/Demo.{platform}/Demo.{platform}.csproj", """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                  </PropertyGroup>
+                </Project>
+                """);
+        }
     }
 
     private void Pack()

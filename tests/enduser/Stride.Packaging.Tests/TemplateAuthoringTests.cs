@@ -74,8 +74,10 @@ public sealed class TemplateAuthoringTests : IDisposable
                 Assert.Equal(2, reader.ReadToEnd().Split("\n---").Length);
         }
 
-        // The verify step made a game from acme-demo and built its library
-        Assert.Contains("Template 'acme-demo': built TemplateCheck.Game", pack.Output);
+        // The verify step made a game from acme-demo and built its library, then the project of this machine's
+        // platform, which compiles the assets
+        var host = OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : "Linux";
+        Assert.Contains($"Template 'acme-demo': built TemplateCheck.Game, TemplateCheck.{host}", pack.Output);
 
         // What stride template add and Game Studio's Template packages window check first
         var installer = new TemplatePackageInstaller(new NoStore(), new PackageVersion(version), new HashSet<string>(StringComparer.OrdinalIgnoreCase));

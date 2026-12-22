@@ -71,14 +71,21 @@ public sealed class TemplateVerifierTests : IDisposable
     }
 
     [Fact]
-    public void PlatformProjectsAreNotBuilt()
+    public void TheProjectOfThisMachinesPlatformIsBuiltAfterTheLibrary()
     {
         var shortName = Template(gameProject: Library());
-        workspace.Write("content/MyTemplate.Android/MyTemplate.Android.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><Target Name=\"Build\"><Error Text=\"not here\" /></Target></Project>");
+        var host = OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : "Linux";
+        foreach (var platform in new[] { "Windows", "Linux", "macOS", "Android" })
+        {
+            workspace.Write($"content/MyTemplate.{platform}/MyTemplate.{platform}.csproj", platform == host
+                ? Library()
+                : "<Project Sdk=\"Microsoft.NET.Sdk\"><Target Name=\"Build\"><Error Text=\"not here\" /></Target></Project>");
+        }
 
         var (succeeded, log) = Run(shortName);
 
         Assert.True(succeeded, log.ToText());
+        Assert.Contains(log.Messages, message => message.Text.Contains($"built TemplateCheck.Game, TemplateCheck.{host}", StringComparison.Ordinal));
     }
 
     [Fact]

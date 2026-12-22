@@ -21,6 +21,13 @@ public sealed class TemplateVerifier
     /// <summary>The project folders of the platforms, which need their workloads to build.</summary>
     private static readonly string[] PlatformSuffixes = [".Windows", ".Linux", ".macOS", ".iOS", ".Android"];
 
+    /// <summary>
+    /// The project folder of the platform of this machine, which needs no workload. Its project is the game's
+    /// executable, the only one whose build compiles the assets.
+    /// </summary>
+    private static string? HostPlatformSuffix
+        => OperatingSystem.IsWindows() ? ".Windows" : OperatingSystem.IsLinux() ? ".Linux" : OperatingSystem.IsMacOS() ? ".macOS" : null;
+
     /// <summary>The name of the project made from the template.</summary>
     private const string ProjectName = "TemplateCheck";
 
@@ -45,7 +52,10 @@ public sealed class TemplateVerifier
     /// <summary>Arguments added to each <c>dotnet build</c>, such as a restore source.</summary>
     public IReadOnlyList<string> BuildArguments { get; init; } = [];
 
-    /// <summary>Creates a project from the template and builds every project of it that is not a platform project.</summary>
+    /// <summary>
+    /// Creates a project from the template and builds every project of it that is not a platform project, then the
+    /// project of this machine's platform, which compiles the assets.
+    /// </summary>
     /// <returns>True when the template is an asset pack (nothing to build), or when every project builds.</returns>
     public bool Run(ILogger logger)
     {
@@ -87,8 +97,11 @@ public sealed class TemplateVerifier
         }
 
         var projects = Directory.EnumerateFiles(projectPath, "*.csproj", SearchOption.AllDirectories)
-            .Where(project => !PlatformSuffixes.Any(suffix => Path.GetFileName(Path.GetDirectoryName(project)!).EndsWith(suffix, StringComparison.Ordinal)))
-            .Order(StringComparer.Ordinal)
+            .Select(project => (Path: project, Platform: PlatformSuffixes.FirstOrDefault(suffix => Path.GetFileName(Path.GetDirectoryName(project)!).EndsWith(suffix, StringComparison.Ordinal))))
+            .Where(project => project.Platform is null || project.Platform == HostPlatformSuffix)
+            .OrderBy(project => project.Platform is not null)
+            .ThenBy(project => project.Path, StringComparer.Ordinal)
+            .Select(project => project.Path)
             .ToList();
         if (projects.Count == 0)
         {
