@@ -381,8 +381,9 @@ the result in the pack's `template.json`, as the tag `"stride-requires": "ColorR
 A `template.json` written by hand has the same tag.
 
 Adding the pack adds the packages to the project that gets it, when it does not reference them yet, at any
-version. The New Game and *Add asset pack* windows show it under the pack ("adds ColorRise.Tessera 0.1.0"), and
-`stride new` prints it. A tool that does not know the tag places the pack without the references.
+version. Of several packs added together, the one that names the highest version of a package decides. The New Game
+and *Add asset pack* windows show the packages under the pack ("adds ColorRise.Tessera 0.1.0"), and `stride new`
+prints them. A tool that does not know the tag places the pack without the references.
 
 ## Architecture pointers
 

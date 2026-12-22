@@ -98,6 +98,31 @@ namespace Stride.Assets.Tests
             }
         }
 
+        [Theory]
+        [InlineData("0.9.0", "0.10.0")]
+        [InlineData("0.10.0", "0.9.0")]
+        public async Task OfTheVersionsThatThePacksRequireTheHighestIsReferenced(string tilesVersion, string rocksVersion)
+        {
+            var root = Directory.CreateTempSubdirectory("stride-template-tests").FullName;
+            try
+            {
+                using var registry = new DotNetNewTemplateRegistry("4.5.6", Path.Combine(root, "profile"));
+                var package = TemplatePackageFolder.Write(Path.Combine(root, "packages"), "Acme.Templates", "1.0.0",
+                    new("acme-tiles", "Acme.Tiles", Item: true, Requires: $"Acme.Plugin/{tilesVersion}"),
+                    new("acme-rocks", "Acme.Rocks", Item: true, Requires: $"acme.plugin/{rocksVersion}"));
+                Assert.True((await registry.InstallPackageAsync(package)).Success);
+
+                var (project, log) = GenerateGame(registry, root, "Game", "Acme.Tiles", "Acme.Rocks");
+
+                Assert.False(log.HasErrors, log.ToText());
+                Assert.Equal([$"Stride.Engine {StridePackageUpgrader.CurrentVersion}", "Acme.Plugin 0.10.0"], PackageReferences(project), StringComparer.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
         [Fact]
         public async Task APackThatIsNotPlacedAddsNoReference()
         {

@@ -159,6 +159,7 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
 
         var package = new AssetPackPlacement.PackageProject(Path.ChangeExtension(sdpkgPath, ".csproj"), IsHead: false);
         var templates = registry.GetTemplatesAsync().GetAwaiter().GetResult();
+        var placedPacks = new List<ITemplateInfo>();
         foreach (var identity in identities)
         {
             var packTemplate = templates.FirstOrDefault(t => string.Equals(t.Identity, identity, StringComparison.Ordinal));
@@ -180,26 +181,42 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
                         throw new InvalidOperationException($"{creation.Status} — {creation.ErrorMessage}");
                 }, name, AssetPackPlacement.GetFolders(package), replace: true).GetAwaiter().GetResult();
                 log.Info($"Added asset pack '{packTemplate.Name}'.");
-                AddRequiredReferences(packTemplate, package, log);
+                placedPacks.Add(packTemplate);
             }
             catch (Exception ex)
             {
                 log.Error($"Asset pack '{packTemplate.Name}' failed: {ex.Message}", ex);
             }
         }
+
+        try
+        {
+            AddRequiredReferences(placedPacks, package, log);
+        }
+        catch (Exception ex)
+        {
+            log.Error($"Could not add the packages that the asset packs require: {ex.Message}", ex);
+        }
     }
 
     /// <summary>
-    /// References in the game library's project the packages that a pack placed in it requires, so that the game restores
-    /// them with its own.
+    /// References in the game library's project the packages that the packs placed in it require, so that the game
+    /// restores them with its own. Of the versions that the packs name for a package, the highest is referenced.
     /// </summary>
-    private static void AddRequiredReferences(ITemplateInfo pack, AssetPackPlacement.PackageProject package, ILogger log)
+    private static void AddRequiredReferences(IReadOnlyList<ITemplateInfo> packs, AssetPackPlacement.PackageProject package, ILogger log)
     {
-        var edit = AssetPackRequirements.AddMissingReferences(package.ProjectPath, AssetPackRequirements.Of(pack.TagsCollection));
+        // A text that is no version loses to every version
+        var required = packs
+            .SelectMany(pack => AssetPackRequirements.Of(pack.TagsCollection).Select(requirement => (Pack: pack, Requirement: requirement)))
+            .GroupBy(x => x.Requirement.PackageId, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.MaxBy(x => PackageVersion.TryParse(x.Requirement.Version, out var version) ? version : null))
+            .ToList();
+        var packOf = required.ToDictionary(x => x.Requirement, x => x.Pack);
+        var edit = AssetPackRequirements.AddMissingReferences(package.ProjectPath, required.Select(x => x.Requirement).ToList());
         foreach (var requirement in edit.Added)
-            log.Info($"Added the package reference {requirement.PackageId} {requirement.Version} to '{package.Name}', for asset pack '{pack.Name}'.");
+            log.Info($"Added the package reference {requirement.PackageId} {requirement.Version} to '{package.Name}', for asset pack '{packOf[requirement].Name}'.");
         foreach (var requirement in edit.NotWritten)
-            log.Warning($"Asset pack '{pack.Name}' requires {requirement.PackageId} {requirement.Version}. '{package.Name}' manages its package versions centrally: add the reference yourself.");
+            log.Warning($"Asset pack '{packOf[requirement].Name}' requires {requirement.PackageId} {requirement.Version}. '{package.Name}' manages its package versions centrally: add the reference yourself.");
     }
 
     /// <summary>
