@@ -589,4 +589,61 @@ public sealed class AssetPackPlacementTests : IDisposable
         await AssetPackPlacement.AddAsync(staging => Instantiate(staging, "Assets/a.sdtex", "Resources/a.png"), "my-pack", folders, replace: true);
         Assert.Equal("Source: !file ../Art/a.png", File.ReadAllText(Path.Combine(folders.Assets, "a.sdtex")));
     }
+
+    [Fact]
+    public async Task AStagedPackChangesNothingUntilItIsCommitted()
+    {
+        var folders = Folders("Content", "Art");
+        Directory.CreateDirectory(folders.Assets);
+        File.WriteAllText(Path.Combine(folders.Assets, "a.sdtex"), "MINE");
+        string? usedStaging = null;
+
+        using (var pack = await AssetPackPlacement.StageAsync(staging =>
+        {
+            usedStaging = staging;
+            return Instantiate(staging, "Assets/a.sdtex", "Assets/Sub/b.sdtex", "Resources/a.png");
+        }, "my-pack", folders))
+        {
+            string[] files = [Path.Combine(folders.Assets, "Sub", "b.sdtex"), Path.Combine(folders.Assets, "a.sdtex"), Path.Combine(folders.Resources!, "a.png")];
+            Assert.Equal(files, pack.Files);
+            Assert.Equal([files[1]], pack.ExistingFiles);
+            Assert.Equal("MINE", File.ReadAllText(files[1]));
+            Assert.False(File.Exists(files[0]));
+            Assert.False(Directory.Exists(folders.Resources));
+
+            // Asked again just before the pack is committed: the project may have changed since
+            File.Delete(files[1]);
+            Assert.Empty(pack.ExistingFiles);
+
+            var (assets, resources) = pack.Commit();
+
+            Assert.Equal(files[..2], assets);
+            Assert.Equal([files[2]], resources);
+            Assert.All(files, file => Assert.True(File.Exists(file), file));
+            Assert.Equal("Source: !file ../Art/a.png", File.ReadAllText(files[1]));
+        }
+        Assert.False(Directory.Exists(usedStaging));
+    }
+
+    [Fact]
+    public async Task AStagedPackThatIsNotCommittedLeavesNothing()
+    {
+        var folders = Folders("Content", "Art");
+        string? usedStaging = null;
+        (await AssetPackPlacement.StageAsync(staging =>
+        {
+            usedStaging = staging;
+            return Instantiate(staging, "Assets/a.sdtex");
+        }, "my-pack", folders)).Dispose();
+
+        Assert.False(Directory.Exists(usedStaging));
+        Assert.False(Directory.Exists(folders.Assets));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AssetPackPlacement.StageAsync(staging =>
+        {
+            usedStaging = staging;
+            return Instantiate(staging, "LICENSE.txt");
+        }, "my-pack", folders));
+        Assert.False(Directory.Exists(usedStaging));
+    }
 }
