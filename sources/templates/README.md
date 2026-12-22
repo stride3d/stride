@@ -115,6 +115,13 @@ there). It shows in the group its `.sdtpl` or its `template.json` names, else in
 pack (an item template) shows in the New Game window under the id of its package, after Stride's packs.
 `stride new list` lists the templates of each package under its id.
 
+In an open project, *Add asset pack...* of the cross-platform Game Studio (Project menu, or the context menu
+of a package) offers the same packs. The ones from the template packages that the project's plugins name come
+first (see [Templates in a package of their own](../../docs/build/plugins.md#templates-in-a-package-of-their-own)),
+at the versions they name, even when a newer one is installed. These versions stay in use, on the start screen
+too, until *Add asset pack* opens for another project or Game Studio closes. A pack that would replace files
+of the project is refused, with the files named. Adding a pack cannot be undone.
+
 To add or remove a package:
 
 - **Game Studio** (the cross-platform one; the WPF Game Studio shows the packages' templates but has no
@@ -349,6 +356,29 @@ package with this file as `content/<name>/.template.config/template.json`, next 
   "tags": { "type": "item" }
 }
 ```
+
+### Packages a pack requires
+
+A pack whose assets use the types of a plugin names the plugin's package in its `.sdtpl`:
+
+```yaml
+!TemplateAssetPack
+Id: <new-guid>
+Name: "Tiny Town tiles"
+Group: AssetPacks
+Requires:
+    - ColorRise.Tessera        # the version that the plugin's project packs
+    - Other.Package/1.2.0      # or a version written here
+```
+
+A name alone takes its version from the `StrideTemplatePackageProject` item of the template project whose
+package has this id. A name without a version that matches no such item stops the build. The generator writes
+the result in the pack's `template.json`, as the tag `"stride-requires": "ColorRise.Tessera/0.1.0;Other.Package/1.2.0"`.
+A `template.json` written by hand has the same tag.
+
+Adding the pack adds the packages to the project that gets it, when it does not reference them yet, at any
+version. The New Game and *Add asset pack* windows show it under the pack ("adds ColorRise.Tessera 0.1.0"), and
+`stride new` prints it. A tool that does not know the tag places the pack without the references.
 
 The pack's own licence goes in the package metadata: `PackageLicenseExpression` or `PackageLicenseFile`, or
 `<license>` in a nuspec, with the file at the root of the `.nupkg` and outside `content/`. Nothing is then
