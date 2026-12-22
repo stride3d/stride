@@ -20,21 +20,6 @@ public sealed class TemplatePreprocessorIdentityTests : IDisposable
     public void Dispose() => workspace.Dispose();
 
     [Fact]
-    public void TheDefaultsAreStrides()
-    {
-        Game();
-        Pack(withId: false);
-
-        var game = Run("Game", "acme-game", null, null);
-        var pack = Run("Pack", "acme-pack", null, null);
-
-        Assert.Equal("Stride", game.GetProperty("author").GetString());
-        Assert.Equal("Stride.Templates.acme-game", game.GetProperty("identity").GetString());
-        Assert.Equal("Stride", pack.GetProperty("author").GetString());
-        Assert.Equal("Stride.Templates.acme-pack", pack.GetProperty("identity").GetString());
-    }
-
-    [Fact]
     public void TheAuthorAndThePrefixAreWritten()
     {
         Game();

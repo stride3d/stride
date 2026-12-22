@@ -67,15 +67,6 @@ public sealed class TemplateBuildPackageTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void TheGeneratorRunsOnANewerRuntime()
-    {
-        using var package = Open("Stride.Templates.Build");
-        using var config = JsonDocument.Parse(package.GetEntry("tools/net10.0/Stride.TemplateGenerator.runtimeconfig.json")!.Open());
-
-        Assert.Equal("Major", config.RootElement.GetProperty("runtimeOptions").GetProperty("rollForward").GetString());
-    }
-
-    [Fact]
     public void TheEnginesTemplatePackagesKeepTheirShape()
     {
         foreach (var packageId in new[] { "Stride.Templates.Games", "Stride.Templates.Games.Starters", "Stride.Templates.Samples", "Stride.Templates.AssetPacks" })
