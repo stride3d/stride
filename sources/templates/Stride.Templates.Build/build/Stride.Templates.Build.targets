@@ -50,6 +50,15 @@
     <BeforePack>$(BeforePack);StrideGenerateTemplateContent</BeforePack>
   </PropertyGroup>
 
+  <!-- What a runtime package that declares this project (StrideCompanionProject, Kind="Templates") asks when it packs:
+       see Stride.AssetBuildManifest.targets. GetPackageVersionDependsOn is NuGet's hook for targets that change
+       PackageVersion before it is read, so the version matches the packed nupkg. -->
+  <Target Name="GetStridePackageIdentity" DependsOnTargets="$(GetPackageVersionDependsOn)" Returns="@(_StrideTemplatePackageIdentity)">
+    <ItemGroup>
+      <_StrideTemplatePackageIdentity Include="$(PackageId)" Version="$(PackageVersion)" Kind="Templates" Toolkit="" />
+    </ItemGroup>
+  </Target>
+
   <!-- The Stride.Core reference that names the engine version of the templates: Game Studio and the stride CLI read it
        from the package's dependencies. A package cannot add it to the project that references it, so the project
        writes it, and this checks it. -->

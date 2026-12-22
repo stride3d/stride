@@ -55,6 +55,9 @@
        are read from the project itself, so the packed sdpkg and the build manifest declare the real ids; the
        manifest keeps the project paths too. A Replaces list (';'-separated ids) on either item names companion
        packages declared elsewhere that this one stands in for.
+       Kind="Templates" on either item names the package of the project templates and asset packs of this one. No host
+       loads it, so a build never reads it: only the packed sdpkg declares it (_StrideResolveTemplatesCompanions). The
+       kind is written on the item, so that a build knows it without opening the project.
        GetPackageVersionDependsOn is NuGet's hook for targets that change PackageVersion before it is read
        (the Stride worktree suffix is appended there), so the version matches the packed nupkg. -->
   <Target Name="GetStridePackageIdentity" DependsOnTargets="$(GetPackageVersionDependsOn);_StrideInferEditorToolkit" Returns="@(_StridePackageIdentity)">
@@ -108,13 +111,17 @@
   </Target>
 
   <ItemGroup>
-    <_StrideCompanionProject Include="@(StrideCompanionProject->'%(FullPath)')" />
+    <_StrideCompanionProject Include="@(StrideCompanionProject->WithoutMetadataValue('Kind', 'Templates')->'%(FullPath)')" />
+    <_StrideTemplatesCompanionProject Include="@(StrideCompanionProject->WithMetadataValue('Kind', 'Templates')->'%(FullPath)')" />
   </ItemGroup>
 
-  <Target Name="_StrideCheckCompanionDeclarations" Condition="'@(_StrideCompanionProject)' != '' Or '@(StrideCompanionPackage)' != ''">
+  <Target Name="_StrideCheckCompanionDeclarations" Condition="'@(StrideCompanionProject)' != '' Or '@(StrideCompanionPackage)' != ''">
     <!-- A batched task over an empty list runs once with empty metadata, hence the list guards -->
+    <Error Condition="'@(StrideCompanionProject)' != '' And '%(StrideCompanionProject.Kind)' != '' And '%(StrideCompanionProject.Kind)' != 'Templates'" Text="StrideCompanionProject '%(StrideCompanionProject.Identity)' has Kind '%(StrideCompanionProject.Kind)'; only Templates can be written there. An Assets or Editor project states its kind itself, with StridePackageKind." />
+    <Error Condition="'@(StrideCompanionProject)' != '' And '%(StrideCompanionProject.Kind)' == 'Templates' And ('%(StrideCompanionProject.Replaces)' != '' Or '%(StrideCompanionProject.Toolkit)' != '')" Text="StrideCompanionProject '%(StrideCompanionProject.Identity)' is of kind Templates, which no host loads: it can have no Replaces and no Toolkit." />
+    <Error Condition="'@(StrideCompanionPackage)' != '' And '%(StrideCompanionPackage.Kind)' == 'Templates' And ('%(StrideCompanionPackage.Replaces)' != '' Or '%(StrideCompanionPackage.Toolkit)' != '')" Text="StrideCompanionPackage '%(StrideCompanionPackage.Identity)' is of kind Templates, which no host loads: it can have no Replaces and no Toolkit." />
     <Error Condition="'@(_StrideCompanionProject)' != '' And !Exists('%(_StrideCompanionProject.Identity)')" Text="StrideCompanionProject '%(_StrideCompanionProject.Identity)' does not exist." />
-    <Error Condition="'@(StrideCompanionPackage)' != '' And '%(StrideCompanionPackage.Kind)' != 'Assets' And '%(StrideCompanionPackage.Kind)' != 'Editor'" Text="StrideCompanionPackage '%(StrideCompanionPackage.Identity)' must have a Kind of Assets or Editor." />
+    <Error Condition="'@(StrideCompanionPackage)' != '' And '%(StrideCompanionPackage.Kind)' != 'Assets' And '%(StrideCompanionPackage.Kind)' != 'Editor' And '%(StrideCompanionPackage.Kind)' != 'Templates'" Text="StrideCompanionPackage '%(StrideCompanionPackage.Identity)' must have a Kind of Assets, Editor or Templates." />
     <Error Condition="'@(StrideCompanionPackage)' != '' And '%(StrideCompanionPackage.Version)' == ''" Text="StrideCompanionPackage '%(StrideCompanionPackage.Identity)' must have a Version." />
     <Error Condition="'@(StrideCompanionPackage)' != '' And '%(StrideCompanionPackage.Toolkit)' != '' And '%(StrideCompanionPackage.Kind)' != 'Editor'" Text="StrideCompanionPackage '%(StrideCompanionPackage.Identity)' has a Toolkit; only an Editor companion can." />
     <Warning Condition="'@(StrideCompanionPackage)' != '' And '%(StrideCompanionPackage.Toolkit)' != '' And !$(_StrideKnownEditorToolkits.ToLowerInvariant().Contains($([System.String]::Copy(';%(StrideCompanionPackage.Toolkit);').ToLowerInvariant())))" Text="StrideCompanionPackage '%(StrideCompanionPackage.Identity)' has Toolkit '%(StrideCompanionPackage.Toolkit)', not a known editor toolkit ($(_StrideKnownEditorToolkits.Trim(';').Replace(';', ', '))): no editor would load it." />
@@ -146,7 +153,7 @@
     <ItemGroup>
       <_StrideCompanion Remove="@(_StrideCompanion)" />
     </ItemGroup>
-    <StrideJoinCompanionPackages CompanionProjects="@(_StrideCompanionProject)" CompanionPackages="@(StrideCompanionPackage)" Identities="@(_StrideCompanionIdentity)">
+    <StrideJoinCompanionPackages CompanionProjects="@(_StrideCompanionProject)" CompanionPackages="@(StrideCompanionPackage->WithoutMetadataValue('Kind', 'Templates'))" Identities="@(_StrideCompanionIdentity)">
       <Output TaskParameter="Companions" ItemName="_StrideCompanion" />
     </StrideJoinCompanionPackages>
 
@@ -194,8 +201,61 @@
 
     <Error Condition="'%(_StrideCompanion.Project)' != '' And '%(_StrideCompanion.PackageId)' == ''"
            Text="The package id and version of companion project '%(_StrideCompanion.Project)' could not be read; the project must reference Stride packages." />
-    <Error Condition="'%(_StrideCompanion.Kind)' != 'Assets' And '%(_StrideCompanion.Kind)' != 'Editor'"
+    <Error Condition="'%(_StrideCompanion.Kind)' == 'Templates'"
+           Text="Companion project '%(_StrideCompanion.Project)' is declared as an Assets or Editor companion, but it makes a template package. Declare it with Kind=&quot;Templates&quot;." />
+    <!-- The list is empty when every companion is a Templates one -->
+    <Error Condition="'@(_StrideCompanion)' != '' And '%(_StrideCompanion.Kind)' != 'Assets' And '%(_StrideCompanion.Kind)' != 'Editor'"
            Text="Companion project '%(_StrideCompanion.Project)' must declare StridePackageKind as Assets or Editor." />
+  </Target>
+
+  <!-- The Templates companions (_StrideTemplatesCompanion) for the packed sdpkg, with the id and version of each. A pack
+       only: no build opens the project of a template package. A project that was never restored is restored and asked
+       again as the other companions are, with property values of its own. -->
+  <Target Name="_StrideResolveTemplatesCompanions" DependsOnTargets="_StrideCheckCompanionDeclarations" Condition="'@(_StrideTemplatesCompanionProject)' != '' Or '@(StrideCompanionPackage)' != ''">
+    <Error Condition="'@(_StrideTemplatesCompanionProject)' != '' And !Exists('%(_StrideTemplatesCompanionProject.Identity)')" Text="StrideCompanionProject '%(_StrideTemplatesCompanionProject.Identity)' does not exist." />
+    <MSBuild Projects="@(_StrideTemplatesCompanionProject->Distinct())"
+             Targets="GetStridePackageIdentity"
+             Properties="_StrideCompanionEvaluation=templates-identity"
+             RemoveProperties="TargetFramework;TargetFrameworks;RuntimeIdentifier"
+             SkipNonexistentTargets="true"
+             Condition="'@(_StrideTemplatesCompanionProject)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_StrideTemplatesCompanionIdentity" />
+    </MSBuild>
+    <ItemGroup>
+      <_StrideTemplatesCompanion Remove="@(_StrideTemplatesCompanion)" />
+    </ItemGroup>
+    <StrideJoinCompanionPackages CompanionProjects="@(_StrideTemplatesCompanionProject)" CompanionPackages="@(StrideCompanionPackage->WithMetadataValue('Kind', 'Templates'))" Identities="@(_StrideTemplatesCompanionIdentity)">
+      <Output TaskParameter="Companions" ItemName="_StrideTemplatesCompanion" />
+    </StrideJoinCompanionPackages>
+
+    <ItemGroup>
+      <_StrideUnrestoredTemplatesCompanion Include="@(_StrideTemplatesCompanion)" Condition="'%(_StrideTemplatesCompanion.Project)' != '' And '%(_StrideTemplatesCompanion.PackageId)' == ''" />
+    </ItemGroup>
+    <MSBuild Projects="@(_StrideUnrestoredTemplatesCompanion)"
+             Targets="Restore"
+             Properties="MSBuildRestoreSessionId=StrideTemplatesCompanionRestore"
+             RemoveProperties="TargetFramework;TargetFrameworks;RuntimeIdentifier"
+             Condition="'@(_StrideUnrestoredTemplatesCompanion)' != ''" />
+    <MSBuild Projects="@(_StrideUnrestoredTemplatesCompanion)"
+             Targets="GetStridePackageIdentity"
+             Properties="_StrideCompanionEvaluation=templates-restored"
+             RemoveProperties="TargetFramework;TargetFrameworks;RuntimeIdentifier"
+             SkipNonexistentTargets="true"
+             Condition="'@(_StrideUnrestoredTemplatesCompanion)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_StrideRestoredTemplatesCompanionIdentity" />
+    </MSBuild>
+    <StrideJoinCompanionPackages CompanionProjects="@(_StrideUnrestoredTemplatesCompanion)" Identities="@(_StrideRestoredTemplatesCompanionIdentity)" Condition="'@(_StrideUnrestoredTemplatesCompanion)' != ''">
+      <Output TaskParameter="Companions" ItemName="_StrideRestoredTemplatesCompanion" />
+    </StrideJoinCompanionPackages>
+    <ItemGroup>
+      <_StrideTemplatesCompanion Remove="@(_StrideUnrestoredTemplatesCompanion)" />
+      <_StrideTemplatesCompanion Include="@(_StrideRestoredTemplatesCompanion)" />
+    </ItemGroup>
+
+    <Error Condition="'%(_StrideTemplatesCompanion.Project)' != '' And '%(_StrideTemplatesCompanion.PackageId)' == ''"
+           Text="The package id and version of the templates project '%(_StrideTemplatesCompanion.Project)' could not be read; the project must reference the package Stride.Templates.Build." />
+    <Error Condition="'@(_StrideTemplatesCompanion)' != '' And '%(_StrideTemplatesCompanion.Kind)' != 'Templates'"
+           Text="Companion project '%(_StrideTemplatesCompanion.Project)' is declared with Kind Templates, but its kind is %(_StrideTemplatesCompanion.Kind). An Assets or Editor companion is declared without a Kind." />
   </Target>
 
   <!-- In-solution companions: a game references a plugin's runtime project only, like it references its package.
