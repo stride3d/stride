@@ -12,7 +12,6 @@ public delegate void SerializeObjectDelegate(SerializationStream stream, ref obj
 /// </summary>
 public class SerializerSelector
 {
-    private readonly object @lock = new();
     private readonly string[] profiles;
     private Dictionary<Type, DataSerializer?> dataSerializersByType = [];
     private Dictionary<ObjectId, DataSerializer?> dataSerializersByTypeId = [];
@@ -272,8 +271,8 @@ public class SerializerSelector
                 newDataSerializersByTypeId[serializer.Value.Id] = dataSerializer;
             }
 
-            // Do the actual state switch inside a lock
-            lock (@lock)
+            // Do the actual state switch inside a lock (the factory's, which holds its version)
+            lock (DataSerializerFactory.Lock)
             {
                 // Due to multithreading, make sure we really still need to update
                 if (dataSerializerFactoryVersion < capturedVersion)
@@ -283,7 +282,8 @@ public class SerializerSelector
                     dataSerializersByTypeId = newDataSerializersByTypeId;
                 }
 
-                invalidated = false;
+                // An assembly registered since the version was captured is not in the lists: they need another update
+                invalidated = dataSerializerFactoryVersion < DataSerializerFactory.Version;
             }
         }
     }
