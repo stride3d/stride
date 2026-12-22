@@ -81,6 +81,7 @@
        referencing the engine assembly. -->
   <ItemGroup>
     <Compile Include="..\..\engine\Stride.Assets\Templates\AssetPackPlacement.cs" Link="Core\Templates\AssetPackPlacement.cs" />
+    <Compile Include="..\..\engine\Stride.Assets\Templates\AssetPackRequirements.cs" Link="Core\Templates\AssetPackRequirements.cs" />
     <Compile Include="..\..\engine\Stride.Assets\Templates\ContentTemplateResolver.cs" Link="Core\Templates\ContentTemplateResolver.cs" />
     <Compile Include="..\..\engine\Stride.Assets\Templates\DotNetNewTemplateRegistry.cs" Link="Core\Templates\DotNetNewTemplateRegistry.cs" />
     <Compile Include="..\..\engine\Stride.Assets\Templates\StrideTemplateEngineEnvironment.cs" Link="Core\Templates\StrideTemplateEngineEnvironment.cs" />

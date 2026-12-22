@@ -23,6 +23,9 @@
     <Compile Include="..\..\engine\Stride.Assets\Templates\AssetPackPlacement.cs">
       <Link>AssetPackPlacement.cs</Link>
     </Compile>
+    <Compile Include="..\..\engine\Stride.Assets\Templates\AssetPackRequirements.cs">
+      <Link>AssetPackRequirements.cs</Link>
+    </Compile>
     <Compile Include="..\..\assets\Stride.Core.Assets\Templates\TemplateType.cs">
       <Link>TemplateType.cs</Link>
     </Compile>
