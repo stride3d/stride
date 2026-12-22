@@ -38,7 +38,7 @@ internal class TemplatePreprocessor
 # IDE files
 _ReSharper*
 .vs/
-.vscode/
+.vscode/*
 !.vscode/settings.json
 !.vscode/tasks.json
 !.vscode/launch.json
