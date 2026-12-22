@@ -206,6 +206,7 @@ internal static class NewCommand
 
             var written = string.Join(", ", new[] { hasAssets ? $"assets in '{folders.Assets}'" : null, hasResources ? $"resources in '{folders.Resources}'" : null }.OfType<string>());
             Console.WriteLine(package is null ? $"Created '{name}': {written}." : $"Added '{name}' to package '{package.Project.Name}': {written}.");
+            AddRequiredReferences(AssetPackRequirements.Of(template.TagsCollection), package?.Project);
             return 0;
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -213,6 +214,28 @@ internal static class NewCommand
             Console.Error.WriteLine(exception.Message);
             return 1;
         }
+    }
+
+    // References in the project the packages that the pack needs. Prints the ones the user has to add: without a project
+    // (-o), or when the project manages its versions centrally.
+    private static void AddRequiredReferences(IReadOnlyList<AssetPackRequirement> requirements, AssetPackPlacement.PackageProject? project)
+    {
+        var left = requirements;
+        if (project is not null)
+        {
+            var edit = AssetPackRequirements.AddMissingReferences(project.ProjectPath, requirements);
+            foreach (var requirement in edit.Added)
+                Console.WriteLine($"Added the package reference {requirement.PackageId} {requirement.Version} to '{project.Name}'.");
+            left = edit.NotWritten;
+        }
+        if (left.Count == 0)
+            return;
+
+        Console.WriteLine(project is null
+            ? "The pack requires these packages. Add them to the project that uses it:"
+            : $"The pack requires these packages. '{project.Name}' manages its package versions centrally, so add them yourself:");
+        foreach (var requirement in left)
+            Console.WriteLine($"""  <PackageReference Include="{requirement.PackageId}" Version="{requirement.Version}" />""");
     }
 
     // The version + open registry + templates shared by `new <template>` and `new list`. Resolves the version

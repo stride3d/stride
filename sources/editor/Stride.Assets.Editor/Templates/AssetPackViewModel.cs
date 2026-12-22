@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Microsoft.TemplateEngine.Abstractions;
+using Stride.Assets.Templates;
 using Stride.Core.Presentation.ViewModels;
 
 namespace Stride.Assets.Editor.Templates;
@@ -23,6 +24,8 @@ public sealed class AssetPackViewModel : ViewModelBase
         PackageId = packageId;
         Name = template.Name;
         Description = template.Description;
+        Requirements = AssetPackRequirements.Of(template.TagsCollection);
+        RequirementsNote = AssetPackRequirements.Describe(Requirements);
         Label = string.IsNullOrEmpty(template.Description) ? template.Name : $"{template.Name} — {template.Description}";
     }
 
@@ -41,6 +44,16 @@ public sealed class AssetPackViewModel : ViewModelBase
     public string? Description { get; }
 
     public string Label { get; }
+
+    /// <summary>
+    /// The packages the pack requires: they are added to the project with the pack.
+    /// </summary>
+    public IReadOnlyList<AssetPackRequirement> Requirements { get; }
+
+    /// <summary>
+    /// The line that says what adding the pack adds to the project ("adds Acme.Plugin 0.1.0"), null for nothing.
+    /// </summary>
+    public string? RequirementsNote { get; }
 
     public bool IsChecked
     {

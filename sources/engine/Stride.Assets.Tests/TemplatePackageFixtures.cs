@@ -18,7 +18,7 @@ internal static class TemplatePackageFixtures
         => new(id, new PackageVersion(version), isTemplate, HasTemplateTag: true, new PackageVersion("4.5.0"), $"/store/{id}/{version}", localFolder, "Someone", "MIT", "Templates");
 
     public static string WriteNupkg(string folder, string id, string version, string packageType = "Template", string tags = "stride-template games", string? marker = "4.5.0",
-        (string ShortName, string Type)[]? templates = null)
+        (string ShortName, string Type)[]? templates = null, string? requires = null)
     {
         var path = Path.Combine(folder, $"{id}.{version}.nupkg");
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
@@ -45,8 +45,9 @@ internal static class TemplatePackageFixtures
         {
             var templateFolder = shortName.Length == 0 ? "content" : $"content/{shortName}";
             using (var writer = new StreamWriter(zip.CreateEntry($"{templateFolder}/.template.config/template.json").Open()))
-                writer.Write($$"""{ "identity": "{{id}}.{{shortName}}", "name": "{{shortName}}", "shortName": "{{shortName}}", "sourceName": "MyTemplate", "classifications": ["Stride"], "tags": { "language": "C#", "type": "{{type}}" } }""");
-            using (var writer = new StreamWriter(zip.CreateEntry($"{templateFolder}/MyTemplate.txt").Open()))
+                writer.Write($$"""{ "identity": "{{id}}.{{shortName}}", "name": "{{shortName}}", "shortName": "{{shortName}}", "sourceName": "MyTemplate", "classifications": ["Stride"], "tags": { "language": "C#", "type": "{{type}}"{{(requires is null ? "" : $", \"stride-requires\": \"{requires}\"")}} } }""");
+            // An asset pack that is added to a game holds assets only
+            using (var writer = new StreamWriter(zip.CreateEntry(requires is null ? $"{templateFolder}/MyTemplate.txt" : $"{templateFolder}/Assets/{shortName}.sdmat").Open()))
                 writer.Write("content");
         }
         return path;

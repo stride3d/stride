@@ -319,6 +319,9 @@ public partial class DotNetNewTemplateParametersWindow : ModalWindow
         foreach (var pack in assetPacks)
         {
             var label = string.IsNullOrEmpty(pack.Description) ? pack.Name : $"{pack.Name} — {pack.Description}";
+            // The packages added to the game with the pack
+            if (AssetPackRequirements.Describe(AssetPackRequirements.Of(pack.TagsCollection)) is { } requirements)
+                label += $" ({requirements})";
             var item = new CheckBox
             {
                 Content = label,

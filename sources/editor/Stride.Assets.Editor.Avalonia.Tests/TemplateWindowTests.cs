@@ -93,7 +93,7 @@ public sealed class TemplateWindowTests
         var packs = Task.FromResult<IReadOnlyList<ITemplateInfo>>(
         [
             new FakeTemplateInfo("Stride.AssetPack.Particles", "Particles pack"),
-            new FakeTemplateInfo("Bar.Pack", "Bar pack"),
+            new FakeTemplateInfo("Bar.Pack", "Bar pack") { TagsCollection = new Dictionary<string, string> { ["stride-requires"] = "Bar.Plugin/0.1.0" } },
         ]);
         var viewModel = new DotNetNewTemplateParametersViewModel(new ViewModelServiceProvider([DispatcherService.Create()]),
             new FakeTemplateInfo("Stride.Templates.Game", "Test game"), packs, pack => pack.Identity == "Bar.Pack" ? "Bar.Templates" : null);
@@ -108,6 +108,11 @@ public sealed class TemplateWindowTests
             // Stride's group shows no header, the other one its package id
             var headers = visuals.OfType<TextBlock>().Where(x => x.DataContext is AssetPackGroupViewModel && x.Parent is StackPanel).ToList();
             Assert.Equal(["Bar.Templates"], headers.Where(x => x.IsVisible).Select(x => x.Text));
+
+            // Next to the pack, what it adds to the project
+            var note = Assert.Single(visuals.OfType<TextBlock>(), x => x.Name == "RequirementsNote" && x.IsVisible);
+            Assert.Equal("adds Bar.Plugin 0.1.0", note.Text);
+            Assert.Equal("Bar.Pack", Assert.IsType<AssetPackViewModel>(note.DataContext).Identity);
         }
         finally
         {

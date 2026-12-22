@@ -40,53 +40,15 @@ public sealed class TemplateCommandEndToEndTests : IDisposable
     [Fact]
     public async Task TheTemplateCommandsAddListAndRemoveAPackage()
     {
-        var home = Directory.CreateDirectory(Path.Combine(root, "home")).FullName;
-        var appData = Directory.CreateDirectory(Path.Combine(root, "appdata")).FullName;
-        var localAppData = Directory.CreateDirectory(Path.Combine(root, "localappdata")).FullName;
-        var packages = Directory.CreateDirectory(Path.Combine(root, "packages")).FullName;
-        var feed = Directory.CreateDirectory(Path.Combine(root, "feed")).FullName;
+        var (environment, packages, feed) = await PrepareAsync();
         var drop = Directory.CreateDirectory(Path.Combine(root, "drop")).FullName;
         var work = Directory.CreateDirectory(Path.Combine(root, "work")).FullName;
 
-        // NuGet reads the user configuration from ~/.nuget/NuGet (Linux, macOS) or %APPDATA%\NuGet (Windows)
-        var config = $"""
-            <?xml version="1.0" encoding="utf-8"?>
-            <configuration>
-              <packageSources>
-                <clear />
-                <add key="feed" value="{feed}" />
-              </packageSources>
-            </configuration>
-            """;
-        foreach (var configFolder in new[] { Path.Combine(home, ".nuget", "NuGet"), Path.Combine(appData, "NuGet") })
-        {
-            Directory.CreateDirectory(configFolder);
-            File.WriteAllText(Path.Combine(configFolder, "NuGet.Config"), config);
-        }
-
-        var gameStudio = WriteNupkg(feed, "Stride.GameStudio", "4.5.6", packageType: "Dependency", tags: "stride", marker: null, templates: []);
-        await ExtractAsync(gameStudio, "Stride.GameStudio", "4.5.6", packages);
         // A file named as a browser saves it: NuGet would not find it by id in its folder
         var package = Path.Combine(drop, "my downloaded templates (1).nupkg");
         File.Move(WriteNupkg(drop, "E2e.Templates", "1.0.0", templates: [("e2e-game", "project")]), package);
         // A package of the feed, added by id. Its marker (Stride.Core 4.5.0) is in no source: nothing restores it.
         WriteNupkg(feed, "E2e.More.Templates", "2.0.0", templates: [("e2e-more", "project")]);
-
-        var environment = new Dictionary<string, string?>
-        {
-            ["HOME"] = home,
-            ["USERPROFILE"] = home,
-            ["APPDATA"] = appData,
-            ["LOCALAPPDATA"] = localAppData,
-            ["XDG_DATA_HOME"] = null,
-            ["XDG_CONFIG_HOME"] = null,
-            ["NUGET_PACKAGES"] = packages,
-            ["NUGET_HTTP_CACHE_PATH"] = Path.Combine(root, "http-cache"),
-            ["DOTNET_CLI_HOME"] = home,
-            ["DOTNET_NOLOGO"] = "1",
-            ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
-            ["StrideDir"] = null,
-        };
 
         var add = await RunAsync(work, environment, "template", "add", package, "--yes");
         Assert.True(add.ExitCode == 0, add.ToString());
@@ -122,6 +84,111 @@ public sealed class TemplateCommandEndToEndTests : IDisposable
         Assert.True(left.ExitCode == 0, left.ToString());
         // The feed is a local-folder source: its file is still found there, and the line says where
         Assert.Equal(["E2e.More.Templates  2.0.0  Color-Rise", $"  from {feed}"], left.Output.Trim().Split(Environment.NewLine));
+    }
+
+    [Fact]
+    public async Task NewPackAddsTheReference()
+    {
+        var (environment, packages, feed) = await PrepareAsync();
+        await ExtractAsync(WriteNupkg(feed, "E2e.Templates", "1.0.0", templates: [("e2e-pack", "item")], requires: "Acme.Plugin/0.1.0"), "E2e.Templates", "1.0.0", packages);
+        var game = Game();
+
+        var added = await RunAsync(game, environment, "new", "e2e-pack", "--version", "4.5.6");
+        Assert.True(added.ExitCode == 0, added.ToString());
+        Assert.True(File.Exists(Path.Combine(game, "Assets", "e2e-pack.sdmat")), added.ToString());
+        Assert.Contains(added.Output.Split(Environment.NewLine), line => line.Contains("Acme.Plugin 0.1.0", StringComparison.Ordinal) && line.Contains("'MyGame'", StringComparison.Ordinal));
+        const string reference = """<PackageReference Include="Acme.Plugin" Version="0.1.0" />""";
+        var project = File.ReadAllText(Path.Combine(game, "MyGame.csproj"));
+        Assert.Contains(reference, project);
+
+        var again = await RunAsync(game, environment, "new", "e2e-pack", "--version", "4.5.6", "--force");
+        Assert.True(again.ExitCode == 0, again.ToString());
+        Assert.DoesNotContain("Acme.Plugin", again.Output);
+        Assert.Equal(project, File.ReadAllText(Path.Combine(game, "MyGame.csproj")));
+    }
+
+    [Fact]
+    public async Task NewPackWithOutputPrintsTheReference()
+    {
+        var (environment, packages, feed) = await PrepareAsync();
+        await ExtractAsync(WriteNupkg(feed, "E2e.Templates", "1.0.0", templates: [("e2e-pack", "item")], requires: "Acme.Plugin/0.1.0"), "E2e.Templates", "1.0.0", packages);
+        var game = Game();
+        var project = File.ReadAllText(Path.Combine(game, "MyGame.csproj"));
+
+        var result = await RunAsync(game, environment, "new", "e2e-pack", "--version", "4.5.6", "-o", Path.Combine(root, "elsewhere"));
+
+        Assert.True(result.ExitCode == 0, result.ToString());
+        Assert.Contains("""<PackageReference Include="Acme.Plugin" Version="0.1.0" />""", result.Output);
+        Assert.Equal(project, File.ReadAllText(Path.Combine(game, "MyGame.csproj")));
+    }
+
+    /// <summary>Writes a game library that lists an asset folder, and returns its folder.</summary>
+    private string Game()
+    {
+        var game = Directory.CreateDirectory(Path.Combine(root, "MyGame")).FullName;
+        File.WriteAllText(Path.Combine(game, "MyGame.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="Stride.Engine" Version="4.5.6" />
+              </ItemGroup>
+            </Project>
+            """);
+        File.WriteAllText(Path.Combine(game, "MyGame.sdpkg"), """
+            !Package
+            SerializedVersion: {Assets: 3.1.0.0}
+            AssetFolders:
+                -   Path: !dir Assets
+            """);
+        return game;
+    }
+
+    /// <summary>
+    /// The folders and the environment of the child process, with a fake Stride 4.5.6 installed. Returns the environment, the
+    /// global packages folder and the folder of the one source.
+    /// </summary>
+    private async Task<(IReadOnlyDictionary<string, string?> Environment, string Packages, string Feed)> PrepareAsync()
+    {
+        var home = Directory.CreateDirectory(Path.Combine(root, "home")).FullName;
+        var appData = Directory.CreateDirectory(Path.Combine(root, "appdata")).FullName;
+        var localAppData = Directory.CreateDirectory(Path.Combine(root, "localappdata")).FullName;
+        var packages = Directory.CreateDirectory(Path.Combine(root, "packages")).FullName;
+        var feed = Directory.CreateDirectory(Path.Combine(root, "feed")).FullName;
+
+        // NuGet reads the user configuration from ~/.nuget/NuGet (Linux, macOS) or %APPDATA%\NuGet (Windows)
+        var config = $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="feed" value="{feed}" />
+              </packageSources>
+            </configuration>
+            """;
+        foreach (var configFolder in new[] { Path.Combine(home, ".nuget", "NuGet"), Path.Combine(appData, "NuGet") })
+        {
+            Directory.CreateDirectory(configFolder);
+            File.WriteAllText(Path.Combine(configFolder, "NuGet.Config"), config);
+        }
+
+        var gameStudio = WriteNupkg(feed, "Stride.GameStudio", "4.5.6", packageType: "Dependency", tags: "stride", marker: null, templates: []);
+        await ExtractAsync(gameStudio, "Stride.GameStudio", "4.5.6", packages);
+
+        var environment = new Dictionary<string, string?>
+        {
+            ["HOME"] = home,
+            ["USERPROFILE"] = home,
+            ["APPDATA"] = appData,
+            ["LOCALAPPDATA"] = localAppData,
+            ["XDG_DATA_HOME"] = null,
+            ["XDG_CONFIG_HOME"] = null,
+            ["NUGET_PACKAGES"] = packages,
+            ["NUGET_HTTP_CACHE_PATH"] = Path.Combine(root, "http-cache"),
+            ["DOTNET_CLI_HOME"] = home,
+            ["DOTNET_NOLOGO"] = "1",
+            ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
+            ["StrideDir"] = null,
+        };
+        return (environment, packages, feed);
     }
 
     /// <summary>Extracts a package into a global packages folder, the way a restore does.</summary>

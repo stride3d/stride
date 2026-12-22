@@ -135,6 +135,9 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
         return UpgradeGeneratedProjects(parameters);
     }
 
+    /// <summary>The templates the asset packs come from; null until the bridge registered them.</summary>
+    protected virtual DotNetNewTemplateRegistry? Registry => DotNetNewTemplateBridge.Registry;
+
     /// <summary>
     /// Instantiates each selected asset-pack item template into the folders the generated game
     /// library lists, the way <c>stride new</c> does — the dotnet new equivalent of the legacy New
@@ -148,14 +151,14 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
             return;
 
         var log = parameters.Logger;
-        if (DotNetNewTemplateBridge.Registry == null)
+        if (Registry is not { } registry)
         {
             log.Error("DotNetNewTemplateBridge is not initialized; cannot add asset packs.");
             return;
         }
 
         var package = new AssetPackPlacement.PackageProject(Path.ChangeExtension(sdpkgPath, ".csproj"), IsHead: false);
-        var templates = DotNetNewTemplateBridge.Registry.GetTemplatesAsync().GetAwaiter().GetResult();
+        var templates = registry.GetTemplatesAsync().GetAwaiter().GetResult();
         foreach (var identity in identities)
         {
             var packTemplate = templates.FirstOrDefault(t => string.Equals(t.Identity, identity, StringComparison.Ordinal));
@@ -170,19 +173,33 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
                 // The game was just generated, so no file the user edited can be in the way.
                 AssetPackPlacement.AddAsync(async staging =>
                 {
-                    var creation = await DotNetNewTemplateBridge.Registry
+                    var creation = await registry
                         .InstantiateAsync(packTemplate, name, staging, new Dictionary<string, string>())
                         .ConfigureAwait(false);
                     if (creation.Status != CreationResultStatus.Success)
                         throw new InvalidOperationException($"{creation.Status} — {creation.ErrorMessage}");
                 }, name, AssetPackPlacement.GetFolders(package), replace: true).GetAwaiter().GetResult();
                 log.Info($"Added asset pack '{packTemplate.Name}'.");
+                AddRequiredReferences(packTemplate, package, log);
             }
             catch (Exception ex)
             {
                 log.Error($"Asset pack '{packTemplate.Name}' failed: {ex.Message}", ex);
             }
         }
+    }
+
+    /// <summary>
+    /// References in the game library's project the packages that a pack placed in it requires, so that the game restores
+    /// them with its own.
+    /// </summary>
+    private static void AddRequiredReferences(ITemplateInfo pack, AssetPackPlacement.PackageProject package, ILogger log)
+    {
+        var edit = AssetPackRequirements.AddMissingReferences(package.ProjectPath, AssetPackRequirements.Of(pack.TagsCollection));
+        foreach (var requirement in edit.Added)
+            log.Info($"Added the package reference {requirement.PackageId} {requirement.Version} to '{package.Name}', for asset pack '{pack.Name}'.");
+        foreach (var requirement in edit.NotWritten)
+            log.Warning($"Asset pack '{pack.Name}' requires {requirement.PackageId} {requirement.Version}. '{package.Name}' manages its package versions centrally: add the reference yourself.");
     }
 
     /// <summary>

@@ -3,6 +3,7 @@
 
 using Microsoft.TemplateEngine.Abstractions;
 using Stride.Assets.Editor.Templates;
+using Stride.Assets.Templates;
 using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Core;
 using Stride.Core.Assets.Editor.Tests.Helpers;
@@ -169,6 +170,21 @@ public sealed class DotNetNewTemplateParametersViewModelTests
         viewModel.AssetPacks[0].IsChecked = true;
         Assert.Equal(["Stride.AssetPack.Materials"], viewModel.SelectedAssetPackIdentities);
         Assert.Equal(["Stride.AssetPack.Materials"], viewModel.GetResult().AssetPackIdentities);
+    }
+
+    [Fact]
+    public void APackShowsWhatItAdds()
+    {
+        var tiles = new AssetPackViewModel(new FakeTemplateInfo("Acme.Tiles", "Town tiles")
+        {
+            TagsCollection = new Dictionary<string, string> { ["type"] = "item", ["stride-requires"] = "Acme.Plugin/0.1.0" },
+        });
+        Assert.Equal([new AssetPackRequirement("Acme.Plugin", "0.1.0")], tiles.Requirements);
+        Assert.Equal("adds Acme.Plugin 0.1.0", tiles.RequirementsNote);
+
+        var rocks = new AssetPackViewModel(new FakeTemplateInfo("Acme.Rocks", "Rocks") { TagsCollection = new Dictionary<string, string> { ["type"] = "item" } });
+        Assert.Empty(rocks.Requirements);
+        Assert.Null(rocks.RequirementsNote);
     }
 
     [Fact]

@@ -12,8 +12,8 @@ namespace Stride.Assets.Tests;
 /// </summary>
 internal static class TemplatePackageFolder
 {
-    /// <summary>One template of a package: an item template is an asset pack.</summary>
-    internal readonly record struct Template(string ShortName, string Identity, bool Item = false);
+    /// <summary>One template of a package: an item template is an asset pack, with one asset, and can require packages (the text of its tag).</summary>
+    internal readonly record struct Template(string ShortName, string Identity, bool Item = false, string? Requires = null);
 
     /// <summary>Writes the package and returns its folder.</summary>
     internal static string Write(string root, string id, string version, params Template[] templates)
@@ -34,8 +34,18 @@ internal static class TemplatePackageFolder
                 ["classifications"] = template.Item ? new JsonArray("Stride", "AssetPacks") : new JsonArray("Stride"),
                 ["tags"] = new JsonObject { ["language"] = "C#", ["type"] = template.Item ? "item" : "project" },
             };
+            if (template.Requires is not null)
+                json["tags"]!["stride-requires"] = template.Requires;
             File.WriteAllText(Path.Combine(configFolder, "template.json"), json.ToJsonString());
-            File.WriteAllText(Path.Combine(folder, "content", template.ShortName, "MyTemplate.txt"), "content");
+            if (template.Item)
+            {
+                Directory.CreateDirectory(Path.Combine(folder, "content", template.ShortName, "Assets"));
+                File.WriteAllText(Path.Combine(folder, "content", template.ShortName, "Assets", $"{template.ShortName}.sdmat"), "!MaterialAsset\n");
+            }
+            else
+            {
+                File.WriteAllText(Path.Combine(folder, "content", template.ShortName, "MyTemplate.txt"), "content");
+            }
         }
         return folder;
     }

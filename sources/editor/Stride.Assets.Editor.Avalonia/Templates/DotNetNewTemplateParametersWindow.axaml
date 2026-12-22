@@ -101,7 +101,14 @@
                   <ItemsControl ItemsSource="{Binding Packs}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate DataType="tpl:AssetPackViewModel">
-                        <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,2"/>
+                        <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2">
+                          <StackPanel>
+                            <TextBlock Text="{Binding Label}"/>
+                            <!-- The packages added to the game with the pack -->
+                            <TextBlock x:Name="RequirementsNote" Text="{Binding RequirementsNote}" Opacity="0.8"
+                                       IsVisible="{Binding RequirementsNote, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                          </StackPanel>
+                        </CheckBox>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
