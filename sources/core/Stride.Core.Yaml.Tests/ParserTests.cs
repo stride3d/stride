@@ -342,7 +342,7 @@ public class ParserTests : ParserTestHelper
     public void BlockScalarAtEndOfInputGetsNoExtraCharacter()
     {
         var parser = new Parser(new StringReader("a: |\n  x"));
-        string? value = null;
+        string value = null;
         while (parser.MoveNext())
         {
             if (parser.Current is Scalar scalar)
