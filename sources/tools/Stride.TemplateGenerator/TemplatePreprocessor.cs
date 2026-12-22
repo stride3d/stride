@@ -272,6 +272,8 @@ Cache/
         // contents, file names, and directory names. The template engine then sourceName-
         // substitutes "MyTemplate" → user's -n value at instantiation. No-op when the detected
         // source name is already "MyTemplate" (NewGame scaffold case).
+        if (!CheckSourceNameInPackageIds(logger))
+            return false;
         RenameSourceName(logger);
 
         // Copy MyTemplate.{Platform}/ from --platform-template-path for any platform the sample
@@ -1133,6 +1135,33 @@ Cache/
     }
 
     /// <summary>
+    /// The rename of <see cref="RenameSourceName"/> also reaches the references to the packages of
+    /// <see cref="PackageProjects"/>: a sample named <c>Fog</c> that references <c>Acme.Fog</c> would make a template
+    /// that references <c>Acme.MyTemplate</c>, then the name of the user's project, which does not restore.
+    /// </summary>
+    /// <returns>False, with an error, when the sample's name is a part of the id of a package it references.</returns>
+    private bool CheckSourceNameInPackageIds(ILogger logger)
+    {
+        var sourceName = SourceName ?? DetectSourceNameFromSdpkg(logger);
+        if (string.IsNullOrEmpty(sourceName) || sourceName == "MyTemplate")
+            return true;
+        var pattern = SourceNamePattern(sourceName);
+        var clashes = PackageReferenceIds.Where(id => pattern.IsMatch(id)).Order(StringComparer.Ordinal).ToList();
+        if (clashes.Count == 0)
+            return true;
+        logger.Error($"The sample's name '{sourceName}' is a part of the package id {string.Join(", ", clashes.Select(id => $"'{id}'"))}, which the template references. "
+            + "The template replaces that name with the name of the user's project everywhere, the reference included, so it would name a package that does not exist. Give the sample another name.");
+        return false;
+    }
+
+    /// <summary>
+    /// The sample's name as a word, optionally followed by a Stride executable project's suffix (only the name is
+    /// matched: <c>SampleNameApp</c> becomes <c>MyTemplateApp</c>).
+    /// </summary>
+    private static Regex SourceNamePattern(string sourceName)
+        => new($@"\b{Regex.Escape(sourceName)}(?=(App|AppDelegate|Activity)?\b)", RegexOptions.Compiled);
+
+    /// <summary>
     /// Replaces the sample's original literal name with <c>MyTemplate</c> across the staged
     /// tree: text file contents (word-boundary match so prefixed identifiers aren't mangled),
     /// file names, and directory names. Auto-detected from the first <c>.sdpkg</c>'s <c>Name</c>
@@ -1160,8 +1189,7 @@ Cache/
         // The lookahead means only "SampleName" is consumed; the suffix stays intact, so
         // CSharpBeginnerApp.cs → MyTemplateApp.cs (then sourceName substitutes at instantiation).
         // CSharpBeginnerExtraFoo stays untouched because no boundary follows "SampleName" there.
-        // Escape sourceName in case it contains regex-special chars.
-        var pattern = new Regex($@"\b{Regex.Escape(sourceName)}(?=(App|AppDelegate|Activity)?\b)", RegexOptions.Compiled);
+        var pattern = SourceNamePattern(sourceName);
 
         // Rewrite file contents first (paths still valid during this pass).
         var filesRewritten = 0;

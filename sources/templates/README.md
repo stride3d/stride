@@ -201,7 +201,8 @@ What a sample must be:
   made from the template has none, except the Stride version, which a project may give as a number or as one
   property (`Version="$(TesseraStrideVersion)"`): the template gets the engine version of the package. It may
   reference asset pack projects (they are copied in) and the projects listed as
-  `StrideTemplatePackageProject`.
+  `StrideTemplatePackageProject`. Its name is replaced with the name of the user's game everywhere, so it must not
+  be a part of the id of a package it references (a sample `Fog` in a plugin `Acme.Fog`): the build stops.
 - **An asset pack**: a folder with `Assets/`, `Resources/` and a `!TemplateAssetPack` `.sdtpl`, as in
   [Adding a new asset pack](#adding-a-new-asset-pack).
 - Short names and identities are the author's own: a short name starts with the author's or the plugin's prefix

@@ -35,6 +35,31 @@ public sealed class TemplatePreprocessorPackageProjectTests : IDisposable
         Assert.Contains(reference.Parent!.Elements(), e => (string?)e.Attribute("Include") == "Stride.Engine");
     }
 
+    [Theory]
+    [InlineData("Acme.PackUser")]
+    [InlineData("PackUser.Core")]
+    public void ASampleNamedLikeAPartOfAReferencedPackageIdIsAnError(string packageId)
+    {
+        Sample();
+        Plugin();
+
+        var (succeeded, log) = Run(new TemplatePackageProject(workspace.FullPath("Plugin/Acme.Plugin.csproj"), packageId, "0.1.0-dev"));
+
+        Assert.False(succeeded);
+        Assert.Contains($"The sample's name 'PackUser' is a part of the package id '{packageId}'", log.ToText());
+    }
+
+    [Fact]
+    public void ASampleNameInsideALongerWordOfAPackageIdIsNoClash()
+    {
+        Sample();
+        Plugin();
+
+        var (succeeded, log) = Run(new TemplatePackageProject(workspace.FullPath("Plugin/Acme.Plugin.csproj"), "Acme.PackUsers", "0.1.0-dev"));
+
+        Assert.True(succeeded, log.ToText());
+    }
+
     [Fact]
     public void AListedProjectIsMatchedByFullPath()
     {
