@@ -678,6 +678,7 @@ namespace Stride.Core.Assets.Editor.ViewModels
             var logger = new LoggerResult();
             var asset = package.CreateAsset(directory, assetItem, false, logger);
             logger.Messages.Where(x => x.IsAtLeast(LogMessageType.Warning)).ForEach(x => Log.Log(x));
+            package.Package.Session.RecordSavedAsset(asset.AssetItem);
             return asset;
         }
 

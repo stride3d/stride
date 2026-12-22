@@ -150,6 +150,39 @@ public sealed class ExternalAssetChangeTrackerTests
     }
 
     [Fact]
+    public async Task AnAddedAssetDeletedBeforeTheFirstSaveIsDeletedFromTheDisk()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
+        var pine = WriteAsset(fixture, "Pine", new TestEditorAsset { Value = "pine" });
+
+        await fixture.OnUiThreadAsync(async () =>
+        {
+            var added = Assert.Single(await fixture.Session.AddAssetFilesAsync([pine]));
+            Assert.True(await fixture.Assets.DeleteContent([added.Asset!], skipConfirmation: true));
+            Assert.True(await fixture.Session.SaveSessionAsync());
+        });
+
+        Assert.Equal(["Wood.sdtesteditor"], fixture.AssetFiles());
+    }
+
+    [Fact]
+    public async Task AnAddedAssetRenamedBeforeTheFirstSaveHasOneFile()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
+        var pine = WriteAsset(fixture, "Pine", new TestEditorAsset { Value = "pine" });
+
+        await fixture.OnUiThreadAsync(async () =>
+        {
+            var added = Assert.Single(await fixture.Session.AddAssetFilesAsync([pine]));
+            added.Asset!.Name = "MyPine";
+            Assert.True(await fixture.Session.SaveSessionAsync());
+        });
+
+        Assert.Equal(["MyPine.sdtesteditor", "Wood.sdtesteditor"], fixture.AssetFiles());
+        Assert.Equal("pine", fixture.ReadAsset("MyPine").Value);
+    }
+
+    [Fact]
     public async Task AFileOutsideTheAssetFoldersIsRefused()
     {
         await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
