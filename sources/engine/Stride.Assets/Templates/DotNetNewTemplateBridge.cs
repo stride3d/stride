@@ -557,13 +557,9 @@ public static class DotNetNewTemplateBridge
             return [];
 
         var packs = FilterAssetPacks(await registry.GetTemplatesAsync().ConfigureAwait(false));
-        string? builtInPacks;
-        lock (InitLock)
-        {
-            builtInPacks = assetPacksSource;
-        }
-        // Third-party packs alone do not stop the download of Stride's
-        if (HasBuiltInAssetPacks(packs, builtInPacks) || !allowDownload)
+        // Third-party packs alone do not stop the download of Stride's. Read without InitLock: this runs on the UI
+        // thread, and a third-party scan holds the lock while it changes the registry.
+        if (HasBuiltInAssetPacks(packs, assetPacksSource) || !allowDownload)
             return packs;
 
         // Download first, then the same path as startup probing: install the now-local package into the registry
@@ -597,8 +593,11 @@ public static class DotNetNewTemplateBridge
     public static bool HasBuiltInAssetPacks(IEnumerable<ITemplateInfo> packs, string? assetPacksSource)
         => assetPacksSource is not null && packs.Any(pack => DotNetNewTemplateRegistry.MountPointMatches(pack.MountPointUri, assetPacksSource));
 
-    /// <summary>The install source of the <see cref="AssetPacksPackageId"/> package in the registry, or null (guarded by <see cref="InitLock"/>).</summary>
-    private static string? assetPacksSource;
+    /// <summary>
+    /// The install source of the <see cref="AssetPacksPackageId"/> package in the registry, or null (written under
+    /// <see cref="InitLock"/>; volatile, so that <see cref="GetAssetPackTemplatesAsync"/> reads it without the lock).
+    /// </summary>
+    private static volatile string? assetPacksSource;
 
     /// <summary>Asset packs = item templates classified <c>AssetPacks</c> (see the preprocessor's item-template emission).</summary>
     private static IReadOnlyList<ITemplateInfo> FilterAssetPacks(IReadOnlyList<ITemplateInfo> templates)
