@@ -393,6 +393,19 @@ public sealed partial class SessionViewModel : DirtiableEditableViewModel, IAsse
     internal ExternalAssetChangeTracker? ExternalAssetChanges { get => externalAssetChanges; set => externalAssetChanges = value; }
 
     /// <summary>
+    /// Adds to the session the assets of the given files, which are in asset folders of its editable packages, as a file created
+    /// outside of the editor is added: they are not dirty, and there is nothing to undo.
+    /// </summary>
+    /// <param name="files">The full paths of the asset files.</param>
+    /// <returns>What became of each file, in the order of <paramref name="files"/>.</returns>
+    internal async Task<IReadOnlyList<AddedAssetFile>> AddAssetFilesAsync(IReadOnlyCollection<string> files)
+    {
+        if (ExternalAssetChanges is { } tracker)
+            return await tracker.AddFiles(files);
+        return [.. files.Select(x => new AddedAssetFile(x, null, $"[{x}] cannot be added: the session is not open."))];
+    }
+
+    /// <summary>
     /// The processing of the packages the session opened with: the references of their assets, then the queueing of their
     /// thumbnails. The session can be used before it ends.
     /// </summary>

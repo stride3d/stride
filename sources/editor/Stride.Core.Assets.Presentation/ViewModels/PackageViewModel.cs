@@ -446,13 +446,18 @@ namespace Stride.Core.Assets.Presentation.ViewModels
             }
         }
 
-        public async Task AddDependency(PickablePackageViewModel pickablePackageViewModel)
-        {
-            var dependency = pickablePackageViewModel.DependencyRange;
+        public Task AddDependency(PickablePackageViewModel pickablePackageViewModel) => AddDependency(pickablePackageViewModel.DependencyRange);
 
+        /// <summary>
+        /// Adds a direct dependency to this package, restores it and loads its packages in the session.
+        /// </summary>
+        /// <param name="dependency">The dependency to add.</param>
+        /// <returns><c>false</c> if the package already has a direct dependency of this name, or if the restore failed (a message box says so; the dependency stays); <c>true</c> otherwise.</returns>
+        public async Task<bool> AddDependency(DependencyRange dependency)
+        {
             // Check if package isn't a dependency yet
-            if (Package.Container.DirectDependencies.Any(x => x.Name == dependency.Name))
-                return;
+            if (Package.Container.DirectDependencies.Any(x => string.Equals(x.Name, dependency.Name, StringComparison.OrdinalIgnoreCase)))
+                return false;
 
             // The undo entry holds the reference only: the restore and the loading of the packages are long, and no transaction may span them
             using (var transaction = UndoRedoService.CreateTransaction())
@@ -473,13 +478,14 @@ namespace Stride.Core.Assets.Presentation.ViewModels
                 }
                 catch (InvalidOperationException e)
                 {
-                    await ServiceProvider.Get<IDialogService2>().MessageBoxAsync(string.Format(Tr._p("Message", "The dependency was added, but its packages couldn't be restored. {0}"), e.Message), MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
+                    await ServiceProvider.Get<IDialogService>().MessageBoxAsync(string.Format(Tr._p("Message", "The dependency was added, but its packages couldn't be restored. {0}"), e.Message), MessageBoxButton.OK, MessageBoxImage.Error);
+                    return false;
                 }
 
                 // The packages not in the session yet, with their companions (a plugin's asset and editor types)
                 await Session.Internals().LoadAddedDependencies(log);
             }
+            return true;
         }
 
         public List<AssetViewModel> PasteAssets(List<AssetItem> assets, [CanBeNull] ProjectViewModel project)
