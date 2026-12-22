@@ -11,6 +11,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.TemplateEngine.Abstractions;
 using Microsoft.TemplateEngine.Edge.Template;
+using Stride.Core.Assets;
+using Stride.Core.Yaml;
+using Stride.Core.Yaml.Serialization;
 
 namespace Stride.Assets.Templates;
 
@@ -21,7 +24,8 @@ namespace Stride.Assets.Templates;
 /// <param name="files">The full paths of the files the pack writes.</param>
 /// <param name="commit">Writes the files, and returns the full paths of the ones in the asset folder.</param>
 /// <param name="staging">What to dispose with the pack: its temporary folder.</param>
-public sealed class StagedAssetPack(ITemplateInfo pack, IReadOnlyList<string> files, Func<IReadOnlyList<string>> commit, IDisposable? staging = null) : IDisposable
+/// <param name="assetIds">The identifiers of the assets of the pack, by the full path of the file each one is written to.</param>
+public sealed class StagedAssetPack(ITemplateInfo pack, IReadOnlyList<string> files, Func<IReadOnlyList<string>> commit, IDisposable? staging = null, IReadOnlyDictionary<string, AssetId>? assetIds = null) : IDisposable
 {
     /// <summary>The item template of the pack.</summary>
     public ITemplateInfo Pack => pack;
@@ -31,6 +35,9 @@ public sealed class StagedAssetPack(ITemplateInfo pack, IReadOnlyList<string> fi
 
     /// <summary>The full paths of the files the pack writes.</summary>
     public IReadOnlyList<string> Files => files;
+
+    /// <summary>The identifiers of the assets of the pack, by the full path of the file each one is written to.</summary>
+    public IReadOnlyDictionary<string, AssetId> AssetIds { get; } = assetIds ?? new Dictionary<string, AssetId>();
 
     /// <summary>The files of the project that the pack would replace, looked up at each call.</summary>
     public IReadOnlyList<string> GetExistingFiles() => files.Where(File.Exists).ToList();
@@ -87,6 +94,42 @@ public static class OpenProjectAssetPacks
                 if (creation.Status != CreationResultStatus.Success)
                     throw new InvalidOperationException($"{creation.Status}: {creation.ErrorMessage}");
             }, name, folders, new AssetPackPlacement.RefusalAdvice("Add the pack to another package.")).ConfigureAwait(false);
-            return new StagedAssetPack(pack, staged.Files, () => staged.Commit().Assets, staged);
+            return new StagedAssetPack(pack, staged.Files, () => staged.Commit().Assets, staged, ReadAssetIds(staged.StagedAssets, folders.Assets));
         }, cancellationToken);
+
+    // The identifier of each asset of a staged pack, by the path of its file in the project. The types of the assets may not be
+    // loaded yet: their packages are added after this.
+    private static Dictionary<string, AssetId> ReadAssetIds(string stagedAssets, string assets)
+    {
+        var ids = new Dictionary<string, AssetId>();
+        if (!Directory.Exists(stagedAssets))
+            return ids;
+        foreach (var file in Directory.EnumerateFiles(stagedAssets, "*", SearchOption.AllDirectories))
+        {
+            if (ReadAssetId(file) is { } id)
+                ids[Path.Combine(assets, Path.GetRelativePath(stagedAssets, file))] = id;
+        }
+        return ids;
+    }
+
+    private static AssetId? ReadAssetId(string file)
+    {
+        using var reader = new StreamReader(file);
+        // An asset starts with the tag of its type
+        if (reader.Peek() != '!')
+            return null;
+        var yaml = new YamlStream();
+        try
+        {
+            yaml.Load(reader);
+        }
+        catch (YamlException)
+        {
+            // The session says so when it loads the file
+            return null;
+        }
+        var id = (yaml.Documents.FirstOrDefault()?.RootNode as YamlMappingNode)?.Children
+            .FirstOrDefault(x => x.Key is YamlScalarNode { Value: nameof(Asset.Id) }).Value as YamlScalarNode;
+        return AssetId.TryParse(id?.Value ?? string.Empty, out var assetId) ? assetId : null;
+    }
 }

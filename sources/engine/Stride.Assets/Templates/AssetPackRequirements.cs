@@ -61,7 +61,7 @@ public static class AssetPackRequirements
     /// <summary>
     /// Adds a package reference to a project file for each requirement it does not reference yet, at any version.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The project file is no valid XML; the message is for the user.</exception>
+    /// <exception cref="InvalidOperationException">The project file is no valid XML, or a reference is missing and the file is not in Unicode; the message is for the user.</exception>
     public static RequirementsEdit AddMissingReferences(string projectPath, IReadOnlyList<AssetPackRequirement> requirements)
     {
         if (requirements.Count == 0)
@@ -74,6 +74,8 @@ public static class AssetPackRequirements
             text = reader.ReadToEnd();
             encoding = reader.CurrentEncoding;
         }
+        // In another encoding, some characters have no code in the text above
+        var isUnicode = !text.Contains('\uFFFD');
 
         XDocument document;
         try
@@ -100,6 +102,9 @@ public static class AssetPackRequirements
         if (references.Count > 0 && !references.Any(HasVersion))
             return new RequirementsEdit([], missing);
 
+        if (!isUnicode)
+            throw new InvalidOperationException($"'{projectPath}' is not in UTF-8, so it is not edited. Add {string.Join(", ", missing.Select(requirement => $"{requirement.PackageId} {requirement.Version}"))} to its package references.");
+
         // The document says where to insert; the text is edited, so that the rest of the file stays as the user wrote it
         var newLine = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         // A group or a reference under a condition does not count: the pack needs the package in every build
@@ -110,13 +115,12 @@ public static class AssetPackRequirements
             var start = StartOf(text, last);
             var indent = text[(text.LastIndexOf('\n', start) + 1)..start];
             var lines = string.Concat(missing.Select(requirement => newLine + (string.IsNullOrWhiteSpace(indent) ? indent : "    ") + Reference(requirement)));
-            text = text.Insert(EndOf(text, start), lines);
+            text = text.Insert(EndOf(text, last), lines);
         }
         else
         {
             var group = $"  <ItemGroup>{newLine}{string.Concat(missing.Select(requirement => $"    {Reference(requirement)}{newLine}"))}  </ItemGroup>{newLine}";
-            var start = StartOf(text, root);
-            var end = EndOf(text, start);
+            var end = EndOfStartTag(text, StartOf(text, root));
             if (text[end - 2] == '/')
             {
                 // <Project ... /> gets a content
@@ -124,7 +128,7 @@ public static class AssetPackRequirements
             }
             else
             {
-                var closing = text.LastIndexOf("</", end, StringComparison.Ordinal);
+                var closing = StartOfEndTag(text, root);
                 text = text.Insert(closing, (text[closing - 1] == '\n' ? "" : newLine) + group);
             }
         }
@@ -137,16 +141,17 @@ public static class AssetPackRequirements
         => $"<PackageReference Include=\"{SecurityElement.Escape(requirement.PackageId)}\" Version=\"{SecurityElement.Escape(requirement.Version)}\" />";
 
     // The index of the < of an element
-    private static int StartOf(string text, IXmlLineInfo element)
-    {
-        var lineStart = 0;
-        for (var line = 1; line < element.LineNumber; line++)
-            lineStart = text.IndexOf('\n', lineStart) + 1;
-        return lineStart + element.LinePosition - 2;
-    }
+    private static int StartOf(string text, IXmlLineInfo element) => IndexOf(text, element) - 1;
 
     // The index after the > that ends an element
-    private static int EndOf(string text, int start)
+    private static int EndOf(string text, IXmlLineInfo element)
+    {
+        var end = EndOfStartTag(text, StartOf(text, element));
+        return text[end - 2] == '/' ? end : text.IndexOf('>', StartOfEndTag(text, element)) + 1;
+    }
+
+    // The index after the > of the tag that starts at the given index
+    private static int EndOfStartTag(string text, int start)
     {
         // A > in an attribute's value ends nothing
         char? quote = null;
@@ -156,11 +161,37 @@ public static class AssetPackRequirements
             if (quote is null ? text[end] is '"' or '\'' : text[end] == quote)
                 quote = quote is null ? text[end] : null;
         }
-        if (text[end - 1] == '/')
-            return end + 1;
+        return end + 1;
+    }
 
-        var name = text[(start + 1)..text.IndexOfAny([' ', '\t', '\r', '\n', '>'], start)];
-        return text.IndexOf('>', text.IndexOf($"</{name}", end, StringComparison.Ordinal)) + 1;
+    // The index of the </ that ends an element with a content. The parser finds it: comments and other elements can hold the same text
+    private static int StartOfEndTag(string text, IXmlLineInfo element)
+    {
+        using var reader = XmlReader.Create(new StringReader(text), new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore });
+        var position = (IXmlLineInfo)reader;
+        var depth = -1;
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.Element && position.LineNumber == element.LineNumber && position.LinePosition == element.LinePosition)
+                depth = reader.Depth;
+            else if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+                return IndexOf(text, position) - 2;
+        }
+        throw new InvalidOperationException($"The element at line {element.LineNumber} has no end tag.");
+    }
+
+    // The index of a position of the parser: the first letter of the name, for a tag
+    private static int IndexOf(string text, IXmlLineInfo position)
+    {
+        var lineStart = 0;
+        for (var line = 1; line < position.LineNumber; line++)
+        {
+            // A line ends with \n, \r\n or \r
+            lineStart = text.IndexOfAny(['\r', '\n'], lineStart) + 1;
+            if (text[lineStart - 1] == '\r' && text[lineStart] == '\n')
+                lineStart++;
+        }
+        return lineStart + position.LinePosition - 1;
     }
 
     private static bool HasVersion(XElement reference)

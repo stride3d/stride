@@ -12,6 +12,9 @@ namespace Stride.Assets.Tests;
 /// </summary>
 internal static class TemplatePackageFolder
 {
+    /// <summary>The identifier of the asset that an asset pack writes.</summary>
+    internal const string PackAssetId = "3f0f1a52-7a1c-4a0e-9b0a-5d1c1d6a7b11";
+
     /// <summary>One template of a package: an item template is an asset pack, with one asset, and can require packages (the text of its tag).</summary>
     internal readonly record struct Template(string ShortName, string Identity, bool Item = false, string? Requires = null);
 
@@ -40,7 +43,7 @@ internal static class TemplatePackageFolder
             if (template.Item)
             {
                 Directory.CreateDirectory(Path.Combine(folder, "content", template.ShortName, "Assets"));
-                File.WriteAllText(Path.Combine(folder, "content", template.ShortName, "Assets", $"{template.ShortName}.sdmat"), "!MaterialAsset\n");
+                File.WriteAllText(Path.Combine(folder, "content", template.ShortName, "Assets", $"{template.ShortName}.sdmat"), $"!MaterialAsset\nId: {PackAssetId}\n");
             }
             else
             {

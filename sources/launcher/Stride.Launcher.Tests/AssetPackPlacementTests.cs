@@ -646,4 +646,20 @@ public sealed class AssetPackPlacementTests : IDisposable
         }, "my-pack", folders));
         Assert.False(Directory.Exists(usedStaging));
     }
+
+    [Fact]
+    public async Task ACommitThatFailsHalfWayLeavesNoNewFile()
+    {
+        var folders = Folders("Content", "Art");
+        // A file where the pack needs a folder: the third file can't be written
+        Directory.CreateDirectory(folders.Assets);
+        File.WriteAllText(Path.Combine(folders.Assets, "Trees"), "MINE");
+        File.WriteAllText(Path.Combine(folders.Assets, "Oak.sdtex"), "MINE");
+        using var pack = await AssetPackPlacement.StageAsync(staging => Instantiate(staging, "Assets/Oak.sdtex", "Assets/Pine.sdtex", "Assets/Trees/Fir.sdtex"), "my-pack", folders);
+
+        Assert.ThrowsAny<IOException>(() => pack.Commit());
+
+        Assert.Equal(["Oak.sdtex", "Trees"], Directory.EnumerateFileSystemEntries(folders.Assets).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal("MINE", File.ReadAllText(Path.Combine(folders.Assets, "Trees")));
+    }
 }

@@ -173,9 +173,31 @@ internal static class AssetPackPlacement
         // The ones that are there already, and that the commit replaces.
         public IReadOnlyList<string> ExistingFiles => Files.Where(File.Exists).ToList();
 
-        // Moves the files, and returns the full paths of the ones written.
+        // Moves the files, and returns the full paths of the ones written. When a file can't be written, the new ones are
+        // deleted again, so that the pack is not there by half.
         public (IReadOnlyList<string> Assets, IReadOnlyList<string> Resources) Commit()
-            => (HasAssets ? MoveFiles(StagedAssets, folders.Assets) : [], HasResources ? MoveFiles(StagedResources, folders.Resources!) : []);
+        {
+            var newFiles = Files.Where(file => !File.Exists(file)).ToList();
+            try
+            {
+                return (HasAssets ? MoveFiles(StagedAssets, folders.Assets) : [], HasResources ? MoveFiles(StagedResources, folders.Resources!) : []);
+            }
+            catch
+            {
+                foreach (var file in newFiles.Where(File.Exists))
+                {
+                    try
+                    {
+                        File.Delete(file);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        // The error of the move is the one to tell
+                    }
+                }
+                throw;
+            }
+        }
 
         public void Dispose()
         {

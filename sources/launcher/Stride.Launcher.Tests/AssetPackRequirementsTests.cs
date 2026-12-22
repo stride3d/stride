@@ -203,6 +203,91 @@ public sealed class AssetPackRequirementsTests : IDisposable
         Assert.Equal(reference.Document!.Root!.Name.Namespace, reference.Name.Namespace);
     }
 
+    // Elements whose name starts with the one of the root, or of a reference
+    [Theory]
+    [InlineData("""
+        <Project Sdk="Microsoft.NET.Sdk">
+          <ItemGroup>
+            <ProjectReference Include="../MyGame.Core/MyGame.Core.csproj">
+              <Project>{0C2A8B6E-1111-4222-8333-444455556666}</Project>
+              <PrivateAssets>contentfiles;analyzers</PrivateAssets>
+            </ProjectReference>
+          </ItemGroup>
+        </Project>
+        """)]
+    [InlineData("""
+        <Project Sdk="Microsoft.NET.Sdk">
+          <PropertyGroup>
+            <ProjectGuid>{0C2A8B6E-1111-4222-8333-444455556666}</ProjectGuid>
+          </PropertyGroup>
+        </Project>
+        """)]
+    [InlineData("""
+        <Project Sdk="Microsoft.NET.Sdk">
+          <!-- </Project> -->
+          <PropertyGroup />
+        </Project>
+        <!-- </Project> -->
+        """)]
+    [InlineData("""
+        <Project Sdk="Microsoft.NET.Sdk">
+          <ItemGroup>
+            <PackageReference Include="Stride.Engine">
+              <!-- </PackageReference> -->
+              <Version>4.5.0</Version>
+            </PackageReference>
+          </ItemGroup>
+        </Project>
+        """)]
+    public void TheReferenceGoesInAnItemGroupOfTheProject(string text)
+    {
+        var project = Project(text);
+
+        Assert.Equal([Tessera], AssetPackRequirements.AddMissingReferences(project, [Tessera]).Added);
+
+        var document = XDocument.Load(project, LoadOptions.PreserveWhitespace);
+        var reference = Assert.Single(References(project), element => (string?)element.Attribute("Include") == "ColorRise.Tessera");
+        Assert.Equal(["ItemGroup", "Project"], reference.Ancestors().Select(element => element.Name.LocalName));
+        // Nothing else has changed
+        foreach (var element in document.Descendants().Where(element => (string?)element.Attribute("Include") == "ColorRise.Tessera").ToList())
+        {
+            if (element.Parent!.Elements().Count() == 1)
+                element.Parent.Remove();
+            else
+                element.Remove();
+        }
+        Assert.Equal(WithoutSpaces(XDocument.Parse(text)), WithoutSpaces(document));
+
+        static string WithoutSpaces(XDocument document) => string.Concat(document.ToString(SaveOptions.DisableFormatting).Where(c => !char.IsWhiteSpace(c)));
+    }
+
+    // Written again as UTF-8, its accents would be lost
+    [Fact]
+    public void AProjectInAnotherEncodingIsNotEdited()
+    {
+        var project = Path.Combine(root, "MyGame.csproj");
+        File.WriteAllText(project, """
+            <?xml version="1.0" encoding="iso-8859-1"?>
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <Company>Société</Company>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Stride.Engine" Version="4.5.0" />
+              </ItemGroup>
+            </Project>
+            """, System.Text.Encoding.Latin1);
+        var before = File.ReadAllBytes(project);
+
+        var error = Assert.Throws<InvalidOperationException>(() => AssetPackRequirements.AddMissingReferences(project, [Tessera]));
+
+        Assert.Contains("ColorRise.Tessera 0.1.0", error.Message);
+        Assert.Contains(project, error.Message);
+        Assert.Equal(before, File.ReadAllBytes(project));
+        // Nothing to write
+        Assert.Empty(AssetPackRequirements.AddMissingReferences(project, [new("Stride.Engine", "4.5.0")]).Added);
+    }
+
     // The version of a reference under a condition says nothing of the others, and a reference is not added under one.
     [Fact]
     public void AReferenceIsNotAddedUnderACondition()

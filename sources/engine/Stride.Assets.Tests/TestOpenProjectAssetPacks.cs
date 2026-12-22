@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 #nullable enable
 using Stride.Assets.Templates;
+using Stride.Core.Assets;
 using Xunit;
 using static Stride.Assets.Tests.TemplatePackageFolder;
 
@@ -48,6 +49,7 @@ public sealed class TestOpenProjectAssetPacks : IDisposable
         Assert.Equal([file], staged.Files);
         Assert.Empty(staged.GetExistingFiles());
         Assert.False(File.Exists(file));
+        Assert.Equal([KeyValuePair.Create(file, AssetId.Parse(PackAssetId))], staged.AssetIds);
 
         Assert.Equal([file], staged.Commit());
         Assert.True(File.Exists(file));
