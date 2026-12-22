@@ -357,6 +357,10 @@ package with this file as `content/<name>/.template.config/template.json`, next 
 }
 ```
 
+The pack's own licence goes in the package metadata: `PackageLicenseExpression` or `PackageLicenseFile`, or
+`<license>` in a nuspec, with the file at the root of the `.nupkg` and outside `content/`. Nothing is then
+copied into the user's project, where a `LICENSE.md` would collide with theirs.
+
 ### Packages a pack requires
 
 A pack whose assets use the types of a plugin names the plugin's package in its `.sdtpl`:
@@ -379,10 +383,6 @@ A `template.json` written by hand has the same tag.
 Adding the pack adds the packages to the project that gets it, when it does not reference them yet, at any
 version. The New Game and *Add asset pack* windows show it under the pack ("adds ColorRise.Tessera 0.1.0"), and
 `stride new` prints it. A tool that does not know the tag places the pack without the references.
-
-The pack's own licence goes in the package metadata: `PackageLicenseExpression` or `PackageLicenseFile`, or
-`<license>` in a nuspec, with the file at the root of the `.nupkg` and outside `content/`. Nothing is then
-copied into the user's project, where a `LICENSE.md` would collide with theirs.
 
 ## Architecture pointers
 
