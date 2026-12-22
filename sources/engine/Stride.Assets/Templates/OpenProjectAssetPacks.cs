@@ -59,6 +59,23 @@ public static class OpenProjectAssetPacks
             ? StageAsync(registry, pack, projectPath, cancellationToken)
             : throw new InvalidOperationException("The templates are not loaded.");
 
+    /// <summary>
+    /// Finds the project that gets a pack when the user names none: the package that <c>stride new</c> chooses from a folder.
+    /// </summary>
+    /// <param name="directory">The folder of the solution.</param>
+    /// <returns>The full path of the project file, or null when there is none or several.</returns>
+    public static string? FindDefaultProject(string directory)
+    {
+        try
+        {
+            return AssetPackPlacement.ChoosePackage(directory).Project.ProjectPath;
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     internal static Task<StagedAssetPack> StageAsync(DotNetNewTemplateRegistry registry, ITemplateInfo pack, string projectPath, CancellationToken cancellationToken)
         => Task.Run(async () =>
         {

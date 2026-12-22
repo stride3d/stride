@@ -1,0 +1,92 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:sd="http://schemas.stride3d.net/xaml/presentation"
+        xmlns:tpl="using:Stride.Assets.Editor.Templates"
+        xmlns:sys="using:System"
+        mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="560"
+        x:Class="Stride.Assets.Editor.Avalonia.Templates.AddAssetPackWindow"
+        x:DataType="tpl:AddAssetPackViewModel"
+        Title="{sd:LocalizeString Add asset pack, Context=Title}"
+        Width="600" Height="560"
+        MinWidth="440" MinHeight="360"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="16">
+    <!-- Buttons -->
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button x:Name="AddButton" MinWidth="80" IsDefault="True"
+              Content="{sd:LocalizeString Add, Context=Button}" Command="{Binding AddCommand}"/>
+      <Button x:Name="CloseButton" MinWidth="80" IsCancel="True" IsEnabled="{Binding CanEdit}"
+              Content="{sd:LocalizeString Close, Context=Button}" Click="OnCloseClick"/>
+    </StackPanel>
+    <!-- The package that gets the packs -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*">
+      <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" Text="{sd:LocalizeString Add to:}"/>
+      <ComboBox x:Name="TargetBox" Grid.Column="1" HorizontalAlignment="Stretch" IsEnabled="{Binding CanEdit}"
+                ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}" DisplayMemberBinding="{Binding Name}"/>
+    </Grid>
+    <!-- What the last add did -->
+    <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="140" Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled"
+                  IsVisible="{Binding !!Result.Count}">
+      <ItemsControl x:Name="ResultList" ItemsSource="{Binding Result}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="sys:String">
+            <SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2"/>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+    <!-- The search for the packs, with the downloads, then the add -->
+    <StackPanel x:Name="Progress" DockPanel.Dock="Bottom" Margin="0,8,0,0" IsVisible="{Binding IsBusy}">
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,0,0,3"/>
+      <ProgressBar Height="6" Minimum="0" Maximum="1" Value="{Binding DownloadProgress, Mode=OneWay}" IsIndeterminate="{Binding IsProgressUnknown}"/>
+    </StackPanel>
+    <!-- What to know about the template packages of the project's plugins -->
+    <ItemsControl x:Name="PluginLinesList" DockPanel.Dock="Top" Margin="0,8,0,0" ItemsSource="{Binding PluginLines}" IsVisible="{Binding !!PluginLines.Count}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="sys:String">
+          <TextBlock Text="{Binding}" TextWrapping="Wrap" Opacity="0.8" Margin="0,2"/>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock x:Name="NoPacks" DockPanel.Dock="Top" Margin="0,8,0,0" FontStyle="Italic" TextWrapping="Wrap" IsVisible="{Binding HasNoPacks}"
+               Text="{sd:LocalizeString No asset packs are available. Check the network connection.}"/>
+    <!-- The packs: a section for the project's plugins and one for the installed packages, each with a group per plugin or package -->
+    <ScrollViewer Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl x:Name="SectionsList" ItemsSource="{Binding Sections}" IsEnabled="{Binding CanEdit}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="tpl:AssetPackSectionViewModel">
+            <StackPanel Margin="0,0,0,10">
+              <TextBlock Text="{Binding Title}" FontSize="16" Margin="0,0,0,2"/>
+              <ItemsControl ItemsSource="{Binding Groups}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="tpl:AssetPackGroupViewModel">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Header}" IsVisible="{Binding HasHeader}" FontWeight="SemiBold" Margin="0,6,0,2"/>
+                      <ItemsControl ItemsSource="{Binding Packs}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="tpl:AssetPackViewModel">
+                            <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2">
+                              <StackPanel>
+                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap"/>
+                                <!-- The packages added to the project with the pack -->
+                                <TextBlock Text="{Binding RequirementsNote}" Opacity="0.8"
+                                           IsVisible="{Binding RequirementsNote, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                              </StackPanel>
+                            </CheckBox>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

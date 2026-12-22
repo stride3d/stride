@@ -461,6 +461,7 @@ public partial class App : Application
         serviceProvider.RegisterService(new EditorDialogService(serviceProvider) { ApplicationName = StrideGameStudio.EditorName });
         // The Template packages window of the start screen
         serviceProvider.RegisterService(new AvaloniaTemplatePackagesService(serviceProvider));
+        serviceProvider.RegisterService(new AvaloniaAssetPackService(serviceProvider));
         return serviceProvider;
     }
 }

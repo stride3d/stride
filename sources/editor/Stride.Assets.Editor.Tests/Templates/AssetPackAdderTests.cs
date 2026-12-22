@@ -30,7 +30,7 @@ public sealed class AssetPackAdderTests
 
         await fixture.OnUiThreadAsync(async () =>
         {
-            var adder = new AssetPackAdder(fixture.Session, Stage(packs));
+            var adder = new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events));
             using var plan = await adder.PlanAsync(fixture.Package, [packs["Acme.Trees"].Template("Acme.Trees")]);
             Assert.Same(fixture.Package, plan.Target);
             Assert.Equal("Acme.Trees", Assert.Single(plan.Ready).Pack.Identity);
@@ -59,7 +59,7 @@ public sealed class AssetPackAdderTests
 
         await fixture.OnUiThreadAsync(async () =>
         {
-            var adder = new AssetPackAdder(fixture.Session, Stage(packs));
+            var adder = new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events));
             using var plan = await adder.PlanAsync(fixture.Package, Templates(packs));
             var refused = Assert.Single(plan.Refused);
             Assert.Equal("Acme.Woods", refused.Pack.Identity);
@@ -85,7 +85,7 @@ public sealed class AssetPackAdderTests
 
         await fixture.OnUiThreadAsync(async () =>
         {
-            using var plan = await new AssetPackAdder(fixture.Session, Stage(packs)).PlanAsync(fixture.Package, Templates(packs));
+            using var plan = await new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events)).PlanAsync(fixture.Package, Templates(packs));
 
             Assert.Equal(["Acme.Trees"], plan.Ready.Select(x => x.Pack.Identity));
             var refused = Assert.Single(plan.Refused);
@@ -102,7 +102,7 @@ public sealed class AssetPackAdderTests
 
         await fixture.OnUiThreadAsync(async () =>
         {
-            var adder = new AssetPackAdder(fixture.Session, Stage(packs));
+            var adder = new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events));
             using var plan = await adder.PlanAsync(fixture.Package, Templates(packs));
             File.WriteAllText(AssetFile(fixture, "Pine"), "MINE");
 
@@ -122,7 +122,7 @@ public sealed class AssetPackAdderTests
 
         await fixture.OnUiThreadAsync(async () =>
         {
-            using var plan = await new AssetPackAdder(fixture.Session, Stage(packs)).PlanAsync(fixture.Package, Templates(packs));
+            using var plan = await new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events)).PlanAsync(fixture.Package, Templates(packs));
 
             var refused = Assert.Single(plan.Refused);
             Assert.Equal(("Acme.Broken", "Package 'TestGame' lists no resource folder."), (refused.Pack.Identity, refused.Error));
@@ -136,7 +136,7 @@ public sealed class AssetPackAdderTests
         await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
         var packs = new Dictionary<string, FakePack> { ["Acme.Trees"] = new(["Pine"]), ["Zeta.Trees"] = new(["Fir"]) };
         using var cancellation = new CancellationTokenSource();
-        var stage = Stage(packs);
+        var stage = FakeAssetPacks.Stage(packs, events);
 
         await fixture.OnUiThreadAsync(async () =>
         {
@@ -156,7 +156,7 @@ public sealed class AssetPackAdderTests
     public async Task ARequirementIsAddedOnceAndFirst()
     {
         await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
-        CreateFeed(fixture, withPackages: true);
+        FakeAssetPacks.CreateFeed(fixture, withPackages: true);
         var packs = new Dictionary<string, FakePack>
         {
             ["Acme.One"] = new(["One"]) { Requires = "Acme.Plugin/0.1.0" },
@@ -167,7 +167,7 @@ public sealed class AssetPackAdderTests
         await fixture.OnUiThreadAsync(async () =>
         {
             // The packs find the reference in the project file when they are written
-            var adder = new AssetPackAdder(fixture.Session, Stage(packs, () => events.Add($"references {References(fixture).Count}")));
+            var adder = new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events, () => events.Add($"references {References(fixture).Count}")));
             using (var plan = await adder.PlanAsync(fixture.Package, [.. Templates(packs).Take(2)]))
             {
                 Assert.Equal([new AssetPackRequirement("Acme.Plugin", "0.1.0")], plan.RequirementsToAdd);
@@ -193,7 +193,7 @@ public sealed class AssetPackAdderTests
     public async Task ARequirementThatComesWithAnotherPackageIsNotAdded()
     {
         await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
-        CreateFeed(fixture, withPackages: true);
+        FakeAssetPacks.CreateFeed(fixture, withPackages: true);
         var packs = new Dictionary<string, FakePack> { ["Acme.One"] = new(["One"]) { Requires = "Acme.Plugin/0.1.0" } };
 
         await fixture.OnUiThreadAsync(async () =>
@@ -201,7 +201,7 @@ public sealed class AssetPackAdderTests
             // Acme.Other depends on Acme.Plugin
             Assert.True(await fixture.Package.AddDependency(new DependencyRange("Acme.Other", new PackageVersionRange(new PackageVersion("1.0.0"), true), DependencyType.Package)));
 
-            using var plan = await new AssetPackAdder(fixture.Session, Stage(packs)).PlanAsync(fixture.Package, Templates(packs));
+            using var plan = await new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events)).PlanAsync(fixture.Package, Templates(packs));
 
             Assert.Empty(plan.RequirementsToAdd);
         });
@@ -211,12 +211,12 @@ public sealed class AssetPackAdderTests
     public async Task AFailedRestoreWritesNothing()
     {
         await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
-        CreateFeed(fixture, withPackages: false);
+        FakeAssetPacks.CreateFeed(fixture, withPackages: false);
         var packs = new Dictionary<string, FakePack> { ["Acme.Trees"] = new(["Pine"]), ["Acme.One"] = new(["One"]) { Requires = "Acme.Plugin/0.1.0" } };
 
         await fixture.OnUiThreadAsync(async () =>
         {
-            var adder = new AssetPackAdder(fixture.Session, Stage(packs));
+            var adder = new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events));
             using var plan = await adder.PlanAsync(fixture.Package, Templates(packs));
 
             var result = await adder.AddAsync(plan);
@@ -236,7 +236,7 @@ public sealed class AssetPackAdderTests
 
         await fixture.OnUiThreadAsync(async () =>
         {
-            var adder = new AssetPackAdder(fixture.Session, Stage(packs));
+            var adder = new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events));
             using var plan = await adder.PlanAsync(fixture.Package, Templates(packs));
 
             var added = Assert.Single((await adder.AddAsync(plan)).Added);
@@ -249,70 +249,10 @@ public sealed class AssetPackAdderTests
         Assert.True(File.Exists(AssetFile(fixture, "Broken")));
     }
 
-    private static string AssetFile(EditorSessionFixture fixture, string location) => AssetFile(ProjectFile(fixture), location);
-
-    private static string AssetFile(string projectPath, string location) => Path.Combine([Path.GetDirectoryName(projectPath)!, "Assets", .. (location + ".sdtesteditor").Split('/')]);
-
-    private static string ProjectFile(EditorSessionFixture fixture) => Path.Combine(fixture.Directory, EditorSessionFixture.PackageName, EditorSessionFixture.PackageName + ".csproj");
+    private static string AssetFile(EditorSessionFixture fixture, string location) => FakeAssetPacks.AssetFile(FakeAssetPacks.ProjectFile(fixture), location);
 
     private static List<(string?, string?)> References(EditorSessionFixture fixture)
-        => XDocument.Load(ProjectFile(fixture)).Descendants("PackageReference").Select(x => (x.Attribute("Include")?.Value, x.Attribute("Version")?.Value)).ToList();
+        => XDocument.Load(FakeAssetPacks.ProjectFile(fixture)).Descendants("PackageReference").Select(x => (x.Attribute("Include")?.Value, x.Attribute("Version")?.Value)).ToList();
 
     private static List<ITemplateInfo> Templates(Dictionary<string, FakePack> packs) => [.. packs.Select(x => x.Value.Template(x.Key))];
-
-    // The packages of the restores of the session. Their folder is the one of the fixture, which deletes it
-    private static void CreateFeed(EditorSessionFixture fixture, bool withPackages)
-    {
-        var feed = new LocalPackageFeed(fixture.Directory);
-        if (!withPackages)
-            return;
-        feed.AddPackage("Acme.Plugin", "0.1.0", PackageKind.Runtime);
-        feed.AddPackage("Acme.Other", "1.0.0", PackageKind.Runtime, dependencies: [("Acme.Plugin", "0.1.0")]);
-        var path = Path.Combine(feed.Root, "nuget.config");
-        var config = XDocument.Load(path);
-        config.Root!.Element("packageSources")!.Add(new XElement("add", new XAttribute("key", "feed"), new XAttribute("value", feed.FeedDirectory)));
-        config.Save(path);
-    }
-
-    private Func<ITemplateInfo, string, CancellationToken, Task<StagedAssetPack>> Stage(Dictionary<string, FakePack> packs, Action? onCommit = null)
-        => (template, projectPath, _) =>
-        {
-            var pack = packs[template.Identity];
-            if (pack.StageError is { } error)
-                throw new InvalidOperationException(error);
-            var files = pack.Locations.Select(x => AssetFile(projectPath, x)).ToList();
-            return Task.FromResult(new StagedAssetPack(template, files, () =>
-            {
-                onCommit?.Invoke();
-                events.Add("commit " + template.Identity);
-                foreach (var (location, file) in pack.Locations.Zip(files))
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                    if (location == pack.Broken)
-                        File.WriteAllText(file, "this is not: [an asset");
-                    else
-                        AssetFileSerializer.Save(file, new TestEditorAsset { Value = location }, null);
-                }
-                return files;
-            }, new Disposal(() => events.Add("dispose " + template.Identity))));
-        };
-
-    private sealed record FakePack(IReadOnlyList<string> Locations)
-    {
-        public string? Requires { get; init; }
-
-        public string? Broken { get; init; }
-
-        public string? StageError { get; init; }
-
-        public ITemplateInfo Template(string identity) => new FakeTemplateInfo(identity, identity)
-        {
-            TagsCollection = Requires is null ? new Dictionary<string, string>() : new Dictionary<string, string> { [AssetPackRequirements.Tag] = Requires },
-        };
-    }
-
-    private sealed class Disposal(Action action) : IDisposable
-    {
-        public void Dispose() => action();
-    }
 }

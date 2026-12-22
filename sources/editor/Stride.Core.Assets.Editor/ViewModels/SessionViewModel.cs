@@ -147,6 +147,7 @@ public sealed partial class SessionViewModel : DirtiableEditableViewModel, IAsse
                 await directory.Package.Properties.GenerateSelectionPropertiesAsync(directory.Package.Yield());
         });
         OpenInIDECommand = new AnonymousTaskCommand<IDEInfo?>(ServiceProvider, x => CodeEditorOpenerService.StartOrToggle(this, x));
+        AddAssetPackCommand = new AnonymousTaskCommand<object>(ServiceProvider, AddAssetPackAsync) { IsEnabled = false };
         AddDependencyCommand = new AnonymousTaskCommand(ServiceProvider, AddDependencyAsync);
         NewDirectoryCommand = new AnonymousTaskCommand<IEnumerable<object>>(ServiceProvider, CreateNewFolderInDirectoriesAsync);
         RenameDirectoryOrPackageCommand = new AnonymousCommand<IEnumerable>(ServiceProvider, x => RenameDirectoryOrPackage(x.Cast<object>().LastOrDefault()));
@@ -348,6 +349,12 @@ public sealed partial class SessionViewModel : DirtiableEditableViewModel, IAsse
     public UpdatePackageTemplateCollectionViewModel UpdatePackageViewModel { get; }
 
     public ICommandBase ActivatePackagePropertiesCommand { get; }
+
+    /// <summary>
+    /// Shows the <em>Add asset pack</em> window (<see cref="IAssetPackService"/>). Its parameter is the items of the solution
+    /// explorer it starts on, whose package the window proposes, or null.
+    /// </summary>
+    public ICommandBase AddAssetPackCommand { get; }
 
     /// <summary>
     /// Adds dependencies to the selected package, picked in the package picker (<see cref="IEditorDialogService.ShowPackagePickerDialogAsync"/>).
@@ -1778,6 +1785,7 @@ public sealed partial class SessionViewModel : DirtiableEditableViewModel, IAsse
         NewProjectCommand.IsEnabled = !string.IsNullOrWhiteSpace(SolutionPath);
         IsUpdatePackageEnabled = projectSelected;
         AddDependencyCommand.IsEnabled = canAddDependency;
+        AddAssetPackCommand.IsEnabled = ServiceProvider.TryGet<IAssetPackService>() is not null && AssetPackTargets.Any();
         SetCurrentProjectCommand.IsEnabled = projectSelected;
         DeleteSelectedSolutionItemsCommand.IsEnabled = canDelete;
         RenameDirectoryOrPackageCommand.IsEnabled = canRename;
@@ -1904,6 +1912,24 @@ public sealed partial class SessionViewModel : DirtiableEditableViewModel, IAsse
         ProcessAddedProjects(loggerResult, workProgress, true);
 
         await workProgress.NotifyWorkFinished(false, loggerResult.HasErrors);
+    }
+
+    /// <summary>
+    /// The packages that can get an asset pack: the editable ones that have a project.
+    /// </summary>
+    internal IEnumerable<PackageViewModel> AssetPackTargets => LocalPackages.Where(x => x is { IsEditable: true, PackageContainer: SolutionProject });
+
+    private Task AddAssetPackAsync(object? items)
+    {
+        // The context menu of the solution explorer passes the selected locations
+        var target = ((items as IEnumerable)?.Cast<object>().LastOrDefault() ?? items) switch
+        {
+            PackageViewModel package => package,
+            DependencyCategoryViewModel dependencies => dependencies.Parent,
+            PackageReferenceViewModel reference => reference.Referencer,
+            _ => null,
+        };
+        return ServiceProvider.TryGet<IAssetPackService>()?.ShowAddAssetPackAsync(this, target) ?? Task.CompletedTask;
     }
 
     private async Task AddDependencyAsync()
