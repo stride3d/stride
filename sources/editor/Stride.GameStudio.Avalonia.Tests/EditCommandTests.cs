@@ -354,8 +354,8 @@ public sealed class EditCommandTests
                 locations.Add(fixture.Package);
                 await WindowTestHelper.PumpAsync();
                 items = await OpenAsync(menu, tree);
-                Assert.Equal(["Folder", "Create folder", "Package", "Update package", "Add dependency...", "Set as current project", "Package properties", "Solution", "Add existing project...", "Open in IDE", "Actions", "Cut", "Copy", "Paste", "Delete", "Rename", "Asset", "Add asset...", "Explore", "Show in Explorer"], Describe(items));
-                Assert.Equal(["Create folder", "Update package", "Add dependency...", "Set as current project", "Package properties", "Add existing project...", "Open in IDE", "Cut", "Copy", "Paste", "Delete", "Rename", "Add asset...", "Show in Explorer"], Enabled(items));
+                Assert.Equal(["Folder", "Create folder", "Package", "Update package", "Add dependency...", "Add asset pack...", "Set as current project", "Package properties", "Solution", "Add existing project...", "Open in IDE", "Actions", "Cut", "Copy", "Paste", "Delete", "Rename", "Asset", "Add asset...", "Explore", "Show in Explorer"], Describe(items));
+                Assert.Equal(["Create folder", "Update package", "Add dependency...", "Add asset pack...", "Set as current project", "Package properties", "Add existing project...", "Open in IDE", "Cut", "Copy", "Paste", "Delete", "Rename", "Add asset...", "Show in Explorer"], Enabled(items));
                 menu.Close();
                 await WindowTestHelper.PumpAsync();
             }

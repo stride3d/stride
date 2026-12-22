@@ -106,7 +106,7 @@
                     Command="{cmd:Command Stride.Project.AddAssetPack}"
                     IsVisible="{sd:MultiBinding {Binding AddDependencyCommand.IsEnabled}, {Binding AddAssetPackCommand.IsEnabled}, Converter={sd:AndMulti}}">
             <MenuItem.Icon>
-              <Image Source="{StaticResource ImageImportAsset}"/>
+              <Image Source="{StaticResource ImagePackage}"/>
             </MenuItem.Icon>
           </MenuItem>
           <MenuItem Command="{cmd:Command Stride.Project.SetCurrent}"

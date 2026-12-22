@@ -189,7 +189,7 @@
         <MenuItem Name="AddAssetPackMenuItem"
                   Command="{cmd:Command Stride.Project.AddAssetPack}">
           <MenuItem.Icon>
-            <Image Source="{StaticResource ImageImportAsset}"/>
+            <Image Source="{StaticResource ImagePackage}"/>
           </MenuItem.Icon>
         </MenuItem>
         <Separator/>
