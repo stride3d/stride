@@ -466,6 +466,15 @@ namespace Stride.Core.Assets.Presentation.ViewModels
                 UndoRedoService.SetName(transaction, $"Add dependency to package '{reference.Name}'");
             }
 
+            return await RestoreDependencies();
+        }
+
+        /// <summary>
+        /// Restores the dependencies of this package, and loads in the session their packages that it does not have.
+        /// </summary>
+        /// <returns><c>false</c> if the restore failed (a message box says so); <c>true</c> otherwise.</returns>
+        public async Task<bool> RestoreDependencies()
+        {
             // Update dependencies with NuGet
             if (Package.Container is SolutionProject project2)
             {

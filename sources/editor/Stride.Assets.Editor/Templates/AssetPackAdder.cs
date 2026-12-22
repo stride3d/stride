@@ -7,6 +7,7 @@ using Stride.Core;
 using Stride.Core.Assets;
 using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Assets.Presentation.ViewModels;
+using Stride.Core.Translation;
 
 namespace Stride.Assets.Editor.Templates;
 
@@ -78,6 +79,8 @@ public sealed class AssetPackAddPlan(PackageViewModel target, IReadOnlyList<Stag
 /// <param name="stage">Makes a pack ready for a project file: <see cref="OpenProjectAssetPacks.StageAsync"/>.</param>
 public sealed class AssetPackAdder(SessionViewModel session, Func<ITemplateInfo, string, CancellationToken, Task<StagedAssetPack>> stage)
 {
+    private const int MaxAssetsShown = 10;
+
     /// <summary>
     /// Makes the packs ready and checks them against the package. Nothing in the project changes.
     /// </summary>
@@ -110,11 +113,24 @@ public sealed class AssetPackAdder(SessionViewModel session, Func<ITemplateInfo,
                     continue;
                 }
 
+                if (staged.Requirements.FirstOrDefault(x => !PackageVersion.TryParse(x.Version, out _)) is { } oddRequirement)
+                {
+                    staged.Dispose();
+                    refused.Add(new RefusedAssetPack(pack, [], string.Format(Tr._p("Message", "it requires {0} {1}, which is not a version."), oddRequirement.PackageId, oddRequirement.Version)));
+                    continue;
+                }
+
                 var filesInTheWay = staged.Files.Where(x => takenFiles.Contains(x) || File.Exists(x)).ToList();
                 if (filesInTheWay.Count > 0)
                 {
                     staged.Dispose();
                     refused.Add(new RefusedAssetPack(pack, filesInTheWay));
+                    continue;
+                }
+                if (DescribeAssetsInTheWay(target, staged) is { } conflict)
+                {
+                    staged.Dispose();
+                    refused.Add(new RefusedAssetPack(pack, [], conflict));
                     continue;
                 }
                 takenFiles.UnionWith(staged.Files);
@@ -127,6 +143,7 @@ public sealed class AssetPackAdder(SessionViewModel session, Func<ITemplateInfo,
             throw;
         }
 
+        // Of the versions that the packs name for a package, the highest
         var requirements = ready.SelectMany(x => x.Requirements)
             .GroupBy(x => x.PackageId, StringComparer.OrdinalIgnoreCase)
             .Select(x => x.MaxBy(requirement => new PackageVersion(requirement.Version))!)
@@ -147,8 +164,12 @@ public sealed class AssetPackAdder(SessionViewModel session, Func<ITemplateInfo,
             // It may have come with the one before
             if (HasPackage(plan.Target, requirement.PackageId))
                 continue;
-            var dependency = new DependencyRange(requirement.PackageId, new PackageVersionRange(new PackageVersion(requirement.Version), true), DependencyType.Package);
-            if (!await plan.Target.AddDependency(dependency))
+            // A failed restore leaves the reference in the project
+            if (plan.Target.Package.Container.DirectDependencies.Any(x => string.Equals(x.Name, requirement.PackageId, StringComparison.OrdinalIgnoreCase)))
+                await plan.Target.RestoreDependencies();
+            else
+                await plan.Target.AddDependency(new DependencyRange(requirement.PackageId, new PackageVersionRange(new PackageVersion(requirement.Version), true), DependencyType.Package));
+            if (!HasPackage(plan.Target, requirement.PackageId))
                 return new AssetPackAddResult([], [], requirement);
         }
 
@@ -159,6 +180,11 @@ public sealed class AssetPackAdder(SessionViewModel session, Func<ITemplateInfo,
             if (pack.GetExistingFiles() is { Count: > 0 } existingFiles)
             {
                 refused.Add(new RefusedAssetPack(pack.Pack, existingFiles));
+                continue;
+            }
+            if (DescribeAssetsInTheWay(plan.Target, pack) is { } conflict)
+            {
+                refused.Add(new RefusedAssetPack(pack.Pack, [], conflict));
                 continue;
             }
 
@@ -173,7 +199,7 @@ public sealed class AssetPackAdder(SessionViewModel session, Func<ITemplateInfo,
                 continue;
             }
 
-            var assetFiles = await session.AddAssetFilesAsync(files);
+            var assetFiles = await session.AddAssetFilesAsync(files.Where(IsAssetFile).ToList());
             added.Add(new AddedAssetPack(pack.Pack,
                 assetFiles.Select(x => x.Asset).OfType<AssetViewModel>().ToList(),
                 assetFiles.Where(x => x.Asset is null).Select(x => new AssetFileError(x.Path, x.Error ?? string.Empty)).ToList()));
@@ -181,13 +207,47 @@ public sealed class AssetPackAdder(SessionViewModel session, Func<ITemplateInfo,
         return new AssetPackAddResult(added, refused, null);
     }
 
-    // Whether the package references the given one, itself or through another package, or is that package
+    // Whether the package has the given one, itself or through another package, with its asset types loaded, or is that package.
+    // A reference is not enough: the flattened dependencies are the restored ones
     private static bool HasPackage(PackageViewModel target, string packageId)
     {
-        var container = target.Package.Container;
-        return container.DirectDependencies.Select(x => x.Name)
-            .Concat(container.FlattenedDependencies.Select(x => x.Name))
-            .Append(target.Package.Meta.Name)
-            .Any(x => string.Equals(x, packageId, StringComparison.OrdinalIgnoreCase));
+        if (string.Equals(target.Package.Meta.Name, packageId, StringComparison.OrdinalIgnoreCase))
+            return true;
+        var dependency = target.Package.Container.FlattenedDependencies.FirstOrDefault(x => string.Equals(x.Name, packageId, StringComparison.OrdinalIgnoreCase));
+        if (dependency is null)
+            return false;
+
+        // The names of the packages of the session, and of the ones that another package replaces
+        var packages = target.Package.Session!.Packages;
+        var names = packages.Select(x => x.Meta.Name)
+            .Concat(packages.SelectMany(x => x.CompanionPackages).SelectMany(x => x.Replaces))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return dependency.Package is not { } package
+            || package.CompanionPackages.All(x => x.Kind != PackageKind.Assets || x.Name is null || names.Contains(x.Name));
+    }
+
+    // The assets of the session that a pack brings too, by identifier, and the ones whose place it takes, saved or not; null for none
+    private string? DescribeAssetsInTheWay(PackageViewModel target, StagedAssetPack pack)
+    {
+        // An asset is found by its path without the extension
+        var places = pack.AssetIds.Keys.Select(x => Path.ChangeExtension(x, null)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var assets = pack.AssetIds.Values.Select(session.GetAssetById).OfType<AssetViewModel>()
+            .Concat(target.Assets.Where(x => places.Contains(Path.ChangeExtension(x.AssetItem.FullPath.ToOSPath(), null))))
+            .Distinct()
+            .Select(x => x.Url)
+            .ToList();
+        if (assets.Count == 0)
+            return null;
+        var names = string.Join(", ", assets.Take(MaxAssetsShown));
+        return assets.Count > MaxAssetsShown
+            ? string.Format(Tr._p("Message", "the project already has {0} and {1} more of its assets."), names, assets.Count - MaxAssetsShown)
+            : string.Format(Tr._p("Message", "the project already has {0}."), names);
+    }
+
+    // A pack can have other files next to its assets. An unknown extension of Stride is an asset to report
+    private static bool IsAssetFile(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return AssetRegistry.IsAssetFileExtension(extension) || extension.StartsWith(".sd", StringComparison.OrdinalIgnoreCase);
     }
 }

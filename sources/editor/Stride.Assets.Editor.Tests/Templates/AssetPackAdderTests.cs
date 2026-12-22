@@ -223,9 +223,146 @@ public sealed class AssetPackAdderTests
 
             Assert.Equal(new AssetPackRequirement("Acme.Plugin", "0.1.0"), result.StoppedBy);
             Assert.Empty(result.Added);
+
+            // The project has the reference now, and still not the package
+            using var next = await adder.PlanAsync(fixture.Package, Templates(packs));
+            Assert.Equal([new AssetPackRequirement("Acme.Plugin", "0.1.0")], next.RequirementsToAdd);
+            Assert.Equal(new AssetPackRequirement("Acme.Plugin", "0.1.0"), (await adder.AddAsync(next)).StoppedBy);
+            Assert.Single(References(fixture));
         });
         Assert.DoesNotContain(events, x => x.StartsWith("commit"));
         Assert.Equal(["Wood.sdtesteditor"], fixture.AssetFiles());
+    }
+
+    [Fact]
+    public async Task AFailedRestoreIsTriedAgain()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
+        FakeAssetPacks.CreateFeed(fixture, withPackages: false);
+        var packs = new Dictionary<string, FakePack> { ["Acme.One"] = new(["One"]) { Requires = "Acme.Plugin/0.1.0" } };
+
+        await fixture.OnUiThreadAsync(async () =>
+        {
+            var adder = new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events));
+            using (var plan = await adder.PlanAsync(fixture.Package, Templates(packs)))
+                Assert.NotNull((await adder.AddAsync(plan)).StoppedBy);
+
+            // The source is back
+            FakeAssetPacks.CreateFeed(fixture, withPackages: true);
+            using var next = await adder.PlanAsync(fixture.Package, Templates(packs));
+            var result = await adder.AddAsync(next);
+
+            Assert.Null(result.StoppedBy);
+            Assert.Single(result.Added);
+            Assert.Contains(fixture.Session.AllPackages, x => x.Name == "Acme.Plugin");
+            Assert.Single(References(fixture));
+        });
+    }
+
+    [Fact]
+    public async Task APackageWithoutItsAssetTypesWritesNothing()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
+        FakeAssetPacks.CreateFeed(fixture, withPackages: true);
+        var packs = new Dictionary<string, FakePack> { ["Acme.One"] = new(["One"]) { Requires = "Acme.NoTypes/0.1.0" } };
+
+        await fixture.OnUiThreadAsync(async () =>
+        {
+            var adder = new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events));
+            for (var i = 0; i < 2; i++)
+            {
+                using var plan = await adder.PlanAsync(fixture.Package, Templates(packs));
+                Assert.Equal(new AssetPackRequirement("Acme.NoTypes", "0.1.0"), (await adder.AddAsync(plan)).StoppedBy);
+            }
+        });
+        Assert.Equal(["Wood.sdtesteditor"], fixture.AssetFiles());
+    }
+
+    [Fact]
+    public async Task APackWhoseAssetsAreInTheProjectElsewhereIsRefused()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
+        var packs = new Dictionary<string, FakePack> { ["Acme.Trees"] = new(["Pine", "Fir"]) };
+
+        await fixture.OnUiThreadAsync(async () =>
+        {
+            var adder = new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events));
+            using (var plan = await adder.PlanAsync(fixture.Package, Templates(packs)))
+                await adder.AddAsync(plan);
+            fixture.Session.GetAssetById(FakeAssetPacks.IdOf("Pine"))!.Name = "MyPine";
+            fixture.Session.GetAssetById(FakeAssetPacks.IdOf("Fir"))!.Name = "MyFir";
+            Assert.True(await fixture.Session.SaveSessionAsync());
+
+            using var next = await adder.PlanAsync(fixture.Package, Templates(packs));
+
+            Assert.Empty(next.Ready);
+            var error = Assert.Single(next.Refused).Error;
+            Assert.Contains(EditorSessionFixture.Url("MyPine"), error);
+            Assert.Contains(EditorSessionFixture.Url("MyFir"), error);
+        });
+        Assert.Equal(["MyFir.sdtesteditor", "MyPine.sdtesteditor", "Wood.sdtesteditor"], fixture.AssetFiles());
+    }
+
+    [Fact]
+    public async Task AnUnsavedAssetAtTheSamePlaceIsInTheWay()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
+        var packs = new Dictionary<string, FakePack> { ["Acme.Trees"] = new(["Pine"]) };
+
+        await fixture.OnUiThreadAsync(async () =>
+        {
+            var adder = new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events));
+            using var before = await adder.PlanAsync(fixture.Package, Templates(packs));
+            Assert.Single(before.Ready);
+            // Its file is still Wood
+            fixture.Session.GetAssetByUrl(EditorSessionFixture.Url("Wood"))!.Name = "Pine";
+
+            using var plan = await adder.PlanAsync(fixture.Package, Templates(packs));
+            Assert.Contains(EditorSessionFixture.Url("Pine"), Assert.Single(plan.Refused).Error);
+
+            // Since the plan, too
+            var result = await adder.AddAsync(before);
+            Assert.Empty(result.Added);
+            Assert.Contains(EditorSessionFixture.Url("Pine"), Assert.Single(result.Refused).Error);
+        });
+        Assert.DoesNotContain("commit Acme.Trees", events);
+    }
+
+    [Fact]
+    public async Task APackThatRequiresAnOddVersionIsRefusedAndTheOthersGoOn()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
+        var packs = new Dictionary<string, FakePack> { ["Acme.Odd"] = new(["Odd"]) { Requires = "Acme.Plugin/0.1.*" }, ["Acme.Trees"] = new(["Pine"]) };
+
+        await fixture.OnUiThreadAsync(async () =>
+        {
+            using var plan = await new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events)).PlanAsync(fixture.Package, Templates(packs));
+
+            Assert.Equal(["Acme.Trees"], plan.Ready.Select(x => x.Pack.Identity));
+            var refused = Assert.Single(plan.Refused);
+            Assert.Equal("Acme.Odd", refused.Pack.Identity);
+            Assert.Contains("Acme.Plugin 0.1.*", refused.Error);
+            Assert.Equal(["dispose Acme.Odd"], events);
+        });
+    }
+
+    [Fact]
+    public async Task AFileThatIsNoAssetIsNoError()
+    {
+        await using var fixture = await EditorSessionFixture.OpenAsync(("Wood", "wood"));
+        var packs = new Dictionary<string, FakePack> { ["Acme.Trees"] = new(["Pine"]) { OtherFile = "LICENSE.txt" } };
+
+        await fixture.OnUiThreadAsync(async () =>
+        {
+            var adder = new AssetPackAdder(fixture.Session, FakeAssetPacks.Stage(packs, events));
+            using var plan = await adder.PlanAsync(fixture.Package, Templates(packs));
+
+            var added = Assert.Single((await adder.AddAsync(plan)).Added);
+
+            Assert.Equal([EditorSessionFixture.Url("Pine")], added.Assets.Select(x => x.Url));
+            Assert.Empty(added.Errors);
+        });
+        Assert.Contains("LICENSE.txt", fixture.AssetFiles());
     }
 
     [Fact]

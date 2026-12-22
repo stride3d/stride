@@ -22,6 +22,9 @@ internal sealed record FakePack(IReadOnlyList<string> Locations)
     /// <summary>The location whose file cannot be read, or null.</summary>
     public string? Broken { get; init; }
 
+    /// <summary>A file of the pack that is no asset, relative to the asset folder, or null.</summary>
+    public string? OtherFile { get; init; }
+
     /// <summary>Why the pack cannot go in the package, or null.</summary>
     public string? StageError { get; init; }
 
@@ -38,6 +41,9 @@ internal static class FakeAssetPacks
 {
     public static string ProjectFile(EditorSessionFixture fixture) => Path.Combine(fixture.Directory, EditorSessionFixture.PackageName, EditorSessionFixture.PackageName + ".csproj");
 
+    /// <summary>The identifier of the asset that every pack has at the given location: a pack's assets keep theirs in each project.</summary>
+    public static AssetId IdOf(string location) => new(new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(location))));
+
     public static string AssetFile(string projectPath, string location) => Path.Combine([Path.GetDirectoryName(projectPath)!, "Assets", .. (location + ".sdtesteditor").Split('/')]);
 
     // The packages of the restores of the session. Their folder is the one of the fixture, which deletes it
@@ -47,6 +53,8 @@ internal static class FakeAssetPacks
         if (!withPackages)
             return;
         feed.AddPackage("Acme.Plugin", "0.1.0", PackageKind.Runtime);
+        // Its companion, with the asset types, is on no source
+        feed.AddPackage("Acme.NoTypes", "0.1.0", PackageKind.Runtime, companions: [new CompanionPackage { Name = "Acme.NoTypes.Assets", Version = new PackageVersion("0.1.0"), Kind = PackageKind.Assets }]);
         feed.AddPackage("Acme.Other", "1.0.0", PackageKind.Runtime, dependencies: [("Acme.Plugin", "0.1.0")]);
         var path = Path.Combine(feed.Root, "nuget.config");
         var config = XDocument.Load(path);
@@ -62,6 +70,9 @@ internal static class FakeAssetPacks
             if (pack.StageError is { } error)
                 throw new InvalidOperationException(error);
             var files = pack.Locations.Select(x => AssetFile(projectPath, x)).ToList();
+            var ids = pack.Locations.ToDictionary(x => AssetFile(projectPath, x), IdOf);
+            if (pack.OtherFile is { } otherFile)
+                files.Add(Path.Combine(Path.GetDirectoryName(projectPath)!, "Assets", otherFile));
             return Task.FromResult(new StagedAssetPack(template, files, () =>
             {
                 onCommit?.Invoke();
@@ -72,10 +83,12 @@ internal static class FakeAssetPacks
                     if (location == pack.Broken)
                         File.WriteAllText(file, "this is not: [an asset");
                     else
-                        AssetFileSerializer.Save(file, new TestEditorAsset { Value = location }, null);
+                        AssetFileSerializer.Save(file, new TestEditorAsset { Id = IdOf(location), Value = location }, null);
                 }
+                if (pack.OtherFile is not null)
+                    File.WriteAllText(files[^1], "This is a licence.");
                 return files;
-            }, new Disposal(() => events.Add("dispose " + template.Identity))));
+            }, new Disposal(() => events.Add("dispose " + template.Identity)), ids));
         };
 
     private sealed class Disposal(Action action) : IDisposable
