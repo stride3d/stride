@@ -418,7 +418,7 @@ namespace Stride.Graphics
         ///   the <c>CAMetalLayer</c> and observes its view in these calls, which UIKit only allows on the main thread.
         /// </summary>
         /// <remarks>
-        ///   Stride never makes the main thread wait for the game thread, so waiting for the main thread here can't deadlock.
+        ///   The main thread waits for the game thread only with a timeout (GamePlatform.NotifyAppBackground), so waiting for the main thread here can stall until that timeout, but can't deadlock.
         ///   An exception of the call is thrown again on the calling thread.
         /// </remarks>
         private static void RunOnLayerThread(Action action)
