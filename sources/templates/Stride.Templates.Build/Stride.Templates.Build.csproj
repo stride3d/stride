@@ -47,8 +47,10 @@
                                     Exclude="$(_StrideTemplateGeneratorDir)/**/*.pdb;$(_StrideTemplateGeneratorDir)/**/*.xml;$(_StrideTemplateGeneratorDir)/Stride.TemplateGenerator;$(_StrideTemplateGeneratorDir)/Stride.TemplateGenerator.exe" />
       <None Include="@(_StrideTemplateGeneratorFile)" Pack="true" PackagePath="tools/net10.0/" />
     </ItemGroup>
+    <!-- The engine version, as the template packages stamp it: PackageVersion has the +g<sha> build metadata on
+         release builds, which a Stride.Core reference doesn't write -->
     <WriteLinesToFile File="$(_StrideTemplatesBuildVersionProps)" Overwrite="true" WriteOnlyWhenDifferent="true"
-                      Lines="&lt;Project&gt;;&lt;PropertyGroup&gt;;&lt;StrideTemplatesBuildVersion&gt;$(PackageVersion)&lt;/StrideTemplatesBuildVersion&gt;;&lt;/PropertyGroup&gt;;&lt;/Project&gt;" />
+                      Lines="&lt;Project&gt;;&lt;PropertyGroup&gt;;&lt;StrideTemplatesBuildVersion&gt;$(StrideTemplatesEngineVersion)&lt;/StrideTemplatesBuildVersion&gt;;&lt;/PropertyGroup&gt;;&lt;/Project&gt;" />
     <ItemGroup>
       <None Include="$(_StrideTemplatesBuildVersionProps)" Pack="true" PackagePath="build/" />
     </ItemGroup>

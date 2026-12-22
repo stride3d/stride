@@ -45,13 +45,14 @@ public sealed class TemplateBuildPackageTests(ITestOutputHelper output)
     public void ItNamesItsOwnVersion()
     {
         using var package = Open("Stride.Templates.Build");
-        var version = Metadata(package).Elements().Single(e => e.Name.LocalName == "version").Value;
+        var version = VersionOf(package);
 
+        // The engine version the templates are stamped with: the package version without its build metadata
         var props = XDocument.Load(package.GetEntry("build/Stride.Templates.Build.Version.props")!.Open());
-        Assert.Equal(version, props.Descendants().Single(e => e.Name.LocalName == "StrideTemplatesBuildVersion").Value);
+        Assert.Equal(version.Split('+')[0], props.Descendants().Single(e => e.Name.LocalName == "StrideTemplatesBuildVersion").Value);
 
         using var games = Open("Stride.Templates.Games");
-        Assert.Equal(Metadata(games).Elements().Single(e => e.Name.LocalName == "version").Value, version);
+        Assert.Equal(VersionOf(games), version);
     }
 
     [Fact]
@@ -104,6 +105,8 @@ public sealed class TemplateBuildPackageTests(ITestOutputHelper output)
     }
 
     private ZipArchive Open(string packageId) => ZipFile.OpenRead(TemplatePackages.FindOrBuild(output, packageId));
+
+    private static string VersionOf(ZipArchive package) => Metadata(package).Elements().Single(e => e.Name.LocalName == "version").Value;
 
     private static XElement Metadata(ZipArchive package)
     {
