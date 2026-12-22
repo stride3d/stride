@@ -319,12 +319,14 @@ public partial class DotNetNewTemplateParametersWindow : ModalWindow
         foreach (var pack in assetPacks)
         {
             var label = string.IsNullOrEmpty(pack.Description) ? pack.Name : $"{pack.Name} — {pack.Description}";
-            // The packages added to the game with the pack
+            var content = new StackPanel();
+            content.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap });
+            // The packages added to the game with the pack, on a line of their own: a long description must not hide them
             if (AssetPackRequirements.Describe(AssetPackRequirements.Of(pack.TagsCollection)) is { } requirements)
-                label += $" ({requirements})";
+                content.Children.Add(new TextBlock { Text = requirements, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
             var item = new CheckBox
             {
-                Content = label,
+                Content = content,
                 IsChecked = false,
                 Margin = new Thickness(0, 2, 0, 2),
             };
