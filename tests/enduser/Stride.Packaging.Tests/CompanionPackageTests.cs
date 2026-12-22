@@ -615,7 +615,11 @@ public class CompanionPackageTests
         Assert.True(result.ExitCode == 0, $"Consumer build should succeed (exit {result.ExitCode}).");
         Assert.DoesNotContain(TemplatesPackageId, result.Output);
 
-        foreach (var session in new[] { c.LoadConsumerSession(), c.LoadConsumerProjectSession(), c.LoadConsumerProjectSession(loadEditorPackages: true) })
+        List<PackageSession> sessions = [c.LoadConsumerSession(), c.LoadConsumerProjectSession()];
+        // The engine's Editor packages are packed on Windows only
+        if (OperatingSystem.IsWindows())
+            sessions.Add(c.LoadConsumerProjectSession(loadEditorPackages: true));
+        foreach (var session in sessions)
         {
             var companion = Assert.Single(session.Packages.Single(p => p.Meta.Name == "StrideAssetPlugin").CompanionPackages);
             Assert.Equal(TemplatesPackageId, companion.Name);
