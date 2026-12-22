@@ -91,6 +91,8 @@ ui-test-out-dpi*
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/settings.json
+!.vscode/extensions.json
+*.code-workspace
 .devcontainer/
 
 # Xcode
