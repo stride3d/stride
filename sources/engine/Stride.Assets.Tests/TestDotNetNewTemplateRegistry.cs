@@ -97,6 +97,34 @@ public sealed class TestDotNetNewTemplateRegistry : IDisposable
     }
 
     [Fact]
+    public void EveryTemplateJsonOfThePackageIsRead()
+    {
+        // The template engine loads every template.json of a package, at any depth and outside content too
+        var folder = Write(Packages, "Foo.Templates", "1.0.0", new Template("foo-game", "Foo.Game"), new Template("a/b", "Foo.Deep"));
+        Directory.CreateDirectory(Path.Combine(folder, "other", "x"));
+        File.WriteAllText(Path.Combine(folder, "other", "x", "template.json"), """{ "identity": "Foo.Outside", "name": "x", "shortName": "x" }""");
+        var nupkg = Path.Combine(root, "foo.templates.1.0.0.nupkg");
+        System.IO.Compression.ZipFile.CreateFromDirectory(folder, nupkg);
+
+        Assert.Equal(["Foo.Deep", "Foo.Game", "Foo.Outside"], DotNetNewTemplateRegistry.ReadTemplateIdentities(folder).Order());
+        Assert.Equal(["Foo.Deep", "Foo.Game", "Foo.Outside"], DotNetNewTemplateRegistry.ReadTemplateIdentities(nupkg).Order());
+    }
+
+    [Fact]
+    public async Task APackageWithADeeperTemplateOfATakenIdentityIsNotKept()
+    {
+        var first = Write(Packages, "Stride.Templates.Games", "4.5.6", new Template("game", "Shared.Identity"));
+        var second = Write(Packages, "Bar.Templates", "1.0.0", new Template("bar-game", "Bar.Game"), new Template("a/b", "Shared.Identity"));
+        Assert.True((await registry.InstallPackageAsync(first)).Success);
+
+        var result = await registry.InstallThirdPartyPackageAsync(second, DotNetNewTemplateRegistry.TakenBy([first]));
+
+        Assert.False(result.Installed);
+        Assert.Equal("Shared.Identity", result.ConflictIdentity);
+        Assert.Equal(Path.GetFullPath(first), Path.GetFullPath(Assert.Single(await registry.GetTemplatesAsync()).MountPointUri).TrimEnd('/', '\\'));
+    }
+
+    [Fact]
     public async Task ANotInstalledSourceIsAChange()
         => Assert.False(await registry.IsUnchangedAsync(Write(Packages, "Foo.Templates", "1.0.0", new Template("foo-game", "Foo.Game"))));
 }

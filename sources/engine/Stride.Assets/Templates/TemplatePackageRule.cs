@@ -55,15 +55,15 @@ public static class TemplatePackageRule
     public const string MarkerDependencyId = "Stride.Core";
 
     /// <summary>
-    /// Whether <paramref name="entryPath"/>, a file of a package, is the <c>template.json</c> of one of its templates:
-    /// <c>content/.template.config/template.json</c> or <c>content/&lt;template&gt;/.template.config/template.json</c>.
+    /// Whether <paramref name="entryPath"/>, a file of a package, can be the <c>template.json</c> of one of its templates.
+    /// The template engine loads every file of that name in the package, at any depth and outside <c>content</c> too
+    /// (not only <c>content/&lt;template&gt;/.template.config/template.json</c>), so every one of them counts.
     /// </summary>
     public static bool IsTemplateConfigFile(string entryPath)
-    {
-        var parts = entryPath.Split('/', '\\');
-        return parts.Length is 3 or 4 && parts[0].Equals("content", StringComparison.OrdinalIgnoreCase)
-            && parts[^2] == ".template.config" && parts[^1].Equals("template.json", StringComparison.OrdinalIgnoreCase);
-    }
+        => Path.GetFileName(entryPath.Replace('\\', '/')).Equals(TemplateConfigFileName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The name of the file that describes a template to the template engine.</summary>
+    public const string TemplateConfigFileName = "template.json";
 
     /// <summary>
     /// Whether a template package marked with <paramref name="markerFloor"/> suits <paramref name="engine"/>: its marker

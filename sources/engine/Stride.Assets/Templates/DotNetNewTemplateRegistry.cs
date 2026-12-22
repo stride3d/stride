@@ -191,7 +191,7 @@ public sealed class DotNetNewTemplateRegistry : IDisposable
 
     /// <summary>
     /// The identities of the templates of the package at <paramref name="source"/> (a folder, or a .nupkg file): the
-    /// <c>identity</c> of each <c>content/.template.config/template.json</c> and <c>content/&lt;template&gt;/.template.config/template.json</c>.
+    /// <c>identity</c> of each of its <c>template.json</c> files, wherever it is (see <see cref="TemplatePackageRule.IsTemplateConfigFile"/>).
     /// A file that cannot be read is skipped: the install reports it.
     /// </summary>
     public static IReadOnlyList<string> ReadTemplateIdentities(string source)
@@ -201,13 +201,11 @@ public sealed class DotNetNewTemplateRegistry : IDisposable
         {
             if (Directory.Exists(source))
             {
-                var content = Path.Combine(source, "content");
-                if (!Directory.Exists(content))
-                    return identities;
-                foreach (var folder in Directory.EnumerateDirectories(content).Prepend(content))
+                // .template.config is a hidden folder on Unix, which the default options skip
+                var options = new EnumerationOptions { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = 0 };
+                foreach (var file in Directory.EnumerateFiles(source, TemplatePackageRule.TemplateConfigFileName, options))
                 {
-                    var file = Path.Combine(folder, ".template.config", "template.json");
-                    if (File.Exists(file) && IdentityOf(File.ReadAllText(file)) is { } identity)
+                    if (IdentityOf(File.ReadAllText(file)) is { } identity)
                         identities.Add(identity);
                 }
             }

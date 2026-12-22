@@ -102,7 +102,8 @@ found when it is in NuGet's global packages folder or in a local-folder package 
 Stride's own packages (the four above) are never found this way: the engine names their versions. Stride's
 packages take their template identities first, then the other packages in id order, and a package with a
 template whose identity an earlier one already serves is left out, whatever was installed before (Stride's
-content downloaded later takes its identities back): Game Studio's *Template packages* window says which
+content downloaded later takes its identities back). Every `template.json` of a package counts, wherever it is
+in the package, since the template engine loads them all. Game Studio's *Template packages* window says which
 package holds it, and `stride new` prints a line on stderr. `stride template list` lists every package the
 rule finds, without this check.
 
