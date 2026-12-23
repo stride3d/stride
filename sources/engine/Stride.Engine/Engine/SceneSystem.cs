@@ -78,7 +78,24 @@ namespace Stride.Engine
         /// </summary>
         public bool SplashScreenEnabled { get; set; }
 
-        public GraphicsCompositor GraphicsCompositor { get; set; }
+        /// <summary>
+        /// Gets or sets the graphics compositor which renders the game.
+        /// </summary>
+        /// <remarks>
+        /// Setting a compositor gives its render system the LOD bias of the <see cref="RenderingSettings"/> of the game.
+        /// </remarks>
+        public GraphicsCompositor GraphicsCompositor
+        {
+            get => graphicsCompositor;
+            set
+            {
+                graphicsCompositor = value;
+                if (value != null)
+                    ApplyLodBias(value);
+            }
+        }
+
+        private GraphicsCompositor graphicsCompositor;
 
         private Task<Scene> sceneTask;
         private Task<GraphicsCompositor> compositorTask;
@@ -130,10 +147,7 @@ namespace Stride.Engine
                 if (SplashScreenEnabled)
                     compositorTask = content.LoadAsync<GraphicsCompositor>(InitialGraphicsCompositorUrl);
                 else
-                {
                     GraphicsCompositor = content.Load<GraphicsCompositor>(InitialGraphicsCompositorUrl);
-                    ApplyRenderingSettings(GraphicsCompositor);
-                }
             }
 
             // Create the drawing context
@@ -141,7 +155,7 @@ namespace Stride.Engine
             renderDrawContext = new RenderDrawContext(Services, renderContext, graphicsContext);
         }
 
-        private void ApplyRenderingSettings(GraphicsCompositor compositor)
+        private void ApplyLodBias(GraphicsCompositor compositor)
         {
             var settings = Services.GetService<IGameSettingsService>()?.Settings;
             if (settings != null)
@@ -256,7 +270,6 @@ namespace Stride.Engine
                             {
                                 SceneInstance = new SceneInstance(Services, sceneTask.Result);
                                 GraphicsCompositor = compositorTask.Result;
-                                ApplyRenderingSettings(GraphicsCompositor);
                                 sceneTask = null;
                                 compositorTask = null;
                             }
