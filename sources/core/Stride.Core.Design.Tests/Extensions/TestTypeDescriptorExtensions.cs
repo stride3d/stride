@@ -16,6 +16,7 @@ public class TestTypeDescriptorExtensions
     public void GetInheritedInstantiableTypes_ShouldNotReturnOpenGenericTypes()
     {
         var assembly = typeof(TestTypeDescriptorExtensions).Assembly;
+        var categories = AssemblyRegistry.GetCategories(assembly);
         AssemblyRegistry.Register(assembly, AssemblyCommonCategories.Assets);
         try
         {
@@ -26,6 +27,8 @@ public class TestTypeDescriptorExtensions
         finally
         {
             AssemblyRegistry.Unregister(assembly);
+            if (categories.Count > 0)
+                AssemblyRegistry.Register(assembly, categories);
         }
     }
 }
