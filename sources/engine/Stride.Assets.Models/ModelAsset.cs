@@ -132,6 +132,29 @@ namespace Stride.Assets.Models
         // A model without morph targets saves no list of their names
         private bool ShouldSerializeMorphTargetNames() => MorphTargetNames.Count > 0;
 
+        /// <summary>
+        /// Gets the Screen sizes at which the LOD levels of the model change, in descending order.
+        /// </summary>
+        /// <userdoc>
+        /// The Screen sizes (the height of the model on screen, divided by the height of the view) below which the model changes to
+        /// the next, less detailed LOD level. Enter them from the largest to the smallest. When empty, the model always draws level 0.
+        /// </userdoc>
+        [DataMember(70)]
+        public List<float> LodScreenSizes { get; } = new();
+
+        // A model without LOD levels saves no list of their Screen sizes
+        private bool ShouldSerializeLodScreenSizes() => LodScreenSizes.Count > 0;
+
+        /// <summary>
+        /// Gets or sets the Screen size below which the model is not drawn, or 0 to draw it at every Screen size.
+        /// </summary>
+        /// <userdoc>
+        /// The model is not drawn when its Screen size is below this value. 0 draws the model at every Screen size.
+        /// </userdoc>
+        [DataMember(75)]
+        [DefaultValue(0f)]
+        public float CullScreenSize { get; set; }
+
         /// <inheritdoc/>
         [DataMemberIgnore]
         public override UFile MainSource => Source;

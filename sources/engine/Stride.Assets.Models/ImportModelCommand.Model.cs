@@ -49,6 +49,24 @@ namespace Stride.Assets.Models
         public List<IModelModifier> ModelModifiers { get; set; }
 
         /// <summary>
+        /// Gets or sets the Screen sizes at which the LOD levels of the model change (<see cref="Model.LodScreenSizes"/>).
+        /// </summary>
+        /// <remarks>
+        /// Not serialized with the other parameters: <see cref="ComputeParameterHash"/> adds it only when it has entries.
+        /// </remarks>
+        [DataMemberIgnore]
+        public List<float> LodScreenSizes { get; set; } = new();
+
+        /// <summary>
+        /// Gets or sets the Screen size below which the model is not drawn (<see cref="Model.CullScreenSize"/>).
+        /// </summary>
+        /// <remarks>
+        /// Not serialized with the other parameters: <see cref="ComputeParameterHash"/> adds it only when it is not 0.
+        /// </remarks>
+        [DataMemberIgnore]
+        public float CullScreenSize { get; set; }
+
+        /// <summary>
         /// Checks if the vertex buffer input slots for the model are supported by the target graphics profile level
         /// </summary>
         /// <param name="commandContext">The context for this command, used to access the logger and parameters</param>
@@ -93,6 +111,9 @@ namespace Stride.Assets.Models
                 }
                 model.Materials.Add(modelMaterial.MaterialInstance);
             }
+
+            model.LodScreenSizes.AddRange(LodScreenSizes);
+            model.CullScreenSize = CullScreenSize;
 
             model.BoundingBox = BoundingBox.Empty;
 
