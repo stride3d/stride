@@ -55,7 +55,7 @@ namespace Stride.Rendering
         /// <summary>
         /// Picks the LOD level of this model for a view and stores it, once per frame. Only one thread at a time may call this for a model.
         /// </summary>
-        internal void SelectLodLevel(RenderView view, float screenSize, float lodBias, int frame)
+        internal void SelectLodLevel(RenderView view, float screenSize, float lodBias, int? forcedLevel, bool freeze, int frame)
         {
             viewLods ??= new List<ViewLod>(1);
 
@@ -90,7 +90,15 @@ namespace Stride.Rendering
 
             float cullSize = Model.CullScreenSize * lodBias;
             float cullMargin = wasCulled ? 1 + margin : 1 - margin;
-            if (screenSize < cullSize * cullMargin)
+            if (forcedLevel.HasValue)
+            {
+                level = Math.Clamp(forcedLevel.Value, 0, LodLevelCount - 1);
+            }
+            else if (freeze && hasPreviousLevel)
+            {
+                level = previousLevel;
+            }
+            else if (screenSize < cullSize * cullMargin)
             {
                 level = CulledLevel;
             }

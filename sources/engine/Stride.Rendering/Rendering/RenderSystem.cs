@@ -82,6 +82,24 @@ namespace Stride.Rendering
         public float LodBias { get; set; } = 1.0f;
 
         /// <summary>
+        /// Draws every model with LOD at this level, whatever its Screen size and Cull size. For debugging.
+        /// </summary>
+        /// <value>
+        /// The LOD level, or <c>null</c> (default) to pick by Screen size. A model with fewer levels draws its last one.
+        /// A change applies to the next frame.
+        /// </value>
+        public int? ForcedLodLevel { get; set; }
+
+        /// <summary>
+        /// Keeps the LOD level which every view has for each model, so that the camera can move without switches. For debugging.
+        /// </summary>
+        /// <value>
+        /// <c>false</c> by default. A culled model stays culled. A view without a level for a model picks one and keeps it.
+        /// <see cref="ForcedLodLevel"/> has priority.
+        /// </value>
+        public bool FreezeLodLevels { get; set; }
+
+        /// <summary>
         /// List of views.
         /// </summary>
         public FastTrackingCollection<RenderView> Views { get; } = new FastTrackingCollection<RenderView>();

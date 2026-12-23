@@ -167,7 +167,7 @@ namespace Stride.Rendering
                         && renderModel.Meshes[0] == renderMesh)
                     {
                         var screenSize = ComputeScreenSize(in renderModel.BoundingSphere);
-                        renderModel.SelectLodLevel(view, screenSize, group.RenderSystem.LodBias, group.RenderSystem.FrameCounter);
+                        renderModel.SelectLodLevel(view, screenSize, group.RenderSystem.LodBias, group.RenderSystem.ForcedLodLevel, group.RenderSystem.FreezeLodLevels, group.RenderSystem.FrameCounter);
                     }
                 }
             }

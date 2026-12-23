@@ -234,6 +234,107 @@ public class TestModelLod
         Assert.Empty(scene.Collect(shadowFirst ? scene.Camera : shadow));
     }
 
+    [Theory]
+    [InlineData(1.5f)]
+    [InlineData(10.0f)]
+    public void ForcedLevelIsCollectedWhateverTheScreenSize(float distance)
+    {
+        using var scene = new LodScene(CreateModel());
+        scene.System.ForcedLodLevel = 1;
+
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(distance));
+    }
+
+    [Fact]
+    public void ForcedLevelAboveTheLastLevelCollectsTheLastLevel()
+    {
+        using var scene = new LodScene(CreateModel());
+        scene.System.ForcedLodLevel = 5;
+
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(1.5f));
+    }
+
+    [Fact]
+    public void ForcedLevelOverridesTheCullSize()
+    {
+        var model = CreateModel();
+        model.CullScreenSize = 0.1f;
+        using var scene = new LodScene(model);
+        scene.System.ForcedLodLevel = 0;
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(20.0f));
+    }
+
+    [Fact]
+    public void TurningTheForcedLevelOffReturnsToNormalSelection()
+    {
+        var model = CreateModel();
+        model.CullScreenSize = 0.1f;
+        using var scene = new LodScene(model);
+
+        scene.System.ForcedLodLevel = 2;
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(1.5f));
+        scene.System.ForcedLodLevel = null;
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f));
+
+        scene.System.ForcedLodLevel = 0;
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(20.0f));
+        scene.System.ForcedLodLevel = null;
+        Assert.Empty(scene.CollectLevels(20.0f));
+    }
+
+    [Fact]
+    public void FrozenLevelsStayWhileTheCameraMoves()
+    {
+        var model = CreateModel();
+        model.CullScreenSize = 0.1f;
+        using var scene = new LodScene(model);
+
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(3.0f));
+        scene.System.FreezeLodLevels = true;
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(1.5f));
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(8.0f));
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(20.0f));
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(1.5f));
+    }
+
+    [Fact]
+    public void FrozenModelStaysCulled()
+    {
+        var model = CreateModel();
+        model.CullScreenSize = 0.1f;
+        using var scene = new LodScene(model);
+
+        // Without a level to keep, the first frame picks one
+        scene.System.FreezeLodLevels = true;
+        Assert.Empty(scene.CollectLevels(20.0f));
+        Assert.Empty(scene.CollectLevels(1.5f));
+        Assert.Empty(scene.CollectLevels(1.5f));
+    }
+
+    [Fact]
+    public void TurningFreezeOffReturnsToNormalSelection()
+    {
+        using var scene = new LodScene(CreateModel());
+
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(10.0f));
+        scene.System.FreezeLodLevels = true;
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(1.5f));
+        scene.System.FreezeLodLevels = false;
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f));
+    }
+
+    [Fact]
+    public void ForcedLevelHasPriorityOverFrozenLevels()
+    {
+        using var scene = new LodScene(CreateModel());
+
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(3.0f));
+        scene.System.FreezeLodLevels = true;
+        scene.System.ForcedLodLevel = 2;
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(3.0f));
+    }
+
     private static Model CreateModel()
     {
         var model = new Model
