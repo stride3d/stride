@@ -521,8 +521,7 @@ jobs:
             npx --yes @sentry/cli@2 releases finalize "$app@$VERSION"
           done
 
-      # Points the stride3d.net download links to the x64 and arm64 setups: committed to stride-website master, live once
-      # someone runs its deploy (stride-website-release-azure.yml, a manual dispatch on master)
+      # Points the stride3d.net download links to the x64 and arm64 setups: the push to stride-website master deploys the site
       - name: Update the website download
         if: ${{ inputs.version-suffix == '' }}
         env:

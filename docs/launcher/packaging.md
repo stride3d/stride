@@ -88,7 +88,7 @@ From 7.0, the launcher is a framework-dependent .NET tool on the same package id
 - The build names the setups `StrideSetup-win-x64.msi` and `StrideSetup-win-arm64.msi`, in `bin\launcher-setup\`. They are published once per bootstrapper version, on the GitHub release `launcher-setup/<version>`, and the website, winget and every tool release use those files.
 - The 6.x setups were `StrideSetup-<version>.exe`, on the GitHub release `launcher/<version>`. The older launchers that must reinstall still download `StrideSetup-6.0.9.exe` (`setup=` and `force-reinstall:`): they save the download as an `.exe`, so they can't run an MSI.
 - The website's download links are `links.stride-download-url` (x64) and `links.stride-download-url-arm64` in `_data/site.json` of [stride-website](https://github.com/stride3d/stride-website). On a release (not a pre-release), `release-launcher.yml` points them to the new MSIs and pushes to stride-website master, with the token of the `stride-release` app, which is installed there too.
-- The links go live with the next deploy of the site, a manual run on master: `gh workflow run stride-website-release-azure.yml -R stride3d/stride-website --ref master`.
+- That push deploys the site ([stride-website-release-azure.yml](https://github.com/stride3d/stride-website/actions/workflows/stride-website-release-azure.yml)): the links are live when the run ends.
 
 ## Building
 
