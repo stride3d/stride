@@ -338,6 +338,20 @@ public class ParserTests : ParserTestHelper
         Assert.ThrowsAny<YamlException>(() => { while (parser.MoveNext()) { } });
     }
 
+    [Fact]
+    public void BlockScalarAtEndOfInputGetsNoExtraCharacter()
+    {
+        var parser = new Parser(new StringReader("a: |\n  x"));
+        string value = null;
+        while (parser.MoveNext())
+        {
+            if (parser.Current is Scalar scalar)
+                value = scalar.Value;
+        }
+        // Assert.Equal on strings compares ordinally; AssertEvent does not see a trailing '\0'.
+        Assert.Equal("x", value);
+    }
+
     private static Parser ParserFor(string name)
     {
         return new Parser(YamlFile(name));
