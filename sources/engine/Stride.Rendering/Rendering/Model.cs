@@ -20,9 +20,12 @@ using Buffer = Stride.Graphics.Buffer;
 namespace Stride.Rendering
 {
     /// <summary>
-    /// Collection of <see cref="Mesh"/>, each one usually being a different LOD of the same Model.
-    /// The effect system will select the appropriate LOD depending on distance, current pass, and other effect-specific requirements.
+    /// A collection of <see cref="Mesh"/>es, each of which has a LOD level (<see cref="Mesh.LodLevel"/>).
+    /// Each view draws only the meshes of one level, which the Screen size of the model in that view picks from <see cref="LodScreenSizes"/>.
     /// </summary>
+    /// <remarks>
+    /// The Screen size is the projected diameter of the bounding sphere of the model, divided by the height of the view.
+    /// </remarks>
     [ReferenceSerializer, DataSerializerGlobal(typeof(ReferenceSerializer<Model>), Profile = "Content")]
     [ContentSerializer(typeof(DataContentSerializer<Model>))]
     [DataContract]
@@ -56,6 +59,16 @@ namespace Stride.Rendering
         /// </value>
         [MemberCollection(NotNullItems = true)]
         public List<Mesh> Meshes { get; set; } = new();
+
+        /// <summary>
+        /// Gets the Screen sizes at which the LOD levels change, in descending order.
+        /// </summary>
+        /// <value>
+        /// Entry <c>i</c> is the Screen size below which the model changes from level <c>i</c> to level <c>i + 1</c>.
+        /// When the list is empty, the model always draws level 0.
+        /// </value>
+        [DataMember]
+        public List<float> LodScreenSizes { get; } = new();
 
         /// <summary>
         /// Gets or sets the hierarchy definition, which describes nodes name, default transformation and hierarchical parent.
@@ -142,6 +155,7 @@ namespace Stride.Rendering
 
             result.Skeleton = Skeleton;
             result.BoundingBox = BoundingBox;
+            result.LodScreenSizes.AddRange(LodScreenSizes);
 
             return result;
         }

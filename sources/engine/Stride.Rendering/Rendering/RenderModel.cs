@@ -1,6 +1,10 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System;
+using System.Collections.Generic;
+using Stride.Core.Mathematics;
+
 namespace Stride.Rendering
 {
     /// <summary>
@@ -24,6 +28,78 @@ namespace Stride.Rendering
         /// Deforms the meshes of this model when a view collects them, or <c>null</c>.
         /// </summary>
         internal IModelDeformer Deformer;
+
+        /// <summary>
+        /// The bounding sphere of the model in world space, which covers all its LOD levels.
+        /// </summary>
+        internal BoundingSphere BoundingSphere;
+
+        /// <summary>
+        /// The highest <see cref="Mesh.LodLevel"/> of the meshes, plus one.
+        /// </summary>
+        internal int LodLevelCount;
+
+        private List<ViewLod> viewLods;
+
+        // Hysteresis: the margin around a threshold, as a fraction of it, in which a view keeps its previous level
+        private const float LodMargin = 0.1f;
+
+        /// <summary>
+        /// Picks the LOD level of this model for a view and stores it. Only one thread at a time may call this for a model.
+        /// </summary>
+        internal void SelectLodLevel(RenderView view, float screenSize, int frame)
+        {
+            viewLods ??= new List<ViewLod>(1);
+
+            int previousLevel = -1;
+            for (int i = viewLods.Count - 1; i >= 0; i--)
+            {
+                var viewLod = viewLods[i];
+                if (viewLod.Frame < frame - 1)
+                    viewLods.RemoveAt(i);
+                else if (viewLod.View == view)
+                {
+                    previousLevel = viewLod.Level;
+                    viewLods.RemoveAt(i);
+                }
+            }
+
+            var thresholds = Model.LodScreenSizes;
+            int maxLevel = Math.Min(LodLevelCount - 1, thresholds.Count);
+
+            // Without a previous level, there is no margin
+            float margin = previousLevel < 0 ? 0 : LodMargin;
+            int level = Math.Clamp(previousLevel, 0, maxLevel);
+            while (level < maxLevel && screenSize < thresholds[level] * (1 - margin))
+                level++;
+            while (level > 0 && screenSize > thresholds[level - 1] * (1 + margin))
+                level--;
+
+            viewLods.Add(new ViewLod { View = view, Level = level, Frame = frame });
+        }
+
+        /// <summary>
+        /// Gets the LOD level which <see cref="SelectLodLevel"/> stored for a view.
+        /// </summary>
+        internal int GetLodLevel(RenderView view)
+        {
+            if (viewLods != null)
+            {
+                foreach (var viewLod in viewLods)
+                {
+                    if (viewLod.View == view)
+                        return viewLod.Level;
+                }
+            }
+            return 0;
+        }
+
+        private struct ViewLod
+        {
+            public RenderView View;
+            public int Level;
+            public int Frame;
+        }
 
         public struct MaterialInfo
         {

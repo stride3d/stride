@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Stride.Core;
@@ -147,6 +148,8 @@ namespace Stride.Rendering
             if (modelComponent.Model == null)
                 return;
 
+            renderModel.BoundingSphere = modelComponent.BoundingSphere;
+
             var modelViewHierarchy = modelComponent.Skeleton;
             var nodeTransformations = modelViewHierarchy.NodeTransformations;
 
@@ -223,6 +226,7 @@ namespace Stride.Rendering
 
             // Check materials
             var modelComponentMaterials = modelComponent.Materials;
+            renderModel.LodLevelCount = 1;
             for (int sourceMeshIndex = 0; sourceMeshIndex < model.Meshes.Count; sourceMeshIndex++)
             {
                 ref var material = ref renderModel.Materials[sourceMeshIndex];
@@ -234,6 +238,8 @@ namespace Stride.Rendering
                 // If material changed or its number of pass changed, trigger a full regeneration of RenderMeshes (note: we could do partial later)
                 if ((newMaterial?.Passes.Count ?? 1) != material.MeshCount)
                     goto RegenerateMeshes;
+
+                renderModel.LodLevelCount = Math.Max(renderModel.LodLevelCount, model.Meshes[sourceMeshIndex].LodLevel + 1);
 
                 // Update materials
                 material.Material = newMaterial;
@@ -268,6 +274,7 @@ namespace Stride.Rendering
             // Count meshes
             var materialMeshCount = 0;
             renderModel.Materials = new RenderModel.MaterialInfo[model.Meshes.Count];
+            renderModel.LodLevelCount = 1;
             for (int sourceMeshIndex = 0; sourceMeshIndex < model.Meshes.Count; sourceMeshIndex++)
             {
                 var materialIndex = model.Meshes[sourceMeshIndex].MaterialIndex;
@@ -275,6 +282,7 @@ namespace Stride.Rendering
                 var meshCount = material?.Passes.Count ?? 1;
                 renderModel.Materials[sourceMeshIndex] = new RenderModel.MaterialInfo { Material = material, MeshStartIndex = materialMeshCount, MeshCount = meshCount };
                 materialMeshCount += meshCount;
+                renderModel.LodLevelCount = Math.Max(renderModel.LodLevelCount, model.Meshes[sourceMeshIndex].LodLevel + 1);
             }
 
             // Create render meshes

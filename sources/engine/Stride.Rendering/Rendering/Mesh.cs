@@ -36,6 +36,7 @@ namespace Stride.Rendering
             BoundingSphere = mesh.BoundingSphere;
             Skinning = mesh.Skinning;
             MorphTargets = mesh.MorphTargets;
+            LodLevel = mesh.LodLevel;
         }
 
         /// <summary>
@@ -57,6 +58,12 @@ namespace Stride.Rendering
         public int MaterialIndex { get; set; }
 
         public ParameterCollection Parameters { get; }
+
+        /// <summary>
+        /// The LOD level of this mesh; 0 is the most detailed.
+        /// </summary>
+        [DataMember]
+        public int LodLevel { get; set; }
         
         /// <summary>
         /// Index of the transformation node in <see cref="Model"/>.

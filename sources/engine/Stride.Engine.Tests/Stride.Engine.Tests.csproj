@@ -42,6 +42,7 @@
     <Compile Include="RenderFeatureTestBase.cs" />
     <Compile Include="RenderFeatureTests.cs" />
     <Compile Include="TestModelRenderStageSelection.cs" />
+    <Compile Include="TestModelLod.cs" />
     <Compile Include="EntityUpdateEngineTest.cs" />
     <Compile Include="AnimatedModelTests.cs" />
     <Compile Include="MorphTargetTests.cs" />

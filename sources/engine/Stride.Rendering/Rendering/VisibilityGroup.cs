@@ -129,10 +129,52 @@ namespace Stride.Rendering
             // This is still supported so that existing gizmo code kept working with new graphics refactor. Might be reconsidered at some point.
             var cullingMask = view.CullingMask;
 
+            // Pick the LOD level of each model in this view, before the meshes are collected
+            Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, view, viewInverse.TranslationVector));
+
             // Process objects
             Dispatcher.ForBatched(RenderObjects.Count, new CollectJob(this, view, frustum, cullingMode, cullingMask, plane));
 
             view.RenderObjects.Close();
+        }
+
+        private readonly struct SelectLodJob(VisibilityGroup group, RenderView view, Vector3 viewPosition) : Dispatcher.IBatchJob
+        {
+            private readonly VisibilityGroup group = group;
+            private readonly RenderView view = view;
+            private readonly Vector3 viewPosition = viewPosition;
+
+            public void Process(int start, int endExclusive)
+            {
+                for (int index = start; index < endExclusive; index++)
+                {
+                    // Each model is processed once, with its first mesh
+                    if (group.RenderObjects[index] is RenderMesh renderMesh
+                        && renderMesh.RenderModel is { LodLevelCount: > 1 } renderModel
+                        && renderModel.Meshes[0] == renderMesh)
+                    {
+                        var screenSize = ComputeScreenSize(in renderModel.BoundingSphere);
+                        renderModel.SelectLodLevel(view, screenSize, group.RenderSystem.FrameCounter);
+                    }
+                }
+            }
+
+            private float ComputeScreenSize(in BoundingSphere sphere)
+            {
+                // The length of this row stays the same when the projection is pre-rotated to the surface orientation
+                ref readonly var projection = ref view.Projection;
+                var yScale = MathF.Sqrt(projection.M21 * projection.M21 + projection.M22 * projection.M22);
+
+                // Orthographic
+                if (projection.M44 == 1.0f)
+                    return sphere.Radius * yScale;
+
+                var distance = Vector3.Distance(viewPosition, sphere.Center);
+                if (distance <= sphere.Radius)
+                    return float.PositiveInfinity;
+
+                return sphere.Radius * yScale / distance;
+            }
         }
 
         private readonly struct CollectJob(VisibilityGroup group, RenderView view, BoundingFrustum frustum, CameraCullingMode cullingMode, RenderGroupMask cullingMask, Plane plane) : Dispatcher.IBatchJob
@@ -189,6 +231,14 @@ namespace Stride.Rendering
                         if (cullingMode == CameraCullingMode.Frustum
                             && renderObject.BoundingBox.Extent != Vector3.Zero
                             && !FrustumContainsBox(in frustum, in renderObject.BoundingBox, view.VisiblityIgnoreDepthPlanes))
+                        {
+                            continue;
+                        }
+
+                        // Skip the meshes of the other LOD levels
+                        if (renderObject is RenderMesh renderMesh
+                            && renderMesh.RenderModel is { LodLevelCount: > 1 } renderModel
+                            && renderMesh.Mesh.LodLevel != renderModel.GetLodLevel(view))
                         {
                             continue;
                         }
