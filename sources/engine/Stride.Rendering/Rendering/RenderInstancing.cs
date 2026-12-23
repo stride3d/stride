@@ -1,5 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Tebjan Halm
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
+using System;
+using System.Collections.Generic;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
 using Buffer = Stride.Graphics.Buffer;
@@ -22,5 +24,103 @@ namespace Stride.Rendering
         public bool BuffersManagedByUser;
         public Buffer InstanceWorldBuffer;
         public Buffer InstanceWorldInverseBuffer;
+
+        /// <summary>
+        /// The bounding sphere of each instance in world space.
+        /// </summary>
+        internal BoundingSphere[] InstanceSpheres;
+
+        /// <summary>
+        /// The LOD levels of the instances, for each view which picked them.
+        /// </summary>
+        internal readonly List<ViewInstances> Views = new List<ViewInstances>();
+
+        /// <summary>
+        /// Picks the LOD level of each instance for a view and stores them, once per frame. Only one thread at a time may call this.
+        /// </summary>
+        internal void SelectLevels(RenderView view, Vector3 viewPosition, in Matrix projection, RenderModel renderModel, float lodBias, int? forcedLevel, bool freeze, int frame)
+        {
+            var entry = GetViewInstances(view);
+            if (entry == null)
+            {
+                entry = new ViewInstances { View = view, Levels = [], Counts = [] };
+                Views.Add(entry);
+            }
+            else if (entry.Frame == frame)
+            {
+                // Already picked, for a shadow view which was collected before this view
+                return;
+            }
+
+            // Levels of an older frame are not previous levels
+            int previousCount = entry.Frame >= frame - 1 ? entry.InstanceCount : 0;
+
+            if (entry.Levels.Length < InstanceCount)
+                Array.Resize(ref entry.Levels, InstanceCount);
+            if (entry.Counts.Length < renderModel.LodLevelCount)
+                Array.Resize(ref entry.Counts, renderModel.LodLevelCount);
+            Array.Clear(entry.Counts);
+
+            for (int i = 0; i < InstanceCount; i++)
+            {
+                var screenSize = VisibilityGroup.ComputeScreenSize(in projection, viewPosition, in InstanceSpheres[i]);
+                bool hasPreviousLevel = i < previousCount;
+                int previousLevel = hasPreviousLevel ? entry.Levels[i] : 0;
+                int level = renderModel.PickLodLevel(screenSize, hasPreviousLevel, previousLevel, lodBias, forcedLevel, freeze);
+                entry.Levels[i] = level;
+
+                // A culled instance has no level
+                if (level >= 0)
+                    entry.Counts[level]++;
+            }
+
+            entry.InstanceCount = InstanceCount;
+            entry.Frame = frame;
+        }
+
+        /// <summary>
+        /// Gets what <see cref="SelectLevels"/> stored for a view, or <c>null</c>.
+        /// </summary>
+        internal ViewInstances GetViewInstances(RenderView view)
+        {
+            foreach (var entry in Views)
+            {
+                if (entry.View == view)
+                    return entry;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Gets the number of instances which a view draws at a LOD level.
+        /// </summary>
+        internal int GetInstanceCount(RenderView view, int level)
+        {
+            var entry = GetViewInstances(view);
+            if (entry == null || level < 0 || level >= entry.Counts.Length)
+                return 0;
+            return entry.Counts[level];
+        }
+
+        internal sealed class ViewInstances
+        {
+            public RenderView View;
+            public int Frame;
+
+            /// <summary>
+            /// The number of entries of <see cref="Levels"/> which are in use.
+            /// </summary>
+            public int InstanceCount;
+
+            /// <summary>
+            /// The LOD level of each instance, or -1 when the view culls the instance.
+            /// </summary>
+            public int[] Levels;
+
+            /// <summary>
+            /// The number of instances at each LOD level.
+            /// </summary>
+            public int[] Counts;
+        }
     }
 }

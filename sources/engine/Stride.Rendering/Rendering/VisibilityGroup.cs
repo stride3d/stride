@@ -132,6 +132,7 @@ namespace Stride.Rendering
 
             // A shadow view draws the levels of its camera view, so that a model does not shadow itself with another shape
             var lodView = view is ShadowMapRenderView { RenderView: { } camera } ? camera : view;
+            view.LodView = lodView;
 
             // Pick the LOD level of each model in this view, before the meshes are collected
             // A camera view which is not collected yet has no levels, so pick them now
@@ -166,28 +167,35 @@ namespace Stride.Rendering
                         && renderMesh.RenderModel is { UsesLod: true } renderModel
                         && renderModel.Meshes[0] == renderMesh)
                     {
-                        var screenSize = ComputeScreenSize(in renderModel.BoundingSphere);
-                        renderModel.SelectLodLevel(view, screenSize, group.RenderSystem.LodBias, group.RenderSystem.ForcedLodLevel, group.RenderSystem.FreezeLodLevels, group.RenderSystem.FrameCounter);
+                        var system = group.RenderSystem;
+                        if (renderModel.UsesInstanceLod)
+                        {
+                            renderModel.Instancing.SelectLevels(view, viewPosition, in view.Projection, renderModel, system.LodBias, system.ForcedLodLevel, system.FreezeLodLevels, system.FrameCounter);
+                        }
+                        else
+                        {
+                            var screenSize = ComputeScreenSize(in view.Projection, viewPosition, in renderModel.BoundingSphere);
+                            renderModel.SelectLodLevel(view, screenSize, system.LodBias, system.ForcedLodLevel, system.FreezeLodLevels, system.FrameCounter);
+                        }
                     }
                 }
             }
+        }
 
-            private float ComputeScreenSize(in BoundingSphere sphere)
-            {
-                // The length of this row stays the same when the projection is pre-rotated to the surface orientation
-                ref readonly var projection = ref view.Projection;
-                var yScale = MathF.Sqrt(projection.M21 * projection.M21 + projection.M22 * projection.M22);
+        internal static float ComputeScreenSize(in Matrix projection, Vector3 viewPosition, in BoundingSphere sphere)
+        {
+            // The length of this row stays the same when the projection is pre-rotated to the surface orientation
+            var yScale = MathF.Sqrt(projection.M21 * projection.M21 + projection.M22 * projection.M22);
 
-                // Orthographic
-                if (projection.M44 == 1.0f)
-                    return sphere.Radius * yScale;
+            // Orthographic
+            if (projection.M44 == 1.0f)
+                return sphere.Radius * yScale;
 
-                var distance = Vector3.Distance(viewPosition, sphere.Center);
-                if (distance <= sphere.Radius)
-                    return float.PositiveInfinity;
+            var distance = Vector3.Distance(viewPosition, sphere.Center);
+            if (distance <= sphere.Radius)
+                return float.PositiveInfinity;
 
-                return sphere.Radius * yScale / distance;
-            }
+            return sphere.Radius * yScale / distance;
         }
 
         private readonly struct CollectJob(VisibilityGroup group, RenderView view, RenderView lodView, BoundingFrustum frustum, CameraCullingMode cullingMode, RenderGroupMask cullingMask, Plane plane) : Dispatcher.IBatchJob
@@ -251,10 +259,18 @@ namespace Stride.Rendering
 
                         // Skip the meshes of the other LOD levels, and all of them when the view culls the model
                         if (renderObject is RenderMesh renderMesh
-                            && renderMesh.RenderModel is { UsesLod: true } renderModel
-                            && renderMesh.Mesh.LodLevel != renderModel.GetLodLevel(lodView))
+                            && renderMesh.RenderModel is { UsesLod: true } renderModel)
                         {
-                            continue;
+                            var level = renderMesh.Mesh.LodLevel;
+                            if (renderModel.UsesInstanceLod)
+                            {
+                                if (renderModel.Instancing.GetInstanceCount(lodView, level) == 0)
+                                    continue;
+                            }
+                            else if (level != renderModel.GetLodLevel(lodView))
+                            {
+                                continue;
+                            }
                         }
 
                         // Add object to list of visible objects
@@ -283,6 +299,9 @@ namespace Stride.Rendering
             // Copy min and max distances
             target.MinimumDistance = source.MinimumDistance;
             target.MaximumDistance = source.MaximumDistance;
+
+            // The nodes of the target view draw the LOD levels of the source view
+            target.LodView = source.LodView;
 
             // Copy collected objects
             foreach (var renderObject in source.RenderObjects)

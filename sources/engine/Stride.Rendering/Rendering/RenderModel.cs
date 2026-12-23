@@ -44,6 +44,16 @@ namespace Stride.Rendering
         /// </summary>
         internal bool UsesLod => LodLevelCount > 1 || Model.CullScreenSize > 0;
 
+        /// <summary>
+        /// Draws this model more than once, or <c>null</c>.
+        /// </summary>
+        internal RenderInstancing Instancing;
+
+        /// <summary>
+        /// Whether each instance picks its own LOD level.
+        /// </summary>
+        internal bool UsesInstanceLod => UsesLod && Instancing is { InstanceCount: > 0, BuffersManagedByUser: false };
+
         private List<ViewLod> viewLods;
 
         // The level of a view in which the model is below its Cull size; no mesh has it
@@ -78,6 +88,20 @@ namespace Stride.Rendering
                 }
             }
 
+            int level = PickLodLevel(screenSize, hasPreviousLevel, previousLevel, lodBias, forcedLevel, freeze);
+            // The sphere of the model says nothing about instances which only the GPU knows, so never cull them
+            if (Instancing is { InstanceCount: > 0, BuffersManagedByUser: true })
+                level = Math.Clamp(forcedLevel ?? 0, 0, LodLevelCount - 1);
+
+            viewLods.Add(new ViewLod { View = view, Level = level, Frame = frame });
+        }
+
+        /// <summary>
+        /// Picks the LOD level for a Screen size, or -1 when the Screen size is below the Cull size.
+        /// </summary>
+        /// <param name="previousLevel">The level of the previous frame, or 0 when there is none.</param>
+        internal int PickLodLevel(float screenSize, bool hasPreviousLevel, int previousLevel, float lodBias, int? forcedLevel, bool freeze)
+        {
             var thresholds = Model.LodScreenSizes;
             int maxLevel = Math.Min(LodLevelCount - 1, thresholds.Count);
 
@@ -110,7 +134,7 @@ namespace Stride.Rendering
                     level--;
             }
 
-            viewLods.Add(new ViewLod { View = view, Level = level, Frame = frame });
+            return level;
         }
 
         /// <summary>

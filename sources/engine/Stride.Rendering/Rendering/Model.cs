@@ -78,6 +78,10 @@ namespace Stride.Rendering
         /// <value>
         /// The Cull size, or 0 (default) to draw the model at every Screen size.
         /// </value>
+        /// <remarks>
+        /// Each instance of an instanced model has its own Screen size. Instances which only the GPU knows are all drawn
+        /// at level 0, or at the forced level, and are never culled.
+        /// </remarks>
         [DataMember]
         [DefaultValue(0f)]
         public float CullScreenSize { get; set; }
