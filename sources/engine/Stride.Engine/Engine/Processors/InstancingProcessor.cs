@@ -307,6 +307,9 @@ namespace Stride.Engine.Processors
                 data.RenderModel.Instancing = null;
             }
 
+            // Whatever the type is now, it can have had per-instance LOD before
+            data.RenderInstancing.DisposeLodBuffers();
+
             if (component.Type is InstancingUserArray)
             {
                 data.RenderInstancing?.InstanceWorldBuffer?.Dispose();

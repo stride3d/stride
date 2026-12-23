@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Stride.Core;
@@ -41,6 +42,11 @@ namespace Stride.Rendering
         private LogicalGroupReference instancingResourceGroupKey;
 
         private Dictionary<Buffer, bool> bufferUploaded = new Dictionary<Buffer, bool>();
+
+        // Scratch arrays to pack the matrices of per-instance LOD by level
+        private Matrix[] levelWorldMatrices = [];
+        private Matrix[] levelWorldInverseMatrices = [];
+        private int[] levelEnds = [];
 
         /// <inheritdoc/>
         protected override void InitializeCore()
@@ -89,7 +95,8 @@ namespace Stride.Rendering
                     instancingData.InstanceWorldBuffer = renderInstancing.InstanceWorldBuffer;
                     instancingData.InstanceWorldInverseBuffer = renderInstancing.InstanceWorldInverseBuffer;
 
-                    bufferUploaded[renderInstancing.InstanceWorldBuffer] = renderInstancing.BuffersManagedByUser;
+                    // With per-instance LOD, the views draw from the buffers of their levels and not from these
+                    bufferUploaded[renderInstancing.InstanceWorldBuffer] = renderInstancing.BuffersManagedByUser || renderModel.UsesInstanceLod;
                 }
                 else
                 {
@@ -164,6 +171,8 @@ namespace Stride.Rendering
         {
             var renderObjectInstancingData = RootRenderFeature.RenderData.GetData(renderObjectInstancingDataInfoKey);
 
+            int frame = RenderSystem.FrameCounter;
+
             // Upload buffers data per render object
             foreach (var renderObject in RootRenderFeature.RenderObjects)
             {
@@ -173,6 +182,8 @@ namespace Stride.Rendering
                 var renderMesh = renderObject as RenderMesh;
                 if (renderMesh == null)
                     continue;
+
+                renderMesh.RenderModel?.Instancing?.DisposeStaleViews(frame);
 
                 ref var instancingData = ref renderObjectInstancingData[renderMesh.StaticObjectNode];
 
@@ -206,11 +217,99 @@ namespace Stride.Rendering
                 ref var instancingData = ref renderObjectInstancingData[renderMesh.StaticObjectNode];
 
                 if (instancingData.InstanceCount > 0)
-                { 
-                    renderNode.Resources.DescriptorSet.SetShaderResourceView(group.DescriptorEntryStart, instancingData.InstanceWorldBuffer);
-                    renderNode.Resources.DescriptorSet.SetShaderResourceView(group.DescriptorEntryStart + 1, instancingData.InstanceWorldInverseBuffer);
+                {
+                    var worldBuffer = instancingData.InstanceWorldBuffer;
+                    var worldInverseBuffer = instancingData.InstanceWorldInverseBuffer;
+
+                    var renderModel = renderMesh.RenderModel;
+                    if (renderModel.UsesInstanceLod)
+                    {
+                        var instancing = renderModel.Instancing;
+                        var entry = instancing.GetViewInstances(renderNode.RenderView.LodView ?? renderNode.RenderView);
+                        int level = renderMesh.Mesh.LodLevel;
+                        // A view draws nothing for a level without instances
+                        if (entry == null || level >= entry.Counts.Length || entry.Counts[level] == 0)
+                            continue;
+
+                        if (entry.UploadedFrame != frame)
+                        {
+                            Upload(context, instancing, entry);
+                            entry.UploadedFrame = frame;
+                        }
+                        worldBuffer = entry.WorldBuffers[level];
+                        worldInverseBuffer = entry.WorldInverseBuffers[level];
+                    }
+
+                    renderNode.Resources.DescriptorSet.SetShaderResourceView(group.DescriptorEntryStart, worldBuffer);
+                    renderNode.Resources.DescriptorSet.SetShaderResourceView(group.DescriptorEntryStart + 1, worldInverseBuffer);
                 }
             }
+        }
+
+        // Packs the matrices of the instances of each level into the buffers of that level
+        private void Upload(RenderDrawContext context, RenderInstancing instancing, RenderInstancing.ViewInstances entry)
+        {
+            var counts = entry.Counts;
+            if (levelEnds.Length < counts.Length)
+                levelEnds = new int[counts.Length];
+
+            // First the start of each level, which moves to its end as the instances are written
+            int drawnCount = 0;
+            for (int level = 0; level < counts.Length; level++)
+            {
+                levelEnds[level] = drawnCount;
+                drawnCount += counts[level];
+            }
+
+            if (levelWorldMatrices.Length < drawnCount)
+            {
+                levelWorldMatrices = new Matrix[BitOperations.RoundUpToPowerOf2((uint)drawnCount)];
+                levelWorldInverseMatrices = new Matrix[levelWorldMatrices.Length];
+            }
+
+            for (int i = 0; i < entry.InstanceCount; i++)
+            {
+                int level = entry.Levels[i];
+                if (level < 0)
+                    continue;
+
+                int index = levelEnds[level]++;
+                levelWorldMatrices[index] = instancing.WorldMatrices[i];
+                levelWorldInverseMatrices[index] = instancing.WorldInverseMatrices[i];
+            }
+
+            if (entry.WorldBuffers.Length < counts.Length)
+            {
+                Array.Resize(ref entry.WorldBuffers, counts.Length);
+                Array.Resize(ref entry.WorldInverseBuffers, counts.Length);
+            }
+
+            for (int level = 0; level < counts.Length; level++)
+            {
+                int count = counts[level];
+                if (count == 0)
+                    continue;
+
+                var worldBuffer = entry.WorldBuffers[level];
+                if (worldBuffer == null || worldBuffer.ElementCount < count)
+                {
+                    worldBuffer?.Dispose();
+                    entry.WorldInverseBuffers[level]?.Dispose();
+
+                    int capacity = (int)BitOperations.RoundUpToPowerOf2((uint)count);
+                    entry.WorldBuffers[level] = CreateMatrixBuffer(context.GraphicsDevice, capacity);
+                    entry.WorldInverseBuffers[level] = CreateMatrixBuffer(context.GraphicsDevice, capacity);
+                }
+
+                int start = levelEnds[level] - count;
+                entry.WorldBuffers[level].SetData(context.CommandList, (ReadOnlySpan<Matrix>)levelWorldMatrices.AsSpan(start, count));
+                entry.WorldInverseBuffers[level].SetData(context.CommandList, (ReadOnlySpan<Matrix>)levelWorldInverseMatrices.AsSpan(start, count));
+            }
+        }
+
+        private static Buffer<Matrix> CreateMatrixBuffer(GraphicsDevice graphicsDevice, int elementCount)
+        {
+            return Buffer.New<Matrix>(graphicsDevice, elementCount, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, GraphicsResourceUsage.Dynamic);
         }
     }
 }

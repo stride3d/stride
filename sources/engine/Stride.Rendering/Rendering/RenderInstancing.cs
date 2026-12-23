@@ -43,7 +43,7 @@ namespace Stride.Rendering
             var entry = GetViewInstances(view);
             if (entry == null)
             {
-                entry = new ViewInstances { View = view, Levels = [], Counts = [] };
+                entry = new ViewInstances { View = view, UploadedFrame = -1, Levels = [], Counts = [], WorldBuffers = [], WorldInverseBuffers = [] };
                 Views.Add(entry);
             }
             else if (entry.Frame == frame)
@@ -102,6 +102,31 @@ namespace Stride.Rendering
             return entry.Counts[level];
         }
 
+        /// <summary>
+        /// Removes the views which did not pick levels in this frame or the one before, and disposes their buffers.
+        /// </summary>
+        internal void DisposeStaleViews(int frame)
+        {
+            for (int i = Views.Count - 1; i >= 0; i--)
+            {
+                if (Views[i].Frame < frame - 1)
+                {
+                    Views[i].DisposeBuffers();
+                    Views.RemoveAt(i);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Disposes the buffers of all views and forgets their levels.
+        /// </summary>
+        internal void DisposeLodBuffers()
+        {
+            foreach (var entry in Views)
+                entry.DisposeBuffers();
+            Views.Clear();
+        }
+
         internal sealed class ViewInstances
         {
             public RenderView View;
@@ -121,6 +146,29 @@ namespace Stride.Rendering
             /// The number of instances at each LOD level.
             /// </summary>
             public int[] Counts;
+
+            /// <summary>
+            /// The frame whose matrices are in the buffers.
+            /// </summary>
+            public int UploadedFrame;
+
+            /// <summary>
+            /// The world matrices of the instances of each LOD level, or <c>null</c> for a level which never had one.
+            /// </summary>
+            public Buffer<Matrix>[] WorldBuffers;
+
+            /// <summary>
+            /// The inverses of <see cref="WorldBuffers"/>.
+            /// </summary>
+            public Buffer<Matrix>[] WorldInverseBuffers;
+
+            public void DisposeBuffers()
+            {
+                foreach (var buffer in WorldBuffers)
+                    buffer?.Dispose();
+                foreach (var buffer in WorldInverseBuffers)
+                    buffer?.Dispose();
+            }
         }
     }
 }

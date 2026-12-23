@@ -241,17 +241,28 @@ namespace Stride.Rendering
                 commandList.SetDescriptorSets(0, descriptorSetsLocal);
 
                 // Draw
+                var instanceCount = renderMesh.InstanceCount;
+                var renderModel = renderMesh.RenderModel;
+                // Without instancing, the instance count is 0 and the mesh is drawn once
+                if (instanceCount > 0 && renderModel is { UsesInstanceLod: true })
+                {
+                    instanceCount = renderModel.Instancing.GetInstanceCount(renderNode.RenderView.LodView ?? renderNode.RenderView, renderMesh.Mesh.LodLevel);
+                    // A level without instances must not fall through to the non-instanced draw
+                    if (instanceCount == 0)
+                        continue;
+                }
+
                 if (drawData.IndexBuffer == null)
                 {
-                    if (renderMesh.InstanceCount > 0)
-                        commandList.DrawInstanced(drawData.DrawCount, renderMesh.InstanceCount, drawData.StartLocation);
+                    if (instanceCount > 0)
+                        commandList.DrawInstanced(drawData.DrawCount, instanceCount, drawData.StartLocation);
                     else
                         commandList.Draw(drawData.DrawCount, drawData.StartLocation);
                 }
                 else
                 {
-                    if (renderMesh.InstanceCount > 0)
-                        commandList.DrawIndexedInstanced(drawData.DrawCount, renderMesh.InstanceCount, drawData.StartLocation);
+                    if (instanceCount > 0)
+                        commandList.DrawIndexedInstanced(drawData.DrawCount, instanceCount, drawData.StartLocation);
                     else
                         commandList.DrawIndexed(drawData.DrawCount, drawData.StartLocation);
                 }
