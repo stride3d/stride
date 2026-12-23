@@ -50,6 +50,27 @@ public class TestModelLod
     }
 
     [Fact]
+    public void ViewCollectedEveryOtherFrameKeepsItsLevelWithinTheMargin()
+    {
+        using var scene = new LodScene(CreateModel());
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(1.9f));
+        scene.System.Reset();
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(2.1f));
+    }
+
+    [Fact]
+    public void FrozenLevelHoldsAcrossASkippedFrame()
+    {
+        using var scene = new LodScene(CreateModel());
+
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(3.0f));
+        scene.System.FreezeLodLevels = true;
+        scene.System.Reset();
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(1.5f));
+    }
+
+    [Fact]
     public void ModelWithoutLevelsCollectsAllMeshes()
     {
         var model = new Model
@@ -60,6 +81,14 @@ public class TestModelLod
         using var scene = new LodScene(model);
 
         Assert.Equal(new[] { 0, 0 }, scene.CollectLevels(10.0f));
+    }
+
+    [Fact]
+    public void NegativeLodLevelIsRejected()
+    {
+        var mesh = new Mesh();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => mesh.LodLevel = -1);
     }
 
     [Fact]
@@ -130,6 +159,40 @@ public class TestModelLod
 
         Assert.Equal(new[] { 2 }, scene.Collect(scene.Camera));
         Assert.Equal(new[] { 2 }, scene.Copy(scene.Camera, eye));
+    }
+
+    [Fact]
+    public void ShadowViewOfACopiedViewCollectsTheLevelOfItsSource()
+    {
+        using var scene = new LodScene(CreateModel());
+        var eye = new RenderView();
+        var shadow = new ShadowMapRenderView { RenderView = eye };
+        LodScene.Place(scene.Camera, 10.0f);
+        LodScene.Place(eye, 1.5f);
+        LodScene.Place(shadow, 1.5f);
+
+        scene.Collect(scene.Camera);
+        scene.Copy(scene.Camera, eye);
+
+        Assert.Equal(new[] { 2 }, scene.Collect(shadow));
+    }
+
+    [Fact]
+    public void ShadowViewOfACopiedViewRespectsTheCullSizeOfItsSource()
+    {
+        var model = CreateModel();
+        model.CullScreenSize = 0.1f;
+        using var scene = new LodScene(model);
+        var eye = new RenderView();
+        var shadow = new ShadowMapRenderView { RenderView = eye };
+        LodScene.Place(scene.Camera, 20.0f);
+        LodScene.Place(eye, 1.5f);
+        LodScene.Place(shadow, 1.5f);
+
+        scene.Collect(scene.Camera);
+        scene.Copy(scene.Camera, eye);
+
+        Assert.Empty(scene.Collect(shadow));
     }
 
     [Fact]
@@ -335,156 +398,6 @@ public class TestModelLod
         Assert.Equal(new[] { 2 }, scene.CollectLevels(3.0f));
     }
 
-    [Fact]
-    public void EachInstancePicksItsOwnLevel()
-    {
-        using var scene = new LodScene(CreateModel());
-        scene.SetInstances(3, 8, 30, 30);
-
-        Assert.Equal(new[] { 0, 1, 2 }, scene.CollectInstanceLevels());
-        Assert.Equal(new[] { 1, 1, 2 }, scene.InstanceCounts(scene.Camera));
-    }
-
-    [Fact]
-    public void LevelWithoutInstancesIsNotCollected()
-    {
-        using var scene = new LodScene(CreateModel());
-        scene.SetInstances(3, 3, 3, 3);
-
-        Assert.Equal(new[] { 0 }, scene.CollectInstanceLevels());
-        Assert.Equal(new[] { 4, 0, 0 }, scene.InstanceCounts(scene.Camera));
-    }
-
-    [Fact]
-    public void InstanceBelowTheCullSizeIsNotCounted()
-    {
-        var model = CreateModel();
-        model.CullScreenSize = 0.05f;
-        using var scene = new LodScene(model);
-        scene.SetInstances(3, 100);
-
-        Assert.Equal(new[] { 0 }, scene.CollectInstanceLevels());
-        Assert.Equal(new[] { 1, 0, 0 }, scene.InstanceCounts(scene.Camera));
-
-        scene.MoveInstance(0, 100);
-        Assert.Empty(scene.CollectInstanceLevels());
-    }
-
-    [Fact]
-    public void InstanceKeepsItsLevelWithinTheMarginAroundAThreshold()
-    {
-        using var scene = new LodScene(CreateModel());
-
-        // The margin spans Screen sizes 0.45 to 0.55, and the distances give 0.60, 0.47 and 0.40
-        scene.SetInstances(4);
-        Assert.Equal(new[] { 0 }, scene.CollectInstanceLevels());
-        scene.MoveInstance(0, 5.1f);
-        Assert.Equal(new[] { 0 }, scene.CollectInstanceLevels());
-        scene.MoveInstance(0, 6);
-        Assert.Equal(new[] { 1 }, scene.CollectInstanceLevels());
-    }
-
-    [Fact]
-    public void EachCameraPicksTheLevelsOfTheInstancesForItself()
-    {
-        using var scene = new LodScene(CreateModel());
-        scene.SetInstances(3, 11);
-        var other = new RenderView();
-        LodScene.PlaceAt(scene.Camera, 0, -1);
-        // Looks back from behind the second instance
-        LodScene.PlaceAt(other, -14, 1);
-
-        scene.Collect(scene.Camera);
-        scene.Collect(other);
-
-        // The other camera is 11 from the first instance and 3 from the second one
-        Assert.Equal(new[] { 0, 1 }, scene.RenderModel.Instancing.GetViewInstances(scene.Camera).Levels);
-        Assert.Equal(new[] { 1, 0 }, scene.RenderModel.Instancing.GetViewInstances(other).Levels);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ShadowViewCollectsTheInstanceLevelsOfItsCameraView(bool shadowFirst)
-    {
-        using var scene = new LodScene(CreateModel());
-        scene.SetInstances(8, 30);
-        var shadow = new ShadowMapRenderView { RenderView = scene.Camera };
-        LodScene.PlaceAt(scene.Camera, 0, -1);
-        // Near the second instance
-        LodScene.PlaceAt(shadow, -33, 1);
-
-        Assert.Equal(new[] { 1, 2 }, scene.Collect(shadowFirst ? shadow : scene.Camera));
-        Assert.Equal(new[] { 1, 2 }, scene.Collect(shadowFirst ? scene.Camera : shadow));
-        Assert.Null(scene.RenderModel.Instancing.GetViewInstances(shadow));
-    }
-
-    [Fact]
-    public void ForcedLevelAppliesToAllInstances()
-    {
-        var model = CreateModel();
-        model.CullScreenSize = 0.05f;
-        using var scene = new LodScene(model);
-        scene.System.ForcedLodLevel = 2;
-        scene.SetInstances(3, 8, 100);
-
-        Assert.Equal(new[] { 2 }, scene.CollectInstanceLevels());
-        Assert.Equal(new[] { 0, 0, 3 }, scene.InstanceCounts(scene.Camera));
-    }
-
-    [Fact]
-    public void FrozenInstancesKeepTheirLevels()
-    {
-        using var scene = new LodScene(CreateModel());
-        scene.SetInstances(8);
-
-        Assert.Equal(new[] { 1 }, scene.CollectInstanceLevels());
-        scene.System.FreezeLodLevels = true;
-        scene.MoveInstance(0, 3);
-        Assert.Equal(new[] { 1 }, scene.CollectInstanceLevels());
-    }
-
-    [Fact]
-    public void InstancesInUserBuffersAreDrawnAtLevelZeroAndNeverCulled()
-    {
-        var model = CreateModel();
-        model.CullScreenSize = 0.05f;
-        using var scene = new LodScene(model);
-        scene.RenderModel.Instancing = new RenderInstancing { InstanceCount = 4, BuffersManagedByUser = true };
-
-        // The model itself is far below its Cull size
-        Assert.Equal(new[] { 0 }, scene.CollectLevels(90.0f));
-    }
-
-    [Fact]
-    public void InstancedModelWithoutLevelsCollectsAllMeshes()
-    {
-        var model = new Model
-        {
-            Materials = { new Material { Passes = { new MaterialPass() } } },
-            Meshes = { CreateMesh(0), CreateMesh(0) },
-        };
-        using var scene = new LodScene(model);
-        scene.SetInstances(3, 30);
-
-        Assert.Equal(new[] { 0, 0 }, scene.CollectInstanceLevels());
-        Assert.Empty(scene.RenderModel.Instancing.Views);
-    }
-
-    [Fact]
-    public void CopiedViewDrawsTheInstanceLevelsOfItsSource()
-    {
-        using var scene = new LodScene(CreateModel());
-        scene.SetInstances(8);
-        var eye = new RenderView();
-        LodScene.PlaceAt(scene.Camera, 0, -1);
-        LodScene.PlaceAt(eye, -5, -1);
-
-        scene.Collect(scene.Camera);
-        Assert.Equal(new[] { 1 }, scene.Copy(scene.Camera, eye));
-        Assert.Same(scene.Camera, eye.LodView);
-    }
-
     private static Model CreateModel()
     {
         var model = new Model
@@ -511,7 +424,6 @@ public class TestModelLod
     {
         private readonly VisibilityGroup visibility;
         private readonly RenderStage opaque = new("Opaque", "Main");
-        private readonly ModelRenderProcessor processor;
 
         public ModelComponent Component { get; }
 
@@ -532,7 +444,7 @@ public class TestModelLod
             });
             System.RenderFeatures.Add(feature);
 
-            processor = new ModelRenderProcessor { VisibilityGroup = visibility };
+            var processor = new ModelRenderProcessor { VisibilityGroup = visibility };
             Component = new ModelComponent(model);
             var entity = new Entity { Component };
             processor.ProcessEntityComponent(entity, Component, false);
@@ -550,59 +462,6 @@ public class TestModelLod
             var levels = Collect(Camera);
             System.Reset();
             return levels;
-        }
-
-        public RenderModel RenderModel => processor.RenderModels[Component];
-
-        /// <summary>
-        /// Instances the model, with a sphere of radius 1 for each instance at the given distance from the origin along -Z.
-        /// </summary>
-        public void SetInstances(params float[] distances)
-        {
-            RenderModel.Instancing = new RenderInstancing
-            {
-                InstanceCount = distances.Length,
-                InstanceSpheres = new BoundingSphere[distances.Length],
-            };
-            for (int i = 0; i < distances.Length; i++)
-                MoveInstance(i, distances[i]);
-        }
-
-        public void MoveInstance(int index, float distance)
-        {
-            RenderModel.Instancing.InstanceSpheres[index] = new BoundingSphere(new Vector3(0, 0, -distance), 1);
-        }
-
-        /// <summary>
-        /// Collects one frame with a 45 degree camera at the origin, so that the Screen size of an instance is 2.4142 / distance.
-        /// </summary>
-        public int[] CollectInstanceLevels()
-        {
-            PlaceAt(Camera, 0, -1);
-            var levels = Collect(Camera);
-            System.Reset();
-            return levels;
-        }
-
-        public int[] InstanceCounts(RenderView view)
-        {
-            var counts = new int[RenderModel.LodLevelCount];
-            for (int level = 0; level < counts.Length; level++)
-                counts[level] = RenderModel.Instancing.GetInstanceCount(view, level);
-            return counts;
-        }
-
-        /// <summary>
-        /// Puts a 45 degree view on the Z axis, looking along it.
-        /// </summary>
-        public static void PlaceAt(RenderView view, float z, float direction)
-        {
-            var position = new Vector3(0, 0, z);
-            view.View = Matrix.LookAtRH(position, position + new Vector3(0, 0, direction), Vector3.UnitY);
-            view.Projection = Matrix.PerspectiveFovRH(MathUtil.PiOverFour, 1, 0.1f, 100);
-            view.ViewProjection = view.View * view.Projection;
-            view.NearClipPlane = 0.1f;
-            view.FarClipPlane = 100;
         }
 
         /// <summary>

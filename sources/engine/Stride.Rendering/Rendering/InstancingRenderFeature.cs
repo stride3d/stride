@@ -225,7 +225,8 @@ namespace Stride.Rendering
                     if (renderModel.UsesInstanceLod)
                     {
                         var instancing = renderModel.Instancing;
-                        var entry = instancing.GetViewInstances(renderNode.RenderView.LodView ?? renderNode.RenderView);
+                        var lodView = renderNode.RenderView.LodView ?? renderNode.RenderView;
+                        var entry = instancing.GetViewInstances(lodView);
                         int level = renderMesh.Mesh.LodLevel;
                         // A view draws nothing for a level without instances
                         if (entry == null || level >= entry.Counts.Length || entry.Counts[level] == 0)
@@ -270,7 +271,7 @@ namespace Stride.Rendering
             for (int i = 0; i < entry.InstanceCount; i++)
             {
                 int level = entry.Levels[i];
-                if (level < 0)
+                if (level == RenderModel.CulledLevel)
                     continue;
 
                 int index = levelEnds[level]++;
@@ -302,8 +303,10 @@ namespace Stride.Rendering
                 }
 
                 int start = levelEnds[level] - count;
-                entry.WorldBuffers[level].SetData(context.CommandList, (ReadOnlySpan<Matrix>)levelWorldMatrices.AsSpan(start, count));
-                entry.WorldInverseBuffers[level].SetData(context.CommandList, (ReadOnlySpan<Matrix>)levelWorldInverseMatrices.AsSpan(start, count));
+                ReadOnlySpan<Matrix> worldMatrices = levelWorldMatrices.AsSpan(start, count);
+                ReadOnlySpan<Matrix> worldInverseMatrices = levelWorldInverseMatrices.AsSpan(start, count);
+                entry.WorldBuffers[level].SetData(context.CommandList, worldMatrices);
+                entry.WorldInverseBuffers[level].SetData(context.CommandList, worldInverseMatrices);
             }
         }
 

@@ -2,9 +2,11 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Stride.Core.Mathematics;
+using Stride.Engine.Design;
 using Stride.Games;
 using Stride.Graphics;
 using Stride.Graphics.Regression;
@@ -13,6 +15,7 @@ using Stride.Rendering.Compositing;
 using Stride.Rendering.Materials;
 using Stride.Rendering.Materials.ComputeColors;
 using Stride.Rendering.ProceduralModels;
+using Stride.Rendering.Shadows;
 using Xunit;
 
 namespace Stride.Engine.Tests;
@@ -30,6 +33,7 @@ public class TestModelLodInstancing : GameTestBase
     private Entity entity;
     private SceneCameraRenderer cameraRenderer;
     private bool modelHasLevels = true;
+    private bool modelOnTwoNodes;
     private Point[] pixelsToRead;
     private Color[] pixelColors;
 
@@ -76,6 +80,8 @@ public class TestModelLodInstancing : GameTestBase
             model.LodScreenSizes.Add(0.2f);
             model.CullScreenSize = 0.05f;
         }
+        if (modelOnTwoNodes)
+            SpreadOverTwoNodes(model);
         modelComponent = new ModelComponent { Model = model };
 
         entity = new Entity { modelComponent, new InstancingComponent { Type = instancingArray } };
@@ -102,6 +108,33 @@ public class TestModelLodInstancing : GameTestBase
         {
             Attributes = { Emissive = new MaterialEmissiveMapFeature(new ComputeColor(color)) },
         });
+    }
+
+    /// <summary>
+    /// Draws each mesh of the model twice, 4 units to the left and 4 units to the right of the model's origin.
+    /// </summary>
+    private static void SpreadOverTwoNodes(Model model)
+    {
+        model.Skeleton = new Skeleton
+        {
+            Nodes = [CreateNode("Root", -1, 0), CreateNode("Left", 0, -4), CreateNode("Right", 0, 4)],
+        };
+        foreach (var mesh in model.Meshes.ToArray())
+        {
+            mesh.NodeIndex = 1;
+            model.Meshes.Add(new Mesh(mesh) { NodeIndex = 2 });
+        }
+    }
+
+    private static ModelNodeDefinition CreateNode(string name, int parentIndex, float x)
+    {
+        return new ModelNodeDefinition
+        {
+            Name = name,
+            ParentIndex = parentIndex,
+            Transform = new TransformTRS { Position = new Vector3(x, 0, 0), Rotation = Quaternion.Identity, Scale = Vector3.One },
+            Flags = ModelNodeFlags.Default,
+        };
     }
 
     protected override void Draw(GameTime gameTime)
@@ -177,11 +210,74 @@ public class TestModelLodInstancing : GameTestBase
         return [instancing.GetInstanceCount(view, 0), instancing.GetInstanceCount(view, 1), instancing.GetInstanceCount(view, 2)];
     }
 
+    private RenderSystem RenderSystem => SceneSystem.GraphicsCompositor.RenderSystem;
+
     private async Task WaitFrames()
     {
         for (int i = 0; i < 3; i++)
             await Script.NextFrame();
     }
+
+    /// <summary>
+    /// Waits until the render system has drawn the given number of frames.
+    /// </summary>
+    private async Task WaitDrawnFrames(int count)
+    {
+        var lastFrame = RenderSystem.FrameCounter + count;
+        while (RenderSystem.FrameCounter < lastFrame)
+            await Script.NextFrame();
+    }
+
+    /// <summary>
+    /// Puts a view of the test, which no renderer draws, on the Z axis, looking along it with the field of view of the camera.
+    /// </summary>
+    private static void PlaceAt(RenderView view, float z, float direction)
+    {
+        var position = new Vector3(0, 0, z);
+        view.View = Matrix.LookAtRH(position, position + new Vector3(0, 0, direction), Vector3.UnitY);
+        view.Projection = Matrix.PerspectiveFovRH(MathUtil.PiOverFour, 1, 0.1f, 100);
+        view.ViewProjection = view.View * view.Projection;
+        view.NearClipPlane = 0.1f;
+        view.FarClipPlane = 100;
+    }
+
+    /// <summary>
+    /// Collects a view of the test in the current frame, and returns the LOD levels of the collected meshes.
+    /// </summary>
+    private int[] Collect(RenderView view)
+    {
+        Prepare(view);
+        SceneSystem.SceneInstance.VisibilityGroups.Single().TryCollect(view);
+        return Levels(view);
+    }
+
+    /// <summary>
+    /// Copies the collected objects of a view to another one, and returns their LOD levels.
+    /// </summary>
+    private int[] Copy(RenderView source, RenderView target)
+    {
+        Prepare(target);
+        SceneSystem.SceneInstance.VisibilityGroups.Single().Copy(source, target);
+        return Levels(target);
+    }
+
+    private void Prepare(RenderView view)
+    {
+        view.RenderObjects.Clear(false);
+        view.RenderStages.Clear();
+        foreach (var renderStage in RenderSystem.RenderStages)
+            view.RenderStages.Add(renderStage);
+    }
+
+    private static int[] Levels(RenderView view)
+    {
+        var levels = new List<int>();
+        foreach (var renderObject in view.RenderObjects)
+            levels.Add(((RenderMesh)renderObject).Mesh.LodLevel);
+        return levels.Order().ToArray();
+    }
+
+    private int[] InstanceLevels(RenderView view) => RenderModel.Instancing.GetViewInstances(view).Levels;
 
     private static void Run(TestModelLodInstancing game, Func<Task> script)
     {
@@ -260,6 +356,10 @@ public class TestModelLodInstancing : GameTestBase
             var colors = await game.ReadPixels(QuadrantCenters[0], QuadrantCenters[1]);
             Assert.Equal(new[] { Color.Red, Color.Red }, colors);
             Assert.Equal(new[] { 2, 0, 0 }, game.InstanceCounts());
+            // The levels without instances are not collected
+            var view = new RenderView();
+            PlaceAt(view, 0, -1);
+            Assert.Equal(new[] { 0 }, game.Collect(view));
         });
     }
 
@@ -341,10 +441,235 @@ public class TestModelLodInstancing : GameTestBase
             // Another camera renderer draws the same scene with its own view
             var renderer = new SceneCameraRenderer { Camera = game.cameraRenderer.Camera, Child = game.cameraRenderer.Child };
             game.SceneSystem.GraphicsCompositor.Game = renderer;
-            await game.WaitFrames();
+            // Longer than a view keeps its LOD state
+            await game.WaitDrawnFrames(RenderModel.LodStateFrames + 3);
 
             Assert.Equal(renderer.RenderView, Assert.Single(instancing.Views).View);
             Assert.True(buffer.IsDisposed);
+        });
+    }
+
+    [Fact]
+    public void APostMultipliedInstanceHasTheSizeOfItsMeshesOnTheirNodes()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.PostMultiply) { modelOnTwoNodes = true };
+        Run(game, async () =>
+        {
+            // The two cubes of an instance span a sphere of radius 4.87, so its Screen size at distance d is 11.75 / d
+            game.SetInstances(15, 40, 100);
+            await game.WaitFrames();
+
+            Assert.Equal(new[] { 0, 1, 2 }, game.InstanceLevels(game.cameraRenderer.RenderView));
+        });
+    }
+
+    [Fact]
+    public void NothingIsCollectedWhenAllInstancesAreBelowTheCullSize()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            game.SetInstances(60);
+            await game.WaitFrames();
+
+            var view = new RenderView();
+            PlaceAt(view, 0, -1);
+            Assert.Empty(game.Collect(view));
+        });
+    }
+
+    [Fact]
+    public void InstanceKeepsItsLevelWithinTheMarginAroundAThreshold()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            await game.WaitFrames();
+            var view = game.cameraRenderer.RenderView;
+
+            // The margin spans Screen sizes 0.45 to 0.55, and the distances give 0.60, 0.47 and 0.40
+            game.SetInstances(3.5f);
+            await game.WaitFrames();
+            Assert.Equal(new[] { 0 }, game.InstanceLevels(view));
+
+            game.SetInstances(4.45f);
+            await game.WaitFrames();
+            Assert.Equal(new[] { 0 }, game.InstanceLevels(view));
+
+            game.SetInstances(5.2f);
+            await game.WaitFrames();
+            Assert.Equal(new[] { 1 }, game.InstanceLevels(view));
+        });
+    }
+
+    [Fact]
+    public void AViewWhichSkipsFramesKeepsTheLevelsOfItsInstances()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            var view = new RenderView();
+            PlaceAt(view, 0, -1);
+            game.SetInstances(3.5f);
+            await game.WaitFrames();
+            Assert.Equal(new[] { 0 }, game.Collect(view));
+
+            // Within the margin, at Screen size 0.47
+            game.SetInstances(4.45f);
+            await game.WaitDrawnFrames(3);
+            Assert.Equal(new[] { 0 }, game.Collect(view));
+        });
+    }
+
+    [Fact]
+    public void EachCameraPicksTheLevelsOfTheInstancesForItself()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            game.SetInstances(3, 9);
+            await game.WaitFrames();
+            var view = new RenderView();
+            var other = new RenderView();
+            PlaceAt(view, 0, -1);
+            // Looks back from behind the second instance
+            PlaceAt(other, -12, 1);
+
+            game.Collect(view);
+            game.Collect(other);
+
+            // The other view is 9 from the first instance and 3 from the second one
+            Assert.Equal(new[] { 0, 1 }, game.InstanceLevels(view));
+            Assert.Equal(new[] { 1, 0 }, game.InstanceLevels(other));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShadowViewCollectsTheInstanceLevelsOfItsCameraView(bool shadowFirst)
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            game.SetInstances(7, 25);
+            await game.WaitFrames();
+            var view = new RenderView();
+            var shadow = new ShadowMapRenderView { RenderView = view };
+            PlaceAt(view, 0, -1);
+            // Near the second instance
+            PlaceAt(shadow, -28, 1);
+
+            Assert.Equal(new[] { 1, 2 }, game.Collect(shadowFirst ? shadow : view));
+            Assert.Equal(new[] { 1, 2 }, game.Collect(shadowFirst ? view : shadow));
+            Assert.Null(game.RenderModel.Instancing.GetViewInstances(shadow));
+        });
+    }
+
+    [Fact]
+    public void CopiedViewDrawsTheInstanceLevelsOfItsSource()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            game.SetInstances(8);
+            await game.WaitFrames();
+            var view = new RenderView();
+            var eye = new RenderView();
+            PlaceAt(view, 0, -1);
+            PlaceAt(eye, -5, -1);
+
+            game.Collect(view);
+
+            Assert.Equal(new[] { 1 }, game.Copy(view, eye));
+            Assert.Same(view, eye.LodView);
+        });
+    }
+
+    [Fact]
+    public void ForcedLevelAppliesToAllInstances()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            await game.WaitFrames();
+            game.RenderSystem.ForcedLodLevel = 2;
+            game.SetInstances(3, 8, 60);
+            await game.WaitFrames();
+
+            Assert.Equal(new[] { 0, 0, 3 }, game.InstanceCounts());
+        });
+    }
+
+    [Fact]
+    public void FrozenInstancesKeepTheirLevels()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            game.SetInstances(7);
+            await game.WaitFrames();
+            Assert.Equal(new[] { 0, 1, 0 }, game.InstanceCounts());
+
+            game.RenderSystem.FreezeLodLevels = true;
+            game.SetInstances(3);
+            await game.WaitFrames();
+            Assert.Equal(new[] { 0, 1, 0 }, game.InstanceCounts());
+        });
+    }
+
+    [Fact]
+    public void InstancesInUserBuffersAreDrawnAtLevelZeroAndNeverCulled()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            // The entity, at distance 100, is below the Cull size; the instance is only known to the GPU
+            Matrix[] worldMatrices = [game.InstanceAt(2.5f)];
+            Matrix[] worldInverseMatrices = [Matrix.Invert(worldMatrices[0])];
+            await game.WaitFrames();
+            var flags = BufferFlags.ShaderResource | BufferFlags.StructuredBuffer;
+            using var worldBuffer = Stride.Graphics.Buffer.New(game.GraphicsDevice, worldMatrices, flags, GraphicsResourceUsage.Default);
+            using var worldInverseBuffer = Stride.Graphics.Buffer.New(game.GraphicsDevice, worldInverseMatrices, flags, GraphicsResourceUsage.Default);
+            game.entity.Get<InstancingComponent>().Type = new InstancingUserBuffer
+            {
+                InstanceCount = 1,
+                BoundingBox = new BoundingBox(new Vector3(-100), new Vector3(100)),
+                InstanceWorldBuffer = worldBuffer,
+                InstanceWorldInverseBuffer = worldInverseBuffer,
+            };
+            await game.WaitFrames();
+
+            var view = new RenderView();
+            PlaceAt(view, 0, -1);
+            Assert.Equal(new[] { 0 }, game.Collect(view));
+            // In the middle of the screen
+            var colors = await game.ReadPixels(new Point(128, 128));
+            Assert.Equal(new[] { Color.Red }, colors);
+
+            game.entity.Remove<InstancingComponent>();
+            await game.WaitFrames();
+        });
+    }
+
+    [Fact]
+    public void AnAssignedCompositorGetsTheLodBiasOfTheRenderingSettings()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            await game.WaitFrames();
+            var settings = game.Services.GetService<IGameSettingsService>().Settings.GetOrCreateConfiguration<RenderingSettings>();
+            var previousBias = settings.LodBias;
+            var previousCompositor = game.SceneSystem.GraphicsCompositor;
+            settings.LodBias = 2;
+            using var compositor = new GraphicsCompositor();
+            game.SceneSystem.GraphicsCompositor = compositor;
+            var bias = compositor.RenderSystem.LodBias;
+            settings.LodBias = previousBias;
+            game.SceneSystem.GraphicsCompositor = previousCompositor;
+
+            Assert.Equal(2, bias);
         });
     }
 }

@@ -38,6 +38,10 @@ namespace Stride.Rendering
         /// <summary>
         /// Picks the LOD level of each instance for a view and stores them, once per frame. Only one thread at a time may call this.
         /// </summary>
+        /// <remarks>
+        /// The previous level of an instance, which the margin and the freeze use, follows its index. Reordering the instances
+        /// can therefore change a level for one frame.
+        /// </remarks>
         internal void SelectLevels(RenderView view, Vector3 viewPosition, in Matrix projection, RenderModel renderModel, float lodBias, int? forcedLevel, bool freeze, int frame)
         {
             var entry = GetViewInstances(view);
@@ -53,7 +57,7 @@ namespace Stride.Rendering
             }
 
             // Levels of an older frame are not previous levels
-            int previousCount = entry.Frame >= frame - 1 ? entry.InstanceCount : 0;
+            int previousCount = entry.Frame >= frame - RenderModel.LodStateFrames ? entry.InstanceCount : 0;
 
             if (entry.Levels.Length < InstanceCount)
                 Array.Resize(ref entry.Levels, InstanceCount);
@@ -70,7 +74,7 @@ namespace Stride.Rendering
                 entry.Levels[i] = level;
 
                 // A culled instance has no level
-                if (level >= 0)
+                if (level != RenderModel.CulledLevel)
                     entry.Counts[level]++;
             }
 
@@ -103,13 +107,14 @@ namespace Stride.Rendering
         }
 
         /// <summary>
-        /// Removes the views which did not pick levels in this frame or the one before, and disposes their buffers.
+        /// Removes the views which did not pick levels in the last <see cref="RenderModel.LodStateFrames"/> frames, and disposes
+        /// their buffers.
         /// </summary>
         internal void DisposeStaleViews(int frame)
         {
             for (int i = Views.Count - 1; i >= 0; i--)
             {
-                if (Views[i].Frame < frame - 1)
+                if (Views[i].Frame < frame - RenderModel.LodStateFrames)
                 {
                     Views[i].DisposeBuffers();
                     Views.RemoveAt(i);
@@ -138,7 +143,7 @@ namespace Stride.Rendering
             public int InstanceCount;
 
             /// <summary>
-            /// The LOD level of each instance, or -1 when the view culls the instance.
+            /// The LOD level of each instance, or <see cref="RenderModel.CulledLevel"/> when the view culls the instance.
             /// </summary>
             public int[] Levels;
 

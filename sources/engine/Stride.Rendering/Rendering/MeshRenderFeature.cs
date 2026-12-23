@@ -244,9 +244,10 @@ namespace Stride.Rendering
                 var instanceCount = renderMesh.InstanceCount;
                 var renderModel = renderMesh.RenderModel;
                 // Without instancing, the instance count is 0 and the mesh is drawn once
-                if (instanceCount > 0 && renderModel is { UsesInstanceLod: true })
+                if (instanceCount > 0 && renderModel != null && renderModel.UsesInstanceLod)
                 {
-                    instanceCount = renderModel.Instancing.GetInstanceCount(renderNode.RenderView.LodView ?? renderNode.RenderView, renderMesh.Mesh.LodLevel);
+                    var lodView = renderNode.RenderView.LodView ?? renderNode.RenderView;
+                    instanceCount = renderModel.Instancing.GetInstanceCount(lodView, renderMesh.Mesh.LodLevel);
                     // A level without instances must not fall through to the non-instanced draw
                     if (instanceCount == 0)
                         continue;

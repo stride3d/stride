@@ -239,7 +239,8 @@ namespace Stride.Rendering
                 if ((newMaterial?.Passes.Count ?? 1) != material.MeshCount)
                     goto RegenerateMeshes;
 
-                renderModel.LodLevelCount = Math.Max(renderModel.LodLevelCount, model.Meshes[sourceMeshIndex].LodLevel + 1);
+                var meshLevelCount = model.Meshes[sourceMeshIndex].LodLevel + 1;
+                renderModel.LodLevelCount = Math.Max(renderModel.LodLevelCount, meshLevelCount);
 
                 // Update materials
                 material.Material = newMaterial;
@@ -282,7 +283,8 @@ namespace Stride.Rendering
                 var meshCount = material?.Passes.Count ?? 1;
                 renderModel.Materials[sourceMeshIndex] = new RenderModel.MaterialInfo { Material = material, MeshStartIndex = materialMeshCount, MeshCount = meshCount };
                 materialMeshCount += meshCount;
-                renderModel.LodLevelCount = Math.Max(renderModel.LodLevelCount, model.Meshes[sourceMeshIndex].LodLevel + 1);
+                var meshLevelCount = model.Meshes[sourceMeshIndex].LodLevel + 1;
+                renderModel.LodLevelCount = Math.Max(renderModel.LodLevelCount, meshLevelCount);
             }
 
             // Create render meshes

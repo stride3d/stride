@@ -131,19 +131,27 @@ namespace Stride.Rendering
             var cullingMask = view.CullingMask;
 
             // A shadow view draws the levels of its camera view, so that a model does not shadow itself with another shape
-            var lodView = view is ShadowMapRenderView { RenderView: { } camera } ? camera : view;
+            var lodView = view;
+            if (view is ShadowMapRenderView shadowView && shadowView.RenderView != null)
+            {
+                // The camera view can itself be a copy of another view
+                var camera = shadowView.RenderView;
+                lodView = camera.LodView ?? camera;
+            }
             view.LodView = lodView;
 
             // Pick the LOD level of each model in this view, before the meshes are collected
             // A camera view which is not collected yet has no levels, so pick them now
             if (lodView == view)
             {
-                Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, view, viewInverse.TranslationVector));
+                var viewPosition = viewInverse.TranslationVector;
+                Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, view, viewPosition));
             }
             else if (lodView.LastFrameCollected != RenderSystem.FrameCounter)
             {
                 Matrix.Invert(ref lodView.View, out var lodViewInverse);
-                Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, lodView, lodViewInverse.TranslationVector));
+                var lodViewPosition = lodViewInverse.TranslationVector;
+                Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, lodView, lodViewPosition));
             }
 
             // Process objects
@@ -164,9 +172,11 @@ namespace Stride.Rendering
                 {
                     // Each model is processed once, with its first mesh
                     if (group.RenderObjects[index] is RenderMesh renderMesh
-                        && renderMesh.RenderModel is { UsesLod: true } renderModel
-                        && renderModel.Meshes[0] == renderMesh)
+                        && renderMesh.RenderModel != null
+                        && renderMesh.RenderModel.UsesLod
+                        && renderMesh.RenderModel.Meshes[0] == renderMesh)
                     {
+                        var renderModel = renderMesh.RenderModel;
                         var system = group.RenderSystem;
                         if (renderModel.UsesInstanceLod)
                         {
@@ -259,8 +269,10 @@ namespace Stride.Rendering
 
                         // Skip the meshes of the other LOD levels, and all of them when the view culls the model
                         if (renderObject is RenderMesh renderMesh
-                            && renderMesh.RenderModel is { UsesLod: true } renderModel)
+                            && renderMesh.RenderModel != null
+                            && renderMesh.RenderModel.UsesLod)
                         {
+                            var renderModel = renderMesh.RenderModel;
                             var level = renderMesh.Mesh.LodLevel;
                             if (renderModel.UsesInstanceLod)
                             {

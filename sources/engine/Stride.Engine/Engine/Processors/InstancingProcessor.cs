@@ -28,6 +28,8 @@ namespace Stride.Engine.Processors
             public ModelComponent ModelComponent;
             public RenderModel RenderModel;
             public RenderInstancing RenderInstancing = new RenderInstancing();
+            // The sphere of the meshes of each node, to compute the instance spheres with PostMultiply
+            internal readonly List<(int NodeIndex, Matrix World, BoundingSphere Sphere)> NodeSpheres = new();
         }
 
         public InstancingProcessor()
@@ -197,7 +199,7 @@ namespace Stride.Engine.Processors
         {
             var renderModel = instancingData.RenderModel;
             // A model set to null has no LOD levels to pick from
-            if (renderModel?.Model == null || renderModel.Meshes is not { Length: > 0 } || !renderModel.UsesInstanceLod)
+            if (renderModel?.Model == null || renderModel.Meshes == null || renderModel.Meshes.Length == 0 || !renderModel.UsesInstanceLod)
                 return;
 
             var renderInstancing = instancingData.RenderInstancing;
@@ -207,19 +209,32 @@ namespace Stride.Engine.Processors
 
             var modelComponent = instancingData.ModelComponent;
             var usage = (ModelTransformUsage)renderInstancing.ModelTransformUsage;
-            var localSphere = usage == ModelTransformUsage.PreMultiply ? modelComponent.BoundingSphere : GetModelSpaceSphere(modelComponent, renderModel);
-            var world = renderModel.Meshes[0].World;
 
             // This must reflect the transformations in the shaders
             var worldMatrices = renderInstancing.WorldMatrices;
             var instanceSpheres = renderInstancing.InstanceSpheres;
-            for (int i = 0; i < instanceCount; i++)
+            if (usage == ModelTransformUsage.PostMultiply)
             {
-                BoundingSphere.Transform(ref localSphere, ref worldMatrices[i], out var sphere);
-                if (usage == ModelTransformUsage.PostMultiply)
-                    BoundingSphere.Transform(ref sphere, ref world, out instanceSpheres[i]);
-                else
-                    instanceSpheres[i] = sphere;
+                // Each mesh is drawn with the world matrix of its own node, after the instance matrix
+                var nodeSpheres = instancingData.NodeSpheres;
+                UpdateNodeSpheres(modelComponent, renderModel, nodeSpheres);
+                for (int i = 0; i < instanceCount; i++)
+                {
+                    var result = BoundingSphere.Empty;
+                    foreach (ref var nodeSphere in CollectionsMarshal.AsSpan(nodeSpheres))
+                    {
+                        BoundingSphere.Transform(ref nodeSphere.Sphere, ref worldMatrices[i], out var instanceSphere);
+                        BoundingSphere.Transform(ref instanceSphere, ref nodeSphere.World, out var worldSphere);
+                        BoundingSphere.Merge(ref result, ref worldSphere, out result);
+                    }
+                    instanceSpheres[i] = result;
+                }
+            }
+            else
+            {
+                var localSphere = usage == ModelTransformUsage.PreMultiply ? modelComponent.BoundingSphere : GetModelSpaceSphere(modelComponent, renderModel);
+                for (int i = 0; i < instanceCount; i++)
+                    BoundingSphere.Transform(ref localSphere, ref worldMatrices[i], out instanceSpheres[i]);
             }
         }
 
@@ -230,17 +245,49 @@ namespace Stride.Engine.Processors
             var meshes = renderModel.Model.Meshes;
             for (int meshIndex = 0; meshIndex < meshes.Count; meshIndex++)
             {
-                var mesh = meshes[meshIndex];
-                var sphere = mesh.BoundingSphere;
-                if (mesh.Skinning != null)
-                {
-                    // The bones place a skinned mesh in world space, and the shader takes it back to the space of its node
-                    Matrix.Invert(ref modelComponent.Skeleton.NodeTransformations[mesh.NodeIndex].WorldMatrix, out var nodeWorldInverse);
-                    BoundingSphere.Transform(ref modelComponent.MeshInfos[meshIndex].BoundingSphere, ref nodeWorldInverse, out sphere);
-                }
+                var sphere = GetNodeSpaceSphere(modelComponent, meshes[meshIndex], meshIndex);
                 BoundingSphere.Merge(ref result, ref sphere, out result);
             }
             return result;
+        }
+
+        // Merges the spheres of the meshes which share a node, so that each instance transforms one sphere per node
+        private static void UpdateNodeSpheres(ModelComponent modelComponent, RenderModel renderModel, List<(int NodeIndex, Matrix World, BoundingSphere Sphere)> nodeSpheres)
+        {
+            nodeSpheres.Clear();
+            var meshes = renderModel.Model.Meshes;
+            for (int meshIndex = 0; meshIndex < renderModel.Materials.Length; meshIndex++)
+            {
+                var mesh = meshes[meshIndex];
+                var sphere = GetNodeSpaceSphere(modelComponent, mesh, meshIndex);
+
+                int index = 0;
+                while (index < nodeSpheres.Count && nodeSpheres[index].NodeIndex != mesh.NodeIndex)
+                    index++;
+
+                if (index == nodeSpheres.Count)
+                {
+                    var renderMeshIndex = renderModel.Materials[meshIndex].MeshStartIndex;
+                    nodeSpheres.Add((mesh.NodeIndex, renderModel.Meshes[renderMeshIndex].World, sphere));
+                }
+                else
+                {
+                    ref var nodeSphere = ref CollectionsMarshal.AsSpan(nodeSpheres)[index];
+                    BoundingSphere.Merge(ref nodeSphere.Sphere, ref sphere, out nodeSphere.Sphere);
+                }
+            }
+        }
+
+        private static BoundingSphere GetNodeSpaceSphere(ModelComponent modelComponent, Mesh mesh, int meshIndex)
+        {
+            var sphere = mesh.BoundingSphere;
+            if (mesh.Skinning != null)
+            {
+                // The bones place a skinned mesh in world space, and the shader takes it back to the space of its node
+                Matrix.Invert(ref modelComponent.Skeleton.NodeTransformations[mesh.NodeIndex].WorldMatrix, out var nodeWorldInverse);
+                BoundingSphere.Transform(ref modelComponent.MeshInfos[meshIndex].BoundingSphere, ref nodeWorldInverse, out sphere);
+            }
+            return sphere;
         }
 
         private static BoundingBox BoundingBoxIgnoreWorld(InstancingData instancingData, IInstancing instancing, ModelComponent.MeshInfo meshInfo, Mesh mesh)
