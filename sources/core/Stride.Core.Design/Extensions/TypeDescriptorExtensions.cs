@@ -99,7 +99,7 @@ public static class TypeDescriptorExtensions
 
     private static bool IsInstantiableType(Type type)
     {
-        var instantiable = (type.IsPublic || type.IsNestedPublic) && !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) != null;
+        var instantiable = (type.IsPublic || type.IsNestedPublic) && !type.IsAbstract && !type.IsGenericTypeDefinition && type.GetConstructor(Type.EmptyTypes) != null;
         if (!instantiable)
             return false;
 
