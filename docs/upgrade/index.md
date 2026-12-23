@@ -106,7 +106,6 @@ Delete `upgrade-report.md` once you handled its items. Once the upgrade is finis
 
 ## Versions
 
-- [Stride 4.6](4.6.md)
 - [Stride 4.5](4.5.md)
 - [Stride 4.4](4.4.md)
 - [Stride 4.3](4.3.md)

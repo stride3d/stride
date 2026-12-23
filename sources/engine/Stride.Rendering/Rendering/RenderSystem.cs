@@ -76,6 +76,7 @@ namespace Stride.Rendering
         /// <summary>
         /// Scales every <see cref="Model.LodScreenSizes"/> threshold and <see cref="Model.CullScreenSize"/> of the models.
         /// </summary>
+        /// <remarks>Applies to the models drawn by this render system; each graphics compositor has its own.</remarks>
         /// <value>
         /// The LOD bias, 1 by default. A larger bias draws coarser levels and culls sooner. A change applies to the next frame.
         /// </value>
@@ -84,6 +85,7 @@ namespace Stride.Rendering
         /// <summary>
         /// Draws every model with LOD at this level, whatever its Screen size and Cull size. For debugging.
         /// </summary>
+        /// <remarks>Applies to the models drawn by this render system; each graphics compositor has its own.</remarks>
         /// <value>
         /// The LOD level, or <c>null</c> (default) to pick by Screen size. A model with fewer levels draws its last one.
         /// A change applies to the next frame.
@@ -93,6 +95,7 @@ namespace Stride.Rendering
         /// <summary>
         /// Keeps the LOD level which every view has for each model, so that the camera can move without switches. For debugging.
         /// </summary>
+        /// <remarks>Applies to the models drawn by this render system; each graphics compositor has its own.</remarks>
         /// <value>
         /// <c>false</c> by default. A culled model stays culled. A view without a level for a model picks one and keeps it.
         /// <see cref="ForcedLodLevel"/> has priority.

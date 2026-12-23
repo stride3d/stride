@@ -112,10 +112,10 @@ namespace Stride.Graphics
         public RequiredDisplayOrientation DisplayOrientation = RequiredDisplayOrientation.Default;
 
         /// <summary>
-        /// Gets or sets the LOD bias, which scales the Screen size thresholds and the Cull size of every model.
+        /// The LOD bias, which scales the Screen size thresholds and the Cull size of every model.
         /// </summary>
         /// <userdoc>
-        /// Scales the screen sizes at which models change LOD level or are culled. Above 1, models get coarser and are culled sooner.
+        /// Scales the Screen sizes at which models change LOD level or are culled. Above 1, models get coarser and are culled sooner.
         /// </userdoc>
         [DataMember(50)]
         [DefaultValue(1f)]
