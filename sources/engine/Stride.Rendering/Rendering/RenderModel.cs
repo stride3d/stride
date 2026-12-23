@@ -39,7 +39,15 @@ namespace Stride.Rendering
         /// </summary>
         internal int LodLevelCount;
 
+        /// <summary>
+        /// Whether a view has to pick a LOD level before it collects the meshes.
+        /// </summary>
+        internal bool UsesLod => LodLevelCount > 1 || Model.CullScreenSize > 0;
+
         private List<ViewLod> viewLods;
+
+        // The level of a view in which the model is below its Cull size; no mesh has it
+        private const int CulledLevel = -1;
 
         // Hysteresis: the margin around a threshold, as a fraction of it, in which a view keeps its previous level
         private const float LodMargin = 0.1f;
@@ -47,11 +55,12 @@ namespace Stride.Rendering
         /// <summary>
         /// Picks the LOD level of this model for a view and stores it, once per frame. Only one thread at a time may call this for a model.
         /// </summary>
-        internal void SelectLodLevel(RenderView view, float screenSize, int frame)
+        internal void SelectLodLevel(RenderView view, float screenSize, float lodBias, int frame)
         {
             viewLods ??= new List<ViewLod>(1);
 
-            int previousLevel = -1;
+            bool hasPreviousLevel = false;
+            int previousLevel = 0;
             for (int i = viewLods.Count - 1; i >= 0; i--)
             {
                 var viewLod = viewLods[i];
@@ -63,6 +72,7 @@ namespace Stride.Rendering
                     if (viewLod.Frame == frame)
                         return;
 
+                    hasPreviousLevel = true;
                     previousLevel = viewLod.Level;
                     viewLods.RemoveAt(i);
                 }
@@ -72,18 +82,31 @@ namespace Stride.Rendering
             int maxLevel = Math.Min(LodLevelCount - 1, thresholds.Count);
 
             // Without a previous level, there is no margin
-            float margin = previousLevel < 0 ? 0 : LodMargin;
-            int level = Math.Clamp(previousLevel, 0, maxLevel);
-            while (level < maxLevel && screenSize < thresholds[level] * (1 - margin))
-                level++;
-            while (level > 0 && screenSize > thresholds[level - 1] * (1 + margin))
-                level--;
+            float margin = hasPreviousLevel ? LodMargin : 0;
+
+            // A culled model comes back from the coarsest level
+            bool wasCulled = previousLevel == CulledLevel;
+            int level = wasCulled ? maxLevel : Math.Clamp(previousLevel, 0, maxLevel);
+
+            float cullSize = Model.CullScreenSize * lodBias;
+            float cullMargin = wasCulled ? 1 + margin : 1 - margin;
+            if (screenSize < cullSize * cullMargin)
+            {
+                level = CulledLevel;
+            }
+            else
+            {
+                while (level < maxLevel && screenSize < thresholds[level] * lodBias * (1 - margin))
+                    level++;
+                while (level > 0 && screenSize > thresholds[level - 1] * lodBias * (1 + margin))
+                    level--;
+            }
 
             viewLods.Add(new ViewLod { View = view, Level = level, Frame = frame });
         }
 
         /// <summary>
-        /// Gets the LOD level which <see cref="SelectLodLevel"/> stored for a view.
+        /// Gets the LOD level which <see cref="SelectLodLevel"/> stored for a view, or -1 when the view culls the model.
         /// </summary>
         internal int GetLodLevel(RenderView view)
         {

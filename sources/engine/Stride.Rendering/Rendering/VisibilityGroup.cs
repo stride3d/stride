@@ -163,11 +163,11 @@ namespace Stride.Rendering
                 {
                     // Each model is processed once, with its first mesh
                     if (group.RenderObjects[index] is RenderMesh renderMesh
-                        && renderMesh.RenderModel is { LodLevelCount: > 1 } renderModel
+                        && renderMesh.RenderModel is { UsesLod: true } renderModel
                         && renderModel.Meshes[0] == renderMesh)
                     {
                         var screenSize = ComputeScreenSize(in renderModel.BoundingSphere);
-                        renderModel.SelectLodLevel(view, screenSize, group.RenderSystem.FrameCounter);
+                        renderModel.SelectLodLevel(view, screenSize, group.RenderSystem.LodBias, group.RenderSystem.FrameCounter);
                     }
                 }
             }
@@ -249,9 +249,9 @@ namespace Stride.Rendering
                             continue;
                         }
 
-                        // Skip the meshes of the other LOD levels
+                        // Skip the meshes of the other LOD levels, and all of them when the view culls the model
                         if (renderObject is RenderMesh renderMesh
-                            && renderMesh.RenderModel is { LodLevelCount: > 1 } renderModel
+                            && renderMesh.RenderModel is { UsesLod: true } renderModel
                             && renderMesh.Mesh.LodLevel != renderModel.GetLodLevel(lodView))
                         {
                             continue;

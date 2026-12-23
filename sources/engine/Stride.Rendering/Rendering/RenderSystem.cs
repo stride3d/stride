@@ -74,6 +74,14 @@ namespace Stride.Rendering
         public EffectSystem EffectSystem { get; private set; }
 
         /// <summary>
+        /// Scales every <see cref="Model.LodScreenSizes"/> threshold and <see cref="Model.CullScreenSize"/> of the models.
+        /// </summary>
+        /// <value>
+        /// The LOD bias, 1 by default. A larger bias draws coarser levels and culls sooner. A change applies to the next frame.
+        /// </value>
+        public float LodBias { get; set; } = 1.0f;
+
+        /// <summary>
         /// List of views.
         /// </summary>
         public FastTrackingCollection<RenderView> Views { get; } = new FastTrackingCollection<RenderView>();

@@ -7,6 +7,7 @@ using Stride.Core;
 using Stride.Core.Diagnostics;
 using Stride.Core.Mathematics;
 using Stride.Core.Serialization.Contents;
+using Stride.Engine.Design;
 using Stride.Games;
 using Stride.Graphics;
 using Stride.Rendering;
@@ -129,12 +130,22 @@ namespace Stride.Engine
                 if (SplashScreenEnabled)
                     compositorTask = content.LoadAsync<GraphicsCompositor>(InitialGraphicsCompositorUrl);
                 else
+                {
                     GraphicsCompositor = content.Load<GraphicsCompositor>(InitialGraphicsCompositorUrl);
+                    ApplyRenderingSettings(GraphicsCompositor);
+                }
             }
 
             // Create the drawing context
             renderContext = RenderContext.GetShared(Services);
             renderDrawContext = new RenderDrawContext(Services, renderContext, graphicsContext);
+        }
+
+        private void ApplyRenderingSettings(GraphicsCompositor compositor)
+        {
+            var settings = Services.GetService<IGameSettingsService>()?.Settings;
+            if (settings != null)
+                compositor.RenderSystem.LodBias = settings.GetOrCreateConfiguration<RenderingSettings>().LodBias;
         }
 
         protected override void Destroy()
@@ -245,6 +256,7 @@ namespace Stride.Engine
                             {
                                 SceneInstance = new SceneInstance(Services, sceneTask.Result);
                                 GraphicsCompositor = compositorTask.Result;
+                                ApplyRenderingSettings(GraphicsCompositor);
                                 sceneTask = null;
                                 compositorTask = null;
                             }

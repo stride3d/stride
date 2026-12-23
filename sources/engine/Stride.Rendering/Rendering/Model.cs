@@ -4,6 +4,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Linq;
 
 using Stride.Core;
@@ -22,6 +23,7 @@ namespace Stride.Rendering
     /// <summary>
     /// A collection of <see cref="Mesh"/>es, each of which has a LOD level (<see cref="Mesh.LodLevel"/>).
     /// Each view draws only the meshes of one level, which the Screen size of the model in that view picks from <see cref="LodScreenSizes"/>.
+    /// A view does not draw the model when that Screen size is below <see cref="CullScreenSize"/>.
     /// </summary>
     /// <remarks>
     /// The Screen size is the projected diameter of the bounding sphere of the model, divided by the height of the view.
@@ -69,6 +71,16 @@ namespace Stride.Rendering
         /// </value>
         [DataMember]
         public List<float> LodScreenSizes { get; } = new();
+
+        /// <summary>
+        /// Gets or sets the Screen size below which the model is not drawn.
+        /// </summary>
+        /// <value>
+        /// The Cull size, or 0 (default) to draw the model at every Screen size.
+        /// </value>
+        [DataMember]
+        [DefaultValue(0f)]
+        public float CullScreenSize { get; set; }
 
         /// <summary>
         /// Gets or sets the hierarchy definition, which describes nodes name, default transformation and hierarchical parent.
@@ -156,6 +168,7 @@ namespace Stride.Rendering
             result.Skeleton = Skeleton;
             result.BoundingBox = BoundingBox;
             result.LodScreenSizes.AddRange(LodScreenSizes);
+            result.CullScreenSize = CullScreenSize;
 
             return result;
         }

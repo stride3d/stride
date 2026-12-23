@@ -77,12 +77,14 @@ public class TestModelLod
     public void InstantiatedModelKeepsItsLevels()
     {
         var model = CreateModel();
+        model.CullScreenSize = 0.1f;
         var instance = model.Instantiate();
         // Instantiate does not copy the materials
         instance.Materials.AddRange(model.Materials);
         using var scene = new LodScene(instance);
 
         Assert.Equal(new[] { 1 }, scene.CollectLevels(3.0f));
+        Assert.Empty(scene.CollectLevels(20.0f));
     }
 
     [Fact]
@@ -142,6 +144,96 @@ public class TestModelLod
         Assert.Equal(new[] { 0 }, scene.Collect(other));
     }
 
+    [Fact]
+    public void ModelBelowItsCullSizeIsNotCollected()
+    {
+        var model = new Model
+        {
+            Materials = { new Material { Passes = { new MaterialPass() } } },
+            Meshes = { CreateMesh(0) },
+            CullScreenSize = 0.1f,
+        };
+        using var scene = new LodScene(model);
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(5.0f));
+        Assert.Empty(scene.CollectLevels(20.0f));
+    }
+
+    [Fact]
+    public void ModelWithoutCullSizeIsAlwaysCollected()
+    {
+        using var scene = new LodScene(CreateModel());
+
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(90.0f));
+    }
+
+    [Theory]
+    [InlineData(2.0f, 2)]
+    [InlineData(1.0f, 1)]
+    [InlineData(0.5f, 0)]
+    public void LodBiasScalesTheThresholds(float bias, int level)
+    {
+        using var scene = new LodScene(CreateModel());
+        scene.System.LodBias = bias;
+
+        Assert.Equal(new[] { level }, scene.CollectLevels(3.0f));
+    }
+
+    [Fact]
+    public void LodBiasScalesTheCullSize()
+    {
+        var model = CreateModel();
+        model.CullScreenSize = 0.1f;
+        using var scene = new LodScene(model);
+        scene.System.LodBias = 3;
+
+        // Screen size 0.2 is above the Cull size, but below three times the Cull size
+        Assert.Empty(scene.CollectLevels(5.0f));
+    }
+
+    [Fact]
+    public void ChangedLodBiasAppliesToTheNextFrame()
+    {
+        using var scene = new LodScene(CreateModel());
+
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(3.0f));
+        scene.System.LodBias = 2;
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(3.0f));
+        scene.System.LodBias = 0.5f;
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(3.0f));
+    }
+
+    [Fact]
+    public void CullSizeHasTheMarginOfTheOtherThresholds()
+    {
+        var model = CreateModel();
+        model.CullScreenSize = 0.1f;
+        using var scene = new LodScene(model);
+
+        // The margin spans Screen sizes 0.09 to 0.11
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(9.0f));
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(10.5f));
+        Assert.Empty(scene.CollectLevels(12.0f));
+        Assert.Empty(scene.CollectLevels(9.5f));
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(8.0f));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShadowViewOfACameraViewWhichCulledTheModelCollectsNothing(bool shadowFirst)
+    {
+        var model = CreateModel();
+        model.CullScreenSize = 0.1f;
+        using var scene = new LodScene(model);
+        var shadow = new ShadowMapRenderView { RenderView = scene.Camera };
+        LodScene.Place(scene.Camera, 20.0f);
+        LodScene.Place(shadow, 1.5f);
+
+        Assert.Empty(scene.Collect(shadowFirst ? shadow : scene.Camera));
+        Assert.Empty(scene.Collect(shadowFirst ? scene.Camera : shadow));
+    }
+
     private static Model CreateModel()
     {
         var model = new Model
@@ -166,7 +258,6 @@ public class TestModelLod
 
     private sealed class LodScene : IDisposable
     {
-        private readonly RenderSystem system = new();
         private readonly VisibilityGroup visibility;
         private readonly RenderStage opaque = new("Opaque", "Main");
         private readonly ModelRenderProcessor processor;
@@ -175,10 +266,12 @@ public class TestModelLod
 
         public RenderView Camera { get; } = new();
 
+        public RenderSystem System { get; } = new();
+
         public LodScene(Model model)
         {
-            visibility = new VisibilityGroup(system);
-            system.RenderStages.Add(opaque);
+            visibility = new VisibilityGroup(System);
+            System.RenderStages.Add(opaque);
 
             var feature = new MeshRenderFeature();
             feature.RenderStageSelectors.Add(new MeshTransparentRenderStageSelector
@@ -186,7 +279,7 @@ public class TestModelLod
                 OpaqueRenderStage = opaque,
                 EffectName = "Main",
             });
-            system.RenderFeatures.Add(feature);
+            System.RenderFeatures.Add(feature);
 
             processor = new ModelRenderProcessor { VisibilityGroup = visibility };
             Component = new ModelComponent(model);
@@ -204,7 +297,7 @@ public class TestModelLod
         {
             Place(Camera, distance, fieldOfView, roll);
             var levels = Collect(Camera);
-            system.Reset();
+            System.Reset();
             return levels;
         }
 
@@ -242,7 +335,7 @@ public class TestModelLod
 
         private void AddToFrame(RenderView view)
         {
-            system.Views.Add(view);
+            System.Views.Add(view);
             view.RenderStages.Add(opaque);
         }
 
@@ -257,7 +350,7 @@ public class TestModelLod
         public void Dispose()
         {
             visibility.Dispose();
-            system.Dispose();
+            System.Dispose();
         }
     }
 }
