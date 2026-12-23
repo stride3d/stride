@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Stride.Core.Mathematics;
 using Stride.Rendering;
+using Stride.Rendering.Shadows;
 using Xunit;
 
 namespace Stride.Engine.Tests;
@@ -93,6 +94,54 @@ public class TestModelLod
         Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f, roll: MathUtil.PiOverTwo));
     }
 
+    [Fact]
+    public void ShadowViewCollectsTheLevelOfItsCameraView()
+    {
+        using var scene = new LodScene(CreateModel());
+        var shadow = new ShadowMapRenderView { RenderView = scene.Camera };
+        LodScene.Place(scene.Camera, 10.0f);
+        LodScene.Place(shadow, 1.5f);
+
+        Assert.Equal(new[] { 2 }, scene.Collect(scene.Camera));
+        Assert.Equal(new[] { 2 }, scene.Collect(shadow));
+    }
+
+    [Fact]
+    public void ShadowViewCollectedBeforeItsCameraViewCollectsTheSameLevel()
+    {
+        using var scene = new LodScene(CreateModel());
+        var shadow = new ShadowMapRenderView { RenderView = scene.Camera };
+        LodScene.Place(scene.Camera, 10.0f);
+        LodScene.Place(shadow, 1.5f);
+
+        Assert.Equal(new[] { 2 }, scene.Collect(shadow));
+        Assert.Equal(new[] { 2 }, scene.Collect(scene.Camera));
+    }
+
+    [Fact]
+    public void CopiedViewCollectsTheLevelOfItsSource()
+    {
+        using var scene = new LodScene(CreateModel());
+        var eye = new RenderView();
+        LodScene.Place(scene.Camera, 10.0f);
+        LodScene.Place(eye, 1.5f);
+
+        Assert.Equal(new[] { 2 }, scene.Collect(scene.Camera));
+        Assert.Equal(new[] { 2 }, scene.Copy(scene.Camera, eye));
+    }
+
+    [Fact]
+    public void SecondCameraWithAnotherFieldOfViewPicksItsOwnLevel()
+    {
+        using var scene = new LodScene(CreateModel());
+        var other = new RenderView();
+        LodScene.Place(scene.Camera, 3.0f);
+        LodScene.Place(other, 3.0f, MathUtil.DegreesToRadians(30));
+
+        Assert.Equal(new[] { 1 }, scene.Collect(scene.Camera));
+        Assert.Equal(new[] { 0 }, scene.Collect(other));
+    }
+
     private static Model CreateModel()
     {
         var model = new Model
@@ -121,9 +170,10 @@ public class TestModelLod
         private readonly VisibilityGroup visibility;
         private readonly RenderStage opaque = new("Opaque", "Main");
         private readonly ModelRenderProcessor processor;
-        private readonly RenderView camera = new();
 
         public ModelComponent Component { get; }
+
+        public RenderView Camera { get; } = new();
 
         public LodScene(Model model)
         {
@@ -152,21 +202,55 @@ public class TestModelLod
         /// </summary>
         public int[] CollectLevels(float distance, float fieldOfView = WideFov, float roll = 0)
         {
-            camera.View = Matrix.LookAtRH(new Vector3(0, 0, distance), Vector3.Zero, Vector3.UnitY);
-            camera.Projection = Matrix.PerspectiveFovRH(fieldOfView, 1, 0.1f, 100) * Matrix.RotationZ(roll);
-            camera.ViewProjection = camera.View * camera.Projection;
-            camera.NearClipPlane = 0.1f;
-            camera.FarClipPlane = 100;
-
-            system.Views.Add(camera);
-            camera.RenderStages.Add(opaque);
-            visibility.TryCollect(camera);
-
-            var levels = new List<int>();
-            foreach (var renderObject in camera.RenderObjects)
-                levels.Add(((RenderMesh)renderObject).Mesh.LodLevel);
-
+            Place(Camera, distance, fieldOfView, roll);
+            var levels = Collect(Camera);
             system.Reset();
+            return levels;
+        }
+
+        /// <summary>
+        /// Makes a view look at the origin.
+        /// </summary>
+        public static void Place(RenderView view, float distance, float fieldOfView = WideFov, float roll = 0)
+        {
+            view.View = Matrix.LookAtRH(new Vector3(0, 0, distance), Vector3.Zero, Vector3.UnitY);
+            view.Projection = Matrix.PerspectiveFovRH(fieldOfView, 1, 0.1f, 100) * Matrix.RotationZ(roll);
+            view.ViewProjection = view.View * view.Projection;
+            view.NearClipPlane = 0.1f;
+            view.FarClipPlane = 100;
+        }
+
+        /// <summary>
+        /// Collects a view in the current frame, and returns the LOD levels of the collected meshes.
+        /// </summary>
+        public int[] Collect(RenderView view)
+        {
+            AddToFrame(view);
+            visibility.TryCollect(view);
+            return Levels(view);
+        }
+
+        /// <summary>
+        /// Copies the collected objects of a view to another one, and returns their LOD levels.
+        /// </summary>
+        public int[] Copy(RenderView source, RenderView target)
+        {
+            AddToFrame(target);
+            visibility.Copy(source, target);
+            return Levels(target);
+        }
+
+        private void AddToFrame(RenderView view)
+        {
+            system.Views.Add(view);
+            view.RenderStages.Add(opaque);
+        }
+
+        private static int[] Levels(RenderView view)
+        {
+            var levels = new List<int>();
+            foreach (var renderObject in view.RenderObjects)
+                levels.Add(((RenderMesh)renderObject).Mesh.LodLevel);
             return levels.Order().ToArray();
         }
 

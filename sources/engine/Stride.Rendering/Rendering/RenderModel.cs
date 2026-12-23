@@ -45,7 +45,7 @@ namespace Stride.Rendering
         private const float LodMargin = 0.1f;
 
         /// <summary>
-        /// Picks the LOD level of this model for a view and stores it. Only one thread at a time may call this for a model.
+        /// Picks the LOD level of this model for a view and stores it, once per frame. Only one thread at a time may call this for a model.
         /// </summary>
         internal void SelectLodLevel(RenderView view, float screenSize, int frame)
         {
@@ -59,6 +59,10 @@ namespace Stride.Rendering
                     viewLods.RemoveAt(i);
                 else if (viewLod.View == view)
                 {
+                    // Already picked, for a shadow view which was collected before this view
+                    if (viewLod.Frame == frame)
+                        return;
+
                     previousLevel = viewLod.Level;
                     viewLods.RemoveAt(i);
                 }

@@ -11,6 +11,7 @@ using Stride.Core.Extensions;
 using Stride.Core.Mathematics;
 using Stride.Core.Threading;
 using Stride.Core.Diagnostics;
+using Stride.Rendering.Shadows;
 
 namespace Stride.Rendering
 {
@@ -129,11 +130,23 @@ namespace Stride.Rendering
             // This is still supported so that existing gizmo code kept working with new graphics refactor. Might be reconsidered at some point.
             var cullingMask = view.CullingMask;
 
+            // A shadow view draws the levels of its camera view, so that a model does not shadow itself with another shape
+            var lodView = view is ShadowMapRenderView { RenderView: { } camera } ? camera : view;
+
             // Pick the LOD level of each model in this view, before the meshes are collected
-            Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, view, viewInverse.TranslationVector));
+            // A camera view which is not collected yet has no levels, so pick them now
+            if (lodView == view)
+            {
+                Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, view, viewInverse.TranslationVector));
+            }
+            else if (lodView.LastFrameCollected != RenderSystem.FrameCounter)
+            {
+                Matrix.Invert(ref lodView.View, out var lodViewInverse);
+                Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, lodView, lodViewInverse.TranslationVector));
+            }
 
             // Process objects
-            Dispatcher.ForBatched(RenderObjects.Count, new CollectJob(this, view, frustum, cullingMode, cullingMask, plane));
+            Dispatcher.ForBatched(RenderObjects.Count, new CollectJob(this, view, lodView, frustum, cullingMode, cullingMask, plane));
 
             view.RenderObjects.Close();
         }
@@ -177,10 +190,11 @@ namespace Stride.Rendering
             }
         }
 
-        private readonly struct CollectJob(VisibilityGroup group, RenderView view, BoundingFrustum frustum, CameraCullingMode cullingMode, RenderGroupMask cullingMask, Plane plane) : Dispatcher.IBatchJob
+        private readonly struct CollectJob(VisibilityGroup group, RenderView view, RenderView lodView, BoundingFrustum frustum, CameraCullingMode cullingMode, RenderGroupMask cullingMask, Plane plane) : Dispatcher.IBatchJob
         {
             private readonly VisibilityGroup group = group;
             private readonly RenderView view = view;
+            private readonly RenderView lodView = lodView;
             private readonly BoundingFrustum frustum = frustum;
             private readonly CameraCullingMode cullingMode = cullingMode;
             private readonly RenderGroupMask cullingMask = cullingMask;
@@ -238,7 +252,7 @@ namespace Stride.Rendering
                         // Skip the meshes of the other LOD levels
                         if (renderObject is RenderMesh renderMesh
                             && renderMesh.RenderModel is { LodLevelCount: > 1 } renderModel
-                            && renderMesh.Mesh.LodLevel != renderModel.GetLodLevel(view))
+                            && renderMesh.Mesh.LodLevel != renderModel.GetLodLevel(lodView))
                         {
                             continue;
                         }
