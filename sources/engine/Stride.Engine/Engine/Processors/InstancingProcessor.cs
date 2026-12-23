@@ -73,6 +73,7 @@ namespace Stride.Engine.Processors
                 return false;
 
             modelInstancingMap[renderModel] = data.RenderInstancing;
+            renderModel.Instancing = data.RenderInstancing;
             data.RenderModel = renderModel;
             return true;
         }
@@ -104,6 +105,7 @@ namespace Stride.Engine.Processors
                 {
                     Processor.UpdateInstancing(instancingComponent, instancingData);
                     TransferData(Context, instancingComponent, instancingData.RenderInstancing);
+                    UpdateInstanceSpheres(instancingData);
                 }
             }
         }
@@ -190,6 +192,57 @@ namespace Stride.Engine.Processors
             }
         }
 
+        // The views pick the LOD level of each instance from its sphere
+        private static void UpdateInstanceSpheres(InstancingData instancingData)
+        {
+            var renderModel = instancingData.RenderModel;
+            // A model set to null has no LOD levels to pick from
+            if (renderModel?.Model == null || renderModel.Meshes is not { Length: > 0 } || !renderModel.UsesInstanceLod)
+                return;
+
+            var renderInstancing = instancingData.RenderInstancing;
+            int instanceCount = renderInstancing.InstanceCount;
+            if (renderInstancing.InstanceSpheres == null || renderInstancing.InstanceSpheres.Length < instanceCount)
+                renderInstancing.InstanceSpheres = new BoundingSphere[instanceCount];
+
+            var modelComponent = instancingData.ModelComponent;
+            var usage = (ModelTransformUsage)renderInstancing.ModelTransformUsage;
+            var localSphere = usage == ModelTransformUsage.PreMultiply ? modelComponent.BoundingSphere : GetModelSpaceSphere(modelComponent, renderModel);
+            var world = renderModel.Meshes[0].World;
+
+            // This must reflect the transformations in the shaders
+            var worldMatrices = renderInstancing.WorldMatrices;
+            var instanceSpheres = renderInstancing.InstanceSpheres;
+            for (int i = 0; i < instanceCount; i++)
+            {
+                BoundingSphere.Transform(ref localSphere, ref worldMatrices[i], out var sphere);
+                if (usage == ModelTransformUsage.PostMultiply)
+                    BoundingSphere.Transform(ref sphere, ref world, out instanceSpheres[i]);
+                else
+                    instanceSpheres[i] = sphere;
+            }
+        }
+
+        // The sphere of all meshes without the world transform of their nodes, which the instance matrices replace or follow
+        private static BoundingSphere GetModelSpaceSphere(ModelComponent modelComponent, RenderModel renderModel)
+        {
+            var result = BoundingSphere.Empty;
+            var meshes = renderModel.Model.Meshes;
+            for (int meshIndex = 0; meshIndex < meshes.Count; meshIndex++)
+            {
+                var mesh = meshes[meshIndex];
+                var sphere = mesh.BoundingSphere;
+                if (mesh.Skinning != null)
+                {
+                    // The bones place a skinned mesh in world space, and the shader takes it back to the space of its node
+                    Matrix.Invert(ref modelComponent.Skeleton.NodeTransformations[mesh.NodeIndex].WorldMatrix, out var nodeWorldInverse);
+                    BoundingSphere.Transform(ref modelComponent.MeshInfos[meshIndex].BoundingSphere, ref nodeWorldInverse, out sphere);
+                }
+                BoundingSphere.Merge(ref result, ref sphere, out result);
+            }
+            return result;
+        }
+
         private static BoundingBox BoundingBoxIgnoreWorld(InstancingData instancingData, IInstancing instancing, ModelComponent.MeshInfo meshInfo, Mesh mesh)
         {
             // We need to remove the world transformation component
@@ -251,6 +304,7 @@ namespace Stride.Engine.Processors
             if (data.RenderModel != null)
             {
                 modelInstancingMap.Remove(data.RenderModel);
+                data.RenderModel.Instancing = null;
             }
 
             if (component.Type is InstancingUserArray)
