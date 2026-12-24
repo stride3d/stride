@@ -140,6 +140,7 @@ namespace Stride.Assets.Models
         /// the next, less detailed LOD level. Enter them from the largest to the smallest. When empty, the model always draws level 0.
         /// </userdoc>
         [DataMember(70)]
+        [Display("LOD screen sizes")]
         public List<float> LodScreenSizes { get; } = new();
 
         // A model without LOD levels saves no list of their Screen sizes
@@ -152,7 +153,9 @@ namespace Stride.Assets.Models
         /// The model is not drawn when its Screen size is below this value. 0 draws the model at every Screen size.
         /// </userdoc>
         [DataMember(75)]
+        [Display("Cull screen size")]
         [DefaultValue(0f)]
+        [DataMemberRange(minimum: 0)]
         public float CullScreenSize { get; set; }
 
         /// <inheritdoc/>

@@ -33,6 +33,13 @@ internal sealed class ModelAssetNodeUpdater : AssetNodePresenterUpdaterBase
         {
             node.AttachedProperties.Set(DisplayData.AutoExpandRuleKey, ExpandRule.Always);
         }
+        // Each threshold is named after the two levels it switches between
+        if (node.Parent?.Name == nameof(ModelAsset.LodScreenSizes) && !node.Index.IsEmpty)
+        {
+            var level = node.Index.Int;
+            node.DisplayName = $"Level {level} → {level + 1}";
+            node.AttachedProperties.Set(NumericData.MinimumKey, 0f);
+        }
 
         // If there is a skeleton, hide ScaleImport and PivotPosition (they are overriden by skeleton values)
         if (typeof(ModelAsset).IsAssignableFrom(node.Type))
