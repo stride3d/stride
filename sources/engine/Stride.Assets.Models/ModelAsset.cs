@@ -153,7 +153,7 @@ namespace Stride.Assets.Models
         /// The model is not drawn when its Screen size is below this value. 0 draws the model at every Screen size.
         /// </userdoc>
         [DataMember(75)]
-        [Display("Cull screen size")]
+        [Display("Cull size")]
         [DefaultValue(0f)]
         [DataMemberRange(minimum: 0)]
         public float CullScreenSize { get; set; }
