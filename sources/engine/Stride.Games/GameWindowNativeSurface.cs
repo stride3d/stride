@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
-using System.Diagnostics;
 using System.Threading;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
@@ -118,25 +117,12 @@ internal sealed class GameWindowNativeSurface : GameWindow<INativeSurfaceProvide
         requestedHeight = height;
     }
 
-    internal override void Run()
+    internal override bool ProcessEvents()
     {
-        Debug.Assert(InitCallback != null, $"{nameof(InitCallback)} is null");
-        Debug.Assert(RunCallback != null, $"{nameof(RunCallback)} is null");
+        if (Interlocked.Exchange(ref sizeChangedPending, 0) != 0 && surface is { Width: > 0, Height: > 0 })
+            OnClientSizeChanged(this, EventArgs.Empty);
 
-        InitCallback?.Invoke();
-
-        while (!Exiting)
-        {
-            if (Interlocked.Exchange(ref sizeChangedPending, 0) != 0 && surface is { Width: > 0, Height: > 0 })
-                OnClientSizeChanged(this, EventArgs.Empty);
-
-            RunCallback?.Invoke();
-        }
-
-        // Closing lets the game wait for the GPU before the surface goes away
-        OnClosing(this, EventArgs.Empty);
-        Destroy();
-        ExitCallback?.Invoke();
+        return true;
     }
 
     protected override void Destroy()
@@ -151,7 +137,7 @@ internal sealed class GameWindowNativeSurface : GameWindow<INativeSurfaceProvide
         base.Destroy();
     }
 
-    // The view raises SizeChanged on its UI thread. Run raises ClientSizeChanged on the game thread, between two frames,
+    // The view raises SizeChanged on its UI thread. ProcessEvents raises ClientSizeChanged on the game thread, between two frames,
     // where GraphicsDeviceManager doesn't change the device and the handlers of the game run as with the other windows.
     private void OnSurfaceSizeChanged(object sender, EventArgs e) => Interlocked.Exchange(ref sizeChangedPending, 1);
 

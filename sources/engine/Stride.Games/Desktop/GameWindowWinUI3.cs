@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
-using System.Diagnostics;
 using System.Threading;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
@@ -100,24 +99,12 @@ internal sealed class GameWindowWinUI3 : GameWindow<ISwapChainPanelProvider>
         // The panel size follows the XAML layout.
     }
 
-    internal override void Run()
+    internal override bool ProcessEvents()
     {
-        Debug.Assert(InitCallback != null, $"{nameof(InitCallback)} is null");
-        Debug.Assert(RunCallback != null, $"{nameof(RunCallback)} is null");
+        if (Interlocked.Exchange(ref sizeChangedPending, 0) != 0)
+            OnClientSizeChanged(this, EventArgs.Empty);
 
-        InitCallback?.Invoke();
-
-        while (!Exiting)
-        {
-            if (Interlocked.Exchange(ref sizeChangedPending, 0) != 0)
-                OnClientSizeChanged(this, EventArgs.Empty);
-
-            RunCallback?.Invoke();
-        }
-
-        OnClosing(this, EventArgs.Empty);
-        Destroy();
-        ExitCallback?.Invoke();
+        return true;
     }
 
     protected override void Destroy()
@@ -132,7 +119,7 @@ internal sealed class GameWindowWinUI3 : GameWindow<ISwapChainPanelProvider>
         base.Destroy();
     }
 
-    // The panel raises SizeChanged on the UI thread. Run raises ClientSizeChanged on the game thread, between two frames,
+    // The panel raises SizeChanged on the UI thread. ProcessEvents raises ClientSizeChanged on the game thread, between two frames,
     // where GraphicsDeviceManager doesn't change the device and the handlers of the game run as with the other windows.
     private void OnPanelSizeChanged(object sender, EventArgs e) => Interlocked.Exchange(ref sizeChangedPending, 1);
 

@@ -42,7 +42,7 @@ public class GameWindowClientBoundsTest
         public override void BeginScreenDeviceChange(bool willBeFullScreen) { }
         public override void EndScreenDeviceChange(int clientWidth, int clientHeight) { }
         protected internal override void Initialize(GameContext gameContext) { }
-        internal override void Run() { }
+        internal override bool ProcessEvents() => true;
         internal override void Resize(int width, int height) { }
         protected internal override void SetSupportedOrientations(DisplayOrientation orientations) { }
         protected override void SetTitle(string title) { }

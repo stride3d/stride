@@ -40,8 +40,7 @@ namespace Stride.Games
     /// </summary>
     public class GraphicsDeviceManager : ComponentBase, IGraphicsDeviceManager, IGraphicsDeviceService
     {
-        // Switch to indicate if window events should be delayed until the beginning of frames,
-        // just before running the Game.Window.RunCallback
+        // Switch to indicate if window events should be delayed until the beginning of frames, when the game calls ProcessWindowEvents
         private const bool DelayWindowEvents = true;
 
         // Every file the manager makes in the cache: pipelines-<uuid>.bin, and pipelines-<uuid>.bin.<guid>.tmp while one is written
@@ -148,10 +147,6 @@ namespace Stride.Games
         /// </summary>
         private void GameOnWindowCreated(object sender, EventArgs eventArgs)
         {
-            // Place ourselves first (in case drawing/present is after, we better rebuild device before that if necessary)
-            if (DelayWindowEvents)
-                game.Window.RunCallback = Window_ProcessEventsDelayed + game.Window.RunCallback;
-
             game.Window.ClientSizeChanged += Window_ClientSizeChanged;
             game.Window.OrientationChanged += Window_OrientationChanged;
             game.Window.FullscreenChanged += Window_FullscreenChanged;
@@ -964,7 +959,7 @@ namespace Stride.Games
         /// <summary>
         ///   Processes windows events that require the Graphics Device to be recreated.
         /// </summary>
-        private void Window_ProcessEventsDelayed()
+        internal void ProcessWindowEvents()
         {
             // When embedding a Form / Game in the Editor, various events such as WM_SIZE
             // might be forwarded by InputSourceWinforms.
@@ -974,7 +969,7 @@ namespace Stride.Games
             // (i.e. waiting on Shader compilation).
             //
             // This is a big no no if we try to resize a Swap Chain in the middle of rendering!
-            // So we delay their process during Run() callback (which is before/after Swap Chain Present).
+            // So the game processes them at the start of a tick, between two presents.
             bool needApplyChanges = false;
 
             if (hasWindowClientSizeChanged)

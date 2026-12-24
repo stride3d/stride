@@ -59,15 +59,5 @@ internal class GameWindowHeadless : GameWindow<object>
         height = gameContext.RequestedHeight > 0 ? gameContext.RequestedHeight : 600;
     }
 
-    internal override void Run()
-    {
-        InitCallback?.Invoke();
-
-        while (!Exiting)
-        {
-            RunCallback?.Invoke();
-        }
-
-        ExitCallback?.Invoke();
-    }
+    internal override bool ProcessEvents() => true;
 }

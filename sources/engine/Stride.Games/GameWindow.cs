@@ -292,14 +292,6 @@ namespace Stride.Games
 
         protected internal abstract void Initialize(GameContext gameContext);
 
-        internal bool Exiting;
-
-        internal Action InitCallback;
-
-        internal Action RunCallback;
-
-        internal Action ExitCallback;
-        
         private bool isFullscreen;
 
         private bool fullscreenIsBorderlessWindow;
@@ -307,7 +299,20 @@ namespace Stride.Games
         // The full-screen state the GraphicsDeviceManager last applied: it stays set while a requested leave is pending
         private bool isFullscreenApplied;
 
-        internal abstract void Run();
+        /// <summary>
+        /// Reads the events that arrived since the last call, without waiting for new ones.
+        /// </summary>
+        /// <returns><see langword="false"/> once the window is closed.</returns>
+        internal abstract bool ProcessEvents();
+
+        /// <summary>
+        /// Raises <see cref="Closing"/>, then destroys the window.
+        /// </summary>
+        internal void Close()
+        {
+            OnClosing(this, EventArgs.Empty);
+            Destroy();
+        }
 
         /// <summary>
         /// Sets the size of the client area, in window coordinates (points; equals pixels on Windows),

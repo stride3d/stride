@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 #if STRIDE_UI_WINFORMS || STRIDE_UI_WPF
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
@@ -32,6 +31,8 @@ namespace Stride.Games
         private WindowHandle windowHandle;
 
         private Form form;
+
+        private WindowsMessageLoop messageLoop;
 
         private bool isFullScreenMaximized;
         private FormBorderStyle savedFormBorderStyle;
@@ -251,44 +252,17 @@ namespace Stride.Games
             }
         }
 
-        internal override void Run()
+        internal override bool ProcessEvents()
         {
-            Debug.Assert(InitCallback != null, $"{nameof(InitCallback)} is null");
-            Debug.Assert(RunCallback != null, $"{nameof(RunCallback)} is null");
+            // The app reads the events of the thread itself
+            if (GameContext.IsUserManagingRun)
+                return true;
 
-            // Initialize the init callback
-            InitCallback();
+            if (Control == null)
+                return false;
 
-            Debug.Assert(GameContext is GameContextWinforms, "There is only one possible descendant of GameContext<Control>.");
-            var context = (GameContextWinforms)GameContext;
-            if (context.IsUserManagingRun)
-            {
-                context.RunCallback = RunCallback;
-                context.ExitCallback = ExitCallback;
-            }
-            else
-            {
-                var runCallback = new WindowsMessageLoop.RenderCallback(RunCallback);
-                // Run the rendering loop
-                try
-                {
-                    WindowsMessageLoop.Run(Control, () =>
-                    {
-                        if (Exiting)
-                        {
-                            OnClosing(this, EventArgs.Empty);
-                            Destroy();
-                            return;
-                        }
-
-                        runCallback();
-                    });
-                }
-                finally
-                {
-                    ExitCallback?.Invoke();
-                }
-            }
+            messageLoop ??= new WindowsMessageLoop(Control);
+            return messageLoop.NextFrame();
         }
 
         public override IMessageLoop CreateUserManagedMessageLoop()
@@ -510,6 +484,9 @@ namespace Stride.Games
         protected override void Destroy()
         {
             RestoreDisplayMode();
+
+            messageLoop?.Dispose();
+            messageLoop = null;
 
             if (Control != null)
             {

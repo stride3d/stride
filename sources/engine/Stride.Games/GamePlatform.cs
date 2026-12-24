@@ -39,8 +39,6 @@ namespace Stride.Games
         // FindBestDevices runs again on each device change: warn once per adapter
         private static readonly HashSet<long> skippedAdaptersWarned = [];
 
-        private bool hasExitRan = false;
-
         protected readonly GameBase game;
 
         protected readonly IServiceRegistry Services;
@@ -50,7 +48,7 @@ namespace Stride.Games
         // Shared mobile (Android/iOS) app-lifecycle marshalling. The OS delivers lifecycle
         // callbacks on the UI/main thread, but window activation, the Suspend event and the
         // pre-suspend GPU drain must run on the game thread. Platform layers call the Notify*
-        // methods; the work is applied from OnRunCallback via ProcessPendingAppLifecycle.
+        // methods; GameBase.Tick applies the work with ProcessPendingAppLifecycle.
         private readonly object lifecycleLock = new object();
         private readonly AutoResetEvent suspendDrained = new AutoResetEvent(false);
         private volatile bool lifecyclePending;
@@ -85,8 +83,6 @@ namespace Stride.Games
         public event EventHandler<EventArgs> Activated;
 
         public event EventHandler<EventArgs> Deactivated;
-
-        public event EventHandler<EventArgs> Exiting;
 
         public event EventHandler<EventArgs> Idle;
 
@@ -126,103 +122,24 @@ namespace Stride.Games
         }
 
         /// <summary>
-        /// If <c>true</c>, <see cref="GameBase.Run(GameContext)"/> is blocking until the game is exited, i.e. internal main loop is used.
-        /// If <c>false</c>, <see cref="GameBase.Run(GameContext)"/> returns immediately and the caller has to manage the main loop by invoking the <see cref="GameWindow.RunCallback"/>.
-        /// </summary>
-        public bool IsBlockingRun { get; protected set; }
-
-        /// <summary>
         /// Checks, before the game starts, that the device can run it, and tells the player when it can't.
         /// </summary>
         /// <returns><see langword="false"/> when the player was told that the device can't run the game.</returns>
         internal virtual bool CheckDeviceCanRun(GameContext gameContext) => true;
 
-        public void Run(GameContext gameContext)
-        {
-            IsBlockingRun = !gameContext.IsUserManagingRun;
-
-            gameWindow = CreateWindow(gameContext);
-
-            // Register on Activated
-            gameWindow.Activated += OnActivated;
-            gameWindow.Deactivated += OnDeactivated;
-            gameWindow.InitCallback = OnInitCallback;
-            gameWindow.RunCallback = OnRunCallback;
-
-            WindowCreated?.Invoke(this, EventArgs.Empty);
-
-            gameWindow.Run();
-        }
-
-        private void OnRunCallback()
-        {
-            // Apply any app-lifecycle transitions queued by the OS thread, on the game thread.
-            if (lifecyclePending)
-                ProcessPendingAppLifecycle();
-
-            // If/else outside of try-catch to separate user-unhandled exceptions properly
-            var unhandledException = game.UnhandledExceptionInternal;
-            if (unhandledException != null)
-            {
-                // Catch exceptions and transmit them to UnhandledException event
-                try
-                {
-                    Tick();
-                }
-                catch (Exception e)
-                {
-                    // Some system was listening for exceptions
-                    unhandledException(this, new GameUnhandledExceptionEventArgs(e, false));
-                    game.Exit();
-                }
-            }
-            else
-            {
-                Tick();
-            }
-        }
-
-        private void OnInitCallback()
+        /// <summary>
+        /// Creates the window of the game.
+        /// </summary>
+        internal void CreateMainWindow(GameContext gameContext)
         {
             gameThreadId = Environment.CurrentManagedThreadId;
 
-            // If/else outside of try-catch to separate user-unhandled exceptions properly
-            var unhandledException = game.UnhandledExceptionInternal;
-            if (unhandledException != null)
-            {
-                // Catch exceptions and transmit them to UnhandledException event
-                try
-                {
-                    game.InitializeBeforeRun();
-                }
-                catch (Exception e)
-                {
-                    // Some system was listening for exceptions
-                    unhandledException(this, new GameUnhandledExceptionEventArgs(e, false));
-                    game.Exit();
-                }
-            }
-            else
-            {
-                game.InitializeBeforeRun();
-            }
-        }
+            gameWindow = CreateWindow(gameContext);
 
-        private void Tick()
-        {
-            game.Tick();
+            gameWindow.Activated += OnActivated;
+            gameWindow.Deactivated += OnDeactivated;
 
-            if (!IsBlockingRun && game.IsExiting && !hasExitRan)
-            {
-                hasExitRan = true;
-                OnExiting(this, EventArgs.Empty);
-            }
-        }
-
-        public virtual void Exit()
-        {
-            // Notifies that the GameWindow should exit.
-            gameWindow.Exiting = true;
+            WindowCreated?.Invoke(this, EventArgs.Empty);
         }
 
         protected void OnActivated(object source, EventArgs e)
@@ -233,11 +150,6 @@ namespace Stride.Games
         protected void OnDeactivated(object source, EventArgs e)
         {
             Deactivated?.Invoke(this, e);
-        }
-
-        protected void OnExiting(object source, EventArgs e)
-        {
-            Exiting?.Invoke(this, e);
         }
 
         protected void OnIdle(object source, EventArgs e)
@@ -316,8 +228,14 @@ namespace Stride.Games
             lifecyclePending = true;
         }
 
-        private void ProcessPendingAppLifecycle()
+        /// <summary>
+        /// Applies the changes of the app that the OS reported since the last call. Called on the game thread.
+        /// </summary>
+        internal void ProcessPendingAppLifecycle()
         {
+            if (!lifecyclePending)
+                return;
+
             bool activate, deactivate, foreground, background;
             lock (lifecycleLock)
             {
@@ -493,7 +411,6 @@ namespace Stride.Games
 
             Activated = null;
             Deactivated = null;
-            Exiting = null;
             Idle = null;
             Resume = null;
             Suspend = null;

@@ -36,8 +36,7 @@ namespace Stride.Games
     /// <remarks>
     ///   <para>
     ///     This class provides platform-specific functionality for running Games on desktop environments.
-    ///     It ensures proper initialization of platform-dependent subsystems. and configures the platform's
-    ///     run loop to be blocking by default.
+    ///     It ensures proper initialization of platform-dependent subsystems.
     ///   </para>
     ///   <para>
     ///     Use this class when targeting desktop platforms such as Windows.
@@ -51,8 +50,6 @@ namespace Stride.Games
         /// <param name="game">The Game associated with this platform.</param>
         public GamePlatformDesktop(GameBase game) : base(game)
         {
-            IsBlockingRun = true;
-
 #if (STRIDE_UI_WINFORMS || STRIDE_UI_WPF)
             if (Platform.Type == PlatformType.Windows)
             {
