@@ -89,6 +89,42 @@ public sealed class TemplateVerifierTests : IDisposable
     }
 
     [Fact]
+    public void TheProjectOfThisMachinesPlatformIsAskedFor()
+    {
+        // The platforms choice of a Stride template, whose own detection of the host can be wrong (on macOS, OSTYPE is
+        // not exported): here its default names no desktop platform
+        var shortName = Template(gameProject: Library(), symbols: """
+            "symbols": {
+              "platforms": {
+                "type": "parameter",
+                "datatype": "choice",
+                "allowMultipleValues": true,
+                "enableQuotelessLiterals": true,
+                "defaultValue": "android",
+                "choices": [ { "choice": "windows" }, { "choice": "linux" }, { "choice": "macos" }, { "choice": "android" } ]
+              }
+            },
+            "sources": [
+              {
+                "modifiers": [
+                  { "condition": "(!(platforms == \"windows\"))", "exclude": [ "MyTemplate.Windows/**" ] },
+                  { "condition": "(!(platforms == \"linux\"))", "exclude": [ "MyTemplate.Linux/**" ] },
+                  { "condition": "(!(platforms == \"macos\"))", "exclude": [ "MyTemplate.macOS/**" ] }
+                ]
+              }
+            ],
+            """);
+        foreach (var platform in new[] { "Windows", "Linux", "macOS" })
+            workspace.Write($"content/MyTemplate.{platform}/MyTemplate.{platform}.csproj", Library());
+        var host = OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : "Linux";
+
+        var (succeeded, log) = Run(shortName);
+
+        Assert.True(succeeded, log.ToText());
+        Assert.Contains(log.Messages, message => message.Text.EndsWith($"built TemplateCheck.Game, TemplateCheck.{host}", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ALeftoverWorkFolderIsEmptiedFirst()
     {
         var shortName = Template(gameProject: Library());
@@ -124,7 +160,7 @@ public sealed class TemplateVerifierTests : IDisposable
         """;
 
     // A project template in content/, with a game library: its short name is unique, as dotnet new may keep a template cache.
-    private string Template(string gameProject)
+    private string Template(string gameProject, string symbols = "")
     {
         var shortName = $"test-check-{Guid.NewGuid():N}";
         workspace.Write("content/.template.config/template.json", $$"""
@@ -136,6 +172,7 @@ public sealed class TemplateVerifierTests : IDisposable
               "shortName": "{{shortName}}",
               "sourceName": "MyTemplate",
               "preferNameDirectory": true,
+              {{symbols}}
               "tags": { "language": "C#", "type": "project" }
             }
             """);

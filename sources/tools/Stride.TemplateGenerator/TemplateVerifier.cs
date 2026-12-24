@@ -28,6 +28,13 @@ public sealed class TemplateVerifier
     private static string? HostPlatformSuffix
         => OperatingSystem.IsWindows() ? ".Windows" : OperatingSystem.IsLinux() ? ".Linux" : OperatingSystem.IsMacOS() ? ".macOS" : null;
 
+    /// <summary>
+    /// The value of the <c>platforms</c> choice of a Stride template that names this machine's platform. The template's
+    /// own <c>host</c> value can name another one: it detects macOS by the OSTYPE variable, which shells don't export.
+    /// </summary>
+    private static string? HostPlatformChoice
+        => OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsLinux() ? "linux" : OperatingSystem.IsMacOS() ? "macos" : null;
+
     /// <summary>The name of the project made from the template.</summary>
     private const string ProjectName = "TemplateCheck";
 
@@ -91,7 +98,7 @@ public sealed class TemplateVerifier
         var hive = Path.Combine(workPath, "hive");
         var projectPath = Path.Combine(workPath, ProjectName);
         if (!RunDotnet(logger, workPath, ["new", "install", Path.GetFullPath(ContentPath), "--debug:custom-hive", hive])
-            || !RunDotnet(logger, workPath, ["new", ShortName, "-n", ProjectName, "-o", projectPath, "--debug:custom-hive", hive]))
+            || !RunDotnet(logger, workPath, ["new", ShortName, "-n", ProjectName, "-o", projectPath, "--debug:custom-hive", hive, .. PlatformArguments(templateJson)]))
         {
             return Failed(logger, workPath);
         }
@@ -130,6 +137,19 @@ public sealed class TemplateVerifier
     {
         logger.Error($"Template '{ShortName}' does not build on its own. The project made from it is in {workPath}");
         return false;
+    }
+
+    /// <summary>
+    /// <c>--platforms</c> with this machine's platform, for a template that has the <c>platforms</c> choice (the
+    /// templates Stride's generator makes), so the project made has the platform project built here.
+    /// </summary>
+    private static string[] PlatformArguments(string templateJson)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(templateJson), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        var hasPlatforms = document.RootElement.TryGetProperty("symbols", out var symbols)
+            && symbols.ValueKind == JsonValueKind.Object
+            && symbols.TryGetProperty("platforms", out _);
+        return hasPlatforms && HostPlatformChoice is { } choice ? ["--platforms", choice] : [];
     }
 
     private static bool IsItemTemplate(string templateJson)
