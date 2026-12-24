@@ -73,4 +73,9 @@ public enum AppContextType
     ///   Used for automated testing with software renderers (e.g. Lavapipe).
     /// </summary>
     Headless,
+
+    /// <summary>
+    ///   The <c>Game</c> runs in a WinUI 3 <c>SwapChainPanel</c>.
+    /// </summary>
+    WinUI3,
 }
