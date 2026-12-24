@@ -86,6 +86,7 @@
     <Compile Include="TestTangentImport.cs" />
     <Compile Include="TestModelComponentMorphs.cs" />
     <Compile Include="TestModelAssetLod.cs" />
+    <Compile Include="TestModelLodImport.cs" />
     <Compile Include="TestModelAssetMorphTargetNames.cs" />
     <Compile Include="TestDependencyResolver.cs" />
     <Compile Include="TestEffectLogStore.cs" />

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using Silk.NET.Assimp;
 using Stride.Animations;
 using Stride.Assets;
@@ -29,6 +30,8 @@ namespace Stride.Importer.ThreeD
 {
     public class MeshConverter
     {
+        private static readonly Regex LodSuffix = new(@"_LOD(\d+)(-\d+)?(_\d+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         static MeshConverter()
         {
             if (Platform.Type == PlatformType.Windows)
@@ -370,6 +373,7 @@ namespace Stride.Importer.ThreeD
                         Name = meshInfo.Name,
                         MaterialIndex = meshSlots?[i] ?? meshInfo.MaterialIndex,
                         NodeIndex = nodeIndex,
+                        LodLevel = GetLodLevel(meshInfo.Name, nodes[nodeIndex].Name),
                         MorphTargets = meshInfo.MorphTargets,
                     };
 
@@ -394,6 +398,24 @@ namespace Stride.Importer.ThreeD
 
 
             return modelData;
+        }
+
+        /// <summary>
+        /// Gets the LOD level of a mesh from the <c>_LOD&lt;n&gt;</c> suffix of its name, or else of the name of its node.
+        /// </summary>
+        /// <remarks>
+        /// The suffix ignores case. It can be followed by the <c>_1</c>, <c>_2</c>… that make duplicate names unique
+        /// and by the <c>-0</c>, <c>-1</c>… that Assimp gives the primitives of a glTF mesh.
+        /// </remarks>
+        /// <returns>The level, or 0 when neither name has the suffix.</returns>
+        private static int GetLodLevel(string meshName, string nodeName)
+        {
+            var match = LodSuffix.Match(meshName);
+            if (!match.Success)
+                match = LodSuffix.Match(nodeName);
+            if (!match.Success || !int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var level))
+                return 0;
+            return level;
         }
 
         private unsafe Dictionary<IntPtr, IntPtr> GenerateBoneToNodeMap(Scene* scene, Dictionary<IntPtr, int> nodePointerToNodeIndex, Dictionary<string, List<IntPtr>> duplicateNodeNameToNodePointers)

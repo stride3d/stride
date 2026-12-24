@@ -249,6 +249,7 @@ namespace Stride.Assets.Models
                 foreach (var meshesPerDrawCall in meshesByNode.GroupBy(x => x,
                     new AnonymousEqualityComparer<Mesh>((x, y) =>
                     x.MaterialIndex == y.MaterialIndex // Same material
+                    && x.LodLevel == y.LodLevel // Same LOD level
                     && (ReferenceEquals(x, y) || (x.MorphTargets == null && y.MorphTargets == null)) // Preserve each morph vertex domain.
                     && ArrayExtensions.ArraysEqual(x.Skinning?.Bones, y.Skinning?.Bones) // Same bones
                     && CompareParameters(model, x, y) // Same parameters
@@ -279,6 +280,7 @@ namespace Stride.Assets.Models
                             Name = baseMesh.Name,
                             Draw = generatedMesh,
                             NodeIndex = baseMesh.NodeIndex,
+                            LodLevel = baseMesh.LodLevel,
                             Skinning = baseMesh.Skinning,
                         });
                     }
