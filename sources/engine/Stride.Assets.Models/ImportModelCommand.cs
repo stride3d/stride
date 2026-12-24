@@ -43,7 +43,7 @@ namespace Stride.Assets.Models
             ScaleImport = 1.0f;
 
             // Increase it every time the import result changes, to rebuild every model and animation
-            Version = 6;
+            Version = 7;
         }
 
         private string ContextAsString => $"model [{Location}] from import [{SourcePath}]";
