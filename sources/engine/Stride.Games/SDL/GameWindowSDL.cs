@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 #if STRIDE_UI_SDL
 using System;
-using System.Diagnostics;
 using Silk.NET.SDL;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
@@ -24,6 +23,8 @@ namespace Stride.Games
         private bool isMouseCurrentlyHidden;
 
         private Window window;
+
+        private SDLMessageLoop messageLoop;
 
         private WindowHandle windowHandle;
 
@@ -145,43 +146,17 @@ namespace Stride.Games
             OnClosing(this, new EventArgs());
         }
 
-        internal override void Run()
+        internal override bool ProcessEvents()
         {
-            Debug.Assert(InitCallback != null, $"{nameof(InitCallback)} is null");
-            Debug.Assert(RunCallback != null, $"{nameof(RunCallback)} is null");
+            // The app reads the events of the thread itself
+            if (GameContext.IsUserManagingRun)
+                return true;
 
-            // Initialize the init callback
-            InitCallback();
+            if (window == null)
+                return false;
 
-            var context = (GameContextSDL)GameContext;
-            if (context.IsUserManagingRun)
-            {
-                context.RunCallback = RunCallback;
-                context.ExitCallback = ExitCallback;
-            }
-            else
-            {
-                var runCallback = new SDLMessageLoop.RenderCallback(RunCallback);
-                // Run the rendering loop
-                try
-                {
-                    SDLMessageLoop.Run(window, () =>
-                    {
-                        if (Exiting)
-                        {
-                            OnClosing(this, EventArgs.Empty);
-                            Destroy();
-                            return;
-                        }
-
-                        runCallback();
-                    });
-                }
-                finally
-                {
-                    ExitCallback?.Invoke();
-                }
-            }
+            messageLoop ??= new SDLMessageLoop(window);
+            return messageLoop.NextFrame();
         }
 
         public override IMessageLoop CreateUserManagedMessageLoop()
@@ -425,6 +400,9 @@ namespace Stride.Games
 
         protected override void Destroy()
         {
+            messageLoop?.Dispose();
+            messageLoop = null;
+
             if (window != null)
             {
                 window.Dispose();

@@ -34,8 +34,7 @@ namespace Stride.Games
     /// RenderLoop provides a rendering loop infrastructure. See remarks for usage. 
     /// </summary>
     /// <remarks>
-    /// Use static <see cref="Run(System.Windows.Forms.Control,SharpDX.Windows.RenderLoop.RenderCallback)"/>  
-    /// method to directly use a renderloop with a render callback or use your own loop:
+    /// Call it from your own loop:
     /// <code>
     /// control.Show();
     /// using (var loop = new RenderLoop(control))
@@ -183,42 +182,6 @@ namespace Stride.Games
         public void Dispose()
         {
             Control = null;
-        }
-
-        /// <summary>
-        /// Delegate for the rendering loop.
-        /// </summary>
-        public delegate void RenderCallback();
-
-        /// <summary>
-        /// Runs the specified main loop in the specified context.
-        /// </summary>
-        public static void Run(ApplicationContext context, RenderCallback renderCallback)
-        {
-            Run(context.MainForm, renderCallback);
-        }
-
-        /// <summary>
-        /// Runs the specified main loop for the specified windows form.
-        /// </summary>
-        /// <param name="form">The form.</param>
-        /// <param name="renderCallback">The rendering callback.</param>
-        /// <param name="useApplicationDoEvents">if set to <c>true</c> indicating whether the render loop should use the default <see cref="Application.DoEvents"/> instead of a custom window message loop lightweight for GC. Default is false.</param>
-        /// <exception cref="System.ArgumentNullException">form
-        /// or
-        /// renderCallback</exception>
-        public static void Run(Control form, RenderCallback renderCallback, bool useApplicationDoEvents = false)
-        {
-            if (form == null) throw new ArgumentNullException("form");
-            if (renderCallback == null) throw new ArgumentNullException("renderCallback");
-
-            using (var renderLoop = new WindowsMessageLoop(form) { UseApplicationDoEvents = useApplicationDoEvents })
-            {
-                while (renderLoop.NextFrame())
-                {
-                    renderCallback();
-                }
-            }
         }
    }
 }

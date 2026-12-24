@@ -48,7 +48,11 @@ namespace Stride.Games
         private readonly GamePlatform gamePlatform;
         private IGraphicsDeviceService graphicsDeviceService;
         protected IGraphicsDeviceManager graphicsDeviceManager;
-        private bool isEndRunRequired;
+        private bool isStarted;
+        private bool isInRun;
+        private bool isWindowClosed;
+        private bool hasRaisedExiting;
+        private bool isTicking;
         private bool suppressDraw;
         private bool beginDrawOk;
 
@@ -100,7 +104,6 @@ namespace Stride.Games
             gamePlatform = GamePlatform.Create(this);
             gamePlatform.Activated += GamePlatform_Activated;
             gamePlatform.Deactivated += GamePlatform_Deactivated;
-            gamePlatform.Exiting += GamePlatform_Exiting;
             gamePlatform.WindowCreated += GamePlatformOnWindowCreated;
 
             // Setup registry
@@ -298,12 +301,14 @@ namespace Stride.Games
         /// <summary>
         /// Access to the throttler used to set the minimum time allowed between each updates.
         /// </summary>
+        /// <remarks>Only <see cref="Run(GameContext)"/> applies it: an app that calls <see cref="Tick"/> sets the pace itself.</remarks>
         public ThreadThrottler WindowMinimumUpdateRate { get; }
 
         /// <summary>
         /// Access to the throttler used to set the minimum time allowed between each updates while the window is minimized and,
         /// depending on <see cref="TreatNotFocusedLikeMinimized"/>, while unfocused.
         /// </summary>
+        /// <inheritdoc cref="WindowMinimumUpdateRate" path="/remarks"/>
         public ThreadThrottler MinimizedMinimumUpdateRate { get; }
 
         /// <summary>
@@ -341,11 +346,6 @@ namespace Stride.Games
 
         #endregion
 
-        internal EventHandler<GameUnhandledExceptionEventArgs> UnhandledExceptionInternal
-        {
-            get { return UnhandledException; }
-        }
-
         #region Public Methods and Operators
 
         /// <summary>
@@ -354,7 +354,6 @@ namespace Stride.Games
         public void Exit()
         {
             IsExiting = true;
-            gamePlatform.Exit();
         }
 
         /// <summary>
@@ -435,6 +434,37 @@ namespace Stride.Games
         /// <exception cref="System.InvalidOperationException">Cannot run this instance while it is already running</exception>
         public void Run(GameContext gameContext = null)
         {
+            Start(gameContext);
+
+            if (!isStarted || Context.IsUserManagingRun)
+                return;
+
+            isInRun = true;
+            try
+            {
+                Func<bool> tick = Tick;
+                while (CallAndReportException(tick))
+                {
+                }
+
+                Stop();
+            }
+            finally
+            {
+                isInRun = false;
+                isStarted = false;
+                IsRunning = false;
+            }
+        }
+
+        /// <summary>
+        /// Creates the window and the device, and initializes the game. Then call <see cref="Tick"/> for each frame, and <see cref="Stop"/> at the end.
+        /// </summary>
+        /// <param name="gameContext">The window context for this game.</param>
+        /// <remarks>On Android, it returns without starting the game when Stride can't use the GPU, once the player closed the message that says so.</remarks>
+        /// <exception cref="InvalidOperationException">The game is already running.</exception>
+        public void Start(GameContext gameContext = null)
+        {
             if (IsRunning)
             {
                 throw new InvalidOperationException("Cannot run this instance while it is already running");
@@ -480,25 +510,81 @@ namespace Stride.Games
                 Context.RequestedGraphicsProfile = graphicsDeviceManagerImpl.PreferredGraphicsProfile;
                 Context.DeviceCreationFlags = graphicsDeviceManagerImpl.DeviceCreationFlags;
 
-                gamePlatform.Run(Context);
+                gamePlatform.CreateMainWindow(Context);
 
-                if (gamePlatform.IsBlockingRun)
+                CallAndReportException(() =>
                 {
-                    // If the previous call was blocking, then we can call Endrun
-                    EndRun();
-                }
-                else
+                    InitializeBeforeRun();
+                    return true;
+                });
+
+                if (Context.IsUserManagingRun)
                 {
-                    // EndRun will be executed on Game.Exit
-                    isEndRunRequired = true;
+                    Func<bool> tick = Tick;
+                    Context.RunCallback = () => CallAndReportException(tick);
                 }
+
+                isStarted = true;
             }
             finally
             {
-                if (!isEndRunRequired)
-                {
+                if (!isStarted)
                     IsRunning = false;
-                }
+            }
+        }
+
+        /// <summary>
+        /// Ends a game that <see cref="Start"/> started: closes its window and calls <see cref="EndRun"/>.
+        /// </summary>
+        /// <remarks>
+        /// Call it between two ticks: code that runs in a frame calls <see cref="Exit"/> instead. <br/>
+        /// When <see cref="GameContext.IsUserManagingRun"/> is set, the app closes the window itself.
+        /// </remarks>
+        public void Stop()
+        {
+            if (!isStarted)
+                return;
+
+            isStarted = false;
+
+            if (Context.IsUserManagingRun)
+            {
+                IsExiting = true;
+                EndUserManagedRun();
+                return;
+            }
+
+            try
+            {
+                if (!isWindowClosed)
+                    Window.Close();
+
+                EndRun();
+            }
+            finally
+            {
+                IsRunning = false;
+            }
+        }
+
+        /// <summary>
+        /// Calls the action. When <see cref="UnhandledException"/> has a handler, an exception goes to it and the game exits.
+        /// </summary>
+        private bool CallAndReportException(Func<bool> action)
+        {
+            // Outside of the try-catch, so that a debugger stops where a user-unhandled exception is thrown
+            if (UnhandledException is not { } handler)
+                return action();
+
+            try
+            {
+                return action();
+            }
+            catch (Exception e)
+            {
+                handler(this, new GameUnhandledExceptionEventArgs(e, false));
+                Exit();
+                return true;
             }
         }
 
@@ -522,28 +608,69 @@ namespace Stride.Games
         }
 
         /// <summary>
-        /// Updates the game's clock and calls Update and Draw.
+        /// Runs one frame: reads the events of the window, updates the game when it is due, and draws it.
         /// </summary>
-        public void Tick()
+        /// <returns><see langword="false"/> once the game exits or its window is closed.</returns>
+        /// <remarks>
+        /// When <see cref="GameContext.IsUserManagingRun"/> is set, the app reads the events of the window itself. <br/>
+        /// A tick called during another one does nothing.
+        /// </remarks>
+        public bool Tick()
         {
+            if (!isStarted)
+                return false;
+
+            // Reading the events of the thread can call a handler of the app that ticks the game, such as a timer
+            if (isTicking)
+                return true;
+
+            isTicking = true;
+            try
+            {
+                return TickCore();
+            }
+            finally
+            {
+                isTicking = false;
+            }
+        }
+
+        private bool TickCore()
+        {
+            if (Context.IsUserManagingRun && IsExiting)
+            {
+                EndUserManagedRun();
+                return false;
+            }
+
+            if (!Window.ProcessEvents())
+            {
+                isWindowClosed = true;
+                return false;
+            }
+
+            if (IsExiting)
+                return false;
+
+            ((GraphicsDeviceManager)graphicsDeviceManager).ProcessWindowEvents();
+            gamePlatform.ProcessPendingAppLifecycle();
+
             lock (TickLock)
             {
-                // If this instance is existing, then don't make any further update/draw
-                if (IsExiting)
-                {
-                    CheckEndRun();
-                    return;
-                }
-
                 // If this instance is not active, sleep for an inactive sleep time
                 if (!IsActive)
-                {
                     Thread.Sleep(InactiveSleepTime);
-                    return;
-                }
-
-                RawTickProducer();
+                else if (!IsExiting)
+                    RawTickProducer();
             }
+
+            if (Context.IsUserManagingRun && IsExiting)
+            {
+                EndUserManagedRun();
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -623,7 +750,7 @@ namespace Stride.Games
                 RawTick(singleFrameElapsedTime, updateCount, drawLag / (float)TargetElapsedTime.Ticks, drawFrame);
 
                 var window = gamePlatform.MainWindow;
-                if (gamePlatform.IsBlockingRun) // throttle fps if Game.Tick() called from internal main loop
+                if (isInRun) // Only the loop of Run limits the frame rate
                 {
                     if (window.IsMinimized || window.Visible == false || (window.Focused == false && TreatNotFocusedLikeMinimized))
                     {
@@ -730,17 +857,21 @@ namespace Stride.Games
                         EndDraw(drawFrame && !IsExiting);
                     }
                 }
-
-                CheckEndRun();
             }
         }
 
-        private void CheckEndRun()
+        private void EndUserManagedRun()
         {
-            if (IsExiting && IsRunning && isEndRunRequired)
+            if (IsRunning)
             {
                 EndRun();
                 IsRunning = false;
+            }
+
+            if (!hasRaisedExiting)
+            {
+                hasRaisedExiting = true;
+                OnExiting(this, EventArgs.Empty);
             }
         }
 
@@ -763,6 +894,8 @@ namespace Stride.Games
         protected override void Destroy()
         {
             base.Destroy();
+
+            isStarted = false;
 
             lock (this)
             {
@@ -1015,11 +1148,6 @@ namespace Stride.Games
                 IsActive = false;
                 OnDeactivated(this, EventArgs.Empty);
             }
-        }
-
-        private void GamePlatform_Exiting(object sender, EventArgs e)
-        {
-            OnExiting(this, EventArgs.Empty);
         }
 
         private void SetupGraphicsDeviceEvents()
