@@ -31,6 +31,12 @@ namespace Stride.Assets.Presentation.ViewModel
                     return false;
                 }
 
+                if (!EntityReferenceViewModel.IsInAssetOf(entity, TargetNode))
+                {
+                    message = EntityReferenceViewModel.OtherAssetMessage;
+                    return false;
+                }
+
                 bool isCompatible = entity.AssetSideEntity.Components.Any(x => TargetNode.Type.IsInstanceOfType(x));
                 if (!isCompatible)
                 {
