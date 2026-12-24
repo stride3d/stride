@@ -63,6 +63,18 @@ public sealed class TestModelLodImport : IDisposable
         Assert.Equal([0, 1, 1], model.Meshes.Select(x => x.LodLevel).Order());
     }
 
+    [Theory]
+    [InlineData(new[] { "Rock_LOD2" }, new[] { 0 })]
+    [InlineData(new[] { "Rock_LOD0", "Rock_LOD2" }, new[] { 0, 1 })]
+    [InlineData(new[] { "Rock_LOD1", "Rock_LOD3", "Rock_LOD7" }, new[] { 0, 1, 2 })]
+    [InlineData(new[] { "Rock_LOD2000000000" }, new[] { 0 })]
+    public void TheLevelsOfAModelAreNumberedFrom0WithoutGaps(string[] meshNames, int[] levels)
+    {
+        var model = Import("model.gltf", Gltf(meshNames));
+
+        Assert.Equal(levels, model.Meshes.Select(x => x.LodLevel).Order());
+    }
+
     [Fact]
     public void NamesWithoutSuffixImportAtLevel0()
     {

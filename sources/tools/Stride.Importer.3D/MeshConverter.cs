@@ -396,18 +396,33 @@ namespace Stride.Importer.ThreeD
                 }
             }
 
+            RenumberLodLevels(modelData);
 
             return modelData;
         }
 
         /// <summary>
-        /// Gets the LOD level of a mesh from the <c>_LOD&lt;n&gt;</c> suffix of its name, or else of the name of its node.
+        /// Renumbers the LOD levels present in the model as 0, 1, 2… in ascending order, so there are no more levels than meshes.
+        /// </summary>
+        private static void RenumberLodLevels(Model model)
+        {
+            var presentLevels = new SortedSet<int>();
+            foreach (var mesh in model.Meshes)
+                presentLevels.Add(mesh.LodLevel);
+
+            var levels = new List<int>(presentLevels);
+            foreach (var mesh in model.Meshes)
+                mesh.LodLevel = levels.BinarySearch(mesh.LodLevel);
+        }
+
+        /// <summary>
+        /// Gets the number <c>n</c> of the <c>_LOD&lt;n&gt;</c> suffix of the name of a mesh, or else of the name of its node.
         /// </summary>
         /// <remarks>
         /// The suffix ignores case. It can be followed by the <c>_1</c>, <c>_2</c>… that make duplicate names unique
         /// and by the <c>-0</c>, <c>-1</c>… that Assimp gives the primitives of a glTF mesh.
         /// </remarks>
-        /// <returns>The level, or 0 when neither name has the suffix.</returns>
+        /// <returns>The number, or 0 when neither name has the suffix.</returns>
         private static int GetLodLevel(string meshName, string nodeName)
         {
             var match = LodSuffix.Match(meshName);
