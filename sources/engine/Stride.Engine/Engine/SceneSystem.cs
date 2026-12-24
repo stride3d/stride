@@ -7,7 +7,6 @@ using Stride.Core;
 using Stride.Core.Diagnostics;
 using Stride.Core.Mathematics;
 using Stride.Core.Serialization.Contents;
-using Stride.Engine.Design;
 using Stride.Games;
 using Stride.Graphics;
 using Stride.Rendering;
@@ -78,24 +77,7 @@ namespace Stride.Engine
         /// </summary>
         public bool SplashScreenEnabled { get; set; }
 
-        /// <summary>
-        /// Gets or sets the graphics compositor which renders the game.
-        /// </summary>
-        /// <remarks>
-        /// Setting a compositor gives its render system the LOD bias of the <see cref="RenderingSettings"/> of the game.
-        /// </remarks>
-        public GraphicsCompositor GraphicsCompositor
-        {
-            get => graphicsCompositor;
-            set
-            {
-                graphicsCompositor = value;
-                if (value != null)
-                    ApplyLodBias(value);
-            }
-        }
-
-        private GraphicsCompositor graphicsCompositor;
+        public GraphicsCompositor GraphicsCompositor { get; set; }
 
         private Task<Scene> sceneTask;
         private Task<GraphicsCompositor> compositorTask;
@@ -153,13 +135,6 @@ namespace Stride.Engine
             // Create the drawing context
             renderContext = RenderContext.GetShared(Services);
             renderDrawContext = new RenderDrawContext(Services, renderContext, graphicsContext);
-        }
-
-        private void ApplyLodBias(GraphicsCompositor compositor)
-        {
-            var settings = Services.GetService<IGameSettingsService>()?.Settings;
-            if (settings != null)
-                compositor.RenderSystem.LodBias = settings.GetOrCreateConfiguration<RenderingSettings>().LodBias;
         }
 
         protected override void Destroy()

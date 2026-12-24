@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Stride.Core.Mathematics;
-using Stride.Engine.Design;
 using Stride.Games;
 using Stride.Graphics;
 using Stride.Graphics.Regression;
@@ -649,27 +648,6 @@ public class TestModelLodInstancing : GameTestBase
 
             game.entity.Remove<InstancingComponent>();
             await game.WaitFrames();
-        });
-    }
-
-    [Fact]
-    public void AnAssignedCompositorGetsTheLodBiasOfTheRenderingSettings()
-    {
-        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
-        Run(game, async () =>
-        {
-            await game.WaitFrames();
-            var settings = game.Services.GetService<IGameSettingsService>().Settings.GetOrCreateConfiguration<RenderingSettings>();
-            var previousBias = settings.LodBias;
-            var previousCompositor = game.SceneSystem.GraphicsCompositor;
-            settings.LodBias = 2;
-            using var compositor = new GraphicsCompositor();
-            game.SceneSystem.GraphicsCompositor = compositor;
-            var bias = compositor.RenderSystem.LodBias;
-            settings.LodBias = previousBias;
-            game.SceneSystem.GraphicsCompositor = previousCompositor;
-
-            Assert.Equal(2, bias);
         });
     }
 }

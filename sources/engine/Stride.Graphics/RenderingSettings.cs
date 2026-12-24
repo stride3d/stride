@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
-using System.ComponentModel;
 using Stride.Core;
 using Stride.Data;
 
@@ -110,15 +109,5 @@ namespace Stride.Graphics
         /// <userdoc>The display orientations this game support.</userdoc>
         [DataMember(40)]
         public RequiredDisplayOrientation DisplayOrientation = RequiredDisplayOrientation.Default;
-
-        /// <summary>
-        /// The LOD bias, which scales the Screen size thresholds and the Cull size of every model.
-        /// </summary>
-        /// <userdoc>
-        /// Scales the Screen sizes at which models change LOD level or are culled. Above 1, models get coarser and are culled sooner.
-        /// </userdoc>
-        [DataMember(50)]
-        [DefaultValue(1f)]
-        public float LodBias = 1.0f;
     }
 }
