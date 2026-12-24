@@ -8,6 +8,7 @@ A maintainer checks your answer, then it is posted on the issue.
 
 - Only the problem of this issue counts. A pull request often fixes other problems too: leave them out.
 - Only the commits say what is in the release. The title and the description of the pull request are about all of its commits, so they never prove that something is released.
+- In `fixed`, claim only the exact case that the reporter had, as their example shows it. An error message or a commit message can name more cases, but you don't see the code that handles them. For example, when the reporter's texture is 1 pixel high and the message says "width or height of 1", write only about the height.
 - Check what the code of the commits in the release does without the missing commits. When you can't tell whether something works, don't say that it is fixed.
 
 ## Answer

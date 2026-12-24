@@ -70,8 +70,8 @@ The review issue is always the same one, and stays closed: an edit notifies nobo
 - **To post nothing:** reject the run. The next release removes the section.
 - **To run it again** (or for an older release): run the workflow on `master` with the tag, such as `releases/4.5.13`. It lists only the issues that don't have their comment yet.
 - **If it stops at a line of the section,** nothing was posted: fix the line, then re-run the failed job.
-- **Maybe fixed:** a pull request or a commit names these issues, without saying that it fixes them, or a backport has only some commits of the pull request. They start unticked: tick those that the release fixes.
-- **Fixed only in part:** when the release has only some commits of the pull request, Claude compares them with the missing ones, and writes the points of the comment under the issue: `Fixed:` and `Not yet:`. Check them against the commits, and edit them as needed. When nothing that matters is missing, there are no points, and the issue gets the normal message. The release with the rest can comment on an issue that had a `Not yet:` point again.
+- **Fixed in part:** when the release has only some commits of a pull request, Claude compares them with the missing ones. If something that matters is missing, the issue is at the top of the fixed ones, with the points of its comment: `Fixed:` and `Not yet:`. Check them against the commits, and edit them as needed. The release with the rest comments on the issue again. If nothing that matters is missing, the issue gets the normal message, and its line says what the missing commits change.
+- **Maybe fixed:** a pull request or a commit names these issues without saying that it fixes them, or Claude could not tell what a part of the fix does for them. They start unticked: tick those that the release fixes.
 - **Issues still open** are in the summary, without a comment. Close them if they are fixed.
 
 The workflow finds an issue when its pull request closes it, so write `Fixes #N` in the pull request, or in the commit when there is no pull request. It leaves out the issues closed as not planned or as duplicates.

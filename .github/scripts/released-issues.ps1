@@ -193,7 +193,7 @@ function Get-FixedIssues([string]$range) {
         if (-not $found["$number"].number) { continue }
         $sha = $closedByMessage[$number]
         $pullNumber = $named[$number].PullRequest
-        $issues[$number] = @{ Issue = $found["$number"]; By = @($sha ? (Format-Commit $sha) : "named by $($named[$number].By)$(if ($pullNumber) { & $count $pullNumber })"); Maybe = -not $sha }
+        $issues[$number] = @{ Issue = $found["$number"]; By = @($sha ? (Format-Commit $sha) : "named by $($named[$number].By)$(if ($pullNumber) { & $count $pullNumber })"); Maybe = -not $sha; Named = -not $sha }
         $issues[$number].Partly = if (-not $sha -and $pullNumber -and $partial[$pullNumber]) { @{ Number = $pullNumber; Commits = $partial[$pullNumber] } }
     }
     $issues
@@ -249,10 +249,10 @@ function Format-IssueTable($issues, [string]$by = 'Fixed by') {
 function Format-ReviewItem($entry) {
     $url = "https://github.com/$Repository/issues/$($entry.Issue.number)"
     $notes = @(
-        $entry.Maybe ? $entry.By : "fixed by $($entry.By -join ', ')"
+        $entry.Maybe ? $entry.By : "fixed $($entry.NotYet ? 'in part ' : '')by $($entry.By -join ', ')"
         if ($entry.Others) { "the others only change $($entry.Others)" }
         if ($entry.Maybe -and $entry.Issue.state -eq 'OPEN') { 'still open' }
-        if ($entry.Action -eq 'edit') { 'edits our comment about a beta' }
+        if ($entry.Action -eq 'edit' -and -not $entry.NotYet) { 'edits our comment about a beta' }
     ).ForEach({ $_ })
     $line = "- [$($entry.Maybe ? ' ' : 'x')] [#$($entry.Issue.number)]($url) $(Format-Text $entry.Issue.title) ($($notes -join ', '))"
     # A link through this address doesn't show on the issue it leads to
@@ -263,7 +263,7 @@ function Format-ReviewItem($entry) {
 
 # Sets, for each issue whose fix is only in part in the release, what it fixes and what is missing (Fixed, NotYet), as Claude
 # puts it for those who follow the issue. When nothing that matters to them is missing, sets what the missing commits change
-# (Others) instead. Without Claude, the points are the titles of the commits.
+# (Others) instead. Known is set when Claude answered: without it, the points are the titles of the commits.
 function Add-Points($entries) {
     $numbers = @($entries.ForEach({ $_.Issue.number; $_.Partly.Number }) | Select-Object -Unique)
     $texts = Get-RepositoryFields $numbers { "issueOrPullRequest(number: $($args[0])) { ... on Issue { title body } ... on PullRequest { title body } }" }
@@ -314,7 +314,8 @@ function Add-Points($entries) {
     foreach ($entry in $entries) {
         $result = $answers[[int]$entry.Issue.number]
         $answer = $result.structured_output
-        if ($answer -and -not $result.is_error) {
+        $entry.Known = $answer -and -not $result.is_error
+        if ($entry.Known) {
             if ($answer.complete) { $entry.Others = Format-Text $answer.others }
             else { $entry.Fixed, $entry.NotYet = @($answer.fixed.ForEach({ Format-Text $_ })), @($answer.not_yet.ForEach({ Format-Text $_ })) }
         } else {
@@ -346,7 +347,6 @@ function Invoke-List {
         $other = $before[[int]$entry.Issue.number]
         if ($other.Partly) {
             $entry.By = @($entry.By) + "in part in ``$From``"
-            $entry.Maybe = $true
         } elseif ($other -and ($entry.Maybe -or -not $other.Maybe)) {
             if (-not $entry.Maybe) { $already++ }
             continue
@@ -362,7 +362,16 @@ function Invoke-List {
     $maybe = @($maybe.Where({ $_.Action -ne 'none' }))
 
     $partly = @($maybe.Where({ $_.Partly }))
-    if ($partly) { Add-Points $partly }
+    if ($partly) {
+        Add-Points $partly
+        $sure = @($partly.Where({ $_.Known -and ($_.Fixed -or -not $_.NotYet) -and -not $_.Named -and $_.Issue.state -eq 'CLOSED' }))
+        foreach ($entry in $sure) { $entry.Maybe = $false }
+        $completed += $sure
+        # The partial fixes first, as their texts need a check
+        $todo = @($todo + $sure | Sort-Object { -not $_.NotYet }, { $_.Issue.number })
+        $maybe = @($maybe.Where({ $_.Maybe }))
+    }
+    $partial = @($todo.Where({ $_.NotYet }))
 
     $link = "[$version]($($release.html_url))"
     if ($isStable) {
@@ -382,7 +391,7 @@ function Invoke-List {
         "## Stride $version ([run]($runUrl))"
         ''
         "**Message:** $message"
-        if ($maybe) {
+        if ($partial -or $maybe) {
             ''
             "**Message for a part:** $partMessage"
         }
@@ -410,7 +419,7 @@ function Invoke-List {
     if ($open) { Add-IssueTable $lines $open "Still open, no comment ($($open.Count)): close them if they are fixed" }
     if ($maybe) { Add-IssueTable $lines $maybe "Maybe fixed ($($maybe.Count)): no comment, unless you tick them in the review" 'Why' }
     $lines | Set-Content $summaryFile
-    Write-Output "$($completed.Count) issues completed, $($post.Count) to post, $($edit.Count) to edit, $($open.Count) still open, $($maybe.Count) maybe fixed, $already already fixed in $From."
+    Write-Output "$($completed.Count) issues completed ($($partial.Count) in part), $($post.Count) to post, $($edit.Count) to edit, $($open.Count) still open, $($maybe.Count) maybe fixed, $already already fixed in $From."
 }
 
 # The sections of the review issue: the tag, the run and the text of each.
@@ -430,8 +439,8 @@ function Set-Sections([int]$number, $sections) {
         "The comments that [Release: Comment on Fixed Issues](https://github.com/$Repository/actions/workflows/released-issues.yml) is about to post on the issues that a release fixes. This issue stays closed, and each release uses it again."
         ''
         '- **Choose the issues:** each ticked issue gets the message of its release.'
-        '- **Maybe fixed:** either a pull request or a commit names the issue, without saying that it fixes it, or only some commits of the pull request are in the release. An issue that is still open stays open: close it yourself.'
-        '- **Only a part of the fix is in the release:** the points under an issue, `Fixed:` and `Not yet:`, are what its comment says. Claude wrote them from the commits: check them, and edit them as needed. An issue with a `Not yet:` point gets the message for a part, and the release with the rest can comment on it again. When nothing is missing, delete its points.'
+        '- **Fixed in part:** the points under an issue, `Fixed:` and `Not yet:`, are what its comment says. Claude wrote them from the commits: check them, and edit them as needed. An issue with a `Not yet:` point gets the message for a part, and the release with the rest can comment on it again. When nothing is missing, delete its points.'
+        '- **Maybe fixed:** a pull request or a commit names the issue without saying that it fixes it, or Claude could not tell what a part of the fix does for it. An issue that is still open stays open: close it yourself.'
         '- **Change the message:** edit it at the top of the section. For one issue only, add `  - Message: ` and its message under the issue. Keep each message and each point on one line.'
         ''
         'Then approve the run of the release. To post nothing, reject it. An issue without a milestone also gets the one of the release, such as `4.5`, if it exists.'
