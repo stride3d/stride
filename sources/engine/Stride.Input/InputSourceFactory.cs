@@ -43,6 +43,7 @@ namespace Stride.Input
                     goto default;
 #endif
                 case AppContextType.WinUI3:
+                case AppContextType.NativeSurface:
                 case AppContextType.Headless:
                     return null; // No platform source: headless has no input, and an embedding host adds a simulated source
                 default:
