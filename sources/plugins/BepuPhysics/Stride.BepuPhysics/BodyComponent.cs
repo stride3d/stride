@@ -38,6 +38,10 @@ public class BodyComponent : CollidableComponent
     [DataMemberIgnore]
     internal NRigidPose PreviousPose, CurrentPose;
 
+    /// <summary> Index in the simulation's list of awake bodies, negative when the body was asleep at the end of the last tick </summary>
+    [DataMemberIgnore]
+    internal int AwakeIndex = -1;
+
     /// <summary>
     /// Constraints that currently references this body, may not be attached if they are not in a valid state
     /// </summary>
@@ -512,6 +516,7 @@ public class BodyComponent : CollidableComponent
             Simulation.Bodies[bHandle.Value] = this;
 
             Simulation.CollidableMaterials.Allocate(bHandle) = new();
+            Simulation.TrackAwake(this);
         }
 
         if (InterpolationMode != InterpolationMode.None)
@@ -544,6 +549,7 @@ public class BodyComponent : CollidableComponent
 
         Simulation.Simulation.Bodies.Remove(BodyReference.Value.Handle);
         Simulation.Bodies[BodyReference.Value.Handle.Value] = null;
+        Simulation.UntrackAwake(this);
         if (InterpolationMode != InterpolationMode.None)
             Simulation.UnregisterInterpolated(this);
 
