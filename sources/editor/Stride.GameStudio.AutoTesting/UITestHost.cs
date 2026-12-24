@@ -17,7 +17,10 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using AvalonDock.Layout;
 using Stride.Assets.Editor.EntityFactories;
+using Stride.Assets.Editor.Templates;
 using Stride.Assets.Editor.ViewModels;
+using Stride.Assets.Editor.ViewModels.Preview;
+using Stride.Assets.Models;
 using Stride.Assets.Presentation.AssetEditors.EntityHierarchyEditor.ViewModels;
 using Stride.Assets.Presentation.AssetEditors.GameEditor.Services;
 using Stride.GameStudio.AssetsEditors;
@@ -30,8 +33,11 @@ using Stride.Core.Assets.Editor.ViewModel;
 using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Assets.Templates;
 using Stride.Core.Diagnostics;
+using Stride.Core.IO;
 using Stride.Core.Mathematics;
+using Stride.Core.Quantum;
 using Stride.Core.Presentation.Controls;
+using Stride.Core.Presentation.Quantum.ViewModels;
 using Stride.Core.Presentation.Services;
 using Stride.Core.Serialization;
 using Stride.Editor.Build;
@@ -363,6 +369,8 @@ internal sealed class UITestHost
             host.Log($"WaitForRendering: timed out after {timeoutSeconds}s — advances {snapshot}");
         }
 
+        private const string AssetPreviewPanel = "AssetPreview";
+
         private readonly record struct WatchedGame(EditorServiceGame Game, int StartFrame);
 
         /// <summary>
@@ -429,7 +437,9 @@ internal sealed class UITestHost
         /// </summary>
         private async Task WaitForEditorGameResized(string idOrTitle, double timeoutSeconds = 60)
         {
-            var game = await host.dispatcher.InvokeAsync(() => FindEditorGame(idOrTitle)).Task.ConfigureAwait(false);
+            var game = await host.dispatcher.InvokeAsync(() => idOrTitle == AssetPreviewPanel
+                ? TryGetSession()?.ServiceProvider.TryGet<GameStudioPreviewService>()?.PreviewGame
+                : FindEditorGame(idOrTitle)).Task.ConfigureAwait(false);
             if (game is null) return;
 
             const int RequiredFrames = 2;
@@ -686,7 +696,10 @@ internal sealed class UITestHost
                 win.UpdateLayout();
             }, DispatcherPriority.Render).Task.ConfigureAwait(false);
 
-        public async Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900)
+        public Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900) =>
+            CapturePanel(idOrTitle, name, width, height, []);
+
+        public async Task CapturePanel(string idOrTitle, string name, int width, int height, string[] revealProperties)
         {
             host.Log($"CapturePanel: id='{idOrTitle}' name='{name}' size={width}x{height}");
             var path = Path.Combine(host.outputDir, ScreenshotsDir, name + ".png");
@@ -703,6 +716,12 @@ internal sealed class UITestHost
                 await WaitDispatcherIdle();
                 await Task.Delay(250).ConfigureAwait(false);
                 await WaitDispatcherIdle();
+
+                foreach (var property in revealProperties)
+                {
+                    await host.dispatcher.InvokeAsync(() => RevealProperty(idOrTitle, property)).Task.ConfigureAwait(false);
+                    await WaitDispatcherIdle();
+                }
 
                 // An embedded game (scene editor) must also draw at the new size.
                 await WaitForEditorGameResized(idOrTitle);
@@ -742,6 +761,33 @@ internal sealed class UITestHost
                     catch (Exception ex) { host.Log($"CapturePanel: restore failed: {ex}"); }
                 }
             }
+        }
+
+        /// <summary>
+        /// Expands the property grid row of the member <paramref name="memberName"/> in the floating panel, and scrolls to it.
+        /// </summary>
+        private void RevealProperty(string idOrTitle, string memberName)
+        {
+            var window = FindFloatingWindow(idOrTitle);
+            var item = window is null ? null : FindPropertyItem(window, memberName);
+            if (item is null) { host.Log($"RevealProperty: '{memberName}' not found in '{idOrTitle}'"); return; }
+            item.SetCurrentValue(ExpandableItemsControl.IsExpandedProperty, true);
+            item.UpdateLayout();
+            item.BringIntoView();
+            item.UpdateLayout();
+        }
+
+        private static PropertyViewItem? FindPropertyItem(DependencyObject node, string memberName)
+        {
+            if (node is PropertyViewItem { DataContext: NodeViewModel viewModel } item && viewModel.Name == memberName)
+                return item;
+            var count = VisualTreeHelper.GetChildrenCount(node);
+            for (var i = 0; i < count; i++)
+            {
+                if (FindPropertyItem(VisualTreeHelper.GetChild(node, i), memberName) is { } hit)
+                    return hit;
+            }
+            return null;
         }
 
         /// <summary>
@@ -962,24 +1008,192 @@ internal sealed class UITestHost
                 }
                 var assetView = session.AssetCollection;
                 if (assetView is null) { host.Log("AddAssetFromTemplate: ActiveAssetView is null"); return Guid.Empty; }
-                // RunAssetTemplate's target-folder lookup uses SelectedLocations and pops a modal
-                // MessageBox if nothing is selected (or if the selected package isn't editable —
-                // the case for per-platform exec projects, whose package surfaces as read-only).
-                // Force-select the first editable package's asset root so creation proceeds
-                // without UI prompts. Note SelectedLocations stores objects (UI binding), so
-                // clearing + re-adding rather than swapping.
-                var editablePackage = session.LocalPackages.FirstOrDefault(p => p.IsEditable);
-                if (editablePackage is null) { host.Log("AddAssetFromTemplate: no editable LocalPackages to default-select"); return Guid.Empty; }
-                var rootDir = editablePackage.AssetMountPoint;
-                assetView.SelectedLocations.Clear();
-                assetView.SelectedLocations.Add(rootDir);
-                host.Log($"AddAssetFromTemplate: default-selected '{rootDir.Path}' in package '{editablePackage.Name}' as creation target");
+                if (!SelectAssetCreationFolder(session, "AddAssetFromTemplate")) return Guid.Empty;
                 var templateVm = new TemplateDescriptionViewModel(session.ServiceProvider, template);
                 var created = await assetView.RunAssetTemplateAsync(templateVm, null).ConfigureAwait(true);
                 if (created is null || created.Count == 0) { host.Log("AddAssetFromTemplate: RunAssetTemplate returned no asset"); return Guid.Empty; }
                 host.Log($"AddAssetFromTemplate: created '{created[0].Url}' (id={created[0].Id})");
                 return (Guid)created[0].Id;
             }).Task.Unwrap();
+
+        // RunAssetTemplate's target-folder lookup uses SelectedLocations and pops a modal
+        // MessageBox if nothing is selected (or if the selected package isn't editable —
+        // the case for per-platform exec projects, whose package surfaces as read-only).
+        // Force-select the first editable package's asset root so creation proceeds
+        // without UI prompts. Note SelectedLocations stores objects (UI binding), so
+        // clearing + re-adding rather than swapping.
+        private bool SelectAssetCreationFolder(SessionViewModel session, string caller)
+        {
+            var editablePackage = session.LocalPackages.FirstOrDefault(p => p.IsEditable);
+            if (editablePackage is null) { host.Log($"{caller}: no editable LocalPackages to default-select"); return false; }
+            var rootDir = editablePackage.AssetMountPoint;
+            session.AssetCollection.SelectedLocations.Clear();
+            session.AssetCollection.SelectedLocations.Add(rootDir);
+            host.Log($"{caller}: default-selected '{rootDir.Path}' in package '{editablePackage.Name}' as creation target");
+            return true;
+        }
+
+        public Task<Guid> ImportModelFile(string path) =>
+            host.dispatcher.InvokeAsync(async () =>
+            {
+                var session = TryGetSession();
+                if (session is null) { host.Log("ImportModelFile: no session"); return Guid.Empty; }
+                if (!File.Exists(path)) { host.Log($"ImportModelFile: '{path}' not found"); return Guid.Empty; }
+                var template = session.FindTemplates(TemplateScope.Asset).FirstOrDefault(t => t.Id == ModelFromFileTemplateGenerator.Id);
+                if (template is null) { host.Log("ImportModelFile: model template not found"); return Guid.Empty; }
+                if (!SelectAssetCreationFolder(session, "ImportModelFile")) return Guid.Empty;
+                // A file outside the resource folders makes the editor ask, in two message boxes, whether and where to copy it.
+                // Copy it first, to where the default answers put it.
+                var resources = session.LocalPackages.First(p => p.IsEditable).Package.ResourceFolders.FirstOrDefault();
+                if (resources is null) { host.Log("ImportModelFile: the package has no resource folder"); return Guid.Empty; }
+                var source = UPath.Combine(resources, new UFile(Path.GetFileName(path)));
+                Directory.CreateDirectory(resources.ToOSPath());
+                File.Copy(path, source.ToOSPath(), overwrite: true);
+                host.Log($"ImportModelFile: importing '{source}'");
+
+                var templateVm = new TemplateDescriptionViewModel(session.ServiceProvider, template);
+                var created = await session.AssetCollection.RunAssetTemplateAsync(templateVm, [source]).ConfigureAwait(true);
+
+                // The progress window stays open after warnings, and would be the window that a screenshot captures
+                foreach (var progress in Application.Current.Windows.OfType<Window>().Where(w => w.GetType().Name == "WorkProgressWindow").ToList())
+                {
+                    host.Log("ImportModelFile: closing the progress window");
+                    progress.Close();
+                }
+
+                var model = created?.FirstOrDefault(a => a.Asset is ModelAsset);
+                if (model is null) { host.Log($"ImportModelFile: no Model asset created from '{path}'"); return Guid.Empty; }
+                host.Log($"ImportModelFile: created '{model.Url}' (id={model.Id}) with {created!.Count} asset(s)");
+                return (Guid)model.Id;
+            }).Task.Unwrap();
+
+        public async Task<bool> SetAssetMember(Guid assetId, string memberName, object value, double timeoutSeconds = 60)
+        {
+            var updated = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnMessage(ILogMessage message)
+            {
+                if (message.Module != "Preview") return;
+                if (message.Text.StartsWith("Preview updated", StringComparison.Ordinal))
+                    updated.TrySetResult(true);
+                else if (message.Text.StartsWith("Unable to update the preview", StringComparison.Ordinal))
+                    updated.TrySetResult(false);
+            }
+
+            GlobalLogger.GlobalMessageLogged += OnMessage;
+            try
+            {
+                var changed = await host.dispatcher.InvokeAsync(() => ChangeAssetMember(assetId, memberName, value)).Task.ConfigureAwait(false);
+                if (changed is null) return false;
+                if (changed == false) return true;
+
+                if (await Task.WhenAny(updated.Task, Task.Delay(TimeSpan.FromSeconds(timeoutSeconds))).ConfigureAwait(false) != updated.Task)
+                {
+                    host.Log($"SetAssetMember: the preview did not update within {timeoutSeconds}s after setting '{memberName}'");
+                    return false;
+                }
+                await WaitIdle();
+                return updated.Task.Result;
+            }
+            finally
+            {
+                GlobalLogger.GlobalMessageLogged -= OnMessage;
+            }
+        }
+
+        /// <summary>Returns true if the member changed, false if it already had the value, null on failure.</summary>
+        private bool? ChangeAssetMember(Guid assetId, string memberName, object value)
+        {
+            var session = TryGetSession();
+            var asset = session?.AllAssets.FirstOrDefault(a => (Guid)a.Id == assetId);
+            if (session is null || asset?.PropertyGraph is null) { host.Log($"SetAssetMember: asset id={assetId} not found"); return null; }
+            var member = asset.PropertyGraph.RootNode.TryGetChild(memberName);
+            if (member is null) { host.Log($"SetAssetMember: '{asset.Url}' has no member '{memberName}'"); return null; }
+
+            var items = value as IReadOnlyList<float>;
+            var current = member.Retrieve()!;
+            var same = items is null ? Equals(current, value) : ((IEnumerable<float>)current).SequenceEqual(items);
+            var text = items is null ? $"{value}" : $"[{string.Join(", ", items)}]";
+            if (same) { host.Log($"SetAssetMember: '{memberName}' is already {text}"); return false; }
+
+            var actions = session.ServiceProvider.Get<IUndoRedoService>();
+            using (var transaction = actions.CreateTransaction())
+            {
+                if (items is null)
+                {
+                    member.Update(value);
+                }
+                else
+                {
+                    var list = member.Target!;
+                    for (var i = ((ICollection<float>)current).Count - 1; i >= 0; i--)
+                    {
+                        var index = new NodeIndex(i);
+                        list.Remove(list.Retrieve(index), index);
+                    }
+                    foreach (var item in items)
+                        list.Add(item);
+                }
+                actions.SetName(transaction, $"Set {memberName}");
+            }
+            host.Log($"SetAssetMember: '{asset.Url}' {memberName} = {text}");
+            return true;
+        }
+
+        /// <summary>The view model of the Model preview shown in the preview panel, if any. UI thread only.</summary>
+        private static ModelPreviewViewModel? TryGetModelPreview()
+        {
+            var gameStudio = Application.Current?.Windows.OfType<Window>().Select(w => w.DataContext).OfType<GameStudioViewModel>().FirstOrDefault();
+            return (gameStudio?.Preview.PreviewObject as FrameworkElement)?.DataContext as ModelPreviewViewModel;
+        }
+
+        public async Task<bool> SetPreviewLevelOption(int option, double timeoutSeconds = 30)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+            while (DateTime.UtcNow < deadline)
+            {
+                // The preview fills the choices once it has drawn the model
+                var set = await host.dispatcher.InvokeAsync(() =>
+                {
+                    var preview = TryGetModelPreview();
+                    if (preview is null || option >= preview.LevelOptions.Count) return false;
+                    preview.SelectedLevelOption = option;
+                    return true;
+                }).Task.ConfigureAwait(false);
+                if (set)
+                {
+                    host.Log($"SetPreviewLevelOption: {option}");
+                    return true;
+                }
+                await Task.Delay(100).ConfigureAwait(false);
+            }
+            host.Log($"SetPreviewLevelOption: option {option} not available after {timeoutSeconds}s");
+            return false;
+        }
+
+        public async Task<bool> WaitForPreviewDrawnLevel(string drawnLevelText, double timeoutSeconds = 60)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+            var state = "no Model preview";
+            while (DateTime.UtcNow < deadline)
+            {
+                var (drawn, description) = await host.dispatcher.InvokeAsync(() =>
+                {
+                    var preview = TryGetModelPreview();
+                    return preview is null
+                        ? (null, "no Model preview")
+                        : (preview.DrawnLevelText, $"drawn '{preview.DrawnLevelText}', Screen size {preview.ScreenSizeText}, hint '{preview.Hint}'");
+                }).Task.ConfigureAwait(false);
+                state = description;
+                if (drawn == drawnLevelText)
+                {
+                    host.Log($"WaitForPreviewDrawnLevel: {state}");
+                    return true;
+                }
+                await Task.Delay(100).ConfigureAwait(false);
+            }
+            host.Log($"WaitForPreviewDrawnLevel: expected '{drawnLevelText}' within {timeoutSeconds}s, got {state}");
+            return false;
+        }
 
         public Task<string?> OpenAssetEditor(string assetUrl) =>
             host.dispatcher.InvokeAsync(async () =>

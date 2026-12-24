@@ -55,6 +55,36 @@ public interface IUITestContext
     Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900);
 
     /// <summary>
+    /// Same as <see cref="CapturePanel(string, string, int, int)"/>, after expanding the property grid rows of the members
+    /// <paramref name="revealProperties"/> and scrolling to the last of them.
+    /// </summary>
+    Task CapturePanel(string idOrTitle, string name, int width, int height, string[] revealProperties);
+
+    /// <summary>
+    /// Imports a model file into the open project with the Model template, as "Add asset" from a file does. The file is first
+    /// copied to the resource folder of the package; files it references are not. The template opens
+    /// <c>ModelAssetTemplateWindow</c>: close it with <see cref="CloseModalWithOk"/> while this task runs. Returns the id of
+    /// the Model asset, or <see cref="Guid.Empty"/> on failure.
+    /// </summary>
+    Task<Guid> ImportModelFile(string path);
+
+    /// <summary>
+    /// Sets a member of an asset through its Quantum node, as one undoable change, and waits until the preview has updated.
+    /// <paramref name="value"/> replaces all the items when the member is a list of floats. Returns false on failure.
+    /// </summary>
+    Task<bool> SetAssetMember(Guid assetId, string memberName, object value, double timeoutSeconds = 60);
+
+    /// <summary>
+    /// Selects the level choice of the Model preview: 0 is Auto, n+1 is level n. Returns false on timeout.
+    /// </summary>
+    Task<bool> SetPreviewLevelOption(int option, double timeoutSeconds = 30);
+
+    /// <summary>
+    /// Waits until the Model preview reports <paramref name="drawnLevelText"/> as what it draws. Returns false on timeout.
+    /// </summary>
+    Task<bool> WaitForPreviewDrawnLevel(string drawnLevelText, double timeoutSeconds = 60);
+
+    /// <summary>
     /// Polls the WPF Application.Windows set until a Window of class name
     /// <paramref name="windowTypeName"/> is visible and loaded, or <paramref name="timeoutSeconds"/>
     /// elapses. Returns true on success.
