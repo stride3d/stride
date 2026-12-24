@@ -4,13 +4,13 @@
 #if STRIDE_PLATFORM_IOS
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Threading;
 using CoreAnimation;
 using CoreGraphics;
 using Foundation;
 using Microsoft.Maui.ApplicationModel;
 using ObjCRuntime;
-using Stride.Core.Mathematics;
 using Stride.Embedding;
 using Stride.Engine;
 using Stride.Games;

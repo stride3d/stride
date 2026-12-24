@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using Stride.Core.Mathematics;
+using System.Numerics;
 using Stride.Embedding;
 using Stride.Input;
 
