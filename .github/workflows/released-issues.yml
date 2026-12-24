@@ -1,8 +1,8 @@
 name: "Release: Comment on Fixed Issues"
 
-# Comments "Released in Stride X.Y.Z" on the issues that an engine release fixes. List writes the
-# comments into the review issue, one closed issue that all releases use. A maintainer edits them there,
-# then approves the run, and Comment posts what the issue says. See docs/build/releasing.md.
+# Comments "Released in Stride X.Y.Z" on the issues that an engine release fixes. List adds them
+# to the review issue, one closed issue that all releases use. A maintainer ticks the ones to comment on,
+# then approves the run, and Comment posts the comments. See docs/build/releasing.md.
 
 on:
   # Unlike the release event, it takes this file from the default branch, also for a release of master-X.Y
@@ -64,7 +64,11 @@ jobs:
         if: steps.release.outputs.tag != ''
         env:
           TAG: ${{ steps.release.outputs.tag }}
+          # Says what is missing when the release has only a part of a fix. Without it: the titles of the commits.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_RELEASE_NOTES }}
         run: |
+          curl -fsSL https://claude.ai/install.sh | bash || echo "::warning::The claude CLI could not be installed."
+          export PATH="$HOME/.local/bin:$PATH"
           FROM=$(bash .github/scripts/previous-release.sh "$TAG" 'releases/*')
           pwsh -NoProfile -File .github/scripts/released-issues.ps1 list -Repository "$GITHUB_REPOSITORY" -Tag "$TAG" -From "$FROM" -RunId "$GITHUB_RUN_ID"
           cat released-issues/summary.md >> "$GITHUB_STEP_SUMMARY"

@@ -61,16 +61,17 @@ These checks run before anything is signed or published:
 
 Once the Release run has ended, [Release: Comment on Fixed Issues](https://github.com/stride3d/stride/actions/workflows/released-issues.yml) starts, always from `master`. It finds the issues that the release fixes, and prepares a comment for each: "Released in Stride X.Y.Z", with a link. When a stable version has a fix that was first in a beta, it edits the comment of the beta instead, which notifies nobody.
 
-1. Open the review issue that the run summary links to, **Release comments to review**. A table below the comments links to each issue. These links go through `redirect.github.com`, so that the issues don't show a mention of the review.
-2. Edit the issue, in the section of the release. Change a message, or delete the line of an issue to leave it out. Then save.
-3. On the run page, click **Review deployments**, then `release-comments`. The run posts the comments and removes its section. It also gives the milestone of the version, such as `4.5`, to each of these issues that has none. It never creates a milestone: when there is no `4.5`, it sets none.
+1. Open the review issue that the run summary links to, **Release comments to review**. The section of the release has a checkbox for each issue. The links go through `redirect.github.com`, so that the issues don't show a mention of the review.
+2. Tick the issues that get a comment. The fixed ones are ticked already. The message is at the top of the section: edit the review issue to change it. To give one issue a message of its own, add `  - Message: ` and the message on a line under it.
+3. On the run page, click **Review deployments**, then `release-comments`. The run posts the comments and removes its section. It also gives the milestone of the version, such as `4.5`, to each of these issues that has none, except those with a "Not yet" point. It never creates a milestone: when there is no `4.5`, it sets none.
 
 The review issue is always the same one, and stays closed: an edit notifies nobody. Two releases can be in review at the same time, each in its section.
 
 - **To post nothing:** reject the run. The next release removes the section.
 - **To run it again** (or for an older release): run the workflow on `master` with the tag, such as `releases/4.5.13`. It lists only the issues that don't have their comment yet.
 - **If it stops at a line of the section,** nothing was posted: fix the line, then re-run the failed job.
-- **Maybe fixed:** a pull request or a commit names these issues, without saying that it fixes them, or a backport has only some commits of the pull request. They get nothing, unless you move their line to the first block of the section.
+- **Maybe fixed:** a pull request or a commit names these issues, without saying that it fixes them, or a backport has only some commits of the pull request. They start unticked: tick those that the release fixes.
+- **Fixed only in part:** when the release has only some commits of the pull request, Claude compares them with the missing ones, and writes the points of the comment under the issue: `Fixed:` and `Not yet:`. Check them against the commits, and edit them as needed. When nothing that matters is missing, there are no points, and the issue gets the normal message. The release with the rest can comment on an issue that had a `Not yet:` point again.
 - **Issues still open** are in the summary, without a comment. Close them if they are fixed.
 
 The workflow finds an issue when its pull request closes it, so write `Fixes #N` in the pull request, or in the commit when there is no pull request. It leaves out the issues closed as not planned or as duplicates.

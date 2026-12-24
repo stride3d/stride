@@ -6,16 +6,18 @@
     Comments "Released in Stride X.Y.Z" on the issues that an engine release fixes, once a maintainer reviewed the messages.
 .DESCRIPTION
     list         Finds the issues fixed in -From..-Tag and what to do on each. Changes nothing on GitHub: it writes
-                 issues.json, review.md and summary.md in -Folder. Runs from a full clone.
-    open-review  Adds review.md as a section of the review issue, for a maintainer to edit.
-    post         Posts what that section says now, then removes it. Runs once the run is approved. An issue without a
-                 milestone also gets the one named X.Y, if there is one.
+                 issues.json, review.md and summary.md in -Folder. Runs from a full clone. When the release has only a part
+                 of a fix, Claude writes what is in and what is not, through the claude CLI and its key or login.
+    open-review  Adds review.md as a section of the review issue, where a maintainer ticks the issues to comment on.
+    post         Comments on the issues ticked in that section, then removes it. Runs once the run is approved. An issue
+                 without a milestone also gets the one named X.Y, if there is one.
 
     The review issue is one closed issue for all releases, as an edit of its text notifies nobody. It has a section per
     release in review, which belongs to one run of the workflow.
 
     Our comment on an issue carries a hidden marker with the tag of its release, so that no issue gets it twice, and so that
-    the comment of a beta is edited when a stable version has the fix.
+    the comment of a beta is edited when a stable version has the fix. The marker also says when the comment is only about a
+    part of the fix: the release with the rest then gets a comment of its own.
 #>
 param(
     [Parameter(Mandatory, Position = 0)][ValidateSet('list', 'open-review', 'post')][string]$Command,
@@ -32,7 +34,8 @@ $ErrorActionPreference = 'Stop'
 $environment = 'release-comments'
 $bot = 'github-actions[bot]'
 $reviewTitle = 'Release comments to review'
-$maybeHeading = '### Maybe fixed'
+# The one of .github/triage/config.json
+$model = 'claude-opus-5-5'
 
 if ($Tag -notmatch '^releases/((\d+\.\d+)\.\d+(?:\.\d+)?(-[0-9A-Za-z.]+)?)$') {
     Write-Output "::error::'$Tag' is not the tag of an engine release, such as releases/4.5.13."
@@ -96,20 +99,35 @@ function Get-NamedIssues($pullRequest, [string]$reference) {
 
 function Get-Title([string]$message) { $message.Split("`n")[0].Trim() }
 
-# The pull requests of which a backport left commits out. $picked has the titles of the picked commits of each.
-function Get-PartlyPicked([hashtable]$picked) {
-    $found = Get-RepositoryFields @($picked.Keys) { "pullRequest(number: $($args[0])) { commits(first: 100) { nodes { commit { message parents { totalCount } } } } }" }
-    foreach ($number in $picked.Keys) {
-        # A squash or a merge commit has the whole pull request, and its number in the title
-        if ($picked[$number] -match "#$number\b") { continue }
-        $commits = $found["$number"].commits.nodes.commit.Where({ $_.parents.totalCount -lt 2 })
-        if ($commits.Where({ $picked[$number] -notcontains (Get-Title $_.message) })) { $number }
+# The titles of the commits that a branch has as backports.
+function Get-BackportedTitles([string]$branch) {
+    $bodies = Invoke-Native git log -i -E '--grep=(cherry[- ]picked|ported) from commit [0-9a-f]{40}' '--format=%B' $branch
+    $shas = [Collections.Generic.HashSet[string]]::new([string[]][regex]::Matches($bodies -join "`n", '(?i)\b(?:cherry[- ]picked|ported) from commit ([0-9a-f]{40})\b').ForEach({ $_.Groups[1].Value }))
+    foreach ($line in Invoke-Native git log --all '--format=%H %s') {
+        if ($shas.Contains($line.Substring(0, 40))) { $line.Substring(41).Trim() }
     }
 }
 
+# The pull requests of which a branch has only some commits, by number: how many commits they have, and those that are missing.
+# $picked has the commits of the range that were picked from each.
+function Get-PartialPicks([hashtable]$picked, [string]$branch) {
+    $partial = @{}
+    if (-not $picked.Count) { return $partial }
+    $backported = @(Get-BackportedTitles $branch)
+    $found = Get-RepositoryFields @($picked.Keys) { "pullRequest(number: $($args[0])) { commits(first: 100) { nodes { commit { oid message parents { totalCount } } } } }" }
+    foreach ($number in $picked.Keys) {
+        # A squash or a merge commit has the whole pull request, and its number in the title
+        if ($picked[$number].Title -match "#$number\b") { continue }
+        $commits = $found["$number"].commits.nodes.commit.Where({ $_.parents.totalCount -lt 2 })
+        $missing = @($commits.Where({ (@($picked[$number].Title) + $backported) -notcontains (Get-Title $_.message) }))
+        if ($missing) { $partial[$number] = @{ Total = $commits.Count; Missing = $missing; Picked = $picked[$number] } }
+    }
+    $partial
+}
+
 # The issues that the commits of a range fix, by number: those their pull requests close, and those a commit message closes.
-# Maybe is set on those that are not certain: a pull request or the title of a commit only names them, or Partly is set, as
-# the range has only some commits of the pull request.
+# Maybe is set on those that are not certain: a pull request or the title of a commit only names them, or Partly has the pull
+# requests of which the end of the range has only some commits.
 # A backport counts as the commit it was picked from, as only that one leads to the pull request.
 function Get-FixedIssues([string]$range) {
     $sources = [ordered]@{}
@@ -147,7 +165,7 @@ function Get-FixedIssues([string]$range) {
                 $closing = $pullRequest.closingIssuesReferences.nodes.Where({ $_.repository.nameWithOwner -eq $Repository })
                 $namedHere = @(Get-NamedIssues $pullRequest $reference)
                 if (-not $closing -and -not $namedHere) { continue }
-                if ($origin -ne $sha) { $picked[$pullNumber] = @($picked[$pullNumber]) + (Get-Title $commits[$origin].message) }
+                if ($origin -ne $sha) { $picked[$pullNumber] = @($picked[$pullNumber]).Where({ $_ }) + @{ Title = Get-Title $commits[$origin].message; Sha = $sha } }
 
                 $link = "[#$pullNumber](https://github.com/$Repository/pull/$pullNumber)"
                 foreach ($number in $namedHere) { $named[$number] = @{ By = $link; PullRequest = $pullNumber } }
@@ -159,12 +177,13 @@ function Get-FixedIssues([string]$range) {
         }
     }
 
-    $partly = @(Get-PartlyPicked $picked)
+    $partial = Get-PartialPicks $picked ($range -split '\.\.')[1]
+    $count = { if ($partial[$args[0]]) { ", $($partial[$args[0]].Total - $partial[$args[0]].Missing.Count) of $($partial[$args[0]].Total) commits" } }
     foreach ($number in @($issues.Keys)) {
         $entry = $issues[$number]
-        $entry.By = @($entry.PullRequests.Keys | Sort-Object).ForEach({ $entry.PullRequests[$_] + $(if ($partly -contains $_) { ', in part' }) })
-        $entry.Partly = -not $closedByMessage[$number] -and -not $entry.PullRequests.Keys.Where({ $partly -notcontains $_ })
-        $entry.Maybe = $entry.Partly
+        $entry.By = @($entry.PullRequests.Keys | Sort-Object).ForEach({ $entry.PullRequests[$_] + (& $count $_) })
+        $entry.Partly = if (-not $closedByMessage[$number] -and -not $entry.PullRequests.Keys.Where({ -not $partial[$_] })) { $entry.PullRequests.Keys.ForEach({ @{ Number = $_; Commits = $partial[$_] } }) }
+        $entry.Maybe = [bool]$entry.Partly
     }
 
     $numbers = @(@($closedByMessage.Keys) + @($named.Keys) | Select-Object -Unique).Where({ -not $issues.ContainsKey($_) })
@@ -173,14 +192,15 @@ function Get-FixedIssues([string]$range) {
         # A pull request gives an object without a number
         if (-not $found["$number"].number) { continue }
         $sha = $closedByMessage[$number]
-        $issues[$number] = @{ Issue = $found["$number"]; By = @($sha ? (Format-Commit $sha) : "named by $($named[$number].By)"); Maybe = -not $sha }
-        $issues[$number].Partly = -not $sha -and $partly -contains $named[$number].PullRequest
+        $pullNumber = $named[$number].PullRequest
+        $issues[$number] = @{ Issue = $found["$number"]; By = @($sha ? (Format-Commit $sha) : "named by $($named[$number].By)$(if ($pullNumber) { & $count $pullNumber })"); Maybe = -not $sha }
+        $issues[$number].Partly = if (-not $sha -and $pullNumber -and $partial[$pullNumber]) { @{ Number = $pullNumber; Commits = $partial[$pullNumber] } }
     }
     $issues
 }
 
-# Our comment on each issue that has one, by number: its id, and the version it names. The marker counts only in a comment of
-# the bot, as anyone can write it.
+# Our last comment on each issue that has one, by number: its id, the version it names, and whether it is only about a part of
+# the fix. The marker counts only in a comment of the bot, as anyone can write it.
 function Get-OurComments([int[]]$numbers) {
     $calls = [ordered]@{}
     foreach ($number in $numbers) { $calls["$number"] = @('api', '--paginate', '--slurp', "repos/$Repository/issues/$number/comments?per_page=100") }
@@ -189,8 +209,8 @@ function Get-OurComments([int[]]$numbers) {
         if ($call.ExitCode -ne 0) { throw "Could not read the comments of issue $($call.Key): $($call.Output)" }
         foreach ($page in $call.Output | ConvertFrom-Json) {
             foreach ($comment in $page) {
-                if ($comment.user.login -eq $bot -and $comment.body -match '<!-- stride-released: releases/(\S+) -->') {
-                    $comments[[int]$call.Key] = @{ Id = $comment.id; Version = $Matches[1] }
+                if ($comment.user.login -eq $bot -and $comment.body -match '<!-- stride-released: releases/(\S+)( in part)? -->') {
+                    $comments[[int]$call.Key] = @{ Id = $comment.id; Version = $Matches[1]; Part = [bool]$Matches[2] }
                 }
             }
         }
@@ -201,25 +221,110 @@ function Get-OurComments([int[]]$numbers) {
 # post, edit or none. A stable version that has the fix replaces a beta, also one of a later X.Y (a backport).
 function Get-Action($ourComment) {
     if (-not $ourComment) { 'post' }
+    elseif ($ourComment.Version -eq $version) { 'none' }
+    elseif ($ourComment.Part) { 'post' }
     elseif ($isStable -and $ourComment.Version.Contains('-')) { 'edit' }
     else { 'none' }
 }
 
-function Format-Cell([string]$text) { $text -replace '([\\|<>\[\]`*_])', '\$1' }
+# One line of Markdown for a text of others, which keeps its code in backticks. An invisible space goes into a #123, an @name
+# or an address, as GitHub would link it, and tell that issue or that person.
+function Format-Text([string]$text) {
+    [regex]::Replace(($text -replace '\s+', ' ').Trim(), '(`[^`]+`)|([\\<>\[\]`*_])|(?:[@#](?=\w)|\bGH-(?=\d)|:(?=//))', {
+        param($match)
+        if ($match.Groups[1].Success) { $match.Value } elseif ($match.Groups[2].Success) { "\$($match.Value)" } else { "$($match.Value)&#8203;" }
+    })
+}
 
-# The title is a link too, as GitHub acts on a #123 or an @name in plain text.
 function Format-IssueTable($issues, [string]$by = 'Fixed by') {
     "| Issue | Title | $by |"
     '|---|---|---|'
     foreach ($entry in $issues) {
         $url = "https://github.com/$Repository/issues/$($entry.Issue.number)"
-        "| [#$($entry.Issue.number)]($url) | [$(Format-Cell $entry.Issue.title)]($url)$(if ($entry.Maybe -and $entry.Issue.state -eq 'OPEN') { ' (still open)' }) | $($entry.By -join ', ') |"
+        "| [#$($entry.Issue.number)]($url) | $((Format-Text $entry.Issue.title).Replace('|', '\|'))$(if ($entry.Maybe -and $entry.Issue.state -eq 'OPEN') { ' (still open)' }) | $($entry.By -join ', ') |"
     }
 }
 
-# The same table for the review issue: a link through this address doesn't show on the issue it leads to.
-function Format-ReviewTable($issues, [string]$by = 'Fixed by') {
-    (Format-IssueTable $issues $by).Replace('https://github.com/', 'https://redirect.github.com/')
+# The checkbox of an issue in the review, and the points of its comment when the release has only a part of the fix.
+function Format-ReviewItem($entry) {
+    $url = "https://github.com/$Repository/issues/$($entry.Issue.number)"
+    $notes = @(
+        $entry.Maybe ? $entry.By : "fixed by $($entry.By -join ', ')"
+        if ($entry.Others) { "the others only change $($entry.Others)" }
+        if ($entry.Maybe -and $entry.Issue.state -eq 'OPEN') { 'still open' }
+        if ($entry.Action -eq 'edit') { 'edits our comment about a beta' }
+    ).ForEach({ $_ })
+    $line = "- [$($entry.Maybe ? ' ' : 'x')] [#$($entry.Issue.number)]($url) $(Format-Text $entry.Issue.title) ($($notes -join ', '))"
+    # A link through this address doesn't show on the issue it leads to
+    $line.Replace('https://github.com/', 'https://redirect.github.com/')
+    if ($entry.Fixed) { $entry.Fixed.ForEach({ "  - Fixed: $_" }) }
+    if ($entry.NotYet) { $entry.NotYet.ForEach({ "  - Not yet: $_" }) }
+}
+
+# Sets, for each issue whose fix is only in part in the release, what it fixes and what is missing (Fixed, NotYet), as Claude
+# puts it for those who follow the issue. When nothing that matters to them is missing, sets what the missing commits change
+# (Others) instead. Without Claude, the points are the titles of the commits.
+function Add-Points($entries) {
+    $numbers = @($entries.ForEach({ $_.Issue.number; $_.Partly.Number }) | Select-Object -Unique)
+    $texts = Get-RepositoryFields $numbers { "issueOrPullRequest(number: $($args[0])) { ... on Issue { title body } ... on PullRequest { title body } }" }
+    $calls = @{}
+    foreach ($part in $entries.Partly) {
+        foreach ($sha in @($part.Commits.Picked.Sha) + @($part.Commits.Missing.oid)) { $calls[$sha] = @('api', "repos/$Repository/commits/$sha") }
+    }
+    $commits = Invoke-GhCalls $calls
+    $describe = {
+        $commit = $commits[$args[0]].Output | ConvertFrom-Json
+        if (-not $commit.sha) { throw "Could not read the commit $($args[0]): $($commit.message)" }
+        '<commit>', $commit.commit.message
+        foreach ($file in $commit.files) {
+            $patch = "$($file.patch)"
+            "--- $($file.filename) ($($file.status))", ($patch.Length -gt 20000 ? "$($patch.Substring(0, 20000))`n[the rest of this file is cut]" : $patch)
+        }
+        '</commit>'
+    }
+    $inputs = @{}
+    foreach ($entry in $entries) {
+        $inputs[[int]$entry.Issue.number] = @(
+            '<issue>', $texts["$($entry.Issue.number)"].title, '', $texts["$($entry.Issue.number)"].body, '</issue>'
+            foreach ($part in $entry.Partly) {
+                '<pull_request>', $texts["$($part.Number)"].title, '', $texts["$($part.Number)"].body, '</pull_request>'
+                '<commits_in_the_release>', $part.Commits.Picked.Sha.ForEach({ & $describe $_ }), '</commits_in_the_release>'
+                '<commits_not_in_the_release>', $part.Commits.Missing.oid.ForEach({ & $describe $_ }), '</commits_not_in_the_release>'
+            }
+        ).ForEach({ $_ }) -join "`n"
+    }
+
+    $points = @{ type = 'array'; items = @{ type = 'string' } }
+    $schema = ConvertTo-Json -Compress -Depth 5 ([ordered]@{
+        type = 'object'
+        properties = [ordered]@{ complete = @{ type = 'boolean' }; others = @{ type = 'string' }; fixed = $points; not_yet = $points }
+        required = @('complete', 'others', 'fixed', 'not_yet')
+        additionalProperties = $false
+    })
+    $prompt = Join-Path $PSScriptRoot 'released-issues-prompt.md'
+    $answers = @{}
+    if (Get-Command claude -ErrorAction Ignore) {
+        # The texts of the issues come from anyone: no tools, and only the fields of the schema
+        $inputs.GetEnumerator() | ForEach-Object -ThrottleLimit 4 -Parallel {
+            $output = $_.Value | claude -p --safe-mode --tools '' --no-session-persistence --output-format json --json-schema $using:schema --system-prompt-file $using:prompt --model $using:model --effort high 2>$null
+            @{ Number = $_.Key; Output = "$output" }
+        } | ForEach-Object { $answers[$_.Number] = try { $_.Output | ConvertFrom-Json } catch { } }
+    }
+
+    foreach ($entry in $entries) {
+        $result = $answers[[int]$entry.Issue.number]
+        $answer = $result.structured_output
+        if ($answer -and -not $result.is_error) {
+            if ($answer.complete) { $entry.Others = Format-Text $answer.others }
+            else { $entry.Fixed, $entry.NotYet = @($answer.fixed.ForEach({ Format-Text $_ })), @($answer.not_yet.ForEach({ Format-Text $_ })) }
+        } else {
+            Write-Host "::warning::Claude wrote nothing for issue $($entry.Issue.number) ($($result.subtype) $($result.result)): the review has the titles of the commits."
+            $entry.Fixed = @($entry.Partly.ForEach({ $_.Commits.Picked.Title }) | Select-Object -Unique | ForEach-Object { Format-Text $_ })
+            $entry.NotYet = @($entry.Partly.ForEach({ $_.Commits.Missing.message }) | ForEach-Object { Format-Text (Get-Title $_) } | Select-Object -Unique)
+        }
+    }
+    $cost = ($answers.Values.total_cost_usd | Measure-Object -Sum).Sum
+    Write-Host "Claude: $($answers.Count) calls, `$$([Math]::Round($cost, 2))."
 }
 
 function Add-IssueTable([Collections.Generic.List[string]]$lines, $issues, [string]$heading, [string]$by = 'Fixed by') {
@@ -256,40 +361,42 @@ function Invoke-List {
     $todo = @($completed.Where({ $_.Action -ne 'none' }))
     $maybe = @($maybe.Where({ $_.Action -ne 'none' }))
 
+    $partly = @($maybe.Where({ $_.Partly }))
+    if ($partly) { Add-Points $partly }
+
     $link = "[$version]($($release.html_url))"
     if ($isStable) {
         $message = "Released in Stride $link."
+        $partMessage = "Part of the fix is released in Stride ${link}:"
     } else {
         $hasStable = @(Invoke-Native git tag --list "releases/$majorMinor.*").Where({ $_ -notmatch '-' }).Count -gt 0
         $message = "Available in the beta $link. It will be in the $($hasStable ? 'next ' : '')stable $majorMinor release."
+        $partMessage = "Part of the fix is available in the beta ${link}:"
     }
 
     [void](New-Item -ItemType Directory -Force $Folder)
     ConvertTo-Json @(($todo + $maybe).ForEach({ @{ number = $_.Issue.number; action = $_.Action } })) | Set-Content $issuesFile
 
+    # Read-Section takes no other kind of line
     @(
-        "## Stride $version"
+        "## Stride $version ([run]($runUrl))"
         ''
-        "For the issues that Stride $version fixes. [The run]($runUrl) posts these comments once it is approved."
-        ''
-        '```'
-        $todo.ForEach({ "$($_.Issue.number) | $($_.Action) | $message" })
-        '```'
+        "**Message:** $message"
+        if ($maybe) {
+            ''
+            "**Message for a part:** $partMessage"
+        }
         if ($todo) {
             ''
-            Format-ReviewTable $todo
+            '### Fixed'
+            ''
+            $todo.ForEach({ Format-ReviewItem $_ })
         }
         if ($maybe) {
             ''
-            $maybeHeading
+            '### Maybe fixed'
             ''
-            'These get nothing as they are. Either a pull request or a commit names them, without saying that it fixes them, or only some commits of the pull request are in the release. To post one, move its line to the block above. An issue that is still open stays open: close it yourself.'
-            ''
-            '```'
-            $maybe.ForEach({ "$($_.Issue.number) | $($_.Action) | $message" })
-            '```'
-            ''
-            Format-ReviewTable $maybe 'Why'
+            $maybe.ForEach({ Format-ReviewItem $_ })
         }
     ) | Set-Content $reviewFile
 
@@ -301,7 +408,7 @@ function Invoke-List {
     if ($post) { Add-IssueTable $lines $post "New comment ($($post.Count))" }
     if ($edit) { Add-IssueTable $lines $edit "Our comment about a beta, to edit ($($edit.Count))" }
     if ($open) { Add-IssueTable $lines $open "Still open, no comment ($($open.Count)): close them if they are fixed" }
-    if ($maybe) { Add-IssueTable $lines $maybe "Maybe fixed ($($maybe.Count)): no comment, unless you move them in the review" 'Why' }
+    if ($maybe) { Add-IssueTable $lines $maybe "Maybe fixed ($($maybe.Count)): no comment, unless you tick them in the review" 'Why' }
     $lines | Set-Content $summaryFile
     Write-Output "$($completed.Count) issues completed, $($post.Count) to post, $($edit.Count) to edit, $($open.Count) still open, $($maybe.Count) maybe fixed, $already already fixed in $From."
 }
@@ -322,9 +429,10 @@ function Set-Sections([int]$number, $sections) {
     $body = @(
         "The comments that [Release: Comment on Fixed Issues](https://github.com/$Repository/actions/workflows/released-issues.yml) is about to post on the issues that a release fixes. This issue stays closed, and each release uses it again."
         ''
-        '- **Change a message:** edit the text after `post |` or `edit |`. Keep it on one line.'
-        '- **Leave an issue out:** delete its line.'
-        '- `post` adds a comment. `edit` changes our comment about a beta, which notifies nobody.'
+        '- **Choose the issues:** each ticked issue gets the message of its release.'
+        '- **Maybe fixed:** either a pull request or a commit names the issue, without saying that it fixes it, or only some commits of the pull request are in the release. An issue that is still open stays open: close it yourself.'
+        '- **Only a part of the fix is in the release:** the points under an issue, `Fixed:` and `Not yet:`, are what its comment says. Claude wrote them from the commits: check them, and edit them as needed. An issue with a `Not yet:` point gets the message for a part, and the release with the rest can comment on it again. When nothing is missing, delete its points.'
+        '- **Change the message:** edit it at the top of the section. For one issue only, add `  - Message: ` and its message under the issue. Keep each message and each point on one line.'
         ''
         'Then approve the run of the release. To post nothing, reject it. An issue without a milestone also gets the one of the release, such as `4.5`, if it exists.'
         ''
@@ -382,28 +490,39 @@ function Invoke-OpenReview {
     Write-Output "::notice::Review the comments in $($issue.html_url), then approve this run."
 }
 
-# The lines of the code block of a section, without the part about the issues that are maybe fixed. Stops at the first one that is not as expected.
+# The comments that the ticked boxes of a section ask for. Stops at the first line that is not as expected.
 function Read-Section([string]$text, $listed) {
-    $lines = $text.Split("`n")
-    $end = [array]::IndexOf($lines.ForEach({ $_.Trim() }), $maybeHeading)
-    if ($end -ge 0) { $lines = @($lines | Select-Object -First $end) }
-    $fences = @(for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\s*```') { $i } })
-    if ($fences.Count -ne 2) { throw "The section of Stride $version must have one code block with the comments, above '$maybeHeading'." }
-    $seen = @{}
-    for ($i = $fences[0] + 1; $i -lt $fences[1]; $i++) {
-        if (-not $lines[$i].Trim()) { continue }
-        if ($lines[$i] -notmatch '^\s*(\d{1,9})\s*\|\s*(post|edit)\s*\|\s*(\S.*?)\s*$') { throw "This line can't be read: $($lines[$i])" }
-        $entry = @{ Number = [int]$Matches[1]; Action = $Matches[2]; Message = $Matches[3] }
-        if ($listed.number -notcontains $entry.Number) { throw "Issue $($entry.Number) is not one that the run listed." }
-        if ($seen[$entry.Number]) { throw "Issue $($entry.Number) is there twice." }
-        $seen[$entry.Number] = $true
-        $entry
+    $messages = @{}
+    $entries = [Collections.Generic.List[object]]::new()
+    foreach ($line in $text.Split("`n")) {
+        if (-not $line.Trim() -or $line -match '^#+ ') { continue }
+        if ($line -match '^\*\*(Message|Message for a part):\*\*\s*(\S.*?)\s*$') {
+            $messages[$Matches[1]] = $Matches[2]
+        } elseif ($line -match '^[-*+] \[([ x])\] \[#(\d{1,9})\]\(') {
+            $number = [int]$Matches[2]
+            if ($listed.number -notcontains $number) { throw "Issue $number is not one that the run listed." }
+            if ($entries.Number -contains $number) { throw "Issue $number is there twice." }
+            $entries.Add(@{ Number = $number; Ticked = $Matches[1] -ne ' '; Message = @(); Fixed = @(); 'Not yet' = @() })
+        } elseif ($entries -and $line -match '^\s+[-*+] (Message|Fixed|Not yet):\s*(\S.*?)\s*$') {
+            $entries[-1][$Matches[1]] += $Matches[2]
+        } else {
+            throw "This line can't be read: $line"
+        }
+    }
+    foreach ($entry in $entries.Where({ $_.Ticked })) {
+        $part = $entry['Not yet'].Count -gt 0
+        $kind = $part ? 'Message for a part' : 'Message'
+        $message = $entry.Message ? $entry.Message[0] : $messages[$kind]
+        if (-not $message) { throw "Issue $($entry.Number) has no message, and the section of Stride $version has no line '**$kind`:**'." }
+        if ($part -and -not $entry.Fixed) { throw "Issue $($entry.Number) has a 'Not yet:' point, but none that says what is fixed." }
+        $points = @($entry.Fixed.ForEach({ "- **Fixed:** $_" })) + @($entry['Not yet'].ForEach({ "- **Not yet:** $_" }))
+        @{ Number = $entry.Number; Part = $part; Message = $points ? "$message`n`n$($points -join "`n")" : $message }
     }
 }
 
 # Gives the milestone of the release to an issue that has none. Returns what the summary says about it.
 function Set-Milestone([int]$number, [string]$current, $milestone) {
-    if ($current) { return "$(Format-Cell $current), as before" }
+    if ($current) { return "$(Format-Text $current), as before" }
     if (-not $milestone) { return 'none' }
     try {
         Invoke-Native gh api --silent -X PATCH "repos/$Repository/issues/$number" -F "milestone=$($milestone.number)"
@@ -418,7 +537,8 @@ function Invoke-Post {
     $isOurs = { $_.Tag -eq $Tag -and $_.RunId -eq $RunId }
     $section = (Get-Sections (Invoke-Native gh api "repos/$Repository/issues/$ReviewIssue" | ConvertFrom-Json).body).Where($isOurs)
     if (-not $section) { throw "The review issue no longer has the section of this run. Run the workflow again for $Tag." }
-    $comments = @(Read-Section $section[0].Text @(Get-Content $issuesFile -Raw | ConvertFrom-Json))
+    $listed = @(Get-Content $issuesFile -Raw | ConvertFrom-Json)
+    $comments = @(Read-Section $section[0].Text $listed)
 
     # A patch release can come after its milestone was closed
     $milestone = (Invoke-Native gh api --paginate --slurp "repos/$Repository/milestones?state=all&per_page=100" | ConvertFrom-Json).ForEach({ $_ }).Where({ $_.title -eq $majorMinor })[0]
@@ -426,15 +546,16 @@ function Invoke-Post {
 
     $results = [Collections.Generic.List[string]]::new()
     foreach ($entry in $comments) {
-        $body = "$($entry.Message)`n`n<!-- stride-released: $Tag -->"
+        $body = "$($entry.Message)`n`n<!-- stride-released: $Tag$($entry.Part ? ' in part' : '') -->"
         $result = $null
         try {
             $ourComment = (Get-OurComments $entry.Number)[$entry.Number]
             $action = Get-Action $ourComment
-            if ($action -ne $entry.Action) {
+            if ($action -ne $listed.Where({ $_.number -eq $entry.Number })[0].action) {
                 # Such as a comment that an earlier try of this job posted
                 $result = 'skipped: our comment changed since the list'
-            } elseif ($action -eq 'post') {
+            } elseif ($action -eq 'post' -or $entry.Part) {
+                # A comment about a part never replaces the one that says a beta has the whole fix
                 Invoke-Native gh api --silent -X POST "repos/$Repository/issues/$($entry.Number)/comments" -f "body=$body"
                 $result = 'posted'
             } else {
@@ -446,9 +567,10 @@ function Invoke-Post {
             $result = 'failed'
             Write-Output "::warning::No comment on issue $($entry.Number): $_"
         }
-        $milestoneResult = Set-Milestone $entry.Number $issues["$($entry.Number)"].milestone.title $milestone
+        # The milestone is the release that has the whole fix
+        $milestoneResult = $entry.Part ? 'none, only a part' : (Set-Milestone $entry.Number $issues["$($entry.Number)"].milestone.title $milestone)
         Write-Output "$($entry.Number): $result, milestone: $milestoneResult"
-        $results.Add("| [#$($entry.Number)](https://github.com/$Repository/issues/$($entry.Number)) | $result | $milestoneResult | $($entry.Message.Replace('|', '\|')) |")
+        $results.Add("| [#$($entry.Number)](https://github.com/$Repository/issues/$($entry.Number)) | $result | $milestoneResult | $($entry.Message.Replace('|', '\|') -replace '\n+', '<br>') |")
         Start-Sleep -Seconds $SecondsBetweenComments
     }
 
