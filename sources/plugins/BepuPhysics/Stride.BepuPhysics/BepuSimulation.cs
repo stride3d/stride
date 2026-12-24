@@ -30,6 +30,9 @@ using Stride.BepuPhysics.Systems.Characters;
 
 namespace Stride.BepuPhysics;
 
+/// <summary> Handles <see cref="BepuSimulation.BodiesWoke"/> and <see cref="BepuSimulation.BodiesFellAsleep"/>. </summary>
+public delegate void BodiesSleepHandler(BepuSimulation simulation, IReadOnlyList<BodyComponent> bodies);
+
 [DataContract]
 public sealed class BepuSimulation : IDisposable
 {
@@ -41,6 +44,9 @@ public sealed class BepuSimulation : IDisposable
     private TimeSpan _fixedTimeStep = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
     private readonly Dictionary<Type, Elider> _simulationUpdateComponents = new();
     private readonly List<BodyComponent> _interpolatedBodies = new();
+    private readonly List<BodyComponent> _awakeBodies = new(); // Awake at the end of the last tick, or attached since
+    private readonly List<BodyComponent> _woke = new();
+    private readonly List<BodyComponent> _fellAsleep = new();
     private DispatcherWrapper _threadDispatcher;
     private TimeSpan _remainingUpdateTime;
     private TimeSpan _softStartRemainingDuration;
@@ -200,6 +206,24 @@ public sealed class BepuSimulation : IDisposable
     /// </remarks>
     [Display(7, "Drop Postponed Ticks", CategoryTime)]
     public bool DropPostponedTicks { get; set; }
+
+    /// <summary>
+    /// Raised at the end of each tick in which bodies woke, with those bodies.
+    /// </summary>
+    /// <remarks>
+    /// A body is compared at the end of a tick with what it was at the end of the tick before, whatever changed it in between: a contact, a constraint, <see cref="BodyComponent.Awake"/> or the solver's own sleep.
+    /// A body that is attached is awake and raises nothing, and a body that is detached raises nothing either.
+    /// Changes that attach a body again, like a change to its collider, wake it without raising <see cref="BodiesWoke"/>.
+    /// The list is valid only during the call, and a handler called earlier may have detached some of its bodies.
+    /// Raised after <see cref="ISimulationUpdate.AfterSimulationUpdate"/> and the <see cref="AfterUpdate"/> continuations of the same tick.
+    /// </remarks>
+    public event BodiesSleepHandler? BodiesWoke;
+
+    /// <summary>
+    /// Raised at the end of each tick in which bodies fell asleep, with those bodies, after <see cref="BodiesWoke"/>.
+    /// </summary>
+    /// <inheritdoc cref="BodiesWoke"/>
+    public event BodiesSleepHandler? BodiesFellAsleep;
 
     /// <summary>
     /// Allows for per-body features like <see cref="BodyComponent.Gravity"/> at a cost to the simulation's performance
@@ -833,9 +857,75 @@ public sealed class BepuSimulation : IDisposable
 
                 body.CurrentPose = body.BodyReference.Value.Pose;
             }
+
+            TrackSleep();
         }
 
         InterpolateTransforms();
+    }
+
+    /// <summary>
+    /// Finds the bodies that woke and those that fell asleep in the tick that just ended, and raises <see cref="BodiesWoke"/> and <see cref="BodiesFellAsleep"/>.
+    /// </summary>
+    private void TrackSleep()
+    {
+        _woke.Clear();
+        _fellAsleep.Clear();
+
+        ref var active = ref Simulation.Bodies.ActiveSet;
+        for (int i = 0; i < active.Count; i++)
+        {
+            if (Bodies[active.IndexToHandle[i].Value] is not BodyComponent body)
+                continue;
+
+            if (body.AwakeIndex < 0)
+            {
+                TrackAwake(body);
+                _woke.Add(body);
+            }
+        }
+
+        for (int i = _awakeBodies.Count - 1; i >= 0; i--) // In reverse as bodies are swapped out of the list
+        {
+            var body = _awakeBodies[i];
+            if (body.Awake)
+                continue;
+
+            UntrackAwake(body);
+            _fellAsleep.Add(body);
+        }
+
+        if (_woke.Count > 0)
+        {
+            BodiesWoke?.Invoke(this, _woke);
+            // A handler may have detached some of these bodies, or attached them again
+            _fellAsleep.RemoveAll(body => body.Simulation != this || body.AwakeIndex >= 0);
+        }
+
+        if (_fellAsleep.Count > 0)
+            BodiesFellAsleep?.Invoke(this, _fellAsleep);
+
+        // Do not keep bodies that are detached later alive
+        _woke.Clear();
+        _fellAsleep.Clear();
+    }
+
+    internal void TrackAwake(BodyComponent body)
+    {
+        body.AwakeIndex = _awakeBodies.Count;
+        _awakeBodies.Add(body);
+    }
+
+    internal void UntrackAwake(BodyComponent body)
+    {
+        if (body.AwakeIndex < 0)
+            return;
+
+        var last = _awakeBodies[^1];
+        _awakeBodies[body.AwakeIndex] = last;
+        last.AwakeIndex = body.AwakeIndex;
+        _awakeBodies.RemoveAt(_awakeBodies.Count - 1);
+        body.AwakeIndex = -1;
     }
 
     private void SyncActiveTransformsWithPhysics()
