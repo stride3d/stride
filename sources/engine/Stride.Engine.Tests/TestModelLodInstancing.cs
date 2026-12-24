@@ -363,6 +363,28 @@ public class TestModelLodInstancing : GameTestBase
     }
 
     [Fact]
+    public void InstancesWhichAllPickOneLevelAreEachDrawnAtTheirPosition()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            game.instancingArray.UpdateWorldMatrices(
+            [
+                game.InstanceAt(new Vector3(-1.391f, 1.391f, -6.718f)),
+                game.InstanceAt(new Vector3(1.391f, 1.391f, -6.718f)),
+                game.InstanceAt(new Vector3(-1.391f, -1.391f, -6.718f)),
+                game.InstanceAt(new Vector3(1.391f, -1.391f, -6.718f)),
+            ]);
+            await game.WaitFrames();
+
+            var colors = await game.ReadPixels(QuadrantCenters);
+            var green = new Color(0, 255, 0);
+            Assert.Equal(new[] { green, green, green, green }, colors);
+            Assert.Equal(new[] { 0, 4, 0 }, game.InstanceCounts());
+        });
+    }
+
+    [Fact]
     public void AModelWithoutLevelsDrawsAllItsInstances()
     {
         var game = new TestModelLodInstancing(ModelTransformUsage.Ignore) { modelHasLevels = false };

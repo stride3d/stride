@@ -36,6 +36,11 @@ namespace Stride.Rendering
         internal readonly List<ViewInstances> Views = new List<ViewInstances>();
 
         /// <summary>
+        /// The last frame in which <see cref="DisposeStaleViews"/> looked for stale views.
+        /// </summary>
+        private int staleCheckFrame = -1;
+
+        /// <summary>
         /// Picks the LOD level of each instance for a view and stores them, once per frame. Only one thread at a time may call this.
         /// </summary>
         /// <remarks>
@@ -108,10 +113,14 @@ namespace Stride.Rendering
 
         /// <summary>
         /// Removes the views which did not pick levels in the last <see cref="RenderModel.LodStateFrames"/> frames, and disposes
-        /// their buffers.
+        /// their buffers. Only the first call of a frame does this.
         /// </summary>
         internal void DisposeStaleViews(int frame)
         {
+            if (staleCheckFrame == frame)
+                return;
+            staleCheckFrame = frame;
+
             for (int i = Views.Count - 1; i >= 0; i--)
             {
                 if (Views[i].Frame < frame - RenderModel.LodStateFrames)

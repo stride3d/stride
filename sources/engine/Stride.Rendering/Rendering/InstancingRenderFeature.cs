@@ -43,11 +43,6 @@ namespace Stride.Rendering
 
         private Dictionary<Buffer, bool> bufferUploaded = new Dictionary<Buffer, bool>();
 
-        // Scratch arrays to pack the matrices of per-instance LOD by level
-        private Matrix[] levelWorldMatrices = [];
-        private Matrix[] levelWorldInverseMatrices = [];
-        private int[] levelEnds = [];
-
         /// <inheritdoc/>
         protected override void InitializeCore()
         {
@@ -247,38 +242,10 @@ namespace Stride.Rendering
             }
         }
 
-        // Packs the matrices of the instances of each level into the buffers of that level
-        private void Upload(RenderDrawContext context, RenderInstancing instancing, RenderInstancing.ViewInstances entry)
+        // Writes the matrices of the instances of each level into the buffers of that level, in instance order
+        private unsafe void Upload(RenderDrawContext context, RenderInstancing instancing, RenderInstancing.ViewInstances entry)
         {
             var counts = entry.Counts;
-            if (levelEnds.Length < counts.Length)
-                levelEnds = new int[counts.Length];
-
-            // First the start of each level, which moves to its end as the instances are written
-            int drawnCount = 0;
-            for (int level = 0; level < counts.Length; level++)
-            {
-                levelEnds[level] = drawnCount;
-                drawnCount += counts[level];
-            }
-
-            if (levelWorldMatrices.Length < drawnCount)
-            {
-                levelWorldMatrices = new Matrix[BitOperations.RoundUpToPowerOf2((uint)drawnCount)];
-                levelWorldInverseMatrices = new Matrix[levelWorldMatrices.Length];
-            }
-
-            for (int i = 0; i < entry.InstanceCount; i++)
-            {
-                int level = entry.Levels[i];
-                if (level == RenderModel.CulledLevel)
-                    continue;
-
-                int index = levelEnds[level]++;
-                levelWorldMatrices[index] = instancing.WorldMatrices[i];
-                levelWorldInverseMatrices[index] = instancing.WorldInverseMatrices[i];
-            }
-
             if (entry.WorldBuffers.Length < counts.Length)
             {
                 Array.Resize(ref entry.WorldBuffers, counts.Length);
@@ -302,11 +269,32 @@ namespace Stride.Rendering
                     entry.WorldInverseBuffers[level] = CreateMatrixBuffer(context.GraphicsDevice, capacity);
                 }
 
-                int start = levelEnds[level] - count;
-                ReadOnlySpan<Matrix> worldMatrices = levelWorldMatrices.AsSpan(start, count);
-                ReadOnlySpan<Matrix> worldInverseMatrices = levelWorldInverseMatrices.AsSpan(start, count);
-                entry.WorldBuffers[level].SetData(context.CommandList, worldMatrices);
-                entry.WorldInverseBuffers[level].SetData(context.CommandList, worldInverseMatrices);
+                // All instances are at this level, so there is nothing to pick out
+                if (count == entry.InstanceCount)
+                {
+                    SetBufferData(context.CommandList, entry.WorldBuffers[level], instancing.WorldMatrices, count);
+                    SetBufferData(context.CommandList, entry.WorldInverseBuffers[level], instancing.WorldInverseMatrices, count);
+                    continue;
+                }
+
+                var mappedWorld = context.CommandList.MapSubResource(entry.WorldBuffers[level], 0, MapMode.WriteDiscard);
+                var mappedWorldInverse = context.CommandList.MapSubResource(entry.WorldInverseBuffers[level], 0, MapMode.WriteDiscard);
+                var world = (Matrix*)mappedWorld.DataBox.DataPointer;
+                var worldInverse = (Matrix*)mappedWorldInverse.DataBox.DataPointer;
+
+                int index = 0;
+                for (int i = 0; i < entry.InstanceCount; i++)
+                {
+                    if (entry.Levels[i] != level)
+                        continue;
+
+                    world[index] = instancing.WorldMatrices[i];
+                    worldInverse[index] = instancing.WorldInverseMatrices[i];
+                    index++;
+                }
+
+                context.CommandList.UnmapSubResource(mappedWorld);
+                context.CommandList.UnmapSubResource(mappedWorldInverse);
             }
         }
 
