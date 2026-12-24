@@ -799,29 +799,14 @@ public struct Double3 : IEquatable<Double3>, ISpanFormattable
     /// </summary>
     /// <param name="vector">The source vector.</param>
     /// <param name="transform">The transformation <see cref="Matrix4x4"/>.</param>
-    /// <param name="result">When the method completes, contains the transformed <see cref="Double3"/>.</param>
-    public static void Transform(in Double3 vector, in Matrix4x4 transform, out Double3 result)
+    /// <returns>The transformed <see cref="Double3"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Double3 Transform(Double3 vector, in Matrix4x4 transform)
     {
-        result = new Double3(
+        return new Double3(
             (vector.X * transform.M11) + (vector.Y * transform.M21) + (vector.Z * transform.M31) + transform.M41,
             (vector.X * transform.M12) + (vector.Y * transform.M22) + (vector.Z * transform.M32) + transform.M42,
             (vector.X * transform.M13) + (vector.Y * transform.M23) + (vector.Z * transform.M33) + transform.M43);
-    }
-
-    /// <summary>
-    /// Transforms a 3D vector by the given <see cref="Matrix4x4"/>.
-    /// </summary>
-    /// <param name="vector">The source vector.</param>
-    /// <param name="transform">The transformation <see cref="System.Numerics.Matrix4x4"/>.</param>
-    /// <returns>The transformed <see cref="Stride.Core.Mathematics.Double4"/>.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Double4 Transform(Double3 vector, in Matrix4x4 transform)
-    {
-        return new Double4(
-            (vector.X * transform.M11) + (vector.Y * transform.M21) + (vector.Z * transform.M31) + transform.M41,
-            (vector.X * transform.M12) + (vector.Y * transform.M22) + (vector.Z * transform.M32) + transform.M42,
-            (vector.X * transform.M13) + (vector.Y * transform.M23) + (vector.Z * transform.M33) + transform.M43,
-            (vector.X * transform.M14) + (vector.Y * transform.M24) + (vector.Z * transform.M34) + transform.M44);
     }
 
     /// <summary>
@@ -841,7 +826,7 @@ public struct Double3 : IEquatable<Double3>, ISpanFormattable
 
         for (int i = 0; i < source.Length; ++i)
         {
-            destination[i] = Transform(source[i], transform);
+            destination[i] = Double4.Transform(source[i], transform);
         }
     }
 

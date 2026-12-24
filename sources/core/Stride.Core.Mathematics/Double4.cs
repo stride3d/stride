@@ -742,6 +742,38 @@ public struct Double4 : IEquatable<Double4>, ISpanFormattable
     }
 
     /// <summary>
+    /// Transforms a 2D vector by the given <see cref="Matrix4x4"/>.
+    /// </summary>
+    /// <param name="vector">The source vector.</param>
+    /// <param name="transform">The transformation <see cref="Matrix4x4"/>.</param>
+    /// <returns>The transformed <see cref="Double4"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Double4 Transform(Double2 vector, in Matrix4x4 transform)
+    {
+        return new Double4(
+            (vector.X * transform.M11) + (vector.Y * transform.M21) + transform.M41,
+            (vector.X * transform.M12) + (vector.Y * transform.M22) + transform.M42,
+            (vector.X * transform.M13) + (vector.Y * transform.M23) + transform.M43,
+            (vector.X * transform.M14) + (vector.Y * transform.M24) + transform.M44);
+    }
+
+    /// <summary>
+    /// Transforms a 3D vector by the given <see cref="Matrix4x4"/>.
+    /// </summary>
+    /// <param name="vector">The source vector.</param>
+    /// <param name="transform">The transformation <see cref="Matrix4x4"/>.</param>
+    /// <returns>The transformed <see cref="Double4"/>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Double4 Transform(Double3 vector, in Matrix4x4 transform)
+    {
+        return new Double4(
+            (vector.X * transform.M11) + (vector.Y * transform.M21) + (vector.Z * transform.M31) + transform.M41,
+            (vector.X * transform.M12) + (vector.Y * transform.M22) + (vector.Z * transform.M32) + transform.M42,
+            (vector.X * transform.M13) + (vector.Y * transform.M23) + (vector.Z * transform.M33) + transform.M43,
+            (vector.X * transform.M14) + (vector.Y * transform.M24) + (vector.Z * transform.M34) + transform.M44);
+    }
+
+    /// <summary>
     /// Transforms a 4D vector by the given <see cref="Matrix4x4"/>.
     /// </summary>
     /// <param name="vector">The source vector.</param>

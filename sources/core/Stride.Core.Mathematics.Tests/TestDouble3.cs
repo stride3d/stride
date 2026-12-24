@@ -576,11 +576,11 @@ public class TestDouble3
 
     // Transform (matrix to Double4)
     [Fact]
-    public void TestDouble3TransformWithOutDouble4()
+    public void TestDouble3TransformToDouble4()
     {
         var vector = new Double3(1.0, 0.0, 0.0);
         var matrix = Matrix4x4.CreateTranslation(1.0f, 2.0f, 3.0f);
-        Double4 result = Double3.Transform(vector, matrix);
+        var result = Double4.Transform(vector, matrix);
         Assert.Equal(2.0, result.X, 5);
         Assert.Equal(2.0, result.Y, 5);
         Assert.Equal(3.0, result.Z, 5);

@@ -535,6 +535,10 @@ public static partial class CodeUpgrades
         migration
             .Helper(Double3, "Pow")
             .Helper(Namespace + "Double4", "Pow")
+            // By a matrix, as Vector2 and Vector3: the form that gives all four components is a function of Double4
+            .Move(Namespace + "Double2", "Transform", [Namespace + "Double2", Matrix], Namespace + "Double4", Namespace + "Double4")
+            .Move(Double3, "Transform", [Double3, Matrix], Namespace + "Double4", Namespace + "Double4")
+            .Helper(Double3, "Transform")
             .CallToExpression(Double3, "NearEqual", [Double3, Double3, Double3], "{0}.NearEquals({1}, {2})");
 
         // The half of .NET is a number, which converts to float only when asked
@@ -1302,21 +1306,23 @@ public static partial class CodeUpgrades
         // T.M(ref a, ref b, out c); → c = T.M(a, b);
         private StatementSyntax OutToAssignment(ExpressionStatementSyntax statement, InvocationExpressionSyntax invocation, IMethodSymbol method)
         {
-            if (method.Parameters is not [.., { RefKind: RefKind.Out } result] || method.Parameters.Count(x => x.RefKind == RefKind.Out) != 1)
+            if (method.Parameters.Count(x => x.RefKind == RefKind.Out) != 1)
                 return null;
+            var result = method.Parameters.Single(x => x.RefKind == RefKind.Out);
             var arguments = invocation.ArgumentList.Arguments;
-            if (arguments.Count != method.Parameters.Length || arguments.Any(x => x.NameColon is not null))
+            // Optional parameters can follow the result, and the call can leave them out
+            if (arguments.Count <= result.Ordinal || arguments.Count > method.Parameters.Length || arguments.Any(x => x.NameColon is not null))
                 return null;
 
             var callRule = method.IsStatic ? CallExpression(method, arguments[0].Expression) : null;
-            if (!method.IsStatic || !(callRule is not null || NewLibraryHas(method, method.Parameters[..^1].Select(x => x.Type), result.Type) || HasReturningTwin(method)))
+            if (!method.IsStatic || !(callRule is not null || NewLibraryHas(method, method.Parameters.Remove(result).Select(x => x.Type), result.Type) || HasReturningTwin(method, result)))
                 return null;
 
             var call = ((InvocationExpressionSyntax)VisitConvertedCall(invocation, method)).WithoutTrivia();
             var newArguments = call.ArgumentList.Arguments;
-            var target = newArguments[^1].Expression;
-            newArguments = SyntaxFactory.SeparatedList(newArguments.Take(newArguments.Count - 1).Select(x => x.WithRefKindKeyword(default).WithExpression(x.Expression.WithoutLeadingTrivia())),
-                newArguments.GetSeparators().Take(Math.Max(newArguments.Count - 2, 0)));
+            var target = newArguments[result.Ordinal].Expression;
+            newArguments = newArguments.RemoveAt(result.Ordinal);
+            newArguments = SyntaxFactory.SeparatedList(newArguments.Select(x => x.WithRefKindKeyword(default).WithExpression(x.Expression.WithoutLeadingTrivia())), newArguments.GetSeparators());
             call = call.WithArgumentList(call.ArgumentList.WithArguments(newArguments));
             ExpressionSyntax value = call;
             if (callRule is not null)
@@ -1336,7 +1342,7 @@ public static partial class CodeUpgrades
                     break;
 
                 // out _ / out var _
-                case IdentifierNameSyntax { Identifier.ValueText: "_" } when semanticModel.GetSymbolInfo(arguments[^1].Expression, cancellationToken).Symbol is IDiscardSymbol:
+                case IdentifierNameSyntax { Identifier.ValueText: "_" } when semanticModel.GetSymbolInfo(arguments[result.Ordinal].Expression, cancellationToken).Symbol is IDiscardSymbol:
                 case DeclarationExpressionSyntax { Designation: DiscardDesignationSyntax }:
                     rewritten = SyntaxFactory.ExpressionStatement(Assignment(SyntaxFactory.IdentifierName("_"), value));
                     break;
@@ -1352,14 +1358,13 @@ public static partial class CodeUpgrades
         }
 
         // Whether the old type has the same method with its result returned: the one a library that keeps one form has
-        private bool HasReturningTwin(IMethodSymbol method)
+        private bool HasReturningTwin(IMethodSymbol method, IParameterSymbol result)
         {
             if (!migration.TwinsOnly)
                 return false;
-            var values = method.Parameters[..^1];
-            var result = method.Parameters[^1].Type;
+            var values = method.Parameters.Remove(result);
             return method.ContainingType.GetMembers(method.Name).OfType<IMethodSymbol>().Any(x =>
-                x.IsStatic && SymbolEqualityComparer.Default.Equals(x.ReturnType, result) && x.Parameters.All(p => p.RefKind == RefKind.None)
+                x.IsStatic && SymbolEqualityComparer.Default.Equals(x.ReturnType, result.Type) && x.Parameters.All(p => p.RefKind is not (RefKind.Out or RefKind.Ref))
                 && x.Parameters.Select(p => p.Type).SequenceEqual(values.Select(p => p.Type), SymbolEqualityComparer.Default));
         }
 

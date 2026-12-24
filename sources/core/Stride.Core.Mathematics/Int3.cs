@@ -413,25 +413,11 @@ public struct Int3 : IEquatable<Int3>, ISpanFormattable
     /// Returns a vector containing the rounded values of the specified vector.
     /// </summary>
     /// <param name="value">The source vector.</param>
-    /// <param name="result">When the method completes, contains an new vector composed of the rounded values of the specified vector.</param>
-    /// <param name="rounding">The rounding strategy to use.</param>
-    public static void Round(in Vector3 value, out Int3 result, MidpointRounding rounding = default)
-    {
-        result.X = (int)MathF.Round(value.X, rounding);
-        result.Y = (int)MathF.Round(value.Y, rounding);
-        result.Z = (int)MathF.Round(value.Z, rounding);
-    }
-
-    /// <summary>
-    /// Returns a vector containing the rounded values of the specified vector.
-    /// </summary>
-    /// <param name="value">The source vector.</param>
     /// <param name="rounding">The rounding strategy to use.</param>
     /// <returns>A vector containing the rounded values of the source vector.</returns>
     public static Int3 Round(Vector3 value, MidpointRounding rounding = default)
     {
-        Round(value, out var result, rounding);
-        return result;
+        return new Int3((int)MathF.Round(value.X, rounding), (int)MathF.Round(value.Y, rounding), (int)MathF.Round(value.Z, rounding));
     }
 
     /// <summary>

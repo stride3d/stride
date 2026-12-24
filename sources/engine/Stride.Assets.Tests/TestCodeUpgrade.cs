@@ -3317,8 +3317,11 @@ public class TestCodeUpgrade
 
             class Usage
             {
-                bool Run(Double3 a, Double3 b)
+                bool Run(Double3 a, Double3 b, Matrix m)
                 {
+                    Double3.Transform(ref a, ref m, out Double3 moved);
+                    Double3.Transform(ref a, ref m, out Double4 projected);
+                    projected = Double3.Transform(moved, m);
                     Double3.Add(ref a, ref b, out var sum);
                     a.Normalize();
                     var unit = Double3.Normalize(b);
@@ -3331,9 +3334,14 @@ public class TestCodeUpgrade
         const string StrideMath = """
             namespace Stride.Core.Mathematics
             {
+                public struct Matrix { }
+                public struct Double4 { }
                 public struct Double3
                 {
                     public double X, Y, Z;
+                    public static void Transform(ref readonly Double3 vector, ref readonly Matrix transform, out Double3 result) { result = vector; }
+                    public static void Transform(ref readonly Double3 vector, ref readonly Matrix transform, out Double4 result) { result = default; }
+                    public static Double4 Transform(Double3 vector, Matrix transform) => default;
                     public static Double3 Add(Double3 left, Double3 right) => left;
                     public static void Add(ref readonly Double3 left, ref readonly Double3 right, out Double3 result) { result = left; }
                     public void Normalize() { }
@@ -3346,11 +3354,15 @@ public class TestCodeUpgrade
             """;
         const string Expected = """
             using Stride.Core.Mathematics;
+            using System.Numerics;
 
             class Usage
             {
-                bool Run(Double3 a, Double3 b)
+                bool Run(Double3 a, Double3 b, Matrix4x4 m)
                 {
+                    Double3 moved = Double3.Transform(a, m);
+                    Double4 projected = Double4.Transform(a, m);
+                    projected = Double4.Transform(moved, m);
                     var sum = Double3.Add(a, b);
                     a = Double3.NormalizeSafe(a);
                     var unit = Double3.NormalizeSafe(b);
@@ -3371,12 +3383,15 @@ public class TestCodeUpgrade
     public async Task MathTypesToSystemNumericsGivesTheIntegerAndHalfVectorsTheFormsOfTheVectors()
     {
         const string Usage = """
+            using System;
             using Stride.Core.Mathematics;
 
             class Usage
             {
-                bool Run(Int3 a, Int3 b, Half3 h, Half3 k)
+                bool Run(Int3 a, Int3 b, Vector3 v, Half3 h, Half3 k)
                 {
+                    Int3.Round(in v, out a);
+                    Int3.Round(v, out var up, MidpointRounding.AwayFromZero);
                     Int3.Add(ref a, ref b, out var sum);
                     a = Int3.Modulate(a, sum);
                     Int3.Modulate(ref a, ref b, out sum);
@@ -3388,9 +3403,12 @@ public class TestCodeUpgrade
         const string StrideMath = """
             namespace Stride.Core.Mathematics
             {
+                public struct Vector3 { }
                 public struct Int3
                 {
                     public int X, Y, Z;
+                    public static void Round(in Vector3 value, out Int3 result, System.MidpointRounding rounding = default) { result = default; }
+                    public static Int3 Round(in Vector3 value, System.MidpointRounding rounding = default) => default;
                     public static Int3 Add(Int3 left, Int3 right) => left;
                     public static void Add(ref readonly Int3 left, ref readonly Int3 right, out Int3 result) { result = left; }
                     public static Int3 Modulate(Int3 left, Int3 right) => left;
@@ -3405,12 +3423,16 @@ public class TestCodeUpgrade
             }
             """;
         const string Expected = """
+            using System;
             using Stride.Core.Mathematics;
+            using System.Numerics;
 
             class Usage
             {
-                bool Run(Int3 a, Int3 b, Half3 h, Half3 k)
+                bool Run(Int3 a, Int3 b, Vector3 v, Half3 h, Half3 k)
                 {
+                    a = Int3.Round(v);
+                    var up = Int3.Round(v, MidpointRounding.AwayFromZero);
                     var sum = Int3.Add(a, b);
                     a = Int3.Multiply(a, sum);
                     sum = Int3.Multiply(a, b);

@@ -599,7 +599,7 @@ public struct Double2 : IEquatable<Double2>, ISpanFormattable
     /// </summary>
     /// <param name="vector">The vector to rotate.</param>
     /// <param name="rotation">The <see cref="Quaternion"/> rotation to apply.</param>
-    /// <returns>The transformed <see cref="Double4"/>.</returns>
+    /// <returns>The transformed <see cref="Double2"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Double2 Transform(Double2 vector, Quaternion rotation)
     {
@@ -658,15 +658,13 @@ public struct Double2 : IEquatable<Double2>, ISpanFormattable
     /// </summary>
     /// <param name="vector">The source vector.</param>
     /// <param name="transform">The transformation <see cref="Matrix4x4"/>.</param>
-    /// <returns>The transformed <see cref="Double4"/>.</returns>
+    /// <returns>The transformed <see cref="Double2"/>.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Double4 Transform(Double2 vector, in Matrix4x4 transform)
+    public static Double2 Transform(Double2 vector, in Matrix4x4 transform)
     {
-        return new Double4(
+        return new Double2(
             (vector.X * transform.M11) + (vector.Y * transform.M21) + transform.M41,
-            (vector.X * transform.M12) + (vector.Y * transform.M22) + transform.M42,
-            (vector.X * transform.M13) + (vector.Y * transform.M23) + transform.M43,
-            (vector.X * transform.M14) + (vector.Y * transform.M24) + transform.M44);
+            (vector.X * transform.M12) + (vector.Y * transform.M22) + transform.M42);
     }
 
     /// <summary>
@@ -686,7 +684,7 @@ public struct Double2 : IEquatable<Double2>, ISpanFormattable
 
         for (int i = 0; i < source.Length; ++i)
         {
-            destination[i] = Transform(source[i], transform);
+            destination[i] = Double4.Transform(source[i], transform);
         }
     }
 
