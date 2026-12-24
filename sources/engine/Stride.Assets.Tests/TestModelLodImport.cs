@@ -72,6 +72,27 @@ public sealed class TestModelLodImport : IDisposable
         Assert.All(model.Meshes, x => Assert.Equal(3, x.Draw.DrawCount));
     }
 
+    // Only meshes with 32-bit indices, so of more than 65535 vertices, are combined into one
+    private const int LargeMeshTriangles = 22000;
+
+    [Fact]
+    public void LargeMeshesWithoutSuffixAreCombined()
+    {
+        var model = Import("model.gltf", Gltf(["Rock", "Rock"], triangles: LargeMeshTriangles));
+
+        var mesh = Assert.Single(model.Meshes);
+        Assert.Equal(2 * 3 * LargeMeshTriangles, mesh.Draw.DrawCount);
+    }
+
+    [Fact]
+    public void LargeMeshesOfDifferentLevelsStaySeparate()
+    {
+        var model = Import("model.gltf", Gltf(["Rock_LOD0", "Rock_LOD1"], triangles: LargeMeshTriangles));
+
+        Assert.Equal([0, 1], model.Meshes.Select(x => x.LodLevel).Order());
+        Assert.All(model.Meshes, x => Assert.Equal(3 * LargeMeshTriangles, x.Draw.DrawCount));
+    }
+
     [Fact]
     public void FbxMeshNamesOnOneNodeGiveTheLevels()
     {
@@ -124,10 +145,16 @@ public sealed class TestModelLodImport : IDisposable
         }
     }
 
-    // A glTF scene with a root node per mesh name, each mesh being one triangle per primitive, all with the same material
-    private static string Gltf(string[] meshNames, string[] nodeNames = null, int primitives = 1)
+    // A glTF scene with a root node per mesh name, all with the same material. Each primitive has the same separate triangles.
+    private static string Gltf(string[] meshNames, string[] nodeNames = null, int primitives = 1, int triangles = 1)
     {
-        float[] positions = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+        var positions = new float[9 * triangles];
+        for (var i = 0; i < triangles; i++)
+        {
+            float[] triangle = [i, 0, 0, i + 0.5f, 0, 0, i, 1, 0];
+            triangle.CopyTo(positions, 9 * i);
+        }
+        var byteLength = sizeof(float) * positions.Length;
         var data = Convert.ToBase64String(MemoryMarshal.AsBytes(positions.AsSpan()));
         nodeNames ??= meshNames.Select((_, i) => "node" + i).ToArray();
         var primitive = new { attributes = new { POSITION = 0 }, material = 0 };
@@ -139,9 +166,9 @@ public sealed class TestModelLodImport : IDisposable
             nodes = meshNames.Select((_, i) => new { mesh = i, name = nodeNames[i] }).ToArray(),
             meshes = meshNames.Select(name => new { name, primitives = Enumerable.Repeat(primitive, primitives).ToArray() }).ToArray(),
             materials = new[] { new { name = "Stone" } },
-            buffers = new[] { new { byteLength = 36, uri = "data:application/octet-stream;base64," + data } },
-            bufferViews = new[] { new { buffer = 0, byteLength = 36 } },
-            accessors = new[] { new { bufferView = 0, componentType = 5126, count = 3, type = "VEC3", min = new[] { 0, 0, 0 }, max = new[] { 1, 1, 0 } } },
+            buffers = new[] { new { byteLength, uri = "data:application/octet-stream;base64," + data } },
+            bufferViews = new[] { new { buffer = 0, byteLength } },
+            accessors = new[] { new { bufferView = 0, componentType = 5126, count = 3 * triangles, type = "VEC3", min = new[] { 0f, 0, 0 }, max = new[] { triangles - 0.5f, 1, 0 } } },
         });
     }
 
