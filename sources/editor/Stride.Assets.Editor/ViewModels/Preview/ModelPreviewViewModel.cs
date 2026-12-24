@@ -61,8 +61,14 @@ public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
     /// </summary>
     public bool HasLevelChoice { get { return hasLevelChoice; } private set { SetValue(ref hasLevelChoice, value); } }
 
+    /// <summary>
+    /// The Screen size of the model in the preview, or <c>null</c> until the preview reports it.
+    /// </summary>
     public string? ScreenSizeText { get { return screenSizeText; } private set { SetValue(ref screenSizeText, value); } }
 
+    /// <summary>
+    /// The LOD level which the preview draws, or that the model is culled.
+    /// </summary>
     public string? DrawnLevelText { get { return drawnLevelText; } private set { SetValue(ref drawnLevelText, value); } }
 
     /// <summary>
@@ -79,7 +85,7 @@ public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
         modelPreview.UpdateViewModelLod = UpdateViewModelLod;
     }
 
-    internal void UpdateLod(ModelPreviewLodState state)
+    private void ApplyLodState(ModelPreviewLodState state)
     {
         if (state.LevelCount + 1 != levelOptions.Count)
         {
@@ -101,7 +107,7 @@ public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
         Hint = HasLod ? GetHint(state.LevelCount, state.ThresholdCount) : null;
     }
 
-    internal static string? GetHint(int levelCount, int thresholdCount)
+    private static string? GetHint(int levelCount, int thresholdCount)
     {
         int firstUnused = thresholdCount + 1;
         if (firstUnused >= levelCount)
@@ -112,7 +118,7 @@ public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
         return $"{levelCount} levels, {thresholds}: {unused} never drawn";
     }
 
-    internal static string FormatScreenSize(float screenSize)
+    private static string FormatScreenSize(float screenSize)
     {
         if (float.IsPositiveInfinity(screenSize))
             return "camera inside the bounds";
@@ -128,7 +134,7 @@ public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
         updatingFromGame = true;
         Dispatcher.LowPriorityInvokeAsync(() =>
         {
-            UpdateLod(state);
+            ApplyLodState(state);
             updatingFromGame = false;
         });
     }

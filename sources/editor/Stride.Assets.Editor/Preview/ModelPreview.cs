@@ -3,7 +3,6 @@
 #nullable enable
 
 using System;
-using System.Linq;
 using System.Threading.Tasks;
 using Stride.Assets.Models;
 using Stride.Core.Mathematics;
@@ -44,7 +43,7 @@ public class ModelPreview : PreviewFromEntity<ModelAsset>
     {
         await base.Initialize();
 
-        Game.Script.AddTask(UpdateLod);
+        Game.Script.AddTask(UpdateLodLoop);
     }
 
     /// <inheritdoc/>
@@ -72,7 +71,7 @@ public class ModelPreview : PreviewFromEntity<ModelAsset>
         return previewEntity;
     }
 
-    private async Task UpdateLod()
+    private async Task UpdateLodLoop()
     {
         while (IsRunning)
         {
@@ -90,7 +89,9 @@ public class ModelPreview : PreviewFromEntity<ModelAsset>
         var entity = PreviewEntity?.Entity;
         var modelComponent = entity?.Get<ModelComponent>();
         var processor = Game.SceneSystem.SceneInstance.GetProcessor<ModelRenderProcessor>();
-        if (UpdateViewModelLod == null || modelComponent?.Model == null || processor == null || !processor.RenderModels.TryGetValue(modelComponent, out var renderModel))
+        if (UpdateViewModelLod == null || modelComponent?.Model == null || processor == null || !processor.RenderModels.TryGetValue(modelComponent, out var renderModel)
+            // The processor counts the levels when it first draws the model
+            || renderModel.LodLevelCount == 0)
             return;
 
         var model = modelComponent.Model;
@@ -101,12 +102,11 @@ public class ModelPreview : PreviewFromEntity<ModelAsset>
         if (camera == null)
             return;
 
-        var levelCount = model.Meshes.Max(x => x.LodLevel) + 1;
         var viewPosition = Matrix.Invert(camera.ViewMatrix).TranslationVector;
         var screenSize = VisibilityGroup.ComputeScreenSize(camera.ProjectionMatrix, viewPosition, modelComponent.BoundingSphere);
         var drawnLevel = renderModel.GetLodLevel(cameraRenderer.RenderView);
 
-        UpdateViewModelLod(new ModelPreviewLodState(levelCount, model.LodScreenSizes.Count, model.CullScreenSize > 0, screenSize, drawnLevel));
+        UpdateViewModelLod(new ModelPreviewLodState(renderModel.LodLevelCount, model.LodScreenSizes.Count, model.CullScreenSize > 0, screenSize, drawnLevel));
     }
 }
 

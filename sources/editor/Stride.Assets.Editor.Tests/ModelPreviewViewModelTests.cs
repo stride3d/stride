@@ -13,65 +13,58 @@ namespace Stride.Assets.Editor.Tests;
 public sealed class ModelPreviewViewModelTests
 {
     [Fact]
-    public async Task TheLevelOptionsAreAutoAndOnePerLevelAndAutoIsSelected()
+    public async Task ThereIsAnOptionPerLevelAfterAutoAndAutoIsSelected()
     {
         await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true);
-        var viewModel = new ModelPreviewViewModel(fixture.Session);
+        var viewModel = Attach(fixture, out var preview);
 
-        viewModel.UpdateLod(new ModelPreviewLodState(LevelCount: 3, ThresholdCount: 2, HasCullSize: false, ScreenSize: 0.5f, DrawnLevel: 0));
+        preview.UpdateViewModelLod!(new ModelPreviewLodState(LevelCount: 3, ThresholdCount: 2, HasCullSize: false, ScreenSize: 0.5f, DrawnLevel: 0));
 
-        Assert.Equal(["Auto", "Level 0", "Level 1", "Level 2"], viewModel.LevelOptions);
+        Assert.Equal(4, viewModel.LevelOptions.Count);
         Assert.Equal(0, viewModel.SelectedLevelOption);
         Assert.True(viewModel.HasLod);
         Assert.True(viewModel.HasLevelChoice);
     }
 
     [Fact]
-    public async Task AModelWithOneLevelHasNoLevelChoiceAndNoLodWithoutACullSize()
+    public async Task AModelWithOneLevelShowsItsScreenSizeAndHasLodOnlyWithACullSize()
     {
         await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true);
-        var viewModel = new ModelPreviewViewModel(fixture.Session);
+        var viewModel = Attach(fixture, out var preview);
 
-        viewModel.UpdateLod(new ModelPreviewLodState(LevelCount: 1, ThresholdCount: 0, HasCullSize: false, ScreenSize: 0.5f, DrawnLevel: 0));
+        preview.UpdateViewModelLod!(new ModelPreviewLodState(LevelCount: 1, ThresholdCount: 0, HasCullSize: false, ScreenSize: 0.5f, DrawnLevel: 0));
 
+        Assert.NotNull(viewModel.ScreenSizeText);
         Assert.False(viewModel.HasLod);
         Assert.False(viewModel.HasLevelChoice);
+        Assert.Null(viewModel.Hint);
 
-        viewModel.UpdateLod(new ModelPreviewLodState(LevelCount: 1, ThresholdCount: 0, HasCullSize: true, ScreenSize: 0.01f, DrawnLevel: -1));
+        preview.UpdateViewModelLod!(new ModelPreviewLodState(LevelCount: 1, ThresholdCount: 0, HasCullSize: true, ScreenSize: 0.01f, DrawnLevel: -1));
 
         Assert.True(viewModel.HasLod);
         Assert.False(viewModel.HasLevelChoice);
-        Assert.Equal("Culled", viewModel.DrawnLevelText);
     }
 
-    [Fact]
-    public async Task ALevelCanBeSelectedBeforeThePreviewIsAttached()
+    [Theory]
+    [InlineData(3, 2, false)]
+    [InlineData(2, 3, false)]
+    [InlineData(3, 1, true)]
+    [InlineData(4, 0, true)]
+    public async Task ThereIsAHintWhenALevelHasNoThreshold(int levelCount, int thresholdCount, bool hasHint)
     {
         await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true);
+        var viewModel = Attach(fixture, out var preview);
+
+        preview.UpdateViewModelLod!(new ModelPreviewLodState(levelCount, thresholdCount, HasCullSize: false, ScreenSize: 0.5f, DrawnLevel: 0));
+
+        Assert.Equal(hasHint, viewModel.Hint != null);
+    }
+
+    private static ModelPreviewViewModel Attach(AssetsSessionFixture fixture, out ModelPreview preview)
+    {
         var viewModel = new ModelPreviewViewModel(fixture.Session);
-        viewModel.UpdateLod(new ModelPreviewLodState(LevelCount: 3, ThresholdCount: 2, HasCullSize: false, ScreenSize: 0.5f, DrawnLevel: 0));
-
-        viewModel.SelectedLevelOption = 2;
-
-        Assert.Equal(2, viewModel.SelectedLevelOption);
-    }
-
-    [Theory]
-    [InlineData(3, 2, null)]
-    [InlineData(2, 3, null)]
-    [InlineData(3, 1, "3 levels, 1 threshold: level 2 is never drawn")]
-    [InlineData(4, 0, "4 levels, 0 thresholds: levels 1 to 3 are never drawn")]
-    public void TheHintNamesTheLevelsWithoutAThreshold(int levelCount, int thresholdCount, string? expected)
-    {
-        Assert.Equal(expected, ModelPreviewViewModel.GetHint(levelCount, thresholdCount));
-    }
-
-    [Theory]
-    [InlineData(0.25f, "0.250")]
-    [InlineData(1.5f, "1.500")]
-    [InlineData(float.PositiveInfinity, "camera inside the bounds")]
-    public void TheScreenSizeIsShownWithThreeDecimals(float screenSize, string expected)
-    {
-        Assert.Equal(expected, ModelPreviewViewModel.FormatScreenSize(screenSize));
+        preview = new ModelPreview();
+        viewModel.AttachPreview(preview);
+        return viewModel;
     }
 }

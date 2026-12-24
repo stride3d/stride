@@ -115,15 +115,17 @@
                 <Button Command="{Binding ResetModelCommand}" Background="Transparent" ToolTip="{sd:Localize Reset the camera, Context=ToolTip}">
                   <Image Source="{StaticResource ImageResetCamera}" RenderOptions.BitmapScalingMode="NearestNeighbor" Width="16" Height="16"/>
                 </Button>
-                <StackPanel Orientation="Horizontal" Visibility="{Binding HasLod, Converter={sd:VisibleOrCollapsed}, FallbackValue={x:Static Visibility.Collapsed}}">
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ScreenSizeText, Converter={sd:Chained {sd:ObjectToBool}, {sd:VisibleOrCollapsed}}, FallbackValue={x:Static Visibility.Collapsed}}">
                   <Border Width="1" Margin="6,2,6,2" Background="{StaticResource NormalBorderBrush}"/>
                   <ComboBox Width="80" Margin="0,0,8,0" ItemsSource="{Binding LevelOptions, FallbackValue={x:Null}}" SelectedIndex="{Binding SelectedLevelOption, FallbackValue=0}"
                             Visibility="{Binding HasLevelChoice, Converter={sd:VisibleOrCollapsed}, FallbackValue={x:Static Visibility.Collapsed}}"
                             ToolTip="{sd:Localize LOD level to draw, Context=ToolTip}"/>
                   <TextBlock VerticalAlignment="Center" Text="{sd:Localize Screen size:}"/>
                   <TextBlock VerticalAlignment="Center" Margin="4,0,8,0" Text="{Binding ScreenSizeText, FallbackValue={x:Null}}"/>
-                  <TextBlock VerticalAlignment="Center" Text="{sd:Localize Drawn:}"/>
-                  <TextBlock VerticalAlignment="Center" Margin="4,0,0,0" Text="{Binding DrawnLevelText, FallbackValue={x:Null}}"/>
+                  <StackPanel Orientation="Horizontal" Visibility="{Binding HasLod, Converter={sd:VisibleOrCollapsed}, FallbackValue={x:Static Visibility.Collapsed}}">
+                    <TextBlock VerticalAlignment="Center" Text="{sd:Localize Drawn:}"/>
+                    <TextBlock VerticalAlignment="Center" Margin="4,0,0,0" Text="{Binding DrawnLevelText, FallbackValue={x:Null}}"/>
+                  </StackPanel>
                 </StackPanel>
               </StackPanel>
             </Border>
