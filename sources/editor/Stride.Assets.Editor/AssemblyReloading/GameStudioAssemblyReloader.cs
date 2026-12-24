@@ -224,14 +224,19 @@ namespace Stride.Assets.Editor.AssemblyReloading
         }
 
         // Also when the game code that a change runs threw (its getters, setters and change handlers): the change may have given it
-        // an object it rebuilt badly. The report marks it.
-        private static void ReportError(Exception exception, AssetViewModel asset = null)
+        // an object it rebuilt badly. The report marks it. An item that failed to clear also gives its path.
+        private static void ReportError(Exception exception, AssetViewModel asset = null, ItemToReload item = null, string otherPaths = null)
         {
             var details = asset is null ? null : new CrashReportData
             {
                 ["AssetType"] = asset.AssetType.Name,
                 ["Asset"] = $"{asset.Name} ({asset.AssetType.Name})",
             };
+            if (details is not null && item is not null)
+                details["Item"] = item.Path.ToString();
+            // TODO: Temporary, see OtherPathsTo: remove this entry and the otherPaths parameter
+            if (details is not null && !string.IsNullOrEmpty(otherPaths))
+                details["OtherPaths"] = otherPaths;
             NonFatalErrorReporting.Report(exception, "changing the game assemblies", details);
         }
 
@@ -293,24 +298,64 @@ namespace Stride.Assets.Editor.AssemblyReloading
         {
             foreach (var (asset, itemsToReload) in assetItemsToReload)
             {
+                ItemToReload item = null;
                 try
                 {
                     // We apply changes in opposite visit order so that indices remains valid when we remove objects while iterating
                     for (int index = itemsToReload.Count - 1; index >= 0; index--)
                     {
                         // Remove (collections) or replace nodes with null (members) so that we can unload assemblies
-                        ClearNode(session.UndoRedoService, editors, asset, itemsToReload[index]);
+                        item = itemsToReload[index];
+                        ClearNode(session.UndoRedoService, editors, asset, item);
                     }
                 }
                 catch (Exception e)
                 {
                     // A setter of the game code or a handler of the changes can throw
-                    log.Error($"[{asset.Url}] can't be cleared: {e.Message} The changes made so far are undone. {nothingChanged}", e);
-                    ReportError(e, asset);
+
+                    // TODO: Temporary, see OtherPathsTo: remove these two variables, {alsoReached} from the message and the
+                    // otherPaths argument. The error and the report keep the path of the item that failed.
+                    var otherPaths = string.Join("; ", OtherPathsTo(assetItemsToReload, item).Select(x => $"[{x.Asset.Url}] at {x.Item.Path}"));
+                    var alsoReached = otherPaths.Length > 0 ? $" The same item is also in {otherPaths}." : "";
+
+                    log.Error($"[{asset.Url}] can't be cleared: {e.Message} The item that failed is at {item.Path}.{alsoReached} The changes made so far are undone. {nothingChanged}", e);
+                    ReportError(e, asset, item, otherPaths);
                     return false;
                 }
             }
             return true;
+        }
+
+        // TODO: Temporary diagnostic. A reload can fail because two assets hold the same entity, and what leaves them so isn't
+        // known: the paths of both, in the log and the crash report, are the lead. Once that is fixed, remove this method and
+        // the code marked "see OtherPathsTo" in ClearNodes and ReportError.
+        // Returns the items recorded at the same index of the same node, not the other items of a list.
+        private static IEnumerable<(AssetViewModel Asset, ItemToReload Item)> OtherPathsTo(Dictionary<AssetViewModel, List<ItemToReload>> assetItemsToReload, ItemToReload item)
+        {
+            if (TryGetNode(item) is not { } node)
+                yield break;
+
+            foreach (var (asset, itemsToReload) in assetItemsToReload)
+            {
+                foreach (var other in itemsToReload)
+                {
+                    if (other != item && other.GraphPathIndex == item.GraphPathIndex && TryGetNode(other) == node)
+                        yield return (asset, other);
+                }
+            }
+
+            static IGraphNode TryGetNode(ItemToReload item)
+            {
+                try
+                {
+                    return item.GraphPath?.GetNode();
+                }
+                catch (Exception)
+                {
+                    // A path through an item cleared already may lead nowhere
+                    return null;
+                }
+            }
         }
 
         /// <summary>
