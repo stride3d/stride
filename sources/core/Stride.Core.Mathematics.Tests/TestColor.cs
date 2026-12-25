@@ -514,68 +514,6 @@ public class TestColor
     }
 
     [Fact]
-    public void TestColorOutParameters()
-    {
-        var c1 = new Color(100, 50, 25, 10);
-        var c2 = new Color(50, 100, 150, 200);
-
-        Color.Add(ref c1, ref c2, out Color addResult);
-        Assert.Equal((byte)150, addResult.R);
-        Assert.Equal((byte)150, addResult.G);
-        Assert.Equal((byte)175, addResult.B);
-        Assert.Equal((byte)210, addResult.A);
-
-        Color.Subtract(ref c1, ref c2, out Color subResult);
-        Assert.Equal((byte)50, subResult.R);
-        Assert.Equal((byte)206, subResult.G);  // Underflow wraps
-        Assert.Equal((byte)131, subResult.B);  // Underflow wraps
-        Assert.Equal((byte)66, subResult.A);   // Underflow wraps
-
-        Color.Modulate(ref c1, ref c2, out Color modResult);
-        Assert.True(modResult.R < c1.R);
-        Assert.True(modResult.G < c1.G);
-
-        Color.Scale(ref c1, 2.0f, out Color scaleResult);
-        Assert.Equal((byte)200, scaleResult.R);
-        Assert.Equal((byte)100, scaleResult.G);
-
-        Color.Negate(ref c1, out Color negResult);
-        Assert.Equal((byte)155, negResult.R);
-        Assert.Equal((byte)205, negResult.G);
-
-        var min = new Color(75, 75, 75, 75);
-        var max = new Color(125, 125, 125, 125);
-        Color.Clamp(ref c1, ref min, ref max, out Color clampResult);
-        Assert.Equal((byte)100, clampResult.R);
-        Assert.Equal((byte)75, clampResult.G);
-        Assert.Equal((byte)75, clampResult.B);
-        Assert.Equal((byte)75, clampResult.A);
-
-        var start = new Color(0, 0, 0, 0);
-        var end = new Color(200, 100, 50, 255);
-        Color.Lerp(ref start, ref end, 0.5f, out Color lerpResult);
-        Assert.Equal((byte)100, lerpResult.R);
-        Assert.Equal((byte)50, lerpResult.G);
-
-        Color.SmoothStep(ref start, ref end, 0.5f, out Color smoothResult);
-        Assert.True(smoothResult.R > 0 && smoothResult.R < 200);
-
-        Color.Min(ref c1, ref c2, out Color minResult);
-        Assert.Equal((byte)50, minResult.R);
-        Assert.Equal((byte)50, minResult.G);
-
-        Color.Max(ref c1, ref c2, out Color maxResult);
-        Assert.Equal((byte)100, maxResult.R);
-        Assert.Equal((byte)100, maxResult.G);
-
-        Color.AdjustContrast(ref c1, 1.5f, out Color contrastResult);
-        Assert.NotEqual(c1, contrastResult);
-
-        Color.AdjustSaturation(ref c1, 0.5f, out Color satResult);
-        Assert.NotEqual(c1, satResult);
-    }
-
-    [Fact]
     public void TestColorGetHashCode()
     {
         var c1 = new Color(255, 128, 64, 32);

@@ -355,7 +355,7 @@ public static partial class CodeUpgrades
     /// Migrates code from the math types of <c>Stride.Core.Mathematics</c> that the types of System.Numerics replace:
     /// <c>Vector2</c>, <c>Vector3</c>, <c>Vector4</c>, <c>Quaternion</c>, <c>Matrix</c> and <c>Plane</c>.
     /// <c>Double2</c>, <c>Double3</c> and <c>Double4</c> stay, with the names and the forms of these vectors.
-    /// So do <c>Int2</c>, <c>Int3</c>, <c>Int4</c>, <c>UInt4</c>, <c>Half2</c>, <c>Half3</c> and <c>Half4</c>.
+    /// So do <c>Int2</c>, <c>Int3</c>, <c>Int4</c>, <c>UInt4</c>, <c>Half2</c>, <c>Half3</c> and <c>Half4</c>, and the colors.
     /// <c>Half</c> becomes <see cref="System.Half"/>.
     /// The double vectors compare exactly now, as <c>BoundingBox</c>, <c>BoundingBoxExt</c>, <c>BoundingSphere</c>, <c>Ray</c> and <c>RectangleF</c> do.
     /// </summary>
@@ -644,6 +644,10 @@ public static partial class CodeUpgrades
         string[] shapeTypes = [Namespace + "BoundingBox", Namespace + "BoundingBoxExt", Namespace + "BoundingSphere", Namespace + "Ray", Namespace + "RectangleF"];
         foreach (var type in shapeTypes)
             migration.KeepType(type);
+
+        // So do the colors
+        foreach (var type in (string[])[Namespace + "Color", Namespace + "Color3", Namespace + "Color4", Namespace + "ColorBGRA"])
+            migration.KeepType(type).NewForms(type);
 
         // The types that stay compare exactly now, as the types of System.Numerics do
         foreach (var type in (string[])[.. doubleVectors, .. shapeTypes])
