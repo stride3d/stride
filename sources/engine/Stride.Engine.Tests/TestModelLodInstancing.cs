@@ -35,6 +35,9 @@ public class TestModelLodInstancing : GameTestBase
     private SceneCameraRenderer cameraRenderer;
     private bool modelHasLevels = true;
     private bool modelOnTwoNodes;
+    private bool modelHasSpheres = true;
+    private bool modelHasBoxes = true;
+    private bool modelHasUndrawnMesh;
     private bool modelSkinned;
     private float meshNodeScale = 1;
     private float entityScale = 1;
@@ -103,6 +106,20 @@ public class TestModelLodInstancing : GameTestBase
             SkinToTwoNodes(model);
         if (meshNodeScale != 1)
             PutOnScaledNode(model, meshNodeScale);
+        if (!modelHasSpheres)
+        {
+            model.BoundingSphere = default;
+            foreach (var mesh in model.Meshes)
+                mesh.BoundingSphere = default;
+        }
+        if (!modelHasBoxes)
+        {
+            model.BoundingBox = default;
+            foreach (var mesh in model.Meshes)
+                mesh.BoundingBox = default;
+        }
+        if (modelHasUndrawnMesh)
+            AddUndrawnMesh(model);
         modelComponent = new ModelComponent { Model = model };
 
         entity = new Entity { modelComponent, new InstancingComponent { Type = instancingArray } };
@@ -260,6 +277,16 @@ public class TestModelLodInstancing : GameTestBase
             for (int i = 0; i < bones.Length; i++)
                 bones[i].LinkToMeshMatrix = Matrix4x4.CreateScale(scale);
         }
+    }
+
+    /// <summary>
+    /// Adds a last mesh, on a node of its own, whose material has no passes.
+    /// </summary>
+    private static void AddUndrawnMesh(Model model)
+    {
+        model.Skeleton = new Skeleton { Nodes = [CreateNode("Root", -1, 0), CreateNode("Undrawn", 0, 0)] };
+        model.Materials.Add(new Material());
+        model.Meshes.Add(new Mesh(model.Meshes[0]) { NodeIndex = 1, MaterialIndex = model.Materials.Count - 1 });
     }
 
     /// <summary>
@@ -853,6 +880,76 @@ public class TestModelLodInstancing : GameTestBase
             await game.WaitFrames();
 
             Assert.Equal(new[] { 1 }, game.InstanceLevels(game.cameraRenderer.RenderView));
+        });
+    }
+
+    [Theory]
+    [InlineData(ModelTransformUsage.Ignore)]
+    [InlineData(ModelTransformUsage.PreMultiply)]
+    [InlineData(ModelTransformUsage.PostMultiply)]
+    public void InstancesWithoutBoundingSpheresPickTheLevelsOfTheirBoundingBoxes(ModelTransformUsage usage)
+    {
+        var game = new TestModelLodInstancing(usage) { modelHasSpheres = false };
+        Run(game, async () =>
+        {
+            game.SetInstances(7);
+            await game.WaitFrames();
+
+            Assert.Equal(new[] { 1 }, game.InstanceLevels(game.cameraRenderer.RenderView));
+        });
+    }
+
+    [Theory]
+    [InlineData(ModelTransformUsage.Ignore)]
+    [InlineData(ModelTransformUsage.PreMultiply)]
+    [InlineData(ModelTransformUsage.PostMultiply)]
+    public void InstancesWithoutBoundsDrawLevelZeroAndAreNeverCulled(ModelTransformUsage usage)
+    {
+        var game = new TestModelLodInstancing(usage) { modelHasSpheres = false, modelHasBoxes = false };
+        Run(game, async () =>
+        {
+            game.SetInstances(60);
+            await game.WaitFrames();
+
+            Assert.Equal(new[] { 0 }, game.InstanceLevels(game.cameraRenderer.RenderView));
+        });
+    }
+
+    [Fact]
+    public void APostMultipliedInstanceWithAMeshWithoutPassesPicksItsLevel()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.PostMultiply) { modelHasUndrawnMesh = true };
+        Run(game, async () =>
+        {
+            game.SetInstances(7);
+            await game.WaitFrames();
+
+            Assert.Equal(new[] { 1 }, game.InstanceLevels(game.cameraRenderer.RenderView));
+        });
+    }
+
+    [Fact]
+    public void InstancesOfAnotherModelDoNotKeepTheFrozenCull()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore);
+        Run(game, async () =>
+        {
+            game.SetInstances(60);
+            await game.WaitFrames();
+            var view = game.cameraRenderer.RenderView;
+            Assert.Equal(new[] { RenderModel.CulledLevel }, game.InstanceLevels(view));
+            game.RenderSystem.FreezeLodLevels = true;
+
+            var model = game.modelComponent.Model;
+            var other = new Model { BoundingBox = model.BoundingBox, BoundingSphere = model.BoundingSphere };
+            other.Materials.AddRange(model.Materials);
+            other.Meshes.AddRange(model.Meshes);
+            other.Lods.Add(new ModelLod { ScreenSize = 0.5f });
+            other.Lods.Add(new ModelLod { ScreenSize = 0.2f });
+            game.modelComponent.Model = other;
+            await game.WaitFrames();
+
+            Assert.Equal(new[] { 2 }, game.InstanceLevels(view));
         });
     }
 

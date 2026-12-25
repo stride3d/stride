@@ -71,12 +71,12 @@ namespace Stride.Rendering
         /// <summary>
         /// Picks the LOD level of this model for a view and stores it, once per frame. Only one thread at a time may call this for a model.
         /// </summary>
-        internal void SelectLodLevel(RenderView view, float screenSize, float screenSizeScale, float lodMargin, int? forcedLevel, bool freeze, int frame)
+        internal void SelectLodLevel(RenderView view, float screenSize, RenderSystem renderSystem)
         {
             viewLods ??= new List<ViewLod>(1);
 
-            bool hasPreviousLevel = false;
-            int previousLevel = 0;
+            int frame = renderSystem.FrameCounter;
+            int? previousLevel = null;
             for (int i = viewLods.Count - 1; i >= 0; i--)
             {
                 var viewLod = viewLods[i];
@@ -88,16 +88,15 @@ namespace Stride.Rendering
                     if (viewLod.Frame == frame)
                         return;
 
-                    hasPreviousLevel = true;
                     previousLevel = viewLod.Level;
                     viewLods.RemoveAt(i);
                 }
             }
 
-            int level = PickLodLevel(screenSize, hasPreviousLevel, previousLevel, screenSizeScale, lodMargin, forcedLevel, freeze);
+            int level = PickLodLevel(screenSize, previousLevel, renderSystem);
             // The sphere of the model says nothing about instances which only the GPU knows, so never cull them
             if (Instancing != null && Instancing.InstanceCount > 0 && Instancing.BuffersManagedByUser)
-                level = Math.Clamp(forcedLevel ?? 0, 0, LodLevelCount - 1);
+                level = Math.Clamp(renderSystem.ForcedLodLevel ?? 0, 0, LodLevelCount - 1);
 
             viewLods.Add(new ViewLod { View = view, Level = level, Frame = frame });
         }
@@ -105,37 +104,34 @@ namespace Stride.Rendering
         /// <summary>
         /// Picks the LOD level for a Screen size, or <see cref="CulledLevel"/> when the Screen size is below the Cull size.
         /// </summary>
-        /// <param name="previousLevel">The level of the previous frame, or 0 when there is none.</param>
-        /// <param name="lodMargin">The value of <see cref="RenderSystem.LodMargin"/>.</param>
-        internal int PickLodLevel(float screenSize, bool hasPreviousLevel, int previousLevel, float screenSizeScale, float lodMargin, int? forcedLevel, bool freeze)
+        /// <param name="previousLevel">The level of the previous frame, or <c>null</c> when there is none.</param>
+        /// <param name="renderSystem">Holds the LOD settings.</param>
+        internal int PickLodLevel(float screenSize, int? previousLevel, RenderSystem renderSystem)
         {
             var lods = Model.Lods;
             int lastLevel = LodLevelCount - 1;
 
-            // An entry which is 0 or missing stops the levels there
-            int maxLevel = 0;
-            while (maxLevel < lastLevel && maxLevel < lods.Count && lods[maxLevel].ScreenSize > 0)
-                maxLevel++;
-
-            // Without a previous level, there is no margin
-            float margin = hasPreviousLevel ? lodMargin : 0;
+            int maxLevel = ModelLod.GetLastSelectableLevel(lods, lastLevel);
+            float margin = previousLevel.HasValue ? renderSystem.LodMargin : 0;
+            float screenSizeScale = renderSystem.LodScreenSizeScale;
 
             // A culled model comes back from the coarsest level
             bool wasCulled = previousLevel == CulledLevel;
-            int level = wasCulled ? maxLevel : Math.Clamp(previousLevel, 0, maxLevel);
+            int level = wasCulled ? maxLevel : Math.Clamp(previousLevel ?? 0, 0, maxLevel);
 
             // The Screen size of the last level is the Cull size
             float cullSize = 0;
             if (maxLevel == lastLevel && lastLevel < lods.Count)
                 cullSize = lods[lastLevel].ScreenSize * screenSizeScale;
             float cullMargin = wasCulled ? 1 + margin : 1 - margin;
-            if (forcedLevel.HasValue)
+            if (renderSystem.ForcedLodLevel is { } forcedLevel)
             {
-                level = Math.Clamp(forcedLevel.Value, 0, lastLevel);
+                level = Math.Clamp(forcedLevel, 0, lastLevel);
             }
-            else if (freeze && hasPreviousLevel)
+            else if (renderSystem.FreezeLodLevels && previousLevel.HasValue)
             {
-                level = previousLevel;
+                // The model may have fewer levels than when the level was picked
+                level = Math.Min(previousLevel.Value, lastLevel);
             }
             else if (screenSize < cullSize * cullMargin)
             {
@@ -150,6 +146,15 @@ namespace Stride.Rendering
             }
 
             return level;
+        }
+
+        /// <summary>
+        /// Forgets the LOD levels of the views and of the instances, which belong to the model which had them.
+        /// </summary>
+        internal void ForgetLodLevels()
+        {
+            viewLods?.Clear();
+            Instancing?.ForgetLodLevels();
         }
 
         /// <summary>
