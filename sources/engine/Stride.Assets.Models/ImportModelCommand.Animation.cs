@@ -212,8 +212,7 @@ namespace Stride.Assets.Models
 
                                     Matrix4x4 localMatrix;
                                     var transformTRS = modelNodeDefinitions[0].Transform;
-                                    Matrix4x4.CreateTransformation(transformTRS.Scale, transformTRS.Rotation, transformTRS.Position,
-                                        out localMatrix);
+                                    localMatrix = Matrix4x4.CreateTransformation(transformTRS.Scale, transformTRS.Rotation, transformTRS.Position);
                                     matrix = localMatrix * matrix;
                                 }
 

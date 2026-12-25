@@ -472,6 +472,7 @@ public static partial class CodeUpgrades
             .OperatorToExpression(Matrix, "op_Division", "Matrix4x4.Create({0}.X / {1}.X, {0}.Y / {1}.Y, {0}.Z / {1}.Z, {0}.W / {1}.W)")
             .CallToExpression(Matrix, "Divide", [Matrix, Matrix], "Matrix4x4.Create({0}.X / {1}.X, {0}.Y / {1}.Y, {0}.Z / {1}.Z, {0}.W / {1}.W)")
             .Rename(Matrix, "Transformation", "CreateTransformation")
+            .Helper(Matrix, "CreateTransformation")
             .Rename(Matrix, "Transformation2D", "CreateTransformation2D")
             .Rename(Matrix, "AffineTransformation", "CreateAffineTransformation")
             .Rename(Matrix, "AffineTransformation2D", "CreateAffineTransformation2D")

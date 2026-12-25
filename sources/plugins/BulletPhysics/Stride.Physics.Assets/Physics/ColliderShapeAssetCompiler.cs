@@ -162,7 +162,7 @@ namespace Stride.Physics.Assets
                     if (modelAsset.Skeleton == null)
                     {
                         Matrix4x4 baseMatrix;
-                        Matrix4x4.CreateTransformation(convexHullDescClone.Scaling, convexHullDescClone.LocalRotation, convexHullDescClone.LocalOffset, out baseMatrix);
+                        baseMatrix = Matrix4x4.CreateTransformation(convexHullDescClone.Scaling, convexHullDescClone.LocalRotation, convexHullDescClone.LocalOffset);
                         nodeTransforms.Add(baseMatrix);
                     }
                     else
@@ -171,10 +171,10 @@ namespace Stride.Physics.Assets
                         for (var i = 0; i < nodesLength; i++)
                         {
                             Matrix4x4 localMatrix;
-                            Matrix4x4.CreateTransformation(
+                            localMatrix = Matrix4x4.CreateTransformation(
                                 modelAsset.Skeleton.Nodes[i].Transform.Scale,
                                 modelAsset.Skeleton.Nodes[i].Transform.Rotation,
-                                modelAsset.Skeleton.Nodes[i].Transform.Position, out localMatrix);
+                                modelAsset.Skeleton.Nodes[i].Transform.Position);
 
                             Matrix4x4 worldMatrix;
                             if (modelAsset.Skeleton.Nodes[i].ParentIndex != -1)
@@ -190,7 +190,7 @@ namespace Stride.Physics.Assets
                             if (i == 0)
                             {
                                 Matrix4x4 baseMatrix;
-                                Matrix4x4.CreateTransformation(convexHullDescClone.Scaling, convexHullDescClone.LocalRotation, convexHullDescClone.LocalOffset, out baseMatrix);
+                                baseMatrix = Matrix4x4.CreateTransformation(convexHullDescClone.Scaling, convexHullDescClone.LocalRotation, convexHullDescClone.LocalOffset);
                                 nodeTransforms.Add(baseMatrix*worldMatrix);
                             }
                             else

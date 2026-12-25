@@ -258,7 +258,7 @@ namespace Stride.Engine
         {
             if (UseTRS)
             {
-                Matrix4x4.CreateTransformation(Scale, Rotation, Position, out LocalMatrix);
+                LocalMatrix = Matrix4x4.CreateTransformation(Scale, Rotation, Position);
             }
         }
 

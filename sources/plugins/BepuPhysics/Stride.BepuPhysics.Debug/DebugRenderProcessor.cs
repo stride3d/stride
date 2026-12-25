@@ -183,7 +183,7 @@ public class DebugRenderProcessor : EntityProcessor<DebugRenderComponent>
                         var worldRotation = pose.Orientation;
                         var scale = Vector3.One;
                         worldPosition -= Vector3.Transform(collidable.CenterOfMass, worldRotation);
-                        Matrix4x4.CreateTransformation(scale, worldRotation, worldPosition, out matrix);
+                        matrix = Matrix4x4.CreateTransformation(scale, worldRotation, worldPosition);
                     }
                     else
                     {
@@ -277,7 +277,7 @@ public class DebugRenderProcessor : EntityProcessor<DebugRenderComponent>
 
             var wireframe = WireFrameRenderObject.New(_game.GraphicsDevice, data.Indices, data.Vertices);
             wireframe.Color = GetCurrentColor(collidable);
-            Matrix4x4.CreateTransformation(transforms[i].Scale, transforms[i].RotationLocal, transforms[i].PositionLocal, out wireframe.CollidableBaseMatrix);
+            wireframe.CollidableBaseMatrix = Matrix4x4.CreateTransformation(transforms[i].Scale, transforms[i].RotationLocal, transforms[i].PositionLocal);
             wireframes.Add(wireframe);
             _visibilityGroup.RenderObjects.Add(wireframe);
         }

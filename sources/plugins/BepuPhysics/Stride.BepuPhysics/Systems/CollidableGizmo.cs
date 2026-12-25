@@ -184,7 +184,7 @@ public sealed class CollidableGizmo : IEntityGizmo
             };
 
             var entity = new Entity($"{nameof(CollidableGizmo)} for {_component.Entity.Name}"){ model };
-            Matrix4x4.CreateTransformation(transforms[i].Scale, transforms[i].RotationLocal, transforms[i].PositionLocal, out var matrix);
+            var matrix = Matrix4x4.CreateTransformation(transforms[i].Scale, transforms[i].RotationLocal, transforms[i].PositionLocal);
             entity.Transform.UseTRS = false;
             entity.Scene = _editorScene;
 

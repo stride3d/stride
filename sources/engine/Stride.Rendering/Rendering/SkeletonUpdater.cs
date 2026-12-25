@@ -142,7 +142,7 @@ namespace Stride.Rendering
         private static void UpdateLocalMatrix(ref ModelNodeTransformation node)
         {
             var scaling = node.Transform.Scale;
-            Matrix4x4.CreateTransformation(scaling, node.Transform.Rotation, node.Transform.Position, out node.LocalMatrix);
+            node.LocalMatrix = Matrix4x4.CreateTransformation(scaling, node.Transform.Rotation, node.Transform.Position);
             node.IsScalingNegative = (scaling.X < 0.0f) ^ (scaling.Y < 0.0f) ^ (scaling.Z < 0.0f);
         }
     }

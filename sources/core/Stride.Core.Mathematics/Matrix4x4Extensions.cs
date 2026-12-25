@@ -626,14 +626,16 @@ public static class Matrix4x4Extensions
         }
 
         /// <summary>
-        /// Creates a matrix that contains both the X, Y and Z rotation, as well as scaling and translation. Note: This function is NOT thead safe.
+        /// Creates a matrix that scales, then rotates, then translates.
         /// </summary>
         /// <param name="scaling">The scaling.</param>
-        /// <param name="rotation">Angle of rotation in radians. Angles are measured clockwise when looking along the rotation axis toward the origin.</param>
+        /// <param name="rotation">The rotation.</param>
         /// <param name="translation">The translation.</param>
-        /// <param name="result">When the method completes, contains the created rotation matrix.</param>
-        public static void CreateTransformation(in Vector3 scaling, in Quaternion rotation, in Vector3 translation, out Matrix4x4 result)
+        /// <returns>The created matrix.</returns>
+        public static Matrix4x4 CreateTransformation(Vector3 scaling, Quaternion rotation, Vector3 translation)
         {
+            Matrix4x4 result;
+
             // Equivalent to:
             //  result = Matrix4x4.CreateScale(scaling) * Matrix4x4.CreateFromQuaternion(rotation) * Matrix4x4.CreateTranslation(translation);
 
@@ -687,6 +689,7 @@ public static class Matrix4x4Extensions
             result.M24 = 0.0f;
             result.M34 = 0.0f;
             result.M44 = 1.0f;
+            return result;
         }
 
         /// <summary>

@@ -237,7 +237,7 @@ internal class ShapeCacheSystem : IDisposable, IService
         for (var i = 0; i < nodesLength; i++)
         {
             var node = model.Skeleton.Nodes[i];
-            Matrix4x4.CreateTransformation(node.Transform.Scale, node.Transform.Rotation, node.Transform.Position, out var localMatrix);
+            var localMatrix = Matrix4x4.CreateTransformation(node.Transform.Scale, node.Transform.Rotation, node.Transform.Position);
 
             Matrix4x4 worldMatrix;
             if (node.ParentIndex != -1)

@@ -523,7 +523,7 @@ public abstract class CollidableComponent : EntityComponent
             scale.X = entityTransform.LocalMatrix.Right.Length();
             scale.Y = entityTransform.LocalMatrix.Up.Length();
             scale.Z = entityTransform.LocalMatrix.Backward.Length();
-            Matrix4x4.CreateTransformation(scale, localRot, localPos, out entityTransform.LocalMatrix);
+            entityTransform.LocalMatrix = Matrix4x4.CreateTransformation(scale, localRot, localPos);
         }
     }
 }

@@ -89,10 +89,10 @@ namespace Stride.Editor.Engine
                     {
                         Matrix4x4 localMatrix;
 
-                        Matrix4x4.CreateTransformation(
+                        localMatrix = Matrix4x4.CreateTransformation(
                             hierarchy.Nodes[i].Transform.Scale,
                             hierarchy.Nodes[i].Transform.Rotation,
-                            hierarchy.Nodes[i].Transform.Position, out localMatrix);
+                            hierarchy.Nodes[i].Transform.Position);
 
                         nodeTransforms[i] = localMatrix * nodeTransforms[hierarchy.Nodes[i].ParentIndex];
                     }

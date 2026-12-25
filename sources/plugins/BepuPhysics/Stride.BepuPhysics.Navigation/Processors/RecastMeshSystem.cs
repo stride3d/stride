@@ -148,7 +148,7 @@ public class RecastMeshSystem : GameSystemBase
             for (int j = 0; j < shapeCount; j++, shapeI++)
             {
                 var transform = input.TransformsOut[shapeI];
-                Matrix4x4.CreateTransformation(transform.Scale, transform.RotationLocal, transform.PositionLocal, out var localMatrix);
+                var localMatrix = Matrix4x4.CreateTransformation(transform.Scale, transform.RotationLocal, transform.PositionLocal);
                 var finalMatrix = localMatrix * worldMatrix;
 
                 var shape = input.ShapeData[shapeI];
