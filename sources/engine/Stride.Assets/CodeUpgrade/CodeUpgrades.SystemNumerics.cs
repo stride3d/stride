@@ -872,11 +872,48 @@ public static partial class CodeUpgrades
             static bool IsWritten(IParameterSymbol parameter) => parameter.RefKind is RefKind.Ref or RefKind.Out;
         }
 
-        // An expression that converts by itself gets the cast written, where the conversions of the new type would make
-        // the code mean something else, or nothing
         public override SyntaxNode Visit(SyntaxNode node)
         {
-            var visited = base.Visit(node);
+            var visited = WithImplicitCast(node, base.Visit(node));
+            return node is (ExpressionSyntax or StatementSyntax or MemberDeclarationSyntax) && visited is not null && visited != node ? KeepTrivia(node, visited) : visited;
+        }
+
+        // A rewritten call has its arguments at other places, without what was written between them: the comments go above
+        // the statement, and code with an #if inside stays as it is
+        private SyntaxNode KeepTrivia(SyntaxNode node, SyntaxNode visited)
+        {
+            if (node.ContainsDirectives && Directives(visited).Count() < Directives(node).Count())
+            {
+                LeftUnchanged.Add((node.Span, "the new types: a part of this code is under a directive such as #if, and the upgrade would lose it"));
+                return node;
+            }
+
+            var ownLine = node is MemberDeclarationSyntax || node is StatementSyntax { Parent: BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax };
+            if (!ownLine)
+                return visited;
+            var lost = Comments(node).ToList();
+            if (lost.Count == 0)
+                return visited;
+            foreach (var kept in Comments(visited))
+                lost.Remove(kept);
+            if (lost.Count == 0)
+                return visited;
+
+            var leading = visited.GetLeadingTrivia();
+            var indentation = leading.LastOrDefault() is var last && last.IsKind(SyntaxKind.WhitespaceTrivia) ? last : SyntaxFactory.Whitespace("");
+            var endOfLine = EndOfLineOf(node.SyntaxTree.GetRoot(cancellationToken));
+            return visited.WithLeadingTrivia(leading.AddRange(lost.SelectMany(x => new[] { SyntaxFactory.ParseLeadingTrivia(x)[0], endOfLine, indentation })));
+
+            static IEnumerable<SyntaxTrivia> Directives(SyntaxNode root) => root.DescendantTrivia().Where(x => x.IsDirective || x.IsKind(SyntaxKind.DisabledTextTrivia));
+
+            static IEnumerable<string> Comments(SyntaxNode root)
+                => root.DescendantTrivia().Where(x => x.IsKind(SyntaxKind.SingleLineCommentTrivia) || x.IsKind(SyntaxKind.MultiLineCommentTrivia)).Select(x => x.ToString());
+        }
+
+        // An expression that converts by itself gets the cast written, where the conversions of the new type would make
+        // the code mean something else, or nothing
+        private SyntaxNode WithImplicitCast(SyntaxNode node, SyntaxNode visited)
+        {
             if ((migration.ImplicitCasts.Count == 0 && migration.NewConversions.Count == 0) || node is not ExpressionSyntax original || visited is not ExpressionSyntax expression)
                 return visited;
             // The name of a member and an expression in parentheses have the types of the expression around them, which is
@@ -937,8 +974,8 @@ public static partial class CodeUpgrades
 
         public override SyntaxNode VisitIdentifierName(IdentifierNameSyntax node)
         {
-            // var binds to the type it infers; the name of an argument is not looked up by itself
-            if (node.IsVar || node.Parent is NameColonSyntax or NameEqualsSyntax)
+            // var binds to the type it infers; the name of an argument is not looked up by itself, the one of a pattern is a member
+            if (node.IsVar || node.Parent is NameColonSyntax { Parent: not SubpatternSyntax } or NameEqualsSyntax)
                 return node;
 
             var symbol = SymbolOf(node);
@@ -1052,8 +1089,17 @@ public static partial class CodeUpgrades
             var visited = (ElementAccessExpressionSyntax)base.VisitElementAccessExpression(node);
             if (SymbolOf(node) is not IPropertySymbol { IsIndexer: true, Parameters: [{ Type.SpecialType: SpecialType.System_Int32 }] } indexer
                 || !IsMigrated(indexer.ContainingType) || !migration.LinearIndexers.TryGetValue(FullName(indexer.ContainingType), out var columns)
-                || node.ArgumentList.Arguments is not [{ NameColon: null, Expression: var index }] || !IsRepeatable(index))
+                || node.ArgumentList.Arguments is not [{ Expression: var index }])
                 return visited;
+
+            // An index that is computed once. With one index, the new type can give a whole row.
+            if (!IsRepeatable(index))
+            {
+                if (!IsWritten(node))
+                    return FromTemplate($"{{0}}[{{1}} / {columns}, {{1}} % {columns}]", [visited.Expression, visited.ArgumentList.Arguments[0].Expression], node, "matrix", "index").WithTriviaFrom(node);
+                LeftUnchanged.Add((node.Span, $"{indexer.ContainingType.Name}[index] → [row, column]: the index can't be written twice, and the new type gives a row for one index"));
+                return visited;
+            }
 
             ExpressionSyntax row, column;
             if (semanticModel.GetConstantValue(index, cancellationToken) is { HasValue: true, Value: int constant })
@@ -1084,7 +1130,7 @@ public static partial class CodeUpgrades
             // b = T.M(a); → T.Method(a, out b);
             if (node.Expression is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression, Left: var result, Right: InvocationExpressionSyntax assigned }
                 && SymbolOf(assigned) is IMethodSymbol { IsStatic: true, ReturnsVoid: false } assignedMethod && OutCallOf(assignedMethod) is { } assignedRule
-                && CanBeOut(result, assignedMethod.ReturnType) && ValueArguments(assigned, assignedMethod) is { } assignedValues)
+                && CanBeOut(result, assignedMethod.ReturnType) && ValueArguments(assigned, assignedMethod) is { } assignedValues && !assignedValues.Any(x => DependOnOrder(result, x)))
             {
                 var call = OutCall(assignedMethod.ContainingType, assigned, assignedRule.Method, assignedValues, (ExpressionSyntax)Visit(result));
                 return SyntaxFactory.ExpressionStatement(call).WithTriviaFrom(node);
@@ -1094,48 +1140,68 @@ public static partial class CodeUpgrades
             if (node.Expression is InvocationExpressionSyntax unused && SymbolOf(unused) is IMethodSymbol { IsStatic: true, ReturnsVoid: false } unusedMethod
                 && OutCallOf(unusedMethod) is { } unusedRule && ValueArguments(unused, unusedMethod) is { } unusedValues)
             {
-                var call = OutCall(unusedMethod.ContainingType, unused, unusedRule.Method, unusedValues, SyntaxFactory.IdentifierName("_"));
+                var call = OutCall(unusedMethod.ContainingType, unused, unusedRule.Method, unusedValues, SyntaxFactory.ParseExpression("_"));
                 return SyntaxFactory.ExpressionStatement(call).WithTriviaFrom(node);
             }
 
-            if (node.Expression is InvocationExpressionSyntax invocation && SymbolOf(invocation) is IMethodSymbol { ReturnsVoid: true } method)
-            {
-                method = method.ReducedFrom ?? method;
-                // The form of a call only changes for a type that has the forms of the new library; a method with an out rule has its own form
-                if (HasNewForms(method.ContainingType) && OutCallOf(method) is null)
-                {
-                    var rewritten = CallToLoop(node, invocation, method) ?? OutsToDeconstruction(node, invocation, method) ?? OutToAssignment(node, invocation, method) ?? RefToAssignment(node, invocation, method)
-                        ?? InPlaceToExpression(node, invocation, method) ?? InPlaceToAssignment(node, invocation, method);
-                    if (rewritten is not null)
-                        return rewritten;
-                }
-            }
+            if (node.Expression is InvocationExpressionSyntax invocation && VoidCallToAssignment(invocation) is { } rewritten)
+                return rewritten.WithTriviaFrom(node);
 
-            // x.P = value; → x = the expression the migration gives for P, of x and value
-            if (node.Expression is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression, Left: MemberAccessExpressionSyntax written, Right: var writtenValue }
-                && written.IsKind(SyntaxKind.SimpleMemberAccessExpression) && SymbolOf(written) is IPropertySymbol writtenProperty && IsMigrated(writtenProperty.ContainingType)
-                && migration.SetterExpressions.TryGetValue((FullName(writtenProperty.ContainingType), writtenProperty.Name), out var setterRule) && IsRepeatable(written.Expression))
-            {
-                if (setterRule.Import is not null && !IsImported(setterRule.Import, node))
-                    NamespacesToImport.Add(setterRule.Import);
-                var owner = ((ExpressionSyntax)Visit(written.Expression)).WithoutTrivia();
-                var newValue = FromTemplate(setterRule.Expression, [owner, (ExpressionSyntax)Visit(writtenValue)], node, "target", "value");
-                return SyntaxFactory.ExpressionStatement(Assignment(owner, newValue)).WithTriviaFrom(node);
-            }
-
-            // x.P = value; → x.Method(value);
-            if (node.Expression is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression, Left: MemberAccessExpressionSyntax target } assignment
-                && SymbolOf(target) is IPropertySymbol property && IsMigrated(property.ContainingType)
-                && migration.Setters.TryGetValue((FullName(property.ContainingType), property.Name), out var setter))
-            {
-                ImportExtensionMember(property.ContainingType, setter, node);
-                var call = SyntaxFactory.InvocationExpression(
-                    SyntaxFactory.MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, ((ExpressionSyntax)Visit(target.Expression)).WithoutTrivia(), SyntaxFactory.IdentifierName(setter)),
-                    SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(((ExpressionSyntax)Visit(assignment.Right)).WithoutTrivia()))));
-                return SyntaxFactory.ExpressionStatement(call).WithTriviaFrom(node);
-            }
+            if (node.Expression is AssignmentExpressionSyntax assignment && SetterToNewForm(assignment) is { } set)
+                return SyntaxFactory.ExpressionStatement(set).WithTriviaFrom(node);
             return base.VisitExpressionStatement(node);
         }
+
+        // A call that gives no result → the statement that assigns what it changed
+        private StatementSyntax VoidCallToAssignment(InvocationExpressionSyntax invocation)
+        {
+            if (SymbolOf(invocation) is not IMethodSymbol { ReturnsVoid: true } symbol)
+                return null;
+            var method = symbol.ReducedFrom ?? symbol;
+            // The form of a call only changes for a type that has the forms of the new library; a method with an out rule has its own form
+            if (!HasNewForms(method.ContainingType) || OutCallOf(method) is not null)
+                return null;
+            return CallToLoop(invocation, method) ?? OutsToDeconstruction(invocation, method) ?? OutToAssignment(invocation, method) ?? RefToAssignment(invocation, method)
+                ?? InPlaceToExpression(invocation, method) ?? InPlaceToAssignment(invocation, method);
+        }
+
+        // The assignment of a property the new type can't assign, where nothing uses its result
+        private ExpressionSyntax SetterToNewForm(AssignmentExpressionSyntax assignment)
+        {
+            if (!assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) || assignment.Left is not MemberAccessExpressionSyntax target
+                || SymbolOf(target) is not IPropertySymbol property || !IsMigrated(property.ContainingType))
+                return null;
+            var key = (FullName(property.ContainingType), property.Name);
+
+            // x.P = value → x = the expression the migration gives for P, of x and value
+            if (target.IsKind(SyntaxKind.SimpleMemberAccessExpression) && migration.SetterExpressions.TryGetValue(key, out var rule) && IsRepeatable(target.Expression))
+            {
+                if (rule.Import is not null && !IsImported(rule.Import, assignment))
+                    NamespacesToImport.Add(rule.Import);
+                var owner = ((ExpressionSyntax)Visit(target.Expression)).WithoutTrivia();
+                return Assignment(owner, FromTemplate(rule.Expression, [owner, (ExpressionSyntax)Visit(assignment.Right)], assignment, "target", "value"));
+            }
+
+            // x.P = value → x.Method(value)
+            if (!migration.Setters.TryGetValue(key, out var setter))
+                return null;
+            ImportExtensionMember(property.ContainingType, setter, assignment);
+            return SyntaxFactory.InvocationExpression(
+                SyntaxFactory.MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, ((ExpressionSyntax)Visit(target.Expression)).WithoutTrivia(), SyntaxFactory.IdentifierName(setter)),
+                SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(((ExpressionSyntax)Visit(assignment.Right)).WithoutTrivia()))));
+        }
+
+        // Whether an expression is the body of a member or a lambda expression that gives no result
+        private bool IsBodyWithoutResult(ExpressionSyntax expression) => expression.Parent switch
+        {
+            ArrowExpressionClauseSyntax { Parent: var member } => semanticModel.GetDeclaredSymbol(member, cancellationToken) is IMethodSymbol { ReturnsVoid: true },
+            LambdaExpressionSyntax lambda => SymbolOf(lambda) is IMethodSymbol { ReturnsVoid: true },
+            _ => false,
+        };
+
+        // Whether a call is a statement where a local can be declared
+        private static bool IsInBlock(InvocationExpressionSyntax invocation)
+            => invocation.Parent is ExpressionStatementSyntax { Parent: BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax };
 
         // var b = T.M(a); → T.Method(a, out var b);
         public override SyntaxNode VisitLocalDeclarationStatement(LocalDeclarationStatementSyntax node)
@@ -1161,6 +1227,11 @@ public static partial class CodeUpgrades
                 if (rewritten is not null)
                     return rewritten.WithTriviaFrom(node);
             }
+
+            // () => x.M() → () => x = T.M(x)
+            if (node.Parent is ArrowExpressionClauseSyntax or LambdaExpressionSyntax or ForStatementSyntax
+                && VoidCallToAssignment(node) is ExpressionStatementSyntax { Expression: var assignment })
+                return assignment.WithTriviaFrom(node);
 
             // T.M(a) → the expression the migration gives for M
             if (SymbolOf(node) is IMethodSymbol { IsStatic: true, ReturnsVoid: false } called && CallExpression(called, node.ArgumentList.Arguments.FirstOrDefault()?.Expression) is { } callRule
@@ -1201,8 +1272,8 @@ public static partial class CodeUpgrades
             return FromTemplate(rule.Expression, values, location, [.. ValueParameters(method).Select(x => x.Name)]);
         }
 
-        // An expression the migration gives, with each value where it names it: {0} is the first one. A value it names
-        // more than once goes through a variable, unless writing it twice reads the same value twice.
+        // An expression the migration gives, with each value where it names it: {0} is the first one. The values go through
+        // variables when it names one more than once that can't be written twice, or when its order changes what they read.
         private ExpressionSyntax FromTemplate(string template, IReadOnlyList<ExpressionSyntax> values, SyntaxNode location, params string[] names)
         {
             for (int i = 0; i < values.Count; i++)
@@ -1210,7 +1281,7 @@ public static partial class CodeUpgrades
             var expression = SyntaxFactory.ParseExpression(template);
             var placeholders = expression.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Where(x => x.Identifier.ValueText.StartsWith(PlaceholderPrefix, StringComparison.Ordinal)).ToList();
             values = [.. values.Select(x => x.WithoutTrivia())];
-            if (placeholders.GroupBy(PlaceholderIndex).All(x => x.Count() == 1 || IsRepeatable(values[x.Key])))
+            if (placeholders.GroupBy(PlaceholderIndex).All(x => x.Count() == 1 || IsRepeatable(values[x.Key])) && !IsReordered())
             {
                 return expression.ReplaceNodes(placeholders, (placeholder, _) =>
                 {
@@ -1227,6 +1298,21 @@ public static partial class CodeUpgrades
             return SyntaxFactory.ParseExpression(values.Count == 1
                 ? $"({source} is var {variables[0]} ? {expression} : default)"
                 : $"(({source}) is var ({string.Join(", ", variables)}) ? {expression} : default)");
+
+            bool IsReordered()
+            {
+                var order = placeholders.Select(PlaceholderIndex).ToList();
+                return order.Where((index, i) => order.Skip(i + 1).Any(x => x < index && DependOnOrder(values[x], values[index]))).Any();
+            }
+        }
+
+        // Whether one of the expressions writes a variable that the other one names, as i++ and i: they can't change places
+        private static bool DependOnOrder(ExpressionSyntax first, ExpressionSyntax second)
+        {
+            return Written(first).Intersect(Names(second)).Any() || Written(second).Intersect(Names(first)).Any();
+
+            static IEnumerable<string> Names(SyntaxNode node) => node.DescendantTokens().Where(x => x.IsKind(SyntaxKind.IdentifierToken)).Select(x => x.ValueText);
+            static IEnumerable<string> Written(SyntaxNode node) => node.DescendantNodes().OfType<ExpressionSyntax>().Where(IsWritten).SelectMany(Names);
         }
 
         // An expression that takes the place of another one, in parentheses where what is around it would bind inside it
@@ -1251,7 +1337,7 @@ public static partial class CodeUpgrades
         {
             AssignmentExpressionSyntax assignment => assignment.Left == expression,
             PrefixUnaryExpressionSyntax prefix => prefix.IsKind(SyntaxKind.PreIncrementExpression) || prefix.IsKind(SyntaxKind.PreDecrementExpression),
-            PostfixUnaryExpressionSyntax => true,
+            PostfixUnaryExpressionSyntax postfix => !postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression),
             ArgumentSyntax argument => argument.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) || argument.RefKindKeyword.IsKind(SyntaxKind.OutKeyword),
             _ => false,
         };
@@ -1281,12 +1367,16 @@ public static partial class CodeUpgrades
                     Enumerable.Repeat(SyntaxFactory.Token(SyntaxKind.CommaToken).WithTrailingTrivia(SyntaxFactory.Space), arguments.Count - 1))));
         }
 
-        // The arguments of a static call that returns its result, migrated; null when one is named, or passed by a reference
-        // the method can write to
+        // Whether an argument has a name and is not at the place of its parameter: its name can't be left out
+        private static bool HasMovedArgument(SeparatedSyntaxList<ArgumentSyntax> arguments, IMethodSymbol method)
+            => arguments.Where((x, i) => x.NameColon is { } name && (i >= method.Parameters.Length || method.Parameters[i].Name != name.Name.Identifier.ValueText)).Any();
+
+        // The arguments of a static call that returns its result, migrated; null when they are not in the order of the
+        // parameters, or when one is passed by a reference the method can write to
         private List<ExpressionSyntax> ValueArguments(InvocationExpressionSyntax invocation, IMethodSymbol method)
         {
             var arguments = invocation.ArgumentList.Arguments;
-            if (arguments.Count != method.Parameters.Length || arguments.Any(x => x.NameColon is not null))
+            if (arguments.Count != method.Parameters.Length || HasMovedArgument(arguments, method))
                 return null;
             for (int i = 0; i < arguments.Count; i++)
             {
@@ -1311,7 +1401,7 @@ public static partial class CodeUpgrades
         private ExpressionSyntax VoidToOutCall(InvocationExpressionSyntax invocation, IMethodSymbol method, string newMethod)
         {
             var arguments = invocation.ArgumentList.Arguments;
-            if (arguments.Count != method.Parameters.Length || arguments.Any(x => x.NameColon is not null))
+            if (arguments.Count != method.Parameters.Length || HasMovedArgument(arguments, method))
                 return null;
 
             if (method.IsStatic)
@@ -1361,14 +1451,14 @@ public static partial class CodeUpgrades
         private const string ResultPlaceholder = "__result";
 
         // T.M(ref a, ref b, out c); → c = T.M(a, b);
-        private StatementSyntax OutToAssignment(ExpressionStatementSyntax statement, InvocationExpressionSyntax invocation, IMethodSymbol method)
+        private StatementSyntax OutToAssignment(InvocationExpressionSyntax invocation, IMethodSymbol method)
         {
             if (method.Parameters.Count(x => x.RefKind == RefKind.Out) != 1)
                 return null;
             var result = method.Parameters.Single(x => x.RefKind == RefKind.Out);
             var arguments = invocation.ArgumentList.Arguments;
             // Optional parameters can follow the result, and the call can leave them out
-            if (arguments.Count <= result.Ordinal || arguments.Count > method.Parameters.Length || arguments.Any(x => x.NameColon is not null))
+            if (arguments.Count <= result.Ordinal || arguments.Count > method.Parameters.Length || HasMovedArgument(arguments, method))
                 return null;
 
             var callRule = method.IsStatic ? CallExpression(method, arguments[0].Expression) : null;
@@ -1379,39 +1469,52 @@ public static partial class CodeUpgrades
             var newArguments = call.ArgumentList.Arguments;
             var target = newArguments[result.Ordinal].Expression;
             newArguments = newArguments.RemoveAt(result.Ordinal);
-            newArguments = SyntaxFactory.SeparatedList(newArguments.Select(x => x.WithRefKindKeyword(default).WithExpression(x.Expression.WithoutLeadingTrivia())), newArguments.GetSeparators());
+            newArguments = SyntaxFactory.SeparatedList(newArguments.Select(x => x.WithNameColon(null).WithRefKindKeyword(default).WithExpression(x.Expression.WithLeadingTrivia(x.GetLeadingTrivia()))), newArguments.GetSeparators());
             call = call.WithArgumentList(call.ArgumentList.WithArguments(newArguments));
             ExpressionSyntax value = call;
             if (callRule is not null)
                 value = FromCallRule(callRule.Value, method, [.. newArguments.Select(x => x.Expression)], invocation);
 
-            StatementSyntax rewritten;
             switch (target)
             {
                 // out var c / out T c
                 case DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax variable } declaration:
                     // A local can only be declared by a statement of a block
-                    if (statement.Parent is not (BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax))
+                    if (!IsInBlock(invocation))
                         return null;
-                    rewritten = SyntaxFactory.LocalDeclarationStatement(SyntaxFactory.VariableDeclaration(
+                    return SyntaxFactory.LocalDeclarationStatement(SyntaxFactory.VariableDeclaration(
                         declaration.Type.WithoutTrivia().WithTrailingTrivia(SyntaxFactory.Space),
                         SyntaxFactory.SingletonSeparatedList(SyntaxFactory.VariableDeclarator(variable.Identifier.WithoutTrivia()).WithInitializer(Initializer(value)))));
-                    break;
 
                 // out _ / out var _
                 case IdentifierNameSyntax { Identifier.ValueText: "_" } when semanticModel.GetSymbolInfo(arguments[result.Ordinal].Expression, cancellationToken).Symbol is IDiscardSymbol:
                 case DeclarationExpressionSyntax { Designation: DiscardDesignationSyntax }:
-                    rewritten = SyntaxFactory.ExpressionStatement(Assignment(SyntaxFactory.IdentifierName("_"), value));
-                    break;
+                    return SyntaxFactory.ExpressionStatement(Assignment(SyntaxFactory.ParseExpression("_"), value));
 
                 case DeclarationExpressionSyntax:
                     return null;
 
+                // out c[i++]: an assignment finds its target before its value, the call after it
+                case var _ when newArguments.Any(x => DependOnOrder(target, x.Expression)):
+                    if (invocation.Parent is not ExpressionStatementSyntax statement)
+                        return null;
+                    var name = UnusedName(result.Name, invocation, inOwnBlock: true);
+                    return ParseBlock(statement, [$"var {name} = {value};", $"{target.WithoutTrivia()} = {name};"]);
+
                 default:
-                    rewritten = SyntaxFactory.ExpressionStatement(Assignment(target.WithoutTrivia(), value));
-                    break;
+                    return SyntaxFactory.ExpressionStatement(Assignment(target.WithoutTrivia(), value));
             }
-            return rewritten.WithTriviaFrom(statement);
+        }
+
+        // The statements in a block, at the place of this one
+        private StatementSyntax ParseBlock(ExpressionStatementSyntax statement, IEnumerable<string> lines)
+            => ParseLines(statement, ["{", .. lines.Select(x => "    " + x), "}"]);
+
+        private StatementSyntax ParseLines(ExpressionStatementSyntax statement, IEnumerable<string> lines)
+        {
+            var endOfLine = EndOfLineOf(statement.SyntaxTree.GetRoot(cancellationToken)).ToFullString();
+            var indentation = statement.GetLeadingTrivia().LastOrDefault(x => x.IsKind(SyntaxKind.WhitespaceTrivia)).ToString();
+            return SyntaxFactory.ParseStatement(string.Join(endOfLine + indentation, lines));
         }
 
         // Whether the old type has the same method with its result returned: the one a library that keeps one form has
@@ -1429,17 +1532,35 @@ public static partial class CodeUpgrades
         public override SyntaxNode VisitArgument(ArgumentSyntax node)
         {
             var visited = (ArgumentSyntax)base.VisitArgument(node);
+            if (IsNameLost(node))
+                visited = visited.WithNameColon(null).WithLeadingTrivia(visited.GetLeadingTrivia());
             if (!(node.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) || node.RefKindKeyword.IsKind(SyntaxKind.InKeyword))
                 || semanticModel.GetOperation(node, cancellationToken) is not IArgumentOperation { Parameter: { RefKind: RefKind.In or RefKind.RefReadOnlyParameter } parameter }
-                || parameter.ContainingSymbol is not IMethodSymbol method || (method.ReducedFrom ?? method).ContainingType is not { } type || !HasNewForms(type))
+                || parameter.ContainingSymbol is not IMethodSymbol method || (method.ReducedFrom ?? method).ContainingType is not { } type
+                // A constant of a replaced type, such as Vector3.UnitX, is a property of the new one: it can't be given by reference
+                || !(HasNewForms(type) || (SymbolOf(node.Expression) is IFieldSymbol { IsStatic: true } constant && IsReplaced(constant.ContainingType))))
                 return visited;
             return visited.WithRefKindKeyword(default).WithLeadingTrivia(visited.GetLeadingTrivia());
         }
 
-        // T.M(a, b, c); → for (int i = 0; i < a.Length; i++) c[i] = the expression the migration gives for M, of a[i] and b
-        private StatementSyntax CallToLoop(ExpressionStatementSyntax statement, InvocationExpressionSyntax invocation, IMethodSymbol method)
+        // Whether the method called in the new library does not give the parameter this name, for an argument that does not need it
+        private bool IsNameLost(ArgumentSyntax node)
         {
-            if (!method.IsStatic)
+            if (node is not { NameColon.Name.Identifier.ValueText: var name, Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } list }
+                || SymbolOf(invocation) is not IMethodSymbol { MethodKind: MethodKind.Ordinary } method || !IsReplaced(method.ContainingType))
+                return false;
+            var index = list.Arguments.IndexOf(node);
+            if (index >= method.Parameters.Length || method.Parameters[index].Name != name)
+                return false;
+            var owner = MovedTo(method, out _) ?? method.ContainingType;
+            return semanticModel.Compilation.GetTypeByMetadataName(types[owner]) is { } newType
+                && !newType.GetMembers(NewMemberName(method) ?? method.Name).OfType<IMethodSymbol>().Any(x => x.Parameters.Length > index && x.Parameters[index].Name == name);
+        }
+
+        // T.M(a, b, c); → for (int i = 0; i < a.Length; i++) c[i] = the expression the migration gives for M, of a[i] and b
+        private StatementSyntax CallToLoop(InvocationExpressionSyntax invocation, IMethodSymbol method)
+        {
+            if (!method.IsStatic || invocation.Parent is not ExpressionStatementSyntax statement)
                 return null;
             var typeName = FullName(method.ContainingType);
             var parameters = method.Parameters.Select(x => FullName(x.Type)).ToList();
@@ -1468,34 +1589,31 @@ public static partial class CodeUpgrades
             for (int i = 0; i < names.Count; i++)
                 value = value.Replace("{" + i + "}", names[i]);
 
-            var endOfLine = EndOfLineOf(statement.SyntaxTree.GetRoot(cancellationToken)).ToFullString();
-            var indentation = statement.GetLeadingTrivia().LastOrDefault(x => x.IsKind(SyntaxKind.WhitespaceTrivia)).ToString();
             string[] loop = [$"for (int {index} = 0; {index} < {names[0]}.Length; {index}++)", $"    {names[rule.Target]}[{index}] = {value};"];
-            var lines = variables.Count == 0 ? loop : ["{", .. variables.Concat(loop).Select(x => "    " + x), "}"];
-            return SyntaxFactory.ParseStatement(string.Join(endOfLine + indentation, lines)).WithTriviaFrom(statement);
+            return variables.Count == 0 ? ParseLines(statement, loop) : ParseBlock(statement, variables.Concat(loop));
         }
 
         // x.M(ref a); → a = the expression the migration gives for M, of x and a
-        private StatementSyntax RefToAssignment(ExpressionStatementSyntax statement, InvocationExpressionSyntax invocation, IMethodSymbol method)
+        private StatementSyntax RefToAssignment(InvocationExpressionSyntax invocation, IMethodSymbol method)
         {
             if (method.IsStatic || !migration.RefCalls.TryGetValue((FullName(method.ContainingType), method.Name), out var template)
                 || invocation.Expression is not MemberAccessExpressionSyntax { Expression: var receiver } access || !access.IsKind(SyntaxKind.SimpleMemberAccessExpression)
-                || invocation.ArgumentList.Arguments is not [{ NameColon: null, Expression: var variable }] || !IsRepeatable(variable))
+                || invocation.ArgumentList.Arguments is not [{ NameColon: null, Expression: var variable }] || !IsRepeatable(variable) || DependOnOrder(variable, receiver))
                 return null;
 
             // The expression names the new type: the document imports its namespace
             NewTypeName(method.ContainingType, invocation);
             var target = ((ExpressionSyntax)Visit(variable)).WithoutTrivia();
             var value = FromTemplate(template, [(ExpressionSyntax)Visit(receiver), target], invocation, "value", "variable");
-            return SyntaxFactory.ExpressionStatement(Assignment(target, value)).WithTriviaFrom(statement);
+            return SyntaxFactory.ExpressionStatement(Assignment(target, value));
         }
 
         // x.M(a); → x = the expression the migration gives for M, of x and a
-        private StatementSyntax InPlaceToExpression(ExpressionStatementSyntax statement, InvocationExpressionSyntax invocation, IMethodSymbol method)
+        private StatementSyntax InPlaceToExpression(InvocationExpressionSyntax invocation, IMethodSymbol method)
         {
             if (method.IsStatic || !migration.InPlaceExpressions.TryGetValue((FullName(method.ContainingType), method.Name), out var template)
                 || invocation.Expression is not MemberAccessExpressionSyntax { Expression: var receiver } access || !access.IsKind(SyntaxKind.SimpleMemberAccessExpression)
-                || !IsRepeatable(receiver) || invocation.ArgumentList.Arguments.Any(x => x.NameColon is not null || !x.RefKindKeyword.IsKind(SyntaxKind.None))
+                || !IsRepeatable(receiver) || HasMovedArgument(invocation.ArgumentList.Arguments, method) || invocation.ArgumentList.Arguments.Any(x => !x.RefKindKeyword.IsKind(SyntaxKind.None))
                 || !CanWriteBack(invocation, method, access))
                 return null;
 
@@ -1505,14 +1623,14 @@ public static partial class CodeUpgrades
             var target = ((ExpressionSyntax)Visit(receiver)).WithoutTrivia();
             List<ExpressionSyntax> values = [target, .. invocation.ArgumentList.Arguments.Select(x => (ExpressionSyntax)Visit(x.Expression))];
             var value = FromTemplate(template, values, invocation, [.. method.Parameters.Select(x => x.Name).Prepend("value")]);
-            return SyntaxFactory.ExpressionStatement(Assignment(target, value)).WithTriviaFrom(statement);
+            return SyntaxFactory.ExpressionStatement(Assignment(target, value));
         }
 
         // T.M(a, out b, out c); → (b, c) = the expression the migration gives for M, of a
-        private StatementSyntax OutsToDeconstruction(ExpressionStatementSyntax statement, InvocationExpressionSyntax invocation, IMethodSymbol method)
+        private StatementSyntax OutsToDeconstruction(InvocationExpressionSyntax invocation, IMethodSymbol method)
         {
             var arguments = invocation.ArgumentList.Arguments;
-            if (!method.IsStatic || arguments.Count != method.Parameters.Length || arguments.Any(x => x.NameColon is not null))
+            if (!method.IsStatic || arguments.Count != method.Parameters.Length || HasMovedArgument(arguments, method))
                 return null;
             var typeName = FullName(method.ContainingType);
             foreach (var rule in migration.Deconstructions)
@@ -1524,9 +1642,11 @@ public static partial class CodeUpgrades
                     continue;
 
                 var results = arguments.Skip(count).Select(x => x.Expression).ToList();
+                if (arguments.Take(count).Any(x => results.Any(r => DependOnOrder(r, x.Expression))))
+                    return null;
                 var declares = results.Any(x => x is DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax });
                 // A local can only be declared by a statement of a block
-                if (declares && statement.Parent is not (BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax))
+                if (declares && !IsInBlock(invocation))
                     return null;
 
                 NewTypeName(method.ContainingType, invocation);
@@ -1538,17 +1658,17 @@ public static partial class CodeUpgrades
                     ? ((SingleVariableDesignationSyntax)((DeclarationExpressionSyntax)x).Designation).Identifier.ValueText
                     : ((ExpressionSyntax)Visit(x)).WithoutTrivia().ToFullString());
                 var text = $"{(allVar ? "var " : "")}({string.Join(", ", targets)}) = {value.ToFullString()};";
-                return SyntaxFactory.ParseStatement(text).WithTriviaFrom(statement);
+                return SyntaxFactory.ParseStatement(text);
             }
             return null;
         }
 
         // x.M(a); → x = T.M(x, a);
-        private StatementSyntax InPlaceToAssignment(ExpressionStatementSyntax statement, InvocationExpressionSyntax invocation, IMethodSymbol method)
+        private StatementSyntax InPlaceToAssignment(InvocationExpressionSyntax invocation, IMethodSymbol method)
         {
             if (method.IsStatic || method.IsReadOnly || invocation.Expression is not MemberAccessExpressionSyntax { Expression: var receiver } access || !IsRepeatable(receiver))
                 return null;
-            if (invocation.ArgumentList.Arguments.Any(x => x.NameColon is not null))
+            if (HasMovedArgument(invocation.ArgumentList.Arguments, method))
                 return null;
 
             // The static method that takes the value and returns the changed one
@@ -1562,13 +1682,14 @@ public static partial class CodeUpgrades
             // p->M(); changes the value the pointer gives
             if (access.IsKind(SyntaxKind.PointerMemberAccessExpression))
                 visitedReceiver = SyntaxFactory.PrefixUnaryExpression(SyntaxKind.PointerIndirectionExpression, visitedReceiver);
-            var arguments = visitedInvocation.ArgumentList.Arguments.Insert(0, SyntaxFactory.Argument(visitedReceiver));
+            var arguments = visitedInvocation.ArgumentList.Arguments;
+            arguments = SyntaxFactory.SeparatedList(arguments.Select(x => x.WithNameColon(null)), arguments.GetSeparators()).Insert(0, SyntaxFactory.Argument(visitedReceiver));
             if (arguments.Count > 1)
                 arguments = arguments.Replace(arguments[1], arguments[1].WithLeadingTrivia(SyntaxFactory.Space));
             var call = SyntaxFactory.InvocationExpression(
                 SyntaxFactory.MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, NewTypeName(type, access), visitedAccess.Name.WithoutTrivia()),
                 visitedInvocation.ArgumentList.WithArguments(arguments).WithoutTrivia());
-            return SyntaxFactory.ExpressionStatement(Assignment(visitedReceiver, call)).WithTriviaFrom(statement);
+            return SyntaxFactory.ExpressionStatement(Assignment(visitedReceiver, call));
         }
 
         // The call with its parts migrated, for a call that takes the form of a static method by value of the new library
@@ -1599,6 +1720,10 @@ public static partial class CodeUpgrades
             {
                 case ParenthesizedExpressionSyntax parenthesized:
                     return IsAssignableVariable(parenthesized.Expression);
+                case PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } notNull:
+                    return IsAssignableVariable(notNull.Operand);
+                case PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PointerIndirectionExpression }:
+                    return true;
                 case ThisExpressionSyntax:
                     return IsThisAssignable(expression);
                 case ElementAccessExpressionSyntax element when SymbolOf(element) is not IPropertySymbol:
@@ -1641,10 +1766,13 @@ public static partial class CodeUpgrades
         // An expression that reads the same when written twice: names, fields, elements at such indices, and their arithmetic
         private static bool IsRepeatable(ExpressionSyntax expression) => expression switch
         {
-            IdentifierNameSyntax or ThisExpressionSyntax or LiteralExpressionSyntax => true,
+            SimpleNameSyntax or AliasQualifiedNameSyntax or ThisExpressionSyntax or BaseExpressionSyntax or LiteralExpressionSyntax => true,
             MemberAccessExpressionSyntax access => IsRepeatable(access.Expression),
             ElementAccessExpressionSyntax element => IsRepeatable(element.Expression) && element.ArgumentList.Arguments.All(x => IsRepeatable(x.Expression)),
             ParenthesizedExpressionSyntax parenthesized => IsRepeatable(parenthesized.Expression),
+            CastExpressionSyntax cast => IsRepeatable(cast.Expression),
+            PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } notNull => IsRepeatable(notNull.Operand),
+            PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PointerIndirectionExpression or (int)SyntaxKind.IndexExpression or (int)SyntaxKind.UnaryMinusExpression } prefix => IsRepeatable(prefix.Operand),
             BinaryExpressionSyntax binary => IsRepeatable(binary.Left) && IsRepeatable(binary.Right),
             _ => false,
         };
@@ -1778,6 +1906,10 @@ public static partial class CodeUpgrades
         // a *= b → a = T.Method(a, b)
         public override SyntaxNode VisitAssignmentExpression(AssignmentExpressionSyntax node)
         {
+            // set => x.P = value
+            if (IsBodyWithoutResult(node) && SetterToNewForm(node) is { } set)
+                return set.WithTriviaFrom(node);
+
             // a /= b → a = the expression the migration gives for the operator
             if (!node.IsKind(SyntaxKind.SimpleAssignmentExpression) && IsRepeatable(node.Left)
                 && SymbolOf(node) is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator, Parameters: [var leftParameter, var rightParameter] } compound
@@ -1827,7 +1959,7 @@ public static partial class CodeUpgrades
             var typeName = FullName(constructor.ContainingType);
             var parameters = constructor.Parameters.Select(x => FullName(x.Type)).ToArray();
             var template = migration.ConstructorExpressions.FirstOrDefault(x => x.Type == typeName && x.ParameterTypes.SequenceEqual(parameters)).Expression;
-            if (template is null || argumentList.Arguments.Count != parameters.Length || argumentList.Arguments.Any(x => x.NameColon is not null))
+            if (template is null || argumentList.Arguments.Count != parameters.Length || HasMovedArgument(argumentList.Arguments, constructor))
                 return null;
 
             // The expression names the new type: the document imports its namespace

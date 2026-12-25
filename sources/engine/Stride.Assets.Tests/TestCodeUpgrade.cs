@@ -2967,6 +2967,89 @@ public class TestCodeUpgrade
     }
 
     [Fact]
+    public async Task MigrateTypesKeepsTheOrderAnAssignmentWouldChange()
+    {
+        const string Usage = """
+            using System;
+            using Old;
+
+            namespace TestNs
+            {
+                class Usage
+                {
+                    Vec field;
+
+                    void Stop() => field.Normalize();
+
+                    void Run(Vec[] source, Vec[] target, Mat[] matrices, Vec a, int i)
+                    {
+                        Vec.Add(ref a, ref source[i], out target[0]);
+                        Vec.Add(ref a, ref source[i], out target[i++]);
+                        matrices[i] = Mat.Invert(matrices[i++]);
+                        Action run = () => Vec.Add(ref a, ref a, out field);
+                    }
+                }
+            }
+            """;
+
+        var result = (await ApplyAsync(Usage + Environment.NewLine + OldMathLibrary + Environment.NewLine + NewMathLibrary, MigrateTypes("Migrate the types", MathMigration()))).ReplaceLineEndings("\n");
+
+        Assert.Contains(" target[0] = Vec.Add(a, source[i]);", result);
+        // An assignment finds its target before its value, the call read its arguments first
+        Assert.Contains("""
+                        {
+                            var result = Vec.Add(a, source[i]);
+                            target[i++] = result;
+                        }
+            """.ReplaceLineEndings("\n"), result);
+        Assert.Contains("matrices[i] = Mat4.Invert(matrices[i++], out var inverse) ? inverse : default;", result);
+        // An expression body takes the assignment too
+        Assert.Contains("void Stop() => field = Vec.NormalizeSafe(field);", result);
+        Assert.Contains("Action run = () => field = Vec.Add(a, a);", result);
+    }
+
+    [Fact]
+    public async Task MigrateTypesKeepsTheCommentsAndTheConditionalCodeOfACall()
+    {
+        const string Usage = """
+            using Old;
+
+            namespace TestNs
+            {
+                class Usage
+                {
+                    void Run(Vec a, Vec b, Quat p, Quat q, Quat r)
+                    {
+                        Vec.Add(
+                            ref a, // first
+                            ref b, // second
+                            out var sum);
+                        var turn = p // turn
+                            * q;
+                        var other = p
+            #if NEVER
+                            * r
+            #endif
+                            * q;
+                    }
+                }
+            }
+            """;
+
+        var result = (await ApplyAsync(Usage + Environment.NewLine + OldMathLibrary + Environment.NewLine + NewMathLibrary, MigrateTypes("Migrate the types", MathMigration()))).ReplaceLineEndings("\n");
+
+        Assert.Contains("""
+                        // second
+                        var sum = Vec.Add(
+                            a, // first
+                            b);
+                        // turn
+                        var turn = Quat.Concatenate(p, q);
+            """.ReplaceLineEndings("\n"), result);
+        Assert.Contains("* r\n", result);
+    }
+
+    [Fact]
     public async Task MigrateTypesKeepsNullChecksAndWritesThroughPointers()
     {
         const string Usage = """
