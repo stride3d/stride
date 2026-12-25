@@ -110,6 +110,32 @@ public class TestUploadBuffers : BackendTestGameBase
     }
 
     [Fact]
+    public void AnUploadBufferBeingFilledIsNotReusedWhenItsEarlierUploadsComplete()
+    {
+        PerformTest(game =>
+        {
+            var device = game.GraphicsDevice;
+            var values = new int[UploadSize / sizeof(int)];
+            var lane = device.Uploader.LaneFor(UploadSize);
+
+            // The next upload shares the buffer of this one
+            device.Uploader.Submit();
+            using var earlier = Buffer.Structured.New(device, values);
+            lane.AllocateUploadMemory(256, alignment: 0, out var filling, out var offset);
+            Assert.Equal(UploadSize, offset);
+
+            // The earlier upload completes while the buffer is being filled
+            device.Uploader.Submit();
+            earlier.WriteSyncPoint.Wait();
+            for (var i = 0; i < 4; i++)
+            {
+                lane.AllocateUploadMemory(UploadBufferPool.BufferSize, alignment: 0, out var other, out _);
+                Assert.NotSame(filling, other);
+            }
+        });
+    }
+
+    [Fact]
     public void AnUploadBufferIsNotReusedBeforeItsSyncPointCompletes()
     {
         PerformTest(game =>
