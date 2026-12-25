@@ -14,6 +14,7 @@ using Stride.Core.Serialization;
 using Stride.Core.Serialization.Contents;
 using Stride.Graphics;
 using Stride.Graphics.Data;
+using System.Numerics;
 
 using Buffer = Stride.Graphics.Buffer;
 
@@ -26,6 +27,9 @@ namespace Stride.Rendering
     /// </summary>
     /// <remarks>
     /// The Screen size is the projected diameter of the bounding sphere of the model, divided by the height of the view.
+    /// The center of this sphere follows the animation, but the animation does not change the radius. The radius is the one of
+    /// <see cref="BoundingSphere"/> with the scale of the entity, and of the instance. A model without that sphere uses its mesh
+    /// spheres on the default transforms of their nodes.
     /// </remarks>
     [ReferenceSerializer, DataSerializerGlobal(typeof(ReferenceSerializer<Model>), Profile = "Content")]
     [ContentSerializer(typeof(DataContentSerializer<Model>))]
@@ -110,6 +114,38 @@ namespace Stride.Rendering
         //}
 
         /// <summary>
+        /// Gets the radius of the model in its default pose. This is the radius of <see cref="BoundingSphere"/>.
+        /// A model without that sphere merges the spheres of its meshes, each moved by the default transform of its node.
+        /// </summary>
+        internal float GetDefaultPoseRadius()
+        {
+            if (BoundingSphere.Radius > 0)
+                return BoundingSphere.Radius;
+
+            var nodes = Skeleton?.Nodes;
+            var result = BoundingSphere.Empty;
+            foreach (var mesh in Meshes)
+            {
+                if (mesh.BoundingSphere.Radius == 0)
+                    continue;
+
+                var nodeWorld = Matrix4x4.Identity;
+                if (nodes != null)
+                {
+                    // The transform of the entity replaces the one of the root
+                    for (int node = mesh.NodeIndex; node > 0; node = nodes[node].ParentIndex)
+                    {
+                        var transform = nodes[node].Transform;
+                        nodeWorld *= Matrix4x4.CreateTransformation(transform.Scale, transform.Rotation, transform.Position);
+                    }
+                }
+                var meshSphere = BoundingSphere.Transform(mesh.BoundingSphere, nodeWorld);
+                result = BoundingSphere.Merge(result, meshSphere);
+            }
+            return result.Radius;
+        }
+
+        /// <summary>
         /// Adds the specified model view (for collection Initializers).
         /// </summary>
         /// <param name="model">The model view.</param>
@@ -165,6 +201,7 @@ namespace Stride.Rendering
 
             result.Skeleton = Skeleton;
             result.BoundingBox = BoundingBox;
+            result.BoundingSphere = BoundingSphere;
             foreach (var lod in Lods)
             {
                 result.Lods.Add(new ModelLod(lod));

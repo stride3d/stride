@@ -30,7 +30,8 @@ namespace Stride.Rendering
         internal IModelDeformer Deformer;
 
         /// <summary>
-        /// The bounding sphere of the model in world space, which covers all its LOD levels.
+        /// The sphere in world space which gives the Screen size of the model. Its center follows the animation.
+        /// No animation changes its radius.
         /// </summary>
         internal BoundingSphere BoundingSphere;
 

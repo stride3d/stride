@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
+using System.Linq;
 using Stride.Core.Mathematics;
 using Stride.Rendering;
 using Stride.Rendering.Shadows;
@@ -113,6 +114,105 @@ public class TestModelLod
 
         Assert.Equal(new[] { 1 }, scene.CollectLevels(3.0f));
         Assert.Empty(scene.CollectLevels(20.0f));
+    }
+
+    [Fact]
+    public void InstantiatedModelKeepsItsBoundingSphere()
+    {
+        var model = CreateModel();
+        model.BoundingSphere = new BoundingSphere(Vector3.UnitY, 2);
+
+        Assert.Equal(model.BoundingSphere, model.Instantiate().BoundingSphere);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SkinnedModelPicksTheSameLevelInEveryPose(bool hasBoundingSphere)
+    {
+        var model = CreateSkinnedModel();
+        if (!hasBoundingSphere)
+            model.BoundingSphere = default;
+        using var scene = new LodScene(model);
+
+        // The component sphere has a radius of 1, then of 3
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(4.0f));
+        SpreadNodes(scene, 2);
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(4.0f));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ModelWithMeshesOnAnimatedNodesPicksTheSameLevelInEveryPose(bool hasBoundingSphere)
+    {
+        var model = CreateModelOnTwoNodes();
+        if (!hasBoundingSphere)
+            model.BoundingSphere = default;
+        using var scene = new LodScene(model);
+
+        // The component sphere has a radius of 1, then of 3
+        Assert.Equal(new[] { 1, 1 }, scene.CollectLevels(4.0f));
+        SpreadNodes(scene, 2);
+        Assert.Equal(new[] { 1, 1 }, scene.CollectLevels(4.0f));
+    }
+
+    [Fact]
+    public void LargerEntityCollectsAFinerLevel()
+    {
+        using var scene = new LodScene();
+        scene.Add(CreateSkinnedModel(), scale: 2);
+        scene.Update();
+
+        // The radius is 1 in the model and 2 in the world
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(6.0f));
+    }
+
+    [Fact]
+    public void AnimationWhichMovesTheModelAwayCollectsACoarserLevel()
+    {
+        using var scene = new LodScene(CreateSkinnedModel());
+
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(4.0f));
+        var nodes = scene.Component.Skeleton.NodeTransformations;
+        nodes[1].Transform.Position = nodes[2].Transform.Position = new Vector3(0, 0, -4);
+        scene.Update();
+
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(4.0f));
+    }
+
+    [Theory]
+    [InlineData(1, 1.5f, 0)]
+    [InlineData(1, 4.0f, 1)]
+    [InlineData(1, 8.0f, 2)]
+    // The second mesh is 3 times as large, so the two spheres have a radius of 3
+    [InlineData(3, 4.0f, 0)]
+    [InlineData(3, 8.0f, 1)]
+    public void ModelWithoutBoundingSpherePicksTheLevelsOfItsMeshesOnTheirNodes(float nodeScale, float distance, int level)
+    {
+        foreach (var hasBoundingSphere in new[] { true, false })
+        {
+            var model = CreateModelOnTwoNodes();
+            model.Skeleton.Nodes[2].Transform.Scale = new Vector3(nodeScale);
+            model.BoundingSphere = hasBoundingSphere ? new BoundingSphere(Vector3.Zero, nodeScale) : default;
+            using var scene = new LodScene(model);
+
+            Assert.Equal(new[] { level, level }, scene.CollectLevels(distance));
+        }
+    }
+
+    [Fact]
+    public void ModelWithoutBoundingSphereFollowsAChangeOfItsMeshes()
+    {
+        var model = CreateModel();
+        using var scene = new LodScene(model);
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(4.0f));
+
+        foreach (var mesh in model.Meshes)
+            mesh.BoundingSphere = new BoundingSphere(Vector3.Zero, 3);
+        scene.Update();
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(4.0f));
     }
 
     [Fact]
@@ -488,6 +588,70 @@ public class TestModelLod
         for (int level = 0; level < 3; level++)
             model.Meshes.Add(CreateMesh(level));
         return model;
+    }
+
+    /// <summary>
+    /// A model with three levels, skinned to two bones which are both at the origin in the default pose.
+    /// </summary>
+    private static Model CreateSkinnedModel()
+    {
+        var model = CreateModel();
+        model.Skeleton = CreateSkeleton();
+        model.BoundingSphere = new BoundingSphere(Vector3.Zero, 1);
+        var bones = new[]
+        {
+            new MeshBoneDefinition { NodeIndex = 1, LinkToMeshMatrix = Matrix4x4.Identity },
+            new MeshBoneDefinition { NodeIndex = 2, LinkToMeshMatrix = Matrix4x4.Identity },
+        };
+        foreach (var mesh in model.Meshes)
+            mesh.Skinning = new MeshSkinningDefinition { Bones = bones };
+        return model;
+    }
+
+    /// <summary>
+    /// A model with each level once on each of two nodes, which are both at the origin in the default pose.
+    /// </summary>
+    private static Model CreateModelOnTwoNodes()
+    {
+        var model = CreateModel();
+        model.Skeleton = CreateSkeleton();
+        model.BoundingSphere = new BoundingSphere(Vector3.Zero, 1);
+        foreach (var mesh in model.Meshes.ToArray())
+        {
+            mesh.NodeIndex = 1;
+            var other = new Mesh(mesh) { NodeIndex = 2 };
+            model.Meshes.Add(other);
+        }
+        return model;
+    }
+
+    /// <summary>
+    /// A root with two children at its origin.
+    /// </summary>
+    private static Skeleton CreateSkeleton()
+    {
+        return new Skeleton { Nodes = [CreateNode(-1), CreateNode(0), CreateNode(0)] };
+    }
+
+    private static ModelNodeDefinition CreateNode(int parentIndex)
+    {
+        return new ModelNodeDefinition
+        {
+            ParentIndex = parentIndex,
+            Transform = new TransformTRS { Rotation = Quaternion.Identity, Scale = Vector3.One },
+            Flags = ModelNodeFlags.Default,
+        };
+    }
+
+    /// <summary>
+    /// Moves the two children of the root apart, which leaves the middle of the model where it is.
+    /// </summary>
+    private static void SpreadNodes(LodScene scene, float distance)
+    {
+        var nodes = scene.Component.Skeleton.NodeTransformations;
+        nodes[1].Transform.Position = new Vector3(-distance, 0, 0);
+        nodes[2].Transform.Position = new Vector3(distance, 0, 0);
+        scene.Update();
     }
 
     internal static Mesh CreateMesh(int level)

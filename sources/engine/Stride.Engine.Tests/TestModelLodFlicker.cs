@@ -32,7 +32,7 @@ public class TestModelLodFlicker
     private const float TreeRadius = 5;
     private const int Culled = -1;
     private const float CharacterThresholdDistance = 24;
-    // Wider than Spread, because the walk makes the sphere of a character up to a quarter larger
+    // Wider than Spread, because the walk makes the component sphere of a character up to a quarter larger
     private const float CharacterSpread = 0.3f;
 
     private readonly ITestOutputHelper output;
@@ -66,9 +66,10 @@ public class TestModelLodFlicker
     [InlineData(Scenario.HeadSway)]
     [InlineData(Scenario.Orbit)]
     [InlineData(Scenario.SlowApproach)]
-    public void CameraPathDoesNotFlickerAtTheDefaultMargin(Scenario path)
+    [InlineData(Scenario.SkinnedWalk)]
+    public void NoModelFlickersAtTheDefaultMargin(Scenario scenario)
     {
-        Assert.Equal(0, Run(path, null).FlickeringModels);
+        Assert.Equal(0, Run(scenario, null).FlickeringModels);
     }
 
     [Fact]
