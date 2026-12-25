@@ -164,7 +164,8 @@
             <Button Content="{sd:LocalizeString Max All}" Command="{Binding [MaxAllMorphWeights]}" Margin="2,0" Padding="6,1"
                     ToolTip.Tip="{sd:LocalizeString Set all morph weights to 1, Context=ToolTip}"/>
           </StackPanel>
-          <ToggleButton DockPanel.Dock="Left" Width="8" Height="8" HorizontalAlignment="Left"
+          <ToggleButton DockPanel.Dock="Left"
+                        Width="20" Margin="-6,0" HorizontalAlignment="Left" VerticalAlignment="Stretch"
                         Template="{StaticResource TreeExpanderToggleButton}"
                         IsChecked="{Binding $parent[sd:PropertyViewItem].IsExpanded}"/>
           <TextBlock Text="{Binding DisplayName, Mode=OneWay}" Margin="8,0,0,0" VerticalAlignment="Center"/>
