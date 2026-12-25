@@ -125,6 +125,28 @@ public class TestModelLod
         Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f, roll: MathUtil.PiOverTwo));
     }
 
+    [Theory]
+    [InlineData(3.0f, 0)]
+    [InlineData(6.0f, 1)]
+    [InlineData(20.0f, 2)]
+    public void OrthographicViewPicksTheLevelByItsHeight(float height, int level)
+    {
+        using var scene = new LodScene(CreateModel());
+
+        // The Screen size is 2 / height at every distance. The quarter turn and the width which is twice the height tell the
+        // rows of the projection apart from its columns.
+        Assert.Equal(new[] { level }, scene.CollectOrthographicLevels(height));
+        Assert.Equal(new[] { level }, scene.CollectOrthographicLevels(height, roll: MathUtil.PiOverTwo));
+    }
+
+    [Fact]
+    public void RotatedWideProjectionCollectsTheSameLevel()
+    {
+        using var scene = new LodScene(CreateModel());
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f, roll: MathUtil.PiOverTwo, aspectRatio: 2));
+    }
+
     [Fact]
     public void ShadowViewCollectsTheLevelOfItsCameraView()
     {
@@ -456,9 +478,22 @@ public class TestModelLod
         /// <summary>
         /// Collects one frame with the camera looking at the origin, and returns the LOD levels of the collected meshes.
         /// </summary>
-        public int[] CollectLevels(float distance, float fieldOfView = WideFov, float roll = 0)
+        public int[] CollectLevels(float distance, float fieldOfView = WideFov, float roll = 0, float aspectRatio = 1)
         {
-            Place(Camera, distance, fieldOfView, roll);
+            Place(Camera, distance, fieldOfView, roll, aspectRatio);
+            var levels = Collect(Camera);
+            System.Reset();
+            return levels;
+        }
+
+        /// <summary>
+        /// Collects one frame with an orthographic camera which is 10 from the origin and twice as wide as it is high.
+        /// </summary>
+        public int[] CollectOrthographicLevels(float height, float roll = 0)
+        {
+            Place(Camera, 10);
+            Camera.Projection = Matrix.OrthoRH(2 * height, height, 0.1f, 100) * Matrix.RotationZ(roll);
+            Camera.ViewProjection = Camera.View * Camera.Projection;
             var levels = Collect(Camera);
             System.Reset();
             return levels;
@@ -467,10 +502,10 @@ public class TestModelLod
         /// <summary>
         /// Makes a view look at the origin.
         /// </summary>
-        public static void Place(RenderView view, float distance, float fieldOfView = WideFov, float roll = 0)
+        public static void Place(RenderView view, float distance, float fieldOfView = WideFov, float roll = 0, float aspectRatio = 1)
         {
             view.View = Matrix.LookAtRH(new Vector3(0, 0, distance), Vector3.Zero, Vector3.UnitY);
-            view.Projection = Matrix.PerspectiveFovRH(fieldOfView, 1, 0.1f, 100) * Matrix.RotationZ(roll);
+            view.Projection = Matrix.PerspectiveFovRH(fieldOfView, aspectRatio, 0.1f, 100) * Matrix.RotationZ(roll);
             view.ViewProjection = view.View * view.Projection;
             view.NearClipPlane = 0.1f;
             view.FarClipPlane = 100;
