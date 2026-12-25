@@ -1,6 +1,6 @@
 !ProceduralModelAsset
 Id: 08ddafab-062e-40f9-9467-c24ed4fac70b
-SerializedVersion: {Stride: 2.0.0.0}
+SerializedVersion: {Stride: 2.0.1.0}
 Tags: []
 Type: !CylinderProceduralModel
     Scale: {X: 1.0, Y: 1.0, Z: 1.0}

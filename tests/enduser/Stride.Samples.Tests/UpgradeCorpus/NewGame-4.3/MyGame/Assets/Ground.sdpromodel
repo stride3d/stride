@@ -1,6 +1,6 @@
 !ProceduralModelAsset
 Id: 78e5a54b-965b-4d0b-8e45-3258fba3b20f
-SerializedVersion: {Stride: 2.0.0.0}
+SerializedVersion: {Stride: 2.0.1.0}
 Tags: []
 Type: !PlaneProceduralModel
     Size: {X: 10.0, Y: 10.0}
