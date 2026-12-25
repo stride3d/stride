@@ -292,8 +292,8 @@ runs:
 
         The maintainers write release notes in the documentation, one file per minor version
         (`en/release-notes/4.4.md` covers 4.4.0 and its prereleases): its `## Highlights` present
-        the minor version, and its `## Changelog` has one entry per stable release, which may be
-        written before the release. The documentation is in `@DIR@`, one folder per source:
+        the minor version, and its `## Changelog` has one entry per release, which may be written
+        before the release. The documentation is in `@DIR@`, one folder per source:
 
         @INDEX@
 
@@ -1142,6 +1142,9 @@ runs:
             TOUR_WARNING="No tour was generated: the body has no intro and no Highlights."
           fi
         fi
+        if [ "$DOCS_NOTES" = "true" ] && [ -n "$MAJOR_MINOR" ] && [ -d "$DOCS_DIR/master" ] && [ ! -s "$DOCS_NOTES_PAGE" ]; then
+          TOUR_WARNING+="${TOUR_WARNING:+ }$DOCS_REPO master has no en/release-notes/$MAJOR_MINOR.md: create it, with the highlights and an empty \`## Changelog\`, then regenerate the notes of the release."
+        fi
         [ -n "$TOUR_WARNING" ] && echo "::warning::$TOUR_WARNING"
 
         # The links to the X.Y release notes and upgrade guide, when they exist: one line, after the
@@ -1367,14 +1370,14 @@ runs:
           fi
         fi
 
-        # The short form of this body (Discord, and the docs Changelog for a stable release), as it
-        # will be if the body is published as it is. Deploy writes it again from the published body.
+        # The short form of this body (Discord, and the docs Changelog for the engine), as it will be
+        # if the body is published as it is. Announce writes it again from the published body.
         COMPACT_DISCORD=""
         COMPACT_CHANGELOG=""
         if [ -n "$VERSION_REF" ]; then
           RELEASE_URL="https://github.com/$REPO/releases/tag/$VERSION_REF"
           COMPACT_DISCORD=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/compact-notes.ps1" -Body "$OUT" -Format discord -Version "${VERSION_REF##*/}" -Url "$RELEASE_URL" || true)
-          [ "$STABLE" = 1 ] && COMPACT_CHANGELOG=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/compact-notes.ps1" -Body "$OUT" -Format changelog -Version "${VERSION_REF##*/}" -Url "$RELEASE_URL" || true)
+          [ "$DOCS_NOTES" = "true" ] && COMPACT_CHANGELOG=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/compact-notes.ps1" -Body "$OUT" -Format changelog -Version "${VERSION_REF##*/}" -Url "$RELEASE_URL" || true)
         fi
 
         # Keep the outputs in the step summary, so they survive a later hand-edit of the release
