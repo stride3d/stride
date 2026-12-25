@@ -39,6 +39,7 @@ internal sealed class ModelAssetNodeUpdater : AssetNodePresenterUpdaterBase
             var level = node.Index.Int;
             var isLast = level == ((List<ModelLod>)node.Parent.Value).Count - 1;
             node.DisplayName = isLast ? $"Level {level} (Cull size)" : $"Level {level}";
+            node.AttachedProperties.Set(NumericData.MinimumKey, 0f);
         }
 
         // If there is a skeleton, hide ScaleImport and PivotPosition (they are overriden by skeleton values)

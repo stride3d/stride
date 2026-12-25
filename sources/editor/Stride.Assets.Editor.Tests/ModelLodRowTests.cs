@@ -80,4 +80,17 @@ public sealed class ModelLodRowTests
 
         Assert.NotNull(Assert.Single(asset.Lods));
     }
+
+    [Fact]
+    public async Task TheScreenSizeOfARowIsNeverNegative()
+    {
+        var model = new ModelAsset { Source = new UFile("model.fbx") };
+        model.Lods.Add(new ModelLod { ScreenSize = 0.5f });
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true, ("Model", model));
+        var root = await fixture.PropertiesOf(fixture.Asset("Model"));
+
+        var row = root.GetChild(nameof(ModelAsset.Lods))!.Children.Single();
+
+        Assert.Equal(0f, row.GetChild(InlineData.InlinedProperty)!.AssociatedData[NumericData.Minimum]);
+    }
 }
