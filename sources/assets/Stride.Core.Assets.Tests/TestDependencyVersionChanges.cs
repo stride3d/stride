@@ -83,6 +83,67 @@ public class TestDependencyVersionChanges : IDisposable
     }
 
     [Fact]
+    public void ATemplatesCompanionFollowsTheVersionInPlace()
+    {
+        // No host loads it: only the declaration has to be the new version's
+        var plugin = AddPackage("Plugin", "1.0.4", PackageFile("Plugin", "1.0.4", "Plugin.dll"));
+        plugin.CompanionPackages.Add(new CompanionPackage { Name = "Plugin.Templates", Version = new PackageVersion("1.0.4"), Kind = PackageKind.Templates });
+        WriteLockFile(("Plugin", "1.0.5", ["Plugin.dll"]));
+        WritePackageFile("Plugin", "1.0.5", PackageKind.Templates);
+
+        var change = Assert.Single(session.FindDependencyVersionChanges(gameProject));
+        Assert.Null(change.Blocker);
+        Assert.Equal(new PackageVersion("1.0.4"), Assert.Single(plugin.CompanionPackages).Version);
+
+        change.Apply();
+        Assert.Equal(new PackageVersion("1.0.5"), Assert.Single(plugin.CompanionPackages).Version);
+
+        change.Revert();
+        Assert.Equal(new PackageVersion("1.0.4"), Assert.Single(plugin.CompanionPackages).Version);
+
+        // Redo
+        change.Apply();
+        Assert.Equal(new PackageVersion("1.0.5"), Assert.Single(plugin.CompanionPackages).Version);
+    }
+
+    [Fact]
+    public void ANewVersionWithoutTheTemplatesCompanionDropsIt()
+    {
+        var plugin = AddPackage("Plugin", "1.0.4", PackageFile("Plugin", "1.0.4", "Plugin.dll"));
+        plugin.CompanionPackages.Add(new CompanionPackage { Name = "Plugin.Templates", Version = new PackageVersion("1.0.4"), Kind = PackageKind.Templates });
+        WriteLockFile(("Plugin", "1.0.5", ["Plugin.dll"]));
+
+        var change = Assert.Single(session.FindDependencyVersionChanges(gameProject));
+        Assert.Null(change.Blocker);
+        change.Apply();
+        Assert.Empty(plugin.CompanionPackages);
+    }
+
+    [Theory]
+    [InlineData(PackageKind.Assets)]
+    [InlineData(PackageKind.Editor)]
+    public void PackageWhoseNewVersionAddsACompanionIsBlocked(PackageKind kind)
+    {
+        AddPackage("Plugin", "1.0.4", PackageFile("Plugin", "1.0.4", "Plugin.dll"));
+        WriteLockFile(("Plugin", "1.0.5", ["Plugin.dll"]));
+        WritePackageFile("Plugin", "1.0.5", kind);
+
+        var change = Assert.Single(session.FindDependencyVersionChanges(gameProject));
+        Assert.Contains($"Plugin.{kind}", change.Blocker);
+    }
+
+    [Fact]
+    public void PackageWhoseNewFileCantBeReadIsBlocked()
+    {
+        AddPackage("Plugin", "1.0.4", PackageFile("Plugin", "1.0.4", "Plugin.dll"));
+        WriteLockFile(("Plugin", "1.0.5", ["Plugin.dll"]));
+        WritePackageFile("Plugin", "1.0.5", PackageKind.Templates, "CompanionPackages: [");
+
+        var change = Assert.Single(session.FindDependencyVersionChanges(gameProject));
+        Assert.Contains("Plugin.sdpkg", change.Blocker);
+    }
+
+    [Fact]
     public void SameVersionIsNoChange()
     {
         AddPackage("Plugin", "1.0.4", PackageFile("Plugin", "1.0.4", "Plugin.dll"));
@@ -212,6 +273,30 @@ public class TestDependencyVersionChanges : IDisposable
 
     private string PackageFile(string name, string version, string file)
         => Path.Combine(packagesFolder, name.ToLowerInvariant(), version, "lib", "net10.0", file);
+
+    // The stride/<name>.sdpkg of a package, with one companion of its own version
+    private void WritePackageFile(string name, string version, PackageKind companionKind, string? companions = null)
+    {
+        var file = Path.Combine(packagesFolder, name.ToLowerInvariant(), version, "stride", name + ".sdpkg");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        companions ??= $"""
+            CompanionPackages:
+                -   Name: {name}.{companionKind}
+                    Version: {version}
+                    Kind: {companionKind}
+            """;
+        File.WriteAllText(file, $$"""
+            !Package
+            SerializedVersion: {Assets: 3.1.0.0}
+            Meta:
+                Name: {{name}}
+                Version: {{version}}
+                Authors: []
+                Owners: []
+                Dependencies: null
+            {{companions}}
+            """);
+    }
 
     private string MoveToCheckout(string name, string path)
     {
