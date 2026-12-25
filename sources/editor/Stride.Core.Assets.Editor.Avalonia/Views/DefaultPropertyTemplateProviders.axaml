@@ -155,14 +155,15 @@
     </Setter>
   </ControlTheme>
 
-  <!-- Template for ToggleButton -->
+  <!-- The arrow that expands a property. The button is larger than the arrow, and all of it takes the clicks: negative margins put
+       it over the empty space around the arrow, so that the header is laid out as if it had the size of the arrow -->
   <ControlTemplate x:Key="TreeExpanderToggleButton" TargetType="{x:Type ToggleButton}">
     <Grid Background="Transparent">
       <Path x:Name="Up_Arrow" IsVisible="{Binding !IsChecked, RelativeSource={RelativeSource TemplatedParent}}"
-            HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource SystemBaseHighColor}"
+            Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource SystemBaseHighColor}"
             Data="M 0 6 V 0 L 6 3 Z" RenderTransformOrigin="0.5,0.5" Stretch="Uniform" StrokeThickness="0"/>
       <Path x:Name="Down_Arrow" IsVisible="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}"
-            HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource SystemBaseHighColor}"
+            Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource SystemBaseHighColor}"
             Data="M 0 0 H 6 L 3 6 Z" RenderTransformOrigin="0.5,0.5" Stretch="Uniform" StrokeThickness="0"/>
     </Grid>
   </ControlTemplate>
@@ -218,7 +219,7 @@
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <ToggleButton Grid.Column="1"
-                        Width="8" Height="8" HorizontalAlignment="Left"
+                        Width="20" Margin="-6,-2" HorizontalAlignment="Left" VerticalAlignment="Stretch"
                         Template="{StaticResource TreeExpanderToggleButton}"
                         IsChecked="{Binding $parent[sd:PropertyViewItem].IsExpanded}"
                         IsVisible="{Binding VisibleChildrenCount, Converter={sd:NumericToBool}}"/>
@@ -318,7 +319,7 @@
           </ComboBox>
         </StackPanel>
         <ToggleButton DockPanel.Dock="Left"
-                      Width="8" Height="8" HorizontalAlignment="Left"
+                      Width="20" Margin="-6,-2" HorizontalAlignment="Left" VerticalAlignment="Stretch"
                       Template="{StaticResource TreeExpanderToggleButton}"
                       IsChecked="{Binding $parent[sd:PropertyViewItem].IsExpanded}"
                       IsVisible="{Binding VisibleChildrenCount, Converter={sd:NumericToBool}}"/>

@@ -83,7 +83,7 @@ public class ExpandableItemsControl : HeaderedItemsControl
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        if (!e.Handled && IsEnabled && e.ClickCount % 2 == 0)
+        if (!e.Handled && IsEnabled && e.Properties.IsLeftButtonPressed && e.ClickCount % 2 == 0)
         {
             SetCurrentValue(IsExpandedProperty, !IsExpanded);
             e.Handled = true;

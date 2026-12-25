@@ -30,6 +30,18 @@
     <Setter Property="Opacity" Value="0.4"/>
   </Style>
 
+  <!-- The button of the arrow of a tree item covers the whole space before the item, Fluent's margin of 12 pixels on each side of
+       the arrow included. Its height is the one of the smallest row, so that it makes no row higher. The arrow keeps its size -->
+  <Style Selector="TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron">
+    <Setter Property="Width" Value="36"/>
+    <Setter Property="Height" Value="22"/>
+    <Setter Property="Margin" Value="-12,0"/>
+  </Style>
+  <Style Selector="TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron /template/ Path#ChevronPath">
+    <Setter Property="MaxWidth" Value="12"/>
+    <Setter Property="MaxHeight" Value="12"/>
+  </Style>
+
   <!-- The band behind the toolbar of a panel or an editor: the color of the window, a little lighter than the panels -->
   <Style Selector="Border.toolBand">
     <Setter Property="Background" Value="{DynamicResource SystemRegionBrush}"/>
