@@ -67,13 +67,10 @@ namespace Stride.Rendering
         /// </summary>
         internal const int LodStateFrames = 8;
 
-        // Hysteresis: the margin around a threshold, as a fraction of it, in which a view keeps its previous level
-        private const float LodMargin = 0.1f;
-
         /// <summary>
         /// Picks the LOD level of this model for a view and stores it, once per frame. Only one thread at a time may call this for a model.
         /// </summary>
-        internal void SelectLodLevel(RenderView view, float screenSize, float screenSizeScale, int? forcedLevel, bool freeze, int frame)
+        internal void SelectLodLevel(RenderView view, float screenSize, float screenSizeScale, float lodMargin, int? forcedLevel, bool freeze, int frame)
         {
             viewLods ??= new List<ViewLod>(1);
 
@@ -96,7 +93,7 @@ namespace Stride.Rendering
                 }
             }
 
-            int level = PickLodLevel(screenSize, hasPreviousLevel, previousLevel, screenSizeScale, forcedLevel, freeze);
+            int level = PickLodLevel(screenSize, hasPreviousLevel, previousLevel, screenSizeScale, lodMargin, forcedLevel, freeze);
             // The sphere of the model says nothing about instances which only the GPU knows, so never cull them
             if (Instancing != null && Instancing.InstanceCount > 0 && Instancing.BuffersManagedByUser)
                 level = Math.Clamp(forcedLevel ?? 0, 0, LodLevelCount - 1);
@@ -108,7 +105,8 @@ namespace Stride.Rendering
         /// Picks the LOD level for a Screen size, or <see cref="CulledLevel"/> when the Screen size is below the Cull size.
         /// </summary>
         /// <param name="previousLevel">The level of the previous frame, or 0 when there is none.</param>
-        internal int PickLodLevel(float screenSize, bool hasPreviousLevel, int previousLevel, float screenSizeScale, int? forcedLevel, bool freeze)
+        /// <param name="lodMargin">The value of <see cref="RenderSystem.LodMargin"/>.</param>
+        internal int PickLodLevel(float screenSize, bool hasPreviousLevel, int previousLevel, float screenSizeScale, float lodMargin, int? forcedLevel, bool freeze)
         {
             var lods = Model.Lods;
             int lastLevel = LodLevelCount - 1;
@@ -119,7 +117,7 @@ namespace Stride.Rendering
                 maxLevel++;
 
             // Without a previous level, there is no margin
-            float margin = hasPreviousLevel ? LodMargin : 0;
+            float margin = hasPreviousLevel ? lodMargin : 0;
 
             // A culled model comes back from the coarsest level
             bool wasCulled = previousLevel == CulledLevel;

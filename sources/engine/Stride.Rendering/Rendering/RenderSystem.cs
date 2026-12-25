@@ -103,6 +103,12 @@ namespace Stride.Rendering
         public bool FreezeLodLevels { get; set; }
 
         /// <summary>
+        /// The margin around a LOD threshold, as a fraction of it, in which a view keeps its previous level (hysteresis).
+        /// </summary>
+        /// <remarks>Only tests change it.</remarks>
+        internal float LodMargin { get; set; } = 0.1f;
+
+        /// <summary>
         /// List of views.
         /// </summary>
         public FastTrackingCollection<RenderView> Views { get; } = new FastTrackingCollection<RenderView>();
