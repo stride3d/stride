@@ -376,9 +376,11 @@ Requires:
 ```
 
 A name alone takes its version from the `StrideTemplatePackageProject` item of the template project whose
-package has this id. A name without a version that matches no such item stops the build. The generator writes
+package has this id. A name without a version that matches no such item stops the build, and so does a version
+that is a word, a floating version or a range (`latest`, `1.2.*`, `[1.0,2.0)`). The generator writes
 the result in the pack's `template.json`, as the tag `"stride-requires": "ColorRise.Tessera/0.1.0;Other.Package/1.2.0"`.
-A `template.json` written by hand has the same tag.
+A `template.json` written by hand has the same tag. Game Studio and `stride new` do not add a pack whose tag names
+such a version.
 
 Adding the pack adds the packages to the project that gets it, when it does not reference them yet, at any
 version. Of several packs added together, the one that names the highest version of a package decides. The New Game

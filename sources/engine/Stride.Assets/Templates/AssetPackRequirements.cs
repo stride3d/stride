@@ -8,6 +8,7 @@ using System.Security;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Stride.Core;
 
 #nullable enable
 
@@ -53,6 +54,13 @@ public static class AssetPackRequirements
     /// <summary>The requirements that the tags of a template name.</summary>
     public static IReadOnlyList<AssetPackRequirement> Of(IReadOnlyDictionary<string, string> tags)
         => Parse(tags.TryGetValue(Tag, out var tag) ? tag : null);
+
+    /// <summary>
+    /// The first requirement whose <see cref="AssetPackRequirement.Version"/> is not a version (a word, a floating version, a
+    /// range), or null. A pack with one is not added to a project.
+    /// </summary>
+    public static AssetPackRequirement? FindOddVersion(IReadOnlyList<AssetPackRequirement> requirements)
+        => requirements.FirstOrDefault(requirement => !PackageVersion.TryParse(requirement.Version, out _));
 
     /// <summary>What adding the pack adds to the project, as the user reads it; null for nothing.</summary>
     public static string? Describe(IReadOnlyList<AssetPackRequirement> requirements)

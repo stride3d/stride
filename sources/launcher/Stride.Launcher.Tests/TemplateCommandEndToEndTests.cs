@@ -122,6 +122,22 @@ public sealed class TemplateCommandEndToEndTests : IDisposable
         Assert.Equal(project, File.ReadAllText(Path.Combine(game, "MyGame.csproj")));
     }
 
+    [Fact]
+    public async Task NewPackWithAnOddVersionIsRefused()
+    {
+        var (environment, packages, feed) = await PrepareAsync();
+        await ExtractAsync(WriteNupkg(feed, "E2e.Templates", "1.0.0", templates: [("e2e-pack", "item")], requires: "Acme.Plugin/latest"), "E2e.Templates", "1.0.0", packages);
+        var game = Game();
+        var project = File.ReadAllText(Path.Combine(game, "MyGame.csproj"));
+
+        var result = await RunAsync(game, environment, "new", "e2e-pack", "--version", "4.5.6");
+
+        Assert.True(result.ExitCode == 1, result.ToString());
+        Assert.Contains("Acme.Plugin latest, which is not a version", result.Error);
+        Assert.False(Directory.Exists(Path.Combine(game, "Assets")), "The pack is placed.");
+        Assert.Equal(project, File.ReadAllText(Path.Combine(game, "MyGame.csproj")));
+    }
+
     /// <summary>Writes a game library that lists an asset folder, and returns its folder.</summary>
     private string Game()
     {

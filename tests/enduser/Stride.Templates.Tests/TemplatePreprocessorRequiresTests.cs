@@ -65,6 +65,21 @@ public sealed class TemplatePreprocessorRequiresTests : IDisposable
         AssertError(log, "Other.Plugin", "Requires", "StrideTemplatePackageProject");
     }
 
+    [Theory]
+    // No host adds a floating version or a range: the pack names the version it was made with
+    [InlineData("Other.Plugin/latest", "latest")]
+    [InlineData("Other.Plugin/1.2.*", "1.2.*")]
+    [InlineData("'Other.Plugin/[1.0,2.0)'", "[1.0,2.0)")]
+    public void ARequirementWhoseVersionIsNoVersionIsAnError(string entry, string version)
+    {
+        Pack($"[{entry}]");
+
+        var (succeeded, log) = Run();
+
+        Assert.False(succeeded);
+        AssertError(log, "TownTiles.sdtpl", "Requires", "Other.Plugin", version);
+    }
+
     [Fact]
     public void ARequirementWithoutANameIsAnError()
     {

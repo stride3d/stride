@@ -168,6 +168,11 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
                 log.Error($"Asset pack template '{identity}' could not be resolved; skipping.");
                 continue;
             }
+            if (AssetPackRequirements.FindOddVersion(AssetPackRequirements.Of(packTemplate.TagsCollection)) is { } odd)
+            {
+                log.Error($"Asset pack '{packTemplate.Name}' is not added: it requires {odd.PackageId} {odd.Version}, which is not a version.");
+                continue;
+            }
             try
             {
                 var name = packTemplate.ShortNameList.FirstOrDefault() ?? "asset-pack";
@@ -205,11 +210,10 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
     /// </summary>
     private static void AddRequiredReferences(IReadOnlyList<ITemplateInfo> packs, AssetPackPlacement.PackageProject package, ILogger log)
     {
-        // A text that is no version loses to every version
         var required = packs
             .SelectMany(pack => AssetPackRequirements.Of(pack.TagsCollection).Select(requirement => (Pack: pack, Requirement: requirement)))
             .GroupBy(x => x.Requirement.PackageId, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.MaxBy(x => PackageVersion.TryParse(x.Requirement.Version, out var version) ? version : null))
+            .Select(group => group.MaxBy(x => new PackageVersion(x.Requirement.Version)))
             .ToList();
         var packOf = required.ToDictionary(x => x.Requirement, x => x.Pack);
         var edit = AssetPackRequirements.AddMissingReferences(package.ProjectPath, required.Select(x => x.Requirement).ToList());

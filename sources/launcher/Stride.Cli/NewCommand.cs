@@ -190,6 +190,13 @@ internal static class NewCommand
         DotNetNewTemplateRegistry registry, ITemplateInfo template, string name, IReadOnlyDictionary<string, string> parameters,
         AssetPackPlacement.PackageChoice? package, AssetPackPlacement.PackFolders folders, bool replace, CancellationToken cancellationToken)
     {
+        var requirements = AssetPackRequirements.Of(template.TagsCollection);
+        if (AssetPackRequirements.FindOddVersion(requirements) is { } odd)
+        {
+            Console.Error.WriteLine($"'{name}' is not added: it requires {odd.PackageId} {odd.Version}, which is not a version.");
+            return 1;
+        }
+
         try
         {
             var (hasAssets, hasResources) = await AssetPackPlacement.AddAsync(async staging =>
@@ -206,7 +213,7 @@ internal static class NewCommand
 
             var written = string.Join(", ", new[] { hasAssets ? $"assets in '{folders.Assets}'" : null, hasResources ? $"resources in '{folders.Resources}'" : null }.OfType<string>());
             Console.WriteLine(package is null ? $"Created '{name}': {written}." : $"Added '{name}' to package '{package.Project.Name}': {written}.");
-            AddRequiredReferences(AssetPackRequirements.Of(template.TagsCollection), package?.Project);
+            AddRequiredReferences(requirements, package?.Project);
             return 0;
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException)

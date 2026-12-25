@@ -41,6 +41,15 @@ public sealed class AssetPackRequirementsTests : IDisposable
         Assert.Null(AssetPackRequirements.Describe([]));
     }
 
+    [Theory]
+    [InlineData("A/1.0.0;B/2.0.0-dev.1;C/3;D/1.2.3.4+build", null)]
+    [InlineData("A/1.0.0;B/latest;C/1.2.*", "B")]
+    [InlineData("A/1.2.*", "A")]
+    [InlineData("A/[1.0,2.0)", "A")]
+    [InlineData("", null)]
+    public void ARequirementWhoseVersionIsNoVersionIsFound(string tag, string? packageId)
+        => Assert.Equal(packageId, AssetPackRequirements.FindOddVersion(AssetPackRequirements.Parse(tag))?.PackageId);
+
     [Fact]
     public void AMissingReferenceIsAdded()
     {

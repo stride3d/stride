@@ -124,6 +124,33 @@ namespace Stride.Assets.Tests
         }
 
         [Fact]
+        public async Task APackWithAnOddVersionIsNotPlaced()
+        {
+            var root = Directory.CreateTempSubdirectory("stride-template-tests").FullName;
+            try
+            {
+                using var registry = new DotNetNewTemplateRegistry("4.5.6", Path.Combine(root, "profile"));
+                var package = TemplatePackageFolder.Write(Path.Combine(root, "packages"), "Acme.Templates", "1.0.0",
+                    new("acme-tiles", "Acme.Tiles", Item: true, Requires: "Acme.Plugin/latest"),
+                    new("acme-rocks", "Acme.Rocks", Item: true, Requires: "Acme.Rocks.Runtime/2.0.0"));
+                Assert.True((await registry.InstallPackageAsync(package)).Success);
+
+                var (project, log) = GenerateGame(registry, root, "Game", "Acme.Tiles", "Acme.Rocks");
+
+                var error = Assert.Single(log.Messages, x => x.Type == LogMessageType.Error);
+                Assert.Contains("Acme.Plugin latest, which is not a version", error.Text);
+                var assets = Path.Combine(Path.GetDirectoryName(project)!, "Assets");
+                Assert.False(File.Exists(Path.Combine(assets, "acme-tiles.sdmat")), "The pack is placed.");
+                Assert.True(File.Exists(Path.Combine(assets, "acme-rocks.sdmat")), log.ToText());
+                Assert.Equal([$"Stride.Engine {StridePackageUpgrader.CurrentVersion}", "Acme.Rocks.Runtime 2.0.0"], PackageReferences(project));
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [Fact]
         public async Task APackThatIsNotPlacedAddsNoReference()
         {
             var root = Directory.CreateTempSubdirectory("stride-template-tests").FullName;

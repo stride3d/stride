@@ -113,7 +113,7 @@ public sealed class AssetPackAdder(SessionViewModel session, Func<ITemplateInfo,
                     continue;
                 }
 
-                if (staged.Requirements.FirstOrDefault(x => !PackageVersion.TryParse(x.Version, out _)) is { } oddRequirement)
+                if (AssetPackRequirements.FindOddVersion(staged.Requirements) is { } oddRequirement)
                 {
                     staged.Dispose();
                     refused.Add(new RefusedAssetPack(pack, [], string.Format(Tr._p("Message", "it requires {0} {1}, which is not a version."), oddRequirement.PackageId, oddRequirement.Version)));

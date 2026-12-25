@@ -422,6 +422,12 @@ Cache/
             }
 
             var requirement = new AssetPackRequirement(project?.PackageId ?? parts[0], version);
+            if (AssetPackRequirements.FindOddVersion([requirement]) is not null)
+            {
+                logger.Error($"{sdtplName}: Requires names '{requirement.PackageId}' at '{version}', which is not a version. Write a full version, such as 1.2.0.");
+                return false;
+            }
+
             var same = resolved.FirstOrDefault(other => other.PackageId.Equals(requirement.PackageId, StringComparison.OrdinalIgnoreCase));
             if (same is null)
             {
