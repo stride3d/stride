@@ -720,7 +720,11 @@ internal sealed class UITestHost
 
                 foreach (var property in revealProperties)
                 {
-                    await host.dispatcher.InvokeAsync(() => RevealProperty(idOrTitle, property)).Task.ConfigureAwait(false);
+                    if (!await WaitForRevealedProperty(idOrTitle, property))
+                    {
+                        host.CaptureFailed(name, $"property '{property}' not found in panel '{idOrTitle}'");
+                        return;
+                    }
                     await WaitDispatcherIdle();
                 }
 
@@ -764,18 +768,34 @@ internal sealed class UITestHost
             }
         }
 
+        private async Task<bool> WaitForRevealedProperty(string idOrTitle, string memberName, double timeoutSeconds = 30)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+            while (DateTime.UtcNow < deadline)
+            {
+                // The property grid can fill after the panel is shown
+                var revealed = await host.dispatcher.InvokeAsync(() => RevealProperty(idOrTitle, memberName)).Task.ConfigureAwait(false);
+                if (revealed)
+                    return true;
+                await Task.Delay(100).ConfigureAwait(false);
+            }
+            host.Log($"RevealProperty: '{memberName}' not found in '{idOrTitle}' after {timeoutSeconds}s");
+            return false;
+        }
+
         /// <summary>
         /// Expands the property grid row of the member <paramref name="memberName"/> in the floating panel, and scrolls to it.
         /// </summary>
-        private void RevealProperty(string idOrTitle, string memberName)
+        private bool RevealProperty(string idOrTitle, string memberName)
         {
             var window = FindFloatingWindow(idOrTitle);
             var item = window is null ? null : FindPropertyItem(window, memberName);
-            if (item is null) { host.Log($"RevealProperty: '{memberName}' not found in '{idOrTitle}'"); return; }
+            if (item is null) return false;
             item.SetCurrentValue(ExpandableItemsControl.IsExpandedProperty, true);
             item.UpdateLayout();
             item.BringIntoView();
             item.UpdateLayout();
+            return true;
         }
 
         private static PropertyViewItem? FindPropertyItem(DependencyObject node, string memberName)
