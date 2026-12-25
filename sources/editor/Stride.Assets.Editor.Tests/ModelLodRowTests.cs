@@ -31,4 +31,20 @@ public sealed class ModelLodRowTests
         fixture.Session.UndoRedoService.Undo();
         Assert.Equal([0.5f, 0.25f], asset.Lods.Select(x => x.ScreenSize));
     }
+
+    [Fact]
+    public async Task TheRowsAreNamedAfterTheirLevelsAndTheLastOneIsTheCullSize()
+    {
+        var model = new ModelAsset { Source = new UFile("model.fbx") };
+        model.Lods.Add(new ModelLod { ScreenSize = 0.5f });
+        model.Lods.Add(new ModelLod { ScreenSize = 0.25f });
+        model.Lods.Add(new ModelLod());
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true, ("Model", model));
+        var root = await fixture.PropertiesOf(fixture.Asset("Model"));
+
+        var lods = root.GetChild(nameof(ModelAsset.Lods))!;
+
+        Assert.Equal("LOD levels", lods.DisplayName);
+        Assert.Equal(["Level 0", "Level 1", "Level 2 (Cull size)"], lods.Children.Select(x => x.DisplayName));
+    }
 }

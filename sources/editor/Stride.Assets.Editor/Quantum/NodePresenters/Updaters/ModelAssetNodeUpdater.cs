@@ -8,6 +8,7 @@ using Stride.Assets.Presentation.ViewModels;
 using Stride.Core;
 using Stride.Core.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.Assets.Presentation.Quantum.NodePresenters;
+using Stride.Rendering;
 
 namespace Stride.Assets.Editor.Quantum.NodePresenters.Updaters;
 
@@ -33,6 +34,13 @@ internal sealed class ModelAssetNodeUpdater : AssetNodePresenterUpdaterBase
         {
             node.AttachedProperties.Set(DisplayData.AutoExpandRuleKey, ExpandRule.Always);
         }
+        if (node.Parent?.Name == nameof(ModelAsset.Lods) && !node.Index.IsEmpty)
+        {
+            var level = node.Index.Int;
+            var isLast = level == ((List<ModelLod>)node.Parent.Value).Count - 1;
+            node.DisplayName = isLast ? $"Level {level} (Cull size)" : $"Level {level}";
+        }
+
         // If there is a skeleton, hide ScaleImport and PivotPosition (they are overriden by skeleton values)
         if (typeof(ModelAsset).IsAssignableFrom(node.Type))
         {

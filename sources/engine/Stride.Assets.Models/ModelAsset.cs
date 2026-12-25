@@ -147,6 +147,7 @@ namespace Stride.Assets.Models
         /// counts as 0. When empty, the model always draws level 0.
         /// </userdoc>
         [DataMember(70)]
+        [Display("LOD levels")]
         [MemberCollection(NotNullItems = true)]
         public List<ModelLod> Lods { get; } = new();
 
