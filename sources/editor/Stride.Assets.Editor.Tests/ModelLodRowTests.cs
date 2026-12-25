@@ -3,6 +3,7 @@
 
 using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Assets.Models;
+using Stride.Core.Assets.Editor.Quantum.NodePresenters.Commands;
 using Stride.Core.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.IO;
 using Stride.Core.Presentation.Quantum.ViewModels;
@@ -46,5 +47,37 @@ public sealed class ModelLodRowTests
 
         Assert.Equal("LOD levels", lods.DisplayName);
         Assert.Equal(["Level 0", "Level 1", "Level 2 (Cull size)"], lods.Children.Select(x => x.DisplayName));
+    }
+
+    [Fact]
+    public async Task AddingAndRemovingAnEntryMovesTheCullSizeToTheNewLastRow()
+    {
+        var model = new ModelAsset { Source = new UFile("model.fbx") };
+        model.Lods.Add(new ModelLod { ScreenSize = 0.5f });
+        model.Lods.Add(new ModelLod { ScreenSize = 0.25f });
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true, ("Model", model));
+        var root = await fixture.PropertiesOf(fixture.Asset("Model"));
+        var lods = root.GetChild(nameof(ModelAsset.Lods))!;
+
+        lods.GetCommand(AddNewItemCommand.CommandName)!.Execute(null);
+
+        Assert.Equal(["Level 0", "Level 1", "Level 2 (Cull size)"], lods.Children.Select(x => x.DisplayName));
+
+        lods.Children.Last().GetCommand(RemoveItemCommand.CommandName)!.Execute(null);
+
+        Assert.Equal(["Level 0", "Level 1 (Cull size)"], lods.Children.Select(x => x.DisplayName));
+    }
+
+    [Fact]
+    public async Task AddingAnEntryInTheGridAddsSettingsAndNotNull()
+    {
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true,
+            ("Model", new ModelAsset { Source = new UFile("model.fbx") }));
+        var asset = (ModelAsset)fixture.Asset("Model").Asset;
+        var root = await fixture.PropertiesOf(fixture.Asset("Model"));
+
+        root.GetChild(nameof(ModelAsset.Lods))!.GetCommand(AddNewItemCommand.CommandName)!.Execute(null);
+
+        Assert.NotNull(Assert.Single(asset.Lods));
     }
 }
