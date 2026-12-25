@@ -48,8 +48,9 @@ namespace Stride.Rendering
         /// The previous level of an instance, which the margin and the freeze use, follows its index. Reordering the instances
         /// can therefore change a level for one frame.
         /// </remarks>
-        internal void SelectLevels(RenderView view, Vector3 viewPosition, in Matrix4x4 projection, RenderModel renderModel, float screenSizeScale, float lodMargin, int? forcedLevel, bool freeze, int frame)
+        internal void SelectLevels(RenderView view, Vector3 viewPosition, in Matrix4x4 projection, RenderModel renderModel, RenderSystem renderSystem)
         {
+            int frame = renderSystem.FrameCounter;
             var entry = GetViewInstances(view);
             if (entry == null)
             {
@@ -74,9 +75,8 @@ namespace Stride.Rendering
             for (int i = 0; i < InstanceCount; i++)
             {
                 var screenSize = VisibilityGroup.ComputeScreenSize(in projection, viewPosition, in InstanceSpheres[i]);
-                bool hasPreviousLevel = i < previousCount;
-                int previousLevel = hasPreviousLevel ? entry.Levels[i] : 0;
-                int level = renderModel.PickLodLevel(screenSize, hasPreviousLevel, previousLevel, screenSizeScale, lodMargin, forcedLevel, freeze);
+                int? previousLevel = i < previousCount ? entry.Levels[i] : null;
+                int level = renderModel.PickLodLevel(screenSize, previousLevel, renderSystem);
                 entry.Levels[i] = level;
 
                 // A culled instance has no level
@@ -86,6 +86,15 @@ namespace Stride.Rendering
 
             entry.InstanceCount = InstanceCount;
             entry.Frame = frame;
+        }
+
+        /// <summary>
+        /// Makes the next pick of each view start without previous levels.
+        /// </summary>
+        internal void ForgetLodLevels()
+        {
+            foreach (var entry in Views)
+                entry.InstanceCount = 0;
         }
 
         /// <summary>

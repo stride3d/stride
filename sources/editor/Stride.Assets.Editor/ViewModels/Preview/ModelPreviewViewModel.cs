@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using Stride.Assets.Editor.Preview;
 using Stride.Core.Presentation.Commands;
+using Stride.Core.Translation;
 using Stride.Editor.Annotations;
 using Stride.Core.Assets.Presentation.ViewModels;
 
@@ -15,7 +16,7 @@ namespace Stride.Assets.Editor.ViewModels.Preview;
 public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
 {
     private ModelPreview? modelPreview;
-    private IReadOnlyList<string> levelOptions = ["Auto"];
+    private IReadOnlyList<string> levelOptions = [Tr._("Auto")];
     private int selectedLevelOption;
     private bool hasLod;
     private bool hasLevelChoice;
@@ -90,9 +91,9 @@ public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
         if (state.LevelCount + 1 != levelOptions.Count)
         {
             var selected = selectedLevelOption <= state.LevelCount ? selectedLevelOption : 0;
-            var options = new List<string> { "Auto" };
+            var options = new List<string> { Tr._("Auto") };
             for (int level = 0; level < state.LevelCount; level++)
-                options.Add($"Level {level}");
+                options.Add(FormatLevel(level));
 
             LevelOptions = options;
             // Raise the change even when the index stays, as the list control lost its selection
@@ -103,9 +104,11 @@ public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
         HasLod = state.LevelCount > 1 || state.HasCullSize;
         HasLevelChoice = state.LevelCount > 1;
         ScreenSizeText = FormatScreenSize(state.ScreenSize);
-        DrawnLevelText = state.DrawnLevel < 0 ? "Culled" : $"Level {state.DrawnLevel}";
+        DrawnLevelText = state.DrawnLevel < 0 ? Tr._("Culled") : FormatLevel(state.DrawnLevel);
         Hint = GetHint(state);
     }
+
+    private static string FormatLevel(int level) => string.Format(Tr._("Level {0}"), level);
 
     private static string? GetHint(ModelPreviewLodState state)
     {
@@ -115,20 +118,24 @@ public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
         if (state.LastDrawnLevel < lastLevel)
         {
             var firstUnused = state.LastDrawnLevel + 1;
-            var unused = firstUnused == lastLevel ? $"Level {firstUnused} is" : $"Levels {firstUnused} to {lastLevel} are";
-            hints.Add($"{unused} never drawn, as level {state.LastDrawnLevel} has no Screen size");
+            if (firstUnused == lastLevel)
+                hints.Add(string.Format(Tr._("Level {0} is never drawn, as level {1} has no Screen size"), firstUnused, state.LastDrawnLevel));
+            else
+                hints.Add(string.Format(Tr._("Levels {0} to {1} are never drawn, as level {2} has no Screen size"), firstUnused, lastLevel, state.LastDrawnLevel));
         }
         else if (lastLevel > 0 && state.EntryCount == lastLevel)
         {
-            hints.Add($"Level {lastLevel} has no entry, so there is no Cull size");
+            hints.Add(string.Format(Tr._("Level {0} has no entry, so there is no Cull size"), lastLevel));
         }
 
         var extraEntries = state.EntryCount - state.LevelCount;
         if (extraEntries > 0)
         {
-            var levels = state.LevelCount == 1 ? "1 level" : $"{state.LevelCount} levels";
-            var ignored = extraEntries == 1 ? "the extra entry is ignored" : "the extra entries are ignored";
-            hints.Add($"{state.EntryCount} entries for {levels}: {ignored}");
+            // There are always several entries here, so the plural forms follow the number of levels
+            var format = extraEntries == 1
+                ? Tr._n("{0} entries for {1} level: the extra entry is ignored", "{0} entries for {1} levels: the extra entry is ignored", state.LevelCount)
+                : Tr._n("{0} entries for {1} level: the extra entries are ignored", "{0} entries for {1} levels: the extra entries are ignored", state.LevelCount);
+            hints.Add(string.Format(format, state.EntryCount, state.LevelCount));
         }
 
         return hints.Count > 0 ? string.Join(". ", hints) : null;
@@ -137,7 +144,7 @@ public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
     private static string FormatScreenSize(float screenSize)
     {
         if (float.IsPositiveInfinity(screenSize))
-            return "camera inside the bounds";
+            return Tr._("camera inside the bounds");
 
         return screenSize.ToString("0.000", CultureInfo.InvariantCulture);
     }

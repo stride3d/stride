@@ -22,14 +22,19 @@ namespace Stride.Rendering
 {
     /// <summary>
     /// A collection of <see cref="Mesh"/>es, each of which has a LOD level (<see cref="Mesh.LodLevel"/>).
-    /// Each view draws only the meshes of one level, which the Screen size of the model in that view picks from <see cref="Lods"/>.
-    /// A view does not draw the model when that Screen size is below the Cull size, which is the Screen size of the entry of the last level.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// Each view draws only the meshes of one level, which the Screen size of the model in that view picks from <see cref="Lods"/>.
+    /// A view does not draw the model when that Screen size is below the Cull size, which is the Screen size of the entry of the last level.
+    /// </para>
+    /// <para>
     /// The Screen size is the projected diameter of the bounding sphere of the model, divided by the height of the view.
     /// The center of this sphere follows the animation, but the animation does not change the radius. The radius is the one of
     /// <see cref="BoundingSphere"/> with the scale of the entity, and of the instance. A model without that sphere uses its mesh
-    /// spheres on the default transforms of their nodes.
+    /// spheres on the default transforms of their nodes. A mesh without a sphere uses the one around its bounding box.
+    /// A model which none of these gives a size draws level 0 and is never culled.
+    /// </para>
     /// </remarks>
     [ReferenceSerializer, DataSerializerGlobal(typeof(ReferenceSerializer<Model>), Profile = "Content")]
     [ContentSerializer(typeof(DataContentSerializer<Model>))]
@@ -126,7 +131,8 @@ namespace Stride.Rendering
             var result = BoundingSphere.Empty;
             foreach (var mesh in Meshes)
             {
-                if (mesh.BoundingSphere.Radius == 0)
+                var sphere = GetBoundingSphere(mesh);
+                if (sphere.Radius == 0)
                     continue;
 
                 var nodeWorld = Matrix4x4.Identity;
@@ -139,10 +145,18 @@ namespace Stride.Rendering
                         nodeWorld *= Matrix4x4.CreateTransformation(transform.Scale, transform.Rotation, transform.Position);
                     }
                 }
-                var meshSphere = BoundingSphere.Transform(mesh.BoundingSphere, nodeWorld);
+                var meshSphere = BoundingSphere.Transform(sphere, nodeWorld);
                 result = BoundingSphere.Merge(result, meshSphere);
             }
             return result.Radius;
+        }
+
+        /// <summary>
+        /// Gets the bounding sphere of a mesh, or the sphere around its bounding box when it has none.
+        /// </summary>
+        internal static BoundingSphere GetBoundingSphere(Mesh mesh)
+        {
+            return mesh.BoundingSphere.Radius > 0 ? mesh.BoundingSphere : BoundingSphere.FromBox(mesh.BoundingBox);
         }
 
         /// <summary>

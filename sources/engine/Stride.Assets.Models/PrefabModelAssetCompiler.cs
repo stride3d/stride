@@ -87,8 +87,8 @@ namespace Stride.Assets.Models
             {
                 this.renderingSettings = renderingSettings;
 
-                // 1: the meshes of the source models are merged per LOD level; older results merged all levels into one mesh
-                Version = 1;
+                // Increase it every time the result changes, to rebuild every prefab model
+                Version = 2;
             }
 
             protected override void ComputeParameterHash(BinarySerializationWriter writer)
@@ -398,13 +398,8 @@ namespace Stride.Assets.Models
                     }
                 }
 
-                //as in the renderer, an entry which is 0 or missing stops the levels there
-                var entryLevels = 0;
-                while (entryLevels < Parameters.Lods.Count && Parameters.Lods[entryLevels].ScreenSize > 0)
-                    entryLevels++;
-
                 var highestSourceLevel = materials.Values.SelectMany(x => x).Select(x => GetHighestLevel(x.Model)).DefaultIfEmpty().Max();
-                var highestLevel = Math.Min(entryLevels, highestSourceLevel);
+                var highestLevel = ModelLod.GetLastSelectableLevel(Parameters.Lods, highestSourceLevel);
 
                 foreach (var material in materials)
                 {

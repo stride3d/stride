@@ -133,10 +133,7 @@ internal readonly record struct ModelPreviewLodState(int LevelCount, int EntryCo
     {
         var lastLevel = levelCount - 1;
 
-        // An entry which is 0 or missing stops the levels there
-        var lastDrawnLevel = 0;
-        while (lastDrawnLevel < lastLevel && lastDrawnLevel < lods.Count && lods[lastDrawnLevel].ScreenSize > 0)
-            lastDrawnLevel++;
+        var lastDrawnLevel = ModelLod.GetLastSelectableLevel(lods, lastLevel);
 
         var hasCullSize = lastDrawnLevel == lastLevel && lastLevel < lods.Count && lods[lastLevel].ScreenSize > 0;
 

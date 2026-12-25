@@ -575,6 +575,79 @@ public class TestModelLod
         Assert.Equal(new[] { 2 }, scene.CollectLevels(3.0f));
     }
 
+    [Theory]
+    [InlineData(2.0f, 0)]
+    [InlineData(4.0f, 1)]
+    [InlineData(12.0f, 2)]
+    public void MeshesWithoutBoundingSpherePickTheLevelsOfTheirBoundingBoxes(float distance, int level)
+    {
+        var model = CreateModel();
+        foreach (var mesh in model.Meshes)
+            mesh.BoundingSphere = default;
+        using var scene = new LodScene(model);
+
+        // The sphere around the box has a radius of 1.73
+        Assert.Equal(new[] { level }, scene.CollectLevels(distance));
+    }
+
+    [Fact]
+    public void ModelWithoutBoundsDrawsLevelZeroAndIsNeverCulled()
+    {
+        using var scene = new LodScene(CreateModelWithoutBounds());
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(20.0f));
+    }
+
+    [Fact]
+    public void ModelWithoutBoundsCollectsTheForcedLevel()
+    {
+        using var scene = new LodScene(CreateModelWithoutBounds());
+        scene.System.ForcedLodLevel = 2;
+
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(20.0f));
+    }
+
+    [Fact]
+    public void FrozenLevelIsLimitedToTheLevelsOfTheModel()
+    {
+        var model = CreateModel();
+        using var scene = new LodScene(model);
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(10.0f));
+        scene.System.FreezeLodLevels = true;
+
+        model.Meshes.RemoveAt(2);
+        scene.Update();
+
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(10.0f));
+    }
+
+    [Fact]
+    public void AnotherModelDoesNotKeepTheFrozenCull()
+    {
+        var model = CreateModel();
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
+        using var scene = new LodScene(model);
+        Assert.Empty(scene.CollectLevels(20.0f));
+        scene.System.FreezeLodLevels = true;
+
+        scene.Component.Model = CreateModel();
+        scene.Update();
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f));
+    }
+
+    private static Model CreateModelWithoutBounds()
+    {
+        var model = CreateModel();
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
+        foreach (var mesh in model.Meshes)
+        {
+            mesh.BoundingSphere = default;
+            mesh.BoundingBox = default;
+        }
+        return model;
+    }
+
     private static Model CreateModel() => CreateModel(0.5f, 0.2f);
 
     /// <summary>

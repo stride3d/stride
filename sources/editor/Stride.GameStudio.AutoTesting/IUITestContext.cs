@@ -61,18 +61,22 @@ public interface IUITestContext
     Task CapturePanel(string idOrTitle, string name, int width, int height, string[] revealProperties);
 
     /// <summary>
-    /// Imports a model file into the open project with the Model template, as "Add asset" from a file does. The file is first
-    /// copied to the resource folder of the package; files it references are not. The template opens
+    /// Imports a model file into the open project with the Model template, as "Add asset" from a file does.
+    /// </summary>
+    /// <remarks>
+    /// The file is first copied to the resource folder of the package; files it references are not. The template opens
     /// <c>ModelAssetTemplateWindow</c>: close it with <see cref="CloseModalWithOk"/> while this task runs. Returns the id of
     /// the Model asset, or <see cref="Guid.Empty"/> on failure.
-    /// </summary>
+    /// </remarks>
     Task<Guid> ImportModelFile(string path);
 
     /// <summary>
     /// Sets a member of an asset through its Quantum node, as one undoable change, and waits until the preview has updated.
+    /// </summary>
+    /// <remarks>
     /// For the LOD levels of a Model asset, <paramref name="value"/> is a list of floats: it replaces all the entries with one
     /// entry for each Screen size. Returns false on failure.
-    /// </summary>
+    /// </remarks>
     Task<bool> SetAssetMember(Guid assetId, string memberName, object value, double timeoutSeconds = 60);
 
     /// <summary>

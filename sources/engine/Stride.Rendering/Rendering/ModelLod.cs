@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using Stride.Core;
 using Stride.Core.Annotations;
@@ -48,5 +49,18 @@ namespace Stride.Rendering
         [DefaultValue(0f)]
         [InlineProperty]
         public float ScreenSize { get; set; }
+
+        /// <summary>
+        /// Gets the coarsest level which a Screen size can select: an entry which is 0 or missing stops the levels there.
+        /// </summary>
+        /// <param name="lods">The entries of the model.</param>
+        /// <param name="lastLevel">The last level of the model.</param>
+        internal static int GetLastSelectableLevel(IReadOnlyList<ModelLod> lods, int lastLevel)
+        {
+            int level = 0;
+            while (level < lastLevel && level < lods.Count && lods[level].ScreenSize > 0)
+                level++;
+            return level;
+        }
     }
 }
