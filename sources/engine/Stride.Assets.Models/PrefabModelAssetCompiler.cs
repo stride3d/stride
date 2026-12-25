@@ -128,7 +128,7 @@ namespace Stride.Assets.Models
                     foreach (var modelMesh in chunk.Model.Meshes)
                     {
                         //process only right material
-                        if (modelMesh.MaterialIndex == chunk.MaterialIndex)
+                        if (modelMesh.MaterialIndex == chunk.MaterialIndex && modelMesh.LodLevel == 0)
                         {
                             MeshData mesh;
                             if (!meshes.TryGetValue(modelMesh.Draw.VertexBuffers[0].Declaration, out mesh))
