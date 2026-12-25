@@ -188,6 +188,17 @@ public sealed class TestLodModelCompile : IDisposable
     }
 
     [Fact]
+    public void AnEntryWhoseModelHasNoLevel0MeshesIsAWarning()
+    {
+        var rock = ImportedModel("Rock", Gltf([("Rock", 1)]));
+
+        var (succeeded, log, _) = Build(LodModel("Lod", (rock, 0.5f), (LodModel("Empty"), 0.1f)));
+
+        Assert.True(succeeded, log);
+        Assert.Contains("LOD level 1 of '/Game/Lod': the model '/Game/Empty' has no level 0 meshes, so the level draws nothing.", log);
+    }
+
+    [Fact]
     public void AnEntryWithoutAModelIsAnError()
     {
         var rock = ImportedModel("Rock", Gltf([("Rock", 1)]));

@@ -68,7 +68,6 @@ namespace Stride.Assets.Models
             }
         }
 
-        // Whether the models which the asset refers to, directly or through other models, lead back to one of the path
         private static bool IsCircular(AssetItem assetItem, HashSet<AssetId> path)
         {
             if (!path.Add(assetItem.Id))
@@ -133,6 +132,13 @@ namespace Stride.Assets.Models
             {
             }
 
+            protected override void ComputeParameterHash(BinarySerializationWriter writer)
+            {
+                base.ComputeParameterHash(writer);
+                // The output holds ParameterCollections, written in their binary format
+                writer.Write(ParameterCollection.BinaryFormatVersion);
+            }
+
             protected override Task<ResultStatus> DoCommandOverride(ICommandContext commandContext)
             {
                 var contentManager = new ContentManager(MicrothreadLocalDatabases.ProviderService);
@@ -158,7 +164,10 @@ namespace Stride.Assets.Models
                         return Task.FromResult(ResultStatus.Failed);
                     }
 
-                    // Source material index to material index of this model; only materials which a mesh uses are added
+                    if (!source.Meshes.Any(x => x.LodLevel == 0))
+                        commandContext.Logger.Warning($"LOD level {level} of '{Url}': the model '{sourceAsset.Location}' has no level 0 meshes, so the level draws nothing.");
+
+                    // Source material index to material index of this model
                     var materialIndices = new Dictionary<int, int>();
 
                     foreach (var sourceMesh in source.Meshes.Where(x => x.LodLevel == 0))
