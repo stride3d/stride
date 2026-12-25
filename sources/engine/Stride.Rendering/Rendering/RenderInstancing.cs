@@ -53,7 +53,7 @@ namespace Stride.Rendering
             var entry = GetViewInstances(view);
             if (entry == null)
             {
-                entry = new ViewInstances { View = view, UploadedFrame = -1, Levels = [], Counts = [], WorldBuffers = [], WorldInverseBuffers = [] };
+                entry = new ViewInstances { View = view, UploadedFrame = -1, Levels = [], Counts = [], IndexBuffers = [] };
                 Views.Add(entry);
             }
             else if (entry.Frame == frame)
@@ -163,25 +163,18 @@ namespace Stride.Rendering
             public int[] Counts;
 
             /// <summary>
-            /// The frame whose matrices are in the buffers.
+            /// The frame whose indices are in <see cref="IndexBuffers"/>.
             /// </summary>
             public int UploadedFrame;
 
             /// <summary>
-            /// The world matrices of the instances of each LOD level, or <c>null</c> for a level which never had one.
+            /// The indices of the instances of each LOD level, or <c>null</c> for a level which never had one.
             /// </summary>
-            public Buffer<Matrix4x4>[] WorldBuffers;
-
-            /// <summary>
-            /// The inverses of <see cref="WorldBuffers"/>.
-            /// </summary>
-            public Buffer<Matrix4x4>[] WorldInverseBuffers;
+            public Buffer<uint>[] IndexBuffers;
 
             public void DisposeBuffers()
             {
-                foreach (var buffer in WorldBuffers)
-                    buffer?.Dispose();
-                foreach (var buffer in WorldInverseBuffers)
+                foreach (var buffer in IndexBuffers)
                     buffer?.Dispose();
             }
         }

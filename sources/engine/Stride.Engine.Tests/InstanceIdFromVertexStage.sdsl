@@ -1,0 +1,12 @@
+// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
+// Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
+
+// A material displacement of zero which reads the instance ID in the vertex stage, as the vertex code of a user would.
+shader InstanceIdFromVertexStage : ComputeColor, InstanceIdStream
+{
+    override float4 Compute()
+    {
+        streams.VertexStageInstanceId = streams.InstanceID;
+        return 0;
+    }
+};

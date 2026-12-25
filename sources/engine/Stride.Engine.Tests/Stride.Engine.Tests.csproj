@@ -69,6 +69,7 @@
     <Compile Include="TestCameraProcessor.cs" />
     <Compile Include="TestInstancingProcessor.cs" />
     <Compile Include="TestModelLodInstancing.cs" />
+    <Compile Include="TestPickingRendering.cs" />
     <Compile Include="TestPreferredGraphicsProfiles.cs" />
     <Compile Include="TestTransformComponent.cs" />
     <Compile Include="TestUpdateEngine.cs" />
