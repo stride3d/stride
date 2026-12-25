@@ -35,7 +35,7 @@ namespace Stride.Rendering.ProceduralModels
         /// </summary>
         /// <param name="radius">Radius of the torus.</param>
         /// <param name="thickness">Thickness of the torus.</param>
-        /// <param name="tesselation">Tessellation factor of the torus.</param>
+        /// <param name="tessellation">Tessellation factor of the torus.</param>
         public TorusProceduralModel(float radius, float thickness, int tessellation = 32)
         {
             Radius = radius;

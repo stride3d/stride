@@ -27,7 +27,7 @@ namespace Stride.Rendering.ProceduralModels
     public class CapsuleProceduralModel : PrimitiveProceduralModelBase
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="CapsuleProceduralModel"/> class with the length of 0.5, radius of 0.5 and a tessellation factor of 8.
+        /// Initializes a new instance of the <see cref="CapsuleProceduralModel"/> class with the length of 1, radius of 0.5 and a tessellation factor of 8.
         /// </summary>
         public CapsuleProceduralModel() : this(1f, 0.5f) { }
 
