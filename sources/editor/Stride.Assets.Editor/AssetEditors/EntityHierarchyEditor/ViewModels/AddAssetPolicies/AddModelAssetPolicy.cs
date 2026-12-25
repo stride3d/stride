@@ -27,6 +27,10 @@ namespace Stride.Assets.Editor.AssetEditors.EntityHierarchyEditor.ViewModels
         }
     }
 
+    internal sealed class AddLodModelAssetPolicy : AddModelAssetPolicy<LodModelAsset>
+    {
+    }
+
     internal sealed class AddModelAssetPolicy : AddModelAssetPolicy<ModelAsset>
     {
     }
