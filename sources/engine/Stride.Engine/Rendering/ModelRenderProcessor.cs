@@ -262,6 +262,8 @@ namespace Stride.Rendering
             return;
 
         RegenerateMeshes:
+            if (renderModel.Model != model)
+                renderModel.ForgetLodLevels();
             renderModel.Model = model;
 
             // Remove old meshes

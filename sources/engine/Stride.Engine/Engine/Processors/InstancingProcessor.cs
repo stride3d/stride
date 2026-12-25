@@ -252,7 +252,7 @@ namespace Stride.Engine.Processors
             {
                 var sphere = GetNodeSpaceSphere(modelComponent, meshes[meshIndex], meshIndex);
                 result = BoundingSphere.Merge(result, sphere);
-                defaultPose = BoundingSphere.Merge(defaultPose, meshes[meshIndex].BoundingSphere);
+                defaultPose = BoundingSphere.Merge(defaultPose, Model.GetBoundingSphere(meshes[meshIndex]));
             }
             result.Radius = defaultPose.Radius;
             return result;
@@ -274,8 +274,8 @@ namespace Stride.Engine.Processors
 
                 if (index == nodeSpheres.Count)
                 {
-                    var renderMeshIndex = renderModel.Materials[meshIndex].MeshStartIndex;
-                    nodeSpheres.Add((mesh.NodeIndex, renderModel.Meshes[renderMeshIndex].World, sphere));
+                    // Not the world of a render mesh: a mesh whose material has no passes has none
+                    nodeSpheres.Add((mesh.NodeIndex, modelComponent.Skeleton.NodeTransformations[mesh.NodeIndex].WorldMatrix, sphere));
                 }
                 else
                 {
@@ -287,7 +287,7 @@ namespace Stride.Engine.Processors
 
         private static BoundingSphere GetNodeSpaceSphere(ModelComponent modelComponent, Mesh mesh, int meshIndex)
         {
-            var sphere = mesh.BoundingSphere;
+            var sphere = Model.GetBoundingSphere(mesh);
             if (mesh.Skinning != null)
             {
                 // The bones place a skinned mesh in world space, and the shader takes it back to the space of its node

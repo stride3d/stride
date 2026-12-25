@@ -181,12 +181,12 @@ namespace Stride.Rendering
                         var system = group.RenderSystem;
                         if (renderModel.UsesInstanceLod)
                         {
-                            renderModel.Instancing.SelectLevels(view, viewPosition, in view.Projection, renderModel, system.LodScreenSizeScale, system.LodMargin, system.ForcedLodLevel, system.FreezeLodLevels, system.FrameCounter);
+                            renderModel.Instancing.SelectLevels(view, viewPosition, in view.Projection, renderModel, system);
                         }
                         else
                         {
                             var screenSize = ComputeScreenSize(in view.Projection, viewPosition, in renderModel.BoundingSphere);
-                            renderModel.SelectLodLevel(view, screenSize, system.LodScreenSizeScale, system.LodMargin, system.ForcedLodLevel, system.FreezeLodLevels, system.FrameCounter);
+                            renderModel.SelectLodLevel(view, screenSize, system);
                         }
                     }
                 }
@@ -195,6 +195,10 @@ namespace Stride.Rendering
 
         internal static float ComputeScreenSize(in Matrix4x4 projection, Vector3 viewPosition, in BoundingSphere sphere)
         {
+            // Nothing gives a size: never cull, as the frustum culling does with missing bounds
+            if (sphere.Radius == 0)
+                return float.PositiveInfinity;
+
             // The length of this row stays the same when the projection is pre-rotated to the surface orientation
             var yScale = MathF.Sqrt(projection.M21 * projection.M21 + projection.M22 * projection.M22);
 

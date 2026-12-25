@@ -87,8 +87,8 @@ namespace Stride.Assets.Models
             {
                 this.renderingSettings = renderingSettings;
 
-                // 1: the meshes of the source models are merged per LOD level; older results merged all levels into one mesh
-                Version = 1;
+                // Increase it every time the result changes, to rebuild every prefab model
+                Version = 2;
             }
 
             protected override void ComputeParameterHash(BinarySerializationWriter writer)
