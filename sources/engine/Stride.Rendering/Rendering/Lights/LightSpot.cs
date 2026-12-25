@@ -190,7 +190,7 @@ namespace Stride.Rendering.Lights
             var box = new BoundingBox(spotTarget - r, spotTarget + r);
 
             // Merge it with the start of the bounding box
-            BoundingBox.Merge(ref box, ref position, out box);
+            box = BoundingBox.Merge(box, position);
             return box;
         }
 

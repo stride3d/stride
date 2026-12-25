@@ -109,15 +109,11 @@ public struct BoundingBoxExt : IEquatable<BoundingBoxExt>, ISpanFormattable
     /// </summary>
     /// <param name="value1">The first box to merge.</param>
     /// <param name="value2">The second box to merge.</param>
-    /// <param name="result">When the method completes, contains the newly constructed bounding box.</param>
+    /// <returns>The newly constructed bounding box.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void Merge(ref readonly BoundingBoxExt value1, ref readonly BoundingBoxExt value2, out BoundingBoxExt result)
+    public static BoundingBoxExt Merge(BoundingBoxExt value1, BoundingBoxExt value2)
     {
-        var maximum = Vector3.Max(value1.Maximum, value2.Maximum);
-        var minimum = Vector3.Min(value1.Minimum, value2.Minimum);
-
-        result.Center = (minimum + maximum) / 2;
-        result.Extent = (maximum - minimum) / 2;
+        return new BoundingBoxExt(Vector3.Min(value1.Minimum, value2.Minimum), Vector3.Max(value1.Maximum, value2.Maximum));
     }
 
     /// <inheritdoc/>

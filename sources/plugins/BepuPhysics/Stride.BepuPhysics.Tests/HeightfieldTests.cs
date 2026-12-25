@@ -123,7 +123,7 @@ namespace Stride.BepuPhysics.Tests
 
                     // A sweepcast between a box and a single-sided plane is equivalent to a raycast against a plane enlarged by half the box's size in all axes, see minkowski addition
                     var planeBox = new BoundingBox(new Vector3(0, planeHeight, 0) - new Vector3(halfBoxSize), new Vector3(heightfield.Size, planeHeight, heightfield.Size) + new Vector3(halfBoxSize));
-                    bool raycast = planeBox.Intersects(in ray, out float raycastHitDist);
+                    bool raycast = planeBox.Intersects(ray, out float raycastHitDist);
 
                     bool sweepcast = simulation.SweepCast(new Box(boxSize, boxSize, boxSize), new RigidPose(ray.Position, Quaternion.Identity), new BodyVelocity(ray.Direction, default), rayDistWithEpsilon, out var hitResult);
 
@@ -204,7 +204,7 @@ namespace Stride.BepuPhysics.Tests
 
                     // An overlap test between a box and a single-sided plane is equivalent to an overlap test between a point and a plane enlarged by half the box's size in all axes, see minkowski addition
                     var planeBox = new BoundingBox(new Vector3(0, planeHeight, 0) - new Vector3(halfBoxSize), new Vector3(heightfield.Size, planeHeight, heightfield.Size) + new Vector3(halfBoxSize));
-                    var containmentType = planeBox.Contains(in origin);
+                    var containmentType = planeBox.Contains(origin);
 
                     bool physicsHit = false;
                     foreach (var _ in simulation.Overlap(new Box(boxSize, boxSize, boxSize), new RigidPose(origin, Quaternion.Identity), dummy))

@@ -45,7 +45,7 @@ public struct BoundingFrustum
     /// Initializes a new instance of the <see cref="BoundingFrustum"/> struct from a matrix view-projection.
     /// </summary>
     /// <param name="matrix">The matrix view projection.</param>
-    public BoundingFrustum(ref readonly Matrix4x4 matrix)
+    public BoundingFrustum(in Matrix4x4 matrix)
     {
         // Left
         LeftPlane = Plane.Normalize(new Plane(matrix.M14 + matrix.M11, matrix.M24 + matrix.M21, matrix.M34 + matrix.M31, matrix.M44 + matrix.M41));
@@ -72,8 +72,8 @@ public struct BoundingFrustum
     /// <param name="boundingBoxExt">The bounding box.</param>
     /// <returns><c>true</c> if this frustum contains the specified bounding box.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Contains(ref readonly BoundingBoxExt boundingBoxExt)
+    public readonly bool Contains(in BoundingBoxExt boundingBoxExt)
     {
-        return CollisionHelper.FrustumContainsBox(ref this, in boundingBoxExt);
+        return CollisionHelper.FrustumContainsBox(this, boundingBoxExt);
     }
 }

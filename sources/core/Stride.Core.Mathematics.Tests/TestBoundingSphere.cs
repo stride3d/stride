@@ -29,11 +29,6 @@ public class TestBoundingSphere
             var distance = Vector3.Distance(sphere.Center, point);
             Assert.True(distance <= sphere.Radius);
         }
-
-        // Test ref version
-        BoundingSphere.FromPoints(points, out var sphere2);
-        Assert.Equal(sphere.Center, sphere2.Center);
-        Assert.Equal(sphere.Radius, sphere2.Radius);
     }
 
     [Fact]
@@ -48,10 +43,6 @@ public class TestBoundingSphere
         // Radius should be distance from center to corner
         var expectedRadius = new Vector3(1, 2, 3).Length();
         Assert.Equal(expectedRadius, sphere.Radius, 3);
-
-        // Test ref version
-        BoundingSphere.FromBox(ref box, out var sphere2);
-        Assert.Equal(sphere, sphere2);
     }
 
     [Fact]
@@ -60,7 +51,7 @@ public class TestBoundingSphere
         var sphere = new BoundingSphere(new Vector3(0, 0, 0), 5);
         var transform = Matrix4x4.CreateTranslation(10, 20, 30);
         
-        BoundingSphere.Transform(ref sphere, ref transform, out var transformed);
+        var transformed = BoundingSphere.Transform(sphere, transform);
         
         Assert.Equal(new Vector3(10, 20, 30), transformed.Center);
         Assert.Equal(5, transformed.Radius); // Radius unchanged by translation
@@ -72,7 +63,7 @@ public class TestBoundingSphere
         var sphere = new BoundingSphere(new Vector3(0, 0, 0), 5);
         var transform = Matrix4x4.CreateScale(2, 2, 2);
         
-        BoundingSphere.Transform(ref sphere, ref transform, out var transformed);
+        var transformed = BoundingSphere.Transform(sphere, transform);
         
         Assert.Equal(Vector3.Zero, transformed.Center);
         Assert.Equal(10, transformed.Radius, 3); // Radius scaled by 2
@@ -84,11 +75,11 @@ public class TestBoundingSphere
         var sphere1 = new BoundingSphere(new Vector3(-5, 0, 0), 2);
         var sphere2 = new BoundingSphere(new Vector3(5, 0, 0), 2);
         
-        BoundingSphere.Merge(ref sphere1, ref sphere2, out var merged);
+        var merged = BoundingSphere.Merge(sphere1, sphere2);
         
         // Merged sphere should contain both spheres
-        Assert.NotEqual(ContainmentType.Disjoint, merged.Contains(ref sphere1));
-        Assert.NotEqual(ContainmentType.Disjoint, merged.Contains(ref sphere2));
+        Assert.NotEqual(ContainmentType.Disjoint, merged.Contains(sphere1));
+        Assert.NotEqual(ContainmentType.Disjoint, merged.Contains(sphere2));
 
         // Test non-ref version
         var merged2 = BoundingSphere.Merge(sphere1, sphere2);
@@ -104,9 +95,9 @@ public class TestBoundingSphere
         var sphere3 = new BoundingSphere(new Vector3(20, 0, 0), 5);
         var sphere4 = new BoundingSphere(new Vector3(8, 0, 0), 3);
 
-        Assert.Equal(ContainmentType.Contains, sphere1.Contains(ref sphere2));
-        Assert.Equal(ContainmentType.Disjoint, sphere1.Contains(ref sphere3));
-        Assert.Equal(ContainmentType.Intersects, sphere1.Contains(ref sphere4));
+        Assert.Equal(ContainmentType.Contains, sphere1.Contains(sphere2));
+        Assert.Equal(ContainmentType.Disjoint, sphere1.Contains(sphere3));
+        Assert.Equal(ContainmentType.Intersects, sphere1.Contains(sphere4));
     }
 
     [Fact]
@@ -117,9 +108,9 @@ public class TestBoundingSphere
         var box2 = new BoundingBox(new Vector3(20, 20, 20), new Vector3(21, 21, 21));
         var box3 = new BoundingBox(new Vector3(5, 5, 5), new Vector3(15, 15, 15));
 
-        Assert.Equal(ContainmentType.Contains, sphere.Contains(ref box1));
-        Assert.Equal(ContainmentType.Disjoint, sphere.Contains(ref box2));
-        Assert.Equal(ContainmentType.Intersects, sphere.Contains(ref box3));
+        Assert.Equal(ContainmentType.Contains, sphere.Contains(box1));
+        Assert.Equal(ContainmentType.Disjoint, sphere.Contains(box2));
+        Assert.Equal(ContainmentType.Intersects, sphere.Contains(box3));
     }
 
     [Fact]
@@ -129,8 +120,8 @@ public class TestBoundingSphere
         var sphere2 = new BoundingSphere(new Vector3(8, 0, 0), 5);
         var sphere3 = new BoundingSphere(new Vector3(20, 0, 0), 5);
 
-        Assert.True(sphere1.Intersects(ref sphere2));
-        Assert.False(sphere1.Intersects(ref sphere3));
+        Assert.True(sphere1.Intersects(sphere2));
+        Assert.False(sphere1.Intersects(sphere3));
     }
 
     [Fact]
@@ -140,8 +131,8 @@ public class TestBoundingSphere
         var box1 = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var box2 = new BoundingBox(new Vector3(20, 20, 20), new Vector3(21, 21, 21));
 
-        Assert.True(sphere.Intersects(ref box1));
-        Assert.False(sphere.Intersects(ref box2));
+        Assert.True(sphere.Intersects(box1));
+        Assert.False(sphere.Intersects(box2));
     }
 
     [Fact]
@@ -151,15 +142,15 @@ public class TestBoundingSphere
         
         // Ray pointing at sphere
         var ray1 = new Ray(new Vector3(-10, 0, 0), new Vector3(1, 0, 0));
-        Assert.True(sphere.Intersects(ref ray1));
+        Assert.True(sphere.Intersects(ray1));
         
         // Ray pointing away
         var ray2 = new Ray(new Vector3(-10, 0, 0), new Vector3(-1, 0, 0));
-        Assert.False(sphere.Intersects(ref ray2));
+        Assert.False(sphere.Intersects(ray2));
         
         // Ray from inside
         var ray3 = new Ray(new Vector3(0, 0, 0), new Vector3(1, 0, 0));
-        Assert.True(sphere.Intersects(ref ray3));
+        Assert.True(sphere.Intersects(ray3));
     }
 
     [Fact]
@@ -168,7 +159,7 @@ public class TestBoundingSphere
         var sphere = new BoundingSphere(new Vector3(0, 0, 0), 5);
         var ray = new Ray(new Vector3(-10, 0, 0), new Vector3(1, 0, 0));
         
-        var result = sphere.Intersects(ref ray, out float distance);
+        var result = sphere.Intersects(ray, out float distance);
         
         Assert.True(result);
         Assert.Equal(5, distance, 3); // Distance to sphere surface
@@ -181,15 +172,15 @@ public class TestBoundingSphere
         
         // Plane through sphere
         var plane1 = new Plane(0, 1, 0, 0);
-        Assert.Equal(PlaneIntersectionType.Intersecting, sphere.Intersects(ref plane1));
+        Assert.Equal(PlaneIntersectionType.Intersecting, sphere.Intersects(plane1));
         
         // Plane above sphere (normal points up, positive D means plane is shifted down)
         var plane2 = new Plane(0, 1, 0, 10);
-        Assert.Equal(PlaneIntersectionType.Front, sphere.Intersects(ref plane2));
+        Assert.Equal(PlaneIntersectionType.Front, sphere.Intersects(plane2));
         
         // Plane below sphere (negative D means plane is shifted up)
         var plane3 = new Plane(0, 1, 0, -10);
-        Assert.Equal(PlaneIntersectionType.Back, sphere.Intersects(ref plane3));
+        Assert.Equal(PlaneIntersectionType.Back, sphere.Intersects(plane3));
     }
 
     [Fact]

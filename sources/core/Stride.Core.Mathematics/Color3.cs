@@ -222,36 +222,10 @@ public struct Color3 : IEquatable<Color3>, ISpanFormattable
     /// </summary>
     /// <param name="left">The first color to add.</param>
     /// <param name="right">The second color to add.</param>
-    /// <param name="result">When the method completes, completes the sum of the two colors.</param>
-    public static void Add(ref readonly Color3 left, ref readonly Color3 right, out Color3 result)
-    {
-        result.R = left.R + right.R;
-        result.G = left.G + right.G;
-        result.B = left.B + right.B;
-    }
-
-    /// <summary>
-    /// Adds two colors.
-    /// </summary>
-    /// <param name="left">The first color to add.</param>
-    /// <param name="right">The second color to add.</param>
     /// <returns>The sum of the two colors.</returns>
     public static Color3 Add(Color3 left, Color3 right)
     {
         return new Color3(left.R + right.R, left.G + right.G, left.B + right.B);
-    }
-
-    /// <summary>
-    /// Subtracts two colors.
-    /// </summary>
-    /// <param name="left">The first color to subtract.</param>
-    /// <param name="right">The second color to subtract.</param>
-    /// <param name="result">WHen the method completes, contains the difference of the two colors.</param>
-    public static void Subtract(ref readonly Color3 left, ref readonly Color3 right, out Color3 result)
-    {
-        result.R = left.R - right.R;
-        result.G = left.G - right.G;
-        result.B = left.B - right.B;
     }
 
     /// <summary>
@@ -270,19 +244,6 @@ public struct Color3 : IEquatable<Color3>, ISpanFormattable
     /// </summary>
     /// <param name="left">The first color to modulate.</param>
     /// <param name="right">The second color to modulate.</param>
-    /// <param name="result">When the method completes, contains the modulated color.</param>
-    public static void Modulate(ref readonly Color3 left, ref readonly Color3 right, out Color3 result)
-    {
-        result.R = left.R * right.R;
-        result.G = left.G * right.G;
-        result.B = left.B * right.B;
-    }
-
-    /// <summary>
-    /// Modulates two colors.
-    /// </summary>
-    /// <param name="left">The first color to modulate.</param>
-    /// <param name="right">The second color to modulate.</param>
     /// <returns>The modulated color.</returns>
     public static Color3 Modulate(Color3 left, Color3 right)
     {
@@ -294,35 +255,10 @@ public struct Color3 : IEquatable<Color3>, ISpanFormattable
     /// </summary>
     /// <param name="value">The color to scale.</param>
     /// <param name="scale">The amount by which to scale.</param>
-    /// <param name="result">When the method completes, contains the scaled color.</param>
-    public static void Scale(ref readonly Color3 value, float scale, out Color3 result)
-    {
-        result.R = value.R * scale;
-        result.G = value.G * scale;
-        result.B = value.B * scale;
-    }
-
-    /// <summary>
-    /// Scales a color.
-    /// </summary>
-    /// <param name="value">The color to scale.</param>
-    /// <param name="scale">The amount by which to scale.</param>
     /// <returns>The scaled color.</returns>
     public static Color3 Scale(Color3 value, float scale)
     {
         return new Color3(value.R * scale, value.G * scale, value.B * scale);
-    }
-
-    /// <summary>
-    /// Negates a color.
-    /// </summary>
-    /// <param name="value">The color to negate.</param>
-    /// <param name="result">When the method completes, contains the negated color.</param>
-    public static void Negate(ref readonly Color3 value, out Color3 result)
-    {
-        result.R = 1.0f - value.R;
-        result.G = 1.0f - value.G;
-        result.B = 1.0f - value.B;
     }
 
     /// <summary>
@@ -341,8 +277,8 @@ public struct Color3 : IEquatable<Color3>, ISpanFormattable
     /// <param name="value">The value to clamp.</param>
     /// <param name="min">The minimum value.</param>
     /// <param name="max">The maximum value.</param>
-    /// <param name="result">When the method completes, contains the clamped value.</param>
-    public static void Clamp(ref readonly Color3 value, ref readonly Color3 min, ref readonly Color3 max, out Color3 result)
+    /// <returns>The clamped value.</returns>
+    public static Color3 Clamp(Color3 value, Color3 min, Color3 max)
     {
         float red = value.R;
         red = (red > max.R) ? max.R : red;
@@ -356,39 +292,7 @@ public struct Color3 : IEquatable<Color3>, ISpanFormattable
         blue = (blue > max.B) ? max.B : blue;
         blue = (blue < min.B) ? min.B : blue;
 
-        result = new Color3(red, green, blue);
-    }
-
-    /// <summary>
-    /// Restricts a value to be within a specified range.
-    /// </summary>
-    /// <param name="value">The value to clamp.</param>
-    /// <param name="min">The minimum value.</param>
-    /// <param name="max">The maximum value.</param>
-    /// <returns>The clamped value.</returns>
-    public static Color3 Clamp(Color3 value, Color3 min, Color3 max)
-    {
-        Clamp(ref value, ref min, ref max, out var result);
-        return result;
-    }
-
-    /// <summary>
-    /// Performs a linear interpolation between two colors.
-    /// </summary>
-    /// <param name="start">Start color.</param>
-    /// <param name="end">End color.</param>
-    /// <param name="amount">Value between 0 and 1 indicating the weight of <paramref name="end"/>.</param>
-    /// <param name="result">When the method completes, contains the linear interpolation of the two colors.</param>
-    /// <remarks>
-    /// This method performs the linear interpolation based on the following formula.
-    /// <c>start + (end - start) * amount</c>
-    /// Passing <paramref name="amount"/> a value of 0 will cause <paramref name="start"/> to be returned; a value of 1 will cause <paramref name="end"/> to be returned.
-    /// </remarks>
-    public static void Lerp(ref readonly Color3 start, ref readonly Color3 end, float amount, out Color3 result)
-    {
-        result.R = start.R + (amount * (end.R - start.R));
-        result.G = start.G + (amount * (end.G - start.G));
-        result.B = start.B + (amount * (end.B - start.B));
+        return new Color3(red, green, blue);
     }
 
     /// <summary>
@@ -417,23 +321,6 @@ public struct Color3 : IEquatable<Color3>, ISpanFormattable
     /// <param name="start">Start color.</param>
     /// <param name="end">End color.</param>
     /// <param name="amount">Value between 0 and 1 indicating the weight of <paramref name="end"/>.</param>
-    /// <param name="result">When the method completes, contains the cubic interpolation of the two colors.</param>
-    public static void SmoothStep(ref readonly Color3 start, ref readonly Color3 end, float amount, out Color3 result)
-    {
-        amount = (amount > 1.0f) ? 1.0f : ((amount < 0.0f) ? 0.0f : amount);
-        amount = amount * amount * (3.0f - (2.0f * amount));
-
-        result.R = start.R + ((end.R - start.R) * amount);
-        result.G = start.G + ((end.G - start.G) * amount);
-        result.B = start.B + ((end.B - start.B) * amount);
-    }
-
-    /// <summary>
-    /// Performs a cubic interpolation between two colors.
-    /// </summary>
-    /// <param name="start">Start color.</param>
-    /// <param name="end">End color.</param>
-    /// <param name="amount">Value between 0 and 1 indicating the weight of <paramref name="end"/>.</param>
     /// <returns>The cubic interpolation of the two colors.</returns>
     public static Color3 SmoothStep(Color3 start, Color3 end, float amount)
     {
@@ -447,19 +334,6 @@ public struct Color3 : IEquatable<Color3>, ISpanFormattable
     }
 
     /// <summary>
-    /// Returns a color containing the smallest components of the specified colorss.
-    /// </summary>
-    /// <param name="left">The first source color.</param>
-    /// <param name="right">The second source color.</param>
-    /// <param name="result">When the method completes, contains an new color composed of the largest components of the source colorss.</param>
-    public static void Max(ref readonly Color3 left, ref readonly Color3 right, out Color3 result)
-    {
-        result.R = (left.R > right.R) ? left.R : right.R;
-        result.G = (left.G > right.G) ? left.G : right.G;
-        result.B = (left.B > right.B) ? left.B : right.B;
-    }
-
-    /// <summary>
     /// Returns a color containing the largest components of the specified colorss.
     /// </summary>
     /// <param name="left">The first source color.</param>
@@ -467,21 +341,10 @@ public struct Color3 : IEquatable<Color3>, ISpanFormattable
     /// <returns>A color containing the largest components of the source colors.</returns>
     public static Color3 Max(Color3 left, Color3 right)
     {
-        Max(ref left, ref right, out var result);
-        return result;
-    }
-
-    /// <summary>
-    /// Returns a color containing the smallest components of the specified colors.
-    /// </summary>
-    /// <param name="left">The first source color.</param>
-    /// <param name="right">The second source color.</param>
-    /// <param name="result">When the method completes, contains an new color composed of the smallest components of the source colors.</param>
-    public static void Min(ref readonly Color3 left, ref readonly Color3 right, out Color3 result)
-    {
-        result.R = (left.R < right.R) ? left.R : right.R;
-        result.G = (left.G < right.G) ? left.G : right.G;
-        result.B = (left.B < right.B) ? left.B : right.B;
+        return new Color3(
+            (left.R > right.R) ? left.R : right.R,
+            (left.G > right.G) ? left.G : right.G,
+            (left.B > right.B) ? left.B : right.B);
     }
 
     /// <summary>
@@ -492,21 +355,10 @@ public struct Color3 : IEquatable<Color3>, ISpanFormattable
     /// <returns>A color containing the smallest components of the source colors.</returns>
     public static Color3 Min(Color3 left, Color3 right)
     {
-        Min(ref left, ref right, out var result);
-        return result;
-    }
-
-    /// <summary>
-    /// Adjusts the contrast of a color.
-    /// </summary>
-    /// <param name="value">The color whose contrast is to be adjusted.</param>
-    /// <param name="contrast">The amount by which to adjust the contrast.</param>
-    /// <param name="result">When the method completes, contains the adjusted color.</param>
-    public static void AdjustContrast(ref readonly Color3 value, float contrast, out Color3 result)
-    {
-        result.R = 0.5f + (contrast * (value.R - 0.5f));
-        result.G = 0.5f + (contrast * (value.G - 0.5f));
-        result.B = 0.5f + (contrast * (value.B - 0.5f));
+        return new Color3(
+            (left.R < right.R) ? left.R : right.R,
+            (left.G < right.G) ? left.G : right.G,
+            (left.B < right.B) ? left.B : right.B);
     }
 
     /// <summary>
@@ -521,21 +373,6 @@ public struct Color3 : IEquatable<Color3>, ISpanFormattable
             0.5f + (contrast * (value.R - 0.5f)),
             0.5f + (contrast * (value.G - 0.5f)),
             0.5f + (contrast * (value.B - 0.5f)));
-    }
-
-    /// <summary>
-    /// Adjusts the saturation of a color.
-    /// </summary>
-    /// <param name="value">The color whose saturation is to be adjusted.</param>
-    /// <param name="saturation">The amount by which to adjust the saturation.</param>
-    /// <param name="result">When the method completes, contains the adjusted color.</param>
-    public static void AdjustSaturation(ref readonly Color3 value, float saturation, out Color3 result)
-    {
-        float grey = (value.R * 0.2125f) + (value.G * 0.7154f) + (value.B * 0.0721f);
-
-        result.R = grey + (saturation * (value.R - grey));
-        result.G = grey + (saturation * (value.G - grey));
-        result.B = grey + (saturation * (value.B - grey));
     }
 
     /// <summary>

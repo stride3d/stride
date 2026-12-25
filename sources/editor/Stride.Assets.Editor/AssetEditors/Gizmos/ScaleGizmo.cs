@@ -235,7 +235,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
             // overrides the current selection with the origin if intersecting
             var minimumOrigin = new Vector3(-OriginSize / 2f);
             var maximumOrigin = new Vector3(+OriginSize / 2f);
-            if (new BoundingBox(minimumOrigin, maximumOrigin).Intersects(ref clickRay))
+            if (new BoundingBox(minimumOrigin, maximumOrigin).Intersects(clickRay))
             {
                 newSelection = GizmoTransformationAxes.XYZ;
             }

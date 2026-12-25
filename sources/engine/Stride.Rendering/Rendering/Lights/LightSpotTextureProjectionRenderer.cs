@@ -257,7 +257,7 @@ namespace Stride.Rendering.Lights
                     var lightEntry = currentLights[i];
                     var light = lightEntry.Light;
 
-                    if (light.BoundingBox.Intersects(ref boundingBoxCasted))
+                    if (light.BoundingBox.Intersects(boundingBoxCasted))
                     {
                         var spotLight = (LightSpot)light.Type;
 

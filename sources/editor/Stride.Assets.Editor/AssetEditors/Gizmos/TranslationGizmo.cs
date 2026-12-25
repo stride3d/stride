@@ -236,7 +236,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
             }
             
             // overrides the current selection with the origin if intersecting
-            if (new BoundingSphere(Vector3.Zero, OriginRadius).Intersects(ref clickRay))
+            if (new BoundingSphere(Vector3.Zero, OriginRadius).Intersects(clickRay))
                 newSelection = GizmoTransformationAxes.XYZ;
 
             TransformationAxes = newSelection;

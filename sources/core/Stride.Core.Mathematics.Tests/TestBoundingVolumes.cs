@@ -53,7 +53,7 @@ public class TestBoundingVolumes
         var box1 = new BoundingBoxExt(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var box2 = new BoundingBoxExt(new Vector3(0, 0, 0), new Vector3(2, 2, 2));
 
-        BoundingBoxExt.Merge(ref box1, ref box2, out var merged);
+        var merged = BoundingBoxExt.Merge(box1, box2);
 
         // Merged box should contain both boxes
         Assert.True(merged.Extent.X >= 1.5f);
@@ -116,7 +116,7 @@ public class TestBoundingVolumes
         var ray = new Ray(new Vector3(0, 5, 0), new Vector3(0, -1, 0));
 
         float distance;
-        bool intersects = ray.Intersects(ref plane, out distance);
+        bool intersects = ray.Intersects(plane, out distance);
 
         Assert.True(intersects);
         Assert.Equal(5f, distance, 5);
@@ -149,7 +149,7 @@ public class TestBoundingVolumes
     {
         var sphere = new BoundingSphere(new Vector3(1, 2, 3), 5.0f);
         var point = new Vector3(x, y, z);
-        var result = sphere.Contains(ref point);
+        var result = sphere.Contains(point);
 
         Assert.Equal(expected, result);
     }
@@ -160,7 +160,7 @@ public class TestBoundingVolumes
         var sphere1 = new BoundingSphere(new Vector3(0, 0, 0), 1.0f);
         var sphere2 = new BoundingSphere(new Vector3(2, 0, 0), 1.0f);
 
-        BoundingSphere.Merge(ref sphere1, ref sphere2, out var merged);
+        var merged = BoundingSphere.Merge(sphere1, sphere2);
 
         // Merged sphere should contain both spheres
         Assert.True(merged.Radius >= 2.0f);
@@ -208,7 +208,7 @@ public class TestBoundingVolumes
     {
         var box = new BoundingBox(new Vector3(-1, -2, -3), new Vector3(1, 2, 3));
         var point = new Vector3(x, y, z);
-        var result = box.Contains(ref point);
+        var result = box.Contains(point);
 
         Assert.Equal(expected, result);
     }
@@ -219,7 +219,7 @@ public class TestBoundingVolumes
         var box1 = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var box2 = new BoundingBox(new Vector3(0, 0, 0), new Vector3(2, 2, 2));
 
-        BoundingBox.Merge(ref box1, ref box2, out var merged);
+        var merged = BoundingBox.Merge(box1, box2);
 
         Assert.Equal(new Vector3(-1, -1, -1), merged.Minimum);
         Assert.Equal(new Vector3(2, 2, 2), merged.Maximum);

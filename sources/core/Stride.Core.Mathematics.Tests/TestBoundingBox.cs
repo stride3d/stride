@@ -22,10 +22,6 @@ public class TestBoundingBox
         var box = BoundingBox.FromPoints(points);
         Assert.Equal(new Vector3(-1, -2, -3), box.Minimum);
         Assert.Equal(new Vector3(2, 5, 3), box.Maximum);
-
-        // Test ref version
-        BoundingBox.FromPoints(points, out var box2);
-        Assert.Equal(box, box2);
     }
 
     [Fact]
@@ -36,10 +32,6 @@ public class TestBoundingBox
         
         Assert.Equal(new Vector3(-4, -3, -2), box.Minimum);
         Assert.Equal(new Vector3(6, 7, 8), box.Maximum);
-
-        // Test ref version
-        BoundingBox.FromSphere(ref sphere, out var box2);
-        Assert.Equal(box, box2);
     }
 
     [Fact]
@@ -48,7 +40,7 @@ public class TestBoundingBox
         var box = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var transform = Matrix4x4.CreateTranslation(5, 10, 15);
         
-        BoundingBox.Transform(ref box, ref transform, out var transformed);
+        var transformed = BoundingBox.Transform(box, transform);
         
         Assert.Equal(new Vector3(4, 9, 14), transformed.Minimum);
         Assert.Equal(new Vector3(6, 11, 16), transformed.Maximum);
@@ -61,7 +53,7 @@ public class TestBoundingBox
         var box = new BoundingBox(new Vector3(0, 0, 0), new Vector3(1, 1, 1));
         var transform = Matrix4x4.CreateRotationZ(MathUtil.PiOverTwo);
         
-        BoundingBox.Transform(ref box, ref transform, out var transformed);
+        var transformed = BoundingBox.Transform(box, transform);
         
         // After 90° rotation around Z, the AABB should change
         Assert.NotEqual(box.Minimum, transformed.Minimum);
@@ -73,7 +65,7 @@ public class TestBoundingBox
         var box = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var point = new Vector3(5, 0, 0);
         
-        BoundingBox.Merge(ref box, ref point, out var merged);
+        var merged = BoundingBox.Merge(box, point);
         
         Assert.Equal(new Vector3(-1, -1, -1), merged.Minimum);
         Assert.Equal(new Vector3(5, 1, 1), merged.Maximum);
@@ -87,9 +79,9 @@ public class TestBoundingBox
         var box3 = new BoundingBox(new Vector3(3, 3, 3), new Vector3(4, 4, 4));
         var box4 = new BoundingBox(new Vector3(0, 0, 0), new Vector3(3, 3, 3));
 
-        Assert.Equal(ContainmentType.Contains, box1.Contains(ref box2));
-        Assert.Equal(ContainmentType.Disjoint, box1.Contains(ref box3));
-        Assert.Equal(ContainmentType.Intersects, box1.Contains(ref box4));
+        Assert.Equal(ContainmentType.Contains, box1.Contains(box2));
+        Assert.Equal(ContainmentType.Disjoint, box1.Contains(box3));
+        Assert.Equal(ContainmentType.Intersects, box1.Contains(box4));
     }
 
     [Fact]
@@ -100,9 +92,9 @@ public class TestBoundingBox
         var sphere2 = new BoundingSphere(new Vector3(10, 10, 10), 1);
         var sphere3 = new BoundingSphere(new Vector3(2, 2, 2), 1);
 
-        Assert.Equal(ContainmentType.Contains, box.Contains(ref sphere1));
-        Assert.Equal(ContainmentType.Disjoint, box.Contains(ref sphere2));
-        Assert.Equal(ContainmentType.Intersects, box.Contains(ref sphere3));
+        Assert.Equal(ContainmentType.Contains, box.Contains(sphere1));
+        Assert.Equal(ContainmentType.Disjoint, box.Contains(sphere2));
+        Assert.Equal(ContainmentType.Intersects, box.Contains(sphere3));
     }
 
     [Fact]
@@ -112,8 +104,8 @@ public class TestBoundingBox
         var box2 = new BoundingBox(new Vector3(1, 1, 1), new Vector3(3, 3, 3));
         var box3 = new BoundingBox(new Vector3(5, 5, 5), new Vector3(6, 6, 6));
 
-        Assert.True(box1.Intersects(ref box2));
-        Assert.False(box1.Intersects(ref box3));
+        Assert.True(box1.Intersects(box2));
+        Assert.False(box1.Intersects(box3));
     }
 
     [Fact]
@@ -123,8 +115,8 @@ public class TestBoundingBox
         var sphere1 = new BoundingSphere(new Vector3(1, 1, 1), 1);
         var sphere2 = new BoundingSphere(new Vector3(10, 10, 10), 1);
 
-        Assert.True(box.Intersects(ref sphere1));
-        Assert.False(box.Intersects(ref sphere2));
+        Assert.True(box.Intersects(sphere1));
+        Assert.False(box.Intersects(sphere2));
     }
 
     [Fact]
@@ -134,15 +126,15 @@ public class TestBoundingBox
         
         // Ray from outside pointing at box
         var ray1 = new Ray(new Vector3(-5, 0, 0), new Vector3(1, 0, 0));
-        Assert.True(box.Intersects(ref ray1));
+        Assert.True(box.Intersects(ray1));
         
         // Ray from outside pointing away
         var ray2 = new Ray(new Vector3(-5, 0, 0), new Vector3(-1, 0, 0));
-        Assert.False(box.Intersects(ref ray2));
+        Assert.False(box.Intersects(ray2));
         
         // Ray from inside
         var ray3 = new Ray(new Vector3(0, 0, 0), new Vector3(1, 0, 0));
-        Assert.True(box.Intersects(ref ray3));
+        Assert.True(box.Intersects(ray3));
     }
 
     [Fact]
@@ -151,7 +143,7 @@ public class TestBoundingBox
         var box = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var ray = new Ray(new Vector3(-5, 0, 0), new Vector3(1, 0, 0));
         
-        var result = box.Intersects(ref ray, out float distance);
+        var result = box.Intersects(ray, out float distance);
         
         Assert.True(result);
         Assert.Equal(4, distance, 3); // Distance to box surface
@@ -164,15 +156,15 @@ public class TestBoundingBox
         
         // Plane through box
         var plane1 = new Plane(0, 1, 0, 0);
-        Assert.Equal(PlaneIntersectionType.Intersecting, box.Intersects(ref plane1));
+        Assert.Equal(PlaneIntersectionType.Intersecting, box.Intersects(plane1));
         
         // Plane above box (normal points up, positive D means plane is shifted down)
         var plane2 = new Plane(0, 1, 0, 5);
-        Assert.Equal(PlaneIntersectionType.Front, box.Intersects(ref plane2));
+        Assert.Equal(PlaneIntersectionType.Front, box.Intersects(plane2));
         
         // Plane below box (negative D means plane is shifted up)
         var plane3 = new Plane(0, 1, 0, -5);
-        Assert.Equal(PlaneIntersectionType.Back, box.Intersects(ref plane3));
+        Assert.Equal(PlaneIntersectionType.Back, box.Intersects(plane3));
     }
 
     [Fact]

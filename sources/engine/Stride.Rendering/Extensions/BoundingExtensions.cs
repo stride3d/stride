@@ -48,7 +48,7 @@ namespace Stride.Extensions
                     // Prepass calculate the center of the sphere
                     Sphere.Center = transformedPosition + Sphere.Center;
                     
-                    BoundingBox.Merge(ref Box, ref transformedPosition, out Box);
+                    Box = BoundingBox.Merge(Box, transformedPosition);
                 }
 
                 //This is the center of our sphere.

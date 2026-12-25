@@ -41,6 +41,7 @@ public sealed class TypeMigration
     internal readonly HashSet<(string Type, string From)> NewConversions = [];
     internal readonly List<(string Type, string Member, string Method, string Expression, string ResultName)> OutCalls = [];
     internal bool TwinsOnly;
+    internal bool RefsOnlyRead;
     internal readonly List<(string Type, string Member, string Expression, string Import)> MemberExpressions = [];
     internal readonly List<(string Type, string Method, string[] ParameterTypes, string Expression, string[] FirstArguments, string Import)> CallExpressions = [];
     internal readonly Dictionary<(string Type, string Method), string> RefCalls = [];
@@ -118,7 +119,7 @@ public sealed class TypeMigration
     }
 
     /// <summary>
-    /// Declares a static method that the new library adds to the new type from outside, as an extension member: the old
+    /// Declares a method that returns its result and that only the new library has, such as an extension member: the old
     /// library is all the upgrade sees, so it cannot find that method by itself.
     /// </summary>
     /// <param name="method">The name of the method in the new library.</param>
@@ -227,6 +228,16 @@ public sealed class TypeMigration
     public TypeMigration ReturningTwinsOnly()
     {
         TwinsOnly = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Says that the methods of the old library only read what they take by <c>ref</c>, except the ones that
+    /// <see cref="RefCallToAssignment"/> names: such an argument is then given by value, <c>T.M(ref a)</c> → <c>T.M(a)</c>.
+    /// </summary>
+    public TypeMigration RefParametersAreOnlyRead()
+    {
+        RefsOnlyRead = true;
         return this;
     }
 
@@ -355,12 +366,68 @@ public static partial class CodeUpgrades
     /// Migrates code from the math types of <c>Stride.Core.Mathematics</c> that the types of System.Numerics replace:
     /// <c>Vector2</c>, <c>Vector3</c>, <c>Vector4</c>, <c>Quaternion</c>, <c>Matrix</c> and <c>Plane</c>.
     /// <c>Double2</c>, <c>Double3</c> and <c>Double4</c> stay, with the names and the forms of these vectors.
-    /// So do <c>Int2</c>, <c>Int3</c>, <c>Int4</c>, <c>UInt4</c>, <c>Half2</c>, <c>Half3</c> and <c>Half4</c>.
+    /// So do <c>Int2</c>, <c>Int3</c>, <c>Int4</c>, <c>UInt4</c>, <c>Half2</c>, <c>Half3</c> and <c>Half4</c>, the colors,
+    /// the bounding types, the rectangles, <c>Ray</c> and <c>CollisionHelper</c>.
     /// <c>Half</c> becomes <see cref="System.Half"/>.
     /// The double vectors compare exactly now, as <c>BoundingBox</c>, <c>BoundingBoxExt</c>, <c>BoundingSphere</c>, <c>Ray</c> and <c>RectangleF</c> do.
     /// </summary>
     public static CodeStep MathTypesToSystemNumerics()
         => MigrateTypes("Use the `System.Numerics` types for `Vector2`, `Vector3`, `Vector4`, `Quaternion`, `Matrix` (`Matrix4x4`) and `Plane`, and `System.Half` for `Half`", SystemNumericsMigration()) with { MayChangeBehaviour = true };
+
+    /// <summary>
+    /// Migrates code that already uses the types of System.Numerics to the forms that the colors, the bounding types, the
+    /// rectangles, <c>Ray</c> and <c>CollisionHelper</c> have since: they return their result, and take no <c>ref</c>.
+    /// </summary>
+    /// <remarks>
+    /// It leaves a project that still has the vectors of <c>Stride.Core.Mathematics</c> to
+    /// <see cref="MathTypesToSystemNumerics"/>, which makes these changes too: a call with a vector that step replaced
+    /// doesn't bind to the old library any more, so no later step could find it.
+    /// </remarks>
+    public static CodeStep BoundingTypesAndColorsReturnTheirResult()
+    {
+        var step = MigrateTypes("Call the functions of the colors, the bounding types, the rectangles, `Ray` and `CollisionHelper` without `ref`, and use the result they return",
+            BoundingTypesAndColorsReturnTheirResult(new TypeMigration().ReturningTwinsOnly().RefParametersAreOnlyRead()));
+        return step with
+        {
+            Upgrade = async (solution, targets, cancellationToken) =>
+            {
+                var migrated = new List<ProjectId>();
+                foreach (var projectId in targets)
+                {
+                    if (solution.GetProject(projectId) is { } project && await project.GetCompilationAsync(cancellationToken) is { } compilation
+                        && compilation.GetTypeByMetadataName("Stride.Core.Mathematics.Vector3") is null)
+                        migrated.Add(projectId);
+                }
+                return await step.Upgrade(solution, migrated, cancellationToken);
+            },
+        };
+    }
+
+    // The bounding types, Ray and RectangleF, which compared with a tolerance
+    private static readonly string[] BoundingTypes = ["Stride.Core.Mathematics.BoundingBox", "Stride.Core.Mathematics.BoundingBoxExt", "Stride.Core.Mathematics.BoundingSphere",
+        "Stride.Core.Mathematics.Ray", "Stride.Core.Mathematics.RectangleF"];
+
+    private static TypeMigration BoundingTypesAndColorsReturnTheirResult(TypeMigration migration)
+    {
+        const string Namespace = "Stride.Core.Mathematics.";
+        const string BoundingBox = Namespace + "BoundingBox", BoundingBoxExt = Namespace + "BoundingBoxExt", BoundingSphere = Namespace + "BoundingSphere";
+        const string RectangleF = Namespace + "RectangleF", CollisionHelper = Namespace + "CollisionHelper";
+        string[] otherTypes = [Namespace + "BoundingFrustum", Namespace + "Rectangle", CollisionHelper, Namespace + "IIntersectableWithRay", Namespace + "IIntersectableWithPlane",
+            Namespace + "Color", Namespace + "Color3", Namespace + "Color4", Namespace + "ColorBGRA"];
+        foreach (var type in (string[])[.. BoundingTypes, .. otherTypes])
+            migration.KeepType(type).NewForms(type);
+        migration
+            // These only had the form with an out parameter
+            .Helper(BoundingBox, "Merge")
+            .Helper(BoundingBox, "Transform")
+            .Helper(BoundingBoxExt, "Merge")
+            .Helper(BoundingSphere, "FromPoints")
+            .Helper(BoundingSphere, "Transform")
+            .Helper(RectangleF, "Contains");
+        foreach (var name in (string[])["ClosestPointPointTriangle", "ClosestPointPlanePoint", "ClosestPointBoxPoint", "ClosestPointSpherePoint", "ClosestPointSphereSphere"])
+            migration.Helper(CollisionHelper, name);
+        return migration;
+    }
 
     /// <summary>
     /// Describes <see cref="MathTypesToSystemNumerics"/>. A member takes the name of a System.Numerics member when both
@@ -381,6 +448,8 @@ public static partial class CodeUpgrades
 
         var migration = new TypeMigration()
             .ReturningTwinsOnly()
+            // Stride 4.1 and older had no ref readonly
+            .RefParametersAreOnlyRead()
             .Type(Vector2, "System.Numerics.Vector2")
             .Type(Vector3, "System.Numerics.Vector3")
             .Type(Vector4, "System.Numerics.Vector4")
@@ -640,13 +709,11 @@ public static partial class CodeUpgrades
                 .CallToExpression(type, "Equals", [type, type], "{0}.Equals({1})");
         }
 
-        // The bounding types, Ray and RectangleF stay too
-        string[] shapeTypes = [Namespace + "BoundingBox", Namespace + "BoundingBoxExt", Namespace + "BoundingSphere", Namespace + "Ray", Namespace + "RectangleF"];
-        foreach (var type in shapeTypes)
-            migration.KeepType(type);
+        // So do the bounding types, the rectangles and the colors
+        BoundingTypesAndColorsReturnTheirResult(migration);
 
         // The types that stay compare exactly now, as the types of System.Numerics do
-        foreach (var type in (string[])[.. doubleVectors, .. shapeTypes])
+        foreach (var type in (string[])[.. doubleVectors, .. BoundingTypes])
         {
             migration
                 .Rename(type, "Equals", "NearEquals", type)
@@ -828,7 +895,8 @@ public static partial class CodeUpgrades
 
         private string NewFullName(ITypeSymbol type) => type is INamedTypeSymbol named && types.TryGetValue(named, out var replaced) ? replaced : FullName(type);
 
-        // Whether the new library has, in place of this method, a static method that takes these values and returns that one
+        // Whether the new library has, in place of this method, one that takes these values and returns that one: a static
+        // method, or for an instance method that gives a result through an out parameter, an instance one
         private bool NewLibraryHas(IMethodSymbol method, IEnumerable<ITypeSymbol> parameters, ITypeSymbol result)
         {
             var owner = MovedTo(method, out _) ?? method.ContainingType;
@@ -838,8 +906,9 @@ public static partial class CodeUpgrades
             if (semanticModel.Compilation.GetTypeByMetadataName(types[owner]) is not { } newType)
                 return false;
             var newParameters = parameters.Select(NewFullName).ToList();
+            var isStatic = method.IsStatic || !method.Parameters.Any(x => x.RefKind == RefKind.Out);
             return newType.GetMembers(name).OfType<IMethodSymbol>().Any(x =>
-                x.IsStatic && FullName(x.ReturnType) == NewFullName(result)
+                x.IsStatic == isStatic && FullName(x.ReturnType) == NewFullName(result)
                 && x.Parameters.All(p => p.RefKind is not (RefKind.Out or RefKind.Ref))
                 && x.Parameters.Select(p => FullName(p.Type)).SequenceEqual(newParameters));
         }
@@ -1382,7 +1451,7 @@ public static partial class CodeUpgrades
             {
                 var keyword = arguments[i].RefKindKeyword;
                 var onlyRead = keyword.IsKind(SyntaxKind.None) || keyword.IsKind(SyntaxKind.InKeyword)
-                    || (keyword.IsKind(SyntaxKind.RefKeyword) && method.Parameters[i].RefKind is RefKind.In or RefKind.RefReadOnlyParameter);
+                    || (keyword.IsKind(SyntaxKind.RefKeyword) && IsOnlyRead(method.Parameters[i]));
                 if (!onlyRead)
                     return null;
             }
@@ -1462,7 +1531,7 @@ public static partial class CodeUpgrades
                 return null;
 
             var callRule = method.IsStatic ? CallExpression(method, arguments[0].Expression) : null;
-            if (!method.IsStatic || !(callRule is not null || NewLibraryHas(method, method.Parameters.Remove(result).Select(x => x.Type), result.Type) || HasReturningTwin(method, result)))
+            if (!(callRule is not null || NewLibraryHas(method, method.Parameters.Remove(result).Select(x => x.Type), result.Type) || HasReturningTwin(method, result)))
                 return null;
 
             var call = ((InvocationExpressionSyntax)VisitConvertedCall(invocation, method)).WithoutTrivia();
@@ -1524,9 +1593,14 @@ public static partial class CodeUpgrades
                 return false;
             var values = method.Parameters.Remove(result);
             return method.ContainingType.GetMembers(method.Name).OfType<IMethodSymbol>().Any(x =>
-                x.IsStatic && SymbolEqualityComparer.Default.Equals(x.ReturnType, result.Type) && x.Parameters.All(p => p.RefKind is not (RefKind.Out or RefKind.Ref))
+                x.IsStatic == method.IsStatic && SymbolEqualityComparer.Default.Equals(x.ReturnType, result.Type) && x.Parameters.All(p => p.RefKind is not (RefKind.Out or RefKind.Ref))
                 && x.Parameters.Select(p => p.Type).SequenceEqual(values.Select(p => p.Type), SymbolEqualityComparer.Default));
         }
+
+        // Whether a method only reads what it takes by this reference
+        private bool IsOnlyRead(IParameterSymbol parameter)
+            => parameter.RefKind is RefKind.In or RefKind.RefReadOnlyParameter
+                || (migration.RefsOnlyRead && parameter is { RefKind: RefKind.Ref, ContainingSymbol: IMethodSymbol { ContainingType: { } type } method } && !migration.RefCalls.ContainsKey((FullName(type), method.Name)));
 
         // T.M(ref a), where M only reads a → T.M(a)
         public override SyntaxNode VisitArgument(ArgumentSyntax node)
@@ -1535,7 +1609,7 @@ public static partial class CodeUpgrades
             if (IsNameLost(node))
                 visited = visited.WithNameColon(null).WithLeadingTrivia(visited.GetLeadingTrivia());
             if (!(node.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) || node.RefKindKeyword.IsKind(SyntaxKind.InKeyword))
-                || semanticModel.GetOperation(node, cancellationToken) is not IArgumentOperation { Parameter: { RefKind: RefKind.In or RefKind.RefReadOnlyParameter } parameter }
+                || semanticModel.GetOperation(node, cancellationToken) is not IArgumentOperation { Parameter: { } parameter } || !IsOnlyRead(parameter)
                 || parameter.ContainingSymbol is not IMethodSymbol method || (method.ReducedFrom ?? method).ContainingType is not { } type
                 // A constant of a replaced type, such as Vector3.UnitX, is a property of the new one: it can't be given by reference
                 || !(HasNewForms(type) || (SymbolOf(node.Expression) is IFieldSymbol { IsStatic: true } constant && IsReplaced(constant.ContainingType))))
@@ -1668,7 +1742,7 @@ public static partial class CodeUpgrades
         {
             if (method.IsStatic || method.IsReadOnly || invocation.Expression is not MemberAccessExpressionSyntax { Expression: var receiver } access || !IsRepeatable(receiver))
                 return null;
-            if (HasMovedArgument(invocation.ArgumentList.Arguments, method))
+            if (HasMovedArgument(invocation.ArgumentList.Arguments, method) || method.Parameters.Any(x => x.RefKind == RefKind.Out))
                 return null;
 
             // The static method that takes the value and returns the changed one

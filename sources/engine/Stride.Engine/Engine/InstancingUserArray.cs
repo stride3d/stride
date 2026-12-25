@@ -88,7 +88,7 @@ namespace Stride.Engine
                     {
                         Matrix4x4.InvertSafe(WorldMatrices[i], out WorldInverseMatrices[i]);
                         var pos = WorldMatrices[i].Translation;
-                        BoundingBox.Merge(ref bb, ref pos, out bb);
+                        bb = BoundingBox.Merge(bb, pos);
                     }
                     BoundingBox = bb;
                 }

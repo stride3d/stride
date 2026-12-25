@@ -67,9 +67,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// </summary>
     /// <param name="point">The point to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Vector3 point)
+    public readonly bool Intersects(Vector3 point)
     {
-        return CollisionHelper.RayIntersectsPoint(ref this, in point);
+        return CollisionHelper.RayIntersectsPoint(this, point);
     }
 
     /// <summary>
@@ -77,10 +77,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// </summary>
     /// <param name="ray">The ray to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Ray ray)
+    public readonly bool Intersects(in Ray ray)
     {
-        Vector3 point;
-        return CollisionHelper.RayIntersectsRay(ref this, in ray, out point);
+        return CollisionHelper.RayIntersectsRay(this, ray, out Vector3 _);
     }
 
     /// <summary>
@@ -90,9 +89,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="System.Numerics.Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Ray ray, out Vector3 point)
+    public readonly bool Intersects(in Ray ray, out Vector3 point)
     {
-        return CollisionHelper.RayIntersectsRay(ref this, in ray, out point);
+        return CollisionHelper.RayIntersectsRay(this, ray, out point);
     }
 
     /// <summary>
@@ -100,10 +99,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// </summary>
     /// <param name="plane">The plane to test</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Plane plane)
+    public readonly bool Intersects(Plane plane)
     {
-        float distance;
-        return CollisionHelper.RayIntersectsPlane(ref this, in plane, out distance);
+        return CollisionHelper.RayIntersectsPlane(this, plane, out float _);
     }
 
     /// <summary>
@@ -113,9 +111,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// <param name="distance">When the method completes, contains the distance of the intersection,
     /// or 0 if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Plane plane, out float distance)
+    public readonly bool Intersects(Plane plane, out float distance)
     {
-        return CollisionHelper.RayIntersectsPlane(ref this, in plane, out distance);
+        return CollisionHelper.RayIntersectsPlane(this, plane, out distance);
     }
 
     /// <summary>
@@ -125,9 +123,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="System.Numerics.Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Plane plane, out Vector3 point)
+    public readonly bool Intersects(Plane plane, out Vector3 point)
     {
-        return CollisionHelper.RayIntersectsPlane(ref this, in plane, out point);
+        return CollisionHelper.RayIntersectsPlane(this, plane, out point);
     }
 
     /// <summary>
@@ -137,10 +135,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// <param name="vertex2">The second vertex of the triangle to test.</param>
     /// <param name="vertex3">The third vertex of the triangle to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Vector3 vertex1, ref readonly Vector3 vertex2, ref readonly Vector3 vertex3)
+    public readonly bool Intersects(Vector3 vertex1, Vector3 vertex2, Vector3 vertex3)
     {
-        float distance;
-        return CollisionHelper.RayIntersectsTriangle(ref this, in vertex1, in vertex2, in vertex3, out distance);
+        return CollisionHelper.RayIntersectsTriangle(this, vertex1, vertex2, vertex3, out float _);
     }
 
     /// <summary>
@@ -152,9 +149,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// <param name="distance">When the method completes, contains the distance of the intersection,
     /// or 0 if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Vector3 vertex1, ref readonly Vector3 vertex2, ref readonly Vector3 vertex3, out float distance)
+    public readonly bool Intersects(Vector3 vertex1, Vector3 vertex2, Vector3 vertex3, out float distance)
     {
-        return CollisionHelper.RayIntersectsTriangle(ref this, in vertex1, in vertex2, in vertex3, out distance);
+        return CollisionHelper.RayIntersectsTriangle(this, vertex1, vertex2, vertex3, out distance);
     }
 
     /// <summary>
@@ -166,9 +163,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="System.Numerics.Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Vector3 vertex1, ref readonly Vector3 vertex2, ref readonly Vector3 vertex3, out Vector3 point)
+    public readonly bool Intersects(Vector3 vertex1, Vector3 vertex2, Vector3 vertex3, out Vector3 point)
     {
-        return CollisionHelper.RayIntersectsTriangle(ref this, in vertex1, in vertex2, in vertex3, out point);
+        return CollisionHelper.RayIntersectsTriangle(this, vertex1, vertex2, vertex3, out point);
     }
 
     /// <summary>
@@ -176,10 +173,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// </summary>
     /// <param name="box">The box to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly BoundingBox box)
+    public readonly bool Intersects(in BoundingBox box)
     {
-        float distance;
-        return CollisionHelper.RayIntersectsBox(ref this, in box, out distance);
+        return CollisionHelper.RayIntersectsBox(this, box, out float _);
     }
 
     /// <summary>
@@ -189,9 +185,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// <param name="distance">When the method completes, contains the distance of the intersection,
     /// or 0 if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly BoundingBox box, out float distance)
+    public readonly bool Intersects(in BoundingBox box, out float distance)
     {
-        return CollisionHelper.RayIntersectsBox(ref this, in box, out distance);
+        return CollisionHelper.RayIntersectsBox(this, box, out distance);
     }
 
     /// <summary>
@@ -201,9 +197,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="System.Numerics.Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly BoundingBox box, out Vector3 point)
+    public readonly bool Intersects(in BoundingBox box, out Vector3 point)
     {
-        return CollisionHelper.RayIntersectsBox(ref this, in box, out point);
+        return CollisionHelper.RayIntersectsBox(this, box, out point);
     }
 
     /// <summary>
@@ -211,10 +207,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// </summary>
     /// <param name="sphere">The sphere to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly BoundingSphere sphere)
+    public readonly bool Intersects(in BoundingSphere sphere)
     {
-        float distance;
-        return CollisionHelper.RayIntersectsSphere(ref this, in sphere, out distance);
+        return CollisionHelper.RayIntersectsSphere(this, sphere, out float _);
     }
 
     /// <summary>
@@ -224,9 +219,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// <param name="distance">When the method completes, contains the distance of the intersection,
     /// or 0 if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly BoundingSphere sphere, out float distance)
+    public readonly bool Intersects(in BoundingSphere sphere, out float distance)
     {
-        return CollisionHelper.RayIntersectsSphere(ref this, in sphere, out distance);
+        return CollisionHelper.RayIntersectsSphere(this, sphere, out distance);
     }
 
     /// <summary>
@@ -236,9 +231,9 @@ public struct Ray : IEquatable<Ray>, ISpanFormattable
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="System.Numerics.Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly BoundingSphere sphere, out Vector3 point)
+    public readonly bool Intersects(in BoundingSphere sphere, out Vector3 point)
     {
-        return CollisionHelper.RayIntersectsSphere(ref this, in sphere, out point);
+        return CollisionHelper.RayIntersectsSphere(this, sphere, out point);
     }
 
     /// <summary>

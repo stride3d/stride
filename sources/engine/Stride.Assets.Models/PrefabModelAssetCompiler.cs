@@ -401,8 +401,8 @@ namespace Stride.Assets.Models
                         // Compute model bounding box (includes node transformation)
                         BoundingSphere meshBoundingSphere;
                         var meshBoundingBox = vertexBuffers[0].ComputeBounds(ref matrix, out meshBoundingSphere);
-                        BoundingBox.Merge(ref modelBoundingBox, ref meshBoundingBox, out modelBoundingBox);
-                        BoundingSphere.Merge(ref modelBoundingSphere, ref meshBoundingSphere, out modelBoundingSphere);
+                        modelBoundingBox = BoundingBox.Merge(modelBoundingBox, meshBoundingBox);
+                        modelBoundingSphere = BoundingSphere.Merge(modelBoundingSphere, meshBoundingSphere);
                     }
 
                     mesh.Draw.CompactIndexBuffer();

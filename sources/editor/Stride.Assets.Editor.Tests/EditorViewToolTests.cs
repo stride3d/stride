@@ -479,7 +479,7 @@ internal sealed class MeasureTool : IEditorViewTool
     {
         var ray = click.Ray;
         var ground = new Plane(Vector3.UnitY, 0);
-        if (click.Button != MouseButton.Left || !ray.Intersects(in ground, out Vector3 point))
+        if (click.Button != MouseButton.Left || !ray.Intersects(ground, out Vector3 point))
             return;
 
         if (lastPoint is { } previous)

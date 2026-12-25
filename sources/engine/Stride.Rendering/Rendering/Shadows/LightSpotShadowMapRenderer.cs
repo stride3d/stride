@@ -224,7 +224,7 @@ namespace Stride.Rendering.Shadows
                     var lightEntry = currentLights[i];
                     var light = lightEntry.Light;
 
-                    if (light.BoundingBox.Intersects(ref boundingBox2))
+                    if (light.BoundingBox.Intersects(boundingBox2))
                     {
                         var singleLightData = (LightSpotShadowMapShaderData)lightEntry.ShadowMapTexture.ShaderData;
                         worldToShadowCascadeUV[lightIndex] = singleLightData.WorldToShadowCascadeUV;

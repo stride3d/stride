@@ -366,7 +366,7 @@ namespace Stride.Physics.Editor
                         for (int i = 0; i < tileVertexList.Count; i++)
                         {
                             Vector3 position = tileVertexList[i] + offset;
-                            BoundingBox.Merge(ref bb, ref position, out bb);
+                            bb = BoundingBox.Merge(bb, position);
 
                             VertexPositionNormalTexture vert = new VertexPositionNormalTexture();
                             vert.Position = position;

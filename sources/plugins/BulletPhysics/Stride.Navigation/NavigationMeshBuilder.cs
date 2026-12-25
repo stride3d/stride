@@ -370,7 +370,7 @@ namespace Stride.Navigation
             bool shouldBuildTile = false;
             foreach (var boundingBox in boundingBoxes)
             {
-                if (boundingBox.Intersects(ref tileBoundingBox))
+                if (boundingBox.Intersects(tileBoundingBox))
                 {
                     maximumHeight = Math.Max(maximumHeight, boundingBox.Maximum.Y);
                     minimumHeight = Math.Min(minimumHeight, boundingBox.Minimum.Y);

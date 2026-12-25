@@ -115,7 +115,7 @@ namespace Stride.Editor.Engine
                         // For unskinned meshes, use the original bounding box
                         var boundingBoxExt = (BoundingBoxExt)mesh.BoundingBox;
                         boundingBoxExt.Transform(nodeTransforms[mesh.NodeIndex]);
-                        BoundingBoxExt.Merge(ref boundingBox, ref boundingBoxExt, out boundingBox);
+                        boundingBox = BoundingBoxExt.Merge(boundingBox, boundingBoxExt);
                     }
                     else
                     {
@@ -134,7 +134,7 @@ namespace Stride.Editor.Engine
                             // Compute transformed AABB (by world)
                             var boundingBoxExt = bindPoseBoundingBox;
                             boundingBoxExt.Transform(boneMatrix);
-                            BoundingBoxExt.Merge(ref boundingBox, ref boundingBoxExt, out boundingBox);
+                            boundingBox = BoundingBoxExt.Merge(boundingBox, boundingBoxExt);
                         }
                     }
                 }
