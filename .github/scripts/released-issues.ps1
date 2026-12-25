@@ -35,7 +35,7 @@ $environment = 'release-comments'
 $bot = 'github-actions[bot]'
 $reviewTitle = 'Release comments to review'
 # The one of .github/triage/config.json
-$model = 'claude-opus-5-5'
+$model = 'claude-opus-5-6'
 
 if ($Tag -notmatch '^releases/((\d+\.\d+)\.\d+(?:\.\d+)?(-[0-9A-Za-z.]+)?)$') {
     Write-Output "::error::'$Tag' is not the tag of an engine release, such as releases/4.5.13."
