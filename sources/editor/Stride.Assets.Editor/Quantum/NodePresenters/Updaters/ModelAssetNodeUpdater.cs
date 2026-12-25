@@ -2,13 +2,13 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 #nullable enable
 
+using System.Collections;
 using System.Collections.Generic;
 using Stride.Assets.Models;
 using Stride.Assets.Presentation.ViewModels;
 using Stride.Core;
 using Stride.Core.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.Assets.Presentation.Quantum.NodePresenters;
-using Stride.Rendering;
 
 namespace Stride.Assets.Editor.Quantum.NodePresenters.Updaters;
 
@@ -16,13 +16,21 @@ internal sealed class ModelAssetNodeUpdater : AssetNodePresenterUpdaterBase
 {
     protected override void UpdateNode(IAssetNodePresenter node)
     {
-        // Models and prefab models have the same LOD level entries
-        if (node.Asset?.Asset is ModelAsset or PrefabModelAsset && node.Parent?.Name == nameof(ModelAsset.Lods) && !node.Index.IsEmpty)
+        // Models and prefab models have the same LOD level entries, a LOD model has one entry per level too
+        var levelsName = node.Asset?.Asset switch
+        {
+            ModelAsset or PrefabModelAsset => nameof(ModelAsset.Lods),
+            LodModelAsset => nameof(LodModelAsset.Levels),
+            _ => null,
+        };
+        if (levelsName is not null && node.Parent?.Name == levelsName && !node.Index.IsEmpty)
         {
             var level = node.Index.Int;
-            var isLast = level == ((List<ModelLod>)node.Parent.Value).Count - 1;
+            var isLast = level == ((ICollection)node.Parent.Value).Count - 1;
             node.DisplayName = isLast ? $"Level {level} (Cull size)" : $"Level {level}";
-            node.AttachedProperties.Set(NumericData.MinimumKey, 0f);
+            // The entry of a Model is edited as its Screen size, the entry of a LOD model holds it next to the model
+            var screenSize = node.Value is LodModelLevel ? node[nameof(LodModelLevel.ScreenSize)] : node;
+            screenSize.AttachedProperties.Set(NumericData.MinimumKey, 0f);
         }
 
         if (node.Asset is not ModelViewModel)
