@@ -189,10 +189,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// </summary>
     /// <param name="points">The points that will be contained by the sphere.</param>
     /// <param name="result">When the method completes, contains the newly constructed bounding sphere.</param>
-    public static unsafe void FromPoints(Vector3[] points, out BoundingSphere result)
+    public static unsafe void FromPoints(ReadOnlySpan<Vector3> points, out BoundingSphere result)
     {
-        ArgumentNullException.ThrowIfNull(points);
-        if (points.Length == 0) throw new ArgumentException("Array cannot be empty or null.", nameof(points));
+        if (points.IsEmpty) throw new ArgumentException("There must be at least one point.", nameof(points));
         fixed (void* pointsPtr = points)
         {
             FromPoints((IntPtr)pointsPtr, 0, points.Length, Unsafe.SizeOf<Vector3>(), out result);
@@ -255,7 +254,7 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// </summary>
     /// <param name="points">The points that will be contained by the sphere.</param>
     /// <returns>The newly constructed bounding sphere.</returns>
-    public static BoundingSphere FromPoints(Vector3[] points)
+    public static BoundingSphere FromPoints(ReadOnlySpan<Vector3> points)
     {
         FromPoints(points, out var result);
         return result;

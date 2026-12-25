@@ -228,11 +228,8 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// </summary>
     /// <param name="points">The points that will be contained by the box.</param>
     /// <param name="result">When the method completes, contains the newly constructed bounding box.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="points"/> is <c>null</c>.</exception>
-    public static void FromPoints(Vector3[] points, out BoundingBox result)
+    public static void FromPoints(ReadOnlySpan<Vector3> points, out BoundingBox result)
     {
-        ArgumentNullException.ThrowIfNull(points);
-
         Vector3 min = new Vector3(float.MaxValue);
         Vector3 max = new Vector3(float.MinValue);
 
@@ -250,21 +247,10 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// </summary>
     /// <param name="points">The points that will be contained by the box.</param>
     /// <returns>The newly constructed bounding box.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="points"/> is <c>null</c>.</exception>
-    public static BoundingBox FromPoints(Vector3[] points)
+    public static BoundingBox FromPoints(ReadOnlySpan<Vector3> points)
     {
-        ArgumentNullException.ThrowIfNull(points);
-
-        Vector3 min = new Vector3(float.MaxValue);
-        Vector3 max = new Vector3(float.MinValue);
-
-        for (int i = 0; i < points.Length; ++i)
-        {
-            min = Vector3.Min(min, points[i]);
-            max = Vector3.Max(max, points[i]);
-        }
-
-        return new BoundingBox(min, max);
+        FromPoints(points, out var result);
+        return result;
     }
 
     /// <summary>
