@@ -375,6 +375,61 @@ public static partial class CodeUpgrades
         => MigrateTypes("Use the `System.Numerics` types for `Vector2`, `Vector3`, `Vector4`, `Quaternion`, `Matrix` (`Matrix4x4`) and `Plane`, and `System.Half` for `Half`", SystemNumericsMigration()) with { MayChangeBehaviour = true };
 
     /// <summary>
+    /// Migrates code that already uses the types of System.Numerics to the forms that the colors, the bounding types, the
+    /// rectangles, <c>Ray</c> and <c>CollisionHelper</c> have since: they return their result, and take no <c>ref</c>.
+    /// </summary>
+    /// <remarks>
+    /// It leaves a project that still has the vectors of <c>Stride.Core.Mathematics</c> to
+    /// <see cref="MathTypesToSystemNumerics"/>, which makes these changes too: a call with a vector that step replaced
+    /// doesn't bind to the old library any more, so no later step could find it.
+    /// </remarks>
+    public static CodeStep BoundingTypesAndColorsReturnTheirResult()
+    {
+        var step = MigrateTypes("Call the functions of the colors, the bounding types, the rectangles, `Ray` and `CollisionHelper` without `ref`, and use the result they return",
+            BoundingTypesAndColorsReturnTheirResult(new TypeMigration().ReturningTwinsOnly().RefParametersAreOnlyRead()));
+        return step with
+        {
+            Upgrade = async (solution, targets, cancellationToken) =>
+            {
+                var migrated = new List<ProjectId>();
+                foreach (var projectId in targets)
+                {
+                    if (solution.GetProject(projectId) is { } project && await project.GetCompilationAsync(cancellationToken) is { } compilation
+                        && compilation.GetTypeByMetadataName("Stride.Core.Mathematics.Vector3") is null)
+                        migrated.Add(projectId);
+                }
+                return await step.Upgrade(solution, migrated, cancellationToken);
+            },
+        };
+    }
+
+    // The bounding types, Ray and RectangleF, which compared with a tolerance
+    private static readonly string[] BoundingTypes = ["Stride.Core.Mathematics.BoundingBox", "Stride.Core.Mathematics.BoundingBoxExt", "Stride.Core.Mathematics.BoundingSphere",
+        "Stride.Core.Mathematics.Ray", "Stride.Core.Mathematics.RectangleF"];
+
+    private static TypeMigration BoundingTypesAndColorsReturnTheirResult(TypeMigration migration)
+    {
+        const string Namespace = "Stride.Core.Mathematics.";
+        const string BoundingBox = Namespace + "BoundingBox", BoundingBoxExt = Namespace + "BoundingBoxExt", BoundingSphere = Namespace + "BoundingSphere";
+        const string RectangleF = Namespace + "RectangleF", CollisionHelper = Namespace + "CollisionHelper";
+        string[] otherTypes = [Namespace + "BoundingFrustum", Namespace + "Rectangle", CollisionHelper, Namespace + "IIntersectableWithRay", Namespace + "IIntersectableWithPlane",
+            Namespace + "Color", Namespace + "Color3", Namespace + "Color4", Namespace + "ColorBGRA"];
+        foreach (var type in (string[])[.. BoundingTypes, .. otherTypes])
+            migration.KeepType(type).NewForms(type);
+        migration
+            // These only had the form with an out parameter
+            .Helper(BoundingBox, "Merge")
+            .Helper(BoundingBox, "Transform")
+            .Helper(BoundingBoxExt, "Merge")
+            .Helper(BoundingSphere, "FromPoints")
+            .Helper(BoundingSphere, "Transform")
+            .Helper(RectangleF, "Contains");
+        foreach (var name in (string[])["ClosestPointPointTriangle", "ClosestPointPlanePoint", "ClosestPointBoxPoint", "ClosestPointSpherePoint", "ClosestPointSphereSphere"])
+            migration.Helper(CollisionHelper, name);
+        return migration;
+    }
+
+    /// <summary>
     /// Describes <see cref="MathTypesToSystemNumerics"/>. A member takes the name of a System.Numerics member when both
     /// give the same results for the values Stride asked for; a comment says where they differ for others. One that
     /// behaves differently keeps its Stride name, which <c>Stride.Core.Mathematics</c> then has as an extension member,
@@ -655,26 +710,10 @@ public static partial class CodeUpgrades
         }
 
         // So do the bounding types, the rectangles and the colors
-        const string BoundingBox = Namespace + "BoundingBox", BoundingBoxExt = Namespace + "BoundingBoxExt", BoundingSphere = Namespace + "BoundingSphere";
-        const string RectangleF = Namespace + "RectangleF", CollisionHelper = Namespace + "CollisionHelper";
-        string[] shapeTypes = [BoundingBox, BoundingBoxExt, BoundingSphere, Namespace + "Ray", RectangleF];
-        string[] otherTypes = [Namespace + "BoundingFrustum", Namespace + "Rectangle", CollisionHelper, Namespace + "IIntersectableWithRay", Namespace + "IIntersectableWithPlane",
-            Namespace + "Color", Namespace + "Color3", Namespace + "Color4", Namespace + "ColorBGRA"];
-        foreach (var type in (string[])[.. shapeTypes, .. otherTypes])
-            migration.KeepType(type).NewForms(type);
-        migration
-            // These only had the form with an out parameter
-            .Helper(BoundingBox, "Merge")
-            .Helper(BoundingBox, "Transform")
-            .Helper(BoundingBoxExt, "Merge")
-            .Helper(BoundingSphere, "FromPoints")
-            .Helper(BoundingSphere, "Transform")
-            .Helper(RectangleF, "Contains");
-        foreach (var name in (string[])["ClosestPointPointTriangle", "ClosestPointPlanePoint", "ClosestPointBoxPoint", "ClosestPointSpherePoint", "ClosestPointSphereSphere"])
-            migration.Helper(CollisionHelper, name);
+        BoundingTypesAndColorsReturnTheirResult(migration);
 
         // The types that stay compare exactly now, as the types of System.Numerics do
-        foreach (var type in (string[])[.. doubleVectors, .. shapeTypes])
+        foreach (var type in (string[])[.. doubleVectors, .. BoundingTypes])
         {
             migration
                 .Rename(type, "Equals", "NearEquals", type)
