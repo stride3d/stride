@@ -218,7 +218,8 @@ internal class TemplatePreprocessor
         // Copy MyTemplate.{Platform}/ from --platform-template-path for any platform the sample
         // didn't author. EmitTemplateJson's per-platform modifiers then gate the result by the
         // platforms parameter at instantiation. No-op when the flag isn't set.
-        InjectMissingPlatforms(logger);
+        if (!InjectMissingPlatforms(logger))
+            return false;
 
         // Generate MyTemplate.sln if absent. Samples typically don't include their sln (input is
         // the inner dir, not the sample root); synthesize one referencing every csproj in staging,
@@ -759,26 +760,34 @@ internal class TemplatePreprocessor
     /// <summary>
     /// Copies any platform exec-project folder (<c>MyTemplate.{Linux,macOS,iOS,Android,Windows}</c>)
     /// from <see cref="PlatformTemplatePath"/> into the staged output when the sample didn't ship
-    /// its own. Verbatim copy — the reference template (NewGame) and samples both use
-    /// <c>MyTemplate.Game/</c> as the shared-library dir name, so injected csprojs reference the
-    /// correct sibling unchanged.
+    /// its own. Verbatim copy: the injected csprojs reference <c>MyTemplate.Game/MyTemplate.Game.csproj</c>
+    /// and <c>.sdpkg</c>, so a game without them is an error.
     /// </summary>
-    private void InjectMissingPlatforms(ILogger logger)
+    private bool InjectMissingPlatforms(ILogger logger)
     {
         if (string.IsNullOrEmpty(PlatformTemplatePath))
-            return;
+            return true;
         if (!Directory.Exists(PlatformTemplatePath))
         {
             logger.Warning($"--platform-template-path does not exist: {PlatformTemplatePath}");
-            return;
+            return true;
         }
         // Only inject into templates that look like runnable games (have a MyTemplate.Game/
         // shared-library dir). Library-only templates (stride-library) use bare MyTemplate/
         // and shouldn't gain platform exec projects.
-        if (!Directory.Exists(Path.Combine(OutputDirectory!, "MyTemplate.Game")))
+        var gameDir = Path.Combine(OutputDirectory!, "MyTemplate.Game");
+        if (!Directory.Exists(gameDir))
         {
             logger.Info("No MyTemplate.Game/ shared-library dir in staged tree; skipping platform injection (looks like a library, not a game).");
-            return;
+            return true;
+        }
+        foreach (var extension in new[] { ".csproj", ".sdpkg" })
+        {
+            if (!File.Exists(Path.Combine(gameDir, "MyTemplate.Game" + extension)))
+            {
+                logger.Error($"{InputPath}: the <Name>.Game folder has no <Name>.Game{extension}, which the injected platform projects reference.");
+                return false;
+            }
         }
 
         var injected = 0;
@@ -802,6 +811,7 @@ internal class TemplatePreprocessor
 
         if (injected > 0)
             logger.Info($"Injected {injected} platform folder(s) from {PlatformTemplatePath}");
+        return true;
     }
 
     /// <summary>
