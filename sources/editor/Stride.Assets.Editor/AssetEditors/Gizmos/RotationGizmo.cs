@@ -126,7 +126,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
 
                     // calculate the ray in the gizmo space
                     var rayDirection = Vector3.TransformNormal(rayDirectionView, boundingBoxMatrix);
-                    var rayOrigin = !cameraService.IsOrthographic ? boundingBoxMatrix.Translation : Vector3.TransformCoordinate(rayOriginView, boundingBoxMatrix);
+                    var rayOrigin = !cameraService.IsOrthographic ? boundingBoxMatrix.Translation : Vector3.Transform(rayOriginView, boundingBoxMatrix);
                     var ray = new Ray(rayOrigin, rayDirection);
 
                     // update the minimum hit distance and selection

@@ -151,7 +151,7 @@ public class ForwardRendererStereoShadowTest : EngineTestBase
                     if (far.Y >= near.Y)
                         continue;
                     var floorPoint = Vector3.Lerp(near, far, near.Y / (near.Y - far.Y));
-                    if (-Vector3.TransformCoordinate(floorPoint, view).Z > MaxCheckedDepth)
+                    if (-Vector3.Transform(floorPoint, view).Z > MaxCheckedDepth)
                         continue;
 
                     var brightness = Brightness(pixels[y * width + eye * viewWidth + x]);
@@ -163,7 +163,7 @@ public class ForwardRendererStereoShadowTest : EngineTestBase
                     else if (distanceToGap > LitHalfWidth + EdgeMargin)
                     {
                         // The cascade the shared view gives this point, as the shadow maps were fit to it
-                        var depth = -Vector3.TransformCoordinate(floorPoint, shadowMapRenderer.LightingView).Z;
+                        var depth = -Vector3.Transform(floorPoint, shadowMapRenderer.LightingView).Z;
                         var cascade = splits.Take(CascadeCount - 1).Count(split => depth > split);
                         shadowedPerCascade[cascade]++;
                         shadowed.Add((new Int2(x, y), brightness, cascade));

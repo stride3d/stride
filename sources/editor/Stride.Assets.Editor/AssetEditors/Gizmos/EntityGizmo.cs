@@ -109,7 +109,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
             if (gizmos.FixedSize && !isOrthographic)
             {
                 // Increase the size of the gizmo as it is moving away from the camera to keep a constant gizmo size
-                var distanceToCamera = Vector3.TransformCoordinate(ContentEntity.Transform.Position, viewMatrix).Z;
+                var distanceToCamera = Vector3.Transform(ContentEntity.Transform.Position, viewMatrix).Z;
                 gizmoScale = distanceToCamera * SizeFactor / (gizmos.SceneUnit * 10.0f);
             }
 

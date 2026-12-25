@@ -410,7 +410,7 @@ namespace Stride.Graphics.Regression
                 if (Math.Abs(childSphere.Radius) < MathUtil.ZeroTolerance)
                     continue;
 
-                var centerInParent = Vector3.TransformCoordinate(childSphere.Center, rootEntity.Transform.LocalMatrix);
+                var centerInParent = Vector3.Transform(childSphere.Center, rootEntity.Transform.LocalMatrix);
                 var radiusInParent = Vector3.TransformNormal(new Vector3(childSphere.Radius, 0, 0), rootEntity.Transform.LocalMatrix).Length();
                 var sphereInParent = new BoundingSphere(centerInParent, radiusInParent);
 

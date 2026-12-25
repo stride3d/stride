@@ -78,7 +78,7 @@ public struct BoundingBoxExt : IEquatable<BoundingBoxExt>, ISpanFormattable
     /// <summary>
     /// Transform this Bounding box
     /// </summary>
-    /// <param name="world">The transform to apply to the bounding box.</param>
+    /// <param name="world">The transform to apply to the bounding box, which is not a projection.</param>
     public void Transform(Matrix4x4 world)
     {
         // http://zeuxcg.org/2010/10/17/aabb-from-obb-with-component-wise-abs/
@@ -86,7 +86,7 @@ public struct BoundingBoxExt : IEquatable<BoundingBoxExt>, ISpanFormattable
         var center = Center;
         var extent = Extent;
 
-        Center = Vector3.TransformCoordinate(center, world);
+        Center = Vector3.Transform(center, world);
 
         // Update world matrix into absolute form
         unsafe

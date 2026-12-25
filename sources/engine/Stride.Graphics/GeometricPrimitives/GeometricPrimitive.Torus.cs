@@ -155,7 +155,7 @@ namespace Stride.Graphics.GeometricPrimitives
                         var position          = normal * minorRadius;
                         var textureCoordinate = new Vector2(u, v);
 
-                        position = Vector3.TransformCoordinate(position, transform);
+                        position = Vector3.Transform(position, transform);
                         normal = Vector3.TransformNormal(normal, transform);
 
                         vertices[verticesIndexer++] = new VertexPositionNormalTexture(position, normal, textureCoordinate * texFactor);

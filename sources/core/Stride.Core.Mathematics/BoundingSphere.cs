@@ -292,11 +292,11 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// Transforms a bounding sphere, yielding the bounding sphere of all points contained by the original one, transformed by the specified transform.
     /// </summary>
     /// <param name="value">The original bounding sphere.</param>
-    /// <param name="transform">The transform to apply to the bounding sphere.</param>
+    /// <param name="transform">The transform to apply to the bounding sphere, which is not a projection.</param>
     /// <param name="result">The transformed bounding sphere.</param>
     public static void Transform(ref readonly BoundingSphere value, ref readonly Matrix4x4 transform, out BoundingSphere result)
     {
-        result.Center = Vector3.TransformCoordinate(value.Center, transform);
+        result.Center = Vector3.Transform(value.Center, transform);
 
         var majorAxisLengthSquared = MathF.Max(
             (transform.M11 * transform.M11) + (transform.M12 * transform.M12) + (transform.M13 * transform.M13), MathF.Max(

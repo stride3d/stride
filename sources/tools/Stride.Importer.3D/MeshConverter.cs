@@ -856,7 +856,7 @@ namespace Stride.Importer.ThreeD
                 if (isTranslation)
                 {
                     // Change of basis: key.Value = (rootTransformInverse * Matrix4x4.CreateTranslation(key.Value) * rootTransform).Translation;
-                    key.Value = Vector3.TransformCoordinate(key.Value, rootTransform);
+                    key.Value = Vector3.Transform(key.Value, rootTransform);
                 }
                 else
                 {
@@ -1215,7 +1215,7 @@ namespace Stride.Importer.ThreeD
                     var positionPointer = (Vector3*)(vbPointer + positionOffset);
                     *positionPointer = mesh->MVertices[i].ToStrideVector3();
 
-                    *positionPointer = Vector3.TransformCoordinate(*positionPointer, rootTransform);
+                    *positionPointer = Vector3.Transform(*positionPointer, rootTransform);
 
                     if (mesh->MNormals != null)
                     {

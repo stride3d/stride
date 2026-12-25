@@ -56,7 +56,7 @@ namespace Stride.Extensions
                     else
                     {
                         TConverter.Convert(*(TSource*)sourcePointer, out var val);
-                        val = Vector3.TransformCoordinate(val, Matrix);
+                        val = Vector3.Transform(val, Matrix);
                         TConverter.Convert(val, out *(TSource*)sourcePointer);
                     }
                 }

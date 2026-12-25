@@ -43,7 +43,7 @@ namespace Stride.Extensions
                     TConverter.Convert(*(TSource*)sourcePtr, out var position);
                     Vector3 transformedPosition;
 
-                    transformedPosition = Vector3.TransformCoordinate(position, Matrix);
+                    transformedPosition = Vector3.Transform(position, Matrix);
 
                     // Prepass calculate the center of the sphere
                     Sphere.Center = transformedPosition + Sphere.Center;
@@ -60,7 +60,7 @@ namespace Stride.Extensions
                     TConverter.Convert(*(TSource*)sourcePtr, out var position);
                     Vector3 transformedPosition;
 
-                    transformedPosition = Vector3.TransformCoordinate(position, Matrix);
+                    transformedPosition = Vector3.Transform(position, Matrix);
 
                     //We are doing a relative distance comparison to find the maximum distance
                     //from the center of our sphere.

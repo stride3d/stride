@@ -270,7 +270,7 @@ public class ##Scriptname## : SyncScript
 
         Vector3 finalTranslation = translation;
         finalTranslation.Z = -finalTranslation.Z;
-        finalTranslation = Vector3.TransformCoordinate(finalTranslation, rotation);
+        finalTranslation = Vector3.Transform(finalTranslation, rotation);
 
         // Move in local coordinates
         Entity.Transform.Position += finalTranslation;

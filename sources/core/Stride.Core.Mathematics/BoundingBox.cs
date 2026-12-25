@@ -281,7 +281,7 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// Transform a bounding box.
     /// </summary>
     /// <param name="value">The original bounding box.</param>
-    /// <param name="transform">The transform to apply to the bounding box.</param>
+    /// <param name="transform">The transform to apply to the bounding box, which is not a projection.</param>
     /// <param name="result">The transformed bounding box.</param>
     public static void Transform(ref readonly BoundingBox value, ref readonly Matrix4x4 transform, out BoundingBox result)
     {

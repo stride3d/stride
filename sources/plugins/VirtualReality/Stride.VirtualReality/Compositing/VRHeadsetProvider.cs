@@ -167,7 +167,7 @@ namespace Stride.VirtualReality
                 camera.ViewMatrix.Decompose(out cameraScale, out cameraRot, out cameraPos);
                 cameraRot = Matrix4x4.Transpose(cameraRot);
                 cameraPos = -cameraPos;
-                cameraPos = Vector3.TransformCoordinate(cameraPos, cameraRot);
+                cameraPos = Vector3.Transform(cameraPos, cameraRot);
             }
 
             if (IgnoreCameraRotation)

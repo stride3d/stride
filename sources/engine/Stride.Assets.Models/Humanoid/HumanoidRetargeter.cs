@@ -217,7 +217,7 @@ internal sealed class HumanoidRetargeter
             }
 
             if (i == hipsNode)
-                local.Position = parent >= 0 ? Vector3.TransformCoordinate(hipsPosition, Matrix4x4.Invert(worldMatrices[parent], out var inverse) ? inverse : default) : hipsPosition;
+                local.Position = parent >= 0 ? Vector3.Transform(hipsPosition, Matrix4x4.Invert(worldMatrices[parent], out var inverse) ? inverse : default) : hipsPosition;
 
             var matrix = Matrix4x4.CreateTransformation(local.Scale, local.Rotation, local.Position);
             worldMatrices[i] = parent >= 0 ? Matrix4x4.Multiply(matrix, worldMatrices[parent]) : matrix;

@@ -38,7 +38,7 @@ namespace Stride.Assets.Editor.AssetEditors.GameEditor.Game
                 // calculate the position of the ray in the gizmo space
                 var halfSize = camera.OrthographicSize / 2f;
                 var rayOriginOffset = new Vector3(screenPosition.X * camera.AspectRatio * halfSize, screenPosition.Y * halfSize, 0);
-                var rayOrigin = Vector3.TransformCoordinate(rayOriginOffset, worldView);
+                var rayOrigin = Vector3.Transform(rayOriginOffset, worldView);
 
                 return new Ray(rayOrigin, rayDirectionGizmo);
             }

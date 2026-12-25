@@ -227,7 +227,7 @@ public class BasicCameraController : SyncScript
 
         Vector3 finalTranslation = translation;
         finalTranslation.Z = -finalTranslation.Z;
-        finalTranslation = Vector3.TransformCoordinate(finalTranslation, rotation);
+        finalTranslation = Vector3.Transform(finalTranslation, rotation);
 
         Entity.Transform.Position += finalTranslation;
 

@@ -82,7 +82,7 @@ public sealed class ViewFittedGizmoTests
     {
         var scale = TransformationGizmo.GetScreenFittedScale(sizeFactor, Selection, view);
         // The height of the view in the scene, at the depth of the selection
-        var depth = MathF.Abs(Vector3.TransformCoordinate(Selection, view.ViewMatrix).Z);
+        var depth = MathF.Abs(Vector3.Transform(Selection, view.ViewMatrix).Z);
         var viewHeightInScene = view.IsOrthographic ? view.OrthographicSize : 2 * depth * MathF.Tan(MathUtil.DegreesToRadians(view.VerticalFieldOfView / 2));
         return scale / viewHeightInScene * view.Height;
     }

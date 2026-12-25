@@ -130,8 +130,8 @@ namespace Stride.VirtualReality
 
             eyeMat = eyeMat * adjustedHeadMatrix * Matrix4x4.CreateScale(ViewScaling) * cameraRotation * Matrix4x4.CreateTranslation(cameraPosition);
             eyeMat.Decompose(out scale, out rot, out pos);
-            var finalUp = Vector3.TransformCoordinate(new Vector3(0, 1, 0), rot);
-            var finalForward = Vector3.TransformCoordinate(new Vector3(0, 0, -1), rot);
+            var finalUp = Vector3.Transform(new Vector3(0, 1, 0), rot);
+            var finalForward = Vector3.Transform(new Vector3(0, 0, -1), rot);
             view = Matrix4x4.CreateLookAt(pos, pos + finalForward, finalUp);
         }
 

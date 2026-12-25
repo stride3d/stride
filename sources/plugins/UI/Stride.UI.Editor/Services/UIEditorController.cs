@@ -438,7 +438,7 @@ namespace Stride.UI.Editor.Services
 
             Matrix4x4.InvertSafe(worldMatrix, out Matrix4x4 matrixInv);
 
-            Vector3 result = Vector3.TransformCoordinate(scenePosition, matrixInv);
+            Vector3 result = Vector3.Transform(scenePosition, matrixInv);
             return result;
         }
 

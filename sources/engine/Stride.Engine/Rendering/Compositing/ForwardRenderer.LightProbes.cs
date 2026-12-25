@@ -275,7 +275,7 @@ namespace Stride.Rendering.Compositing
                         var vertex3 = tetrahedraMatrix.Translation;
                         tetrahedraMatrix.Translation = Vector3.Zero;
 
-                        Vector3 tetraFactors = Vector3.TransformCoordinate(eye - vertex3, tetrahedraMatrix);
+                        Vector3 tetraFactors = Vector3.Transform(eye - vertex3, tetrahedraMatrix);
                         var tetraFactorW = 1.0f - tetraFactors.X - tetraFactors.Y - tetraFactors.Z;
                         if (tetraFactors.X >= 0.0f && tetraFactors.X <= 1.0f
                             && tetraFactors.Y >= 0.0f && tetraFactors.Y <= 1.0f

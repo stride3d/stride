@@ -247,7 +247,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
             var defaultScale = GizmoDefaultSize / view.Height;
             if (!view.IsOrthographic)
             {
-                var distanceToSelectedEntity = MathF.Abs(Vector3.TransformCoordinate(position, view.ViewMatrix).Z);
+                var distanceToSelectedEntity = MathF.Abs(Vector3.Transform(position, view.ViewMatrix).Z);
                 return sizeFactor * defaultScale * 2f * MathF.Tan(MathUtil.DegreesToRadians(view.VerticalFieldOfView / 2)) * distanceToSelectedEntity;
             }
 

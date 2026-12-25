@@ -234,7 +234,7 @@ namespace Stride.Engine
                 ViewMatrix = Matrix4x4.Transpose(ViewMatrix);
 
                 // Rotate our translation so that we can inject it in the view matrix directly
-                translation = Vector3.TransformCoordinate(translation, ViewMatrix);
+                translation = Vector3.Transform(translation, ViewMatrix);
 
                 // Apply inverse of translation (equivalent to opposite)
                 ViewMatrix.Translation = -translation;

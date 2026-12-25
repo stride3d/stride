@@ -112,6 +112,6 @@ public abstract partial class EntityHierarchyEditorViewModel
 
         var transform = entity.AssetSideEntity.Transform;
         transform.UpdateWorldMatrix();
-        return Vector3.TransformCoordinate(point, Matrix4x4.Invert(transform.WorldMatrix, out var inverse) ? inverse : default);
+        return Vector3.Transform(point, Matrix4x4.Invert(transform.WorldMatrix, out var inverse) ? inverse : default);
     }
 }

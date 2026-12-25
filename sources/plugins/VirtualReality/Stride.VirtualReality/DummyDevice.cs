@@ -115,14 +115,14 @@ namespace Stride.VirtualReality
             Matrix4x4 fullRotation;
             var headRotationMatrix = ignoreHeadRotation ? Matrix4x4.Identity : Matrix4x4.CreateFromQuaternion(headRotation);
             fullRotation = headRotationMatrix * cameraRotation;
-            eyeWorld = Vector3.TransformCoordinate(eyeLocal, fullRotation);
+            eyeWorld = Vector3.Transform(eyeLocal, fullRotation);
             var pos = cameraPosition + eyeWorld;
 
             // Transpose ViewMatrix (rotation only, so equivalent to inversing it)
             view = Matrix4x4.Transpose(fullRotation);
 
             // Rotate our translation so that we can inject it in the view matrix directly
-            pos = Vector3.TransformCoordinate(pos, view);
+            pos = Vector3.Transform(pos, view);
 
             // Apply inverse of translation (equivalent to opposite)
             view.Translation = -pos;

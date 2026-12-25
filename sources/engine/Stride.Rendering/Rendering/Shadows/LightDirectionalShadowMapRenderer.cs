@@ -209,7 +209,7 @@ namespace Stride.Rendering.Shadows
                     var boundingVS = BoundingSphere.FromPoints(cascadeFrustumCornersVS);
 
                     // Compute bounding box center & radius
-                    target = Vector3.TransformCoordinate(boundingVS.Center, viewToWorld);
+                    target = Vector3.Transform(boundingVS.Center, viewToWorld);
                     var radius = boundingVS.Radius;
 
                     //if (shadow.AutoComputeMinMax)
@@ -247,7 +247,7 @@ namespace Stride.Rendering.Shadows
                     cascadeMaxBoundLS = new Vector3(-float.MaxValue);
                     for (int i = 0; i < cascadeFrustumCornersWS.Length; i++)
                     {
-                        Vector3 cornerViewSpace = Vector3.TransformCoordinate(cascadeFrustumCornersWS[i], lightViewMatrix);
+                        Vector3 cornerViewSpace = Vector3.Transform(cascadeFrustumCornersWS[i], lightViewMatrix);
 
                         cascadeMinBoundLS = Vector3.Min(cascadeMinBoundLS, cornerViewSpace);
                         cascadeMaxBoundLS = Vector3.Max(cascadeMaxBoundLS, cornerViewSpace);
