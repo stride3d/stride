@@ -15,6 +15,7 @@ using Avalonia.VisualTree;
 using Stride.Core.Mathematics;
 using Stride.Core.Presentation.Avalonia.Controls;
 using Point = Avalonia.Point;
+using System.Numerics;
 
 namespace Stride.Core.Presentation.Avalonia.Tests.Controls;
 

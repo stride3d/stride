@@ -3,6 +3,7 @@
 #nullable enable
 
 using System;
+using System.Numerics;
 using System.Threading.Tasks;
 using Stride.Assets.Models;
 using Stride.Core.Mathematics;
@@ -102,11 +103,15 @@ public class ModelPreview : PreviewFromEntity<ModelAsset>
         if (camera == null)
             return;
 
-        var viewPosition = Matrix.Invert(camera.ViewMatrix).TranslationVector;
+        Matrix4x4.InvertSafe(camera.ViewMatrix, out var viewInverse);
+        var viewPosition = viewInverse.Translation;
         var screenSize = VisibilityGroup.ComputeScreenSize(camera.ProjectionMatrix, viewPosition, modelComponent.BoundingSphere);
         var drawnLevel = renderModel.GetLodLevel(cameraRenderer.RenderView);
 
-        UpdateViewModelLod(new ModelPreviewLodState(renderModel.LodLevelCount, model.LodScreenSizes.Count, model.CullScreenSize > 0, screenSize, drawnLevel));
+        var lastLevel = renderModel.LodLevelCount - 1;
+        var hasCullSize = lastLevel < model.Lods.Count && model.Lods[lastLevel].ScreenSize > 0;
+
+        UpdateViewModelLod(new ModelPreviewLodState(renderModel.LodLevelCount, model.Lods.Count, hasCullSize, screenSize, drawnLevel));
     }
 }
 

@@ -7,6 +7,7 @@ using Stride.BepuPhysics.Definitions;
 using Stride.BepuPhysics.Systems;
 using Stride.Core.Mathematics;
 using Stride.Engine;
+using System.Numerics;
 
 
 namespace BepuSample.Game.Components.Utils

@@ -2,12 +2,12 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Stride.Core.Mathematics;
 using Stride.Rendering;
 using Stride.Rendering.Shadows;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Engine.Tests;
 
@@ -106,7 +106,7 @@ public class TestModelLod
     public void InstantiatedModelKeepsItsLevels()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         var instance = model.Instantiate();
         // Instantiate does not copy the materials
         instance.Materials.AddRange(model.Materials);
@@ -117,12 +117,144 @@ public class TestModelLod
     }
 
     [Fact]
+    public void InstantiatedModelKeepsItsBoundingSphere()
+    {
+        var model = CreateModel();
+        model.BoundingSphere = new BoundingSphere(Vector3.UnitY, 2);
+
+        Assert.Equal(model.BoundingSphere, model.Instantiate().BoundingSphere);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SkinnedModelPicksTheSameLevelInEveryPose(bool hasBoundingSphere)
+    {
+        var model = CreateSkinnedModel();
+        if (!hasBoundingSphere)
+            model.BoundingSphere = default;
+        using var scene = new LodScene(model);
+
+        // The component sphere has a radius of 1, then of 3
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(4.0f));
+        SpreadNodes(scene, 2);
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(4.0f));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ModelWithMeshesOnAnimatedNodesPicksTheSameLevelInEveryPose(bool hasBoundingSphere)
+    {
+        var model = CreateModelOnTwoNodes();
+        if (!hasBoundingSphere)
+            model.BoundingSphere = default;
+        using var scene = new LodScene(model);
+
+        // The component sphere has a radius of 1, then of 3
+        Assert.Equal(new[] { 1, 1 }, scene.CollectLevels(4.0f));
+        SpreadNodes(scene, 2);
+        Assert.Equal(new[] { 1, 1 }, scene.CollectLevels(4.0f));
+    }
+
+    [Fact]
+    public void LargerEntityCollectsAFinerLevel()
+    {
+        using var scene = new LodScene();
+        scene.Add(CreateSkinnedModel(), scale: 2);
+        scene.Update();
+
+        // The radius is 1 in the model and 2 in the world
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(6.0f));
+    }
+
+    [Fact]
+    public void AnimationWhichMovesTheModelAwayCollectsACoarserLevel()
+    {
+        using var scene = new LodScene(CreateSkinnedModel());
+
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(4.0f));
+        var nodes = scene.Component.Skeleton.NodeTransformations;
+        nodes[1].Transform.Position = nodes[2].Transform.Position = new Vector3(0, 0, -4);
+        scene.Update();
+
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(4.0f));
+    }
+
+    [Theory]
+    [InlineData(1, 1.5f, 0)]
+    [InlineData(1, 4.0f, 1)]
+    [InlineData(1, 8.0f, 2)]
+    // The second mesh is 3 times as large, so the two spheres have a radius of 3
+    [InlineData(3, 4.0f, 0)]
+    [InlineData(3, 8.0f, 1)]
+    public void ModelWithoutBoundingSpherePicksTheLevelsOfItsMeshesOnTheirNodes(float nodeScale, float distance, int level)
+    {
+        foreach (var hasBoundingSphere in new[] { true, false })
+        {
+            var model = CreateModelOnTwoNodes();
+            model.Skeleton.Nodes[2].Transform.Scale = new Vector3(nodeScale);
+            model.BoundingSphere = hasBoundingSphere ? new BoundingSphere(Vector3.Zero, nodeScale) : default;
+            using var scene = new LodScene(model);
+
+            Assert.Equal(new[] { level, level }, scene.CollectLevels(distance));
+        }
+    }
+
+    [Fact]
+    public void ModelWithoutBoundingSphereFollowsAChangeOfItsMeshes()
+    {
+        var model = CreateModel();
+        using var scene = new LodScene(model);
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(4.0f));
+
+        foreach (var mesh in model.Meshes)
+            mesh.BoundingSphere = new BoundingSphere(Vector3.Zero, 3);
+        scene.Update();
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(4.0f));
+    }
+
+    [Fact]
+    public void InstantiatedModelHasItsOwnEntries()
+    {
+        var model = CreateModel();
+        var instance = model.Instantiate();
+
+        instance.Lods[0].ScreenSize = 0.9f;
+
+        Assert.Equal(0.5f, model.Lods[0].ScreenSize);
+    }
+
+    [Fact]
     public void RotatedProjectionCollectsTheSameLevel()
     {
         using var scene = new LodScene(CreateModel());
 
         // Android rotates the projection to the orientation of the surface
         Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f, roll: MathUtil.PiOverTwo));
+    }
+
+    [Theory]
+    [InlineData(3.0f, 0)]
+    [InlineData(6.0f, 1)]
+    [InlineData(20.0f, 2)]
+    public void OrthographicViewPicksTheLevelByItsHeight(float height, int level)
+    {
+        using var scene = new LodScene(CreateModel());
+
+        // The Screen size is 2 / height at every distance. The quarter turn and the width which is twice the height tell the
+        // rows of the projection apart from its columns.
+        Assert.Equal(new[] { level }, scene.CollectOrthographicLevels(height));
+        Assert.Equal(new[] { level }, scene.CollectOrthographicLevels(height, roll: MathUtil.PiOverTwo));
+    }
+
+    [Fact]
+    public void RotatedWideProjectionCollectsTheSameLevel()
+    {
+        using var scene = new LodScene(CreateModel());
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f, roll: MathUtil.PiOverTwo, aspectRatio: 2));
     }
 
     [Fact]
@@ -181,7 +313,7 @@ public class TestModelLod
     public void ShadowViewOfACopiedViewRespectsTheCullSizeOfItsSource()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
         var eye = new RenderView();
         var shadow = new ShadowMapRenderView { RenderView = eye };
@@ -214,7 +346,7 @@ public class TestModelLod
         {
             Materials = { new Material { Passes = { new MaterialPass() } } },
             Meshes = { CreateMesh(0) },
-            CullScreenSize = 0.1f,
+            Lods = { new ModelLod { ScreenSize = 0.1f } },
         };
         using var scene = new LodScene(model);
 
@@ -230,39 +362,84 @@ public class TestModelLod
         Assert.Equal(new[] { 2 }, scene.CollectLevels(90.0f));
     }
 
+    [Fact]
+    public void EntriesBeyondTheLastLevelAreIgnored()
+    {
+        using var scene = new LodScene(CreateModel(0.5f, 0.2f, 0.1f, 0.01f));
+
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(8.0f));
+        Assert.Empty(scene.CollectLevels(20.0f));
+    }
+
+    [Fact]
+    public void ZeroOnAMiddleLevelStopsThereAndNeverCulls()
+    {
+        using var scene = new LodScene(CreateModel(0.5f, 0, 0.1f));
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f));
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(8.0f));
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(90.0f));
+    }
+
+    [Fact]
+    public void ZeroOnTheLastLevelNeverCulls()
+    {
+        using var scene = new LodScene(CreateModel(0.5f, 0.2f, 0));
+
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(90.0f));
+    }
+
+    [Fact]
+    public void FewerEntriesThanLevelsStopAtTheFirstMissingEntryAndNeverCull()
+    {
+        using var scene = new LodScene(CreateModel(0.5f));
+
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(8.0f));
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(90.0f));
+    }
+
+    [Fact]
+    public void ModelWithoutEntriesAlwaysCollectsLevelZero()
+    {
+        using var scene = new LodScene(CreateModel(Array.Empty<float>()));
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f));
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(90.0f));
+    }
+
     [Theory]
     [InlineData(2.0f, 2)]
     [InlineData(1.0f, 1)]
     [InlineData(0.5f, 0)]
-    public void LodBiasScalesTheThresholds(float bias, int level)
+    public void LodScreenSizeScaleScalesTheThresholds(float scale, int level)
     {
         using var scene = new LodScene(CreateModel());
-        scene.System.LodBias = bias;
+        scene.System.LodScreenSizeScale = scale;
 
         Assert.Equal(new[] { level }, scene.CollectLevels(3.0f));
     }
 
     [Fact]
-    public void LodBiasScalesTheCullSize()
+    public void LodScreenSizeScaleScalesTheCullSize()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
-        scene.System.LodBias = 3;
+        scene.System.LodScreenSizeScale = 3;
 
         // Screen size 0.2 is above the Cull size, but below three times the Cull size
         Assert.Empty(scene.CollectLevels(5.0f));
     }
 
     [Fact]
-    public void ChangedLodBiasAppliesToTheNextFrame()
+    public void ChangedLodScreenSizeScaleAppliesToTheNextFrame()
     {
         using var scene = new LodScene(CreateModel());
 
         Assert.Equal(new[] { 1 }, scene.CollectLevels(3.0f));
-        scene.System.LodBias = 2;
+        scene.System.LodScreenSizeScale = 2;
         Assert.Equal(new[] { 2 }, scene.CollectLevels(3.0f));
-        scene.System.LodBias = 0.5f;
+        scene.System.LodScreenSizeScale = 0.5f;
         Assert.Equal(new[] { 0 }, scene.CollectLevels(3.0f));
     }
 
@@ -270,7 +447,7 @@ public class TestModelLod
     public void CullSizeHasTheMarginOfTheOtherThresholds()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
 
         // The margin spans Screen sizes 0.09 to 0.11
@@ -287,7 +464,7 @@ public class TestModelLod
     public void ShadowViewOfACameraViewWhichCulledTheModelCollectsNothing(bool shadowFirst)
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
         var shadow = new ShadowMapRenderView { RenderView = scene.Camera };
         LodScene.Place(scene.Camera, 20.0f);
@@ -321,7 +498,7 @@ public class TestModelLod
     public void ForcedLevelOverridesTheCullSize()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
         scene.System.ForcedLodLevel = 0;
 
@@ -332,7 +509,7 @@ public class TestModelLod
     public void TurningTheForcedLevelOffReturnsToNormalSelection()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
 
         scene.System.ForcedLodLevel = 2;
@@ -350,7 +527,7 @@ public class TestModelLod
     public void FrozenLevelsStayWhileTheCameraMoves()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
 
         Assert.Equal(new[] { 1 }, scene.CollectLevels(3.0f));
@@ -365,7 +542,7 @@ public class TestModelLod
     public void FrozenModelStaysCulled()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
 
         // Without a level to keep, the first frame picks one
@@ -398,19 +575,86 @@ public class TestModelLod
         Assert.Equal(new[] { 2 }, scene.CollectLevels(3.0f));
     }
 
-    private static Model CreateModel()
+    private static Model CreateModel() => CreateModel(0.5f, 0.2f);
+
+    /// <summary>
+    /// Creates a model with three levels, and one entry for each Screen size.
+    /// </summary>
+    private static Model CreateModel(params float[] screenSizes)
     {
-        var model = new Model
-        {
-            Materials = { new Material { Passes = { new MaterialPass() } } },
-            LodScreenSizes = { 0.5f, 0.2f },
-        };
+        var model = new Model { Materials = { new Material { Passes = { new MaterialPass() } } } };
+        foreach (var screenSize in screenSizes)
+            model.Lods.Add(new ModelLod { ScreenSize = screenSize });
         for (int level = 0; level < 3; level++)
             model.Meshes.Add(CreateMesh(level));
         return model;
     }
 
-    private static Mesh CreateMesh(int level)
+    /// <summary>
+    /// A model with three levels, skinned to two bones which are both at the origin in the default pose.
+    /// </summary>
+    private static Model CreateSkinnedModel()
+    {
+        var model = CreateModel();
+        model.Skeleton = CreateSkeleton();
+        model.BoundingSphere = new BoundingSphere(Vector3.Zero, 1);
+        var bones = new[]
+        {
+            new MeshBoneDefinition { NodeIndex = 1, LinkToMeshMatrix = Matrix4x4.Identity },
+            new MeshBoneDefinition { NodeIndex = 2, LinkToMeshMatrix = Matrix4x4.Identity },
+        };
+        foreach (var mesh in model.Meshes)
+            mesh.Skinning = new MeshSkinningDefinition { Bones = bones };
+        return model;
+    }
+
+    /// <summary>
+    /// A model with each level once on each of two nodes, which are both at the origin in the default pose.
+    /// </summary>
+    private static Model CreateModelOnTwoNodes()
+    {
+        var model = CreateModel();
+        model.Skeleton = CreateSkeleton();
+        model.BoundingSphere = new BoundingSphere(Vector3.Zero, 1);
+        foreach (var mesh in model.Meshes.ToArray())
+        {
+            mesh.NodeIndex = 1;
+            var other = new Mesh(mesh) { NodeIndex = 2 };
+            model.Meshes.Add(other);
+        }
+        return model;
+    }
+
+    /// <summary>
+    /// A root with two children at its origin.
+    /// </summary>
+    private static Skeleton CreateSkeleton()
+    {
+        return new Skeleton { Nodes = [CreateNode(-1), CreateNode(0), CreateNode(0)] };
+    }
+
+    private static ModelNodeDefinition CreateNode(int parentIndex)
+    {
+        return new ModelNodeDefinition
+        {
+            ParentIndex = parentIndex,
+            Transform = new TransformTRS { Rotation = Quaternion.Identity, Scale = Vector3.One },
+            Flags = ModelNodeFlags.Default,
+        };
+    }
+
+    /// <summary>
+    /// Moves the two children of the root apart, which leaves the middle of the model where it is.
+    /// </summary>
+    private static void SpreadNodes(LodScene scene, float distance)
+    {
+        var nodes = scene.Component.Skeleton.NodeTransformations;
+        nodes[1].Transform.Position = new Vector3(-distance, 0, 0);
+        nodes[2].Transform.Position = new Vector3(distance, 0, 0);
+        scene.Update();
+    }
+
+    internal static Mesh CreateMesh(int level)
     {
         return new Mesh
         {
@@ -418,102 +662,5 @@ public class TestModelLod
             BoundingBox = new BoundingBox(-Vector3.One, Vector3.One),
             BoundingSphere = new BoundingSphere(Vector3.Zero, 1),
         };
-    }
-
-    private sealed class LodScene : IDisposable
-    {
-        private readonly VisibilityGroup visibility;
-        private readonly RenderStage opaque = new("Opaque", "Main");
-
-        public ModelComponent Component { get; }
-
-        public RenderView Camera { get; } = new();
-
-        public RenderSystem System { get; } = new();
-
-        public LodScene(Model model)
-        {
-            visibility = new VisibilityGroup(System);
-            System.RenderStages.Add(opaque);
-
-            var feature = new MeshRenderFeature();
-            feature.RenderStageSelectors.Add(new MeshTransparentRenderStageSelector
-            {
-                OpaqueRenderStage = opaque,
-                EffectName = "Main",
-            });
-            System.RenderFeatures.Add(feature);
-
-            var processor = new ModelRenderProcessor { VisibilityGroup = visibility };
-            Component = new ModelComponent(model);
-            var entity = new Entity { Component };
-            processor.ProcessEntityComponent(entity, Component, false);
-            entity.Transform.UpdateWorldMatrix();
-            Component.Update(entity.Transform);
-            processor.Draw(null);
-        }
-
-        /// <summary>
-        /// Collects one frame with the camera looking at the origin, and returns the LOD levels of the collected meshes.
-        /// </summary>
-        public int[] CollectLevels(float distance, float fieldOfView = WideFov, float roll = 0)
-        {
-            Place(Camera, distance, fieldOfView, roll);
-            var levels = Collect(Camera);
-            System.Reset();
-            return levels;
-        }
-
-        /// <summary>
-        /// Makes a view look at the origin.
-        /// </summary>
-        public static void Place(RenderView view, float distance, float fieldOfView = WideFov, float roll = 0)
-        {
-            view.View = Matrix.LookAtRH(new Vector3(0, 0, distance), Vector3.Zero, Vector3.UnitY);
-            view.Projection = Matrix.PerspectiveFovRH(fieldOfView, 1, 0.1f, 100) * Matrix.RotationZ(roll);
-            view.ViewProjection = view.View * view.Projection;
-            view.NearClipPlane = 0.1f;
-            view.FarClipPlane = 100;
-        }
-
-        /// <summary>
-        /// Collects a view in the current frame, and returns the LOD levels of the collected meshes.
-        /// </summary>
-        public int[] Collect(RenderView view)
-        {
-            AddToFrame(view);
-            visibility.TryCollect(view);
-            return Levels(view);
-        }
-
-        /// <summary>
-        /// Copies the collected objects of a view to another one, and returns their LOD levels.
-        /// </summary>
-        public int[] Copy(RenderView source, RenderView target)
-        {
-            AddToFrame(target);
-            visibility.Copy(source, target);
-            return Levels(target);
-        }
-
-        private void AddToFrame(RenderView view)
-        {
-            System.Views.Add(view);
-            view.RenderStages.Add(opaque);
-        }
-
-        private static int[] Levels(RenderView view)
-        {
-            var levels = new List<int>();
-            foreach (var renderObject in view.RenderObjects)
-                levels.Add(((RenderMesh)renderObject).Mesh.LodLevel);
-            return levels.Order().ToArray();
-        }
-
-        public void Dispose()
-        {
-            visibility.Dispose();
-            System.Dispose();
-        }
     }
 }

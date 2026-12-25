@@ -84,7 +84,7 @@ namespace Stride.Rendering.Lights
                     {
                         var light = lightEntry.Light;
 
-                        if (light.BoundingBox.Intersects(ref boundingBox2))
+                        if (light.BoundingBox.Intersects(boundingBox2))
                         {
                             var pointLight = (LightPoint)light.Type;
                             lightsData.Add(new PointLightData

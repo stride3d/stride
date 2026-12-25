@@ -8,6 +8,7 @@ using Stride.Assets.Models.Humanoid;
 using Stride.Core.Mathematics;
 using Stride.Rendering;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Assets.Tests;
 
@@ -50,17 +51,17 @@ public class TestHumanoidRetarget
 
         public TransformTRS[] RestLocals => Skeleton.Nodes.Select(x => x.Transform).ToArray();
 
-        public Matrix[] World(TransformTRS[] locals)
+        public Matrix4x4[] World(TransformTRS[] locals)
         {
-            var world = new Matrix[locals.Length];
+            var world = new Matrix4x4[locals.Length];
             HumanoidRetargeter.ComputeWorldMatrices(Skeleton.Nodes, locals, world);
             return world;
         }
 
-        public Matrix[] BoneWorld(TransformTRS[] locals)
+        public Matrix4x4[] BoneWorld(TransformTRS[] locals)
         {
             var world = World(locals);
-            var bones = new Matrix[HumanoidBones.Count];
+            var bones = new Matrix4x4[HumanoidBones.Count];
             foreach (var bone in Bones)
                 bones[(int)bone] = world[this[bone]];
             return bones;
@@ -99,7 +100,7 @@ public class TestHumanoidRetarget
         {
             var upperArm = TPose(HumanoidBones.IsLeft(bone) ? HumanoidBone.LeftUpperArm : HumanoidBone.RightUpperArm);
             var length = Vector3.Distance(position, upperArm);
-            position = upperArm + length * Vector3.Normalize(new Vector3(MathF.Sign(position.X - upperArm.X), -1, 0));
+            position = upperArm + length * Vector3.NormalizeSafe(new Vector3(MathF.Sign(position.X - upperArm.X), -1, 0));
         }
         return position;
     }
@@ -109,14 +110,14 @@ public class TestHumanoidRetarget
     /// <summary>
     /// Builds a rig from the model-space rest position and rotation of each bone.
     /// </summary>
-    private static Rig BuildRig(Func<HumanoidBone, Vector3> position, Func<HumanoidBone, Quaternion> rotation = null, Matrix? placement = null)
+    private static Rig BuildRig(Func<HumanoidBone, Vector3> position, Func<HumanoidBone, Quaternion> rotation = null, Matrix4x4? placement = null)
     {
         rotation ??= _ => Quaternion.Identity;
-        var place = placement ?? Matrix.Identity;
+        var place = placement ?? Matrix4x4.Identity;
 
         var names = new List<string> { "Root" };
         var parents = new List<int> { -1 };
-        var worlds = new List<Matrix> { place };
+        var worlds = new List<Matrix4x4> { place };
         foreach (var bone in Bones)
         {
             var parent = HumanoidBones.GetParent(bone);
@@ -124,16 +125,16 @@ public class TestHumanoidRetarget
                 parent = HumanoidBones.GetParent(p);
             names.Add(bone.ToString());
             parents.Add(parent is { } mapped ? names.IndexOf(mapped.ToString()) : 0);
-            worlds.Add(Matrix.RotationQuaternion(rotation(bone)) * Matrix.Translation(position(bone)) * place);
+            worlds.Add(Matrix4x4.CreateFromQuaternion(rotation(bone)) * Matrix4x4.CreateTranslation(position(bone)) * place);
         }
         names.Add("Prop");
         parents.Add(names.IndexOf(nameof(HumanoidBone.RightHand)));
-        worlds.Add(Matrix.Translation(position(HumanoidBone.RightHand) + new Vector3(0.1f, 0, 0)) * place);
+        worlds.Add(Matrix4x4.CreateTranslation(position(HumanoidBone.RightHand) + new Vector3(0.1f, 0, 0)) * place);
 
         var nodes = new ModelNodeDefinition[names.Count];
         for (var i = 0; i < nodes.Length; ++i)
         {
-            var local = parents[i] >= 0 ? worlds[i] * Matrix.Invert(worlds[parents[i]]) : worlds[i];
+            var local = parents[i] >= 0 ? worlds[i] * (Matrix4x4.Invert(worlds[parents[i]], out var inverse) ? inverse : default) : worlds[i];
             local.Decompose(out var scale, out Quaternion localRotation, out var translation);
             nodes[i] = new ModelNodeDefinition { Name = names[i], ParentIndex = parents[i], Transform = new TransformTRS { Position = translation, Rotation = localRotation, Scale = Vector3.One } };
         }
@@ -155,9 +156,9 @@ public class TestHumanoidRetarget
         var locals = rig.RestLocals;
         foreach (var bone in Bones)
         {
-            var axis = Vector3.Normalize(new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f));
-            var turn = Quaternion.RotationAxis(axis, (random.NextSingle() - 0.5f) * 1.5f);
-            locals[rig[bone]].Rotation = Quaternion.Normalize(turn * locals[rig[bone]].Rotation);
+            var axis = Vector3.NormalizeSafe(new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f));
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.NormalizeSafe(axis), (random.NextSingle() - 0.5f) * 1.5f);
+            locals[rig[bone]].Rotation = Quaternion.NormalizeSafe(Quaternion.Concatenate(turn, locals[rig[bone]].Rotation));
         }
         locals[rig[HumanoidBone.Hips]].Position += hipsOffset;
         return locals;
@@ -173,8 +174,8 @@ public class TestHumanoidRetarget
 
     private static TransformTRS[] Retarget(Rig source, Rig target, TransformTRS[] sourcePose) => Retarget(source, target, sourcePose, false, out _);
 
-    private static Vector3 Direction(Matrix[] world, Rig rig, HumanoidBone bone, HumanoidBone child)
-        => Vector3.Normalize(world[rig[child]].TranslationVector - world[rig[bone]].TranslationVector);
+    private static Vector3 Direction(Matrix4x4[] world, Rig rig, HumanoidBone bone, HumanoidBone child)
+        => Vector3.NormalizeSafe(world[rig[child]].Translation - world[rig[bone]].Translation);
 
     private static void AssertClose(Vector3 expected, Vector3 actual, float tolerance)
         => Assert.True((expected - actual).Length() < tolerance, $"Expected {expected}, got {actual}");
@@ -217,7 +218,7 @@ public class TestHumanoidRetarget
 
         // Source left arm raised straight up: so is the target's
         var raised = source.RestLocals;
-        raised[source[HumanoidBone.LeftUpperArm]].Rotation = Quaternion.BetweenDirections(-Vector3.UnitX, Vector3.UnitY);
+        raised[source[HumanoidBone.LeftUpperArm]].Rotation = Quaternion.CreateFromDirections(-Vector3.UnitX, Vector3.UnitY);
         world = target.World(Retarget(source, target, raised));
         AssertClose(Vector3.UnitY, Direction(world, target, HumanoidBone.LeftUpperArm, HumanoidBone.LeftLowerArm), 1e-4f);
         AssertClose(Vector3.UnitY, Direction(world, target, HumanoidBone.LeftLowerArm, HumanoidBone.LeftHand), 1e-4f);
@@ -232,17 +233,17 @@ public class TestHumanoidRetarget
         Quaternion Twist(HumanoidBone bone)
         {
             var child = Segments.FirstOrDefault(x => x.Bone == bone).Child;
-            var axis = child != default ? Vector3.Normalize(TPose(child) - TPose(bone)) : Vector3.UnitY;
-            return Quaternion.RotationAxis(axis, MathUtil.PiOverTwo);
+            var axis = child != default ? Vector3.NormalizeSafe(TPose(child) - TPose(bone)) : Vector3.UnitY;
+            return Quaternion.CreateFromAxisAngle(Vector3.NormalizeSafe(axis), MathUtil.PiOverTwo);
         }
-        var placement = Matrix.RotationX(MathUtil.PiOverTwo) * Matrix.RotationZ(MathUtil.PiOverTwo);
+        var placement = Matrix4x4.CreateRotationX(MathUtil.PiOverTwo) * Matrix4x4.CreateRotationZ(MathUtil.PiOverTwo);
         var target = BuildRig(TPose, Twist, placement);
 
         var pose = RandomPose(source, 2, Vector3.Zero);
         var sourceWorld = source.World(pose);
         var targetWorld = target.World(Retarget(source, target, pose));
 
-        var toSourceSpace = Matrix.Invert(placement);
+        Matrix4x4.InvertSafe(placement, out var toSourceSpace);
         foreach (var (bone, child) in Segments)
         {
             var targetDirection = Vector3.TransformNormal(Direction(targetWorld, target, bone, child), toSourceSpace);
@@ -256,7 +257,7 @@ public class TestHumanoidRetarget
         var source = BuildRig(TPose);
 
         // The target has no toe bones and its feet are tilted at rest
-        var tilt = Quaternion.RotationX(-0.3f);
+        var tilt = Quaternion.CreateRotationX(-0.3f);
         var target = BuildRig(TPose, x => x is HumanoidBone.LeftFoot or HumanoidBone.RightFoot ? tilt : Quaternion.Identity);
         target.Mapping.RemoveAll(x => x.Bone is HumanoidBone.LeftToes or HumanoidBone.RightToes);
 
@@ -283,7 +284,7 @@ public class TestHumanoidRetarget
         AssertClose(-Vector3.UnitZ, Direction(world, target, HumanoidBone.RightFoot, HumanoidBone.RightToes), 1e-4f);
 
         // Source left toes raised: the target ones rise as much
-        var raise = Quaternion.RotationX(0.4f);
+        var raise = Quaternion.CreateRotationX(0.4f);
         var raised = source.RestLocals;
         raised[source[HumanoidBone.LeftFoot]].Rotation = raise;
         world = target.World(Retarget(source, target, raised));
@@ -325,7 +326,7 @@ public class TestHumanoidRetarget
 
         var world = target.World(Retarget(source, target, pose));
 
-        AssertClose(TPose(HumanoidBone.Hips) * 2 + offset * 2, world[target[HumanoidBone.Hips]].TranslationVector, 1e-4f);
+        AssertClose(TPose(HumanoidBone.Hips) * 2 + offset * 2, world[target[HumanoidBone.Hips]].Translation, 1e-4f);
     }
 
     [Fact]
@@ -341,13 +342,13 @@ public class TestHumanoidRetarget
         var retargeter = new HumanoidRetargeter(source.Skeleton, source.Mapping, target.Skeleton, target.Mapping, body.Skeleton);
         var result = new TransformTRS[target.Skeleton.Nodes.Length];
         retargeter.Retarget(body.BoneWorld(body.RestLocals), result, false, out _);
-        AssertClose(TPose(HumanoidBone.Hips), target.World(result)[target[HumanoidBone.Hips]].TranslationVector, 1e-4f);
+        AssertClose(TPose(HumanoidBone.Hips), target.World(result)[target[HumanoidBone.Hips]].Translation, 1e-4f);
 
         // The body crouches: the target crouches as much, scaled to its longer legs
         var crouch = body.RestLocals;
         crouch[body[HumanoidBone.Hips]].Position += new Vector3(0, -0.1f, 0);
         retargeter.Retarget(body.BoneWorld(crouch), result, false, out _);
-        AssertClose(TPose(HumanoidBone.Hips) + new Vector3(0, -0.1f / 0.8f, 0), target.World(result)[target[HumanoidBone.Hips]].TranslationVector, 1e-4f);
+        AssertClose(TPose(HumanoidBone.Hips) + new Vector3(0, -0.1f / 0.8f, 0), target.World(result)[target[HumanoidBone.Hips]].Translation, 1e-4f);
     }
 
     [Fact]
@@ -385,13 +386,13 @@ public class TestHumanoidRetarget
         var given = target.RestLocals;
         var shoulder = target[HumanoidBone.LeftShoulder];
         var prop = target["Prop"];
-        given[shoulder].Rotation = Quaternion.Normalize(Quaternion.RotationZ(0.4f) * given[shoulder].Rotation);
-        given[prop].Rotation = Quaternion.RotationX(0.7f);
+        given[shoulder].Rotation = Quaternion.NormalizeSafe(Quaternion.Concatenate(Quaternion.CreateRotationZ(0.4f), given[shoulder].Rotation));
+        given[prop].Rotation = Quaternion.CreateRotationX(0.7f);
         given[prop].Position += new Vector3(0.1f, 0.2f, 0.3f);
         given[prop].Scale = new Vector3(2);
         // A mapped node ignores what it is given
         var upperArm = target[HumanoidBone.LeftUpperArm];
-        given[upperArm].Rotation = Quaternion.RotationY(1);
+        given[upperArm].Rotation = Quaternion.CreateRotationY(1);
         var result = new TransformTRS[target.Skeleton.Nodes.Length];
         retargeter.Retarget(sourceBones, result, false, out _, given);
 
@@ -419,8 +420,8 @@ public class TestHumanoidRetarget
         var target = BuildRig(x => TPose(x) * 2);
         var pose = RandomPose(source, 4, Vector3.Zero);
         var hips = source[HumanoidBone.Hips];
-        var turn = Quaternion.RotationY(MathUtil.PiOverTwo);
-        pose[hips].Rotation = pose[hips].Rotation * turn;
+        var turn = Quaternion.CreateRotationY(MathUtil.PiOverTwo);
+        pose[hips].Rotation = Quaternion.Concatenate(pose[hips].Rotation, turn);
         pose[hips].Position += new Vector3(0.5f, 0.1f, -1);
 
         var plain = target.World(Retarget(source, target, pose));
@@ -438,12 +439,12 @@ public class TestHumanoidRetarget
         AssertClose(turn, turnedRoot.Rotation, 1e-4f);
 
         // The skeleton under the model transform ends where the plain motion does
-        var rootMatrix = Matrix.RotationQuaternion(root.Rotation) * Matrix.Translation(root.Position);
+        var rootMatrix = Matrix4x4.CreateFromQuaternion(root.Rotation) * Matrix4x4.CreateTranslation(root.Position);
         foreach (var bone in Bones)
         {
             var node = target[bone];
             var combined = split[node] * rootMatrix;
-            AssertClose(plain[node].TranslationVector, combined.TranslationVector, 1e-4f);
+            AssertClose(plain[node].Translation, combined.Translation, 1e-4f);
             combined.Decompose(out _, out Quaternion combinedRotation, out _);
             plain[node].Decompose(out _, out Quaternion plainRotation, out _);
             AssertClose(plainRotation, combinedRotation, 1e-4f);

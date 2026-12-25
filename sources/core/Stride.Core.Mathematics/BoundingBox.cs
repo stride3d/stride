@@ -29,6 +29,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Numerics;
 
 namespace Stride.Core.Mathematics;
 
@@ -105,9 +106,9 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// </summary>
     /// <param name="ray">The ray to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Ray ray)
+    public readonly bool Intersects(in Ray ray)
     {
-        return CollisionHelper.RayIntersectsBox(in ray, ref this, out float _);
+        return CollisionHelper.RayIntersectsBox(ray, this, out float _);
     }
 
     /// <summary>
@@ -117,9 +118,9 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// <param name="distance">When the method completes, contains the distance of the intersection,
     /// or 0 if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Ray ray, out float distance)
+    public readonly bool Intersects(in Ray ray, out float distance)
     {
-        return CollisionHelper.RayIntersectsBox(in ray, ref this, out distance);
+        return CollisionHelper.RayIntersectsBox(ray, this, out distance);
     }
 
     /// <summary>
@@ -129,9 +130,9 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Ray ray, out Vector3 point)
+    public readonly bool Intersects(in Ray ray, out Vector3 point)
     {
-        return CollisionHelper.RayIntersectsBox(in ray, ref this, out point);
+        return CollisionHelper.RayIntersectsBox(ray, this, out point);
     }
 
     /// <summary>
@@ -139,9 +140,9 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// </summary>
     /// <param name="plane">The plane to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public PlaneIntersectionType Intersects(ref readonly Plane plane)
+    public readonly PlaneIntersectionType Intersects(in Plane plane)
     {
-        return CollisionHelper.PlaneIntersectsBox(in plane, ref this);
+        return CollisionHelper.PlaneIntersectsBox(plane, this);
     }
 
     /* This implentation is wrong
@@ -163,9 +164,9 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// </summary>
     /// <param name="box">The box to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly BoundingBox box)
+    public readonly bool Intersects(in BoundingBox box)
     {
-        return CollisionHelper.BoxIntersectsBox(ref this, in box);
+        return CollisionHelper.BoxIntersectsBox(this, box);
     }
 
     /// <summary>
@@ -173,9 +174,9 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// </summary>
     /// <param name="sphere">The sphere to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly BoundingSphere sphere)
+    public readonly bool Intersects(in BoundingSphere sphere)
     {
-        return CollisionHelper.BoxIntersectsSphere(ref this, in sphere);
+        return CollisionHelper.BoxIntersectsSphere(this, sphere);
     }
 
     /// <summary>
@@ -183,9 +184,9 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// </summary>
     /// <param name="point">The point to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public ContainmentType Contains(ref readonly Vector3 point)
+    public readonly ContainmentType Contains(Vector3 point)
     {
-        return CollisionHelper.BoxContainsPoint(ref this, in point);
+        return CollisionHelper.BoxContainsPoint(this, point);
     }
 
     /* This implentation is wrong
@@ -207,9 +208,9 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// </summary>
     /// <param name="box">The box to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public ContainmentType Contains(ref readonly BoundingBox box)
+    public readonly ContainmentType Contains(in BoundingBox box)
     {
-        return CollisionHelper.BoxContainsBox(ref this, in box);
+        return CollisionHelper.BoxContainsBox(this, box);
     }
 
     /// <summary>
@@ -217,31 +218,9 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// </summary>
     /// <param name="sphere">The sphere to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public ContainmentType Contains(ref readonly BoundingSphere sphere)
+    public readonly ContainmentType Contains(in BoundingSphere sphere)
     {
-        return CollisionHelper.BoxContainsSphere(ref this, in sphere);
-    }
-
-    /// <summary>
-    /// Constructs a <see cref="BoundingBox"/> that fully contains the given points.
-    /// </summary>
-    /// <param name="points">The points that will be contained by the box.</param>
-    /// <param name="result">When the method completes, contains the newly constructed bounding box.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="points"/> is <c>null</c>.</exception>
-    public static void FromPoints(Vector3[] points, out BoundingBox result)
-    {
-        ArgumentNullException.ThrowIfNull(points);
-
-        Vector3 min = new Vector3(float.MaxValue);
-        Vector3 max = new Vector3(float.MinValue);
-
-        for (int i = 0; i < points.Length; ++i)
-        {
-            Vector3.Min(ref min, ref points[i], out min);
-            Vector3.Max(ref max, ref points[i], out max);
-        }
-
-        result = new BoundingBox(min, max);
+        return CollisionHelper.BoxContainsSphere(this, sphere);
     }
 
     /// <summary>
@@ -249,32 +228,18 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// </summary>
     /// <param name="points">The points that will be contained by the box.</param>
     /// <returns>The newly constructed bounding box.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="points"/> is <c>null</c>.</exception>
-    public static BoundingBox FromPoints(Vector3[] points)
+    public static BoundingBox FromPoints(ReadOnlySpan<Vector3> points)
     {
-        ArgumentNullException.ThrowIfNull(points);
-
         Vector3 min = new Vector3(float.MaxValue);
         Vector3 max = new Vector3(float.MinValue);
 
         for (int i = 0; i < points.Length; ++i)
         {
-            Vector3.Min(ref min, ref points[i], out min);
-            Vector3.Max(ref max, ref points[i], out max);
+            min = Vector3.Min(min, points[i]);
+            max = Vector3.Max(max, points[i]);
         }
 
         return new BoundingBox(min, max);
-    }
-
-    /// <summary>
-    /// Constructs a <see cref="Stride.Core.Mathematics.BoundingBox"/> from a given sphere.
-    /// </summary>
-    /// <param name="sphere">The sphere that will designate the extents of the box.</param>
-    /// <param name="result">When the method completes, contains the newly constructed bounding box.</param>
-    public static void FromSphere(ref readonly BoundingSphere sphere, out BoundingBox result)
-    {
-        result.Minimum = new Vector3(sphere.Center.X - sphere.Radius, sphere.Center.Y - sphere.Radius, sphere.Center.Z - sphere.Radius);
-        result.Maximum = new Vector3(sphere.Center.X + sphere.Radius, sphere.Center.Y + sphere.Radius, sphere.Center.Z + sphere.Radius);
     }
 
     /// <summary>
@@ -294,13 +259,13 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// Transform a bounding box.
     /// </summary>
     /// <param name="value">The original bounding box.</param>
-    /// <param name="transform">The transform to apply to the bounding box.</param>
-    /// <param name="result">The transformed bounding box.</param>
-    public static void Transform(ref readonly BoundingBox value, ref readonly Matrix transform, out BoundingBox result)
+    /// <param name="transform">The transform to apply to the bounding box, which is not a projection.</param>
+    /// <returns>The transformed bounding box.</returns>
+    public static BoundingBox Transform(in BoundingBox value, in Matrix4x4 transform)
     {
         var boundingBox = new BoundingBoxExt(value);
         boundingBox.Transform(transform);
-        result = (BoundingBox)boundingBox;
+        return (BoundingBox)boundingBox;
     }
 
     /// <summary>
@@ -308,23 +273,10 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     /// </summary>
     /// <param name="value1">The box to merge.</param>
     /// <param name="value2">The point to merge.</param>
-    /// <param name="result">When the method completes, contains the newly constructed bounding box.</param>
-    public static void Merge(ref readonly BoundingBox value1, ref readonly Vector3 value2, out BoundingBox result)
+    /// <returns>The newly constructed bounding box.</returns>
+    public static BoundingBox Merge(BoundingBox value1, Vector3 value2)
     {
-        Vector3.Min(in value1.Minimum, in value2, out result.Minimum);
-        Vector3.Max(in value1.Maximum, in value2, out result.Maximum);
-    }
-
-    /// <summary>
-    /// Constructs a <see cref="Stride.Core.Mathematics.BoundingBox"/> that is as large as the total combined area of the two specified boxes.
-    /// </summary>
-    /// <param name="value1">The first box to merge.</param>
-    /// <param name="value2">The second box to merge.</param>
-    /// <param name="result">When the method completes, contains the newly constructed bounding box.</param>
-    public static void Merge(ref readonly BoundingBox value1, ref readonly BoundingBox value2, out BoundingBox result)
-    {
-        Vector3.Min(in value1.Minimum, in value2.Minimum, out result.Minimum);
-        Vector3.Max(in value1.Maximum, in value2.Maximum, out result.Maximum);
+        return new BoundingBox(Vector3.Min(value1.Minimum, value2), Vector3.Max(value1.Maximum, value2));
     }
 
     /// <summary>
@@ -336,8 +288,8 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     public static BoundingBox Merge(BoundingBox value1, BoundingBox value2)
     {
         BoundingBox box;
-        Vector3.Min(ref value1.Minimum, ref value2.Minimum, out box.Minimum);
-        Vector3.Max(ref value1.Maximum, ref value2.Maximum, out box.Maximum);
+        box.Minimum = Vector3.Min(value1.Minimum, value2.Minimum);
+        box.Maximum = Vector3.Max(value1.Maximum, value2.Maximum);
         return box;
     }
 
@@ -421,6 +373,14 @@ public struct BoundingBox : IEquatable<BoundingBox>, ISpanFormattable, IIntersec
     public readonly bool Equals(BoundingBox value)
     {
         return Minimum == value.Minimum && Maximum == value.Maximum;
+    }
+
+    /// <summary>Determines whether every component of a box differs from the same component of this one by less than a tolerance.</summary>
+    /// <param name="other">The box to compare with this instance.</param>
+    /// <param name="tolerance">The difference of a component from which the two are not near.</param>
+    public readonly bool NearEquals(BoundingBox other, float tolerance = MathUtil.ZeroTolerance)
+    {
+        return Minimum.NearEquals(other.Minimum, tolerance) && Maximum.NearEquals(other.Maximum, tolerance);
     }
 
     /// <summary>

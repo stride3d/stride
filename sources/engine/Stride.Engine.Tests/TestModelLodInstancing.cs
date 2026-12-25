@@ -11,11 +11,13 @@ using Stride.Graphics;
 using Stride.Graphics.Regression;
 using Stride.Rendering;
 using Stride.Rendering.Compositing;
+using Stride.Rendering.Lights;
 using Stride.Rendering.Materials;
 using Stride.Rendering.Materials.ComputeColors;
 using Stride.Rendering.ProceduralModels;
 using Stride.Rendering.Shadows;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Engine.Tests;
 
@@ -33,6 +35,17 @@ public class TestModelLodInstancing : GameTestBase
     private SceneCameraRenderer cameraRenderer;
     private bool modelHasLevels = true;
     private bool modelOnTwoNodes;
+    private bool modelSkinned;
+    private float meshNodeScale = 1;
+    private float entityScale = 1;
+    private InstanceIdStage? instanceIdStage;
+    private bool secondCamera;
+    private bool readInstanceBuffers;
+    private Matrix4x4[] uploadedWorld;
+    private Matrix4x4[] uploadedWorldInverse;
+    private TestPickingRenderer pickingRenderer;
+    private bool pickingEnabled;
+    private bool shadowedWall;
     private Point[] pixelsToRead;
     private Color[] pixelColors;
 
@@ -75,12 +88,21 @@ public class TestModelLodInstancing : GameTestBase
             model.Materials.Add(CreateEmissiveMaterial(new Color4(0, 0, 1, 1)));
             model.Meshes.Add(new Mesh(model.Meshes[0]) { LodLevel = 1, MaterialIndex = 1 });
             model.Meshes.Add(new Mesh(model.Meshes[0]) { LodLevel = 2, MaterialIndex = 2 });
-            model.LodScreenSizes.Add(0.5f);
-            model.LodScreenSizes.Add(0.2f);
-            model.CullScreenSize = 0.05f;
+            model.Lods.Add(new ModelLod { ScreenSize = 0.5f });
+            model.Lods.Add(new ModelLod { ScreenSize = 0.2f });
+            model.Lods.Add(new ModelLod { ScreenSize = 0.05f });
+        }
+        if (instanceIdStage is { } stage)
+        {
+            for (int i = 0; i < model.Materials.Count; i++)
+                model.Materials[i] = CreateInstanceIdMaterial(stage);
         }
         if (modelOnTwoNodes)
             SpreadOverTwoNodes(model);
+        if (modelSkinned)
+            SkinToTwoNodes(model);
+        if (meshNodeScale != 1)
+            PutOnScaledNode(model, meshNodeScale);
         modelComponent = new ModelComponent { Model = model };
 
         entity = new Entity { modelComponent, new InstancingComponent { Type = instancingArray } };
@@ -93,9 +115,21 @@ public class TestModelLodInstancing : GameTestBase
         else
         {
             entity.Transform.Position = new Vector3(0, 0, -1);
-            entity.Transform.Rotation = Quaternion.RotationY(MathUtil.Pi);
+            entity.Transform.Rotation = Quaternion.CreateRotationY(MathUtil.Pi);
         }
+        entity.Transform.Scale = new Vector3(entityScale);
         scene.Entities.Add(entity);
+
+        if (secondCamera)
+        {
+            var renderer = new SceneCameraRenderer { Camera = cameraRenderer.Camera, Child = cameraRenderer.Child };
+            compositor.Game = new SceneRendererCollection { Children = { cameraRenderer, renderer } };
+        }
+
+        if (pickingEnabled)
+            AddPicking(compositor);
+        if (shadowedWall)
+            AddShadowedWall(scene);
 
         SceneSystem.SceneInstance = new SceneInstance(Services, scene);
         SceneSystem.GraphicsCompositor = compositor;
@@ -107,6 +141,66 @@ public class TestModelLodInstancing : GameTestBase
         {
             Attributes = { Emissive = new MaterialEmissiveMapFeature(new ComputeColor(color)) },
         });
+    }
+
+    /// <summary>
+    /// A material which outputs the colour of the instance ID, as the given shader stage sees it.
+    /// </summary>
+    private MaterialInstance CreateInstanceIdMaterial(InstanceIdStage stage)
+    {
+        var shader = stage == InstanceIdStage.Vertex ? "InstanceIdColorVertexStage" : "InstanceIdColorPixelStage";
+        var descriptor = new MaterialDescriptor
+        {
+            Attributes = { Emissive = new MaterialEmissiveMapFeature(new ComputeShaderClassColor { MixinReference = shader }) },
+        };
+        if (stage == InstanceIdStage.Vertex)
+        {
+            descriptor.Attributes.Displacement = new MaterialDisplacementMapFeature(new ComputeShaderClassScalar { MixinReference = "InstanceIdFromVertexStage" })
+            {
+                ScaleAndBias = false,
+            };
+        }
+        return Material.New(GraphicsDevice, descriptor);
+    }
+
+    private void AddPicking(GraphicsCompositor compositor)
+    {
+        var pickingStage = new RenderStage("Picking", "Picking");
+        compositor.RenderStages.Add(pickingStage);
+        var meshRenderFeature = compositor.RenderFeatures.OfType<MeshRenderFeature>().Single();
+        meshRenderFeature.RenderFeatures.Add(new TestPickingRenderFeature());
+        meshRenderFeature.RenderStageSelectors.Add(new SimpleGroupToRenderStageSelector
+        {
+            RenderStage = pickingStage,
+            EffectName = "TestPickingShadingEffect.Picking",
+        });
+        pickingRenderer = new TestPickingRenderer { RenderStage = pickingStage };
+        cameraRenderer.Child = new SceneRendererCollection { Children = { cameraRenderer.Child, pickingRenderer } };
+    }
+
+    /// <summary>
+    /// A white wall 14 units in front of the camera, and a light which casts shadows on it, half a unit to the right for
+    /// each unit of depth.
+    /// </summary>
+    private void AddShadowedWall(Scene scene)
+    {
+        var wall = new CubeProceduralModel().Generate(Services);
+        wall.Materials.Add(Material.New(GraphicsDevice, new MaterialDescriptor
+        {
+            Attributes =
+            {
+                Diffuse = new MaterialDiffuseMapFeature(new ComputeColor(new Color4(1, 1, 1, 1))),
+                DiffuseModel = new MaterialDiffuseLambertModelFeature(),
+            },
+        }));
+        var wallEntity = new Entity { new ModelComponent { Model = wall } };
+        wallEntity.Transform.Position = new Vector3(0, 0, -14.5f);
+        wallEntity.Transform.Scale = new Vector3(20, 20, 1);
+        scene.Entities.Add(wallEntity);
+
+        var light = new Entity { new LightComponent { Type = new LightDirectional { Shadow = { Enabled = true } } } };
+        light.Transform.Rotation = Quaternion.CreateRotationY(-MathF.Atan(0.5f));
+        scene.Entities.Add(light);
     }
 
     /// <summary>
@@ -123,6 +217,59 @@ public class TestModelLodInstancing : GameTestBase
             mesh.NodeIndex = 1;
             model.Meshes.Add(new Mesh(mesh) { NodeIndex = 2 });
         }
+        // The sphere of the cube does not cover the two nodes
+        model.BoundingSphere = default;
+    }
+
+    /// <summary>
+    /// Skins each mesh of the model to two bones which are both at the model's origin.
+    /// </summary>
+    private static void SkinToTwoNodes(Model model)
+    {
+        model.Skeleton = new Skeleton
+        {
+            Nodes = [CreateNode("Root", -1, 0), CreateNode("Left", 0, 0), CreateNode("Right", 0, 0)],
+        };
+        var bones = new[]
+        {
+            new MeshBoneDefinition { NodeIndex = 1, LinkToMeshMatrix = Matrix4x4.Identity },
+            new MeshBoneDefinition { NodeIndex = 2, LinkToMeshMatrix = Matrix4x4.Identity },
+        };
+        foreach (var mesh in model.Meshes)
+            mesh.Skinning = new MeshSkinningDefinition { Bones = bones };
+    }
+
+    /// <summary>
+    /// Puts each mesh of the model on a node of the given scale. The bones of a skinned mesh keep their transforms.
+    /// </summary>
+    private static void PutOnScaledNode(Model model, float scale)
+    {
+        model.Skeleton ??= new Skeleton { Nodes = [CreateNode("Root", -1, 0)] };
+        var node = CreateNode("Mesh", 0, 0);
+        node.Transform.Scale = new Vector3(scale);
+        var nodeIndex = model.Skeleton.Nodes.Length;
+        model.Skeleton.Nodes = [.. model.Skeleton.Nodes, node];
+        model.BoundingSphere = new BoundingSphere(Vector3.Zero, model.BoundingSphere.Radius * scale);
+        foreach (var mesh in model.Meshes)
+        {
+            mesh.NodeIndex = nodeIndex;
+            if (mesh.Skinning == null)
+                continue;
+
+            var bones = mesh.Skinning.Bones;
+            for (int i = 0; i < bones.Length; i++)
+                bones[i].LinkToMeshMatrix = Matrix4x4.CreateScale(scale);
+        }
+    }
+
+    /// <summary>
+    /// Moves the two child nodes of the root to the left and to the right of the model's origin.
+    /// </summary>
+    private void MoveNodesApart(float distance)
+    {
+        var nodes = modelComponent.Skeleton.NodeTransformations;
+        nodes[1].Transform.Position = new Vector3(-distance, 0, 0);
+        nodes[2].Transform.Position = new Vector3(distance, 0, 0);
     }
 
     private static ModelNodeDefinition CreateNode(string name, int parentIndex, float x)
@@ -147,6 +294,14 @@ public class TestModelLodInstancing : GameTestBase
             pixelColors = pixelsToRead.Select(point => pixels[point.Y * width + point.X]).ToArray();
             pixelsToRead = null;
         }
+
+        if (readInstanceBuffers)
+        {
+            var instancing = RenderModel.Instancing;
+            uploadedWorld = instancing.InstanceWorldBuffer.GetData<Matrix4x4>(GraphicsContext.CommandList);
+            uploadedWorldInverse = instancing.InstanceWorldInverseBuffer.GetData<Matrix4x4>(GraphicsContext.CommandList);
+            readInstanceBuffers = false;
+        }
     }
 
     private async Task<Color[]> ReadPixels(params Point[] points)
@@ -159,24 +314,44 @@ public class TestModelLodInstancing : GameTestBase
     }
 
     /// <summary>
+    /// Four instances, one in each quadrant of the screen, at levels 1, 0, 1 and 0. In a model with levels, the index of an
+    /// instance within its level is therefore not its index in the array.
+    /// </summary>
+    private void SetInstancesAtMixedLevels()
+    {
+        instancingArray.UpdateWorldMatrices(MixedLevelMatrices());
+    }
+
+    private Matrix4x4[] MixedLevelMatrices()
+    {
+        return
+        [
+            InstanceAt(new Vector3(-1.391f, 1.391f, -6.718f)),
+            InstanceAt(new Vector3(0.497f, 0.497f, -2.399f)),
+            InstanceAt(new Vector3(-1.391f, -1.391f, -6.718f)),
+            InstanceAt(new Vector3(0.497f, -0.497f, -2.399f)),
+        ];
+    }
+
+    /// <summary>
     /// The instance matrix which puts a cube of the given scale with its centre at the given position.
     /// </summary>
-    private Matrix InstanceAt(Vector3 position, float scale = 1)
+    private Matrix4x4 InstanceAt(Vector3 position, float scale = 1)
     {
         // With the others than Ignore, the entity is half a turn around Y and one unit ahead of the camera
         var translation = usage switch
         {
             ModelTransformUsage.PreMultiply => new Vector3(position.X, position.Y, position.Z + scale),
-            ModelTransformUsage.PostMultiply => new Vector3(-position.X, position.Y, -position.Z - 1),
+            ModelTransformUsage.PostMultiply => new Vector3(-position.X, position.Y, -position.Z - 1) / entityScale,
             _ => position,
         };
-        return Matrix.Scaling(scale) * Matrix.Translation(translation);
+        return Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(translation);
     }
 
     /// <summary>
     /// The instance matrix which puts a cube of the given scale at the given distance in front of the camera.
     /// </summary>
-    private Matrix InstanceAt(float distance, float scale = 1)
+    private Matrix4x4 InstanceAt(float distance, float scale = 1)
     {
         return InstanceAt(new Vector3(0, 0, -distance), scale);
     }
@@ -233,8 +408,8 @@ public class TestModelLodInstancing : GameTestBase
     private static void PlaceAt(RenderView view, float z, float direction)
     {
         var position = new Vector3(0, 0, z);
-        view.View = Matrix.LookAtRH(position, position + new Vector3(0, 0, direction), Vector3.UnitY);
-        view.Projection = Matrix.PerspectiveFovRH(MathUtil.PiOverFour, 1, 0.1f, 100);
+        view.View = Matrix4x4.CreateLookAt(position, position + new Vector3(0, 0, direction), Vector3.UnitY);
+        view.Projection = Matrix4x4.CreatePerspectiveFieldOfView(MathUtil.PiOverFour, 1, 0.1f, 100);
         view.ViewProjection = view.View * view.Projection;
         view.NearClipPlane = 0.1f;
         view.FarClipPlane = 100;
@@ -339,6 +514,128 @@ public class TestModelLodInstancing : GameTestBase
         });
     }
 
+    public enum InstanceIdStage
+    {
+        Vertex,
+        Pixel,
+    }
+
+    private static readonly Color[] InstanceIdColors = [Color.Red, new Color(0, 255, 0), Color.Blue, Color.White];
+
+    [Theory]
+    [InlineData(InstanceIdStage.Vertex, false)]
+    [InlineData(InstanceIdStage.Pixel, false)]
+    [InlineData(InstanceIdStage.Vertex, true)]
+    [InlineData(InstanceIdStage.Pixel, true)]
+    public void ShadersSeeTheIndexOfAnInstanceInTheArray(InstanceIdStage stage, bool hasLevels)
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore) { instanceIdStage = stage, modelHasLevels = hasLevels };
+        Run(game, async () =>
+        {
+            // The buffers then have to grow
+            game.SetInstances(2.5f);
+            await game.WaitFrames();
+            game.SetInstancesAtMixedLevels();
+            await game.WaitFrames();
+
+            var colors = await game.ReadPixels(QuadrantCenters);
+            Assert.Equal(InstanceIdColors, colors);
+        });
+    }
+
+    [Fact]
+    public void TheMatricesOfAllLevelsAndCamerasAreUploadedOnceInArrayOrder()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore) { secondCamera = true };
+        Run(game, async () =>
+        {
+            var matrices = game.MixedLevelMatrices();
+            game.instancingArray.UpdateWorldMatrices(matrices);
+            await game.WaitFrames();
+
+            game.readInstanceBuffers = true;
+            await game.WaitDrawnFrames(2);
+
+            Assert.Equal(2, game.RenderModel.Instancing.Views.Count);
+            Assert.Equal(matrices, game.uploadedWorld.Take(matrices.Length));
+            Assert.Equal(game.instancingArray.WorldInverseMatrices.Take(matrices.Length), game.uploadedWorldInverse.Take(matrices.Length));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PickingGivesTheIndexOfAnInstanceInTheArray(bool hasLevels)
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore) { pickingEnabled = true, modelHasLevels = hasLevels };
+        Run(game, async () =>
+        {
+            game.SetInstancesAtMixedLevels();
+            await game.WaitFrames();
+
+            var picked = QuadrantCenters.Select(point => game.pickingRenderer.Pixels[point.Y * TestPickingRenderer.Size + point.X].X);
+            Assert.Equal(new[] { 0, 1, 2, 3 }, picked.Select(value => (int)MathF.Round((value - TestPickingRenderFeature.ComponentId) * 1024)));
+        });
+    }
+
+    [Fact]
+    public void InstancesInUserBuffersHaveTheIndexOfTheirMatrices()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore) { instanceIdStage = InstanceIdStage.Pixel };
+        Run(game, async () =>
+        {
+            // The list of indices then has to grow
+            game.SetInstances(2.5f);
+            await game.WaitFrames();
+
+            var worldMatrices = game.MixedLevelMatrices();
+            var worldInverseMatrices = new Matrix4x4[worldMatrices.Length];
+            for (int i = 0; i < worldMatrices.Length; i++)
+                Matrix4x4.InvertSafe(worldMatrices[i], out worldInverseMatrices[i]);
+            var flags = BufferFlags.ShaderResource | BufferFlags.StructuredBuffer;
+            using var worldBuffer = Stride.Graphics.Buffer.New(game.GraphicsDevice, worldMatrices, flags, GraphicsResourceUsage.Default);
+            using var worldInverseBuffer = Stride.Graphics.Buffer.New(game.GraphicsDevice, worldInverseMatrices, flags, GraphicsResourceUsage.Default);
+            game.entity.Get<InstancingComponent>().Type = new InstancingUserBuffer
+            {
+                InstanceCount = worldMatrices.Length,
+                BoundingBox = new BoundingBox(new Vector3(-100), new Vector3(100)),
+                InstanceWorldBuffer = worldBuffer,
+                InstanceWorldInverseBuffer = worldInverseBuffer,
+            };
+            await game.WaitFrames();
+
+            var colors = await game.ReadPixels(QuadrantCenters);
+            Assert.Equal(InstanceIdColors, colors);
+
+            game.entity.Remove<InstancingComponent>();
+            await game.WaitFrames();
+        });
+    }
+
+    [Fact]
+    public void InstancesAtEachLevelCastTheirShadows()
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore) { shadowedWall = true };
+        Run(game, async () =>
+        {
+            // Levels 1, 0, 1 and 0
+            game.instancingArray.UpdateWorldMatrices(
+            [
+                game.InstanceAt(new Vector3(-2, 1.5f, -8)),
+                game.InstanceAt(new Vector3(-0.9f, 1, -3)),
+                game.InstanceAt(new Vector3(-2, -1.5f, -8)),
+                game.InstanceAt(new Vector3(-0.9f, -1, -3)),
+            ]);
+            await game.WaitFrames();
+            Assert.Equal(new[] { 1, 0, 1, 0 }, game.InstanceLevels(game.cameraRenderer.RenderView));
+
+            // The wall between the shadows, then the shadow of each instance
+            var colors = await game.ReadPixels(new Point(150, 128), new Point(150, 95), new Point(230, 106), new Point(150, 161), new Point(230, 150));
+            Assert.True(colors[0].R > 100, $"The wall is not lit: {colors[0]}");
+            Assert.All(colors.Skip(1), color => Assert.True(color.R < 40, $"A shadow is missing: {string.Join(", ", colors)}"));
+        });
+    }
+
     [Fact]
     public void TheInstancesOfOneLevelAreDrawnInOneBatch()
     {
@@ -436,7 +733,7 @@ public class TestModelLodInstancing : GameTestBase
             game.SetInstances(2.5f);
             await game.WaitFrames();
             var instancing = game.RenderModel.Instancing;
-            var buffer = instancing.GetViewInstances(game.cameraRenderer.RenderView).WorldBuffers[0];
+            var buffer = instancing.GetViewInstances(game.cameraRenderer.RenderView).IndexBuffers[0];
             Assert.False(buffer.IsDisposed);
 
             game.entity.Remove<InstancingComponent>();
@@ -457,7 +754,7 @@ public class TestModelLodInstancing : GameTestBase
             await game.WaitFrames();
             var instancing = game.RenderModel.Instancing;
             var oldView = game.cameraRenderer.RenderView;
-            var buffer = instancing.GetViewInstances(oldView).WorldBuffers[0];
+            var buffer = instancing.GetViewInstances(oldView).IndexBuffers[0];
 
             // Another camera renderer draws the same scene with its own view
             var renderer = new SceneCameraRenderer { Camera = game.cameraRenderer.Camera, Child = game.cameraRenderer.Child };
@@ -481,6 +778,81 @@ public class TestModelLodInstancing : GameTestBase
             await game.WaitFrames();
 
             Assert.Equal(new[] { 0, 1, 2 }, game.InstanceLevels(game.cameraRenderer.RenderView));
+        });
+    }
+
+    [Theory]
+    [InlineData(ModelTransformUsage.Ignore)]
+    [InlineData(ModelTransformUsage.PreMultiply)]
+    [InlineData(ModelTransformUsage.PostMultiply)]
+    public void SkinnedInstancesPickTheSameLevelsInEveryPose(ModelTransformUsage usage)
+    {
+        var game = new TestModelLodInstancing(usage) { modelSkinned = true };
+        Run(game, async () =>
+        {
+            // The second instance is twice as large
+            game.instancingArray.UpdateWorldMatrices([game.InstanceAt(7), game.InstanceAt(7, 2)]);
+            await game.WaitFrames();
+            var view = game.cameraRenderer.RenderView;
+            Assert.Equal(new[] { 1, 0 }, game.InstanceLevels(view));
+
+            // The sphere of the component grows from a radius of 0.87 to 2.87
+            game.MoveNodesApart(2);
+            await game.WaitFrames();
+            Assert.Equal(new[] { 1, 0 }, game.InstanceLevels(view));
+        });
+    }
+
+    [Theory]
+    // With Ignore, the instance matrix replaces the node, so only the cube itself counts
+    [InlineData(ModelTransformUsage.Ignore, 7)]
+    [InlineData(ModelTransformUsage.PreMultiply, 40)]
+    [InlineData(ModelTransformUsage.PostMultiply, 40)]
+    public void InstancesWithMeshesOnAnimatedNodesPickTheSameLevelInEveryPose(ModelTransformUsage usage, float distance)
+    {
+        var game = new TestModelLodInstancing(usage) { modelOnTwoNodes = true };
+        Run(game, async () =>
+        {
+            game.SetInstances(distance);
+            await game.WaitFrames();
+            var view = game.cameraRenderer.RenderView;
+            Assert.Equal(new[] { 1 }, game.InstanceLevels(view));
+
+            // The sphere of the component grows from a radius of 4.87 to 12.87
+            game.MoveNodesApart(12);
+            await game.WaitFrames();
+            Assert.Equal(new[] { 1 }, game.InstanceLevels(view));
+        });
+    }
+
+    [Theory]
+    [InlineData(ModelTransformUsage.Ignore, 1)]
+    [InlineData(ModelTransformUsage.PreMultiply, 0)]
+    [InlineData(ModelTransformUsage.PostMultiply, 0)]
+    public void TheScaleOfTheEntityScalesTheInstancesWhichUseIt(ModelTransformUsage usage, int level)
+    {
+        var game = new TestModelLodInstancing(usage) { entityScale = 2 };
+        Run(game, async () =>
+        {
+            game.SetInstances(7);
+            await game.WaitFrames();
+
+            Assert.Equal(new[] { level }, game.InstanceLevels(game.cameraRenderer.RenderView));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AScaledNodeDoesNotScaleInstancesWhichIgnoreTheWorld(bool skinned)
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore) { modelSkinned = skinned, meshNodeScale = 4 };
+        Run(game, async () =>
+        {
+            game.SetInstances(7);
+            await game.WaitFrames();
+
+            Assert.Equal(new[] { 1 }, game.InstanceLevels(game.cameraRenderer.RenderView));
         });
     }
 
@@ -646,8 +1018,9 @@ public class TestModelLodInstancing : GameTestBase
         Run(game, async () =>
         {
             // The entity, at distance 100, is below the Cull size; the instance is only known to the GPU
-            Matrix[] worldMatrices = [game.InstanceAt(2.5f)];
-            Matrix[] worldInverseMatrices = [Matrix.Invert(worldMatrices[0])];
+            Matrix4x4[] worldMatrices = [game.InstanceAt(2.5f)];
+            Matrix4x4.InvertSafe(worldMatrices[0], out var worldInverse);
+            Matrix4x4[] worldInverseMatrices = [worldInverse];
             await game.WaitFrames();
             var flags = BufferFlags.ShaderResource | BufferFlags.StructuredBuffer;
             using var worldBuffer = Stride.Graphics.Buffer.New(game.GraphicsDevice, worldMatrices, flags, GraphicsResourceUsage.Default);

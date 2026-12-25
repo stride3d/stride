@@ -27,6 +27,8 @@
 * THE SOFTWARE.
 */
 
+using System.Numerics;
+
 namespace Stride.Core.Mathematics;
 
 /*
@@ -65,8 +67,8 @@ public static class CollisionHelper
     /// <param name="vertex1">The first vertex to test.</param>
     /// <param name="vertex2">The second vertex to test.</param>
     /// <param name="vertex3">The third vertex to test.</param>
-    /// <param name="result">When the method completes, contains the closest point between the two objects.</param>
-    public static void ClosestPointPointTriangle(ref readonly Vector3 point, ref readonly Vector3 vertex1, ref readonly Vector3 vertex2, ref readonly Vector3 vertex3, out Vector3 result)
+    /// <returns>The closest point between the two objects.</returns>
+    public static Vector3 ClosestPointPointTriangle(Vector3 point, Vector3 vertex1, Vector3 vertex2, Vector3 vertex3)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 136
@@ -80,8 +82,7 @@ public static class CollisionHelper
         float d2 = Vector3.Dot(ac, ap);
         if (d1 <= 0.0f && d2 <= 0.0f)
         {
-            result = vertex1; //Barycentric coordinates (1,0,0)
-            return;
+            return vertex1; //Barycentric coordinates (1,0,0)
         }
 
         //Check if P in vertex region outside B
@@ -90,8 +91,7 @@ public static class CollisionHelper
         float d4 = Vector3.Dot(ac, bp);
         if (d3 >= 0.0f && d4 <= d3)
         {
-            result = vertex2; // barycentric coordinates (0,1,0)
-            return;
+            return vertex2; // barycentric coordinates (0,1,0)
         }
 
         //Check if P in edge region of AB, if so return projection of P onto AB
@@ -99,8 +99,7 @@ public static class CollisionHelper
         if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f)
         {
             float v = d1 / (d1 - d3);
-            result = vertex1 + (v * ab); //Barycentric coordinates (1-v,v,0)
-            return;
+            return vertex1 + (v * ab); //Barycentric coordinates (1-v,v,0)
         }
 
         //Check if P in vertex region outside C
@@ -109,8 +108,7 @@ public static class CollisionHelper
         float d6 = Vector3.Dot(ac, cp);
         if (d6 >= 0.0f && d5 <= d6)
         {
-            result = vertex3; //Barycentric coordinates (0,0,1)
-            return;
+            return vertex3; //Barycentric coordinates (0,0,1)
         }
 
         //Check if P in edge region of AC, if so return projection of P onto AC
@@ -118,8 +116,7 @@ public static class CollisionHelper
         if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f)
         {
             float w = d2 / (d2 - d6);
-            result = vertex1 + (w * ac); //Barycentric coordinates (1-w,0,w)
-            return;
+            return vertex1 + (w * ac); //Barycentric coordinates (1-w,0,w)
         }
 
         //Check if P in edge region of BC, if so return projection of P onto BC
@@ -127,15 +124,14 @@ public static class CollisionHelper
         if (va <= 0.0f && d4 >= d3 && d5 >= d6)
         {
             float w = (d4 - d3) / (d4 - d3 + (d5 - d6));
-            result = vertex2 + (w * (vertex3 - vertex2)); //Barycentric coordinates (0,1-w,w)
-            return;
+            return vertex2 + (w * (vertex3 - vertex2)); //Barycentric coordinates (0,1-w,w)
         }
 
         //P inside face region. Compute Q through its barycentric coordinates (u,v,w)
         float denom = 1.0f / (va + vb + vc);
         float v2 = vb * denom;
         float w2 = vc * denom;
-        result = vertex1 + (ab * v2) + (ac * w2); //= u*vertex1 + v*vertex2 + w*vertex3, u = va * denom = 1.0f - v - w
+        return vertex1 + (ab * v2) + (ac * w2); //= u*vertex1 + v*vertex2 + w*vertex3, u = va * denom = 1.0f - v - w
     }
 
     /// <summary>
@@ -143,16 +139,16 @@ public static class CollisionHelper
     /// </summary>
     /// <param name="plane">The plane to test.</param>
     /// <param name="point">The point to test.</param>
-    /// <param name="result">When the method completes, contains the closest point between the two objects.</param>
-    public static void ClosestPointPlanePoint(ref readonly Plane plane, ref readonly Vector3 point, out Vector3 result)
+    /// <returns>The closest point between the two objects.</returns>
+    public static Vector3 ClosestPointPlanePoint(Plane plane, Vector3 point)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 126
 
-        Vector3.Dot(in plane.Normal, in point, out var dot);
+        var dot = Vector3.Dot(plane.Normal, point);
         float t = dot + plane.D;
 
-        result = point - (t * plane.Normal);
+        return point - (t * plane.Normal);
     }
 
     /// <summary>
@@ -160,14 +156,13 @@ public static class CollisionHelper
     /// </summary>
     /// <param name="box">The box to test.</param>
     /// <param name="point">The point to test.</param>
-    /// <param name="result">When the method completes, contains the closest point between the two objects.</param>
-    public static void ClosestPointBoxPoint(ref readonly BoundingBox box, ref readonly Vector3 point, out Vector3 result)
+    /// <returns>The closest point between the two objects.</returns>
+    public static Vector3 ClosestPointBoxPoint(in BoundingBox box, Vector3 point)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 130
 
-        Vector3.Max(in point, in box.Minimum, out var temp);
-        Vector3.Min(ref temp, in box.Maximum, out result);
+        return Vector3.Min(Vector3.Max(point, box.Minimum), box.Maximum);
     }
 
     /// <summary>
@@ -175,16 +170,16 @@ public static class CollisionHelper
     /// </summary>
     /// <param name="sphere">The bounding sphere.</param>
     /// <param name="point">The point to test.</param>
-    /// <param name="result">When the method completes, contains the closest point between the two objects;
-    /// or, if the point is directly in the center of the sphere, contains <see cref="Vector3.Zero"/>.</param>
-    public static void ClosestPointSpherePoint(ref readonly BoundingSphere sphere, ref readonly Vector3 point, out Vector3 result)
+    /// <returns>The closest point between the two objects;
+    /// or, if the point is directly in the center of the sphere, <see cref="Vector3.Zero"/>.</returns>
+    public static Vector3 ClosestPointSpherePoint(in BoundingSphere sphere, Vector3 point)
     {
         //Source: Jorgy343
         //Reference: None
 
         //Get the unit direction from the sphere's center to the point.
-        Vector3.Subtract(in point, in sphere.Center, out result);
-        result.Normalize();
+        var result = point - sphere.Center;
+        result = Vector3.NormalizeSafe(result);
 
         //Multiply the unit direction by the sphere's radius to get a vector
         //the length of the sphere.
@@ -192,6 +187,7 @@ public static class CollisionHelper
 
         //Add the sphere's center to the direction to get a point on the sphere.
         result += sphere.Center;
+        return result;
     }
 
     /// <summary>
@@ -199,21 +195,21 @@ public static class CollisionHelper
     /// </summary>
     /// <param name="sphere1">The first sphere to test.</param>
     /// <param name="sphere2">The second sphere to test.</param>
-    /// <param name="result">When the method completes, contains the closest point between the two objects;
-    /// or, if the point is directly in the center of the sphere, contains <see cref="Vector3.Zero"/>.</param>
+    /// <returns>The closest point between the two objects;
+    /// or, if the point is directly in the center of the sphere, <see cref="Vector3.Zero"/>.</returns>
     /// <remarks>
     /// If the two spheres are overlapping, but not directly ontop of each other, the closest point
     /// is the 'closest' point of intersection. This can also be considered is the deepest point of
     /// intersection.
     /// </remarks>
-    public static void ClosestPointSphereSphere(ref readonly BoundingSphere sphere1, ref readonly BoundingSphere sphere2, out Vector3 result)
+    public static Vector3 ClosestPointSphereSphere(in BoundingSphere sphere1, in BoundingSphere sphere2)
     {
         //Source: Jorgy343
         //Reference: None
 
         //Get the unit direction from the first sphere's center to the second sphere's center.
-        Vector3.Subtract(in sphere2.Center, in sphere1.Center, out result);
-        result.Normalize();
+        var result = sphere2.Center - sphere1.Center;
+        result = Vector3.NormalizeSafe(result);
 
         //Multiply the unit direction by the first sphere's radius to get a vector
         //the length of the first sphere.
@@ -221,6 +217,7 @@ public static class CollisionHelper
 
         //Add the first sphere's center to the direction to get a point on the first sphere.
         result += sphere1.Center;
+        return result;
     }
 
     /// <summary>
@@ -229,12 +226,12 @@ public static class CollisionHelper
     /// <param name="plane">The plane to test.</param>
     /// <param name="point">The point to test.</param>
     /// <returns>The distance between the two objects.</returns>
-    public static float DistancePlanePoint(ref readonly Plane plane, ref readonly Vector3 point)
+    public static float DistancePlanePoint(Plane plane, Vector3 point)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 127
 
-        Vector3.Dot(in plane.Normal, in point, out var dot);
+        var dot = Vector3.Dot(plane.Normal, point);
         return dot + plane.D;
     }
 
@@ -244,7 +241,7 @@ public static class CollisionHelper
     /// <param name="box">The box to test.</param>
     /// <param name="point">The point to test.</param>
     /// <returns>The distance between the two objects.</returns>
-    public static float DistanceBoxPoint(ref readonly BoundingBox box, ref readonly Vector3 point)
+    public static float DistanceBoxPoint(in BoundingBox box, Vector3 point)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 131
@@ -275,7 +272,7 @@ public static class CollisionHelper
     /// <param name="box1">The first box to test.</param>
     /// <param name="box2">The second box to test.</param>
     /// <returns>The distance between the two objects.</returns>
-    public static float DistanceBoxBox(ref readonly BoundingBox box1, ref readonly BoundingBox box2)
+    public static float DistanceBoxBox(in BoundingBox box1, in BoundingBox box2)
     {
         //Source:
         //Reference:
@@ -327,12 +324,12 @@ public static class CollisionHelper
     /// <param name="sphere">The sphere to test.</param>
     /// <param name="point">The point to test.</param>
     /// <returns>The distance between the two objects.</returns>
-    public static float DistanceSpherePoint(ref readonly BoundingSphere sphere, ref readonly Vector3 point)
+    public static float DistanceSpherePoint(in BoundingSphere sphere, Vector3 point)
     {
         //Source: Jorgy343
         //Reference: None
 
-        Vector3.Distance(in sphere.Center, in point, out var distance);
+        var distance = Vector3.Distance(sphere.Center, point);
         distance -= sphere.Radius;
 
         return MathF.Max(distance, 0f);
@@ -344,12 +341,12 @@ public static class CollisionHelper
     /// <param name="sphere1">The first sphere to test.</param>
     /// <param name="sphere2">The second sphere to test.</param>
     /// <returns>The distance between the two objects.</returns>
-    public static float DistanceSphereSphere(ref readonly BoundingSphere sphere1, ref readonly BoundingSphere sphere2)
+    public static float DistanceSphereSphere(in BoundingSphere sphere1, in BoundingSphere sphere2)
     {
         //Source: Jorgy343
         //Reference: None
 
-        Vector3.Distance(in sphere1.Center, in sphere2.Center, out var distance);
+        var distance = Vector3.Distance(sphere1.Center, sphere2.Center);
         distance -= sphere1.Radius + sphere2.Radius;
 
         return MathF.Max(distance, 0f);
@@ -393,12 +390,12 @@ public static class CollisionHelper
     /// <param name="ray">The ray to test.</param>
     /// <param name="point">The point to test.</param>
     /// <returns>Whether the two objects intersect.</returns>
-    public static bool RayIntersectsPoint(ref readonly Ray ray, ref readonly Vector3 point)
+    public static bool RayIntersectsPoint(in Ray ray, Vector3 point)
     {
         //Source: RayIntersectsSphere
         //Reference: None
 
-        Vector3.Subtract(in ray.Position, in point, out var m);
+        var m = ray.Position - point;
 
         //Same thing as RayIntersectsSphere except that the radius of the sphere (point)
         //is the epsilon for zero.
@@ -431,12 +428,12 @@ public static class CollisionHelper
     /// of the second ray, det denotes the determinant of a matrix, x denotes the cross
     /// product, [ ] denotes a matrix, and || || denotes the length or magnitude of a vector.
     /// </remarks>
-    public static bool RayIntersectsRay(ref readonly Ray ray1, ref readonly Ray ray2, out Vector3 point)
+    public static bool RayIntersectsRay(in Ray ray1, in Ray ray2, out Vector3 point)
     {
         //Source: Real-Time Rendering, Third Edition
         //Reference: Page 780
 
-        Vector3.Cross(in ray1.Direction, in ray2.Direction, out var cross);
+        var cross = Vector3.Cross(ray1.Direction, ray2.Direction);
         float denominator = cross.Length();
 
         //Lines are parallel.
@@ -517,12 +514,12 @@ public static class CollisionHelper
     /// <param name="distance">When the method completes, contains the distance of the intersection,
     /// or 0 if there was no intersection.</param>
     /// <returns>Whether the two objects intersect.</returns>
-    public static bool RayIntersectsPlane(ref readonly Ray ray, ref readonly Plane plane, out float distance)
+    public static bool RayIntersectsPlane(in Ray ray, Plane plane, out float distance)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 175
 
-        Vector3.Dot(in plane.Normal, in ray.Direction, out var direction);
+        var direction = Vector3.Dot(plane.Normal, ray.Direction);
 
         if (MathF.Abs(direction) < MathUtil.ZeroTolerance)
         {
@@ -530,7 +527,7 @@ public static class CollisionHelper
             return false;
         }
 
-        Vector3.Dot(in plane.Normal, in ray.Position, out var position);
+        var position = Vector3.Dot(plane.Normal, ray.Position);
         distance = (-plane.D - position) / direction;
 
         if (distance < 0f)
@@ -555,15 +552,12 @@ public static class CollisionHelper
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static bool RayIntersectsPlane(ref readonly Ray ray, ref readonly Plane plane, out Vector3 point)
+    public static bool RayIntersectsPlane(in Ray ray, Plane plane, out Vector3 point)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 175
 
-        if (!RayIntersectsPlane(in ray, in plane, out         //Source: Real-Time Collision Detection by Christer Ericson
-        //Reference: Page 175
-
-        float distance))
+        if (!RayIntersectsPlane(ray, plane, out float distance))
         {
             point = Vector3.Zero;
             return false;
@@ -590,7 +584,7 @@ public static class CollisionHelper
     /// the ray, no intersection is assumed to have happened. In both cases of assumptions,
     /// this method returns false.
     /// </remarks>
-    public static bool RayIntersectsTriangle(ref readonly Ray ray, ref readonly Vector3 vertex1, ref readonly Vector3 vertex2, ref readonly Vector3 vertex3, out float distance)
+    public static bool RayIntersectsTriangle(in Ray ray, Vector3 vertex1, Vector3 vertex2, Vector3 vertex3, out float distance)
     {
         //Source: Fast Minimum Storage Ray / Triangle Intersection
         //Reference: http://www.cs.virginia.edu/~gfx/Courses/2003/ImageSynthesis/papers/Acceleration/Fast%20MinimumStorage%20RayTriangle%20Intersection.pdf
@@ -686,9 +680,9 @@ public static class CollisionHelper
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static bool RayIntersectsTriangle(ref readonly Ray ray, ref readonly Vector3 vertex1, ref readonly Vector3 vertex2, ref readonly Vector3 vertex3, out Vector3 point)
+    public static bool RayIntersectsTriangle(in Ray ray, Vector3 vertex1, Vector3 vertex2, Vector3 vertex3, out Vector3 point)
     {
-        if (!RayIntersectsTriangle(in ray, in vertex1, in vertex2, in vertex3, out float distance))
+        if (!RayIntersectsTriangle(ray, vertex1, vertex2, vertex3, out float distance))
         {
             point = Vector3.Zero;
             return false;
@@ -707,7 +701,7 @@ public static class CollisionHelper
     /// <param name="normalAxis">The index of axis defining the normal of the rectangle in the world. This value should be 0, 1 or 2</param>
     /// <param name="intersectionPoint">The position of the intersection point in the world</param>
     /// <returns><value>true</value> if the ray and rectangle intersects.</returns>
-    public static bool RayIntersectsRectangle(ref readonly Ray ray, ref readonly Matrix rectangleWorldMatrix, ref readonly Vector3 rectangleSize, int normalAxis, out Vector3 intersectionPoint)
+    public static bool RayIntersectsRectangle(in Ray ray, in Matrix4x4 rectangleWorldMatrix, Vector3 rectangleSize, int normalAxis, out Vector3 intersectionPoint)
     {
         bool intersects;
 
@@ -731,13 +725,13 @@ public static class CollisionHelper
                 throw new ArgumentOutOfRangeException(nameof(normalAxis));
         }
 
-        var rectanglePosition = new Vector3(rectangleWorldMatrix.M41, rectangleWorldMatrix.M42, rectangleWorldMatrix.M43);
+        var rectanglePosition = rectangleWorldMatrix.Translation;
 
-        var normalRowStart = normalAxis << 2;
-        var plane = new Plane(rectanglePosition, new Vector3(rectangleWorldMatrix[normalRowStart], rectangleWorldMatrix[normalRowStart + 1], rectangleWorldMatrix[normalRowStart + 2]));
+        var normal = rectangleWorldMatrix[normalAxis].AsVector3();
+        var plane = new Plane(normal, -Vector3.Dot(normal, rectanglePosition));
 
         // early exist the planes were parallels 
-        if (!plane.Intersects(in ray, out intersectionPoint))
+        if (!plane.Intersects(ray, out intersectionPoint))
             return false;
 
         // the position of the intersection point with respect to the rectangle center
@@ -746,8 +740,8 @@ public static class CollisionHelper
         // optimization for the simple but very frequent case where the element is not rotated
         if (rectangleWorldMatrix is { M12: 0, M13: 0, M21: 0, M23: 0, M31: 0, M32: 0 })
         {
-            var halfSize1 = MathF.Abs(rectangleWorldMatrix[(testAxis1 << 2) + testAxis1] * rectangleSize[testAxis1] / 2f);
-            var halfSize2 = MathF.Abs(rectangleWorldMatrix[(testAxis2 << 2) + testAxis2] * rectangleSize[testAxis2] / 2f);
+            var halfSize1 = MathF.Abs(rectangleWorldMatrix[testAxis1, testAxis1] * rectangleSize[testAxis1] / 2f);
+            var halfSize2 = MathF.Abs(rectangleWorldMatrix[testAxis2, testAxis2] * rectangleSize[testAxis2] / 2f);
 
             return -halfSize1 <= intersectionInRectangle[testAxis1] && intersectionInRectangle[testAxis1] <= halfSize1 &&
                          -halfSize2 <= intersectionInRectangle[testAxis2] && intersectionInRectangle[testAxis2] <= halfSize2;
@@ -765,8 +759,8 @@ public static class CollisionHelper
             var normalSign = MathF.Sign(plane.Normal[normalTestIndex]);
 
             // the base vector
-            var base1 = rectangleSize[testAxis1] * new Vector3(rectangleWorldMatrix[testAxis1 << 2], rectangleWorldMatrix[(testAxis1 << 2) + 1], rectangleWorldMatrix[(testAxis1 << 2) + 2]) / 2;
-            var base2 = rectangleSize[testAxis2] * new Vector3(rectangleWorldMatrix[testAxis2 << 2], rectangleWorldMatrix[(testAxis2 << 2) + 1], rectangleWorldMatrix[(testAxis2 << 2) + 2]) / 2;
+            var base1 = rectangleSize[testAxis1] * rectangleWorldMatrix[testAxis1].AsVector3() / 2;
+            var base2 = rectangleSize[testAxis2] * rectangleWorldMatrix[testAxis2].AsVector3() / 2;
 
             // build the first triangle and perform the test
             var v1 = -base1 - base2 - intersectionInRectangle;
@@ -800,7 +794,7 @@ public static class CollisionHelper
     /// <param name="distance">When the method completes, contains the distance of the intersection,
     /// or 0 if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static bool RayIntersectsBox(ref readonly Ray ray, ref readonly BoundingBox box, out float distance)
+    public static bool RayIntersectsBox(in Ray ray, in BoundingBox box, out float distance)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 179
@@ -906,9 +900,9 @@ public static class CollisionHelper
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static bool RayIntersectsBox(ref readonly Ray ray, ref readonly BoundingBox box, out Vector3 point)
+    public static bool RayIntersectsBox(in Ray ray, in BoundingBox box, out Vector3 point)
     {
-        if (!RayIntersectsBox(in ray, in box, out float distance))
+        if (!RayIntersectsBox(ray, box, out float distance))
         {
             point = Vector3.Zero;
             return false;
@@ -926,12 +920,12 @@ public static class CollisionHelper
     /// <param name="distance">When the method completes, contains the distance of the intersection,
     /// or 0 if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static bool RayIntersectsSphere(ref readonly Ray ray, ref readonly BoundingSphere sphere, out float distance)
+    public static bool RayIntersectsSphere(in Ray ray, in BoundingSphere sphere, out float distance)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 177
 
-        Vector3.Subtract(in ray.Position, in sphere.Center, out var m);
+        var m = ray.Position - sphere.Center;
 
         float b = Vector3.Dot(m, ray.Direction);
         float c = Vector3.Dot(m, m) - (sphere.Radius * sphere.Radius);
@@ -966,9 +960,9 @@ public static class CollisionHelper
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static bool RayIntersectsSphere(ref readonly Ray ray, ref readonly BoundingSphere sphere, out Vector3 point)
+    public static bool RayIntersectsSphere(in Ray ray, in BoundingSphere sphere, out Vector3 point)
     {
-        if (!RayIntersectsSphere(in ray, in sphere, out float distance))
+        if (!RayIntersectsSphere(ray, sphere, out float distance))
         {
             point = Vector3.Zero;
             return false;
@@ -984,9 +978,9 @@ public static class CollisionHelper
     /// <param name="plane">The plane to test.</param>
     /// <param name="point">The point to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static PlaneIntersectionType PlaneIntersectsPoint(ref readonly Plane plane, ref readonly Vector3 point)
+    public static PlaneIntersectionType PlaneIntersectsPoint(Plane plane, Vector3 point)
     {
-        Vector3.Dot(in plane.Normal, in point, out var distance);
+        var distance = Vector3.Dot(plane.Normal, point);
         distance += plane.D;
 
         if (distance > 0f)
@@ -1004,13 +998,13 @@ public static class CollisionHelper
     /// <param name="plane1">The first plane to test.</param>
     /// <param name="plane2">The second plane to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static bool PlaneIntersectsPlane(ref readonly Plane plane1, ref readonly Plane plane2)
+    public static bool PlaneIntersectsPlane(Plane plane1, Plane plane2)
     {
-        Vector3.Cross(in plane1.Normal, in plane2.Normal, out var direction);
+        var direction = Vector3.Cross(plane1.Normal, plane2.Normal);
 
         //If direction is the zero vector, the planes are parallel and possibly
         //coincident. It is not an intersection. The dot product will tell us.
-        Vector3.Dot(ref direction, ref direction, out var denominator);
+        var denominator = Vector3.Dot(direction, direction);
 
         return MathF.Abs(denominator) >= MathUtil.ZeroTolerance;
     }
@@ -1028,16 +1022,16 @@ public static class CollisionHelper
     /// a line in three dimensions which has no real origin. The ray is considered valid when
     /// both the positive direction is used and when the negative direction is used.
     /// </remarks>
-    public static bool PlaneIntersectsPlane(ref readonly Plane plane1, ref readonly Plane plane2, out Ray line)
+    public static bool PlaneIntersectsPlane(Plane plane1, Plane plane2, out Ray line)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 207
 
-        Vector3.Cross(in plane1.Normal, in plane2.Normal, out var direction);
+        var direction = Vector3.Cross(plane1.Normal, plane2.Normal);
 
         //If direction is the zero vector, the planes are parallel and possibly
         //coincident. It is not an intersection. The dot product will tell us.
-        Vector3.Dot(ref direction, ref direction, out var denominator);
+        var denominator = Vector3.Dot(direction, direction);
 
         if (MathF.Abs(denominator) < MathUtil.ZeroTolerance)
         {
@@ -1046,12 +1040,12 @@ public static class CollisionHelper
         }
 
         Vector3 temp = (plane2.D * plane1.Normal) - (plane1.D * plane2.Normal);
-        Vector3.Cross(ref temp, ref direction, out var point);
+        var point = Vector3.Cross(temp, direction);
         point /= denominator;
 
         line.Position = point;
         line.Direction = direction;
-        line.Direction.Normalize();
+        line.Direction = Vector3.NormalizeSafe(line.Direction);
 
         return true;
     }
@@ -1064,14 +1058,14 @@ public static class CollisionHelper
     /// <param name="vertex2">The second vertex of the triagnle to test.</param>
     /// <param name="vertex3">The third vertex of the triangle to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static PlaneIntersectionType PlaneIntersectsTriangle(ref readonly Plane plane, ref readonly Vector3 vertex1, ref readonly Vector3 vertex2, ref readonly Vector3 vertex3)
+    public static PlaneIntersectionType PlaneIntersectsTriangle(Plane plane, Vector3 vertex1, Vector3 vertex2, Vector3 vertex3)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 207
 
-        PlaneIntersectionType test1 = PlaneIntersectsPoint(in plane, in vertex1);
-        PlaneIntersectionType test2 = PlaneIntersectsPoint(in plane, in vertex2);
-        PlaneIntersectionType test3 = PlaneIntersectsPoint(in plane, in vertex3);
+        PlaneIntersectionType test1 = PlaneIntersectsPoint(plane, vertex1);
+        PlaneIntersectionType test2 = PlaneIntersectsPoint(plane, vertex2);
+        PlaneIntersectionType test3 = PlaneIntersectsPoint(plane, vertex3);
 
         if (test1 == PlaneIntersectionType.Front && test2 == PlaneIntersectionType.Front && test3 == PlaneIntersectionType.Front)
             return PlaneIntersectionType.Front;
@@ -1088,7 +1082,7 @@ public static class CollisionHelper
     /// <param name="plane">The plane to test.</param>
     /// <param name="box">The box to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static PlaneIntersectionType PlaneIntersectsBox(ref readonly Plane plane, ref readonly BoundingBox box)
+    public static PlaneIntersectionType PlaneIntersectsBox(Plane plane, in BoundingBox box)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 161
@@ -1103,7 +1097,7 @@ public static class CollisionHelper
         min.Y = (plane.Normal.Y >= 0.0f) ? box.Maximum.Y : box.Minimum.Y;
         min.Z = (plane.Normal.Z >= 0.0f) ? box.Maximum.Z : box.Minimum.Z;
 
-        Vector3.Dot(in plane.Normal, ref max, out var distance);
+        var distance = Vector3.Dot(plane.Normal, max);
 
         if (distance + plane.D > 0.0f)
             return PlaneIntersectionType.Front;
@@ -1122,12 +1116,12 @@ public static class CollisionHelper
     /// <param name="plane">The plane to test.</param>
     /// <param name="sphere">The sphere to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static PlaneIntersectionType PlaneIntersectsSphere(ref readonly Plane plane, ref readonly BoundingSphere sphere)
+    public static PlaneIntersectionType PlaneIntersectsSphere(Plane plane, in BoundingSphere sphere)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 160
 
-        Vector3.Dot(in plane.Normal, in sphere.Center, out var distance);
+        var distance = Vector3.Dot(plane.Normal, sphere.Center);
         distance += plane.D;
 
         if (distance > sphere.Radius)
@@ -1169,7 +1163,7 @@ public static class CollisionHelper
     /// <param name="box1">The first box to test.</param>
     /// <param name="box2">The second box to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static bool BoxIntersectsBox(ref readonly BoundingBox box1, ref readonly BoundingBox box2)
+    public static bool BoxIntersectsBox(in BoundingBox box1, in BoundingBox box2)
     {
         if (box1.Minimum.X > box2.Maximum.X || box2.Minimum.X > box1.Maximum.X)
             return false;
@@ -1189,12 +1183,12 @@ public static class CollisionHelper
     /// <param name="box">The box to test.</param>
     /// <param name="sphere">The sphere to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static bool BoxIntersectsSphere(ref readonly BoundingBox box, ref readonly BoundingSphere sphere)
+    public static bool BoxIntersectsSphere(in BoundingBox box, in BoundingSphere sphere)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 166
 
-        Vector3.Clamp(in sphere.Center, in box.Minimum, in box.Maximum, out var vector);
+        var vector = Vector3.Clamp(sphere.Center, box.Minimum, box.Maximum);
         float distance = Vector3.DistanceSquared(sphere.Center, vector);
 
         return distance <= sphere.Radius * sphere.Radius;
@@ -1208,15 +1202,15 @@ public static class CollisionHelper
     /// <param name="vertex2">The second vertex of the triagnle to test.</param>
     /// <param name="vertex3">The third vertex of the triangle to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static bool SphereIntersectsTriangle(ref readonly BoundingSphere sphere, ref readonly Vector3 vertex1, ref readonly Vector3 vertex2, ref readonly Vector3 vertex3)
+    public static bool SphereIntersectsTriangle(in BoundingSphere sphere, Vector3 vertex1, Vector3 vertex2, Vector3 vertex3)
     {
         //Source: Real-Time Collision Detection by Christer Ericson
         //Reference: Page 167
 
-        ClosestPointPointTriangle(in sphere.Center, in vertex1, in vertex2, in vertex3, out var point);
+        var point = ClosestPointPointTriangle(sphere.Center, vertex1, vertex2, vertex3);
         Vector3 v = point - sphere.Center;
 
-        Vector3.Dot(ref v, ref v, out var dot);
+        var dot = Vector3.Dot(v, v);
 
         return dot <= sphere.Radius * sphere.Radius;
     }
@@ -1227,7 +1221,7 @@ public static class CollisionHelper
     /// <param name="sphere1">First sphere to test.</param>
     /// <param name="sphere2">Second sphere to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public static bool SphereIntersectsSphere(ref readonly BoundingSphere sphere1, ref readonly BoundingSphere sphere2)
+    public static bool SphereIntersectsSphere(in BoundingSphere sphere1, in BoundingSphere sphere2)
     {
         float radiisum = sphere1.Radius + sphere2.Radius;
         return Vector3.DistanceSquared(sphere1.Center, sphere2.Center) <= radiisum * radiisum;
@@ -1239,7 +1233,7 @@ public static class CollisionHelper
     /// <param name="box">The box to test.</param>
     /// <param name="point">The point to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public static ContainmentType BoxContainsPoint(ref readonly BoundingBox box, ref readonly Vector3 point)
+    public static ContainmentType BoxContainsPoint(in BoundingBox box, Vector3 point)
     {
         if (box.Minimum.X <= point.X && box.Maximum.X >= point.X &&
             box.Minimum.Y <= point.Y && box.Maximum.Y >= point.Y &&
@@ -1282,7 +1276,7 @@ public static class CollisionHelper
     /// <param name="box1">The first box to test.</param>
     /// <param name="box2">The second box to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public static ContainmentType BoxContainsBox(ref readonly BoundingBox box1, ref readonly BoundingBox box2)
+    public static ContainmentType BoxContainsBox(in BoundingBox box1, in BoundingBox box2)
     {
         if (box1.Maximum.X < box2.Minimum.X || box1.Minimum.X > box2.Maximum.X)
             return ContainmentType.Disjoint;
@@ -1309,9 +1303,9 @@ public static class CollisionHelper
     /// <param name="box">The box to test.</param>
     /// <param name="sphere">The sphere to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public static ContainmentType BoxContainsSphere(ref readonly BoundingBox box, ref readonly BoundingSphere sphere)
+    public static ContainmentType BoxContainsSphere(in BoundingBox box, in BoundingSphere sphere)
     {
-        Vector3.Clamp(in sphere.Center, in box.Minimum, in box.Maximum, out var vector);
+        var vector = Vector3.Clamp(sphere.Center, box.Minimum, box.Maximum);
         float distance = Vector3.DistanceSquared(sphere.Center, vector);
 
         if (distance > sphere.Radius * sphere.Radius)
@@ -1333,7 +1327,7 @@ public static class CollisionHelper
     /// <param name="sphere">The sphere to test.</param>
     /// <param name="point">The point to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public static ContainmentType SphereContainsPoint(ref readonly BoundingSphere sphere, ref readonly Vector3 point)
+    public static ContainmentType SphereContainsPoint(in BoundingSphere sphere, Vector3 point)
     {
         if (Vector3.DistanceSquared(point, sphere.Center) <= sphere.Radius * sphere.Radius)
             return ContainmentType.Contains;
@@ -1349,19 +1343,19 @@ public static class CollisionHelper
     /// <param name="vertex2">The second vertex of the triagnle to test.</param>
     /// <param name="vertex3">The third vertex of the triangle to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public static ContainmentType SphereContainsTriangle(ref readonly BoundingSphere sphere, ref readonly Vector3 vertex1, ref readonly Vector3 vertex2, ref readonly Vector3 vertex3)
+    public static ContainmentType SphereContainsTriangle(in BoundingSphere sphere, Vector3 vertex1, Vector3 vertex2, Vector3 vertex3)
     {
         //Source: Jorgy343
         //Reference: None
 
-        ContainmentType test1 = SphereContainsPoint(in sphere, in vertex1);
-        ContainmentType test2 = SphereContainsPoint(in sphere, in vertex2);
-        ContainmentType test3 = SphereContainsPoint(in sphere, in vertex3);
+        ContainmentType test1 = SphereContainsPoint(sphere, vertex1);
+        ContainmentType test2 = SphereContainsPoint(sphere, vertex2);
+        ContainmentType test3 = SphereContainsPoint(sphere, vertex3);
 
         if (test1 == ContainmentType.Contains && test2 == ContainmentType.Contains && test3 == ContainmentType.Contains)
             return ContainmentType.Contains;
 
-        if (SphereIntersectsTriangle(in sphere, in vertex1, in vertex2, in vertex3))
+        if (SphereIntersectsTriangle(sphere, vertex1, vertex2, vertex3))
             return ContainmentType.Intersects;
 
         return ContainmentType.Disjoint;
@@ -1373,11 +1367,11 @@ public static class CollisionHelper
     /// <param name="sphere">The sphere to test.</param>
     /// <param name="box">The box to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public static ContainmentType SphereContainsBox(ref readonly BoundingSphere sphere, ref readonly BoundingBox box)
+    public static ContainmentType SphereContainsBox(in BoundingSphere sphere, in BoundingBox box)
     {
         Vector3 vector;
 
-        if (!BoxIntersectsSphere(in box, in sphere))
+        if (!BoxIntersectsSphere(box, sphere))
             return ContainmentType.Disjoint;
 
         float radiussquared = sphere.Radius * sphere.Radius;
@@ -1446,7 +1440,7 @@ public static class CollisionHelper
     /// <param name="sphere1">The first sphere to test.</param>
     /// <param name="sphere2">The second sphere to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public static ContainmentType SphereContainsSphere(ref readonly BoundingSphere sphere1, ref readonly BoundingSphere sphere2)
+    public static ContainmentType SphereContainsSphere(in BoundingSphere sphere1, in BoundingSphere sphere2)
     {
         float distance = Vector3.Distance(sphere1.Center, sphere2.Center);
 
@@ -1466,7 +1460,7 @@ public static class CollisionHelper
     /// <param name="frustum">The frustum.</param>
     /// <param name="boundingBoxExt">The bounding box ext.</param>
     /// <returns><c>true</c> if XXXX, <c>false</c> otherwise.</returns>
-    public static bool FrustumContainsBox(ref readonly BoundingFrustum frustum, ref readonly BoundingBoxExt boundingBoxExt)
+    public static bool FrustumContainsBox(in BoundingFrustum frustum, in BoundingBoxExt boundingBoxExt)
     {
         unsafe
         {
@@ -1546,7 +1540,7 @@ public static class CollisionHelper
     /// <param name="distance">The distance from the start of the ray.</param>
     /// <param name="point">The position of the collision.</param>
     /// <returns>Whether there was a hit.</returns>
-    public static bool GetNearestHit<T>(IEnumerable<T> objects, ref readonly Ray ray, out T hitObject, out float distance, out Vector3 point)
+    public static bool GetNearestHit<T>(IEnumerable<T> objects, in Ray ray, out T hitObject, out float distance, out Vector3 point)
         where T : struct, IIntersectableWithRay
     {
         bool hit = false;
@@ -1555,7 +1549,7 @@ public static class CollisionHelper
 
         foreach (var o in objects)
         {
-            if (o.Intersects(in ray, out float d) && (d < distance))
+            if (o.Intersects(ray, out float d) && (d < distance))
             {
                 distance = d;
                 hitObject = o;
@@ -1564,7 +1558,7 @@ public static class CollisionHelper
         }
 
         if (hit)
-            hitObject.Intersects(in ray, out point);
+            hitObject.Intersects(ray, out point);
         else
             point = default;
 

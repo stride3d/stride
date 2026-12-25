@@ -679,12 +679,12 @@ namespace Stride.Graphics.Regression
         }
 
         /// <summary>
-        ///   Filters out known harmless D3D11 debug layer warnings that cannot be avoided
-        ///   without significant refactoring.
+        ///   Filters out the warnings of the debug and validation layers that don't point to a fault of the engine.
         /// </summary>
         private static bool IsKnownHarmlessWarning(string text)
         {
-            return text.Contains("Live ");                        // D3D11/D3D12: ReportLiveObjects at shutdown
+            return text.Contains("Live ")                                          // D3D11/D3D12: ReportLiveObjects at shutdown
+                || text.Contains("Warning that validation is adjusting settings"); // Vulkan: GPU-assisted validation turns on what it needs
         }
 
         // Help text appended to gold comparison failures: a CompareGold pointer plus a ready

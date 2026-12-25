@@ -1,0 +1,114 @@
+name: "Release: Comment on Fixed Issues"
+
+# Comments "Released in Stride X.Y.Z" on the issues that an engine release fixes. List adds them
+# to the review issue, one closed issue that all releases use. A maintainer ticks the ones to comment on,
+# then approves the run, and Comment posts the comments. See docs/build/releasing.md.
+
+on:
+  # Unlike the release event, it takes this file from the default branch, also for a release of master-X.Y
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [master, 'master-*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of a published engine release (e.g. releases/4.5.13)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  List:
+    # In a fork, only when run by hand
+    if: github.event_name == 'workflow_dispatch' || (github.repository == 'stride3d/stride' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write        # the review issue
+      pull-requests: read  # the issues that a pull request closes
+      actions: read        # the reviewers of the environment, and the runs of the other sections
+    # One at a time: they all write the review issue
+    concurrency:
+      group: released-issues-list
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      review-issue: ${{ steps.review.outputs.review-issue }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          filter: blob:none
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      # The Release run put the tag on its commit. One that only built has none.
+      - name: Find the release
+        id: release
+        env:
+          TAG: ${{ inputs.tag }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ -z "$TAG" ]; then
+            TAG=$(git tag --points-at "$RELEASE_SHA" --list 'releases/*' | sort -V | tail -n 1)
+          fi
+          [ -n "$TAG" ] || echo "::notice::The Release run published no release: nothing to do."
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: List the fixed issues
+        if: steps.release.outputs.tag != ''
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          # Says what is missing when the release has only a part of a fix. Without it: the titles of the commits.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_RELEASE_NOTES }}
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash || echo "::warning::The claude CLI could not be installed."
+          export PATH="$HOME/.local/bin:$PATH"
+          FROM=$(bash .github/scripts/previous-release.sh "$TAG" 'releases/*')
+          pwsh -NoProfile -File .github/scripts/released-issues.ps1 list -Repository "$GITHUB_REPOSITORY" -Tag "$TAG" -From "$FROM" -RunId "$GITHUB_RUN_ID"
+          cat released-issues/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.release.outputs.tag != ''
+        with:
+          name: released-issues
+          path: released-issues
+
+      - name: Open the review
+        id: review
+        if: steps.release.outputs.tag != ''
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: pwsh -NoProfile -File .github/scripts/released-issues.ps1 open-review -Repository "$GITHUB_REPOSITORY" -Tag "$TAG" -RunId "$GITHUB_RUN_ID"
+
+  Comment:
+    needs: List
+    if: needs.List.outputs.review-issue != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release-comments  # waits for a reviewer
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: released-issues
+          path: released-issues
+
+      - name: Post the comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.List.outputs.tag }}
+          REVIEW_ISSUE: ${{ needs.List.outputs.review-issue }}
+        run: pwsh -NoProfile -File .github/scripts/released-issues.ps1 post -Repository "$GITHUB_REPOSITORY" -Tag "$TAG" -RunId "$GITHUB_RUN_ID" -ReviewIssue "$REVIEW_ISSUE"

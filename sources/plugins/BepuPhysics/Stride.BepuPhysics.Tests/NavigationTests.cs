@@ -9,6 +9,7 @@ using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Graphics.Regression;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.BepuPhysics.Tests
 {

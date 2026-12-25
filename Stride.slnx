@@ -251,6 +251,9 @@
     <Project Path="sources/plugins/BulletPhysics/Stride.Physics.Tests/Stride.Physics.Tests.csproj" />
     <Project Path="sources/plugins/BulletPhysics/Stride.Physics/Stride.Physics.csproj" />
   </Folder>
+  <Folder Name="/80-Plugins/Embedding/">
+    <Project Path="sources/plugins/Embedding/Stride.WinUI/Stride.WinUI.csproj" />
+  </Folder>
   <Folder Name="/80-Plugins/Particles/">
     <Project Path="sources/plugins/Particles/Stride.Particles.Editor/Stride.Particles.Editor.csproj" />
     <Project Path="sources/plugins/Particles/Stride.Particles.Tests/Stride.Particles.Tests.csproj" />

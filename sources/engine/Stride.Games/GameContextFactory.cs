@@ -67,6 +67,28 @@ namespace Stride.Games
             return res;
         }
 
+        /// <summary>
+        /// Creates a game context for a WinUI 3 swap-chain panel.
+        /// </summary>
+        /// <param name="panel">The panel provider the game renders into.</param>
+        /// <param name="requestedWidth">The requested back-buffer width, in pixels.</param>
+        /// <param name="requestedHeight">The requested back-buffer height, in pixels.</param>
+        public static GameContext NewGameContextWinUI3(Stride.Graphics.ISwapChainPanelProvider panel, int requestedWidth = 0, int requestedHeight = 0)
+        {
+            return new GameContextWinUI3(panel, requestedWidth, requestedHeight);
+        }
+
+        /// <summary>
+        /// Creates a game context for a native platform view.
+        /// </summary>
+        /// <param name="surface">The native surface provider the game renders into.</param>
+        /// <param name="requestedWidth">The requested back-buffer width, in pixels.</param>
+        /// <param name="requestedHeight">The requested back-buffer height, in pixels.</param>
+        public static GameContext NewGameContextNativeSurface(Stride.Graphics.INativeSurfaceProvider surface, int requestedWidth = 0, int requestedHeight = 0)
+        {
+            return new GameContextNativeSurface(surface, requestedWidth, requestedHeight);
+        }
+
         public static GameContext NewGameContextiOS()
         {
 #if STRIDE_PLATFORM_IOS

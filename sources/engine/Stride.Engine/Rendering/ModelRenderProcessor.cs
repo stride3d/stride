@@ -148,10 +148,18 @@ namespace Stride.Rendering
             if (modelComponent.Model == null)
                 return;
 
-            renderModel.BoundingSphere = modelComponent.BoundingSphere;
-
             var modelViewHierarchy = modelComponent.Skeleton;
             var nodeTransformations = modelViewHierarchy.NodeTransformations;
+
+            var screenSizeSphere = modelComponent.BoundingSphere;
+            if (renderModel.UsesLod)
+            {
+                // The radius of the component sphere changes with the animation, so only its center is used
+                var modelSphere = new BoundingSphere(default, renderModel.Model.GetDefaultPoseRadius());
+                var entityWorld = nodeTransformations[0].LocalMatrix;
+                screenSizeSphere.Radius = BoundingSphere.Transform(modelSphere, entityWorld).Radius;
+            }
+            renderModel.BoundingSphere = screenSizeSphere;
 
             for (int sourceMeshIndex = 0; sourceMeshIndex < renderModel.Materials.Length; sourceMeshIndex++)
             {

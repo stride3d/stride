@@ -71,8 +71,7 @@ namespace Stride.Assets.Models
             importModelCommand.ShaderReadableBuffers = asset.ShaderReadableBuffers;
             importModelCommand.DeduplicateMaterials = asset.DeduplicateMaterials;
             importModelCommand.ModelModifiers = asset.Modifiers;
-            importModelCommand.LodScreenSizes = asset.LodScreenSizes;
-            importModelCommand.CullScreenSize = asset.CullScreenSize;
+            importModelCommand.Lods = asset.Lods;
 
             if (skeleton != null)
             {

@@ -74,7 +74,7 @@
     <Project Path="Templates/Packs/VFXPackage/VFXPackage.csproj" />
   </Folder>
   <Folder Name="/Templates/Platformer2D/">
-    <Project Path="Templates/Platformer2D/Platformer2D/Platformer2D.Game/Platformer2D.csproj" />
+    <Project Path="Templates/Platformer2D/Platformer2D/Platformer2D.Game/Platformer2D.Game.csproj" />
     <Project Path="Templates/Platformer2D/Platformer2D/Platformer2D.Windows/Platformer2D.Windows.csproj" />
   </Folder>
   <Folder Name="/Templates/ThirdPersonPlatformer/">

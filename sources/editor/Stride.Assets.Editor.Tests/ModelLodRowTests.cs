@@ -5,11 +5,12 @@ using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Assets.Models;
 using Stride.Core.IO;
 using Stride.Core.Presentation.Quantum.ViewModels;
+using Stride.Rendering;
 
 namespace Stride.Assets.Editor.Tests;
 
 /// <summary>
-/// The property grid of the Model asset edits the Screen size thresholds of its LOD levels and its Cull size.
+/// The property grid of the Model asset edits the Screen size of its LOD levels.
 /// </summary>
 public sealed class ModelLodRowTests
 {
@@ -17,29 +18,16 @@ public sealed class ModelLodRowTests
     public async Task EditingAThresholdWritesItToTheAssetAndUndoRestoresIt()
     {
         var model = new ModelAsset { Source = new UFile("model.fbx") };
-        model.LodScreenSizes.Add(0.5f);
-        model.LodScreenSizes.Add(0.25f);
+        model.Lods.Add(new ModelLod { ScreenSize = 0.5f });
+        model.Lods.Add(new ModelLod { ScreenSize = 0.25f });
         await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true, ("Model", model));
         var asset = (ModelAsset)fixture.Asset("Model").Asset;
         var root = await fixture.PropertiesOf(fixture.Asset("Model"));
 
-        root.GetChild(nameof(ModelAsset.LodScreenSizes))!.Children.ElementAt(1).NodeValue = 0.1f;
+        root.GetChild(nameof(ModelAsset.Lods))!.Children.ElementAt(1).GetChild(nameof(ModelLod.ScreenSize))!.NodeValue = 0.1f;
 
-        Assert.Equal([0.5f, 0.1f], asset.LodScreenSizes);
+        Assert.Equal([0.5f, 0.1f], asset.Lods.Select(x => x.ScreenSize));
         fixture.Session.UndoRedoService.Undo();
-        Assert.Equal([0.5f, 0.25f], asset.LodScreenSizes);
-    }
-
-    [Fact]
-    public async Task EditingTheCullSizeWritesItToTheAsset()
-    {
-        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true,
-            ("Model", new ModelAsset { Source = new UFile("model.fbx") }));
-        var asset = (ModelAsset)fixture.Asset("Model").Asset;
-        var root = await fixture.PropertiesOf(fixture.Asset("Model"));
-
-        root.GetChild(nameof(ModelAsset.CullScreenSize))!.NodeValue = 0.02f;
-
-        Assert.Equal(0.02f, asset.CullScreenSize);
+        Assert.Equal([0.5f, 0.25f], asset.Lods.Select(x => x.ScreenSize));
     }
 }

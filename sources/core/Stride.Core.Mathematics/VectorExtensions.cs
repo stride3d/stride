@@ -1,6 +1,8 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Numerics;
+
 namespace Stride.Core.Mathematics;
 
 /// <summary>
@@ -23,7 +25,7 @@ public static class VectorExtensions
     /// <param name="vector">the input vector</param>
     public static Vector2 XY(this Vector3 vector)
     {
-        return new Vector2(vector.X, vector.Y);
+        return vector.AsVector2();
     }
 
     /// <summary>
@@ -50,7 +52,7 @@ public static class VectorExtensions
     /// <param name="vector">the input vector</param>
     public static Vector2 XY(this Vector4 vector)
     {
-        return new Vector2(vector.X, vector.Y);
+        return vector.AsVector2();
     }
 
     /// <summary>
@@ -59,6 +61,6 @@ public static class VectorExtensions
     /// <param name="vector">the input vector</param>
     public static Vector3 XYZ(this Vector4 vector)
     {
-        return new Vector3(vector.X, vector.Y, vector.Z);
+        return vector.AsVector3();
     }
 }

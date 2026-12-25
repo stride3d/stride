@@ -7,6 +7,7 @@ using Stride.Assets.Presentation.ViewModels;
 using Stride.Core.Mathematics;
 using Stride.Engine;
 using static Stride.Assets.Editor.Tests.EntityHierarchyEditorTests;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.Tests;
 
@@ -20,7 +21,7 @@ public sealed class SceneEditingCommandsTests
 
     // A camera at (0, 2, 10) turned a quarter to the left: it looks along -X
     private static readonly Vector3 CameraPosition = new(0, 2, 10);
-    private static readonly Quaternion CameraRotation = Quaternion.RotationY(MathUtil.PiOverTwo);
+    private static readonly Quaternion CameraRotation = Quaternion.CreateRotationY(MathUtil.PiOverTwo);
 
     [Fact]
     public async Task MoveToViewPutsTheCenterOfTheSelectionInFrontOfTheCamera()
@@ -56,7 +57,7 @@ public sealed class SceneEditingCommandsTests
         var editor = await OpenEditorAsync(fixture);
         var (_, parent, child) = Place(fixture, editor);
         // The parent turns, and the child is scaled: the child still ends where the camera is, looking where it looks
-        Update(fixture, parent, nameof(TransformComponent.Rotation), Quaternion.RotationY(-MathUtil.PiOverFour));
+        Update(fixture, parent, nameof(TransformComponent.Rotation), Quaternion.CreateRotationY(-MathUtil.PiOverFour));
         Update(fixture, child, nameof(TransformComponent.Scale), new Vector3(2));
         editor.SelectedContent.Add(child);
         await editor.PropertiesRefreshCompletion;
@@ -137,7 +138,7 @@ public sealed class SceneEditingCommandsTests
     internal static Vector3 WorldPosition(EntityViewModel entity)
     {
         entity.AssetSideEntity.Transform.UpdateWorldMatrix();
-        return entity.AssetSideEntity.Transform.WorldMatrix.TranslationVector;
+        return entity.AssetSideEntity.Transform.WorldMatrix.Translation;
     }
 
     internal static void AssertNear(Vector3 expected, Vector3 actual)

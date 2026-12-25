@@ -31,6 +31,7 @@ using Stride.Assets.Editor.AssetEditors.EntityHierarchyEditor.Services;
 using Stride.Assets.Editor.AssetEditors.SceneEditor.Game;
 using Stride.Assets.Editor.AssetEditors.SceneEditor.Services;
 using Stride.Assets.Editor.AssetEditors.EntityHierarchyEditor.Game;
+using System.Numerics;
 
 namespace Stride.Physics.Editor
 {
@@ -365,7 +366,7 @@ namespace Stride.Physics.Editor
                         for (int i = 0; i < tileVertexList.Count; i++)
                         {
                             Vector3 position = tileVertexList[i] + offset;
-                            BoundingBox.Merge(ref bb, ref position, out bb);
+                            bb = BoundingBox.Merge(bb, position);
 
                             VertexPositionNormalTexture vert = new VertexPositionNormalTexture();
                             vert.Position = position;

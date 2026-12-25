@@ -16,6 +16,7 @@ using Stride.Rendering.Images;
 using Stride.Rendering.Lights;
 using Stride.Rendering.Shadows;
 using Stride.Rendering.SubsurfaceScattering;
+using System.Numerics;
 
 namespace Stride.Rendering.Compositing
 {
@@ -316,8 +317,8 @@ namespace Stride.Rendering.Compositing
                 if (viewCount == 2)
                 {
                     // Compute both view and projection matrices
-                    Span<Matrix> viewMatrices = stackalloc Matrix[2];
-                    Span<Matrix> projectionMatrices = stackalloc Matrix[2];
+                    Span<Matrix4x4> viewMatrices = stackalloc Matrix4x4[2];
+                    Span<Matrix4x4> projectionMatrices = stackalloc Matrix4x4[2];
                     virtualReality.ComputeViews(context, camera, viewMatrices, projectionMatrices);
                     var frameSize = virtualReality.FrameSize;
 

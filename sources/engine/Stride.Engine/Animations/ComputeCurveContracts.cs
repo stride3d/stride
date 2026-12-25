@@ -4,6 +4,7 @@
 #pragma warning disable SA1649 // File name must match first type name
 using Stride.Core;
 using Stride.Core.Mathematics;
+using System.Numerics;
 
 namespace Stride.Animations
 {
@@ -416,7 +417,7 @@ namespace Stride.Animations
         /// <inheritdoc/>
         protected override Quaternion Multiply(Quaternion a, Quaternion b)
         {
-            return a * b;
+            return Quaternion.Concatenate(a, b);
         }
     }
 
@@ -438,7 +439,7 @@ namespace Stride.Animations
         /// <inheritdoc/>
         public override void Linear(ref Color4 value1, ref Color4 value2, float t, out Color4 result)
         {
-            Color4.Lerp(ref value1, ref value2, t, out result);
+            result = Color4.Lerp(value1, value2, t);
         }
     }
 
@@ -487,7 +488,7 @@ namespace Stride.Animations
         /// <inheritdoc/>
         public override void Linear(ref Color4 value1, ref Color4 value2, float t, out Color4 result)
         {
-            Color4.Lerp(ref value1, ref value2, t, out result);
+            result = Color4.Lerp(value1, value2, t);
         }
     }
 

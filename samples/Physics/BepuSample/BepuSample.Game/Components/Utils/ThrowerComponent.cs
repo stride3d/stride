@@ -4,6 +4,7 @@
 using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Input;
+using System.Numerics;
 
 namespace BepuSample.Game.Components.Utils
 {
@@ -24,7 +25,7 @@ namespace BepuSample.Game.Components.Utils
 
             if (Input.IsKeyPressed(Keys.T))
             {
-                var forward = Vector3.TransformNormal(-Vector3.UnitZ, Matrix.RotationQuaternion(CameraEntity.Transform.GetWorldRot()));
+                var forward = Vector3.TransformNormal(-Vector3.UnitZ, Matrix4x4.CreateFromQuaternion(CameraEntity.Transform.GetWorldRot()));
 
                 Spawn(SpawnPosition.Transform.GetWorldPos(), (forward * Speed), new());
             }

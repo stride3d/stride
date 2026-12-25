@@ -52,7 +52,7 @@ inputs:
   model:
     description: Claude model id.
     required: false
-    default: claude-opus-5-5
+    default: claude-opus-5-6
   prompt-file:
     description: Prompt template path. Defaults to release-notes-prompt.md beside this action.
     required: false
@@ -142,35 +142,9 @@ runs:
         RELEASE_NAME="${VERSION_REF:-${TAG:-$TO}}"
         FROM="$INPUT_FROM"
         if [ -z "$FROM" ] && [ -n "$TAG_MATCH" ]; then
-          # Default 'from': the previous release by version, which may be on its release branch
-          # rather than an ancestor of TO (the work it already took from TO's branch is found
-          # below):
-          #  - a prerelease (4.5.15-beta) starts from the previous release of its X.Y, beta or stable
-          #    (4.5.14-beta, else 4.5.13); the first one of its X.Y (4.5.11-beta), from the previous
-          #    stable release (4.4.4);
-          #  - a stable release (4.5.13), from the previous stable release (4.4.4), skipping the
-          #    prereleases;
-          #  - a branch or a commit (master), from the highest stable release that doesn't contain it.
-          # Only X.Y.Z[.W] versions count, so old tags such as launcher/22 are never picked.
-          if [ -n "$VERSION_REF" ]; then
-            TO_VERSION="${VERSION_REF##*/}"
-            BASE="${TO_VERSION%%-*}"
-            MAJOR_MINOR_OF_TO=$(cut -d. -f1-2 <<< "$BASE")
-            # The highest tag whose version (v) passes the awk condition $2 and sorts below $1. sort -V
-            # compares digit runs as numbers (beta10 > beta9, 4.4.10 > 4.4.9).
-            tag_below() {
-              { git tag --list "$TAG_MATCH" | awk -F/ -v to="$TO_VERSION" -v base="$BASE" -v mm="$MAJOR_MINOR_OF_TO" "{ v = \$NF } $2 { print v \"\t\" \$0 }"
-                printf '%s\t\n' "$1"; } \
-                | sort -t$'\t' -k1,1V | awk -F'\t' '$2 == "" && !done { print prev; done = 1 } { prev = $2 }'
-            }
-            [ "$TO_VERSION" != "$BASE" ] && FROM=$(tag_below "$TO_VERSION" 'index(v, mm ".") == 1 && v ~ /^[0-9]+(\.[0-9]+)+(-.+)?$/ && v != to && v != base')
-            [ -z "$FROM" ] && FROM=$(tag_below "$BASE" 'v ~ /^[0-9]+(\.[0-9]+)+$/ && split(v, p, ".") >= 3 && v != base')
-          else
-            FROM=$(git tag --list "$TAG_MATCH" --no-contains "$TO" 2>/dev/null | awk -F/ '$NF ~ /^[0-9]+(\.[0-9]+)+$/ && split($NF, p, ".") >= 3' \
-              | sort -V | tail -n 1 || true)
-          fi
-          # Last resort (no stable release): nearest matching tag of any kind.
-          [ -z "$FROM" ] && FROM=$(git describe --tags --abbrev=0 --match "$TAG_MATCH" "$TO^" 2>/dev/null || true)
+          # The previous release may be on its release branch rather than an ancestor of TO: the work
+          # it already took from TO's branch is found below.
+          FROM=$(bash "$GITHUB_ACTION_PATH/../../scripts/previous-release.sh" "$VERSION_REF" "$TAG_MATCH" "$TO")
         fi
         if [ -z "$FROM" ]; then
           echo "::error::No 'from' ref given or derivable (tag-match '$TAG_MATCH'); cannot generate release notes."; exit 1
@@ -292,8 +266,8 @@ runs:
 
         The maintainers write release notes in the documentation, one file per minor version
         (`en/release-notes/4.4.md` covers 4.4.0 and its prereleases): its `## Highlights` present
-        the minor version, and its `## Changelog` has one entry per stable release, which may be
-        written before the release. The documentation is in `@DIR@`, one folder per source:
+        the minor version, and its `## Changelog` has one entry per release, which may be written
+        before the release. The documentation is in `@DIR@`, one folder per source:
 
         @INDEX@
 
@@ -1142,6 +1116,9 @@ runs:
             TOUR_WARNING="No tour was generated: the body has no intro and no Highlights."
           fi
         fi
+        if [ "$DOCS_NOTES" = "true" ] && [ -n "$MAJOR_MINOR" ] && [ -d "$DOCS_DIR/master" ] && [ ! -s "$DOCS_NOTES_PAGE" ]; then
+          TOUR_WARNING+="${TOUR_WARNING:+ }$DOCS_REPO master has no en/release-notes/$MAJOR_MINOR.md: create it, with the highlights and an empty \`## Changelog\`, then regenerate the notes of the release."
+        fi
         [ -n "$TOUR_WARNING" ] && echo "::warning::$TOUR_WARNING"
 
         # The links to the X.Y release notes and upgrade guide, when they exist: one line, after the
@@ -1367,14 +1344,14 @@ runs:
           fi
         fi
 
-        # The short form of this body (Discord, and the docs Changelog for a stable release), as it
-        # will be if the body is published as it is. Deploy writes it again from the published body.
+        # The short form of this body (Discord, and the docs Changelog for the engine), as it will be
+        # if the body is published as it is. Announce writes it again from the published body.
         COMPACT_DISCORD=""
         COMPACT_CHANGELOG=""
         if [ -n "$VERSION_REF" ]; then
           RELEASE_URL="https://github.com/$REPO/releases/tag/$VERSION_REF"
           COMPACT_DISCORD=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/compact-notes.ps1" -Body "$OUT" -Format discord -Version "${VERSION_REF##*/}" -Url "$RELEASE_URL" || true)
-          [ "$STABLE" = 1 ] && COMPACT_CHANGELOG=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/compact-notes.ps1" -Body "$OUT" -Format changelog -Version "${VERSION_REF##*/}" -Url "$RELEASE_URL" || true)
+          [ "$DOCS_NOTES" = "true" ] && COMPACT_CHANGELOG=$(pwsh -NoProfile -File "$GITHUB_ACTION_PATH/compact-notes.ps1" -Body "$OUT" -Format changelog -Version "${VERSION_REF##*/}" -Url "$RELEASE_URL" || true)
         fi
 
         # Keep the outputs in the step summary, so they survive a later hand-edit of the release

@@ -11,6 +11,7 @@ using Stride.Core.Mathematics;
 using Stride.Core.Yaml;
 using Stride.Importer.Common;
 using Stride.Rendering;
+using System.Numerics;
 
 namespace Stride.Assets.Models
 {
@@ -133,30 +134,24 @@ namespace Stride.Assets.Models
         private bool ShouldSerializeMorphTargetNames() => MorphTargetNames.Count > 0;
 
         /// <summary>
-        /// Gets the Screen sizes at which the LOD levels of the model change, in descending order.
+        /// Gets the settings of the LOD levels (<see cref="Model.Lods"/>): entry <c>i</c> belongs to level <c>i</c>.
         /// </summary>
+        /// <value>
+        /// Each level is drawn down to the Screen size of its entry. The Screen size of the entry of the last level is the Cull
+        /// size, and 0 means that the model is never culled. A missing entry counts as 0.
+        /// </value>
         /// <userdoc>
-        /// The Screen sizes (the height of the model on screen, divided by the height of the view) below which the model changes to
-        /// the next, less detailed LOD level. Enter them from the largest to the smallest. When empty, the model always draws level 0.
+        /// One entry for each LOD level, the first for level 0. A level is drawn down to its Screen size (the height of the model on
+        /// screen, divided by the height of the view), then the next, less detailed level is drawn. Enter the Screen sizes from the
+        /// largest to the smallest. The model is not drawn below the Screen size of the last level; 0 never culls it. A missing entry
+        /// counts as 0. When empty, the model always draws level 0.
         /// </userdoc>
         [DataMember(70)]
-        [Display("LOD screen sizes")]
-        public List<float> LodScreenSizes { get; } = new();
+        [MemberCollection(NotNullItems = true)]
+        public List<ModelLod> Lods { get; } = new();
 
-        // A model without LOD levels saves no list of their Screen sizes
-        private bool ShouldSerializeLodScreenSizes() => LodScreenSizes.Count > 0;
-
-        /// <summary>
-        /// Gets or sets the Screen size below which the model is not drawn, or 0 to draw it at every Screen size.
-        /// </summary>
-        /// <userdoc>
-        /// The model is not drawn when its Screen size is below this value. 0 draws the model at every Screen size.
-        /// </userdoc>
-        [DataMember(75)]
-        [Display("Cull size")]
-        [DefaultValue(0f)]
-        [DataMemberRange(minimum: 0)]
-        public float CullScreenSize { get; set; }
+        // A model without LOD settings saves no list of them
+        private bool ShouldSerializeLods() => Lods.Count > 0;
 
         /// <inheritdoc/>
         [DataMemberIgnore]

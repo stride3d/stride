@@ -29,7 +29,7 @@ public static class ClaudeVisionFallback
 {
     // Prices in dollars per million input and output tokens, for the estimated cost
     private static readonly Model FirstModel = new("claude-haiku-5-5", "Haiku 5.5", 0.10m, 0.50m);
-    private static readonly Model SecondModel = new("claude-sonnet-5-5", "Sonnet 5.5", 2m, 10m);
+    private static readonly Model SecondModel = new("claude-sonnet-5-6", "Sonnet 5.6", 2m, 10m);
     private const string Endpoint = "https://api.anthropic.com/v1/messages";
     private const string ApiVersion = "2023-06-01";
 
@@ -146,6 +146,13 @@ public static class ClaudeVisionFallback
                 {
                     using var doc = JsonDocument.Parse(respBody);
                     RecordUsage(model, doc.RootElement);
+                    // The answer never matched the schema: its content can't be used, but asking again can succeed
+                    if (doc.RootElement.GetProperty("stop_reason").GetString() == "schema_enforcement_failed")
+                    {
+                        if (attempt == maxAttempts)
+                            return new Verdict(false, $"no verdict after {maxAttempts} attempts (stop reason schema_enforcement_failed)");
+                        continue;
+                    }
                     // Response shape: { content: [..., { type: "text", text: <JSON of AnswerSchema> }] },
                     // other block types (e.g. thinking) are skipped
                     var text = string.Join("", doc.RootElement.GetProperty("content").EnumerateArray()

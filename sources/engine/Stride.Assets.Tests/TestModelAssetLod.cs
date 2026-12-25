@@ -20,7 +20,7 @@ using Xunit;
 namespace Stride.Assets.Tests;
 
 /// <summary>
-/// A model asset stores the Screen sizes of its LOD levels and its Cull size, and the compiled model has them.
+/// A model asset stores the settings of its LOD levels, and the compiled model has them.
 /// </summary>
 public sealed class TestModelAssetLod : IDisposable
 {
@@ -29,16 +29,13 @@ public sealed class TestModelAssetLod : IDisposable
     public void Dispose() => Directory.Delete(folder, true);
 
     [Fact]
-    public void ScreenSizesAndCullSizeAreSaved()
+    public void EntriesAreSaved()
     {
-        var asset = new ModelAsset { CullScreenSize = 0.01f };
-        asset.LodScreenSizes.Add(0.5f);
-        asset.LodScreenSizes.Add(0.2f);
+        var asset = CreateAsset(0.5f, 0.2f, 0.01f);
 
         var loaded = Load(Save(asset));
 
-        Assert.Equal([0.5f, 0.2f], loaded.LodScreenSizes);
-        Assert.Equal(0.01f, loaded.CullScreenSize);
+        Assert.Equal([0.5f, 0.2f, 0.01f], loaded.Lods.Select(x => x.ScreenSize));
     }
 
     [Fact]
@@ -46,19 +43,15 @@ public sealed class TestModelAssetLod : IDisposable
     {
         var yaml = Save(new ModelAsset());
 
-        Assert.DoesNotContain("LodScreenSizes", yaml);
-        Assert.DoesNotContain("CullScreenSize", yaml);
+        Assert.DoesNotContain("Lods", yaml);
         var loaded = Load(yaml);
-        Assert.Empty(loaded.LodScreenSizes);
-        Assert.Equal(0f, loaded.CullScreenSize);
+        Assert.Empty(loaded.Lods);
     }
 
     [Fact]
-    public void TheCompiledModelHasTheScreenSizesAndCullSize()
+    public void TheCompiledModelHasItsOwnCopyOfTheEntries()
     {
-        var asset = new ModelAsset { CullScreenSize = 0.01f };
-        asset.LodScreenSizes.Add(0.5f);
-        asset.LodScreenSizes.Add(0.2f);
+        var asset = CreateAsset(0.5f, 0.2f, 0.01f);
         using var context = CreateContext();
         var result = Prepare(context, asset);
         var buildPath = Path.Combine(folder, "Build");
@@ -77,8 +70,8 @@ public sealed class TestModelAssetLod : IDisposable
             var content = new ContentManager(new DatabaseFileProviderService(new DatabaseFileProvider(index, Builder.ObjectDatabase)));
             var model = content.Load<Model>("Model");
 
-            Assert.Equal([0.5f, 0.2f], model.LodScreenSizes);
-            Assert.Equal(0.01f, model.CullScreenSize);
+            Assert.Equal([0.5f, 0.2f, 0.01f], model.Lods.Select(x => x.ScreenSize));
+            Assert.NotSame(asset.Lods[0], model.Lods[0]);
         }
         finally
         {
@@ -87,18 +80,25 @@ public sealed class TestModelAssetLod : IDisposable
     }
 
     [Fact]
-    public void ScreenSizesAndCullSizeChangeTheBuildHash()
+    public void AChangedEntryChangesTheBuildHash()
     {
         var withoutLod = ComputeCommandHash(new ModelAsset());
-        var withSizes = new ModelAsset();
-        withSizes.LodScreenSizes.Add(0.5f);
-        var withOtherSizes = new ModelAsset();
-        withOtherSizes.LodScreenSizes.Add(0.4f);
+        var withEntry = ComputeCommandHash(CreateAsset(0.5f));
 
         Assert.Equal(withoutLod, ComputeCommandHash(new ModelAsset()));
-        Assert.NotEqual(withoutLod, ComputeCommandHash(withSizes));
-        Assert.NotEqual(ComputeCommandHash(withSizes), ComputeCommandHash(withOtherSizes));
-        Assert.NotEqual(withoutLod, ComputeCommandHash(new ModelAsset { CullScreenSize = 0.01f }));
+        Assert.Equal(withEntry, ComputeCommandHash(CreateAsset(0.5f)));
+        Assert.NotEqual(withoutLod, withEntry);
+        Assert.NotEqual(withoutLod, ComputeCommandHash(CreateAsset(0)));
+        Assert.NotEqual(withEntry, ComputeCommandHash(CreateAsset(0.4f)));
+        Assert.NotEqual(withEntry, ComputeCommandHash(CreateAsset(0.5f, 0.2f)));
+    }
+
+    private static ModelAsset CreateAsset(params float[] screenSizes)
+    {
+        var asset = new ModelAsset();
+        foreach (var screenSize in screenSizes)
+            asset.Lods.Add(new ModelLod { ScreenSize = screenSize });
+        return asset;
     }
 
     private static string Save(ModelAsset asset)

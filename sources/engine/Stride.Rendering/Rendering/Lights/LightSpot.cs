@@ -9,6 +9,7 @@ using Stride.Core.Annotations;
 using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Graphics;
+using System.Numerics;
 
 namespace Stride.Rendering.Lights
 {
@@ -136,6 +137,13 @@ namespace Stride.Rendering.Lights
         [DataMemberIgnore]
         internal float AngleOuterInRadians;
 
+        /// <summary>
+        /// The field of view of the projection of the light: <see cref="AngleOuterInRadians"/>, or the nearest angle that has one.
+        /// </summary>
+        // A script can set an angle of 0 or 180 degrees, for which CreatePerspectiveFieldOfView throws
+        [DataMemberIgnore]
+        internal float ProjectionFieldOfView => Math.Clamp(AngleOuterInRadians, MathUtil.ZeroTolerance, MathF.PI - MathUtil.ZeroTolerance);
+
         [DataMemberIgnore]
         internal float LightAngleOffset;
 
@@ -178,11 +186,11 @@ namespace Stride.Rendering.Lights
         {
             // Calculates the bouding box of the spot target
             var spotTarget = position + direction * Range;
-            var r = LightRadiusAtTarget * 1.73205080f; // * length(vector3(r,r,r))
+            var r = new Vector3(LightRadiusAtTarget * 1.73205080f); // * length(vector3(r,r,r))
             var box = new BoundingBox(spotTarget - r, spotTarget + r);
 
             // Merge it with the start of the bounding box
-            BoundingBox.Merge(ref box, ref position, out box);
+            box = BoundingBox.Merge(box, position);
             return box;
         }
 
@@ -196,8 +204,7 @@ namespace Stride.Rendering.Lights
             // We compute the sphere at target point where the size of light is the largest
             // TODO: Check if we can improve this calculation with a better model
             var targetPosition = new Vector4(position + direction * Range, 1.0f);
-            Vector4 projectedTarget;
-            Vector4.Transform(ref targetPosition, ref renderView.ViewProjection, out projectedTarget);
+            Vector4 projectedTarget = Vector4.Transform(targetPosition, renderView.ViewProjection);
 
             var d = MathF.Abs(projectedTarget.W) + 0.00001f;
             var r = Range * Math.Sin(MathUtil.DegreesToRadians(AngleOuter / 2.0f));
