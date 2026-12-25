@@ -55,7 +55,7 @@ internal sealed partial class UploadBuffer : IPooledBuffer
 ///   The upload buffers of a Graphics Device: the ones the GPU no longer reads, and the ones it reads until a sync point.
 /// </summary>
 /// <remarks>
-///   Each user fills buffers of its own: the batch of <see cref="ResourceUploader"/>, and each <see cref="CommandList"/>.
+///   Each user fills buffers of its own: each upload of <see cref="ResourceUploader"/>, and each <see cref="CommandList"/>.
 ///   A buffer is retired at the sync point of the submission that read it, and is free again once that sync point is
 ///   completed. The queues complete their sync points in any order between them, so any retired buffer can be the next
 ///   one to be free.

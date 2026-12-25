@@ -70,10 +70,6 @@ internal sealed unsafe class UploadLane : IDisposable
     private readonly Queue<(GpuSyncPoint SyncPoint, long Size)> inFlight = new();
     private long inFlightSize;
 
-    // The upload buffers filled since the last upload added, the last one still filled
-    private readonly List<UploadBuffer> batchBuffers = [];
-    private UploadBuffer uploadBuffer;
-
     /// <summary>
     ///   Gets the queue the pieces are submitted on.
     /// </summary>
@@ -141,7 +137,10 @@ internal sealed unsafe class UploadLane : IDisposable
     }
 
     /// <summary>
-    ///   Allocates memory in an upload buffer of the lane, for an upload recorded in it. Call under <see cref="ResourceUploader.Lock"/>.
+    ///   Allocates memory in an upload buffer that only the caller has, until <see cref="AddImage"/> or
+    ///   <see cref="AddBuffer"/> adds the upload that reads it. Call outside <see cref="ResourceUploader.Lock"/>, and
+    ///   write the data before taking it: creating a buffer and copying a large resource take a while, and each
+    ///   submission of the graphics queue needs the lock.
     /// </summary>
     /// <param name="size">The size of the memory, in bytes.</param>
     /// <param name="alignment">The alignment of the offset, or <c>0</c> for none.</param>
@@ -150,9 +149,26 @@ internal sealed unsafe class UploadLane : IDisposable
     /// <returns>The address of the memory, to write the data at.</returns>
     public nint AllocateUploadMemory(int size, int alignment, out UploadBuffer buffer, out int offset)
     {
-        var address = device.UploadBuffers.Allocate(ref uploadBuffer, batchBuffers, size, alignment, out offset);
-        buffer = uploadBuffer;
-        return address;
+        // A buffer of the current piece with room left. Taken out of the piece, it is retired with the piece of the new
+        // upload instead, which doesn't complete before
+        lock (uploader.Lock)
+        {
+            var buffers = current?.Buffers;
+            for (var i = (buffers?.Count ?? 0) - 1; i >= 0; i--)
+            {
+                buffer = buffers[i];
+                if (buffer.TryAllocate(size, alignment, out offset))
+                {
+                    buffers.RemoveAt(i);
+                    return buffer.MappedAddress + offset;
+                }
+            }
+        }
+
+        buffer = device.UploadBuffers.Acquire(size);
+        var allocated = buffer.TryAllocate(size, alignment, out offset);
+        Debug.Assert(allocated, "A new upload buffer is large enough for the allocation.");
+        return buffer.MappedAddress + offset;
     }
 
     /// <summary>
@@ -161,7 +177,8 @@ internal sealed unsafe class UploadLane : IDisposable
     /// </summary>
     /// <param name="texture">The Texture the upload writes, whose image moves to its layout <see cref="Texture.NativeLayout"/>.</param>
     /// <param name="size">The bytes the upload copies.</param>
-    public void AddImage(Texture texture, long size)
+    /// <param name="uploadBuffer">The buffer of <see cref="AllocateUploadMemory"/> the upload reads.</param>
+    public void AddImage(Texture texture, long size, UploadBuffer uploadBuffer)
     {
         var range = new VkImageSubresourceRange(texture.NativeImageAspect, baseMipLevel: 0, levelCount: uint.MaxValue, baseArrayLayer: 0, layerCount: uint.MaxValue);
         var dstStages = CommandList.FixStagesForAccess(texture.NativePipelineStageMask, texture.NativeAccessMask);
@@ -192,7 +209,7 @@ internal sealed unsafe class UploadLane : IDisposable
             upload.HasImageBarrier = true;
         }
 
-        Add(upload, size);
+        Add(upload, size, uploadBuffer);
     }
 
     /// <summary>
@@ -202,7 +219,8 @@ internal sealed unsafe class UploadLane : IDisposable
     /// <param name="buffer">The native buffer of <paramref name="resource"/>.</param>
     /// <param name="access">The accesses of the Command Lists to the buffer.</param>
     /// <param name="size">The bytes the upload copies.</param>
-    public void AddBuffer(GraphicsResource resource, VkBuffer buffer, VkAccessFlags access, long size)
+    /// <param name="uploadBuffer">The buffer of <see cref="AllocateUploadMemory"/> the upload reads, or <see langword="null"/> for a clear.</param>
+    public void AddBuffer(GraphicsResource resource, VkBuffer buffer, VkAccessFlags access, long size, UploadBuffer uploadBuffer)
     {
         var dstStages = CommandList.FixStagesForAccess(resource.NativePipelineStageMask, access);
         var barrier = PipelineBarriers.BufferBarrier(buffer, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferWrite, dstStages, access);
@@ -243,23 +261,19 @@ internal sealed unsafe class UploadLane : IDisposable
             upload.HasBufferBarrier = true;
         }
 
-        Add(upload, size);
+        Add(upload, size, uploadBuffer);
     }
 
-    private void Add(PendingUpload upload, long size)
+    private void Add(PendingUpload upload, long size, UploadBuffer uploadBuffer)
     {
         upload.Owner.PendingUpload = upload;
         current.Uploads.Add(upload);
 
-        // The upload buffers go with the last piece that reads them, which completes after the ones before it
-        current.Buffers.AddRange(batchBuffers);
-        batchBuffers.Clear();
+        // The upload buffer goes with the last piece that reads it, which completes after the ones before it
+        if (uploadBuffer is not null)
+            current.Buffers.Add(uploadBuffer);
         if (IsBackground)
-        {
-            // Filled further, the buffer would be read by a later piece
-            uploadBuffer = null;
             return;
-        }
 
         current.Size += size;
         if (current.Size >= ResourceUploader.SubmitSize)
@@ -332,11 +346,6 @@ internal sealed unsafe class UploadLane : IDisposable
     {
         if (current is null)
             return;
-
-        // The upload buffers of copies recorded without an upload added yet go with this piece
-        current.Buffers.AddRange(batchBuffers);
-        batchBuffers.Clear();
-        uploadBuffer = null;
 
         Close(current);
         current = null;
