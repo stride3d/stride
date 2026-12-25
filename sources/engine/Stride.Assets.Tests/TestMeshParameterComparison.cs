@@ -5,6 +5,7 @@ using Stride.Assets.Models;
 using Stride.Core.Mathematics;
 using Stride.Rendering;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Assets.Tests;
 

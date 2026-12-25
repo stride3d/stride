@@ -13,6 +13,7 @@ using Stride.Core.Presentation.Avalonia.Controls;
 using Stride.Core.Presentation.Quantum.ViewModels;
 using Stride.GameStudio.Avalonia.Tests.Helpers;
 using Stride.GameStudio.Avalonia.Views;
+using System.Numerics;
 
 namespace Stride.GameStudio.Avalonia.Tests;
 
@@ -43,12 +44,12 @@ public sealed class NumberFieldUndoTests
 
             await TypeAsync(window, xBox, "4");
             Press(window, PhysicalKey.Enter, RawInputModifiers.None);
-            await WindowTestHelper.WaitUntilAsync(() => Offset(asset) == new Vector3(4, 2, 3), "the written value");
+            await WindowTestHelper.WaitUntilAsync(() => Offset(asset).NearEquals(new Vector3(4, 2, 3)), "the written value");
             Assert.Single(service.RetrieveAllTransactions());
 
             // The field still has the focus
             Press(window, PhysicalKey.Z, RawInputModifiers.Control);
-            await WindowTestHelper.WaitUntilAsync(() => Offset(asset) == new Vector3(1, 2, 3), "the undone value");
+            await WindowTestHelper.WaitUntilAsync(() => Offset(asset).NearEquals(new Vector3(1, 2, 3)), "the undone value");
             Assert.True(service.CanRedo);
             Assert.Equal("1", xBox.Text);
 

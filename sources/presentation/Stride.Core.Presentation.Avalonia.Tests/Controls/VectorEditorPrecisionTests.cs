@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Stride.Core.Mathematics;
 using Stride.Core.Presentation.Avalonia.Controls;
+using System.Numerics;
 
 namespace Stride.Core.Presentation.Avalonia.Tests.Controls;
 

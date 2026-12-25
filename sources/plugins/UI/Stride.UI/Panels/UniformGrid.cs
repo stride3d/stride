@@ -8,6 +8,7 @@ using System.Diagnostics;
 using Stride.Core;
 using Stride.Core.Annotations;
 using Stride.Core.Mathematics;
+using System.Numerics;
 
 namespace Stride.UI.Panels
 {
@@ -94,7 +95,7 @@ namespace Stride.UI.Panels
         {
             // Normalize span to be at least 1 in each dimension
             var normalizedSpan = Vector3.Max(span, Vector3.One);
-            var gaps = GetGaps() * (normalizedSpan - 1);
+            var gaps = GetGaps() * (normalizedSpan - Vector3.One);
             return cellSize * normalizedSpan + gaps;
         }
 
@@ -125,7 +126,7 @@ namespace Stride.UI.Panels
                 neededForOneCell = Vector3.Max(neededForOneCell, child.DesiredSizeWithMargins / childSpans);
             }
 
-            return Vector3.Modulate(gridSize, neededForOneCell) + totalGapSize;
+            return gridSize * neededForOneCell + totalGapSize;
         }
 
         protected override Vector3 ArrangeOverride(Vector3 finalSizeWithoutMargins)
@@ -153,12 +154,12 @@ namespace Stride.UI.Panels
 
                 // calculate child position accounting for gaps
                 var childGridPosition = GetElementGridPositionsAsFloat(child);
-                var childOffsetWithoutGaps = Vector3.Modulate(childGridPosition, finalForOneCell);
-                var childGapOffset = Vector3.Modulate(childGridPosition, gaps);
+                var childOffsetWithoutGaps = childGridPosition * finalForOneCell;
+                var childGapOffset = childGridPosition * gaps;
                 var childOffset = childOffsetWithoutGaps + childGapOffset;
 
                 // set the arrange matrix of the child
-                child.DependencyProperties.Set(PanelArrangeMatrixPropertyKey, Matrix.Translation(childOffset - finalSizeWithoutMargins / 2));
+                child.DependencyProperties.Set(PanelArrangeMatrixPropertyKey, Matrix4x4.CreateTranslation(childOffset - finalSizeWithoutMargins / 2));
 
                 // arrange the child
                 child.Arrange(finalForChildWithMargin, IsCollapsed);

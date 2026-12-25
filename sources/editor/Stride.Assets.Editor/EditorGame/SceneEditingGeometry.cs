@@ -39,7 +39,7 @@ internal static class SceneEditingGeometry
     /// </summary>
     public static BoundingBox GetSnapBounds(Entity entity)
     {
-        var position = entity.Transform.WorldMatrix.TranslationVector;
+        var position = entity.Transform.WorldMatrix.Translation;
         return GetModelBounds(entity) ?? new BoundingBox(position, position);
     }
 

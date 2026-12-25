@@ -7,6 +7,7 @@ using Stride.BepuPhysics.Constraints;
 using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Input;
+using System.Numerics;
 
 
 namespace BepuSample.Game.Components.Utils
@@ -61,8 +62,8 @@ namespace BepuSample.Game.Components.Utils
 
             _body = body;
             _distance = info.Distance;
-            _localGrabPoint = Vector3.Transform(info.Point - _body.Position, Quaternion.Invert(_body.Orientation));
-            _targetOrientation = body.Entity.Transform.GetWorldRot() * Quaternion.Invert(CameraEntity.Transform.GetWorldRot());
+            _localGrabPoint = Vector3.Transform(info.Point - _body.Position, Quaternion.Inverse(_body.Orientation));
+            _targetOrientation = Quaternion.Concatenate(body.Entity.Transform.GetWorldRot(), Quaternion.Inverse(CameraEntity.Transform.GetWorldRot()));
         }
         public void UpdateConstraints()
         {
@@ -70,13 +71,13 @@ namespace BepuSample.Game.Components.Utils
                 return;
 
             var rayDirection = GetCameraRay();
-            var targetPoint = CameraEntity.Transform.WorldMatrix.TranslationVector + rayDirection * _distance;
+            var targetPoint = CameraEntity.Transform.WorldMatrix.Translation + rayDirection * _distance;
 
             _oblscc.LocalOffset = _localGrabPoint;
             _oblscc.Target = targetPoint;
             _oblscc.Enabled = true;
 
-            _obascc.TargetOrientation = _targetOrientation * CameraEntity.Transform.GetWorldRot();
+            _obascc.TargetOrientation = Quaternion.Concatenate(_targetOrientation, CameraEntity.Transform.GetWorldRot());
             _obascc.Enabled = true;
         }
         public void UnsetActive()
@@ -107,7 +108,7 @@ namespace BepuSample.Game.Components.Utils
             {
                 if (Input.IsMouseButtonDown(MouseButton.Left))
                 {
-                    if (_config.BepuSimulations[SimIndex].RayCast(CameraEntity.Transform.WorldMatrix.TranslationVector, GetCameraRay(), 25, out var info))
+                    if (_config.BepuSimulations[SimIndex].RayCast(CameraEntity.Transform.WorldMatrix.Translation, GetCameraRay(), 25, out var info))
                     {
                         SetActive(info);
                         DebugText.Print(info.ToString(), new(20, 500));
@@ -118,7 +119,7 @@ namespace BepuSample.Game.Components.Utils
             {
                 _distance += Input.MouseWheelDelta;
                 var rayDirection = GetCameraRay();
-                var targetPoint = CameraEntity.Transform.WorldMatrix.TranslationVector + rayDirection * _distance;
+                var targetPoint = CameraEntity.Transform.WorldMatrix.Translation + rayDirection * _distance;
 
                 DebugText.Print($"object should go at {targetPoint} and is at {_body.Position}", new(20, 600));
                 DebugText.Print($"Camera : {CameraEntity.Transform.GetWorldPos()}", new(20, 650));

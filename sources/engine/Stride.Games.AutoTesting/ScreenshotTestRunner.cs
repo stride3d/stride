@@ -16,6 +16,7 @@ using Stride.Games;
 using Stride.Graphics;
 using Stride.Input;
 using Stride.Shaders.Compiler;
+using System.Numerics;
 
 namespace Stride.Games.AutoTesting;
 
