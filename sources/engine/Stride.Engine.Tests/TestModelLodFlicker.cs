@@ -32,6 +32,8 @@ public class TestModelLodFlicker
     private const float TreeRadius = 5;
     private const int Culled = -1;
     private const float CharacterThresholdDistance = 24;
+    // Wider than Spread, because the walk makes the sphere of a character up to a quarter larger
+    private const float CharacterSpread = 0.3f;
 
     private readonly ITestOutputHelper output;
 
@@ -178,7 +180,7 @@ public class TestModelLodFlicker
         for (int i = 0; i < ModelCount; i++)
         {
             var angle = MathUtil.DegreesToRadians(70 * random.NextSingle() - 35);
-            var distance = CharacterThresholdDistance * (1 + Spread * (2 * random.NextSingle() - 1));
+            var distance = CharacterThresholdDistance * (1 + CharacterSpread * (2 * random.NextSingle() - 1));
             // The middle of a character is at the height of the camera
             var position = new Vector3(MathF.Sin(angle) * distance, -0.9f, -MathF.Cos(angle) * distance);
             scene.Add(model, position);
