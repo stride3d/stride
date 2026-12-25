@@ -36,7 +36,7 @@ namespace Stride.Rendering.ProceduralModels
         /// Initializes a new instance of the <see cref="TeapotProceduralModel"/> class with a size and an optional tessellation factor.
         /// </summary>
         /// <param name="size">Size of the model.</param>
-        /// <param name="size">Tessellation factor of the model.</param>
+        /// <param name="tessellation">Tessellation factor of the model.</param>
         public TeapotProceduralModel(float size, int tessellation = 8)
         {
             Size = size;

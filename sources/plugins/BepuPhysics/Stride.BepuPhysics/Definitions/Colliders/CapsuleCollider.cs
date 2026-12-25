@@ -13,8 +13,8 @@ namespace Stride.BepuPhysics.Definitions.Colliders;
 [DataContract]
 public sealed class CapsuleCollider : ColliderBase
 {
-    private float _radius = 0.35f;
-    private float _length = 0.5f;
+    private float _radius = 0.5f;
+    private float _length = 1f;
 
     /// <remarks>
     /// Changing this value will reset some of the internal physics state of this body
