@@ -49,6 +49,16 @@ namespace Stride.Graphics
         internal CpuDescriptorHandle NativeUnorderedAccessView;
 
         /// <inheritdoc/>
+        protected internal override void OnDestroyed(bool immediately = false)
+        {
+            // Before the release, which can run on a streaming thread: a Descriptor Set written from now on gets a null view
+            NativeShaderResourceView = default;
+            NativeUnorderedAccessView = default;
+
+            base.OnDestroyed(immediately);
+        }
+
+        /// <inheritdoc/>
         internal override void SwapInternal(GraphicsResourceBase other)
         {
             var otherResource = (GraphicsResource)other;
