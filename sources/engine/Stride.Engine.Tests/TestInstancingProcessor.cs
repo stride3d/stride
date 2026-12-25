@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -180,6 +181,91 @@ namespace Stride.Engine.Tests
             RunGameTest(game);
 
             Assert.Empty(failures);
+        }
+
+        /// <summary> Runs each step and three frames after it, and returns the first matrix that the instancing buffer then holds. </summary>
+        private Matrix4x4 FirstUploadedMatrixAfter(params Action<TestInstancingProcessor>[] steps)
+        {
+            var game = new TestInstancingProcessor(false, 0);
+            var uploaded = new Matrix4x4();
+            game.Script.AddTask(async () =>
+            {
+                game.ScreenShotAutomationEnabled = false;
+                await game.Script.NextFrame();
+                game.SceneSystem.GraphicsCompositor.RenderFeatures.OfType<MeshRenderFeature>().First().RenderFeatures.Add(new InstancingRenderFeature());
+                for (int i = 0; i < 3; i++)
+                    await game.Script.NextFrame();
+
+                foreach (var step in steps)
+                {
+                    step(game);
+                    for (int i = 0; i < 3; i++)
+                        await game.Script.NextFrame();
+                }
+
+                var renderInstancing = game.SceneSystem.SceneInstance.VisibilityGroups[0].Tags.Get(InstancingRenderFeature.ModelToInstancingMap).Values.Single();
+                uploaded = renderInstancing.InstanceWorldBuffer.GetData<Matrix4x4>(game.GraphicsContext.CommandList)[0];
+                game.Exit();
+            });
+            RunGameTest(game);
+            return uploaded;
+        }
+
+        /// <summary>
+        /// An instancing array that replaces another one is uploaded, also when both have the same version.
+        /// </summary>
+        [Fact]
+        public void AnInstancingArrayThatReplacesAnotherIsUploaded()
+        {
+            var uploaded = FirstUploadedMatrixAfter(game =>
+            {
+                var replacement = new InstancingUserArray { ModelTransformUsage = ModelTransformUsage.PostMultiply };
+                replacement.UpdateWorldMatrices([Matrix4x4.CreateTranslation(-1, 0, 0), Matrix4x4.CreateTranslation(3, 0, 0)]);
+                game.entity.Get<InstancingComponent>().Type = replacement;
+            });
+
+            Assert.Equal(Matrix4x4.CreateTranslation(-1, 0, 0), uploaded);
+        }
+
+        /// <summary>
+        /// An array set while the first mesh of the model is culled is uploaded for the meshes that are visible.
+        /// </summary>
+        [Fact]
+        public void AnArraySetWhileAMeshIsCulledIsUploaded()
+        {
+            Mesh culledMesh = null;
+            var uploaded = FirstUploadedMatrixAfter(
+                game =>
+                {
+                    var model = game.modelComponent.Model;
+                    culledMesh = new Mesh(model.Meshes[0]);
+                    game.modelComponent.Model = new Model { culledMesh, new Mesh(model.Meshes[0]), model.Materials[0] };
+                },
+                game => culledMesh.BoundingBox = new BoundingBox(new Vector3(5000), new Vector3(5001)),
+                game => ((InstancingUserArray)game.entity.Get<InstancingComponent>().Type).UpdateWorldMatrices([Matrix4x4.CreateTranslation(-1, 0, 0), Matrix4x4.CreateTranslation(3, 0, 0)]));
+
+            Assert.Equal(Matrix4x4.CreateTranslation(-1, 0, 0), uploaded);
+        }
+
+        /// <summary>
+        /// An array whose changes nobody marks is uploaded every frame.
+        /// </summary>
+        [Fact]
+        public void AnArrayThatNeverMarksAChangeIsUploadedEveryFrame()
+        {
+            var array = new UnmarkedArray { WorldMatrices = [Matrix4x4.CreateTranslation(1, 0, 0)], WorldInverseMatrices = [Matrix4x4.CreateTranslation(-1, 0, 0)] };
+            var uploaded = FirstUploadedMatrixAfter(
+                game => game.entity.Get<InstancingComponent>().Type = array,
+                game => array.WorldMatrices[0] = Matrix4x4.CreateTranslation(-1, 0, 0));
+
+            Assert.Equal(Matrix4x4.CreateTranslation(-1, 0, 0), uploaded);
+        }
+
+        /// <summary> An array that keeps its count and box itself, and never calls <see cref="InstancingUserArray.UpdateWorldMatrices"/>. </summary>
+        private class UnmarkedArray : InstancingUserArray
+        {
+            public override int InstanceCount => WorldMatrices.Length;
+            public override BoundingBox BoundingBox => new BoundingBox(new Vector3(-1), new Vector3(1));
         }
 
         [Theory]
