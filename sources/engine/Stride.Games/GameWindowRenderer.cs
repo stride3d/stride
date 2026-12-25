@@ -241,6 +241,9 @@ namespace Stride.Games
                 if (!TryGetRequestedSize(out var size, out PixelFormat resizeFormat))
                     return false;
 
+                // A window has one presenter at a time
+                Presenter?.Dispose();
+
                 var presentationParameters = new PresentationParameters(size.X, size.Y, Window.NativeWindow, resizeFormat)
                 {
                     DepthStencilFormat = PreferredDepthStencilFormat,

@@ -464,8 +464,16 @@ namespace Stride.Graphics
             // still be in flight, and DXGI only tears the swap-chain down once it completes.
             GraphicsDevice.WaitForGpuIdle();
 
+            var releaseBackBuffer = immediately;
+#if STRIDE_GRAPHICS_API_DIRECT3D12
+            // A window can't get another swap-chain while buffers of this one wait for their release. An immediate release
+            // waits for the GPU without a limit, so not when it is stuck or removed.
+            GraphicsDevice.ReleaseTemporaryResources();
+            releaseBackBuffer |= GraphicsDevice.GraphicsDeviceStatus == GraphicsDeviceStatus.Normal && GraphicsDevice.GraphicsQueue.Fence.LastSignaled.IsCompleted;
+#endif
+
             // Manually update Back-Buffer Texture
-            backBuffer.OnDestroyed(immediately);
+            backBuffer.OnDestroyed(releaseBackBuffer);
             backBuffer.LifetimeState = GraphicsResourceLifetimeState.Destroyed;
 
             if (Description.DeviceWindowHandle?.Context == Games.AppContextType.WinUI3
