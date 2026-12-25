@@ -13,9 +13,11 @@ using Stride.Editor.Preview;
 namespace Stride.Editor.Annotations;
 
 /// <summary>
-/// Annotates a type that implements an asset preview. A preview deriving from another one does not serve
-/// its base's asset type.
+/// Annotates a type that implements an asset preview.
 /// </summary>
+/// <remarks>
+/// A preview deriving from another one does not serve its base's asset type.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public abstract class AssetPreviewAttribute : Attribute
 {
