@@ -70,7 +70,8 @@ public interface IUITestContext
 
     /// <summary>
     /// Sets a member of an asset through its Quantum node, as one undoable change, and waits until the preview has updated.
-    /// <paramref name="value"/> replaces all the items when the member is a list of floats. Returns false on failure.
+    /// For the LOD levels of a Model asset, <paramref name="value"/> is a list of floats: it replaces all the entries with one
+    /// entry for each Screen size. Returns false on failure.
     /// </summary>
     Task<bool> SetAssetMember(Guid assetId, string memberName, object value, double timeoutSeconds = 60);
 

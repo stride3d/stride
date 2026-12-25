@@ -2,7 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 // GameStudio capture of the LOD preview: create a new game, import a model with three LOD levels
-// (red, green, blue) and capture the preview panel while the thresholds vary, and the property grid once.
+// (red, green, blue) and capture the preview panel while the Screen sizes of the levels vary, and the property grid once.
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -14,8 +14,7 @@ namespace Stride.Editor.Wpf.Tests;
 public class LodPreview : IUITest
 {
     private const string NewGameTemplateId = "81d2adea-37b1-4711-834c-0d73a05c206c";
-    private const string Thresholds = "LodScreenSizes";
-    private const string CullSize = "CullScreenSize";
+    private const string Lods = "Lods";
 
     private IUITestContext ctx = null!;
     private Guid modelId;
@@ -49,17 +48,16 @@ public class LodPreview : IUITest
 
         await Capture("01-no-thresholds", "Level 0");
 
-        await Set(Thresholds, new[] { 0.9f, 0.5f });
-        await Set(CullSize, 0f);
+        await SetScreenSizes(0.9f, 0.5f, 0f);
         await ctx.WaitIdle();
-        await ctx.CapturePanel("PropertyGrid", "02-grid", 900, 800, [Thresholds, CullSize]);
+        await ctx.CapturePanel("PropertyGrid", "02-grid", 900, 800, [Lods]);
 
         await Capture("03-auto-level1", "Level 1");
 
-        await Set(Thresholds, new[] { 0.95f, 0.9f });
+        await SetScreenSizes(0.95f, 0.9f, 0f);
         await Capture("04-auto-level2", "Level 2");
 
-        await Set(Thresholds, new[] { 0.5f, 0.2f });
+        await SetScreenSizes(0.5f, 0.2f, 0f);
         failed |= !await ctx.WaitForPreviewDrawnLevel("Level 0");
 
         // Option 0 is Auto, so 3 forces level 2 where Auto draws level 0
@@ -67,13 +65,13 @@ public class LodPreview : IUITest
         await Capture("05-forced-level2", "Level 2");
 
         failed |= !await ctx.SetPreviewLevelOption(0);
-        await Set(CullSize, 0.9f);
+        await SetScreenSizes(0.5f, 0.2f, 0.9f);
         await Capture("06-culled", "Culled");
 
         ctx.Exit(failed ? 1 : 0);
     }
 
-    private async Task Set(string member, object value) => failed |= !await ctx.SetAssetMember(modelId, member, value);
+    private async Task SetScreenSizes(params float[] screenSizes) => failed |= !await ctx.SetAssetMember(modelId, Lods, screenSizes);
 
     private async Task Capture(string name, string drawnLevel)
     {

@@ -1110,29 +1110,32 @@ internal sealed class UITestHost
             var member = asset.PropertyGraph.RootNode.TryGetChild(memberName);
             if (member is null) { host.Log($"SetAssetMember: '{asset.Url}' has no member '{memberName}'"); return null; }
 
-            var items = value as IReadOnlyList<float>;
+            var screenSizes = value as IReadOnlyList<float>;
             var current = member.Retrieve()!;
-            var same = items is null ? Equals(current, value) : ((IEnumerable<float>)current).SequenceEqual(items);
-            var text = items is null ? $"{value}" : $"[{string.Join(", ", items)}]";
+            var same = screenSizes is null ? Equals(current, value) : ((IEnumerable<ModelLod>)current).Select(x => x.ScreenSize).SequenceEqual(screenSizes);
+            var text = screenSizes is null ? $"{value}" : $"[{string.Join(", ", screenSizes)}]";
             if (same) { host.Log($"SetAssetMember: '{memberName}' is already {text}"); return false; }
 
             var actions = session.ServiceProvider.Get<IUndoRedoService>();
             using (var transaction = actions.CreateTransaction())
             {
-                if (items is null)
+                if (screenSizes is null)
                 {
                     member.Update(value);
                 }
                 else
                 {
                     var list = member.Target!;
-                    for (var i = ((ICollection<float>)current).Count - 1; i >= 0; i--)
+                    for (var i = ((ICollection<ModelLod>)current).Count - 1; i >= 0; i--)
                     {
                         var index = new NodeIndex(i);
                         list.Remove(list.Retrieve(index), index);
                     }
-                    foreach (var item in items)
-                        list.Add(item);
+                    foreach (var screenSize in screenSizes)
+                    {
+                        var lod = new ModelLod { ScreenSize = screenSize };
+                        list.Add(lod);
+                    }
                 }
                 actions.SetName(transaction, $"Set {memberName}");
             }
