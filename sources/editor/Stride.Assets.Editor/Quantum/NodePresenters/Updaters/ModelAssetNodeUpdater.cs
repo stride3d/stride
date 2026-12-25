@@ -16,6 +16,15 @@ internal sealed class ModelAssetNodeUpdater : AssetNodePresenterUpdaterBase
 {
     protected override void UpdateNode(IAssetNodePresenter node)
     {
+        // Models and prefab models have the same LOD level entries
+        if (node.Asset?.Asset is ModelAsset or PrefabModelAsset && node.Parent?.Name == nameof(ModelAsset.Lods) && !node.Index.IsEmpty)
+        {
+            var level = node.Index.Int;
+            var isLast = level == ((List<ModelLod>)node.Parent.Value).Count - 1;
+            node.DisplayName = isLast ? $"Level {level} (Cull size)" : $"Level {level}";
+            node.AttachedProperties.Set(NumericData.MinimumKey, 0f);
+        }
+
         if (node.Asset is not ModelViewModel)
             return;
 
@@ -33,13 +42,6 @@ internal sealed class ModelAssetNodeUpdater : AssetNodePresenterUpdaterBase
         if (typeof(List<ModelMaterial>).IsAssignableFrom(node.Type) && node.IsVisible)
         {
             node.AttachedProperties.Set(DisplayData.AutoExpandRuleKey, ExpandRule.Always);
-        }
-        if (node.Parent?.Name == nameof(ModelAsset.Lods) && !node.Index.IsEmpty)
-        {
-            var level = node.Index.Int;
-            var isLast = level == ((List<ModelLod>)node.Parent.Value).Count - 1;
-            node.DisplayName = isLast ? $"Level {level} (Cull size)" : $"Level {level}";
-            node.AttachedProperties.Set(NumericData.MinimumKey, 0f);
         }
 
         // If there is a skeleton, hide ScaleImport and PivotPosition (they are overriden by skeleton values)

@@ -12,7 +12,7 @@ using Stride.Rendering;
 namespace Stride.Assets.Editor.Tests;
 
 /// <summary>
-/// The property grid of the Model asset edits the Screen size of its LOD levels.
+/// The property grid of the Model and Prefab model assets edits the Screen size of its LOD levels.
 /// </summary>
 public sealed class ModelLodRowTests
 {
@@ -79,6 +79,22 @@ public sealed class ModelLodRowTests
         root.GetChild(nameof(ModelAsset.Lods))!.GetCommand(AddNewItemCommand.CommandName)!.Execute(null);
 
         Assert.NotNull(Assert.Single(asset.Lods));
+    }
+
+    [Fact]
+    public async Task TheRowsOfAPrefabModelAreTheSameAsThoseOfAModel()
+    {
+        var prefabModel = new PrefabModelAsset();
+        prefabModel.Lods.Add(new ModelLod { ScreenSize = 0.5f });
+        prefabModel.Lods.Add(new ModelLod());
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true, ("PrefabModel", prefabModel));
+        var root = await fixture.PropertiesOf(fixture.Asset("PrefabModel"));
+
+        var lods = root.GetChild(nameof(PrefabModelAsset.Lods))!;
+
+        Assert.Equal("LOD levels", lods.DisplayName);
+        Assert.Equal(["Level 0", "Level 1 (Cull size)"], lods.Children.Select(x => x.DisplayName));
+        Assert.All(lods.Children, x => Assert.Equal(0f, x.GetChild(InlineData.InlinedProperty)!.AssociatedData[NumericData.Minimum]));
     }
 
     [Fact]
