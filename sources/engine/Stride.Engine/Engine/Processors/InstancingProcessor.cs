@@ -228,27 +228,33 @@ namespace Stride.Engine.Processors
                         var worldSphere = BoundingSphere.Transform(instanceSphere, nodeSphere.World);
                         result = BoundingSphere.Merge(result, worldSphere);
                     }
+                    // The radius of the render model has the scale of the entity
+                    var modelSphere = new BoundingSphere(default, renderModel.BoundingSphere.Radius);
+                    result.Radius = BoundingSphere.Transform(modelSphere, worldMatrices[i]).Radius;
                     instanceSpheres[i] = result;
                 }
             }
             else
             {
-                var localSphere = usage == ModelTransformUsage.PreMultiply ? modelComponent.BoundingSphere : GetModelSpaceSphere(modelComponent, renderModel);
+                var localSphere = usage == ModelTransformUsage.PreMultiply ? renderModel.BoundingSphere : GetModelSpaceSphere(modelComponent, renderModel);
                 for (int i = 0; i < instanceCount; i++)
                     instanceSpheres[i] = BoundingSphere.Transform(localSphere, worldMatrices[i]);
             }
         }
 
-        // The sphere of all meshes without the world transform of their nodes, which the instance matrices replace or follow
+        // The sphere of all meshes without the world transform of their nodes, which the instance matrices replace
         private static BoundingSphere GetModelSpaceSphere(ModelComponent modelComponent, RenderModel renderModel)
         {
             var result = BoundingSphere.Empty;
+            var defaultPose = BoundingSphere.Empty;
             var meshes = renderModel.Model.Meshes;
             for (int meshIndex = 0; meshIndex < meshes.Count; meshIndex++)
             {
                 var sphere = GetNodeSpaceSphere(modelComponent, meshes[meshIndex], meshIndex);
                 result = BoundingSphere.Merge(result, sphere);
+                defaultPose = BoundingSphere.Merge(defaultPose, meshes[meshIndex].BoundingSphere);
             }
+            result.Radius = defaultPose.Radius;
             return result;
         }
 

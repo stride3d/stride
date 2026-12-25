@@ -35,6 +35,9 @@ public class TestModelLodInstancing : GameTestBase
     private SceneCameraRenderer cameraRenderer;
     private bool modelHasLevels = true;
     private bool modelOnTwoNodes;
+    private bool modelSkinned;
+    private float meshNodeScale = 1;
+    private float entityScale = 1;
     private InstanceIdStage? instanceIdStage;
     private bool secondCamera;
     private bool readInstanceBuffers;
@@ -96,6 +99,10 @@ public class TestModelLodInstancing : GameTestBase
         }
         if (modelOnTwoNodes)
             SpreadOverTwoNodes(model);
+        if (modelSkinned)
+            SkinToTwoNodes(model);
+        if (meshNodeScale != 1)
+            PutOnScaledNode(model, meshNodeScale);
         modelComponent = new ModelComponent { Model = model };
 
         entity = new Entity { modelComponent, new InstancingComponent { Type = instancingArray } };
@@ -110,6 +117,7 @@ public class TestModelLodInstancing : GameTestBase
             entity.Transform.Position = new Vector3(0, 0, -1);
             entity.Transform.Rotation = Quaternion.CreateRotationY(MathUtil.Pi);
         }
+        entity.Transform.Scale = new Vector3(entityScale);
         scene.Entities.Add(entity);
 
         if (secondCamera)
@@ -209,6 +217,59 @@ public class TestModelLodInstancing : GameTestBase
             mesh.NodeIndex = 1;
             model.Meshes.Add(new Mesh(mesh) { NodeIndex = 2 });
         }
+        // The sphere of the cube does not cover the two nodes
+        model.BoundingSphere = default;
+    }
+
+    /// <summary>
+    /// Skins each mesh of the model to two bones which are both at the model's origin.
+    /// </summary>
+    private static void SkinToTwoNodes(Model model)
+    {
+        model.Skeleton = new Skeleton
+        {
+            Nodes = [CreateNode("Root", -1, 0), CreateNode("Left", 0, 0), CreateNode("Right", 0, 0)],
+        };
+        var bones = new[]
+        {
+            new MeshBoneDefinition { NodeIndex = 1, LinkToMeshMatrix = Matrix4x4.Identity },
+            new MeshBoneDefinition { NodeIndex = 2, LinkToMeshMatrix = Matrix4x4.Identity },
+        };
+        foreach (var mesh in model.Meshes)
+            mesh.Skinning = new MeshSkinningDefinition { Bones = bones };
+    }
+
+    /// <summary>
+    /// Puts each mesh of the model on a node of the given scale. The bones of a skinned mesh keep their transforms.
+    /// </summary>
+    private static void PutOnScaledNode(Model model, float scale)
+    {
+        model.Skeleton ??= new Skeleton { Nodes = [CreateNode("Root", -1, 0)] };
+        var node = CreateNode("Mesh", 0, 0);
+        node.Transform.Scale = new Vector3(scale);
+        var nodeIndex = model.Skeleton.Nodes.Length;
+        model.Skeleton.Nodes = [.. model.Skeleton.Nodes, node];
+        model.BoundingSphere = new BoundingSphere(Vector3.Zero, model.BoundingSphere.Radius * scale);
+        foreach (var mesh in model.Meshes)
+        {
+            mesh.NodeIndex = nodeIndex;
+            if (mesh.Skinning == null)
+                continue;
+
+            var bones = mesh.Skinning.Bones;
+            for (int i = 0; i < bones.Length; i++)
+                bones[i].LinkToMeshMatrix = Matrix4x4.CreateScale(scale);
+        }
+    }
+
+    /// <summary>
+    /// Moves the two child nodes of the root to the left and to the right of the model's origin.
+    /// </summary>
+    private void MoveNodesApart(float distance)
+    {
+        var nodes = modelComponent.Skeleton.NodeTransformations;
+        nodes[1].Transform.Position = new Vector3(-distance, 0, 0);
+        nodes[2].Transform.Position = new Vector3(distance, 0, 0);
     }
 
     private static ModelNodeDefinition CreateNode(string name, int parentIndex, float x)
@@ -281,7 +342,7 @@ public class TestModelLodInstancing : GameTestBase
         var translation = usage switch
         {
             ModelTransformUsage.PreMultiply => new Vector3(position.X, position.Y, position.Z + scale),
-            ModelTransformUsage.PostMultiply => new Vector3(-position.X, position.Y, -position.Z - 1),
+            ModelTransformUsage.PostMultiply => new Vector3(-position.X, position.Y, -position.Z - 1) / entityScale,
             _ => position,
         };
         return Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(translation);
@@ -717,6 +778,81 @@ public class TestModelLodInstancing : GameTestBase
             await game.WaitFrames();
 
             Assert.Equal(new[] { 0, 1, 2 }, game.InstanceLevels(game.cameraRenderer.RenderView));
+        });
+    }
+
+    [Theory]
+    [InlineData(ModelTransformUsage.Ignore)]
+    [InlineData(ModelTransformUsage.PreMultiply)]
+    [InlineData(ModelTransformUsage.PostMultiply)]
+    public void SkinnedInstancesPickTheSameLevelsInEveryPose(ModelTransformUsage usage)
+    {
+        var game = new TestModelLodInstancing(usage) { modelSkinned = true };
+        Run(game, async () =>
+        {
+            // The second instance is twice as large
+            game.instancingArray.UpdateWorldMatrices([game.InstanceAt(7), game.InstanceAt(7, 2)]);
+            await game.WaitFrames();
+            var view = game.cameraRenderer.RenderView;
+            Assert.Equal(new[] { 1, 0 }, game.InstanceLevels(view));
+
+            // The sphere of the component grows from a radius of 0.87 to 2.87
+            game.MoveNodesApart(2);
+            await game.WaitFrames();
+            Assert.Equal(new[] { 1, 0 }, game.InstanceLevels(view));
+        });
+    }
+
+    [Theory]
+    // With Ignore, the instance matrix replaces the node, so only the cube itself counts
+    [InlineData(ModelTransformUsage.Ignore, 7)]
+    [InlineData(ModelTransformUsage.PreMultiply, 40)]
+    [InlineData(ModelTransformUsage.PostMultiply, 40)]
+    public void InstancesWithMeshesOnAnimatedNodesPickTheSameLevelInEveryPose(ModelTransformUsage usage, float distance)
+    {
+        var game = new TestModelLodInstancing(usage) { modelOnTwoNodes = true };
+        Run(game, async () =>
+        {
+            game.SetInstances(distance);
+            await game.WaitFrames();
+            var view = game.cameraRenderer.RenderView;
+            Assert.Equal(new[] { 1 }, game.InstanceLevels(view));
+
+            // The sphere of the component grows from a radius of 4.87 to 12.87
+            game.MoveNodesApart(12);
+            await game.WaitFrames();
+            Assert.Equal(new[] { 1 }, game.InstanceLevels(view));
+        });
+    }
+
+    [Theory]
+    [InlineData(ModelTransformUsage.Ignore, 1)]
+    [InlineData(ModelTransformUsage.PreMultiply, 0)]
+    [InlineData(ModelTransformUsage.PostMultiply, 0)]
+    public void TheScaleOfTheEntityScalesTheInstancesWhichUseIt(ModelTransformUsage usage, int level)
+    {
+        var game = new TestModelLodInstancing(usage) { entityScale = 2 };
+        Run(game, async () =>
+        {
+            game.SetInstances(7);
+            await game.WaitFrames();
+
+            Assert.Equal(new[] { level }, game.InstanceLevels(game.cameraRenderer.RenderView));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AScaledNodeDoesNotScaleInstancesWhichIgnoreTheWorld(bool skinned)
+    {
+        var game = new TestModelLodInstancing(ModelTransformUsage.Ignore) { modelSkinned = skinned, meshNodeScale = 4 };
+        Run(game, async () =>
+        {
+            game.SetInstances(7);
+            await game.WaitFrames();
+
+            Assert.Equal(new[] { 1 }, game.InstanceLevels(game.cameraRenderer.RenderView));
         });
     }
 
