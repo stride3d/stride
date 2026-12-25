@@ -4,6 +4,7 @@
 using System;
 using System.ComponentModel;
 using Stride.Core;
+using Stride.Core.Annotations;
 
 namespace Stride.Rendering
 {
@@ -45,6 +46,7 @@ namespace Stride.Rendering
         /// </userdoc>
         [DataMember]
         [DefaultValue(0f)]
+        [InlineProperty]
         public float ScreenSize { get; set; }
     }
 }

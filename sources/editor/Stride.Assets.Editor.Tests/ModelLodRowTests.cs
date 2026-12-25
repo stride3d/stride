@@ -3,6 +3,7 @@
 
 using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Assets.Models;
+using Stride.Core.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.IO;
 using Stride.Core.Presentation.Quantum.ViewModels;
 using Stride.Rendering;
@@ -24,7 +25,7 @@ public sealed class ModelLodRowTests
         var asset = (ModelAsset)fixture.Asset("Model").Asset;
         var root = await fixture.PropertiesOf(fixture.Asset("Model"));
 
-        root.GetChild(nameof(ModelAsset.Lods))!.Children.ElementAt(1).GetChild(nameof(ModelLod.ScreenSize))!.NodeValue = 0.1f;
+        root.GetChild(nameof(ModelAsset.Lods))!.Children.ElementAt(1).GetChild(InlineData.InlinedProperty)!.NodeValue = 0.1f;
 
         Assert.Equal([0.5f, 0.1f], asset.Lods.Select(x => x.ScreenSize));
         fixture.Session.UndoRedoService.Undo();
