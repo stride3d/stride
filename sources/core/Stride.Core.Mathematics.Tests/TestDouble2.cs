@@ -270,16 +270,6 @@ public class TestDouble2
     }
 
     [Fact]
-    public void TestDouble2TransformCoordinate()
-    {
-        var vector = new Double2(1.0, 0.0);
-        var matrix = Matrix4x4.CreateTranslation(1.0f, 2.0f, 0.0f);
-        var result = Double2.TransformCoordinate(vector, matrix);
-        Assert.Equal(2.0, result.X, 5);
-        Assert.Equal(2.0, result.Y, 5);
-    }
-
-    [Fact]
     public void TestDouble2TransformNormal()
     {
         var normal = new Double2(1.0, 0.0);
@@ -570,16 +560,6 @@ public class TestDouble2
     }
 
     [Fact]
-    public void TestDouble2TransformCoordinateWithOutParameter()
-    {
-        var vector = new Double2(1.0, 0.0);
-        var matrix = Matrix4x4.CreateTranslation(1.0f, 2.0f, 0.0f);
-        var result = Double2.TransformCoordinate(vector, matrix);
-        Assert.Equal(2.0, result.X, 5);
-        Assert.Equal(2.0, result.Y, 5);
-    }
-
-    [Fact]
     public void TestDouble2TransformNormalWithOutParameter()
     {
         var normal = new Double2(1.0, 0.0);
@@ -623,51 +603,6 @@ public class TestDouble2
         var v2 = new Double2(3.0, 4.0);
         var result = Double2.Dot(v1, v2);
         Assert.Equal(11.0, result);
-    }
-
-    [Fact]
-    public void TestDouble2TransformArrayByQuaternion()
-    {
-        var source = new[] { new Double2(1.0, 0.0), new Double2(0.0, 1.0) };
-        var destination = new Double2[2];
-        var rotation = Quaternion.CreateRotationZ(MathUtil.PiOverTwo);
-
-        Double2.Transform(source, rotation, destination);
-
-        Assert.Equal(0.0, destination[0].X, 5);
-        Assert.Equal(1.0, destination[0].Y, 5);
-        Assert.Equal(-1.0, destination[1].X, 5);
-        Assert.Equal(0.0, destination[1].Y, 5);
-    }
-
-    [Fact]
-    public void TestDouble2TransformCoordinateArray()
-    {
-        var source = new[] { new Double2(1.0, 0.0), new Double2(0.0, 1.0) };
-        var destination = new Double2[2];
-        var matrix = Matrix4x4.CreateTranslation(1.0f, 2.0f, 0.0f);
-
-        Double2.TransformCoordinate(source, matrix, destination);
-
-        Assert.Equal(2.0, destination[0].X, 5);
-        Assert.Equal(2.0, destination[0].Y, 5);
-        Assert.Equal(1.0, destination[1].X, 5);
-        Assert.Equal(3.0, destination[1].Y, 5);
-    }
-
-    [Fact]
-    public void TestDouble2TransformNormalArray()
-    {
-        var source = new[] { new Double2(1.0, 0.0), new Double2(0.0, 1.0) };
-        var destination = new Double2[2];
-        var matrix = Matrix4x4.CreateRotationZ(MathUtil.PiOverTwo);
-
-        Double2.TransformNormal(source, matrix, destination);
-
-        Assert.Equal(0.0, destination[0].X, 5);
-        Assert.Equal(1.0, destination[0].Y, 5);
-        Assert.Equal(-1.0, destination[1].X, 5);
-        Assert.Equal(0.0, destination[1].Y, 5);
     }
 
     [Fact]

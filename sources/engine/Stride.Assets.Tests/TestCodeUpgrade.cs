@@ -3261,7 +3261,7 @@ public class TestCodeUpgrade
                     var rotation = Quaternion.Concatenate(p, q);
                     var x = Matrix4x4.CreateRotationX(1.0f);
                     Matrix4x4.InvertSafe(x, out var inverted);
-                    var moved = Vector3.TransformCoordinate(a, m);
+                    var moved = Vector4.Transform(a, m).PerspectiveDivide();
                     var identity = m.NearEquals(Matrix4x4.Identity) || true;
                     var bytes = Unsafe.SizeOf<Vector3>();
                     m = (Matrix4x4.Invert(x, out var inverse) ? inverse : default) * Matrix4x4.CreateTranslation(a);
@@ -3300,6 +3300,93 @@ public class TestCodeUpgrade
                 }
 
                 Vector3 Next() => default;
+            }
+            """;
+
+        var result = await ApplyAsync(Usage + Environment.NewLine + StrideMath, MathTypesToSystemNumerics());
+
+        var usage = result[..result.IndexOf("namespace Stride.Core.Mathematics", StringComparison.Ordinal)].TrimEnd();
+        Assert.Equal(Expected.ReplaceLineEndings(), usage.ReplaceLineEndings());
+    }
+
+    [Fact]
+    public async Task MathTypesToSystemNumericsWritesOutWhatStrideMathNoLongerHas()
+    {
+        const string Usage = """
+            using Stride.Core.Mathematics;
+
+            class Usage
+            {
+                void Run(Vector3[] points, Vector4 v, Quaternion q, Matrix m, int half)
+                {
+                    Vector3.TransformCoordinate(points, ref m, points);
+                    // Only one array is made
+                    Vector3.TransformCoordinate(Load(), ref m, points);
+                    var a = v.XYZ() + 1;
+                    a -= 0.5f;
+                    a = q * (a + v.XYZ());
+                    m = m / half;
+                    m /= half + 1;
+                    a = Vector3.SmoothStep(a, points[0], 0.5f);
+                    Matrix.Transformation(ref a, ref q, ref a, out m);
+                }
+
+                Vector3[] Load() => null;
+            }
+            """;
+        const string StrideMath = """
+            namespace Stride.Core.Mathematics
+            {
+                public struct Vector3
+                {
+                    public static void TransformCoordinate(Vector3[] source, ref readonly Matrix transform, Vector3[] destination) { }
+                    public static Vector3 SmoothStep(Vector3 start, Vector3 end, float amount) => start;
+                    public static Vector3 operator +(Vector3 left, Vector3 right) => left;
+                    public static Vector3 operator +(Vector3 value, float scalar) => value;
+                    public static Vector3 operator -(Vector3 value, float scalar) => value;
+                }
+                public struct Vector4 { }
+                public struct Quaternion
+                {
+                    public static Vector3 operator *(Quaternion left, Vector3 right) => right;
+                }
+                public struct Matrix
+                {
+                    public static Matrix operator /(Matrix left, float right) => left;
+                    public static void Transformation(ref readonly Vector3 scaling, ref readonly Quaternion rotation, ref readonly Vector3 translation, out Matrix result) { result = default; }
+                }
+                public static class VectorExtensions
+                {
+                    public static Vector3 XYZ(this Vector4 vector) => default;
+                }
+            }
+            """;
+        const string Expected = """
+            using Stride.Core.Mathematics;
+            using System.Numerics;
+
+            class Usage
+            {
+                void Run(Vector3[] points, Vector4 v, Quaternion q, Matrix4x4 m, int half)
+                {
+                    for (int i = 0; i < points.Length; i++)
+                        points[i] = Vector4.Transform(points[i], m).PerspectiveDivide();
+                    // Only one array is made
+                    {
+                        var source = Load();
+                        for (int i = 0; i < source.Length; i++)
+                            points[i] = Vector4.Transform(source[i], m).PerspectiveDivide();
+                    }
+                    var a = v.XYZ() + new Vector3(1);
+                    a = a - new Vector3(0.5f);
+                    a = Vector3.Transform(a + v.XYZ(), q);
+                    m = m * (1f / half);
+                    m = m * (1f / (half + 1));
+                    a = Vector3.Lerp(a, points[0], MathUtil.SmoothStep(0.5f));
+                    m = Matrix4x4.CreateTransformation(a, q, a);
+                }
+
+                Vector3[] Load() => null;
             }
             """;
 

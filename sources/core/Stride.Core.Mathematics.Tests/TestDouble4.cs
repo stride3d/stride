@@ -444,34 +444,6 @@ public class TestDouble4
     }
 
     [Fact]
-    public void TestDouble4TransformMatrixArray()
-    {
-        var source = new[] { new Double4(1, 2, 3, 1), new Double4(5, 6, 7, 1) };
-        var dest = new Double4[2];
-        var matrix = Matrix4x4.CreateTranslation(10, 20, 30);
-
-        Double4.Transform(source, matrix, dest);
-
-        Assert.Equal(11.0, dest[0].X);
-        Assert.Equal(22.0, dest[0].Y);
-        Assert.Equal(33.0, dest[0].Z);
-        Assert.Equal(1.0, dest[0].W);
-    }
-
-    [Fact]
-    public void TestDouble4TransformQuaternionArray()
-    {
-        var source = new[] { new Double4(1, 0, 0, 1), new Double4(0, 1, 0, 1) };
-        var dest = new Double4[2];
-        var rotation = Quaternion.CreateRotationY(MathUtil.PiOverTwo);
-
-        Double4.Transform(source, rotation, dest);
-
-        Assert.True(MathUtil.NearEqual((float)dest[0].Z, -1.0f));
-        Assert.True(MathUtil.NearEqual((float)dest[0].X, 0.0f));
-    }
-
-    [Fact]
     public void TestDouble4Deconstruct()
     {
         var v = new Double4(1, 2, 3, 4);

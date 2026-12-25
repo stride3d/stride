@@ -63,36 +63,6 @@ public static class Matrix4x4Extensions
         }
 
         /// <summary>
-        /// Scales a matrix by the given value.
-        /// </summary>
-        /// <param name="left">The matrix to scale.</param>
-        /// <param name="right">The amount by which to scale.</param>
-        /// <returns>The scaled matrix.</returns>
-        public static Matrix4x4 Divide(in Matrix4x4 left, float right)
-        {
-            Matrix4x4 result;
-            float inv = 1.0f / right;
-
-            result.M11 = left.M11 * inv;
-            result.M21 = left.M21 * inv;
-            result.M31 = left.M31 * inv;
-            result.M41 = left.M41 * inv;
-            result.M12 = left.M12 * inv;
-            result.M22 = left.M22 * inv;
-            result.M32 = left.M32 * inv;
-            result.M42 = left.M42 * inv;
-            result.M13 = left.M13 * inv;
-            result.M23 = left.M23 * inv;
-            result.M33 = left.M33 * inv;
-            result.M43 = left.M43 * inv;
-            result.M14 = left.M14 * inv;
-            result.M24 = left.M24 * inv;
-            result.M34 = left.M34 * inv;
-            result.M44 = left.M44 * inv;
-            return result;
-        }
-
-        /// <summary>
         /// Performs the exponential operation on a matrix.
         /// </summary>
         /// <param name="value">The matrix to perform the operation on.</param>
@@ -136,38 +106,6 @@ public static class Matrix4x4Extensions
             }
 
             result = identity;
-            return result;
-        }
-
-        /// <summary>
-        /// Performs a cubic interpolation between two matrices.
-        /// </summary>
-        /// <param name="start">Start matrix.</param>
-        /// <param name="end">End matrix.</param>
-        /// <param name="amount">Value between 0 and 1 indicating the weight of <paramref name="end"/>.</param>
-        /// <returns>The cubic interpolation of the two matrices.</returns>
-        public static Matrix4x4 SmoothStep(in Matrix4x4 start, in Matrix4x4 end, float amount)
-        {
-            Matrix4x4 result;
-            amount = (amount > 1.0f) ? 1.0f : ((amount < 0.0f) ? 0.0f : amount);
-            amount = amount * amount * (3.0f - (2.0f * amount));
-
-            result.M11 = start.M11 + ((end.M11 - start.M11) * amount);
-            result.M21 = start.M21 + ((end.M21 - start.M21) * amount);
-            result.M31 = start.M31 + ((end.M31 - start.M31) * amount);
-            result.M41 = start.M41 + ((end.M41 - start.M41) * amount);
-            result.M12 = start.M12 + ((end.M12 - start.M12) * amount);
-            result.M22 = start.M22 + ((end.M22 - start.M22) * amount);
-            result.M32 = start.M32 + ((end.M32 - start.M32) * amount);
-            result.M42 = start.M42 + ((end.M42 - start.M42) * amount);
-            result.M13 = start.M13 + ((end.M13 - start.M13) * amount);
-            result.M23 = start.M23 + ((end.M23 - start.M23) * amount);
-            result.M33 = start.M33 + ((end.M33 - start.M33) * amount);
-            result.M43 = start.M43 + ((end.M43 - start.M43) * amount);
-            result.M14 = start.M14 + ((end.M14 - start.M14) * amount);
-            result.M24 = start.M24 + ((end.M24 - start.M24) * amount);
-            result.M34 = start.M34 + ((end.M34 - start.M34) * amount);
-            result.M44 = start.M44 + ((end.M44 - start.M44) * amount);
             return result;
         }
 
@@ -797,18 +735,6 @@ public static class Matrix4x4Extensions
         public static Matrix4x4 operator *(float left, in Matrix4x4 right)
         {
             var result = right * left;
-            return result;
-        }
-
-        /// <summary>
-        /// Scales a matrix by a given value.
-        /// </summary>
-        /// <param name="left">The matrix to scale.</param>
-        /// <param name="right">The amount by which to scale.</param>
-        /// <returns>The scaled matrix.</returns>
-        public static Matrix4x4 operator /(in Matrix4x4 left, float right)
-        {
-            var result = Matrix4x4.Divide(left, right);
             return result;
         }
 

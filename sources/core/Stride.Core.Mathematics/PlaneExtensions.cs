@@ -59,65 +59,6 @@ public static class PlaneExtensions
         }
 
         /// <summary>
-        /// Transforms an array of normalized planes by a quaternion rotation.
-        /// </summary>
-        /// <param name="planes">The array of normalized planes to transform.</param>
-        /// <param name="rotation">The quaternion rotation.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="planes"/> is <c>null</c>.</exception>
-        public static void Transform(Plane[] planes, Quaternion rotation)
-        {
-            if (planes == null)
-                throw new ArgumentNullException(nameof(planes));
-
-            float x2 = rotation.X + rotation.X;
-            float y2 = rotation.Y + rotation.Y;
-            float z2 = rotation.Z + rotation.Z;
-            float wx = rotation.W * x2;
-            float wy = rotation.W * y2;
-            float wz = rotation.W * z2;
-            float xx = rotation.X * x2;
-            float xy = rotation.X * y2;
-            float xz = rotation.X * z2;
-            float yy = rotation.Y * y2;
-            float yz = rotation.Y * z2;
-            float zz = rotation.Z * z2;
-
-            for (int i = 0; i < planes.Length; ++i)
-            {
-                float x = planes[i].Normal.X;
-                float y = planes[i].Normal.Y;
-                float z = planes[i].Normal.Z;
-
-                /*
-                 * Note:
-                 * Factor common arithmetic out of loop.
-                */
-                planes[i].Normal.X = ((x * ((1.0f - yy) - zz)) + (y * (xy - wz))) + (z * (xz + wy));
-                planes[i].Normal.Y = ((x * (xy + wz)) + (y * ((1.0f - xx) - zz))) + (z * (yz - wx));
-                planes[i].Normal.Z = ((x * (xz - wy)) + (y * (yz + wx))) + (z * ((1.0f - xx) - yy));
-            }
-        }
-
-        /// <summary>
-        /// Transforms an array of normalized planes by a matrix.
-        /// </summary>
-        /// <param name="planes">The array of normalized planes to transform.</param>
-        /// <param name="transformation">The transformation matrix.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="planes"/> is <c>null</c>.</exception>
-        public static void Transform(Plane[] planes, in Matrix4x4 transformation)
-        {
-            if (planes == null)
-                throw new ArgumentNullException(nameof(planes));
-
-            Matrix4x4.InvertSafe(transformation, out Matrix4x4 inverse);
-
-            for (int i = 0; i < planes.Length; ++i)
-            {
-                planes[i] = Plane.Transform(planes[i], transformation);
-            }
-        }
-
-        /// <summary>
         /// Scales a plane by the given value.
         /// </summary>
         /// <param name="scale">The amount by which to scale the plane.</param>

@@ -59,7 +59,7 @@ namespace Stride.BepuPhysics.Tests
                     Vector2 posNorm = new Vector2(random.NextSingle(), random.NextSingle()) * 2f - new Vector2(1f);
 
                     var dir = new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle());
-                    dir = dir * 2f - 1f;
+                    dir = dir * 2f - Vector3.One;
                     dir = Vector3.NormalizeSafe(dir);
                     float distFromTarget = random.NextSingle() * 10f;
 
@@ -117,12 +117,12 @@ namespace Stride.BepuPhysics.Tests
 
                     Ray ray;
                     ray.Direction = new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle());
-                    ray.Direction = ray.Direction * 2f - 1f;
+                    ray.Direction = ray.Direction * 2f - Vector3.One;
                     ray.Direction = Vector3.NormalizeSafe(ray.Direction);
                     ray.Position = target - ray.Direction * distFromTarget;
 
                     // A sweepcast between a box and a single-sided plane is equivalent to a raycast against a plane enlarged by half the box's size in all axes, see minkowski addition
-                    var planeBox = new BoundingBox(new Vector3(0, planeHeight, 0) - halfBoxSize, new Vector3(heightfield.Size, planeHeight, heightfield.Size) + halfBoxSize);
+                    var planeBox = new BoundingBox(new Vector3(0, planeHeight, 0) - new Vector3(halfBoxSize), new Vector3(heightfield.Size, planeHeight, heightfield.Size) + new Vector3(halfBoxSize));
                     bool raycast = planeBox.Intersects(in ray, out float raycastHitDist);
 
                     bool sweepcast = simulation.SweepCast(new Box(boxSize, boxSize, boxSize), new RigidPose(ray.Position, Quaternion.Identity), new BodyVelocity(ray.Direction, default), rayDistWithEpsilon, out var hitResult);
@@ -203,7 +203,7 @@ namespace Stride.BepuPhysics.Tests
                     var origin = target - Vector3.UnitY * distFromTarget;
 
                     // An overlap test between a box and a single-sided plane is equivalent to an overlap test between a point and a plane enlarged by half the box's size in all axes, see minkowski addition
-                    var planeBox = new BoundingBox(new Vector3(0, planeHeight, 0) - halfBoxSize, new Vector3(heightfield.Size, planeHeight, heightfield.Size) + halfBoxSize);
+                    var planeBox = new BoundingBox(new Vector3(0, planeHeight, 0) - new Vector3(halfBoxSize), new Vector3(heightfield.Size, planeHeight, heightfield.Size) + new Vector3(halfBoxSize));
                     var containmentType = planeBox.Contains(in origin);
 
                     bool physicsHit = false;
@@ -281,7 +281,7 @@ namespace Stride.BepuPhysics.Tests
                 {
                     var posNorm = new Vector2(random.NextSingle(), random.NextSingle()) * heightfield.Size;
                     var target = new Vector3(posNorm.X, planeHeight, posNorm.Y);
-                    target = fieldPos + fieldRot * target;
+                    target = fieldPos + Vector3.Transform(target, fieldRot);
 
                     var snapped = collider.SnapToSurface(target);
 

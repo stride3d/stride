@@ -95,7 +95,7 @@ namespace Stride.UI.Panels
         {
             // Normalize span to be at least 1 in each dimension
             var normalizedSpan = Vector3.Max(span, Vector3.One);
-            var gaps = GetGaps() * (normalizedSpan - 1);
+            var gaps = GetGaps() * (normalizedSpan - Vector3.One);
             return cellSize * normalizedSpan + gaps;
         }
 

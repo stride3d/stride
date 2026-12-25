@@ -68,7 +68,7 @@ namespace Stride.Rendering.Lights
 
         public BoundingBox ComputeBounds(Vector3 positionWS, Vector3 directionWS)
         {
-            return new BoundingBox(positionWS - Radius, positionWS + Radius);
+            return new BoundingBox(positionWS - new Vector3(Radius), positionWS + new Vector3(Radius));
         }
 
         public float ComputeScreenCoverage(RenderView renderView, Vector3 position, Vector3 direction)

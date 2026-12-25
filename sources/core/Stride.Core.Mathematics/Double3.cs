@@ -580,7 +580,7 @@ public struct Double3 : IEquatable<Double3>, ISpanFormattable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Double3 Project(Double3 vector, double x, double y, double width, double height, double minZ, double maxZ, in Matrix4x4 worldViewProjection)
     {
-        var v = TransformCoordinate(vector, worldViewProjection);
+        var v = Double4.Transform(vector, worldViewProjection).PerspectiveDivide();
 
         return new Double3(((1.0 + v.X) * 0.5f * width) + x, ((1.0 - v.Y) * 0.5f * height) + y, (v.Z * (maxZ - minZ)) + minZ);
     }
@@ -607,7 +607,7 @@ public struct Double3 : IEquatable<Double3>, ISpanFormattable
         v.Y = -(((vector.Y - y) / height * 2.0f) - 1.0);
         v.Z = (vector.Z - minZ) / (maxZ - minZ);
 
-        return TransformCoordinate(v, matrix);
+        return Double4.Transform(v, matrix).PerspectiveDivide();
     }
 
     /// <summary>
@@ -739,54 +739,6 @@ public struct Double3 : IEquatable<Double3>, ISpanFormattable
     }
 
     /// <summary>
-    /// Transforms an array of vectors by the given <see cref="Quaternion"/> rotation.
-    /// </summary>
-    /// <param name="source">The array of vectors to transform.</param>
-    /// <param name="rotation">The <see cref="System.Numerics.Quaternion"/> rotation to apply.</param>
-    /// <param name="destination">The array for which the transformed vectors are stored.
-    /// This array may be the same array as <paramref name="source"/>.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-    public static void Transform(Double3[] source, Quaternion rotation, Double3[] destination)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(destination);
-        if (destination.Length < source.Length)
-            throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-        double x = rotation.X + rotation.X;
-        double y = rotation.Y + rotation.Y;
-        double z = rotation.Z + rotation.Z;
-        double wx = rotation.W * x;
-        double wy = rotation.W * y;
-        double wz = rotation.W * z;
-        double xx = rotation.X * x;
-        double xy = rotation.X * y;
-        double xz = rotation.X * z;
-        double yy = rotation.Y * y;
-        double yz = rotation.Y * z;
-        double zz = rotation.Z * z;
-
-        double num1 = 1.0 - yy - zz;
-        double num2 = xy - wz;
-        double num3 = xz + wy;
-        double num4 = xy + wz;
-        double num5 = 1.0 - xx - zz;
-        double num6 = yz - wx;
-        double num7 = xz - wy;
-        double num8 = yz + wx;
-        double num9 = 1.0 - xx - yy;
-
-        for (int i = 0; i < source.Length; ++i)
-        {
-            destination[i] = new Double3(
-                (source[i].X * num1) + (source[i].Y * num2) + (source[i].Z * num3),
-                (source[i].X * num4) + (source[i].Y * num5) + (source[i].Z * num6),
-                (source[i].X * num7) + (source[i].Y * num8) + (source[i].Z * num9));
-        }
-    }
-
-    /// <summary>
     /// Transforms a 3D vector by the given <see cref="Matrix4x4"/>.
     /// </summary>
     /// <param name="vector">The source vector.</param>
@@ -799,79 +751,6 @@ public struct Double3 : IEquatable<Double3>, ISpanFormattable
             (vector.X * transform.M11) + (vector.Y * transform.M21) + (vector.Z * transform.M31) + transform.M41,
             (vector.X * transform.M12) + (vector.Y * transform.M22) + (vector.Z * transform.M32) + transform.M42,
             (vector.X * transform.M13) + (vector.Y * transform.M23) + (vector.Z * transform.M33) + transform.M43);
-    }
-
-    /// <summary>
-    /// Transforms an array of 3D vectors by the given <see cref="Matrix4x4"/>.
-    /// </summary>
-    /// <param name="source">The array of vectors to transform.</param>
-    /// <param name="transform">The transformation <see cref="Matrix4x4"/>.</param>
-    /// <param name="destination">The array for which the transformed vectors are stored.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-    public static void Transform(Double3[] source, in Matrix4x4 transform, Double4[] destination)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(destination);
-        if (destination.Length < source.Length)
-            throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-        for (int i = 0; i < source.Length; ++i)
-        {
-            destination[i] = Double4.Transform(source[i], transform);
-        }
-    }
-
-    /// <summary>
-    /// Performs a coordinate transformation using the given <see cref="Matrix4x4"/>.
-    /// </summary>
-    /// <param name="coordinate">The coordinate vector to transform.</param>
-    /// <param name="transform">The transformation <see cref="Matrix4x4"/>.</param>
-    /// <returns>The transformed coordinates.</returns>
-    /// <remarks>
-    /// A coordinate transform performs the transformation with the assumption that the w component
-    /// is one. The four dimensional vector obtained from the transformation operation has each
-    /// component in the vector divided by the w component. This forces the wcomponent to be one and
-    /// therefore makes the vector homogeneous. The homogeneous vector is often prefered when working
-    /// with coordinates as the w component can safely be ignored.
-    /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Double3 TransformCoordinate(Double3 coordinate, in Matrix4x4 transform)
-    {
-        var invW = 1f / ((coordinate.X * transform.M14) + (coordinate.Y * transform.M24) + (coordinate.Z * transform.M34) + transform.M44);
-        return new Double3(
-            ((coordinate.X * transform.M11) + (coordinate.Y * transform.M21) + (coordinate.Z * transform.M31) + transform.M41) * invW,
-            ((coordinate.X * transform.M12) + (coordinate.Y * transform.M22) + (coordinate.Z * transform.M32) + transform.M42) * invW,
-            ((coordinate.X * transform.M13) + (coordinate.Y * transform.M23) + (coordinate.Z * transform.M33) + transform.M43) * invW);
-    }
-
-    /// <summary>
-    /// Performs a coordinate transformation on an array of vectors using the given <see cref="Matrix4x4"/>.
-    /// </summary>
-    /// <param name="source">The array of coordinate vectors to trasnform.</param>
-    /// <param name="transform">The transformation <see cref="Matrix4x4"/>.</param>
-    /// <param name="destination">The array for which the transformed vectors are stored.
-    /// This array may be the same array as <paramref name="source"/>.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-    /// <remarks>
-    /// A coordinate transform performs the transformation with the assumption that the w component
-    /// is one. The four dimensional vector obtained from the transformation operation has each
-    /// component in the vector divided by the w component. This forces the wcomponent to be one and
-    /// therefore makes the vector homogeneous. The homogeneous vector is often prefered when working
-    /// with coordinates as the w component can safely be ignored.
-    /// </remarks>
-    public static void TransformCoordinate(Double3[] source, in Matrix4x4 transform, Double3[] destination)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(destination);
-        if (destination.Length < source.Length)
-            throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-        for (int i = 0; i < source.Length; ++i)
-        {
-            destination[i] = TransformCoordinate(source[i], transform);
-        }
     }
 
     /// <summary>
@@ -894,35 +773,6 @@ public struct Double3 : IEquatable<Double3>, ISpanFormattable
             (normal.X * transform.M11) + (normal.Y * transform.M21) + (normal.Z * transform.M31),
             (normal.X * transform.M12) + (normal.Y * transform.M22) + (normal.Z * transform.M32),
             (normal.X * transform.M13) + (normal.Y * transform.M23) + (normal.Z * transform.M33));
-    }
-
-    /// <summary>
-    /// Performs a normal transformation on an array of vectors using the given <see cref="Matrix4x4"/>.
-    /// </summary>
-    /// <param name="source">The array of normal vectors to transform.</param>
-    /// <param name="transform">The transformation <see cref="Matrix4x4"/>.</param>
-    /// <param name="destination">The array for which the transformed vectors are stored.
-    /// This array may be the same array as <paramref name="source"/>.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-    /// <remarks>
-    /// A normal transform performs the transformation with the assumption that the w component
-    /// is zero. This causes the fourth row and fourth collumn of the matrix to be unused. The
-    /// end result is a vector that is not translated, but all other transformation properties
-    /// apply. This is often prefered for normal vectors as normals purely represent direction
-    /// rather than location because normal vectors should not be translated.
-    /// </remarks>
-    public static void TransformNormal(Double3[] source, in Matrix4x4 transform, Double3[] destination)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(destination);
-        if (destination.Length < source.Length)
-            throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-        for (int i = 0; i < source.Length; ++i)
-        {
-            destination[i] = TransformNormal(source[i], transform);
-        }
     }
 
     /// <summary>

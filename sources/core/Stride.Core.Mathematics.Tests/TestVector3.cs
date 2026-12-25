@@ -266,17 +266,6 @@ public class TestVector3
     }
 
     [Fact]
-    public void TestVector3SmoothStep()
-    {
-        var v1 = new Vector3(0.0f, 0.0f, 0.0f);
-        var v2 = new Vector3(10.0f, 20.0f, 30.0f);
-        var result = Vector3.SmoothStep(v1, v2, 0.5f);
-        Assert.Equal(5.0f, result.X);
-        Assert.Equal(10.0f, result.Y);
-        Assert.Equal(15.0f, result.Z);
-    }
-
-    [Fact]
     public void TestVector3Hermite()
     {
         var v1 = new Vector3(0.0f, 0.0f, 0.0f);
@@ -322,17 +311,6 @@ public class TestVector3
         Assert.Equal(0.0f, result.X, 3);
         Assert.Equal(1.0f, result.Y, 3);
         Assert.Equal(0.0f, result.Z, 3);
-    }
-
-    [Fact]
-    public void TestVector3TransformCoordinate()
-    {
-        var v = new Vector3(1.0f, 1.0f, 1.0f);
-        var matrix = Matrix4x4.CreateTranslation(5.0f, 10.0f, 15.0f);
-        var result = Vector3.TransformCoordinate(v, matrix);
-        Assert.Equal(6.0f, result.X, 3);
-        Assert.Equal(11.0f, result.Y, 3);
-        Assert.Equal(16.0f, result.Z, 3);
     }
 
     [Fact]
@@ -634,82 +612,6 @@ public class TestVector3
     }
 
     [Fact]
-    public void TestVector3TransformArray()
-    {
-        var source = new[] { new Vector3(1, 2, 3), new Vector3(4, 5, 6) };
-        var dest = new Vector4[2];
-        var transform = Matrix4x4.CreateTranslation(10, 20, 30);
-
-        Vector3.Transform(source, transform, dest);
-
-        Assert.Equal(11.0f, dest[0].X);
-        Assert.Equal(22.0f, dest[0].Y);
-        Assert.Equal(33.0f, dest[0].Z);
-    }
-
-    [Fact]
-    public void TestVector3TransformCoordinateArray()
-    {
-        var source = new[] { new Vector3(1, 2, 3), new Vector3(4, 5, 6) };
-        var dest = new Vector3[2];
-        var transform = Matrix4x4.CreateTranslation(10, 20, 30);
-
-        Vector3.TransformCoordinate(source, transform, dest);
-
-        Assert.Equal(11.0f, dest[0].X);
-        Assert.Equal(22.0f, dest[0].Y);
-        Assert.Equal(33.0f, dest[0].Z);
-    }
-
-    [Fact]
-    public void TestVector3TransformNormalArray()
-    {
-        var source = new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0) };
-        var dest = new Vector3[2];
-        var transform = Matrix4x4.CreateRotationZ(MathUtil.PiOverTwo);
-
-        Vector3.TransformNormal(source, transform, dest);
-
-        Assert.True(MathUtil.NearEqual(dest[0].X, 0.0f));
-        Assert.True(MathUtil.NearEqual(dest[0].Y, 1.0f));
-    }
-
-    [Fact]
-    public void TestVector3TransformQuaternionArray()
-    {
-        var source = new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0) };
-        var dest = new Vector3[2];
-        var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathUtil.PiOverTwo);
-
-        Vector3.Transform(source, rotation, dest);
-
-        Assert.True(MathUtil.NearEqual(dest[0].X, 0.0f));
-        Assert.True(MathUtil.NearEqual(dest[0].Y, 1.0f));
-    }
-
-    [Fact]
-    public void TestVector3AddScalar()
-    {
-        var v = new Vector3(1, 2, 3);
-        var result = v + 5.0f;
-
-        Assert.Equal(6.0f, result.X);
-        Assert.Equal(7.0f, result.Y);
-        Assert.Equal(8.0f, result.Z);
-    }
-
-    [Fact]
-    public void TestVector3SubtractScalar()
-    {
-        var v = new Vector3(10, 20, 30);
-        var result = v - 5.0f;
-
-        Assert.Equal(5.0f, result.X);
-        Assert.Equal(15.0f, result.Y);
-        Assert.Equal(25.0f, result.Z);
-    }
-
-    [Fact]
     public void TestVector3ScalarDivideVector()
     {
         var v = new Vector3(2, 4, 5);
@@ -782,6 +684,4 @@ public class TestVector3
 
         Assert.Equal(v, result);
     }
-
-
 }

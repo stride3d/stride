@@ -298,14 +298,6 @@ public static class QuaternionExtensions
             return result;
         }
 
-        /// <summary>
-        /// Return the vector rotated by the quaternion.
-        /// </summary>
-        /// <remarks>
-        /// Shorthand for <see cref="Vector3.Transform(Vector3, Quaternion)"/>
-        /// </remarks>
-        public static Vector3 operator *(Quaternion left, Vector3 right) => Vector3.Transform(right, left);
-
     }
 
     extension(Quaternion quaternion)

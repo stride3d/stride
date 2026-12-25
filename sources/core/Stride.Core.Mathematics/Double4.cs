@@ -685,55 +685,6 @@ public struct Double4 : IEquatable<Double4>, ISpanFormattable
     }
 
     /// <summary>
-    /// Transforms an array of vectors by the given <see cref="Quaternion"/> rotation.
-    /// </summary>
-    /// <param name="source">The array of vectors to transform.</param>
-    /// <param name="rotation">The <see cref="Quaternion"/> rotation to apply.</param>
-    /// <param name="destination">The array for which the transformed vectors are stored.
-    /// This array may be the same array as <paramref name="source"/>.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-    public static void Transform(Double4[] source, Quaternion rotation, Double4[] destination)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(destination);
-        if (destination.Length < source.Length)
-            throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-        double x = rotation.X + rotation.X;
-        double y = rotation.Y + rotation.Y;
-        double z = rotation.Z + rotation.Z;
-        double wx = rotation.W * x;
-        double wy = rotation.W * y;
-        double wz = rotation.W * z;
-        double xx = rotation.X * x;
-        double xy = rotation.X * y;
-        double xz = rotation.X * z;
-        double yy = rotation.Y * y;
-        double yz = rotation.Y * z;
-        double zz = rotation.Z * z;
-
-        double num1 = 1.0 - yy - zz;
-        double num2 = xy - wz;
-        double num3 = xz + wy;
-        double num4 = xy + wz;
-        double num5 = 1.0 - xx - zz;
-        double num6 = yz - wx;
-        double num7 = xz - wy;
-        double num8 = yz + wx;
-        double num9 = 1.0 - xx - yy;
-
-        for (int i = 0; i < source.Length; ++i)
-        {
-            destination[i] = new Double4(
-                (source[i].X * num1) + (source[i].Y * num2) + (source[i].Z * num3),
-                (source[i].X * num4) + (source[i].Y * num5) + (source[i].Z * num6),
-                (source[i].X * num7) + (source[i].Y * num8) + (source[i].Z * num9),
-                source[i].W);
-        }
-    }
-
-    /// <summary>
     /// Transforms a 2D vector by the given <see cref="Matrix4x4"/>.
     /// </summary>
     /// <param name="vector">The source vector.</param>
@@ -782,26 +733,11 @@ public struct Double4 : IEquatable<Double4>, ISpanFormattable
     }
 
     /// <summary>
-    /// Transforms an array of 4D vectors by the given <see cref="Matrix4x4"/>.
+    /// Divides X, Y and Z by W, which gives the position that a projection computed as four components.
     /// </summary>
-    /// <param name="source">The array of vectors to transform.</param>
-    /// <param name="transform">The transformation <see cref="Matrix4x4"/>.</param>
-    /// <param name="destination">The array for which the transformed vectors are stored.
-    /// This array may be the same array as <paramref name="source"/>.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-    public static void Transform(Double4[] source, in Matrix4x4 transform, Double4[] destination)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(destination);
-        if (destination.Length < source.Length)
-            throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-        for (int i = 0; i < source.Length; ++i)
-        {
-            destination[i] = Transform(source[i], transform);
-        }
-    }
+    /// <returns>The position.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly Double3 PerspectiveDivide() => new(X / W, Y / W, Z / W);
 
     /// <summary>
     /// Adds two vectors.

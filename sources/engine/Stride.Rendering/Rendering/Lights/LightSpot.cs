@@ -186,7 +186,7 @@ namespace Stride.Rendering.Lights
         {
             // Calculates the bouding box of the spot target
             var spotTarget = position + direction * Range;
-            var r = LightRadiusAtTarget * 1.73205080f; // * length(vector3(r,r,r))
+            var r = new Vector3(LightRadiusAtTarget * 1.73205080f); // * length(vector3(r,r,r))
             var box = new BoundingBox(spotTarget - r, spotTarget + r);
 
             // Merge it with the start of the bounding box

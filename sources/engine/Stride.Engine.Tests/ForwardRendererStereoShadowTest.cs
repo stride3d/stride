@@ -146,8 +146,8 @@ public class ForwardRendererStereoShadowTest : EngineTestBase
                 {
                     // The point of the floor this pixel shows
                     var ndc = new Vector2((x + 0.5f) / viewWidth * 2 - 1, 1 - (y + 0.5f) / height * 2);
-                    var near = Vector3.TransformCoordinate(new Vector3(ndc, 0), inverseViewProjection);
-                    var far = Vector3.TransformCoordinate(new Vector3(ndc, 1), inverseViewProjection);
+                    var near = Vector4.Transform(new Vector3(ndc, 0), inverseViewProjection).PerspectiveDivide();
+                    var far = Vector4.Transform(new Vector3(ndc, 1), inverseViewProjection).PerspectiveDivide();
                     if (far.Y >= near.Y)
                         continue;
                     var floorPoint = Vector3.Lerp(near, far, near.Y / (near.Y - far.Y));

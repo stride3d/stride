@@ -337,8 +337,8 @@ namespace Stride.Rendering.Shadows
             // Transform Frustum corners in World Space (8 points) - algorithm is valid only if the view matrix does not do any kind of scale/shear transformation
             for (int i = 0; i < 8; ++i)
             {
-                frustumCornersWS[i] = Vector3.TransformCoordinate(FrustumBasePoints[i], projectionToWorld);
-                frustumCornersVS[i] = Vector3.TransformCoordinate(FrustumBasePoints[i], projectionToView);
+                frustumCornersWS[i] = Vector4.Transform(FrustumBasePoints[i], projectionToWorld).PerspectiveDivide();
+                frustumCornersVS[i] = Vector4.Transform(FrustumBasePoints[i], projectionToView).PerspectiveDivide();
             }
 
             // With a reversed depth projection the z = 0 corners lie on the far plane: order the corners near plane first

@@ -409,8 +409,8 @@ namespace Stride.Rendering.LightProbes
                 BoundingBox.Merge(ref boundingBox, ref vertices[i], out boundingBox);
 
             // Add space for extrapolation
-            boundingBox.Minimum -= ExtrapolationDistance;
-            boundingBox.Maximum += ExtrapolationDistance;
+            boundingBox.Minimum -= new Vector3(ExtrapolationDistance);
+            boundingBox.Maximum += new Vector3(ExtrapolationDistance);
 
             // Let's encompass the bounding box (Min:A, Max:B), in this manner (2D example, but same applies in 3D):
             // *

@@ -339,40 +339,6 @@ public class TestPlane
     }
 
     [Fact]
-    public void TestPlaneTransformArray()
-    {
-        var planes = new[]
-        {
-            new Plane(0, 1, 0, 0),
-            new Plane(1, 0, 0, 0)
-        };
-
-        var rotation = Quaternion.CreateRotationZ(MathUtil.PiOverTwo);
-        Plane.Transform(planes, rotation);
-
-        // Verify planes were transformed
-        Assert.NotEqual(0f, planes[0].Normal.X);
-        Assert.NotEqual(0f, planes[1].Normal.Y);
-    }
-
-    [Fact]
-    public void TestPlaneTransformMatrixArray()
-    {
-        var planes = new[]
-        {
-            new Plane(0, 1, 0, 0),
-            new Plane(1, 0, 0, 0)
-        };
-
-        var matrix = Matrix4x4.CreateRotationZ(MathUtil.PiOverTwo);
-        Plane.Transform(planes, matrix);
-
-        // Verify planes were transformed
-        Assert.NotEqual(0f, planes[0].Normal.X);
-        Assert.NotEqual(0f, planes[1].Normal.Y);
-    }
-
-    [Fact]
     public void TestPlaneNormalizeComponents()
     {
         var normalized = Plane.Normalize(new Plane(2f, 0f, 0f, 4f));

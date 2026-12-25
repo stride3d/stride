@@ -177,8 +177,8 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
             // determine the anchor entity's screen position
             var anchorEntityWorldPosition = AnchorEntity.Transform.WorldMatrix.Translation;
             var cameraComponent = Game.EditorServices.Get<IEditorGameCameraService>().Component;
-            var clipSpace = Vector3.TransformCoordinate(anchorEntityWorldPosition, cameraComponent.ViewProjectionMatrix);
-            var viewSpace = Vector3.TransformCoordinate(anchorEntityWorldPosition, cameraComponent.ViewMatrix);
+            var clipSpace = Vector4.Transform(anchorEntityWorldPosition, cameraComponent.ViewProjectionMatrix).PerspectiveDivide();
+            var viewSpace = Vector3.Transform(anchorEntityWorldPosition, cameraComponent.ViewMatrix);
             var anchorEntityScreenPosition = new Vector2
             {
                 X = (clipSpace.X + 1f) / 2f,

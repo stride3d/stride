@@ -102,27 +102,6 @@ public static class Vector4Extensions
         }
 
         /// <summary>
-        /// Performs a cubic interpolation between two vectors.
-        /// </summary>
-        /// <param name="start">Start vector.</param>
-        /// <param name="end">End vector.</param>
-        /// <param name="amount">Value between 0 and 1 indicating the weight of <paramref name="end"/>.</param>
-        /// <returns>The cubic interpolation of the two vectors.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector4 SmoothStep(Vector4 start, Vector4 end, float amount)
-        {
-            Vector4 result;
-            amount = (amount > 1.0f) ? 1.0f : ((amount < 0.0f) ? 0.0f : amount);
-            amount = amount * amount * (3.0f - (2.0f * amount));
-
-            result.X = start.X + ((end.X - start.X) * amount);
-            result.Y = start.Y + ((end.Y - start.Y) * amount);
-            result.Z = start.Z + ((end.Z - start.Z) * amount);
-            result.W = start.W + ((end.W - start.W) * amount);
-            return result;
-        }
-
-        /// <summary>
         /// Performs a Hermite spline interpolation.
         /// </summary>
         /// <param name="value1">First source position vector.</param>
@@ -253,77 +232,6 @@ public static class Vector4Extensions
         }
 
         /// <summary>
-        /// Transforms an array of vectors by the given <see cref="Quaternion"/> rotation.
-        /// </summary>
-        /// <param name="source">The array of vectors to transform.</param>
-        /// <param name="rotation">The <see cref="Quaternion"/> rotation to apply.</param>
-        /// <param name="destination">The array for which the transformed vectors are stored.
-        /// This array may be the same array as <paramref name="source"/>.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-        public static void Transform(Vector4[] source, Quaternion rotation, Vector4[] destination)
-        {
-            ArgumentNullException.ThrowIfNull(source);
-            ArgumentNullException.ThrowIfNull(destination);
-            if (destination.Length < source.Length)
-                throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-            float x = rotation.X + rotation.X;
-            float y = rotation.Y + rotation.Y;
-            float z = rotation.Z + rotation.Z;
-            float wx = rotation.W * x;
-            float wy = rotation.W * y;
-            float wz = rotation.W * z;
-            float xx = rotation.X * x;
-            float xy = rotation.X * y;
-            float xz = rotation.X * z;
-            float yy = rotation.Y * y;
-            float yz = rotation.Y * z;
-            float zz = rotation.Z * z;
-
-            float num1 = 1.0f - yy - zz;
-            float num2 = xy - wz;
-            float num3 = xz + wy;
-            float num4 = xy + wz;
-            float num5 = 1.0f - xx - zz;
-            float num6 = yz - wx;
-            float num7 = xz - wy;
-            float num8 = yz + wx;
-            float num9 = 1.0f - xx - yy;
-
-            for (int i = 0; i < source.Length; ++i)
-            {
-                destination[i] = new Vector4(
-                    (source[i].X * num1) + (source[i].Y * num2) + (source[i].Z * num3),
-                    (source[i].X * num4) + (source[i].Y * num5) + (source[i].Z * num6),
-                    (source[i].X * num7) + (source[i].Y * num8) + (source[i].Z * num9),
-                    source[i].W);
-            }
-        }
-
-        /// <summary>
-        /// Transforms an array of 4D vectors by the given <see cref="Matrix4x4"/>.
-        /// </summary>
-        /// <param name="source">The array of vectors to transform.</param>
-        /// <param name="transform">The transformation <see cref="Matrix4x4"/>.</param>
-        /// <param name="destination">The array for which the transformed vectors are stored.
-        /// This array may be the same array as <paramref name="source"/>.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-        public static void Transform(Vector4[] source, in Matrix4x4 transform, Vector4[] destination)
-        {
-            ArgumentNullException.ThrowIfNull(source);
-            ArgumentNullException.ThrowIfNull(destination);
-            if (destination.Length < source.Length)
-                throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-            for (int i = 0; i < source.Length; ++i)
-            {
-                destination[i] = Vector4.Transform(source[i], transform);
-            }
-        }
-
-        /// <summary>
         /// Divides a numerator by a vector.
         /// </summary>
         /// <param name="numerator">The numerator.</param>
@@ -346,6 +254,13 @@ public static class Vector4Extensions
         {
             get { return MathF.Abs((vector4.X * vector4.X) + (vector4.Y * vector4.Y) + (vector4.Z * vector4.Z) + (vector4.W * vector4.W) - 1f) < MathUtil.ZeroTolerance; }
         }
+
+        /// <summary>
+        /// Divides X, Y and Z by W, which gives the position that a projection computed as four components.
+        /// </summary>
+        /// <returns>The position.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Vector3 PerspectiveDivide() => (vector4 / vector4.W).AsVector3();
 
         /// <summary>
         /// Creates an array containing the elements of the vector.

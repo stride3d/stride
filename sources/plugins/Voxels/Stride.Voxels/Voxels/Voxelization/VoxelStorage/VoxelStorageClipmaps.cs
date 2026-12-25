@@ -98,7 +98,7 @@ namespace Stride.Rendering.Voxels
             {
                 if (ShouldUpdateClipIndex(i))
                 {
-                    Vector3 offset = (PerMapSnappingOffset[i]) * extentScale / context.Extents + 0.5f;
+                    Vector3 offset = (PerMapSnappingOffset[i]) * extentScale / context.Extents + new Vector3(0.5f);
                     PerMapOffsetScale[i] = new Vector4(offset, (1.0f / context.Extents.X) * extentScale);
                 }
 

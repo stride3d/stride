@@ -111,7 +111,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                 var vector = GizmoRootEntity.Transform.Position;
                 vector[i] += 1.15f * GizmoRootEntity.Transform.Scale[i];
 
-                var projectedPosition = Vector3.TransformCoordinate(vector, viewMatrix * projectionMatrix);
+                var projectedPosition = Vector4.Transform(vector, viewMatrix * projectionMatrix).PerspectiveDivide();
                 var screenPosition = new Vector2(projectedPosition.X / 2 + 0.5f, 0.5f - projectedPosition.Y / 2) * viewPortSize;
 
                 var textSize = spriteBatch.MeasureString(defaultFont, axisNames[i], viewPortSize);

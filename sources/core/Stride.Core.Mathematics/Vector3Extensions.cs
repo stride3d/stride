@@ -96,26 +96,6 @@ public static class Vector3Extensions
         }
 
         /// <summary>
-        /// Performs a cubic interpolation between two vectors.
-        /// </summary>
-        /// <param name="start">Start vector.</param>
-        /// <param name="end">End vector.</param>
-        /// <param name="amount">Value between 0 and 1 indicating the weight of <paramref name="end"/>.</param>
-        /// <returns>The cubic interpolation of the two vectors.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector3 SmoothStep(Vector3 start, Vector3 end, float amount)
-        {
-            Vector3 result;
-            amount = (amount > 1.0f) ? 1.0f : ((amount < 0.0f) ? 0.0f : amount);
-            amount = (amount * amount) * (3.0f - (2.0f * amount));
-
-            result.X = start.X + ((end.X - start.X) * amount);
-            result.Y = start.Y + ((end.Y - start.Y) * amount);
-            result.Z = start.Z + ((end.Z - start.Z) * amount);
-            return result;
-        }
-
-        /// <summary>
         /// Performs a Hermite spline interpolation.
         /// </summary>
         /// <param name="value1">First source position vector.</param>
@@ -202,7 +182,7 @@ public static class Vector3Extensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vector3 Project(Vector3 vector, float x, float y, float width, float height, float minZ, float maxZ, in Matrix4x4 worldViewProjection)
         {
-            var v = Vector3.TransformCoordinate(vector, worldViewProjection);
+            var v = Vector4.Transform(vector, worldViewProjection).PerspectiveDivide();
 
             return new Vector3(((1.0f + v.X) * 0.5f * width) + x, ((1.0f - v.Y) * 0.5f * height) + y, (v.Z * (maxZ - minZ)) + minZ);
         }
@@ -229,7 +209,7 @@ public static class Vector3Extensions
             v.Y = -((((vector.Y - y) / height) * 2.0f) - 1.0f);
             v.Z = (vector.Z - minZ) / (maxZ - minZ);
 
-            return Vector3.TransformCoordinate(v, matrix);
+            return Vector4.Transform(v, matrix).PerspectiveDivide();
         }
 
         /// <summary>
@@ -314,164 +294,6 @@ public static class Vector3Extensions
         }
 
         /// <summary>
-        /// Transforms an array of vectors by the given <see cref="System.Numerics.Quaternion"/> rotation.
-        /// </summary>
-        /// <param name="source">The array of vectors to transform.</param>
-        /// <param name="rotation">The <see cref="System.Numerics.Quaternion"/> rotation to apply.</param>
-        /// <param name="destination">The array for which the transformed vectors are stored.
-        /// This array may be the same array as <paramref name="source"/>.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-        public static void Transform(Vector3[] source, Quaternion rotation, Vector3[] destination)
-        {
-            if (source == null)
-                throw new ArgumentNullException(nameof(source));
-            if (destination == null)
-                throw new ArgumentNullException(nameof(destination));
-            if (destination.Length < source.Length)
-                throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-            float x = rotation.X + rotation.X;
-            float y = rotation.Y + rotation.Y;
-            float z = rotation.Z + rotation.Z;
-            float wx = rotation.W * x;
-            float wy = rotation.W * y;
-            float wz = rotation.W * z;
-            float xx = rotation.X * x;
-            float xy = rotation.X * y;
-            float xz = rotation.X * z;
-            float yy = rotation.Y * y;
-            float yz = rotation.Y * z;
-            float zz = rotation.Z * z;
-
-            float num1 = ((1.0f - yy) - zz);
-            float num2 = (xy - wz);
-            float num3 = (xz + wy);
-            float num4 = (xy + wz);
-            float num5 = ((1.0f - xx) - zz);
-            float num6 = (yz - wx);
-            float num7 = (xz - wy);
-            float num8 = (yz + wx);
-            float num9 = ((1.0f - xx) - yy);
-
-            for (int i = 0; i < source.Length; ++i)
-            {
-                destination[i] = new Vector3(
-                    ((source[i].X * num1) + (source[i].Y * num2)) + (source[i].Z * num3),
-                    ((source[i].X * num4) + (source[i].Y * num5)) + (source[i].Z * num6),
-                    ((source[i].X * num7) + (source[i].Y * num8)) + (source[i].Z * num9));
-            }
-        }
-
-        /// <summary>
-        /// Transforms an array of 3D vectors by the given <see cref="System.Numerics.Matrix4x4"/>.
-        /// </summary>
-        /// <param name="source">The array of vectors to transform.</param>
-        /// <param name="transform">The transformation <see cref="System.Numerics.Matrix4x4"/>.</param>
-        /// <param name="destination">The array for which the transformed vectors are stored.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-        public static void Transform(Vector3[] source, in Matrix4x4 transform, Vector4[] destination)
-        {
-            if (source == null)
-                throw new ArgumentNullException(nameof(source));
-            if (destination == null)
-                throw new ArgumentNullException(nameof(destination));
-            if (destination.Length < source.Length)
-                throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-            for (int i = 0; i < source.Length; ++i)
-            {
-                destination[i] = Vector4.Transform(source[i], transform);
-            }
-        }
-
-        /// <summary>
-        /// Performs a coordinate transformation using the given <see cref="System.Numerics.Matrix4x4"/>.
-        /// </summary>
-        /// <param name="coordinate">The coordinate vector to transform.</param>
-        /// <param name="transform">The transformation <see cref="System.Numerics.Matrix4x4"/>.</param>
-        /// <returns>The transformed coordinates.</returns>
-        /// <remarks>
-        /// A coordinate transform performs the transformation with the assumption that the w component
-        /// is one. The four dimensional vector obtained from the transformation operation has each
-        /// component in the vector divided by the w component. This forces the wcomponent to be one and
-        /// therefore makes the vector homogeneous. The homogeneous vector is often prefered when working
-        /// with coordinates as the w component can safely be ignored.
-        /// </remarks>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector3 TransformCoordinate(Vector3 coordinate, in Matrix4x4 transform)
-        {
-            var invW = 1f / ((coordinate.X * transform.M14) + (coordinate.Y * transform.M24) + (coordinate.Z * transform.M34) + transform.M44);
-            return new Vector3(
-                ((coordinate.X * transform.M11) + (coordinate.Y * transform.M21) + (coordinate.Z * transform.M31) + transform.M41) * invW,
-                ((coordinate.X * transform.M12) + (coordinate.Y * transform.M22) + (coordinate.Z * transform.M32) + transform.M42) * invW,
-                ((coordinate.X * transform.M13) + (coordinate.Y * transform.M23) + (coordinate.Z * transform.M33) + transform.M43) * invW);
-        }
-
-        /// <summary>
-        /// Performs a coordinate transformation on an array of vectors using the given <see cref="System.Numerics.Matrix4x4"/>.
-        /// </summary>
-        /// <param name="source">The array of coordinate vectors to trasnform.</param>
-        /// <param name="transform">The transformation <see cref="System.Numerics.Matrix4x4"/>.</param>
-        /// <param name="destination">The array for which the transformed vectors are stored.
-        /// This array may be the same array as <paramref name="source"/>.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-        /// <remarks>
-        /// A coordinate transform performs the transformation with the assumption that the w component
-        /// is one. The four dimensional vector obtained from the transformation operation has each
-        /// component in the vector divided by the w component. This forces the wcomponent to be one and
-        /// therefore makes the vector homogeneous. The homogeneous vector is often prefered when working
-        /// with coordinates as the w component can safely be ignored.
-        /// </remarks>
-        public static void TransformCoordinate(Vector3[] source, in Matrix4x4 transform, Vector3[] destination)
-        {
-            if (source == null)
-                throw new ArgumentNullException(nameof(source));
-            if (destination == null)
-                throw new ArgumentNullException(nameof(destination));
-            if (destination.Length < source.Length)
-                throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-            for (int i = 0; i < source.Length; ++i)
-            {
-                destination[i] = Vector3.TransformCoordinate(source[i], transform);
-            }
-        }
-
-        /// <summary>
-        /// Performs a normal transformation on an array of vectors using the given <see cref="System.Numerics.Matrix4x4"/>.
-        /// </summary>
-        /// <param name="source">The array of normal vectors to transform.</param>
-        /// <param name="transform">The transformation <see cref="System.Numerics.Matrix4x4"/>.</param>
-        /// <param name="destination">The array for which the transformed vectors are stored.
-        /// This array may be the same array as <paramref name="source"/>.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> or <paramref name="destination"/> is <c>null</c>.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="destination"/> is shorter in length than <paramref name="source"/>.</exception>
-        /// <remarks>
-        /// A normal transform performs the transformation with the assumption that the w component
-        /// is zero. This causes the fourth row and fourth collumn of the matrix to be unused. The
-        /// end result is a vector that is not translated, but all other transformation properties
-        /// apply. This is often prefered for normal vectors as normals purely represent direction
-        /// rather than location because normal vectors should not be translated.
-        /// </remarks>
-        public static void TransformNormal(Vector3[] source, in Matrix4x4 transform, Vector3[] destination)
-        {
-            if (source == null)
-                throw new ArgumentNullException(nameof(source));
-            if (destination == null)
-                throw new ArgumentNullException(nameof(destination));
-            if (destination.Length < source.Length)
-                throw new ArgumentOutOfRangeException(nameof(destination), "The destination array must be of same length or larger length than the source array.");
-
-            for (int i = 0; i < source.Length; ++i)
-            {
-                destination[i] = Vector3.TransformNormal(source[i], transform);
-            }
-        }
-
-        /// <summary>
         /// Rotates the source around the target by the rotation angle around the supplied axis. 
         /// </summary>
         /// <param name="source">The position to rotate.</param>
@@ -485,30 +307,6 @@ public static class Vector3Extensions
             Quaternion q = Quaternion.CreateFromAxisAngle(Vector3.NormalizeSafe(axis), angle);
             local = Vector3.Transform(local, q);
             return target + local;
-        }
-
-        /// <summary>
-        /// Adds a vector with the given value.
-        /// </summary>
-        /// <param name="value">The vector to scale.</param>
-        /// <param name="scale">The amount by which to scale the vector.</param>
-        /// <returns>The vector offset.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector3 operator +(Vector3 value, float scale)
-        {
-            return new Vector3(value.X + scale, value.Y + scale, value.Z + scale);
-        }
-
-        /// <summary>
-        /// Substracts a vector by the given value.
-        /// </summary>
-        /// <param name="value">The vector to scale.</param>
-        /// <param name="scale">The amount by which to scale the vector.</param>
-        /// <returns>The vector offset.</returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static Vector3 operator -(Vector3 value, float scale)
-        {
-            return new Vector3(value.X - scale, value.Y - scale, value.Z - scale);
         }
 
         /// <summary>

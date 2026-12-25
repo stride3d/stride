@@ -215,18 +215,6 @@ public class TestVector4
     }
 
     [Fact]
-    public void TestVector4SmoothStep()
-    {
-        var v1 = new Vector4(0.0f, 0.0f, 0.0f, 0.0f);
-        var v2 = new Vector4(10.0f, 20.0f, 30.0f, 40.0f);
-        var result = Vector4.SmoothStep(v1, v2, 0.5f);
-        Assert.Equal(5.0f, result.X);
-        Assert.Equal(10.0f, result.Y);
-        Assert.Equal(15.0f, result.Z);
-        Assert.Equal(20.0f, result.W);
-    }
-
-    [Fact]
     public void TestVector4Hermite()
     {
         var v1 = new Vector4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -448,35 +436,6 @@ public class TestVector4
     }
 
     [Fact]
-    public void TestVector4TransformArray()
-    {
-        var source = new[] { new Vector4(1, 2, 3, 1), new Vector4(5, 6, 7, 1) };
-        var dest = new Vector4[2];
-        var matrix = Matrix4x4.CreateTranslation(10, 20, 30);
-
-        Vector4.Transform(source, matrix, dest);
-
-        Assert.Equal(11.0f, dest[0].X);
-        Assert.Equal(22.0f, dest[0].Y);
-        Assert.Equal(33.0f, dest[0].Z);
-        Assert.Equal(1.0f, dest[0].W);
-    }
-
-    [Fact]
-    public void TestVector4TransformQuaternionArray()
-    {
-        var source = new[] { new Vector4(1, 0, 0, 1), new Vector4(0, 1, 0, 1) };
-        var dest = new Vector4[2];
-        var rotation = Quaternion.CreateRotationY(MathUtil.PiOverTwo);
-
-        Vector4.Transform(source, rotation, dest);
-
-        Assert.True(MathUtil.NearEqual(dest[0].Z, -1.0f));
-        Assert.True(MathUtil.NearEqual(dest[0].X, 0.0f));
-        Assert.Equal(1.0f, dest[0].W);
-    }
-
-    [Fact]
     public void TestVector4Deconstruct()
     {
         var v = new Vector4(1, 2, 3, 4);
@@ -487,6 +446,4 @@ public class TestVector4
         Assert.Equal(3.0f, z);
         Assert.Equal(4.0f, w);
     }
-
-
 }

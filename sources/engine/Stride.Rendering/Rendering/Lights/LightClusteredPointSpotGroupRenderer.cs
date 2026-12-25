@@ -382,7 +382,7 @@ namespace Stride.Rendering.Lights
 
                     Vector3 positionVS = Vector3.Transform(pointLightData.PositionWS, renderView.View);
 
-                    //Vector3 positionScreen = Vector3.TransformCoordinate(pointLightData.PositionWS, renderView.ViewProjection);
+                    //Vector3 positionScreen = Vector4.Transform(pointLightData.PositionWS, renderView.ViewProjection).PerspectiveDivide();
 
                     // Find x/y ranges
                     Vector2 clipMin, clipMax;

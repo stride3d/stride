@@ -46,7 +46,8 @@ public sealed class TypeMigration
     internal readonly Dictionary<(string Type, string Method), string> RefCalls = [];
     internal readonly Dictionary<(string Type, string Method), string> InPlaceExpressions = [];
     internal readonly List<(string Type, string Method, string[] ParameterTypes, string Expression)> Deconstructions = [];
-    internal readonly Dictionary<(string Type, string Operator), string> OperatorExpressions = [];
+    internal readonly List<(string Type, string Operator, string[] ParameterTypes, string Expression)> OperatorExpressions = [];
+    internal readonly List<(string Type, string Method, string[] ParameterTypes, int Target, string Expression)> Loops = [];
     internal readonly Dictionary<(string Type, string Property), (string Expression, string Import)> SetterExpressions = [];
     internal readonly Dictionary<string, (string[] Members, string Read)> Indexers = [];
     internal readonly Dictionary<string, string> FormatMethods = [];
@@ -295,9 +296,22 @@ public sealed class TypeMigration
     /// <c>+a</c> → <c>a</c> for <c>"{0}"</c>.
     /// </summary>
     /// <param name="operatorName">The metadata name of the operator, such as <c>op_UnaryPlus</c>.</param>
-    public TypeMigration OperatorToExpression(string type, string operatorName, string expression)
+    /// <param name="parameterTypes">The types of the operands, when they are not all <paramref name="type"/>.</param>
+    public TypeMigration OperatorToExpression(string type, string operatorName, string expression, params string[] parameterTypes)
     {
-        OperatorExpressions.Add((type, operatorName), expression);
+        OperatorExpressions.Add((type, operatorName, parameterTypes, expression));
+        return this;
+    }
+
+    /// <summary>
+    /// Replaces the static method that takes these values, and works on each element of an array, by a loop:
+    /// <c>T.M(a, b, c);</c> → <c>for (int i = 0; i &lt; a.Length; i++) c[i] = T.N(a[i], b);</c> for
+    /// <c>"T.N({0}[{i}], {1})"</c>. The first argument gives the number of elements.
+    /// </summary>
+    /// <param name="target">The index of the argument that gets the results.</param>
+    public TypeMigration CallToLoop(string type, string method, string[] parameterTypes, int target, string expression)
+    {
+        Loops.Add((type, method, parameterTypes, target, expression));
         return this;
     }
 
@@ -406,6 +420,32 @@ public static partial class CodeUpgrades
                 .CallToExpression(vector, "Ceiling", [vector], $"{name}.Round({{0}}, MidpointRounding.ToPositiveInfinity)", import: "System");
         }
 
+        // Lerp, with the amount that MathUtil.SmoothStep gives
+        foreach (var (type, name) in ((string, string)[])[(Vector2, "Vector2"), (Vector3, "Vector3"), (Vector4, "Vector4"), (Matrix, "Matrix4x4")])
+            migration.CallToExpression(type, "SmoothStep", [type, type, "float"], $"{name}.Lerp({{0}}, {{1}}, MathUtil.SmoothStep({{2}}))");
+
+        // The divide by W is a call of its own
+        const string TransformAndDivide = "Vector4.Transform({0}, {1}).PerspectiveDivide()";
+        migration
+            .CallToExpression(Vector2, "TransformCoordinate", [Vector2, Matrix], TransformAndDivide + ".AsVector2()")
+            .CallToExpression(Vector3, "TransformCoordinate", [Vector3, Matrix], TransformAndDivide)
+            // The forms that work on arrays
+            .CallToLoop(Vector2, "Transform", [Vector2 + "[]", Quaternion, Vector2 + "[]"], 2, "Vector2.Transform({0}[{i}], {1})")
+            .CallToLoop(Vector3, "Transform", [Vector3 + "[]", Quaternion, Vector3 + "[]"], 2, "Vector3.Transform({0}[{i}], {1})")
+            .CallToLoop(Vector4, "Transform", [Vector4 + "[]", Quaternion, Vector4 + "[]"], 2, "Vector4.Transform({0}[{i}], {1})")
+            .CallToLoop(Vector2, "TransformNormal", [Vector2 + "[]", Matrix, Vector2 + "[]"], 2, "Vector2.TransformNormal({0}[{i}], {1})")
+            .CallToLoop(Vector3, "TransformNormal", [Vector3 + "[]", Matrix, Vector3 + "[]"], 2, "Vector3.TransformNormal({0}[{i}], {1})")
+            .CallToLoop(Vector2, "TransformCoordinate", [Vector2 + "[]", Matrix, Vector2 + "[]"], 2, "Vector4.Transform({0}[{i}], {1}).PerspectiveDivide().AsVector2()")
+            .CallToLoop(Vector3, "TransformCoordinate", [Vector3 + "[]", Matrix, Vector3 + "[]"], 2, "Vector4.Transform({0}[{i}], {1}).PerspectiveDivide()")
+            .CallToLoop(Plane, "Transform", [Plane + "[]", Quaternion], 0, "Plane.Transform({0}[{i}], {1})")
+            .CallToLoop(Plane, "Transform", [Plane + "[]", Matrix], 0, "Plane.Transform({0}[{i}], {1})")
+            // Operators System.Numerics does not have
+            .OperatorToExpression(Vector3, "op_Addition", "{0} + new Vector3({1})", Vector3, "float")
+            .OperatorToExpression(Vector3, "op_Subtraction", "{0} - new Vector3({1})", Vector3, "float")
+            .OperatorToExpression(Quaternion, "op_Multiply", "Vector3.Transform({1}, {0})", Quaternion, Vector3);
+        foreach (var vector in (string[])[Vector2, Vector3, Vector4])
+            migration.CallToLoop(vector, "Transform", [vector + "[]", Matrix, Vector4 + "[]"], 2, "Vector4.Transform({0}[{i}], {1})");
+
         // Transform by a matrix gave all four components in Stride
         migration
             .Move(Vector2, "Transform", [Vector2, Matrix], Vector4, Vector4)
@@ -471,6 +511,9 @@ public static partial class CodeUpgrades
             // Element by element, where the product is the one of matrices
             .OperatorToExpression(Matrix, "op_Division", "Matrix4x4.Create({0}.X / {1}.X, {0}.Y / {1}.Y, {0}.Z / {1}.Z, {0}.W / {1}.W)")
             .CallToExpression(Matrix, "Divide", [Matrix, Matrix], "Matrix4x4.Create({0}.X / {1}.X, {0}.Y / {1}.Y, {0}.Z / {1}.Z, {0}.W / {1}.W)")
+            // In place of the operator, which System.Numerics does not have
+            .OperatorToExpression(Matrix, "op_Division", "{0} * (1f / {1})", Matrix, "float")
+            .CallToExpression(Matrix, "Divide", [Matrix, "float"], "{0} * (1f / {1})")
             .Rename(Matrix, "Transformation", "CreateTransformation")
             .Helper(Matrix, "CreateTransformation")
             .Rename(Matrix, "Transformation2D", "CreateTransformation2D")
@@ -520,8 +563,8 @@ public static partial class CodeUpgrades
             migration.SetterToCall(Matrix, property, "Set" + property);
 
         // The double vectors stay, with the names and the forms of the vectors of System.Numerics
-        const string Double3 = Namespace + "Double3";
-        string[] doubleVectors = [Namespace + "Double2", Double3, Namespace + "Double4"];
+        const string Double2 = Namespace + "Double2", Double3 = Namespace + "Double3", Double4 = Namespace + "Double4";
+        string[] doubleVectors = [Double2, Double3, Double4];
         foreach (var type in doubleVectors)
         {
             migration
@@ -535,12 +578,24 @@ public static partial class CodeUpgrades
         }
         migration
             .Helper(Double3, "Pow")
-            .Helper(Namespace + "Double4", "Pow")
+            .Helper(Double4, "Pow")
             // By a matrix, as Vector2 and Vector3: the form that gives all four components is a function of Double4
-            .Move(Namespace + "Double2", "Transform", [Namespace + "Double2", Matrix], Namespace + "Double4", Namespace + "Double4")
-            .Move(Double3, "Transform", [Double3, Matrix], Namespace + "Double4", Namespace + "Double4")
+            .Move(Double2, "Transform", [Double2, Matrix], Double4, Double4)
+            .Move(Double3, "Transform", [Double3, Matrix], Double4, Double4)
             .Helper(Double3, "Transform")
+            .CallToExpression(Double2, "TransformCoordinate", [Double2, Matrix], "(Double2)Double4.Transform({0}, {1}).PerspectiveDivide()")
+            .CallToExpression(Double3, "TransformCoordinate", [Double3, Matrix], "Double4.Transform({0}, {1}).PerspectiveDivide()")
+            .CallToLoop(Double2, "TransformNormal", [Double2 + "[]", Matrix, Double2 + "[]"], 2, "Double2.TransformNormal({0}[{i}], {1})")
+            .CallToLoop(Double3, "TransformNormal", [Double3 + "[]", Matrix, Double3 + "[]"], 2, "Double3.TransformNormal({0}[{i}], {1})")
+            .CallToLoop(Double2, "TransformCoordinate", [Double2 + "[]", Matrix, Double2 + "[]"], 2, "(Double2)Double4.Transform({0}[{i}], {1}).PerspectiveDivide()")
+            .CallToLoop(Double3, "TransformCoordinate", [Double3 + "[]", Matrix, Double3 + "[]"], 2, "Double4.Transform({0}[{i}], {1}).PerspectiveDivide()")
             .CallToExpression(Double3, "NearEqual", [Double3, Double3, Double3], "{0}.NearEquals({1}, {2})");
+        foreach (var (type, name) in ((string, string)[])[(Double2, "Double2"), (Double3, "Double3"), (Double4, "Double4")])
+        {
+            migration
+                .CallToLoop(type, "Transform", [type + "[]", Quaternion, type + "[]"], 2, name + ".Transform({0}[{i}], {1})")
+                .CallToLoop(type, "Transform", [type + "[]", Matrix, Double4 + "[]"], 2, "Double4.Transform({0}[{i}], {1})");
+        }
 
         // The half of .NET is a number, which converts to float only when asked
         const string Half = Namespace + "Half";
@@ -1049,7 +1104,7 @@ public static partial class CodeUpgrades
                 // The form of a call only changes for a type that has the forms of the new library; a method with an out rule has its own form
                 if (HasNewForms(method.ContainingType) && OutCallOf(method) is null)
                 {
-                    var rewritten = OutsToDeconstruction(node, invocation, method) ?? OutToAssignment(node, invocation, method) ?? RefToAssignment(node, invocation, method)
+                    var rewritten = CallToLoop(node, invocation, method) ?? OutsToDeconstruction(node, invocation, method) ?? OutToAssignment(node, invocation, method) ?? RefToAssignment(node, invocation, method)
                         ?? InPlaceToExpression(node, invocation, method) ?? InPlaceToAssignment(node, invocation, method);
                     if (rewritten is not null)
                         return rewritten;
@@ -1160,7 +1215,8 @@ public static partial class CodeUpgrades
                 return expression.ReplaceNodes(placeholders, (placeholder, _) =>
                 {
                     var value = values[PlaceholderIndex(placeholder)];
-                    return (placeholder.Parent is ArgumentSyntax ? value : AsOperand(value)).WithTriviaFrom(placeholder);
+                    // The parentheses of (a + b) * c have no use around an argument
+                    return (placeholder.Parent is not ArgumentSyntax ? AsOperand(value) : value is ParenthesizedExpressionSyntax { Expression: var inner } ? inner : value).WithTriviaFrom(placeholder);
                 });
             }
 
@@ -1380,6 +1436,45 @@ public static partial class CodeUpgrades
             return visited.WithRefKindKeyword(default).WithLeadingTrivia(visited.GetLeadingTrivia());
         }
 
+        // T.M(a, b, c); → for (int i = 0; i < a.Length; i++) c[i] = the expression the migration gives for M, of a[i] and b
+        private StatementSyntax CallToLoop(ExpressionStatementSyntax statement, InvocationExpressionSyntax invocation, IMethodSymbol method)
+        {
+            if (!method.IsStatic)
+                return null;
+            var typeName = FullName(method.ContainingType);
+            var parameters = method.Parameters.Select(x => FullName(x.Type)).ToList();
+            var rule = migration.Loops.FirstOrDefault(x => x.Type == typeName && x.Method == method.Name && x.ParameterTypes.SequenceEqual(parameters));
+            if (rule.Expression is null || ValueArguments(invocation, method) is not { } values)
+                return null;
+
+            NewTypeName(method.ContainingType, invocation);
+            ImportNamespaceOf(method.ContainingType, invocation);
+            // The loop reads its arguments for each element: one that is computed goes through a variable
+            var variables = new List<string>();
+            var names = new List<string>();
+            for (int i = 0; i < values.Count; i++)
+            {
+                var name = values[i].ToString();
+                if (!IsRepeatable(invocation.ArgumentList.Arguments[i].Expression))
+                {
+                    var variable = UnusedName(method.Parameters[i].Name, invocation, inOwnBlock: true);
+                    variables.Add($"var {variable} = {name};");
+                    name = variable;
+                }
+                names.Add(name);
+            }
+            var index = UnusedName("i", invocation, inOwnBlock: true);
+            var value = rule.Expression.Replace("{i}", index);
+            for (int i = 0; i < names.Count; i++)
+                value = value.Replace("{" + i + "}", names[i]);
+
+            var endOfLine = EndOfLineOf(statement.SyntaxTree.GetRoot(cancellationToken)).ToFullString();
+            var indentation = statement.GetLeadingTrivia().LastOrDefault(x => x.IsKind(SyntaxKind.WhitespaceTrivia)).ToString();
+            string[] loop = [$"for (int {index} = 0; {index} < {names[0]}.Length; {index}++)", $"    {names[rule.Target]}[{index}] = {value};"];
+            var lines = variables.Count == 0 ? loop : ["{", .. variables.Concat(loop).Select(x => "    " + x), "}"];
+            return SyntaxFactory.ParseStatement(string.Join(endOfLine + indentation, lines)).WithTriviaFrom(statement);
+        }
+
         // x.M(ref a); → a = the expression the migration gives for M, of x and a
         private StatementSyntax RefToAssignment(ExpressionStatementSyntax statement, InvocationExpressionSyntax invocation, IMethodSymbol method)
         {
@@ -1590,16 +1685,37 @@ public static partial class CodeUpgrades
                 : SyntaxFactory.ParenthesizedExpression(expression);
         }
 
+        // The expression the migration gives for an operator on these types
+        private string OperatorExpression(IMethodSymbol @operator)
+        {
+            var typeName = FullName(@operator.ContainingType);
+            var parameters = @operator.Parameters.Select(x => FullName(x.Type)).ToList();
+            return migration.OperatorExpressions.FirstOrDefault(x => x.Type == typeName && x.Operator == @operator.Name
+                && (x.ParameterTypes.Length == 0 ? parameters.All(p => p == typeName) : x.ParameterTypes.SequenceEqual(parameters))).Expression;
+        }
+
+        private bool IsNullable(ExpressionSyntax expression)
+            => semanticModel.GetTypeInfo(expression, cancellationToken).Type is null or { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
+
         // a * b → T.Method(a, b), a == b → a.Method(b)
         public override SyntaxNode VisitBinaryExpression(BinaryExpressionSyntax node)
         {
+            // a / 2 → the expression the migration gives for the operator on operands of two types
+            if (SymbolOf(node) is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator, Parameters: [var first, var second] } mixed
+                && IsMigrated(mixed.ContainingType) && !SymbolEqualityComparer.Default.Equals(first.Type, second.Type)
+                && !IsNullable(node.Left) && !IsNullable(node.Right) && OperatorExpression(mixed) is { } mixedTemplate)
+            {
+                NewTypeName(mixed.ContainingType, node);
+                return InPlaceOf(node, FromTemplate(mixedTemplate, [(ExpressionSyntax)Visit(node.Left), (ExpressionSyntax)Visit(node.Right)], node, first.Name, second.Name)).WithTriviaFrom(node);
+            }
+
             if (SymbolOf(node) is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator, Parameters: [var leftParameter, var rightParameter] } @operator
                 && IsMigrated(@operator.ContainingType) && SymbolEqualityComparer.Default.Equals(leftParameter.Type, rightParameter.Type))
             {
                 // With a nullable value or null, the operator stays the one of the language
                 var betweenValues = IsValue(node.Left) && IsValue(node.Right);
                 var operatorType = FullName(@operator.ContainingType);
-                if (betweenValues && migration.OperatorExpressions.TryGetValue((operatorType, @operator.Name), out var template))
+                if (betweenValues && OperatorExpression(@operator) is { } template)
                 {
                     NewTypeName(@operator.ContainingType, node);
                     var expression = FromTemplate(template, [(ExpressionSyntax)Visit(node.Left), (ExpressionSyntax)Visit(node.Right)], node, leftParameter.Name, rightParameter.Name);
@@ -1651,7 +1767,7 @@ public static partial class CodeUpgrades
         public override SyntaxNode VisitPrefixUnaryExpression(PrefixUnaryExpressionSyntax node)
         {
             if (SymbolOf(node) is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator, Parameters: [var parameter] } @operator && IsMigrated(@operator.ContainingType)
-                && migration.OperatorExpressions.TryGetValue((FullName(@operator.ContainingType), @operator.Name), out var template))
+                && OperatorExpression(@operator) is { } template)
             {
                 return InPlaceOf(node, FromTemplate(template, [(ExpressionSyntax)Visit(node.Operand)], node, parameter.Name)).WithTriviaFrom(node);
             }
@@ -1665,8 +1781,7 @@ public static partial class CodeUpgrades
             // a /= b → a = the expression the migration gives for the operator
             if (!node.IsKind(SyntaxKind.SimpleAssignmentExpression) && IsRepeatable(node.Left)
                 && SymbolOf(node) is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator, Parameters: [var leftParameter, var rightParameter] } compound
-                && IsMigrated(compound.ContainingType) && SymbolEqualityComparer.Default.Equals(leftParameter.Type, rightParameter.Type)
-                && migration.OperatorExpressions.TryGetValue((FullName(compound.ContainingType), compound.Name), out var template))
+                && IsMigrated(compound.ContainingType) && !IsNullable(node.Left) && !IsNullable(node.Right) && OperatorExpression(compound) is { } template)
             {
                 NewTypeName(compound.ContainingType, node);
                 var target = (ExpressionSyntax)Visit(node.Left);
@@ -1735,8 +1850,9 @@ public static partial class CodeUpgrades
         // The names of each member: the ones it had, and the ones given to new variables, which the semantic model does not see
         private readonly Dictionary<SyntaxNode, HashSet<string>> memberNames = [];
 
-        // A name that nothing has in the member around this place: the variable of an expression is seen in its whole block
-        private string UnusedName(string name, SyntaxNode location)
+        // A name that nothing has in the member around this place: the variable of an expression is seen in its whole block.
+        // In a block of its own, the next variable can have the same name.
+        private string UnusedName(string name, SyntaxNode location, bool inOwnBlock = false)
         {
             var member = location.Ancestors().FirstOrDefault(x => x is BaseMethodDeclarationSyntax or BasePropertyDeclarationSyntax or BaseFieldDeclarationSyntax)
                 ?? location.SyntaxTree.GetRoot(cancellationToken);
@@ -1745,7 +1861,8 @@ public static partial class CodeUpgrades
             var candidate = name;
             for (int i = 2; names.Contains(candidate) || !semanticModel.LookupSymbols(location.SpanStart, name: candidate).IsEmpty; i++)
                 candidate = name + i.ToString(CultureInfo.InvariantCulture);
-            names.Add(candidate);
+            if (!inOwnBlock)
+                names.Add(candidate);
             return candidate;
         }
 

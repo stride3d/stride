@@ -633,19 +633,6 @@ public class TestMatrix
     }
 
     [Fact]
-    public void TestMatrixSmoothStep()
-    {
-        var start = Matrix4x4.Identity;
-        var end = Matrix4x4.CreateScale(2f);
-        float amount = 0.5f;
-
-        var result = Matrix4x4.SmoothStep(start, end, amount);
-
-        // Result should be between start and end
-        Assert.True(result.M11 > 1f && result.M11 < 2f);
-    }
-
-    [Fact]
     public void TestMatrixOrthogonalize()
     {
         // Create a matrix that's slightly non-orthogonal
@@ -803,7 +790,7 @@ public class TestMatrix
         var translation = Matrix4x4.CreateTranslation(5.0f, 10.0f, 15.0f);
         var point = new Vector3(1.0f, 1.0f, 1.0f);
 
-        var transformed = Vector3.TransformCoordinate(point, translation);
+        var transformed = Vector3.Transform(point, translation);
 
         Assert.Equal(6.0f, transformed.X);
         Assert.Equal(11.0f, transformed.Y);
@@ -816,7 +803,7 @@ public class TestMatrix
         var scaling = Matrix4x4.CreateScale(2.0f, 3.0f, 4.0f);
         var point = new Vector3(1.0f, 1.0f, 1.0f);
 
-        var transformed = Vector3.TransformCoordinate(point, scaling);
+        var transformed = Vector3.Transform(point, scaling);
 
         Assert.Equal(2.0f, transformed.X);
         Assert.Equal(3.0f, transformed.Y);
@@ -829,7 +816,7 @@ public class TestMatrix
         var scaling = Matrix4x4.CreateScale(2.0f);
         var point = new Vector3(1.0f, 2.0f, 3.0f);
 
-        var transformed = Vector3.TransformCoordinate(point, scaling);
+        var transformed = Vector3.Transform(point, scaling);
 
         Assert.Equal(2.0f, transformed.X);
         Assert.Equal(4.0f, transformed.Y);
@@ -842,7 +829,7 @@ public class TestMatrix
         var rotation = Matrix4x4.CreateRotationX(MathUtil.PiOverTwo);
         var point = new Vector3(0.0f, 1.0f, 0.0f);
 
-        var transformed = Vector3.TransformCoordinate(point, rotation);
+        var transformed = Vector3.Transform(point, rotation);
 
         Assert.Equal(0.0f, transformed.X, 5);
         Assert.Equal(0.0f, transformed.Y, 5);
@@ -855,7 +842,7 @@ public class TestMatrix
         var rotation = Matrix4x4.CreateRotationY(MathUtil.PiOverTwo);
         var point = new Vector3(1.0f, 0.0f, 0.0f);
 
-        var transformed = Vector3.TransformCoordinate(point, rotation);
+        var transformed = Vector3.Transform(point, rotation);
 
         Assert.Equal(0.0f, transformed.X, 5);
         Assert.Equal(0.0f, transformed.Y, 5);
@@ -868,7 +855,7 @@ public class TestMatrix
         var rotation = Matrix4x4.CreateRotationZ(MathUtil.PiOverTwo);
         var point = new Vector3(1.0f, 0.0f, 0.0f);
 
-        var transformed = Vector3.TransformCoordinate(point, rotation);
+        var transformed = Vector3.Transform(point, rotation);
 
         Assert.Equal(0.0f, transformed.X, 5);
         Assert.Equal(1.0f, transformed.Y, 5);
@@ -954,19 +941,6 @@ public class TestMatrix
 
         var scaled2 = 2.0f * matrix;
         Assert.Equal(scaled, scaled2);
-    }
-
-    [Fact]
-    public void TestMatrixScalarDivision()
-    {
-        var matrix = Matrix4x4.CreateScale(4.0f);
-        matrix.M44 = 4.0f;
-        var divided = matrix / 2.0f;
-
-        Assert.Equal(2.0f, divided.M11);
-        Assert.Equal(2.0f, divided.M22);
-        Assert.Equal(2.0f, divided.M33);
-        Assert.Equal(2.0f, divided.M44);
     }
 
     [Fact]
@@ -1068,7 +1042,7 @@ public class TestMatrix
 
         // Reflecting a point above the plane should give point below
         var point = new Vector3(1, 5, 1);
-        var reflected = Vector3.TransformCoordinate(point, reflection);
+        var reflected = Vector3.Transform(point, reflection);
 
         Assert.Equal(1.0f, reflected.X, 5);
         Assert.Equal(-5.0f, reflected.Y, 5);
@@ -1254,19 +1228,6 @@ public class TestMatrix
         Assert.Equal(4.0f, squared.M11, 5);
         Assert.Equal(4.0f, squared.M22, 5);
         Assert.Equal(4.0f, squared.M33, 5);
-    }
-
-    [Fact]
-    public void TestMatrixDivide()
-    {
-        var matrix = Matrix4x4.CreateScale(10.0f);
-        var divisor = 2.0f;
-
-        var result = matrix / divisor;
-
-        Assert.Equal(5.0f, result.M11);
-        Assert.Equal(5.0f, result.M22);
-        Assert.Equal(5.0f, result.M33);
     }
 
     [Fact]

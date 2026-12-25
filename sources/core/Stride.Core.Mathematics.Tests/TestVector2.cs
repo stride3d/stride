@@ -235,16 +235,6 @@ public class TestVector2
     }
 
     [Fact]
-    public void TestVector2SmoothStep()
-    {
-        var v1 = new Vector2(0.0f, 0.0f);
-        var v2 = new Vector2(10.0f, 20.0f);
-        var result = Vector2.SmoothStep(v1, v2, 0.5f);
-        Assert.Equal(5.0f, result.X);
-        Assert.Equal(10.0f, result.Y);
-    }
-
-    [Fact]
     public void TestVector2Hermite()
     {
         var v1 = new Vector2(0.0f, 0.0f);
@@ -286,16 +276,6 @@ public class TestVector2
         var result = Vector2.Transform(v, q);
         Assert.Equal(0.0f, result.X, 3);
         Assert.Equal(1.0f, result.Y, 3);
-    }
-
-    [Fact]
-    public void TestVector2TransformCoordinate()
-    {
-        var v = new Vector2(1.0f, 1.0f);
-        var matrix = Matrix4x4.CreateTranslation(5.0f, 10.0f, 0.0f);
-        var result = Vector2.TransformCoordinate(v, matrix);
-        Assert.Equal(6.0f, result.X, 3);
-        Assert.Equal(11.0f, result.Y, 3);
     }
 
     [Fact]
@@ -487,32 +467,6 @@ public class TestVector2
 
         Assert.Equal(4.0f, result.X);
         Assert.Equal(5.0f, result.Y);
-    }
-
-    [Fact]
-    public void TestVector2TransformQuaternionArray()
-    {
-        var source = new[] { new Vector2(1, 0), new Vector2(0, 1) };
-        var dest = new Vector2[2];
-        var rotation = Quaternion.CreateRotationZ(MathUtil.PiOverTwo);
-
-        Vector2.Transform(source, rotation, dest);
-
-        Assert.True(MathUtil.NearEqual(dest[0].X, 0.0f));
-        Assert.True(MathUtil.NearEqual(dest[0].Y, 1.0f));
-    }
-
-    [Fact]
-    public void TestVector2TransformMatrixArray()
-    {
-        var source = new[] { new Vector2(1, 2), new Vector2(3, 4) };
-        var dest = new Vector4[2];
-        var matrix = Matrix4x4.CreateTranslation(10, 20, 0);
-
-        Vector2.Transform(source, matrix, dest);
-
-        Assert.Equal(11.0f, dest[0].X);
-        Assert.Equal(22.0f, dest[0].Y);
     }
 
     [Fact]

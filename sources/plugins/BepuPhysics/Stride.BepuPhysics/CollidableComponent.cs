@@ -307,7 +307,7 @@ public abstract class CollidableComponent : EntityComponent
         // ReSharper disable once ExplicitCallerInfoArgument
         collidableWorldRotation.ValidateRange(Entity, "World Rotation");
 
-        var pose = new NRigidPose(collidableWorldTranslation + collidableWorldRotation * CenterOfMass, collidableWorldRotation);
+        var pose = new NRigidPose(collidableWorldTranslation + Vector3.Transform(CenterOfMass, collidableWorldRotation), collidableWorldRotation);
 
         AttachInner(pose, shapeInertia, ShapeIndex);
 

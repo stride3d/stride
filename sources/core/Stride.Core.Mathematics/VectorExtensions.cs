@@ -25,7 +25,7 @@ public static class VectorExtensions
     /// <param name="vector">the input vector</param>
     public static Vector2 XY(this Vector3 vector)
     {
-        return new Vector2(vector.X, vector.Y);
+        return vector.AsVector2();
     }
 
     /// <summary>
@@ -52,7 +52,7 @@ public static class VectorExtensions
     /// <param name="vector">the input vector</param>
     public static Vector2 XY(this Vector4 vector)
     {
-        return new Vector2(vector.X, vector.Y);
+        return vector.AsVector2();
     }
 
     /// <summary>
@@ -61,6 +61,6 @@ public static class VectorExtensions
     /// <param name="vector">the input vector</param>
     public static Vector3 XYZ(this Vector4 vector)
     {
-        return new Vector3(vector.X, vector.Y, vector.Z);
+        return vector.AsVector3();
     }
 }

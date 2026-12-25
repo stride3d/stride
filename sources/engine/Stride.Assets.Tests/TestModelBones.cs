@@ -92,7 +92,7 @@ public class TestModelBones : IDisposable
         updater.GetWorldMatrix(Array.FindIndex(skeleton.Nodes, x => x.Name == "root"), out var root);
         var scale = root.Translation.Length() / scene.RootBind.Translation.Length();
 
-        var expected = Vertices.Select(x => Vector3.TransformCoordinate(x, scene.Geometric.Matrix * scene.MeshAtBind.Matrix) * scale).ToList();
+        var expected = Vertices.Select(x => Vector3.Transform(x, scene.Geometric.Matrix * scene.MeshAtBind.Matrix) * scale).ToList();
         var actual = model.Meshes.SelectMany(x => Skin(x, updater)).ToList();
 
         Assert.Equal((scene.TwoMaterials ? 2 : 1) * (scene.SecondInstance != null ? 2 : 1), model.Meshes.Count);
@@ -121,7 +121,7 @@ public class TestModelBones : IDisposable
         updater.UpdateMatrices();
         updater.GetWorldMatrix(mesh.NodeIndex, out var meshWorld);
 
-        var expected = Vertices.Select(x => Vector3.TransformCoordinate(x * 0.01f, meshWorld)).ToList();
+        var expected = Vertices.Select(x => Vector3.Transform(x * 0.01f, meshWorld)).ToList();
         AssertSamePoints(expected, Skin(mesh, updater), 1e-3f, "rotation order ZYX");
     }
 
@@ -190,7 +190,7 @@ public class TestModelBones : IDisposable
                 var index = indices.Format == PixelFormat.R16G16B16A16_UInt
                     ? BitConverter.ToUInt16(data, start + indices.AlignedByteOffset + 2 * w)
                     : data[start + indices.AlignedByteOffset + w];
-                skinned += weight * Vector3.TransformCoordinate(p, bones[index]);
+                skinned += weight * Vector3.Transform(p, bones[index]);
             }
             result.Add(skinned);
         }
