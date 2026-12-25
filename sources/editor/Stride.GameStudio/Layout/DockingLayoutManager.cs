@@ -162,16 +162,16 @@ namespace Stride.GameStudio.Layout
 
         private void LoadLayoutFromSettings(MRUAdditionalData data, bool resetLayoutIfFailed = true)
         {
-            if (data == null)
-                return;
-
-            var layout = isInEditorLayout ? data.DockingLayoutEditors : data.DockingLayout;
+            // A project opened for the first time has no data
+            var isUpToDate = data?.DockingLayoutVersion == GameStudioInternalSettings.CurrentLayoutVersion;
             BindableSelectedItemsControl.DisableBindings = true;
             try
             {
                 // This exception is normal and will trigger a reset of the layout, since no layout can be loaded from the settings file.
-                if (GameStudioInternalSettings.CurrentLayoutVersion != data.DockingLayoutVersion)
-                    throw new InvalidOperationException("Layout is out of date, need reset.");
+                if (!isUpToDate)
+                    throw new InvalidOperationException("Layout is missing or out of date, need reset.");
+
+                var layout = isInEditorLayout ? data.DockingLayoutEditors : data.DockingLayout;
 
                 // This exception is normal and will trigger a reset of the layout, since no layout can be loaded from the settings file.
                 if (string.IsNullOrWhiteSpace(layout))
@@ -185,7 +185,7 @@ namespace Stride.GameStudio.Layout
                     return;
 
                 // Erase saved layout if we're unable to load it.
-                if (GameStudioInternalSettings.CurrentLayoutVersion != data.DockingLayoutVersion)
+                if (!isUpToDate)
                 {
                     mruDataCollection.ResetAllLayouts(session.SolutionPath);
                 }
