@@ -99,7 +99,7 @@ namespace Stride.UI.Controls
             var virtualResolution = LayoutingContext.VirtualResolution;
             var worldmatrix = Matrix4x4.Identity;
 
-            return CollisionHelper.RayIntersectsRectangle(ref ray, ref worldmatrix, ref virtualResolution, 2, out intersectionPoint);
+            return CollisionHelper.RayIntersectsRectangle(ray, worldmatrix, virtualResolution, 2, out intersectionPoint);
         }
 
         private class ModalElementMetadata

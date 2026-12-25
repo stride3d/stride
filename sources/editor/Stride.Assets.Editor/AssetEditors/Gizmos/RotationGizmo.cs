@@ -131,7 +131,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
 
                     // update the minimum hit distance and selection
                     float hitDistance;
-                    if (boundingBox.Intersects(ref ray, out hitDistance) && hitDistance < minHitDistance)
+                    if (boundingBox.Intersects(ray, out hitDistance) && hitDistance < minHitDistance)
                     {
                         minHitDistance = hitDistance;
                         newSelection = (GizmoTransformationAxes)(1 << i);

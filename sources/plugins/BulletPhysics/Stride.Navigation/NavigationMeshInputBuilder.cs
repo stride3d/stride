@@ -28,7 +28,7 @@ namespace Stride.Navigation
             {
                 Vector3 point = other.Points[i];
                 Points.Add(point);
-                BoundingBox.Merge(ref BoundingBox, ref point, out BoundingBox);
+                BoundingBox = BoundingBox.Merge(BoundingBox, point);
             }
 
             // Copy indices with offset applied
@@ -44,7 +44,7 @@ namespace Stride.Navigation
             {
                 var vertex = Vector4.Transform(vertices[i], objectTransform).XYZ();
                 Points.Add(vertex);
-                BoundingBox.Merge(ref BoundingBox, ref vertex, out BoundingBox);
+                BoundingBox = BoundingBox.Merge(BoundingBox, vertex);
             }
 
             // Copy indices with offset applied
@@ -61,7 +61,7 @@ namespace Stride.Navigation
             for (int i = 0; i < vertices.Length; i++)
             {
                 Points.Add(vertices[i]);
-                BoundingBox.Merge(ref BoundingBox, ref vertices[i], out BoundingBox);
+                BoundingBox = BoundingBox.Merge(BoundingBox, vertices[i]);
             }
 
             // Copy indices with offset applied
@@ -85,7 +85,7 @@ namespace Stride.Navigation
                 VertexPositionNormalTexture point = meshData.Vertices[i];
                 point.Position = Vector4.Transform(point.Position, objectTransform).XYZ();
                 Points.Add(point.Position);
-                BoundingBox.Merge(ref BoundingBox, ref point.Position, out BoundingBox);
+                BoundingBox = BoundingBox.Merge(BoundingBox, point.Position);
             }
 
             if (meshData.IsLeftHanded)

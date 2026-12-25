@@ -79,7 +79,7 @@ public class TestShaderReadableMeshBuffers : GraphicTestGameBase
             {
                 Assert.InRange(vertex.W, 0, vertices.Count - 1);
                 var position = new Vector3(vertex.X, vertex.Y, vertex.Z);
-                Assert.Equal(ContainmentType.Contains, box.Contains(ref position));
+                Assert.Equal(ContainmentType.Contains, box.Contains(position));
                 Assert.True(IsOnFace(position.X, box.Minimum.X, box.Maximum.X)
                          || IsOnFace(position.Y, box.Minimum.Y, box.Maximum.Y)
                          || IsOnFace(position.Z, box.Minimum.Z, box.Maximum.Z), $"{position} is inside the cube");

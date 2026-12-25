@@ -254,7 +254,7 @@ namespace Stride.Engine
             ViewProjectionMatrix = ViewMatrix * ProjectionMatrix;
 
             // Update the frustum.
-            Frustum = new BoundingFrustum(ref ViewProjectionMatrix);
+            Frustum = new BoundingFrustum(ViewProjectionMatrix);
         }
 
         // A scene, the editor or a script can give planes and an angle that have no projection, for which

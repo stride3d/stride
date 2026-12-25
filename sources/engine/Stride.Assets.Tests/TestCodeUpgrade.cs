@@ -3821,17 +3821,22 @@ public class TestCodeUpgrade
     }
 
     [Fact]
-    public async Task MathTypesToSystemNumericsKeepsTheToleranceOfBoundingComparisonsAndTheFormsOfTheirCalls()
+    public async Task MathTypesToSystemNumericsKeepsTheToleranceOfBoundingComparisonsAndUpdatesTheirCalls()
     {
         const string Usage = """
             using Stride.Core.Mathematics;
 
             class Usage
             {
-                bool Run(BoundingBox a, BoundingBox b)
+                bool Run(BoundingBox a, BoundingBox b, Matrix world, Vector3 point, Ray ray, RectangleF area)
                 {
-                    // The type stays: its name and the form of its calls do too
                     BoundingBox.Merge(ref a, ref b, out var merged);
+                    BoundingBox.Transform(ref merged, ref world, out merged);
+                    CollisionHelper.ClosestPointBoxPoint(ref merged, ref point, out Vector3 closest);
+                    area.Contains(ref area, out bool inside);
+                    // Whether there is a hit is the result, so the distance stays an out parameter
+                    if (a.Intersects(ref ray, out float distance) || inside)
+                        return CollisionHelper.DistanceBoxPoint(ref a, ref closest) < distance;
                     return a == b || a != merged;
                 }
             }
@@ -3839,8 +3844,23 @@ public class TestCodeUpgrade
         const string StrideMath = """
             namespace Stride.Core.Mathematics
             {
+                public struct Vector3 { }
+                public struct Matrix { }
+                public struct Ray { }
+                public struct RectangleF
+                {
+                    public void Contains(ref readonly RectangleF value, out bool result) { result = true; }
+                }
+                public static class CollisionHelper
+                {
+                    public static void ClosestPointBoxPoint(ref readonly BoundingBox box, ref readonly Vector3 point, out Vector3 result) { result = point; }
+                    // As Stride 4.1 had it, before ref readonly
+                    public static float DistanceBoxPoint(ref BoundingBox box, ref Vector3 point) => 0;
+                }
                 public struct BoundingBox
                 {
+                    public static void Transform(ref readonly BoundingBox value, ref readonly Matrix transform, out BoundingBox result) { result = value; }
+                    public bool Intersects(ref readonly Ray ray, out float distance) { distance = 0; return true; }
                     public static BoundingBox Merge(BoundingBox value1, BoundingBox value2) => value1;
                     public static void Merge(ref readonly BoundingBox value1, ref readonly BoundingBox value2, out BoundingBox result) { result = value1; }
                     public static bool operator ==(BoundingBox left, BoundingBox right) => true;
@@ -3852,13 +3872,19 @@ public class TestCodeUpgrade
             """;
         const string Expected = """
             using Stride.Core.Mathematics;
+            using System.Numerics;
 
             class Usage
             {
-                bool Run(BoundingBox a, BoundingBox b)
+                bool Run(BoundingBox a, BoundingBox b, Matrix4x4 world, Vector3 point, Ray ray, RectangleF area)
                 {
-                    // The type stays: its name and the form of its calls do too
-                    BoundingBox.Merge(ref a, ref b, out var merged);
+                    var merged = BoundingBox.Merge(a, b);
+                    merged = BoundingBox.Transform(merged, world);
+                    Vector3 closest = CollisionHelper.ClosestPointBoxPoint(merged, point);
+                    bool inside = area.Contains(area);
+                    // Whether there is a hit is the result, so the distance stays an out parameter
+                    if (a.Intersects(ray, out float distance) || inside)
+                        return CollisionHelper.DistanceBoxPoint(a, closest) < distance;
                     return a.NearEquals(b) || !a.NearEquals(merged);
                 }
             }

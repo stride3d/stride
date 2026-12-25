@@ -277,15 +277,13 @@ namespace Stride.Engine
                         var nodeIndex = bones[boneIndex].NodeIndex;
                         meshInfo.BlendMatrices[boneIndex] = bones[boneIndex].LinkToMeshMatrix * skeleton.NodeTransformations[nodeIndex].WorldMatrix;
 
-                        BoundingBox skinnedBoundingBox;
-                        BoundingBox.Transform(ref mesh.BoundingBox, ref meshInfo.BlendMatrices[boneIndex], out skinnedBoundingBox);
-                        BoundingSphere skinnedBoundingSphere;
-                        BoundingSphere.Transform(ref mesh.BoundingSphere, ref meshInfo.BlendMatrices[boneIndex], out skinnedBoundingSphere);
+                        var skinnedBoundingBox = BoundingBox.Transform(mesh.BoundingBox, meshInfo.BlendMatrices[boneIndex]);
+                        var skinnedBoundingSphere = BoundingSphere.Transform(mesh.BoundingSphere, meshInfo.BlendMatrices[boneIndex]);
 
                         if (meshHasBoundingBox)
                         {
-                            BoundingBox.Merge(ref meshInfo.BoundingBox, ref skinnedBoundingBox, out meshInfo.BoundingBox);
-                            BoundingSphere.Merge(ref meshInfo.BoundingSphere, ref skinnedBoundingSphere, out meshInfo.BoundingSphere);
+                            meshInfo.BoundingBox = BoundingBox.Merge(meshInfo.BoundingBox, skinnedBoundingBox);
+                            meshInfo.BoundingSphere = BoundingSphere.Merge(meshInfo.BoundingSphere, skinnedBoundingSphere);
                         }
                         else
                         {
@@ -299,14 +297,14 @@ namespace Stride.Engine
                 {
                     // If there is a skeleton, use the corresponding node's transform. Otherwise, fall back to the model transform.
                     var transform = skeleton != null ? skeleton.NodeTransformations[mesh.NodeIndex].WorldMatrix : worldMatrix;
-                    BoundingBox.Transform(ref mesh.BoundingBox, ref transform, out meshInfo.BoundingBox);
-                    BoundingSphere.Transform(ref mesh.BoundingSphere, ref transform, out meshInfo.BoundingSphere);
+                    meshInfo.BoundingBox = BoundingBox.Transform(mesh.BoundingBox, transform);
+                    meshInfo.BoundingSphere = BoundingSphere.Transform(mesh.BoundingSphere, transform);
                 }
 
                 if (modelHasBoundingBox)
                 {
-                    BoundingBox.Merge(ref BoundingBox, ref meshInfo.BoundingBox, out BoundingBox);
-                    BoundingSphere.Merge(ref BoundingSphere, ref meshInfo.BoundingSphere, out BoundingSphere);
+                    BoundingBox = BoundingBox.Merge(BoundingBox, meshInfo.BoundingBox);
+                    BoundingSphere = BoundingSphere.Merge(BoundingSphere, meshInfo.BoundingSphere);
                 }
                 else
                 {

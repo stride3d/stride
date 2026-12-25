@@ -413,7 +413,7 @@ namespace Stride.Rendering.Images
                 }
 
                 MeshDraw currentDraw = null;
-                var frustum = new BoundingFrustum(ref viewProjection);
+                var frustum = new BoundingFrustum(viewProjection);
                 foreach (var volume in boundingVolumes)
                 {
                     if (volume.Model == null)
@@ -426,9 +426,8 @@ namespace Stride.Rendering.Images
                     foreach (var mesh in volume.Model.Meshes)
                     {
                         // Frustum culling
-                        BoundingBox meshBoundingBox;
                         Matrix4x4 world = volume.World;
-                        BoundingBox.Transform(ref mesh.BoundingBox, ref world, out meshBoundingBox);
+                        var meshBoundingBox = BoundingBox.Transform(mesh.BoundingBox, world);
                         var boundingBoxExt = new BoundingBoxExt(meshBoundingBox);
                         if (boundingBoxExt.Extent != Vector3.Zero
                             && !VisibilityGroup.FrustumContainsBox(ref frustum, ref boundingBoxExt, true))

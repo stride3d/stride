@@ -15,5 +15,5 @@ public interface IIntersectableWithPlane
     /// </summary>
     /// <param name="plane">The plane to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public PlaneIntersectionType Intersects(ref readonly Plane plane);
+    public PlaneIntersectionType Intersects(in Plane plane);
 }

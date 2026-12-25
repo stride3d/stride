@@ -399,12 +399,12 @@ public sealed class EditorGameLightProbeGizmoService : EditorGameServiceBase, IE
 
         var boundingBox = BoundingBox.Empty;
         for (var i = 0; i < vertices.Length; i++)
-            BoundingBox.Merge(ref boundingBox, ref vertices[i].Position, out boundingBox);
+            boundingBox = BoundingBox.Merge(boundingBox, vertices[i].Position);
 
         // Compute bounding sphere
         BoundingSphere boundingSphere;
         fixed (void* verticesPtr = vertices)
-            BoundingSphere.FromPoints((IntPtr)verticesPtr, 0, vertices.Length, VertexPositionNormalTexture.Size, out boundingSphere);
+            boundingSphere = BoundingSphere.FromPoints((IntPtr)verticesPtr, 0, vertices.Length, VertexPositionNormalTexture.Size);
 
         var layout = vertices[0].GetLayout();
 

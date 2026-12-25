@@ -1154,19 +1154,19 @@ namespace Stride.UI
         protected internal virtual bool Intersects(ref Ray ray, out Vector3 intersectionPoint)
         {
             // does ray intersect element Oxy face?
-            var intersects = CollisionHelper.RayIntersectsRectangle(ref ray, ref WorldMatrixPickingInternal, ref RenderSizeInternal, 2, out intersectionPoint);
+            var intersects = CollisionHelper.RayIntersectsRectangle(ray, WorldMatrixPickingInternal, RenderSizeInternal, 2, out intersectionPoint);
 
             // if element has depth also test other faces
             if (ActualDepth > MathUtil.ZeroTolerance)
             {
                 Vector3 intersection;
-                if (CollisionHelper.RayIntersectsRectangle(ref ray, ref WorldMatrixPickingInternal, ref RenderSizeInternal, 0, out intersection))
+                if (CollisionHelper.RayIntersectsRectangle(ray, WorldMatrixPickingInternal, RenderSizeInternal, 0, out intersection))
                 {
                     intersects = true;
                     if (intersection.Z > intersectionPoint.Z)
                         intersectionPoint = intersection;
                 }
-                if (CollisionHelper.RayIntersectsRectangle(ref ray, ref WorldMatrixPickingInternal, ref RenderSizeInternal, 1, out intersection))
+                if (CollisionHelper.RayIntersectsRectangle(ray, WorldMatrixPickingInternal, RenderSizeInternal, 1, out intersection))
                 {
                     intersects = true;
                     if (intersection.Z > intersectionPoint.Z)

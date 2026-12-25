@@ -170,7 +170,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
         protected static void UpdateSelectionOnCloserIntersection(BoundingBox box, Ray clickRay, Int3 element, ref float minHitDistance, ref Int3 newSelection)
         {
             float hitDistance;
-            if (box.Intersects(ref clickRay, out hitDistance) && hitDistance < minHitDistance)
+            if (box.Intersects(clickRay, out hitDistance) && hitDistance < minHitDistance)
             {
                 minHitDistance = hitDistance;
                 newSelection = element;
@@ -206,7 +206,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                         var maximum = new Vector3(GetMaximum(x), GetMaximum(y), GetMaximum(z));
 
                         float hitDistance;
-                        if (new BoundingBox(minimum, maximum).Intersects(ref clickRay, out hitDistance) && hitDistance < minHitDistance)
+                        if (new BoundingBox(minimum, maximum).Intersects(clickRay, out hitDistance) && hitDistance < minHitDistance)
                         {
                             minHitDistance = hitDistance;
                             SelectedElement = element;

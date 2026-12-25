@@ -21,7 +21,7 @@ public class TestCollisionHelper
         var vertex2 = new Vector3(1, 0, -1);
         var vertex3 = new Vector3(0, 0, 1);
 
-        CollisionHelper.ClosestPointPointTriangle(ref point, ref vertex1, ref vertex2, ref vertex3, out var result);
+        var result = CollisionHelper.ClosestPointPointTriangle(point, vertex1, vertex2, vertex3);
 
         // Closest point should be on the triangle (Y should be 0)
         Assert.Equal(0.0f, result.Y, 5);
@@ -34,7 +34,7 @@ public class TestCollisionHelper
         var plane = new Plane(Vector3.UnitY, 0);
         var point = new Vector3(5, 10, 5);
 
-        CollisionHelper.ClosestPointPlanePoint(ref plane, ref point, out var result);
+        var result = CollisionHelper.ClosestPointPlanePoint(plane, point);
 
         Assert.Equal(5, result.X);
         Assert.Equal(0, result.Y);
@@ -48,7 +48,7 @@ public class TestCollisionHelper
         var box = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var point = new Vector3(0, 0, 0);
 
-        CollisionHelper.ClosestPointBoxPoint(ref box, ref point, out var result);
+        var result = CollisionHelper.ClosestPointBoxPoint(box, point);
 
         Assert.Equal(point, result);
     }
@@ -59,7 +59,7 @@ public class TestCollisionHelper
         var box = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var point = new Vector3(5, 5, 5);
 
-        CollisionHelper.ClosestPointBoxPoint(ref box, ref point, out var result);
+        var result = CollisionHelper.ClosestPointBoxPoint(box, point);
 
         Assert.Equal(1, result.X);
         Assert.Equal(1, result.Y);
@@ -73,7 +73,7 @@ public class TestCollisionHelper
         var sphere = new BoundingSphere(Vector3.Zero, 1.0f);
         var point = new Vector3(10, 0, 0);
 
-        CollisionHelper.ClosestPointSpherePoint(ref sphere, ref point, out var result);
+        var result = CollisionHelper.ClosestPointSpherePoint(sphere, point);
 
         Assert.Equal(1.0f, result.X, 5);
         Assert.Equal(0.0f, result.Y, 5);
@@ -86,7 +86,7 @@ public class TestCollisionHelper
         var sphere = new BoundingSphere(Vector3.Zero, 1.0f);
         var point = Vector3.Zero;
 
-        CollisionHelper.ClosestPointSpherePoint(ref sphere, ref point, out var result);
+        var result = CollisionHelper.ClosestPointSpherePoint(sphere, point);
 
         Assert.Equal(Vector3.Zero, result);
     }
@@ -97,7 +97,7 @@ public class TestCollisionHelper
         var sphere1 = new BoundingSphere(new Vector3(0, 0, 0), 1.0f);
         var sphere2 = new BoundingSphere(new Vector3(10, 0, 0), 1.0f);
 
-        CollisionHelper.ClosestPointSphereSphere(ref sphere1, ref sphere2, out var result);
+        var result = CollisionHelper.ClosestPointSphereSphere(sphere1, sphere2);
 
         Assert.Equal(1.0f, result.X, 5);
         Assert.Equal(0.0f, result.Y, 5);
@@ -110,7 +110,7 @@ public class TestCollisionHelper
         var sphere1 = new BoundingSphere(Vector3.Zero, 1.0f);
         var sphere2 = new BoundingSphere(Vector3.Zero, 2.0f);
 
-        CollisionHelper.ClosestPointSphereSphere(ref sphere1, ref sphere2, out var result);
+        var result = CollisionHelper.ClosestPointSphereSphere(sphere1, sphere2);
 
         Assert.Equal(Vector3.Zero, result);
     }
@@ -125,7 +125,7 @@ public class TestCollisionHelper
         var plane = new Plane(Vector3.UnitY, 0);
         var point = new Vector3(0, 5, 0);
 
-        var distance = CollisionHelper.DistancePlanePoint(ref plane, ref point);
+        var distance = CollisionHelper.DistancePlanePoint(plane, point);
 
         Assert.Equal(5.0f, distance, 5);
     }
@@ -136,7 +136,7 @@ public class TestCollisionHelper
         var plane = new Plane(Vector3.UnitY, 0);
         var point = new Vector3(5, 0, 5);
 
-        var distance = CollisionHelper.DistancePlanePoint(ref plane, ref point);
+        var distance = CollisionHelper.DistancePlanePoint(plane, point);
 
         Assert.Equal(0.0f, distance, 5);
     }
@@ -147,7 +147,7 @@ public class TestCollisionHelper
         var box = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var point = new Vector3(0, 0, 0);
 
-        var distance = CollisionHelper.DistanceBoxPoint(ref box, ref point);
+        var distance = CollisionHelper.DistanceBoxPoint(box, point);
 
         Assert.Equal(0.0f, distance);
     }
@@ -158,7 +158,7 @@ public class TestCollisionHelper
         var box = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var point = new Vector3(2, 2, 2);
 
-        var distance = CollisionHelper.DistanceBoxPoint(ref box, ref point);
+        var distance = CollisionHelper.DistanceBoxPoint(box, point);
 
         Assert.True(distance > 0);
     }
@@ -169,7 +169,7 @@ public class TestCollisionHelper
         var box1 = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var box2 = new BoundingBox(new Vector3(5, 5, 5), new Vector3(10, 10, 10));
 
-        var distance = CollisionHelper.DistanceBoxBox(ref box1, ref box2);
+        var distance = CollisionHelper.DistanceBoxBox(box1, box2);
 
         Assert.True(distance > 0);
     }
@@ -180,7 +180,7 @@ public class TestCollisionHelper
         var box1 = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var box2 = new BoundingBox(new Vector3(0, 0, 0), new Vector3(2, 2, 2));
 
-        var distance = CollisionHelper.DistanceBoxBox(ref box1, ref box2);
+        var distance = CollisionHelper.DistanceBoxBox(box1, box2);
 
         Assert.Equal(0.0f, distance);
     }
@@ -191,7 +191,7 @@ public class TestCollisionHelper
         var sphere = new BoundingSphere(Vector3.Zero, 1.0f);
         var point = new Vector3(5, 0, 0);
 
-        var distance = CollisionHelper.DistanceSpherePoint(ref sphere, ref point);
+        var distance = CollisionHelper.DistanceSpherePoint(sphere, point);
 
         Assert.Equal(4.0f, distance, 5);
     }
@@ -202,7 +202,7 @@ public class TestCollisionHelper
         var sphere = new BoundingSphere(Vector3.Zero, 1.0f);
         var point = new Vector3(1, 0, 0);
 
-        var distance = CollisionHelper.DistanceSpherePoint(ref sphere, ref point);
+        var distance = CollisionHelper.DistanceSpherePoint(sphere, point);
 
         Assert.Equal(0.0f, distance, 5);
     }
@@ -213,7 +213,7 @@ public class TestCollisionHelper
         var sphere1 = new BoundingSphere(new Vector3(0, 0, 0), 1.0f);
         var sphere2 = new BoundingSphere(new Vector3(10, 0, 0), 1.0f);
 
-        var distance = CollisionHelper.DistanceSphereSphere(ref sphere1, ref sphere2);
+        var distance = CollisionHelper.DistanceSphereSphere(sphere1, sphere2);
 
         Assert.Equal(8.0f, distance, 5);
     }
@@ -224,7 +224,7 @@ public class TestCollisionHelper
         var sphere1 = new BoundingSphere(new Vector3(0, 0, 0), 1.0f);
         var sphere2 = new BoundingSphere(new Vector3(2, 0, 0), 1.0f);
 
-        var distance = CollisionHelper.DistanceSphereSphere(ref sphere1, ref sphere2);
+        var distance = CollisionHelper.DistanceSphereSphere(sphere1, sphere2);
 
         Assert.Equal(0.0f, distance, 5);
     }
@@ -271,7 +271,7 @@ public class TestCollisionHelper
         var ray = new Ray(Vector3.Zero, Vector3.UnitX);
         var point = new Vector3(5, 0, 0);
 
-        var result = CollisionHelper.RayIntersectsPoint(ref ray, ref point);
+        var result = CollisionHelper.RayIntersectsPoint(ray, point);
 
         Assert.True(result);
     }
@@ -282,7 +282,7 @@ public class TestCollisionHelper
         var ray = new Ray(Vector3.Zero, Vector3.UnitX);
         var point = new Vector3(5, 5, 0);
 
-        var result = CollisionHelper.RayIntersectsPoint(ref ray, ref point);
+        var result = CollisionHelper.RayIntersectsPoint(ray, point);
 
         Assert.False(result);
     }
@@ -293,7 +293,7 @@ public class TestCollisionHelper
         var ray = new Ray(Vector3.Zero, Vector3.UnitX);
         var point = new Vector3(-5, 0, 0);
 
-        var result = CollisionHelper.RayIntersectsPoint(ref ray, ref point);
+        var result = CollisionHelper.RayIntersectsPoint(ray, point);
 
         Assert.False(result);
     }
@@ -305,7 +305,7 @@ public class TestCollisionHelper
         var ray1 = new Ray(new Vector3(0, 0, 0), new Vector3(1, 0, 0));
         var ray2 = new Ray(new Vector3(0.5f, -1, 0), new Vector3(0, 1, 0));
 
-        var result = CollisionHelper.RayIntersectsRay(ref ray1, ref ray2, out var point);
+        var result = CollisionHelper.RayIntersectsRay(ray1, ray2, out var point);
 
         Assert.True(result);
         Assert.InRange(point.X, 0.4f, 0.6f);
@@ -317,7 +317,7 @@ public class TestCollisionHelper
         var ray1 = new Ray(new Vector3(0, 0, 0), Vector3.UnitX);
         var ray2 = new Ray(new Vector3(0, 0, 0), Vector3.UnitY);
 
-        var result = CollisionHelper.RayIntersectsPoint(ref ray1, ref ray2.Position);
+        var result = CollisionHelper.RayIntersectsPoint(ray1, ray2.Position);
 
         Assert.True(result);
     }
@@ -328,7 +328,7 @@ public class TestCollisionHelper
         var ray = new Ray(new Vector3(0, 5, 0), -Vector3.UnitY);
         var plane = new Plane(Vector3.UnitY, 0);
 
-        var result = CollisionHelper.RayIntersectsPlane(ref ray, ref plane, out float distance);
+        var result = CollisionHelper.RayIntersectsPlane(ray, plane, out float distance);
 
         Assert.True(result);
         Assert.Equal(5.0f, distance, 5);
@@ -340,7 +340,7 @@ public class TestCollisionHelper
         var ray = new Ray(new Vector3(0, 5, 0), -Vector3.UnitY);
         var plane = new Plane(Vector3.UnitY, 0);
 
-        var result = CollisionHelper.RayIntersectsPlane(ref ray, ref plane, out Vector3 point);
+        var result = CollisionHelper.RayIntersectsPlane(ray, plane, out Vector3 point);
 
         Assert.True(result);
         Assert.Equal(0.0f, point.Y, 5);
@@ -354,7 +354,7 @@ public class TestCollisionHelper
         var v2 = new Vector3(1, 0, -1);
         var v3 = new Vector3(0, 0, 1);
 
-        var result = CollisionHelper.RayIntersectsTriangle(ref ray, ref v1, ref v2, ref v3, out float distance);
+        var result = CollisionHelper.RayIntersectsTriangle(ray, v1, v2, v3, out float distance);
 
         Assert.True(result);
         Assert.Equal(5.0f, distance, 5);
@@ -368,7 +368,7 @@ public class TestCollisionHelper
         var v2 = new Vector3(1, 0, -1);
         var v3 = new Vector3(0, 0, 1);
 
-        var result = CollisionHelper.RayIntersectsTriangle(ref ray, ref v1, ref v2, ref v3, out Vector3 point);
+        var result = CollisionHelper.RayIntersectsTriangle(ray, v1, v2, v3, out Vector3 point);
 
         Assert.True(result);
         Assert.Equal(0.0f, point.Y, 5);
@@ -381,7 +381,7 @@ public class TestCollisionHelper
         var matrix = Matrix4x4.Identity;
         var size = new Vector3(2, 2, 0);
 
-        var result = CollisionHelper.RayIntersectsRectangle(ref ray, ref matrix, ref size, 2, out var intersectionPoint);
+        var result = CollisionHelper.RayIntersectsRectangle(ray, matrix, size, 2, out var intersectionPoint);
 
         Assert.True(result);
         Assert.Equal(0.0f, intersectionPoint.Z, 5);
@@ -393,7 +393,7 @@ public class TestCollisionHelper
         var ray = new Ray(new Vector3(0, 0, -5), Vector3.UnitZ);
         var box = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
 
-        var result = CollisionHelper.RayIntersectsBox(ref ray, ref box, out float distance);
+        var result = CollisionHelper.RayIntersectsBox(ray, box, out float distance);
 
         Assert.True(result);
         Assert.InRange(distance, 3.9f, 4.1f);
@@ -405,7 +405,7 @@ public class TestCollisionHelper
         var ray = new Ray(new Vector3(0, 0, -5), Vector3.UnitZ);
         var box = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
 
-        var result = CollisionHelper.RayIntersectsBox(ref ray, ref box, out Vector3 point);
+        var result = CollisionHelper.RayIntersectsBox(ray, box, out Vector3 point);
 
         Assert.True(result);
         Assert.Equal(-1.0f, point.Z, 5);
@@ -417,7 +417,7 @@ public class TestCollisionHelper
         var ray = new Ray(new Vector3(0, 0, -5), Vector3.UnitZ);
         var sphere = new BoundingSphere(Vector3.Zero, 1.0f);
 
-        var result = CollisionHelper.RayIntersectsSphere(ref ray, ref sphere, out float distance);
+        var result = CollisionHelper.RayIntersectsSphere(ray, sphere, out float distance);
 
         Assert.True(result);
         Assert.InRange(distance, 3.9f, 4.1f);
@@ -429,7 +429,7 @@ public class TestCollisionHelper
         var ray = new Ray(new Vector3(0, 0, -5), Vector3.UnitZ);
         var sphere = new BoundingSphere(Vector3.Zero, 1.0f);
 
-        var result = CollisionHelper.RayIntersectsSphere(ref ray, ref sphere, out Vector3 point);
+        var result = CollisionHelper.RayIntersectsSphere(ray, sphere, out Vector3 point);
 
         Assert.True(result);
         Assert.InRange(point.Z, -1.1f, -0.9f);
@@ -447,9 +447,9 @@ public class TestCollisionHelper
         var pointFront = new Vector3(0, 1, 0);
         var pointBack = new Vector3(0, -1, 0);
 
-        Assert.Equal(PlaneIntersectionType.Intersecting, CollisionHelper.PlaneIntersectsPoint(ref plane, ref pointOn));
-        Assert.Equal(PlaneIntersectionType.Front, CollisionHelper.PlaneIntersectsPoint(ref plane, ref pointFront));
-        Assert.Equal(PlaneIntersectionType.Back, CollisionHelper.PlaneIntersectsPoint(ref plane, ref pointBack));
+        Assert.Equal(PlaneIntersectionType.Intersecting, CollisionHelper.PlaneIntersectsPoint(plane, pointOn));
+        Assert.Equal(PlaneIntersectionType.Front, CollisionHelper.PlaneIntersectsPoint(plane, pointFront));
+        Assert.Equal(PlaneIntersectionType.Back, CollisionHelper.PlaneIntersectsPoint(plane, pointBack));
     }
 
     [Fact]
@@ -459,8 +459,8 @@ public class TestCollisionHelper
         var plane2 = new Plane(Vector3.UnitX, 0);
         var plane3 = new Plane(Vector3.UnitY, 1);
 
-        Assert.True(CollisionHelper.PlaneIntersectsPlane(ref plane1, ref plane2));
-        Assert.False(CollisionHelper.PlaneIntersectsPlane(ref plane1, ref plane3));
+        Assert.True(CollisionHelper.PlaneIntersectsPlane(plane1, plane2));
+        Assert.False(CollisionHelper.PlaneIntersectsPlane(plane1, plane3));
     }
 
     [Fact]
@@ -469,7 +469,7 @@ public class TestCollisionHelper
         var plane1 = new Plane(Vector3.UnitY, 0);
         var plane2 = new Plane(Vector3.UnitX, 0);
 
-        var result = CollisionHelper.PlaneIntersectsPlane(ref plane1, ref plane2, out var line);
+        var result = CollisionHelper.PlaneIntersectsPlane(plane1, plane2, out var line);
 
         Assert.True(result);
         Assert.NotEqual(Vector3.Zero, line.Direction);
@@ -483,7 +483,7 @@ public class TestCollisionHelper
         var v2 = new Vector3(0, 1, 0);
         var v3 = new Vector3(1, 0, 0);
 
-        var result = CollisionHelper.PlaneIntersectsTriangle(ref plane, ref v1, ref v2, ref v3);
+        var result = CollisionHelper.PlaneIntersectsTriangle(plane, v1, v2, v3);
 
         Assert.Equal(PlaneIntersectionType.Intersecting, result);
     }
@@ -495,8 +495,8 @@ public class TestCollisionHelper
         var boxIntersecting = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var boxFront = new BoundingBox(new Vector3(-1, 1, -1), new Vector3(1, 2, 1));
 
-        Assert.Equal(PlaneIntersectionType.Intersecting, CollisionHelper.PlaneIntersectsBox(ref plane, ref boxIntersecting));
-        Assert.Equal(PlaneIntersectionType.Front, CollisionHelper.PlaneIntersectsBox(ref plane, ref boxFront));
+        Assert.Equal(PlaneIntersectionType.Intersecting, CollisionHelper.PlaneIntersectsBox(plane, boxIntersecting));
+        Assert.Equal(PlaneIntersectionType.Front, CollisionHelper.PlaneIntersectsBox(plane, boxFront));
     }
 
     [Fact]
@@ -506,8 +506,8 @@ public class TestCollisionHelper
         var sphereIntersecting = new BoundingSphere(Vector3.Zero, 1.0f);
         var sphereFront = new BoundingSphere(new Vector3(0, 2, 0), 1.0f);
 
-        Assert.Equal(PlaneIntersectionType.Intersecting, CollisionHelper.PlaneIntersectsSphere(ref plane, ref sphereIntersecting));
-        Assert.Equal(PlaneIntersectionType.Front, CollisionHelper.PlaneIntersectsSphere(ref plane, ref sphereFront));
+        Assert.Equal(PlaneIntersectionType.Intersecting, CollisionHelper.PlaneIntersectsSphere(plane, sphereIntersecting));
+        Assert.Equal(PlaneIntersectionType.Front, CollisionHelper.PlaneIntersectsSphere(plane, sphereFront));
     }
 
     // ============================================
@@ -521,8 +521,8 @@ public class TestCollisionHelper
         var box2 = new BoundingBox(new Vector3(0, 0, 0), new Vector3(2, 2, 2));
         var box3 = new BoundingBox(new Vector3(5, 5, 5), new Vector3(10, 10, 10));
 
-        Assert.True(CollisionHelper.BoxIntersectsBox(ref box1, ref box2));
-        Assert.False(CollisionHelper.BoxIntersectsBox(ref box1, ref box3));
+        Assert.True(CollisionHelper.BoxIntersectsBox(box1, box2));
+        Assert.False(CollisionHelper.BoxIntersectsBox(box1, box3));
     }
 
     [Fact]
@@ -532,8 +532,8 @@ public class TestCollisionHelper
         var sphereIntersecting = new BoundingSphere(Vector3.Zero, 1.0f);
         var sphereSeparated = new BoundingSphere(new Vector3(10, 0, 0), 1.0f);
 
-        Assert.True(CollisionHelper.BoxIntersectsSphere(ref box, ref sphereIntersecting));
-        Assert.False(CollisionHelper.BoxIntersectsSphere(ref box, ref sphereSeparated));
+        Assert.True(CollisionHelper.BoxIntersectsSphere(box, sphereIntersecting));
+        Assert.False(CollisionHelper.BoxIntersectsSphere(box, sphereSeparated));
     }
 
     [Fact]
@@ -544,7 +544,7 @@ public class TestCollisionHelper
         var v2 = new Vector3(0, 1, 0);
         var v3 = new Vector3(0, 0, 1);
 
-        var result = CollisionHelper.SphereIntersectsTriangle(ref sphere, ref v1, ref v2, ref v3);
+        var result = CollisionHelper.SphereIntersectsTriangle(sphere, v1, v2, v3);
 
         Assert.True(result);
     }
@@ -556,8 +556,8 @@ public class TestCollisionHelper
         var sphere2 = new BoundingSphere(new Vector3(1, 0, 0), 1.0f);
         var sphere3 = new BoundingSphere(new Vector3(10, 0, 0), 1.0f);
 
-        Assert.True(CollisionHelper.SphereIntersectsSphere(ref sphere1, ref sphere2));
-        Assert.False(CollisionHelper.SphereIntersectsSphere(ref sphere1, ref sphere3));
+        Assert.True(CollisionHelper.SphereIntersectsSphere(sphere1, sphere2));
+        Assert.False(CollisionHelper.SphereIntersectsSphere(sphere1, sphere3));
     }
 
     // ============================================
@@ -571,8 +571,8 @@ public class TestCollisionHelper
         var pointInside = Vector3.Zero;
         var pointOutside = new Vector3(5, 0, 0);
 
-        Assert.Equal(ContainmentType.Contains, CollisionHelper.BoxContainsPoint(ref box, ref pointInside));
-        Assert.Equal(ContainmentType.Disjoint, CollisionHelper.BoxContainsPoint(ref box, ref pointOutside));
+        Assert.Equal(ContainmentType.Contains, CollisionHelper.BoxContainsPoint(box, pointInside));
+        Assert.Equal(ContainmentType.Disjoint, CollisionHelper.BoxContainsPoint(box, pointOutside));
     }
 
     [Fact]
@@ -582,8 +582,8 @@ public class TestCollisionHelper
         var box2 = new BoundingBox(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
         var box3 = new BoundingBox(new Vector3(0, 0, 0), new Vector3(3, 3, 3));
 
-        Assert.Equal(ContainmentType.Contains, CollisionHelper.BoxContainsBox(ref box1, ref box2));
-        Assert.Equal(ContainmentType.Intersects, CollisionHelper.BoxContainsBox(ref box1, ref box3));
+        Assert.Equal(ContainmentType.Contains, CollisionHelper.BoxContainsBox(box1, box2));
+        Assert.Equal(ContainmentType.Intersects, CollisionHelper.BoxContainsBox(box1, box3));
     }
 
     [Fact]
@@ -593,8 +593,8 @@ public class TestCollisionHelper
         var sphereInside = new BoundingSphere(Vector3.Zero, 0.5f);
         var sphereOutside = new BoundingSphere(new Vector3(10, 0, 0), 1.0f);
 
-        Assert.Equal(ContainmentType.Contains, CollisionHelper.BoxContainsSphere(ref box, ref sphereInside));
-        Assert.Equal(ContainmentType.Disjoint, CollisionHelper.BoxContainsSphere(ref box, ref sphereOutside));
+        Assert.Equal(ContainmentType.Contains, CollisionHelper.BoxContainsSphere(box, sphereInside));
+        Assert.Equal(ContainmentType.Disjoint, CollisionHelper.BoxContainsSphere(box, sphereOutside));
     }
 
     [Fact]
@@ -604,8 +604,8 @@ public class TestCollisionHelper
         var pointInside = new Vector3(0.5f, 0, 0);
         var pointOutside = new Vector3(5, 0, 0);
 
-        Assert.Equal(ContainmentType.Contains, CollisionHelper.SphereContainsPoint(ref sphere, ref pointInside));
-        Assert.Equal(ContainmentType.Disjoint, CollisionHelper.SphereContainsPoint(ref sphere, ref pointOutside));
+        Assert.Equal(ContainmentType.Contains, CollisionHelper.SphereContainsPoint(sphere, pointInside));
+        Assert.Equal(ContainmentType.Disjoint, CollisionHelper.SphereContainsPoint(sphere, pointOutside));
     }
 
     [Fact]
@@ -616,7 +616,7 @@ public class TestCollisionHelper
         var v2 = new Vector3(0, 0.1f, 0);
         var v3 = new Vector3(0, 0, 0.1f);
 
-        var result = CollisionHelper.SphereContainsTriangle(ref sphere, ref v1, ref v2, ref v3);
+        var result = CollisionHelper.SphereContainsTriangle(sphere, v1, v2, v3);
 
         Assert.Equal(ContainmentType.Contains, result);
     }
@@ -628,8 +628,8 @@ public class TestCollisionHelper
         var boxInside = new BoundingBox(new Vector3(-0.5f, -0.5f, -0.5f), new Vector3(0.5f, 0.5f, 0.5f));
         var boxOutside = new BoundingBox(new Vector3(10, 10, 10), new Vector3(11, 11, 11));
 
-        Assert.Equal(ContainmentType.Contains, CollisionHelper.SphereContainsBox(ref sphere, ref boxInside));
-        Assert.Equal(ContainmentType.Disjoint, CollisionHelper.SphereContainsBox(ref sphere, ref boxOutside));
+        Assert.Equal(ContainmentType.Contains, CollisionHelper.SphereContainsBox(sphere, boxInside));
+        Assert.Equal(ContainmentType.Disjoint, CollisionHelper.SphereContainsBox(sphere, boxOutside));
     }
 
     [Fact]
@@ -639,8 +639,8 @@ public class TestCollisionHelper
         var sphere2 = new BoundingSphere(Vector3.Zero, 1.0f);
         var sphere3 = new BoundingSphere(new Vector3(1, 0, 0), 0.5f);
 
-        Assert.Equal(ContainmentType.Contains, CollisionHelper.SphereContainsSphere(ref sphere1, ref sphere2));
-        Assert.Equal(ContainmentType.Contains, CollisionHelper.SphereContainsSphere(ref sphere1, ref sphere3));
+        Assert.Equal(ContainmentType.Contains, CollisionHelper.SphereContainsSphere(sphere1, sphere2));
+        Assert.Equal(ContainmentType.Contains, CollisionHelper.SphereContainsSphere(sphere1, sphere3));
     }
 
     // ============================================
@@ -658,7 +658,7 @@ public class TestCollisionHelper
             new BoundingSphere(new Vector3(0, 0, 3), 1.0f)
         };
 
-        var result = CollisionHelper.GetNearestHit(spheres, ref ray, out var hitObject, out var distance, out var point);
+        var result = CollisionHelper.GetNearestHit(spheres, ray, out var hitObject, out var distance, out var point);
 
         Assert.True(result);
         Assert.Equal(spheres[2], hitObject);

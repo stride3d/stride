@@ -295,8 +295,8 @@ namespace Stride.Assets.Models
                     hierarchyUpdater.GetWorldMatrix(mesh.NodeIndex, out matrix);
                     BoundingSphere meshBoundingSphere;
                     var meshBoundingBox = vertexBuffers[vbIdx].ComputeBounds(ref matrix, out meshBoundingSphere);
-                    BoundingBox.Merge(ref modelBoundingBox, ref meshBoundingBox, out modelBoundingBox);
-                    BoundingSphere.Merge(ref modelBoundingSphere, ref meshBoundingSphere, out modelBoundingSphere);
+                    modelBoundingBox = BoundingBox.Merge(modelBoundingBox, meshBoundingBox);
+                    modelBoundingSphere = BoundingSphere.Merge(modelBoundingSphere, meshBoundingSphere);
                 }
 
                 // TODO: temporary Always try to compact

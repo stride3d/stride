@@ -127,13 +127,13 @@ namespace Stride.Rendering.ProceduralModels
 
             var boundingBox = BoundingBox.Empty;
             for (int i = 0; i < data.Vertices.Length; i++)
-                BoundingBox.Merge(ref boundingBox, ref data.Vertices[i].Position, out boundingBox);
+                boundingBox = BoundingBox.Merge(boundingBox, data.Vertices[i].Position);
 
             BoundingSphere boundingSphere;
             unsafe
             {
                 fixed (void* verticesPtr = data.Vertices)
-                    BoundingSphere.FromPoints((IntPtr)verticesPtr, 0, data.Vertices.Length, VertexPositionNormalTexture.Size, out boundingSphere);
+                    boundingSphere = BoundingSphere.FromPoints((IntPtr)verticesPtr, 0, data.Vertices.Length, VertexPositionNormalTexture.Size);
             }
 
             var originalLayout = data.Vertices[0].GetLayout();

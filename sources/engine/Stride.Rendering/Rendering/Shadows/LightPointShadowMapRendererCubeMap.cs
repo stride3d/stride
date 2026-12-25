@@ -255,7 +255,7 @@ namespace Stride.Rendering.Shadows
                 for (int i = 0; i < currentLights.Count; ++i)
                 {
                     var lightEntry = currentLights[i];
-                    if (lightEntry.Light.BoundingBox.Intersects(ref boundingBox2))
+                    if (lightEntry.Light.BoundingBox.Intersects(boundingBox2))
                     {
                         var shaderData = (ShaderData)lightEntry.ShadowMapTexture.ShaderData;
 

@@ -260,27 +260,11 @@ public struct RectangleF : IEquatable<RectangleF>, ISpanFormattable
         Height += verticalAmount * 2;
     }
 
-    /// <summary>Determines whether this rectangle contains a specified Point.</summary>
-    /// <param name="value">The Point to evaluate.</param>
-    /// <param name="result">[OutAttribute] true if the specified Point is contained within this rectangle; false otherwise.</param>
-    public readonly void Contains(ref readonly Vector2 value, out bool result)
-    {
-        result = value.X >= X && value.X <= Right && value.Y >= Y && value.Y <= Bottom;
-    }
-
     /// <summary>Determines whether this rectangle entirely contains a specified rectangle.</summary>
     /// <param name="value">The rectangle to evaluate.</param>
-    public readonly bool Contains(Rectangle value)
+    public readonly bool Contains(RectangleF value)
     {
         return (X <= value.X) && (value.Right <= Right) && (Y <= value.Y) && (value.Bottom <= Bottom);
-    }
-
-    /// <summary>Determines whether this rectangle entirely contains a specified rectangle.</summary>
-    /// <param name="value">The rectangle to evaluate.</param>
-    /// <param name="result">[OutAttribute] On exit, is true if this rectangle entirely contains the specified rectangle, or false if not.</param>
-    public readonly void Contains(ref readonly RectangleF value, out bool result)
-    {
-        result = (X <= value.X) && (value.Right <= Right) && (Y <= value.Y) && (value.Bottom <= Bottom);
     }
 
     /// <summary>
@@ -328,18 +312,7 @@ public struct RectangleF : IEquatable<RectangleF>, ISpanFormattable
     /// <param name="value">The rectangle to evaluate.</param>
     public readonly bool Intersects(RectangleF value)
     {
-        Intersects(ref value, out var result);
-        return result;
-    }
-
-    /// <summary>
-    /// Determines whether a specified rectangle intersects with this rectangle.
-    /// </summary>
-    /// <param name="value">The rectangle to evaluate</param>
-    /// <param name="result">[OutAttribute] true if the specified rectangle intersects with this one; false otherwise.</param>
-    public readonly void Intersects(ref readonly RectangleF value, out bool result)
-    {
-        result = (value.X < Right) && (X < value.Right) && (value.Y < Bottom) && (Y < value.Bottom);
+        return (value.X < Right) && (X < value.Right) && (value.Y < Bottom) && (Y < value.Bottom);
     }
 
     /// <summary>
@@ -350,28 +323,14 @@ public struct RectangleF : IEquatable<RectangleF>, ISpanFormattable
     /// <returns>The intersection rectangle.</returns>
     public static RectangleF Intersect(RectangleF value1, RectangleF value2)
     {
-        Intersect(ref value1, ref value2, out var result);
-        return result;
-    }
-
-    /// <summary>Creates a rectangle defining the area where one rectangle overlaps with another rectangle.</summary>
-    /// <param name="value1">The first rectangle to compare.</param>
-    /// <param name="value2">The second rectangle to compare.</param>
-    /// <param name="result">[OutAttribute] The area where the two first parameters overlap.</param>
-    public static void Intersect(ref readonly RectangleF value1, ref readonly RectangleF value2, out RectangleF result)
-    {
         float newLeft = (value1.X > value2.X) ? value1.X : value2.X;
         float newTop = (value1.Y > value2.Y) ? value1.Y : value2.Y;
         float newRight = (value1.Right < value2.Right) ? value1.Right : value2.Right;
         float newBottom = (value1.Bottom < value2.Bottom) ? value1.Bottom : value2.Bottom;
         if ((newRight > newLeft) && (newBottom > newTop))
-        {
-            result = new RectangleF(newLeft, newTop, newRight - newLeft, newBottom - newTop);
-        }
-        else
-        {
-            result = Empty;
-        }
+            return new RectangleF(newLeft, newTop, newRight - newLeft, newBottom - newTop);
+
+        return Empty;
     }
 
     /// <summary>
@@ -382,23 +341,11 @@ public struct RectangleF : IEquatable<RectangleF>, ISpanFormattable
     /// <returns>The union rectangle.</returns>
     public static RectangleF Union(RectangleF value1, RectangleF value2)
     {
-        Union(ref value1, ref value2, out var result);
-        return result;
-    }
-
-    /// <summary>
-    /// Creates a new rectangle that exactly contains two other rectangles.
-    /// </summary>
-    /// <param name="value1">The first rectangle to contain.</param>
-    /// <param name="value2">The second rectangle to contain.</param>
-    /// <param name="result">[OutAttribute] The rectangle that must be the union of the first two rectangles.</param>
-    public static void Union(ref readonly RectangleF value1, ref readonly RectangleF value2, out RectangleF result)
-    {
         var left = Math.Min(value1.Left, value2.Left);
         var right = Math.Max(value1.Right, value2.Right);
         var top = Math.Min(value1.Top, value2.Top);
         var bottom = Math.Max(value1.Bottom, value2.Bottom);
-        result = new RectangleF(left, top, right - left, bottom - top);
+        return new RectangleF(left, top, right - left, bottom - top);
     }
 
     /// <summary>

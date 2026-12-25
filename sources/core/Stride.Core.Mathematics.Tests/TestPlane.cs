@@ -42,7 +42,7 @@ public class TestPlane
         Assert.Equal(fromPoints, fromPointNormal);
         Assert.Equal(-5, fromPointNormal.D);
         var point = new Vector3(1, 8, 1);
-        Assert.Equal(3, CollisionHelper.DistancePlanePoint(in fromPointNormal, in point));
+        Assert.Equal(3, CollisionHelper.DistancePlanePoint(fromPointNormal, point));
     }
 
     [Fact]

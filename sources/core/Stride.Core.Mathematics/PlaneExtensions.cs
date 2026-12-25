@@ -114,7 +114,7 @@ public static class PlaneExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public PlaneIntersectionType Intersects(Vector3 point)
         {
-            return CollisionHelper.PlaneIntersectsPoint(in self, in point);
+            return CollisionHelper.PlaneIntersectsPoint(self, point);
         }
 
         /// <summary>
@@ -125,8 +125,7 @@ public static class PlaneExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Intersects(in Ray ray)
         {
-            float distance;
-            return CollisionHelper.RayIntersectsPlane(in ray, in self, out distance);
+            return CollisionHelper.RayIntersectsPlane(ray, self, out float _);
         }
 
         /// <summary>
@@ -139,7 +138,7 @@ public static class PlaneExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Intersects(in Ray ray, out float distance)
         {
-            return CollisionHelper.RayIntersectsPlane(in ray, in self, out distance);
+            return CollisionHelper.RayIntersectsPlane(ray, self, out distance);
         }
 
         /// <summary>
@@ -152,7 +151,7 @@ public static class PlaneExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Intersects(in Ray ray, out Vector3 point)
         {
-            return CollisionHelper.RayIntersectsPlane(in ray, in self, out point);
+            return CollisionHelper.RayIntersectsPlane(ray, self, out point);
         }
 
         /// <summary>
@@ -163,7 +162,7 @@ public static class PlaneExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Intersects(Plane plane)
         {
-            return CollisionHelper.PlaneIntersectsPlane(in self, in plane);
+            return CollisionHelper.PlaneIntersectsPlane(self, plane);
         }
 
         /// <summary>
@@ -176,7 +175,7 @@ public static class PlaneExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Intersects(in Plane plane, out Ray line)
         {
-            return CollisionHelper.PlaneIntersectsPlane(in self, in plane, out line);
+            return CollisionHelper.PlaneIntersectsPlane(self, plane, out line);
         }
 
         /// <summary>
@@ -189,7 +188,7 @@ public static class PlaneExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public PlaneIntersectionType Intersects(Vector3 vertex1, Vector3 vertex2, Vector3 vertex3)
         {
-            return CollisionHelper.PlaneIntersectsTriangle(in self, in vertex1, in vertex2, in vertex3);
+            return CollisionHelper.PlaneIntersectsTriangle(self, vertex1, vertex2, vertex3);
         }
 
         /// <summary>
@@ -200,7 +199,7 @@ public static class PlaneExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public PlaneIntersectionType Intersects(in BoundingBox box)
         {
-            return CollisionHelper.PlaneIntersectsBox(in self, in box);
+            return CollisionHelper.PlaneIntersectsBox(self, box);
         }
 
         /// <summary>
@@ -211,7 +210,7 @@ public static class PlaneExtensions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public PlaneIntersectionType Intersects(in BoundingSphere sphere)
         {
-            return CollisionHelper.PlaneIntersectsSphere(in self, in sphere);
+            return CollisionHelper.PlaneIntersectsSphere(self, sphere);
         }
 
         /// <summary>Determines whether every component of a plane differs from the same component of this one by less than a tolerance.</summary>

@@ -184,7 +184,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
         protected static void UpdateSelectionOnCloserIntersection(BoundingBox box, Ray clickRay, GizmoTransformationAxes axes, ref float minHitDistance, ref GizmoTransformationAxes newSelection)
         {
             float hitDistance;
-            if (box.Intersects(ref clickRay, out hitDistance) && hitDistance < minHitDistance)
+            if (box.Intersects(clickRay, out hitDistance) && hitDistance < minHitDistance)
             {
                 minHitDistance = hitDistance;
                 newSelection = axes;

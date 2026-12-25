@@ -71,9 +71,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// </summary>
     /// <param name="ray">The ray to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Ray ray)
+    public readonly bool Intersects(in Ray ray)
     {
-        return CollisionHelper.RayIntersectsSphere(in ray, ref this, out float _);
+        return CollisionHelper.RayIntersectsSphere(ray, this, out float _);
     }
 
     /// <summary>
@@ -83,9 +83,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// <param name="distance">When the method completes, contains the distance of the intersection,
     /// or 0 if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Ray ray, out float distance)
+    public readonly bool Intersects(in Ray ray, out float distance)
     {
-        return CollisionHelper.RayIntersectsSphere(in ray, ref this, out distance);
+        return CollisionHelper.RayIntersectsSphere(ray, this, out distance);
     }
 
     /// <summary>
@@ -95,9 +95,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="System.Numerics.Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Ray ray, out Vector3 point)
+    public readonly bool Intersects(in Ray ray, out Vector3 point)
     {
-        return CollisionHelper.RayIntersectsSphere(in ray, ref this, out point);
+        return CollisionHelper.RayIntersectsSphere(ray, this, out point);
     }
 
     /// <summary>
@@ -105,9 +105,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// </summary>
     /// <param name="plane">The plane to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public PlaneIntersectionType Intersects(ref readonly Plane plane)
+    public readonly PlaneIntersectionType Intersects(in Plane plane)
     {
-        return CollisionHelper.PlaneIntersectsSphere(in plane, ref this);
+        return CollisionHelper.PlaneIntersectsSphere(plane, this);
     }
 
     /// <summary>
@@ -117,9 +117,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// <param name="vertex2">The second vertex of the triagnle to test.</param>
     /// <param name="vertex3">The third vertex of the triangle to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Vector3 vertex1, ref readonly Vector3 vertex2, ref readonly Vector3 vertex3)
+    public readonly bool Intersects(Vector3 vertex1, Vector3 vertex2, Vector3 vertex3)
     {
-        return CollisionHelper.SphereIntersectsTriangle(ref this, in vertex1, in vertex2, in vertex3);
+        return CollisionHelper.SphereIntersectsTriangle(this, vertex1, vertex2, vertex3);
     }
 
     /// <summary>
@@ -127,9 +127,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// </summary>
     /// <param name="box">The box to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly BoundingBox box)
+    public readonly bool Intersects(in BoundingBox box)
     {
-        return CollisionHelper.BoxIntersectsSphere(in box, ref this);
+        return CollisionHelper.BoxIntersectsSphere(box, this);
     }
 
     /// <summary>
@@ -137,9 +137,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// </summary>
     /// <param name="sphere">The sphere to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly BoundingSphere sphere)
+    public readonly bool Intersects(in BoundingSphere sphere)
     {
-        return CollisionHelper.SphereIntersectsSphere(ref this, in sphere);
+        return CollisionHelper.SphereIntersectsSphere(this, sphere);
     }
 
     /// <summary>
@@ -147,9 +147,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// </summary>
     /// <param name="point">The point to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public ContainmentType Contains(ref readonly Vector3 point)
+    public readonly ContainmentType Contains(Vector3 point)
     {
-        return CollisionHelper.SphereContainsPoint(ref this, in point);
+        return CollisionHelper.SphereContainsPoint(this, point);
     }
 
     /// <summary>
@@ -159,9 +159,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// <param name="vertex2">The second vertex of the triagnle to test.</param>
     /// <param name="vertex3">The third vertex of the triangle to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public ContainmentType Contains(ref readonly Vector3 vertex1, ref readonly Vector3 vertex2, ref readonly Vector3 vertex3)
+    public readonly ContainmentType Contains(Vector3 vertex1, Vector3 vertex2, Vector3 vertex3)
     {
-        return CollisionHelper.SphereContainsTriangle(ref this, in vertex1, in vertex2, in vertex3);
+        return CollisionHelper.SphereContainsTriangle(this, vertex1, vertex2, vertex3);
     }
 
     /// <summary>
@@ -169,9 +169,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// </summary>
     /// <param name="box">The box to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public ContainmentType Contains(ref readonly BoundingBox box)
+    public readonly ContainmentType Contains(in BoundingBox box)
     {
-        return CollisionHelper.SphereContainsBox(ref this, in box);
+        return CollisionHelper.SphereContainsBox(this, box);
     }
 
     /// <summary>
@@ -179,23 +179,9 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// </summary>
     /// <param name="sphere">The sphere to test.</param>
     /// <returns>The type of containment the two objects have.</returns>
-    public ContainmentType Contains(ref readonly BoundingSphere sphere)
+    public readonly ContainmentType Contains(in BoundingSphere sphere)
     {
-        return CollisionHelper.SphereContainsSphere(ref this, in sphere);
-    }
-
-    /// <summary>
-    /// Constructs a <see cref="BoundingSphere"/> that fully contains the given points.
-    /// </summary>
-    /// <param name="points">The points that will be contained by the sphere.</param>
-    /// <param name="result">When the method completes, contains the newly constructed bounding sphere.</param>
-    public static unsafe void FromPoints(ReadOnlySpan<Vector3> points, out BoundingSphere result)
-    {
-        if (points.IsEmpty) throw new ArgumentException("There must be at least one point.", nameof(points));
-        fixed (void* pointsPtr = points)
-        {
-            FromPoints((IntPtr)pointsPtr, 0, points.Length, Unsafe.SizeOf<Vector3>(), out result);
-        }
+        return CollisionHelper.SphereContainsSphere(this, sphere);
     }
 
     /// <summary>
@@ -205,8 +191,8 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// <param name="vertexPositionOffsetInBytes">The point offset in bytes starting from the vertex structure.</param>
     /// <param name="vertexCount">The verterx vertexCount.</param>
     /// <param name="vertexStride">The vertex stride (size of vertex).</param>
-    /// <param name="result">When the method completes, contains the newly constructed bounding sphere.</param>
-    public static unsafe void FromPoints(IntPtr vertexBufferPtr, int vertexPositionOffsetInBytes, int vertexCount, int vertexStride, out BoundingSphere result)
+    /// <returns>The newly constructed bounding sphere.</returns>
+    public static unsafe BoundingSphere FromPoints(IntPtr vertexBufferPtr, int vertexPositionOffsetInBytes, int vertexCount, int vertexStride)
     {
         if (vertexBufferPtr == IntPtr.Zero)
         {
@@ -245,8 +231,7 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
         radius = MathF.Sqrt(radius);
 
         //Construct the sphere.
-        result.Center = center;
-        result.Radius = radius;
+        return new BoundingSphere(center, radius);
     }
 
     /// <summary>
@@ -254,27 +239,13 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// </summary>
     /// <param name="points">The points that will be contained by the sphere.</param>
     /// <returns>The newly constructed bounding sphere.</returns>
-    public static BoundingSphere FromPoints(ReadOnlySpan<Vector3> points)
+    public static unsafe BoundingSphere FromPoints(ReadOnlySpan<Vector3> points)
     {
-        FromPoints(points, out var result);
-        return result;
-    }
-
-    /// <summary>
-    /// Constructs a <see cref="BoundingSphere"/> from a given box.
-    /// </summary>
-    /// <param name="box">The box that will designate the extents of the sphere.</param>
-    /// <param name="result">When the method completes, the newly constructed bounding sphere.</param>
-    public static void FromBox(ref readonly BoundingBox box, out BoundingSphere result)
-    {
-        result.Center = Vector3.Lerp(box.Minimum, box.Maximum, 0.5f);
-
-        float x = box.Minimum.X - box.Maximum.X;
-        float y = box.Minimum.Y - box.Maximum.Y;
-        float z = box.Minimum.Z - box.Maximum.Z;
-
-        float distance = MathF.Sqrt((x * x) + (y * y) + (z * z));
-        result.Radius = distance * 0.5f;
+        if (points.IsEmpty) throw new ArgumentException("There must be at least one point.", nameof(points));
+        fixed (void* pointsPtr = points)
+        {
+            return FromPoints((IntPtr)pointsPtr, 0, points.Length, Unsafe.SizeOf<Vector3>());
+        }
     }
 
     /// <summary>
@@ -284,8 +255,14 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// <returns>The newly constructed bounding sphere.</returns>
     public static BoundingSphere FromBox(BoundingBox box)
     {
-        FromBox(ref box, out var result);
-        return result;
+        var center = Vector3.Lerp(box.Minimum, box.Maximum, 0.5f);
+
+        float x = box.Minimum.X - box.Maximum.X;
+        float y = box.Minimum.Y - box.Maximum.Y;
+        float z = box.Minimum.Z - box.Maximum.Z;
+
+        float distance = MathF.Sqrt((x * x) + (y * y) + (z * z));
+        return new BoundingSphere(center, distance * 0.5f);
     }
 
     /// <summary>
@@ -293,67 +270,15 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// </summary>
     /// <param name="value">The original bounding sphere.</param>
     /// <param name="transform">The transform to apply to the bounding sphere, which is not a projection.</param>
-    /// <param name="result">The transformed bounding sphere.</param>
-    public static void Transform(ref readonly BoundingSphere value, ref readonly Matrix4x4 transform, out BoundingSphere result)
+    /// <returns>The transformed bounding sphere.</returns>
+    public static BoundingSphere Transform(in BoundingSphere value, in Matrix4x4 transform)
     {
-        result.Center = Vector3.Transform(value.Center, transform);
-
         var majorAxisLengthSquared = MathF.Max(
             (transform.M11 * transform.M11) + (transform.M12 * transform.M12) + (transform.M13 * transform.M13), MathF.Max(
             (transform.M21 * transform.M21) + (transform.M22 * transform.M22) + (transform.M23 * transform.M23),
             (transform.M31 * transform.M31) + (transform.M32 * transform.M32) + (transform.M33 * transform.M33)));
 
-        result.Radius = value.Radius * MathF.Sqrt(majorAxisLengthSquared);
-    }
-
-    /// <summary>
-    /// Constructs a <see cref="BoundingSphere"/> that is the as large as the total combined area of the two specified spheres.
-    /// </summary>
-    /// <param name="value1">The first sphere to merge.</param>
-    /// <param name="value2">The second sphere to merge.</param>
-    /// <param name="result">When the method completes, contains the newly constructed bounding sphere.</param>
-    public static void Merge(ref readonly BoundingSphere value1, ref readonly BoundingSphere value2, out BoundingSphere result)
-    {
-        // Pre-exit if one of the bounding sphere by assuming that a merge with an empty sphere is equivalent at taking the non-empty sphere
-        if (value1 == Empty)
-        {
-            result = value2;
-            return;
-        }
-
-        if (value2 == Empty)
-        {
-            result = value1;
-            return;
-        }
-
-        Vector3 difference = value2.Center - value1.Center;
-
-        float length = difference.Length();
-        float radius = value1.Radius;
-        float radius2 = value2.Radius;
-
-        if (radius + radius2 >= length)
-        {
-            if (radius - radius2 >= length)
-            {
-                result = value1;
-                return;
-            }
-
-            if (radius2 - radius >= length)
-            {
-                result = value2;
-                return;
-            }
-        }
-
-        Vector3 vector = difference * (1.0f / length);
-        float min = MathF.Min(-radius, length - radius2);
-        float max = (MathF.Max(radius, length + radius2) - min) * 0.5f;
-
-        result.Center = value1.Center + (vector * (max + min));
-        result.Radius = max;
+        return new BoundingSphere(Vector3.Transform(value.Center, transform), value.Radius * MathF.Sqrt(majorAxisLengthSquared));
     }
 
     /// <summary>
@@ -364,8 +289,33 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, ISpanFormattable, IIn
     /// <returns>The newly constructed bounding sphere.</returns>
     public static BoundingSphere Merge(BoundingSphere value1, BoundingSphere value2)
     {
-        Merge(ref value1, ref value2, out var result);
-        return result;
+        // Pre-exit if one of the bounding sphere by assuming that a merge with an empty sphere is equivalent at taking the non-empty sphere
+        if (value1 == Empty)
+            return value2;
+
+        if (value2 == Empty)
+            return value1;
+
+        Vector3 difference = value2.Center - value1.Center;
+
+        float length = difference.Length();
+        float radius = value1.Radius;
+        float radius2 = value2.Radius;
+
+        if (radius + radius2 >= length)
+        {
+            if (radius - radius2 >= length)
+                return value1;
+
+            if (radius2 - radius >= length)
+                return value2;
+        }
+
+        Vector3 vector = difference * (1.0f / length);
+        float min = MathF.Min(-radius, length - radius2);
+        float max = (MathF.Max(radius, length + radius2) - min) * 0.5f;
+
+        return new BoundingSphere(value1.Center + (vector * (max + min)), max);
     }
 
     /// <summary>

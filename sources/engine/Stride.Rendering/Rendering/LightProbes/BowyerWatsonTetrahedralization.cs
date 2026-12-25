@@ -193,7 +193,7 @@ namespace Stride.Rendering.LightProbes
 
                         // Reverse it if not facing proper direction (extraVertex should be on the positive side)
                         var plane = new Plane(faceNormal, -Vector3.Dot(faceNormal, vertices[vertex0]));
-                        if (CollisionHelper.DistancePlanePoint(ref plane, ref vertices[superTetrahedronVertex]) < 0.0f)
+                        if (CollisionHelper.DistancePlanePoint(plane, vertices[superTetrahedronVertex]) < 0.0f)
                             faceNormal = -faceNormal;
 
                         // Sum normal to 3 vertices
@@ -406,7 +406,7 @@ namespace Stride.Rendering.LightProbes
             // Compute the bounding box of the primitive
             var boundingBox = BoundingBox.Empty;
             for (int i = 0; i < vertices.Length; i++)
-                BoundingBox.Merge(ref boundingBox, ref vertices[i], out boundingBox);
+                boundingBox = BoundingBox.Merge(boundingBox, vertices[i]);
 
             // Add space for extrapolation
             boundingBox.Minimum -= new Vector3(ExtrapolationDistance);
@@ -744,7 +744,7 @@ namespace Stride.Rendering.LightProbes
 
                     var plane = new Plane(points[infinityIndices[0]], normal);
                     var result = Predicates.insphere(ref points[tetrahedronPointer->Vertices[0]], ref points[tetrahedronPointer->Vertices[1]], ref points[tetrahedronPointer->Vertices[2]], ref points[tetrahedronPointer->Vertices[3]], ref p);
-                    return CollisionHelper.DistancePlanePoint(ref plane, ref p) > 0.0f;
+                    return CollisionHelper.DistancePlanePoint(plane, p) > 0.0f;
                 }
                 else if (infinityCount == 2)
                 {
@@ -752,7 +752,7 @@ namespace Stride.Rendering.LightProbes
                     var infinitePerpendicularLine = points[infinityIndices[3]] - points[infinityIndices[2]];
                     var plane = new Plane(points[infinityIndices[0]], points[infinityIndices[1]], points[infinityIndices[0]] + infinitePerpendicularLine);
                     var result = Predicates.insphere(ref points[tetrahedronPointer->Vertices[0]], ref points[tetrahedronPointer->Vertices[1]], ref points[tetrahedronPointer->Vertices[2]], ref points[tetrahedronPointer->Vertices[3]], ref p);
-                    return CollisionHelper.DistancePlanePoint(ref plane, ref p) > 0.0f;
+                    return CollisionHelper.DistancePlanePoint(plane, p) > 0.0f;
                 }
                 else if (infinityCount == 1)
                 {

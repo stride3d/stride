@@ -29,12 +29,12 @@ public class TestRay
         var ray = new Ray(new Vector3(0, 0, 0), new Vector3(0, 1, 0));
         var plane = new Plane(0, 1, 0, -5); // Horizontal plane at Y=5
 
-        var result = ray.Intersects(ref plane, out float distance);
+        var result = ray.Intersects(plane, out float distance);
         Assert.True(result);
         Assert.Equal(5.0f, distance, 3);
 
         // Test with point
-        var hasPoint = ray.Intersects(ref plane, out Vector3 point);
+        var hasPoint = ray.Intersects(plane, out Vector3 point);
         Assert.True(hasPoint);
         Assert.Equal(0, point.X, 3);
         Assert.Equal(5, point.Y, 3);
@@ -47,7 +47,7 @@ public class TestRay
         var ray = new Ray(new Vector3(0, 0, 0), new Vector3(1, 0, 0));
         var box = new BoundingBox(new Vector3(5, -1, -1), new Vector3(10, 1, 1));
 
-        var result = ray.Intersects(ref box, out float distance);
+        var result = ray.Intersects(box, out float distance);
         Assert.True(result);
         Assert.Equal(5.0f, distance, 3);
     }
@@ -58,7 +58,7 @@ public class TestRay
         var ray = new Ray(new Vector3(0, 0, 0), new Vector3(1, 0, 0));
         var sphere = new BoundingSphere(new Vector3(10, 0, 0), 2.0f);
 
-        var result = ray.Intersects(ref sphere, out float distance);
+        var result = ray.Intersects(sphere, out float distance);
         Assert.True(result);
         Assert.Equal(8.0f, distance, 3); // 10 - 2 (radius)
     }
@@ -71,7 +71,7 @@ public class TestRay
         var v2 = new Vector3(1, 0, 0);
         var v3 = new Vector3(0, 1, 0);
 
-        var result = ray.Intersects(ref v1, ref v2, ref v3, out float distance);
+        var result = ray.Intersects(v1, v2, v3, out float distance);
         Assert.True(result);
         Assert.Equal(5.0f, distance, 3);
     }
@@ -82,7 +82,7 @@ public class TestRay
         var ray = new Ray(new Vector3(0, 0, 0), new Vector3(1, 0, 0));
         var plane = new Plane(0, 1, 0, 5); // Parallel to ray
 
-        var result = ray.Intersects(ref plane, out float distance);
+        var result = ray.Intersects(plane, out float distance);
         Assert.False(result);
     }
 
@@ -128,8 +128,8 @@ public class TestRay
         var pointOnRay = new Vector3(5, 0, 0);
         var pointOffRay = new Vector3(5, 1, 0);
 
-        Assert.True(ray.Intersects(ref pointOnRay));
-        Assert.False(ray.Intersects(ref pointOffRay));
+        Assert.True(ray.Intersects(pointOnRay));
+        Assert.False(ray.Intersects(pointOffRay));
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public class TestRay
         var direction = Vector3.Normalize(new Vector3(1, -1, 0));
         var ray2 = new Ray(new Vector3(0, 1, 0), direction);
 
-        Assert.True(ray1.Intersects(ref ray2));
+        Assert.True(ray1.Intersects(ray2));
 
         // Non-intersecting skew rays (different planes, won't meet)
         var ray3 = new Ray(new Vector3(0, 0, 0), new Vector3(1, 0, 0)); // Along X-axis
@@ -154,7 +154,7 @@ public class TestRay
         var ray1 = new Ray(new Vector3(0, 0, 0), new Vector3(1, 0, 0));
         var ray2 = new Ray(new Vector3(5, 5, 0), new Vector3(0, -1, 0));
 
-        var result = ray1.Intersects(ref ray2, out Vector3 point);
+        var result = ray1.Intersects(ray2, out Vector3 point);
         Assert.True(result);
         Assert.Equal(5, point.X, 3);
         Assert.Equal(0, point.Y, 3);
@@ -167,7 +167,7 @@ public class TestRay
         var ray = new Ray(new Vector3(0, 0, 0), new Vector3(1, 0, 0));
         var box = new BoundingBox(new Vector3(5, -1, -1), new Vector3(10, 1, 1));
 
-        var result = ray.Intersects(ref box, out Vector3 point);
+        var result = ray.Intersects(box, out Vector3 point);
         Assert.True(result);
         Assert.Equal(5, point.X, 3);
         Assert.Equal(0, point.Y, 3);
@@ -180,7 +180,7 @@ public class TestRay
         var ray = new Ray(new Vector3(0, 0, 0), new Vector3(1, 0, 0));
         var sphere = new BoundingSphere(new Vector3(10, 0, 0), 2.0f);
 
-        var result = ray.Intersects(ref sphere, out Vector3 point);
+        var result = ray.Intersects(sphere, out Vector3 point);
         Assert.True(result);
         Assert.Equal(8, point.X, 3);
         Assert.Equal(0, point.Y, 3);
@@ -195,7 +195,7 @@ public class TestRay
         var v2 = new Vector3(1, 0, 0);
         var v3 = new Vector3(0, 1, 0);
 
-        var result = ray.Intersects(ref v1, ref v2, ref v3, out Vector3 point);
+        var result = ray.Intersects(v1, v2, v3, out Vector3 point);
         Assert.True(result);
         Assert.Equal(0.5f, point.X, 3);
         Assert.Equal(0.5f, point.Y, 3);

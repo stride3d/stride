@@ -145,32 +145,14 @@ public class TestRectangleF
     }
 
     [Fact]
-    public void TestRectangleFContainsVector2WithOutParameter()
-    {
-        var rect = new RectangleF(10f, 20f, 100f, 200f);
-        var point = new Vector2(50f, 100f);
-        rect.Contains(ref point, out bool result);
-        Assert.True(result);
-    }
-
-    [Fact]
     public void TestRectangleFContainsRectangle()
     {
         var rect = new RectangleF(10f, 20f, 100f, 200f);
-        var inner = new Rectangle(20, 30, 50, 100);
+        var inner = new RectangleF(20f, 30f, 50f, 100f);
         var outer = new Rectangle(0, 0, 200, 300);
 
         Assert.True(rect.Contains(inner));
         Assert.False(rect.Contains(outer));
-    }
-
-    [Fact]
-    public void TestRectangleFContainsRectangleFWithOutParameter()
-    {
-        var rect = new RectangleF(10f, 20f, 100f, 200f);
-        var inner = new RectangleF(20f, 30f, 50f, 100f);
-        rect.Contains(ref inner, out bool result);
-        Assert.True(result);
     }
 
     [Fact]
@@ -182,15 +164,6 @@ public class TestRectangleF
 
         Assert.True(rect1.Intersects(rect2));
         Assert.False(rect1.Intersects(rect3));
-    }
-
-    [Fact]
-    public void TestRectangleFIntersectsWithOutParameter()
-    {
-        var rect1 = new RectangleF(10f, 20f, 100f, 200f);
-        var rect2 = new RectangleF(50f, 100f, 100f, 200f);
-        rect1.Intersects(ref rect2, out bool result);
-        Assert.True(result);
     }
 
     [Fact]
@@ -207,37 +180,11 @@ public class TestRectangleF
     }
 
     [Fact]
-    public void TestRectangleFIntersectWithOutParameter()
-    {
-        var rect1 = new RectangleF(10f, 20f, 100f, 200f);
-        var rect2 = new RectangleF(50f, 100f, 100f, 200f);
-        RectangleF.Intersect(ref rect1, ref rect2, out RectangleF result);
-
-        Assert.Equal(50f, result.X);
-        Assert.Equal(100f, result.Y);
-        Assert.Equal(60f, result.Width);
-        Assert.Equal(120f, result.Height);
-    }
-
-    [Fact]
     public void TestRectangleFUnion()
     {
         var rect1 = new RectangleF(10f, 20f, 100f, 200f);
         var rect2 = new RectangleF(50f, 100f, 150f, 250f);
         var result = RectangleF.Union(rect1, rect2);
-
-        Assert.Equal(10f, result.X);
-        Assert.Equal(20f, result.Y);
-        Assert.Equal(190f, result.Width);
-        Assert.Equal(330f, result.Height);
-    }
-
-    [Fact]
-    public void TestRectangleFUnionWithOutParameter()
-    {
-        var rect1 = new RectangleF(10f, 20f, 100f, 200f);
-        var rect2 = new RectangleF(50f, 100f, 150f, 250f);
-        RectangleF.Union(ref rect1, ref rect2, out RectangleF result);
 
         Assert.Equal(10f, result.X);
         Assert.Equal(20f, result.Y);

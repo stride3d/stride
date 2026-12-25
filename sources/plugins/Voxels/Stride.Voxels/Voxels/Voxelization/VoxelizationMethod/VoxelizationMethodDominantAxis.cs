@@ -89,7 +89,7 @@ namespace Stride.Rendering.Voxels
 
             //The BoundingFrustum constructor doesn't end up calculating the correct Near Plane for the symmetric matrix, squish it so the Z is from 0 to 1
             Matrix4x4 SquishedMatrix = voxelizationView.ViewProjection * Matrix4x4.CreateScale(1f, 1f, 0.5f) * Matrix4x4.CreateTranslation(new Vector3(0, 0, 0.5f));
-            voxelizationView.Frustum = new BoundingFrustum(ref SquishedMatrix);
+            voxelizationView.Frustum = new BoundingFrustum(SquishedMatrix);
 
             voxelizationView.CullingMode = CameraCullingMode.None;
             voxelizationView.NearClipPlane = 0.1f;

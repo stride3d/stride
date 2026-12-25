@@ -122,7 +122,7 @@ namespace Stride.Rendering
 
             // Create the bounding frustum locally on the stack, so that frustum.Contains is performed with boundingBox that is also on the stack
             // TODO GRAPHICS REFACTOR frustum culling is currently hardcoded (cf previous TODO, we should make this more modular and move it out of here)
-            var frustum = new BoundingFrustum(ref view.ViewProjection);
+            var frustum = new BoundingFrustum(view.ViewProjection);
             var cullingMode = DisableCulling ? CameraCullingMode.None : view.CullingMode;
 
             // TODO GRAPHICS REFACTOR we currently forward SceneCameraRenderer.CullingMask
@@ -271,11 +271,11 @@ namespace Stride.Rendering
             float oldDistance;
 
             // Interlocked exchange if lower
-            var distance = CollisionHelper.DistancePlanePoint(in plane, in nearCorner);
+            var distance = CollisionHelper.DistancePlanePoint(plane, nearCorner);
             while ((oldDistance = minDistance) > distance && Interlocked.CompareExchange(ref minDistance, distance, oldDistance) != oldDistance) { }
 
             // Interlocked exchange if greater
-            distance = CollisionHelper.DistancePlanePoint(in plane, in farCorner);
+            distance = CollisionHelper.DistancePlanePoint(plane, farCorner);
             while ((oldDistance = maxDistance) < distance && Interlocked.CompareExchange(ref maxDistance, distance, oldDistance) != oldDistance) { }
         }
 
