@@ -3,6 +3,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using System.Threading.Tasks;
 using Stride.Assets.Models;
@@ -105,17 +106,38 @@ public class ModelPreview : PreviewFromEntity<ModelAsset>
 
         Matrix4x4.InvertSafe(camera.ViewMatrix, out var viewInverse);
         var viewPosition = viewInverse.Translation;
-        var screenSize = VisibilityGroup.ComputeScreenSize(camera.ProjectionMatrix, viewPosition, modelComponent.BoundingSphere);
+        var screenSize = VisibilityGroup.ComputeScreenSize(camera.ProjectionMatrix, viewPosition, renderModel.BoundingSphere);
         var drawnLevel = renderModel.GetLodLevel(cameraRenderer.RenderView);
 
-        var lastLevel = renderModel.LodLevelCount - 1;
-        var hasCullSize = lastLevel < model.Lods.Count && model.Lods[lastLevel].ScreenSize > 0;
-
-        UpdateViewModelLod(new ModelPreviewLodState(renderModel.LodLevelCount, model.Lods.Count, hasCullSize, screenSize, drawnLevel));
+        UpdateViewModelLod(ModelPreviewLodState.Create(renderModel.LodLevelCount, model.Lods, screenSize, drawnLevel));
     }
 }
 
 /// <summary>
-/// What the preview of a model shows about its LOD levels. <paramref name="DrawnLevel"/> is -1 when the model is culled.
+/// What the preview of a model shows about its LOD levels.
 /// </summary>
-internal readonly record struct ModelPreviewLodState(int LevelCount, int ThresholdCount, bool HasCullSize, float ScreenSize, int DrawnLevel);
+/// <param name="LevelCount">The number of LOD levels of the model.</param>
+/// <param name="EntryCount">The number of entries in <see cref="ModelAsset.Lods"/>.</param>
+/// <param name="LastDrawnLevel">The coarsest level which a Screen size can select.</param>
+/// <param name="HasCullSize">Whether the model is not drawn below some Screen size.</param>
+/// <param name="ScreenSize">The Screen size of the model in the preview.</param>
+/// <param name="DrawnLevel">The level which the preview draws, or -1 when the model is culled.</param>
+internal readonly record struct ModelPreviewLodState(int LevelCount, int EntryCount, int LastDrawnLevel, bool HasCullSize, float ScreenSize, int DrawnLevel)
+{
+    /// <summary>
+    /// Creates the state with the rules which the renderer applies to the entries.
+    /// </summary>
+    public static ModelPreviewLodState Create(int levelCount, IReadOnlyList<ModelLod> lods, float screenSize, int drawnLevel)
+    {
+        var lastLevel = levelCount - 1;
+
+        // An entry which is 0 or missing stops the levels there
+        var lastDrawnLevel = 0;
+        while (lastDrawnLevel < lastLevel && lastDrawnLevel < lods.Count && lods[lastDrawnLevel].ScreenSize > 0)
+            lastDrawnLevel++;
+
+        var hasCullSize = lastDrawnLevel == lastLevel && lastLevel < lods.Count && lods[lastLevel].ScreenSize > 0;
+
+        return new ModelPreviewLodState(levelCount, lods.Count, lastDrawnLevel, hasCullSize, screenSize, drawnLevel);
+    }
+}

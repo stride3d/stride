@@ -72,7 +72,7 @@ public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
     public string? DrawnLevelText { get { return drawnLevelText; } private set { SetValue(ref drawnLevelText, value); } }
 
     /// <summary>
-    /// Tells which levels have no threshold, or <c>null</c>.
+    /// Tells which levels are never drawn, or how the entries do not match the levels, or <c>null</c>.
     /// </summary>
     public string? Hint { get { return hint; } private set { SetValue(ref hint, value); } }
 
@@ -104,18 +104,34 @@ public sealed class ModelPreviewViewModel : AssetPreviewViewModel<ModelPreview>
         HasLevelChoice = state.LevelCount > 1;
         ScreenSizeText = FormatScreenSize(state.ScreenSize);
         DrawnLevelText = state.DrawnLevel < 0 ? "Culled" : $"Level {state.DrawnLevel}";
-        Hint = HasLod ? GetHint(state.LevelCount, state.ThresholdCount) : null;
+        Hint = GetHint(state);
     }
 
-    private static string? GetHint(int levelCount, int thresholdCount)
+    private static string? GetHint(ModelPreviewLodState state)
     {
-        int firstUnused = thresholdCount + 1;
-        if (firstUnused >= levelCount)
-            return null;
+        var lastLevel = state.LevelCount - 1;
+        var hints = new List<string>();
 
-        var thresholds = thresholdCount == 1 ? "1 threshold" : $"{thresholdCount} thresholds";
-        var unused = firstUnused == levelCount - 1 ? $"level {firstUnused} is" : $"levels {firstUnused} to {levelCount - 1} are";
-        return $"{levelCount} levels, {thresholds}: {unused} never drawn";
+        if (state.LastDrawnLevel < lastLevel)
+        {
+            var firstUnused = state.LastDrawnLevel + 1;
+            var unused = firstUnused == lastLevel ? $"Level {firstUnused} is" : $"Levels {firstUnused} to {lastLevel} are";
+            hints.Add($"{unused} never drawn, as level {state.LastDrawnLevel} has no Screen size");
+        }
+        else if (lastLevel > 0 && state.EntryCount == lastLevel)
+        {
+            hints.Add($"Level {lastLevel} has no entry, so there is no Cull size");
+        }
+
+        var extraEntries = state.EntryCount - state.LevelCount;
+        if (extraEntries > 0)
+        {
+            var levels = state.LevelCount == 1 ? "1 level" : $"{state.LevelCount} levels";
+            var ignored = extraEntries == 1 ? "the extra entry is ignored" : "the extra entries are ignored";
+            hints.Add($"{state.EntryCount} entries for {levels}: {ignored}");
+        }
+
+        return hints.Count > 0 ? string.Join(". ", hints) : null;
     }
 
     private static string FormatScreenSize(float screenSize)
