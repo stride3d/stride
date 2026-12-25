@@ -59,7 +59,7 @@ These checks run before anything is signed or published:
 
 ## Comments on the fixed issues
 
-Once the Release run has ended, [Release: Comment on Fixed Issues](https://github.com/stride3d/stride/actions/workflows/released-issues.yml) starts, always from `master`. It finds the issues that the release fixes, and prepares a comment for each: "Released in Stride X.Y.Z", with a link. When a stable version has a fix that was first in a beta, it edits the comment of the beta instead, which notifies nobody.
+Once the Release run has ended, [Release: Comment on Fixed Issues](https://github.com/stride3d/stride/actions/workflows/released-issues.yml) starts, always from `master`. It finds the issues that the release fixes, and prepares a comment for each: "Released in Stride X.Y.Z", with a link. When an issue has a comment about another version already, it edits that one, which notifies nobody. The comment then names the first release of each X.Y that has the fix, such as "Released in Stride 4.4.5 and in the beta 4.5.12-beta". The first stable 4.5 takes the place of that beta.
 
 1. Open the review issue that the run summary links to, **Release comments to review**. The section of the release has a checkbox for each issue. The links go through `redirect.github.com`, so that the issues don't show a mention of the review.
 2. Tick the issues that get a comment. The fixed ones are ticked already. The message is at the top of the section: edit the review issue to change it. To give one issue a message of its own, add `  - Message: ` and the message on a line under it.

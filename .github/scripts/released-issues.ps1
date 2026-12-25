@@ -15,9 +15,10 @@
     The review issue is one closed issue for all releases, as an edit of its text notifies nobody. It has a section per
     release in review, which belongs to one run of the workflow.
 
-    Our comment on an issue carries a hidden marker with the tag of its release, so that no issue gets it twice, and so that
-    the comment of a beta is edited when a stable version has the fix. The marker also says when the comment is only about a
-    part of the fix: the release with the rest then gets a comment of its own.
+    Our comment on an issue names the first release of each X.Y that has the fix, such as 4.4.5 and 4.5.12-beta: a later
+    release edits it. A stable release takes the place of the beta of its X.Y. The comment carries a hidden marker with the
+    tags of these releases, so that no issue gets it twice. The marker also says when the comment is only about a part of the
+    fix: the release with the rest then gets a comment of its own.
 #>
 param(
     [Parameter(Mandatory, Position = 0)][ValidateSet('list', 'open-review', 'post')][string]$Command,
@@ -199,7 +200,7 @@ function Get-FixedIssues([string]$range) {
     $issues
 }
 
-# Our last comment on each issue that has one, by number: its id, the version it names, and whether it is only about a part of
+# Our last comment on each issue that has one, by number: its id, the versions it names, and whether it is only about a part of
 # the fix. The marker counts only in a comment of the bot, as anyone can write it.
 function Get-OurComments([int[]]$numbers) {
     $calls = [ordered]@{}
@@ -209,8 +210,8 @@ function Get-OurComments([int[]]$numbers) {
         if ($call.ExitCode -ne 0) { throw "Could not read the comments of issue $($call.Key): $($call.Output)" }
         foreach ($page in $call.Output | ConvertFrom-Json) {
             foreach ($comment in $page) {
-                if ($comment.user.login -eq $bot -and $comment.body -match '<!-- stride-released: releases/(\S+)( in part)? -->') {
-                    $comments[[int]$call.Key] = @{ Id = $comment.id; Version = $Matches[1]; Part = [bool]$Matches[2] }
+                if ($comment.user.login -eq $bot -and $comment.body -match '<!-- stride-released: (releases/\S+(?: releases/\S+)*)( in part)? -->') {
+                    $comments[[int]$call.Key] = @{ Id = $comment.id; Versions = $Matches[1].Replace('releases/', '').Split(' '); Part = [bool]$Matches[2] }
                 }
             }
         }
@@ -218,13 +219,33 @@ function Get-OurComments([int[]]$numbers) {
     $comments
 }
 
-# post, edit or none. A stable version that has the fix replaces a beta, also one of a later X.Y (a backport).
+# Whether our comment names a beta of the X.Y of this release, which is stable.
+function Test-ReplacesBeta($ourComment) { $isStable -and $ourComment.Versions -like "$majorMinor.*-*" }
+
+# post, edit or none.
 function Get-Action($ourComment) {
     if (-not $ourComment) { 'post' }
-    elseif ($ourComment.Version -eq $version) { 'none' }
+    elseif ($ourComment.Versions -contains $version) { 'none' }
     elseif ($ourComment.Part) { 'post' }
-    elseif ($isStable -and $ourComment.Version.Contains('-')) { 'edit' }
+    elseif ($ourComment.Versions -like "$majorMinor.*") { (Test-ReplacesBeta $ourComment) ? 'edit' : 'none' }
+    # After a beta, the betas of a later X.Y have the fix too: naming them says nothing new
+    elseif ($isStable -or $ourComment.Versions -notlike '*-*') { 'edit' }
     else { 'none' }
+}
+
+# The versions that our comment names once it is edited for this release, the lowest first.
+function Get-EditedVersions($ourComment) {
+    @($ourComment.Versions -notlike "$majorMinor.*") + $version | Sort-Object { [version]($_ -replace '-.*') }
+}
+
+# The message of a comment that names several versions, at least one of them stable.
+function Format-Versions([string[]]$versions) {
+    $join = {
+        $links = @($args[0].ForEach({ "[$_](https://github.com/$Repository/releases/tag/releases/$_)" }))
+        $links.Count -gt 1 ? "$($links[0..($links.Count - 2)] -join ', ') and $($links[-1])" : $links[0]
+    }
+    $betas = @($versions -like '*-*')
+    "Released in Stride $(& $join @($versions -notlike '*-*'))$(if ($betas) { " and in the beta$($betas.Count -gt 1 ? 's' : '') $(& $join $betas)" })."
 }
 
 # One line of Markdown for a text of others, which keeps its code in backticks. An invisible space goes into a #123, an @name
@@ -252,11 +273,15 @@ function Format-ReviewItem($entry) {
         $entry.Maybe ? $entry.By : "fixed $($entry.NotYet ? 'in part ' : '')by $($entry.By -join ', ')"
         if ($entry.Others) { "the others only change $($entry.Others)" }
         if ($entry.Maybe -and $entry.Issue.state -eq 'OPEN') { 'still open' }
-        if ($entry.Action -eq 'edit' -and -not $entry.NotYet) { 'edits our comment about a beta' }
+        if ($entry.Action -eq 'edit' -and -not $entry.NotYet) { "edits our comment about $($entry.OurComment.Versions -join ' and ')" }
     ).ForEach({ $_ })
     $line = "- [$($entry.Maybe ? ' ' : 'x')] [#$($entry.Issue.number)]($url) $(Format-Text $entry.Issue.title) ($($notes -join ', '))"
     # A link through this address doesn't show on the issue it leads to
     $line.Replace('https://github.com/', 'https://redirect.github.com/')
+    if ($entry.Action -eq 'edit' -and -not $entry.NotYet) {
+        $versions = @(Get-EditedVersions $entry.OurComment)
+        if ($versions.Count -gt 1) { "  - Message: $(Format-Versions $versions)" }
+    }
     if ($entry.Fixed) { $entry.Fixed.ForEach({ "  - Fixed: $_" }) }
     if ($entry.NotYet) { $entry.NotYet.ForEach({ "  - Not yet: $_" }) }
 }
@@ -340,14 +365,19 @@ function Invoke-List {
     $fixed = Get-FixedIssues "$From..$Tag"
     # The previous release can be on its own branch: what only that branch has was picked from this one, and is released already.
     $before = Get-FixedIssues "$Tag..$From"
+    foreach ($entry in $fixed.Values) {
+        $other = $before[[int]$entry.Issue.number]
+        if ($other.Partly) { $entry.By = @($entry.By) + "in part in ``$From``" }
+        $entry.Before = $other -and -not $other.Partly -and ($entry.Maybe -or -not $other.Maybe)
+    }
+    $releasedBefore = @($fixed.Values.Where({ $_.Before }))
+    # The first stable release of an X.Y still takes the place of its betas in our comments
+    $ourComments = if ($isStable -and $releasedBefore) { Get-OurComments $releasedBefore.ForEach({ $_.Issue.number }) } else { @{} }
     $new = @()
     $maybe = @()
     $already = 0
     foreach ($entry in $fixed.Values | Sort-Object { $_.Issue.number }) {
-        $other = $before[[int]$entry.Issue.number]
-        if ($other.Partly) {
-            $entry.By = @($entry.By) + "in part in ``$From``"
-        } elseif ($other -and ($entry.Maybe -or -not $other.Maybe)) {
+        if ($entry.Before -and -not (Test-ReplacesBeta $ourComments[[int]$entry.Issue.number])) {
             if (-not $entry.Maybe) { $already++ }
             continue
         }
@@ -357,7 +387,10 @@ function Invoke-List {
     $open = @($new.Where({ $_.Issue.state -eq 'OPEN' }))
     $completed = @($new.Where({ $_.Issue.state -eq 'CLOSED' -and $_.Issue.stateReason -eq 'COMPLETED' }))
     $ourComments = Get-OurComments ($completed + $maybe).ForEach({ $_.Issue.number })
-    foreach ($entry in $completed + $maybe) { $entry.Action = Get-Action $ourComments[[int]$entry.Issue.number] }
+    foreach ($entry in $completed + $maybe) {
+        $entry.OurComment = $ourComments[[int]$entry.Issue.number]
+        $entry.Action = Get-Action $entry.OurComment
+    }
     $todo = @($completed.Where({ $_.Action -ne 'none' }))
     $maybe = @($maybe.Where({ $_.Action -ne 'none' }))
 
@@ -384,7 +417,7 @@ function Invoke-List {
     }
 
     [void](New-Item -ItemType Directory -Force $Folder)
-    ConvertTo-Json @(($todo + $maybe).ForEach({ @{ number = $_.Issue.number; action = $_.Action } })) | Set-Content $issuesFile
+    ConvertTo-Json @(($todo + $maybe).ForEach({ @{ number = $_.Issue.number; action = $_.Action; versions = "$($_.OurComment.Versions)" } })) | Set-Content $issuesFile
 
     # Read-Section takes no other kind of line
     @(
@@ -415,7 +448,7 @@ function Invoke-List {
     $post = @($todo.Where({ $_.Action -eq 'post' }))
     $edit = @($todo.Where({ $_.Action -eq 'edit' }))
     if ($post) { Add-IssueTable $lines $post "New comment ($($post.Count))" }
-    if ($edit) { Add-IssueTable $lines $edit "Our comment about a beta, to edit ($($edit.Count))" }
+    if ($edit) { Add-IssueTable $lines $edit "Our comment about another version, to edit ($($edit.Count))" }
     if ($open) { Add-IssueTable $lines $open "Still open, no comment ($($open.Count)): close them if they are fixed" }
     if ($maybe) { Add-IssueTable $lines $maybe "Maybe fixed ($($maybe.Count)): no comment, unless you tick them in the review" 'Why' }
     $lines | Set-Content $summaryFile
@@ -555,16 +588,19 @@ function Invoke-Post {
 
     $results = [Collections.Generic.List[string]]::new()
     foreach ($entry in $comments) {
-        $body = "$($entry.Message)`n`n<!-- stride-released: $Tag$($entry.Part ? ' in part' : '') -->"
         $result = $null
         try {
             $ourComment = (Get-OurComments $entry.Number)[$entry.Number]
             $action = Get-Action $ourComment
-            if ($action -ne $listed.Where({ $_.number -eq $entry.Number })[0].action) {
+            $edits = $action -eq 'edit' -and -not $entry.Part
+            $versions = $edits ? (Get-EditedVersions $ourComment) : $version
+            $body = "$($entry.Message)`n`n<!-- stride-released: $($versions.ForEach({ "releases/$_" }) -join ' ')$($entry.Part ? ' in part' : '') -->"
+            $item = $listed.Where({ $_.number -eq $entry.Number })[0]
+            if ($action -ne $item.action -or "$($ourComment.Versions)" -ne $item.versions) {
                 # Such as a comment that an earlier try of this job posted
                 $result = 'skipped: our comment changed since the list'
-            } elseif ($action -eq 'post' -or $entry.Part) {
-                # A comment about a part never replaces the one that says a beta has the whole fix
+            } elseif (-not $edits) {
+                # A comment about a part never replaces the one that says another version has the whole fix
                 Invoke-Native gh api --silent -X POST "repos/$Repository/issues/$($entry.Number)/comments" -f "body=$body"
                 $result = 'posted'
             } else {
