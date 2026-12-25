@@ -398,13 +398,8 @@ namespace Stride.Assets.Models
                     }
                 }
 
-                //as in the renderer, an entry which is 0 or missing stops the levels there
-                var entryLevels = 0;
-                while (entryLevels < Parameters.Lods.Count && Parameters.Lods[entryLevels].ScreenSize > 0)
-                    entryLevels++;
-
                 var highestSourceLevel = materials.Values.SelectMany(x => x).Select(x => GetHighestLevel(x.Model)).DefaultIfEmpty().Max();
-                var highestLevel = Math.Min(entryLevels, highestSourceLevel);
+                var highestLevel = ModelLod.GetLastSelectableLevel(Parameters.Lods, highestSourceLevel);
 
                 foreach (var material in materials)
                 {

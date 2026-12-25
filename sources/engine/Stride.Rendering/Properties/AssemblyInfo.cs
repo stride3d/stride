@@ -7,4 +7,5 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Stride.Assets.Editor.Wpf")]
 [assembly: InternalsVisibleTo("Stride.Editor")]
 [assembly: InternalsVisibleTo("Stride.Assets.Editor")]
+[assembly: InternalsVisibleTo("Stride.Assets.Models")]
 [assembly: InternalsVisibleTo("Stride.Engine.Tests")]
