@@ -42,7 +42,7 @@ namespace Stride.Rendering
         /// <summary>
         /// Whether a view has to pick a LOD level before it collects the meshes.
         /// </summary>
-        internal bool UsesLod => LodLevelCount > 1 || Model.CullScreenSize > 0;
+        internal bool UsesLod => LodLevelCount > 1 || (Model.Lods.Count > 0 && Model.Lods[0].ScreenSize > 0);
 
         /// <summary>
         /// Draws this model more than once, or <c>null</c>.
@@ -73,7 +73,7 @@ namespace Stride.Rendering
         /// <summary>
         /// Picks the LOD level of this model for a view and stores it, once per frame. Only one thread at a time may call this for a model.
         /// </summary>
-        internal void SelectLodLevel(RenderView view, float screenSize, float lodBias, int? forcedLevel, bool freeze, int frame)
+        internal void SelectLodLevel(RenderView view, float screenSize, float screenSizeScale, int? forcedLevel, bool freeze, int frame)
         {
             viewLods ??= new List<ViewLod>(1);
 
@@ -96,7 +96,7 @@ namespace Stride.Rendering
                 }
             }
 
-            int level = PickLodLevel(screenSize, hasPreviousLevel, previousLevel, lodBias, forcedLevel, freeze);
+            int level = PickLodLevel(screenSize, hasPreviousLevel, previousLevel, screenSizeScale, forcedLevel, freeze);
             // The sphere of the model says nothing about instances which only the GPU knows, so never cull them
             if (Instancing != null && Instancing.InstanceCount > 0 && Instancing.BuffersManagedByUser)
                 level = Math.Clamp(forcedLevel ?? 0, 0, LodLevelCount - 1);
@@ -108,10 +108,15 @@ namespace Stride.Rendering
         /// Picks the LOD level for a Screen size, or <see cref="CulledLevel"/> when the Screen size is below the Cull size.
         /// </summary>
         /// <param name="previousLevel">The level of the previous frame, or 0 when there is none.</param>
-        internal int PickLodLevel(float screenSize, bool hasPreviousLevel, int previousLevel, float lodBias, int? forcedLevel, bool freeze)
+        internal int PickLodLevel(float screenSize, bool hasPreviousLevel, int previousLevel, float screenSizeScale, int? forcedLevel, bool freeze)
         {
-            var thresholds = Model.LodScreenSizes;
-            int maxLevel = Math.Min(LodLevelCount - 1, thresholds.Count);
+            var lods = Model.Lods;
+            int lastLevel = LodLevelCount - 1;
+
+            // An entry which is 0 or missing stops the levels there
+            int maxLevel = 0;
+            while (maxLevel < lastLevel && maxLevel < lods.Count && lods[maxLevel].ScreenSize > 0)
+                maxLevel++;
 
             // Without a previous level, there is no margin
             float margin = hasPreviousLevel ? LodMargin : 0;
@@ -120,11 +125,14 @@ namespace Stride.Rendering
             bool wasCulled = previousLevel == CulledLevel;
             int level = wasCulled ? maxLevel : Math.Clamp(previousLevel, 0, maxLevel);
 
-            float cullSize = Model.CullScreenSize * lodBias;
+            // The Screen size of the last level is the Cull size
+            float cullSize = 0;
+            if (maxLevel == lastLevel && lastLevel < lods.Count)
+                cullSize = lods[lastLevel].ScreenSize * screenSizeScale;
             float cullMargin = wasCulled ? 1 + margin : 1 - margin;
             if (forcedLevel.HasValue)
             {
-                level = Math.Clamp(forcedLevel.Value, 0, LodLevelCount - 1);
+                level = Math.Clamp(forcedLevel.Value, 0, lastLevel);
             }
             else if (freeze && hasPreviousLevel)
             {
@@ -136,9 +144,9 @@ namespace Stride.Rendering
             }
             else
             {
-                while (level < maxLevel && screenSize < thresholds[level] * lodBias * (1 - margin))
+                while (level < maxLevel && screenSize < lods[level].ScreenSize * screenSizeScale * (1 - margin))
                     level++;
-                while (level > 0 && screenSize > thresholds[level - 1] * lodBias * (1 + margin))
+                while (level > 0 && screenSize > lods[level - 1].ScreenSize * screenSizeScale * (1 + margin))
                     level--;
             }
 

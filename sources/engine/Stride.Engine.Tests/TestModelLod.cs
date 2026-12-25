@@ -107,7 +107,7 @@ public class TestModelLod
     public void InstantiatedModelKeepsItsLevels()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         var instance = model.Instantiate();
         // Instantiate does not copy the materials
         instance.Materials.AddRange(model.Materials);
@@ -115,6 +115,17 @@ public class TestModelLod
 
         Assert.Equal(new[] { 1 }, scene.CollectLevels(3.0f));
         Assert.Empty(scene.CollectLevels(20.0f));
+    }
+
+    [Fact]
+    public void InstantiatedModelHasItsOwnEntries()
+    {
+        var model = CreateModel();
+        var instance = model.Instantiate();
+
+        instance.Lods[0].ScreenSize = 0.9f;
+
+        Assert.Equal(0.5f, model.Lods[0].ScreenSize);
     }
 
     [Fact]
@@ -204,7 +215,7 @@ public class TestModelLod
     public void ShadowViewOfACopiedViewRespectsTheCullSizeOfItsSource()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
         var eye = new RenderView();
         var shadow = new ShadowMapRenderView { RenderView = eye };
@@ -237,7 +248,7 @@ public class TestModelLod
         {
             Materials = { new Material { Passes = { new MaterialPass() } } },
             Meshes = { CreateMesh(0) },
-            CullScreenSize = 0.1f,
+            Lods = { new ModelLod { ScreenSize = 0.1f } },
         };
         using var scene = new LodScene(model);
 
@@ -253,39 +264,84 @@ public class TestModelLod
         Assert.Equal(new[] { 2 }, scene.CollectLevels(90.0f));
     }
 
+    [Fact]
+    public void EntriesBeyondTheLastLevelAreIgnored()
+    {
+        using var scene = new LodScene(CreateModel(0.5f, 0.2f, 0.1f, 0.01f));
+
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(8.0f));
+        Assert.Empty(scene.CollectLevels(20.0f));
+    }
+
+    [Fact]
+    public void ZeroOnAMiddleLevelStopsThereAndNeverCulls()
+    {
+        using var scene = new LodScene(CreateModel(0.5f, 0, 0.1f));
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f));
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(8.0f));
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(90.0f));
+    }
+
+    [Fact]
+    public void ZeroOnTheLastLevelNeverCulls()
+    {
+        using var scene = new LodScene(CreateModel(0.5f, 0.2f, 0));
+
+        Assert.Equal(new[] { 2 }, scene.CollectLevels(90.0f));
+    }
+
+    [Fact]
+    public void FewerEntriesThanLevelsStopAtTheFirstMissingEntryAndNeverCull()
+    {
+        using var scene = new LodScene(CreateModel(0.5f));
+
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(8.0f));
+        Assert.Equal(new[] { 1 }, scene.CollectLevels(90.0f));
+    }
+
+    [Fact]
+    public void ModelWithoutEntriesAlwaysCollectsLevelZero()
+    {
+        using var scene = new LodScene(CreateModel(Array.Empty<float>()));
+
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(1.5f));
+        Assert.Equal(new[] { 0 }, scene.CollectLevels(90.0f));
+    }
+
     [Theory]
     [InlineData(2.0f, 2)]
     [InlineData(1.0f, 1)]
     [InlineData(0.5f, 0)]
-    public void LodBiasScalesTheThresholds(float bias, int level)
+    public void LodScreenSizeScaleScalesTheThresholds(float scale, int level)
     {
         using var scene = new LodScene(CreateModel());
-        scene.System.LodBias = bias;
+        scene.System.LodScreenSizeScale = scale;
 
         Assert.Equal(new[] { level }, scene.CollectLevels(3.0f));
     }
 
     [Fact]
-    public void LodBiasScalesTheCullSize()
+    public void LodScreenSizeScaleScalesTheCullSize()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
-        scene.System.LodBias = 3;
+        scene.System.LodScreenSizeScale = 3;
 
         // Screen size 0.2 is above the Cull size, but below three times the Cull size
         Assert.Empty(scene.CollectLevels(5.0f));
     }
 
     [Fact]
-    public void ChangedLodBiasAppliesToTheNextFrame()
+    public void ChangedLodScreenSizeScaleAppliesToTheNextFrame()
     {
         using var scene = new LodScene(CreateModel());
 
         Assert.Equal(new[] { 1 }, scene.CollectLevels(3.0f));
-        scene.System.LodBias = 2;
+        scene.System.LodScreenSizeScale = 2;
         Assert.Equal(new[] { 2 }, scene.CollectLevels(3.0f));
-        scene.System.LodBias = 0.5f;
+        scene.System.LodScreenSizeScale = 0.5f;
         Assert.Equal(new[] { 0 }, scene.CollectLevels(3.0f));
     }
 
@@ -293,7 +349,7 @@ public class TestModelLod
     public void CullSizeHasTheMarginOfTheOtherThresholds()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
 
         // The margin spans Screen sizes 0.09 to 0.11
@@ -310,7 +366,7 @@ public class TestModelLod
     public void ShadowViewOfACameraViewWhichCulledTheModelCollectsNothing(bool shadowFirst)
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
         var shadow = new ShadowMapRenderView { RenderView = scene.Camera };
         LodScene.Place(scene.Camera, 20.0f);
@@ -344,7 +400,7 @@ public class TestModelLod
     public void ForcedLevelOverridesTheCullSize()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
         scene.System.ForcedLodLevel = 0;
 
@@ -355,7 +411,7 @@ public class TestModelLod
     public void TurningTheForcedLevelOffReturnsToNormalSelection()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
 
         scene.System.ForcedLodLevel = 2;
@@ -373,7 +429,7 @@ public class TestModelLod
     public void FrozenLevelsStayWhileTheCameraMoves()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
 
         Assert.Equal(new[] { 1 }, scene.CollectLevels(3.0f));
@@ -388,7 +444,7 @@ public class TestModelLod
     public void FrozenModelStaysCulled()
     {
         var model = CreateModel();
-        model.CullScreenSize = 0.1f;
+        model.Lods.Add(new ModelLod { ScreenSize = 0.1f });
         using var scene = new LodScene(model);
 
         // Without a level to keep, the first frame picks one
@@ -421,13 +477,16 @@ public class TestModelLod
         Assert.Equal(new[] { 2 }, scene.CollectLevels(3.0f));
     }
 
-    private static Model CreateModel()
+    private static Model CreateModel() => CreateModel(0.5f, 0.2f);
+
+    /// <summary>
+    /// Creates a model with three levels, and one entry for each Screen size.
+    /// </summary>
+    private static Model CreateModel(params float[] screenSizes)
     {
-        var model = new Model
-        {
-            Materials = { new Material { Passes = { new MaterialPass() } } },
-            LodScreenSizes = { 0.5f, 0.2f },
-        };
+        var model = new Model { Materials = { new Material { Passes = { new MaterialPass() } } } };
+        foreach (var screenSize in screenSizes)
+            model.Lods.Add(new ModelLod { ScreenSize = screenSize });
         for (int level = 0; level < 3; level++)
             model.Meshes.Add(CreateMesh(level));
         return model;

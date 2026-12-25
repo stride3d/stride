@@ -181,12 +181,12 @@ namespace Stride.Rendering
                         var system = group.RenderSystem;
                         if (renderModel.UsesInstanceLod)
                         {
-                            renderModel.Instancing.SelectLevels(view, viewPosition, in view.Projection, renderModel, system.LodBias, system.ForcedLodLevel, system.FreezeLodLevels, system.FrameCounter);
+                            renderModel.Instancing.SelectLevels(view, viewPosition, in view.Projection, renderModel, system.LodScreenSizeScale, system.ForcedLodLevel, system.FreezeLodLevels, system.FrameCounter);
                         }
                         else
                         {
                             var screenSize = ComputeScreenSize(in view.Projection, viewPosition, in renderModel.BoundingSphere);
-                            renderModel.SelectLodLevel(view, screenSize, system.LodBias, system.ForcedLodLevel, system.FreezeLodLevels, system.FrameCounter);
+                            renderModel.SelectLodLevel(view, screenSize, system.LodScreenSizeScale, system.ForcedLodLevel, system.FreezeLodLevels, system.FrameCounter);
                         }
                     }
                 }

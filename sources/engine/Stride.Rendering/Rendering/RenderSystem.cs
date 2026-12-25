@@ -74,13 +74,13 @@ namespace Stride.Rendering
         public EffectSystem EffectSystem { get; private set; }
 
         /// <summary>
-        /// Scales every <see cref="Model.LodScreenSizes"/> threshold and <see cref="Model.CullScreenSize"/> of the models.
+        /// Scales every <see cref="ModelLod.ScreenSize"/> of the models, the Cull size too.
         /// </summary>
         /// <remarks>Applies to the models drawn by this render system; each graphics compositor has its own.</remarks>
         /// <value>
-        /// The LOD bias, 1 by default. A larger bias draws coarser levels and culls sooner. A change applies to the next frame.
+        /// The scale, 1 by default. A larger scale draws coarser levels and culls sooner. A change applies to the next frame.
         /// </value>
-        public float LodBias { get; set; } = 1.0f;
+        public float LodScreenSizeScale { get; set; } = 1.0f;
 
         /// <summary>
         /// Draws every model with LOD at this level, whatever its Screen size and Cull size. For debugging.

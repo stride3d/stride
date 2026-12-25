@@ -76,9 +76,9 @@ public class TestModelLodInstancing : GameTestBase
             model.Materials.Add(CreateEmissiveMaterial(new Color4(0, 0, 1, 1)));
             model.Meshes.Add(new Mesh(model.Meshes[0]) { LodLevel = 1, MaterialIndex = 1 });
             model.Meshes.Add(new Mesh(model.Meshes[0]) { LodLevel = 2, MaterialIndex = 2 });
-            model.LodScreenSizes.Add(0.5f);
-            model.LodScreenSizes.Add(0.2f);
-            model.CullScreenSize = 0.05f;
+            model.Lods.Add(new ModelLod { ScreenSize = 0.5f });
+            model.Lods.Add(new ModelLod { ScreenSize = 0.2f });
+            model.Lods.Add(new ModelLod { ScreenSize = 0.05f });
         }
         if (modelOnTwoNodes)
             SpreadOverTwoNodes(model);
