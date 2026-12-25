@@ -15,6 +15,7 @@ using Stride.Core.Diagnostics;
 using Stride.Core.IO;
 using Stride.Core.Serialization;
 using Stride.Core.Serialization.Contents;
+using Stride.Core.Storage;
 using Stride.Engine;
 using Stride.Graphics.Data;
 using Stride.Rendering;
@@ -36,7 +37,7 @@ public sealed class TestPrefabModelCompile : IDisposable
     {
         var sources = new[] { Source("Rock", ("Rock", 2)), Source("Grass", ("Grass", 1)) };
 
-        var model = Compile(sources, Entity("Rock", 0), Entity("Grass", 10), Entity("Rock", 20, scaleX: -1), Entity("Grass", 30, castShadows: false));
+        var model = Compile(sources, [], Entity("Rock", 0), Entity("Grass", 10), Entity("Rock", 20, scaleX: -1), Entity("Grass", 30, castShadows: false));
 
         // The values are those of the compiler before it knew LOD levels
         Assert.Equal(
@@ -51,11 +52,147 @@ public sealed class TestPrefabModelCompile : IDisposable
     {
         var sources = new[] { Source("Rock", ("Rock_LOD0", 2), ("Rock_LOD1", 1)) };
 
-        var model = Compile(sources, Entity("Rock", 0), Entity("Rock", 10));
+        var model = Compile(sources, [], Entity("Rock", 0), Entity("Rock", 10));
 
         Assert.Equal([0], model.Meshes.Select(x => x.LodLevel));
-        Assert.Equal([0, 0.5f, 1, 1.5f, 10, 10.5f, 11, 11.5f], Positions(model.Meshes[0]).Where(x => x.Y == 0).Select(x => x.X).Order());
+        Assert.Equal([0, 0.5f, 1, 1.5f, 10, 10.5f, 11, 11.5f], CornersX(model.Meshes[0]));
         Assert.Empty(model.Lods);
+    }
+
+    [Fact]
+    public void WithEntriesEachLevelHasItsMeshes()
+    {
+        var sources = new[] { Source("Rock", ("Rock_LOD0", 2), ("Rock_LOD1", 1)), Source("Grass", ("Grass", 1)) };
+
+        var model = Compile(sources, [0.5f, 0.1f], Entity("Rock", 0), Entity("Grass", 10));
+
+        Assert.Equal([0, 1], model.Meshes.Select(x => x.LodLevel));
+        Assert.Equal([0, 0.5f, 1, 1.5f, 10, 10.5f], CornersX(model.Meshes[0]));
+        Assert.Equal([0, 0.5f, 10, 10.5f], CornersX(model.Meshes[1]));
+        Assert.Single(model.Materials);
+        Assert.Equal([0.5f, 0.1f], model.Lods.Select(x => x.ScreenSize));
+    }
+
+    [Theory]
+    [InlineData(new float[0], new[] { 3 })]
+    [InlineData(new[] { 0f, 0.5f }, new[] { 3 })]
+    [InlineData(new[] { 0.5f }, new[] { 3, 2 })]
+    [InlineData(new[] { 0.5f, 0f }, new[] { 3, 2 })]
+    [InlineData(new[] { 0.5f, 0.2f }, new[] { 3, 2, 1 })]
+    [InlineData(new[] { 0.5f, 0.2f, 0.1f, 0.05f }, new[] { 3, 2, 1 })]
+    public void TheEntriesAboveZeroLimitTheLevels(float[] screenSizes, int[] triangles)
+    {
+        var sources = new[] { Source("Rock", ("Rock_LOD0", 3), ("Rock_LOD1", 2), ("Rock_LOD2", 1)) };
+
+        var model = Compile(sources, screenSizes, Entity("Rock", 0));
+
+        Assert.Equal(Enumerable.Range(0, triangles.Length), model.Meshes.Select(x => x.LodLevel));
+        Assert.Equal(triangles, model.Meshes.Select(x => x.Draw.DrawCount / 3));
+        Assert.Equal(screenSizes, model.Lods.Select(x => x.ScreenSize));
+    }
+
+    [Fact]
+    public void ASourceModelStaysAtItsHighestLevel()
+    {
+        var sources = new[]
+        {
+            Source("Rock", ("Rock_LOD0", 3), ("Rock_LOD1", 2), ("Rock_LOD2", 1)),
+            Source("Bush", ("Bush_LOD0", 2), ("Bush_LOD1", 1)),
+        };
+
+        var model = Compile(sources, [0.5f, 0.2f], Entity("Rock", 0), Entity("Bush", 10));
+
+        Assert.Equal([0, 0.5f, 10, 10.5f], CornersX(model.Meshes[2]));
+    }
+
+    [Theory]
+    [InlineData(new float[0], 0.5f)]
+    [InlineData(new[] { 0.5f }, 2.5f)]
+    public void TheBoundsCoverTheBuiltLevels(float[] screenSizes, float maximumX)
+    {
+        var sources = new[] { Source("Rock", ("Rock_LOD0", 1), ("Rock_LOD1", 3)) };
+
+        var model = Compile(sources, screenSizes, Entity("Rock", 0));
+
+        Assert.Equal(maximumX, model.BoundingBox.Maximum.X);
+    }
+
+    [Fact]
+    public void EntriesAreSaved()
+    {
+        var asset = new PrefabModelAsset();
+        asset.Lods.Add(new ModelLod { ScreenSize = 0.5f });
+        asset.Lods.Add(new ModelLod { ScreenSize = 0.1f });
+
+        var loaded = Load(Save(asset));
+
+        Assert.Equal([0.5f, 0.1f], loaded.Lods.Select(x => x.ScreenSize));
+    }
+
+    [Fact]
+    public void AnAssetWithoutEntriesSavesNothingNewAndLoads()
+    {
+        var yaml = Save(new PrefabModelAsset());
+
+        Assert.DoesNotContain("Lods", yaml);
+        Assert.Empty(Load(yaml).Lods);
+    }
+
+    [Fact]
+    public void AChangedEntryChangesTheBuildHash()
+    {
+        var withoutEntries = ComputeCommandHash();
+
+        Assert.Equal(withoutEntries, ComputeCommandHash());
+        Assert.NotEqual(withoutEntries, ComputeCommandHash(0.5f));
+        Assert.NotEqual(ComputeCommandHash(0.5f), ComputeCommandHash(0.4f));
+    }
+
+    private static string Save(PrefabModelAsset asset)
+    {
+        using var stream = new MemoryStream();
+        AssetFileSerializer.Save(stream, asset, null);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static PrefabModelAsset Load(string yaml)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(yaml));
+        return AssetFileSerializer.Load<PrefabModelAsset>(stream, "PrefabModel.sdprefabmodel").Asset;
+    }
+
+    private ObjectId ComputeCommandHash(params float[] screenSizes)
+    {
+        // The id of the asset is part of the hash
+        var asset = new PrefabModelAsset { Id = new AssetId("33333333-3333-3333-3333-333333333333") };
+        foreach (var screenSize in screenSizes)
+            asset.Lods.Add(new ModelLod { ScreenSize = screenSize });
+        var package = new Package { FullPath = Path.Combine(folder, "Game" + Package.PackageFileExtension), Meta = { Name = "Game" } };
+        var item = new AssetItem("PrefabModel", asset);
+        package.Assets.Add(item);
+        using var context = CreateContext();
+        var result = new PrefabModelAssetCompiler().Prepare(context, item);
+        var command = Assert.Single(result.BuildSteps.Steps.OfType<CommandBuildStep>()).Command;
+        using var stream = new MemoryStream();
+        command.ComputeCommandHash(stream, new PrepareContext());
+        return ObjectId.FromBytes(stream.ToArray());
+    }
+
+    private static AssetCompilerContext CreateContext()
+    {
+        var context = new AssetCompilerContext { CompilationContext = typeof(AssetCompilationContext) };
+        context.SetGameSettingsAsset(GameSettingsFactory.Create());
+        return context;
+    }
+
+    // The x of the corners along the bottom of the triangles
+    private static IEnumerable<float> CornersX(Mesh mesh) => Positions(mesh).Where(x => x.Y == 0).Select(x => x.X).Order();
+
+    private sealed class PrepareContext : IPrepareContext
+    {
+        public Logger Logger { get; } = GlobalLogger.GetLogger(nameof(TestPrefabModelCompile));
+
+        public ObjectId ComputeInputHash(UrlType type, string filePath) => ObjectId.Empty;
     }
 
     private static (string Name, (string MeshName, int Triangles)[] Meshes) Source(string name, params (string MeshName, int Triangles)[] meshes) => (name, meshes);
@@ -69,12 +206,11 @@ public sealed class TestPrefabModelCompile : IDisposable
     }
 
     // Compiles the source models with the model asset compiler, then the prefab model which places them
-    private Model Compile((string Name, (string MeshName, int Triangles)[] Meshes)[] sources, params (string Model, Entity Entity, bool CastShadows)[] entities)
+    private Model Compile((string Name, (string MeshName, int Triangles)[] Meshes)[] sources, float[] screenSizes, params (string Model, Entity Entity, bool CastShadows)[] entities)
     {
         var assets = Directory.CreateDirectory(Path.Combine(folder, "Assets")).FullName;
         var package = new Package { FullPath = Path.Combine(folder, "Game" + Package.PackageFileExtension), Meta = { Name = "Game" } };
-        using var context = new AssetCompilerContext { CompilationContext = typeof(AssetCompilationContext) };
-        context.SetGameSettingsAsset(GameSettingsFactory.Create());
+        using var context = CreateContext();
 
         var sourceItems = new Dictionary<string, AssetItem>();
         foreach (var (name, meshes) in sources)
@@ -103,6 +239,8 @@ public sealed class TestPrefabModelCompile : IDisposable
         package.Assets.Add(prefabItem);
 
         var prefabModel = new PrefabModelAsset { Prefab = AttachedReferenceManager.CreateProxyObject<Prefab>(prefabItem.Id, prefabItem.Location) };
+        foreach (var screenSize in screenSizes)
+            prefabModel.Lods.Add(new ModelLod { ScreenSize = screenSize });
         var prefabModelItem = new AssetItem("PrefabModel", prefabModel);
         package.Assets.Add(prefabModelItem);
 
