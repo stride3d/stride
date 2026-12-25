@@ -45,8 +45,9 @@ namespace Stride.Rendering.Compositing
 
                 Child?.Draw(drawContext);
 
-                // The rendered texture is meant to be sampled by the rest of the frame
-                drawContext.CommandList.ResourceBarrierTransition(RenderTexture, BarrierLayout.ShaderResource);
+                // The rendered texture is meant to be sampled by the rest of the frame, unless it can't be (the back buffer of a window)
+                if (RenderTexture.IsShaderResource)
+                    drawContext.CommandList.ResourceBarrierTransition(RenderTexture, BarrierLayout.ShaderResource);
             }
         }
     }
