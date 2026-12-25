@@ -7,6 +7,7 @@ using Stride.Core.Mathematics;
 using Stride.Graphics;
 using Stride.Rendering;
 using Stride.Rendering.Compositing;
+using System.Numerics;
 
 namespace Stride.Engine.Tests;
 
@@ -25,17 +26,17 @@ internal sealed class SideBySideViews : VirtualRealityProvider
     /// <summary>
     /// The view matrix of the point between the eyes. By default, at the origin, looking down -Z.
     /// </summary>
-    public Matrix HeadView { get; init; } = Matrix.Identity;
+    public Matrix4x4 HeadView { get; init; } = Matrix4x4.Identity;
 
     /// <summary>
     /// The view matrices of the left and right eyes, as last computed.
     /// </summary>
-    public Matrix[] ViewMatrices { get; } = new Matrix[2];
+    public Matrix4x4[] ViewMatrices { get; } = new Matrix4x4[2];
 
     /// <summary>
     /// The projection matrix of both eyes, as last computed.
     /// </summary>
-    public Matrix ProjectionMatrix { get; private set; }
+    public Matrix4x4 ProjectionMatrix { get; private set; }
 
     public override int ViewCount => 2;
 
@@ -47,12 +48,12 @@ internal sealed class SideBySideViews : VirtualRealityProvider
         frameSize = new Size2(backBuffer.Width, backBuffer.Height);
     }
 
-    protected internal override void ComputeViews(RenderContext context, CameraComponent camera, Span<Matrix> viewMatrices, Span<Matrix> projectionMatrices)
+    protected internal override void ComputeViews(RenderContext context, CameraComponent camera, Span<Matrix4x4> viewMatrices, Span<Matrix4x4> projectionMatrices)
     {
-        ProjectionMatrix = Matrix.PerspectiveFovRH(MathUtil.PiOverTwo, frameSize.Width / 2.0f / frameSize.Height, camera.NearClipPlane, camera.FarClipPlane);
+        ProjectionMatrix = Matrix4x4.CreatePerspectiveFieldOfView(MathUtil.PiOverTwo, frameSize.Width / 2.0f / frameSize.Height, camera.NearClipPlane, camera.FarClipPlane);
         for (var i = 0; i < 2; i++)
         {
-            ViewMatrices[i] = HeadView * Matrix.Translation(i == 0 ? EyeDistance / 2 : -EyeDistance / 2, 0, 0);
+            ViewMatrices[i] = HeadView * Matrix4x4.CreateTranslation(i == 0 ? EyeDistance / 2 : -EyeDistance / 2, 0, 0);
             viewMatrices[i] = ViewMatrices[i];
             projectionMatrices[i] = ProjectionMatrix;
         }

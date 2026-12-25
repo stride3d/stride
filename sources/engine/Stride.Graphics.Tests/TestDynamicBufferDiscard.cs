@@ -11,6 +11,7 @@ using Stride.Core.Mathematics;
 using Stride.Graphics.Regression;
 using Stride.Rendering;
 using Stride.Shaders;
+using System.Numerics;
 
 namespace Stride.Graphics.Tests;
 

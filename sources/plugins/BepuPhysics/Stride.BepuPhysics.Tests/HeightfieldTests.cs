@@ -12,6 +12,7 @@ using Xunit;
 using Stride.Engine;
 using Stride.Graphics.Regression;
 using Stride.Heightfield;
+using System.Numerics;
 
 namespace Stride.BepuPhysics.Tests
 {
@@ -58,8 +59,8 @@ namespace Stride.BepuPhysics.Tests
                     Vector2 posNorm = new Vector2(random.NextSingle(), random.NextSingle()) * 2f - new Vector2(1f);
 
                     var dir = new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle());
-                    dir = dir * 2f - 1f;
-                    dir = Vector3.Normalize(dir);
+                    dir = dir * 2f - Vector3.One;
+                    dir = Vector3.NormalizeSafe(dir);
                     float distFromTarget = random.NextSingle() * 10f;
 
                     var target = new Vector3(posNorm.X, 0, posNorm.Y) * heightfield.Size;
@@ -116,13 +117,13 @@ namespace Stride.BepuPhysics.Tests
 
                     Ray ray;
                     ray.Direction = new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle());
-                    ray.Direction = ray.Direction * 2f - 1f;
-                    ray.Direction = Vector3.Normalize(ray.Direction);
+                    ray.Direction = ray.Direction * 2f - Vector3.One;
+                    ray.Direction = Vector3.NormalizeSafe(ray.Direction);
                     ray.Position = target - ray.Direction * distFromTarget;
 
                     // A sweepcast between a box and a single-sided plane is equivalent to a raycast against a plane enlarged by half the box's size in all axes, see minkowski addition
-                    var planeBox = new BoundingBox(new Vector3(0, planeHeight, 0) - halfBoxSize, new Vector3(heightfield.Size, planeHeight, heightfield.Size) + halfBoxSize);
-                    bool raycast = planeBox.Intersects(in ray, out float raycastHitDist);
+                    var planeBox = new BoundingBox(new Vector3(0, planeHeight, 0) - new Vector3(halfBoxSize), new Vector3(heightfield.Size, planeHeight, heightfield.Size) + new Vector3(halfBoxSize));
+                    bool raycast = planeBox.Intersects(ray, out float raycastHitDist);
 
                     bool sweepcast = simulation.SweepCast(new Box(boxSize, boxSize, boxSize), new RigidPose(ray.Position, Quaternion.Identity), new BodyVelocity(ray.Direction, default), rayDistWithEpsilon, out var hitResult);
 
@@ -202,8 +203,8 @@ namespace Stride.BepuPhysics.Tests
                     var origin = target - Vector3.UnitY * distFromTarget;
 
                     // An overlap test between a box and a single-sided plane is equivalent to an overlap test between a point and a plane enlarged by half the box's size in all axes, see minkowski addition
-                    var planeBox = new BoundingBox(new Vector3(0, planeHeight, 0) - halfBoxSize, new Vector3(heightfield.Size, planeHeight, heightfield.Size) + halfBoxSize);
-                    var containmentType = planeBox.Contains(in origin);
+                    var planeBox = new BoundingBox(new Vector3(0, planeHeight, 0) - new Vector3(halfBoxSize), new Vector3(heightfield.Size, planeHeight, heightfield.Size) + new Vector3(halfBoxSize));
+                    var containmentType = planeBox.Contains(origin);
 
                     bool physicsHit = false;
                     foreach (var _ in simulation.Overlap(new Box(boxSize, boxSize, boxSize), new RigidPose(origin, Quaternion.Identity), dummy))
@@ -248,12 +249,12 @@ namespace Stride.BepuPhysics.Tests
                     var posNorm = new Vector2(random.NextSingle(), random.NextSingle()) * heightfield.Size;
                     var target = new Vector3(posNorm.X, planeHeight, posNorm.Y);
 
-                    Assert.True(Vector3.NearEqual(target, collider.SnapToSurface(target), new Vector3(0.0001f)));
+                    Assert.True(target.NearEquals(collider.SnapToSurface(target), new Vector3(0.0001f)));
                 }
 
-                Assert.True(Vector3.NearEqual(new Vector3(0, 1, 0), collider.SnapToSurface(new Vector3(-1)), new Vector3(0.0001f)));
-                Assert.True(Vector3.NearEqual(new Vector3(heightfield.Size, 1, heightfield.Size), collider.SnapToSurface(new Vector3(heightfield.Size)), new Vector3(0.0001f)));
-                Assert.True(Vector3.NearEqual(new Vector3(0, 1, heightfield.Size * 0.5f), collider.SnapToSurface(new Vector3(-1, 0, heightfield.Size * 0.5f)), new Vector3(0.0001f)));
+                Assert.True(new Vector3(0, 1, 0).NearEquals(collider.SnapToSurface(new Vector3(-1)), new Vector3(0.0001f)));
+                Assert.True(new Vector3(heightfield.Size, 1, heightfield.Size).NearEquals(collider.SnapToSurface(new Vector3(heightfield.Size)), new Vector3(0.0001f)));
+                Assert.True(new Vector3(0, 1, heightfield.Size * 0.5f).NearEquals(collider.SnapToSurface(new Vector3(-1, 0, heightfield.Size * 0.5f)), new Vector3(0.0001f)));
 
                 game.Exit();
             });
@@ -271,7 +272,7 @@ namespace Stride.BepuPhysics.Tests
                 const float planeHeight = 1f;
 
                 var fieldPos = new Vector3(3, -4, 5);
-                var fieldRot = Quaternion.RotationYawPitchRoll(0.3f, 0.2f, 0.1f);
+                var fieldRot = Quaternion.CreateFromYawPitchRoll(0.3f, 0.2f, 0.1f);
 
                 var heightfield = SetupHeightfieldPlane(planeHeight, game, out _, out var collider, fieldPos, fieldRot);
 
@@ -280,11 +281,11 @@ namespace Stride.BepuPhysics.Tests
                 {
                     var posNorm = new Vector2(random.NextSingle(), random.NextSingle()) * heightfield.Size;
                     var target = new Vector3(posNorm.X, planeHeight, posNorm.Y);
-                    target = fieldPos + fieldRot * target;
+                    target = fieldPos + Vector3.Transform(target, fieldRot);
 
                     var snapped = collider.SnapToSurface(target);
 
-                    Assert.True(Vector3.NearEqual(target, snapped, new Vector3(0.0001f)));
+                    Assert.True(target.NearEquals(snapped, new Vector3(0.0001f)));
                 }
 
                 game.Exit();

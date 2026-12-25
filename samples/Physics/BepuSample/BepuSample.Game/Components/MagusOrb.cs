@@ -10,6 +10,7 @@ using Stride.BepuPhysics.Definitions;
 using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Input;
+using System.Numerics;
 
 namespace BepuSample.Game.Components;
 
@@ -23,7 +24,7 @@ public class MagusOrb : SyncScript, ISimulationUpdate
     public required TransformComponent Camera { get; set; }
 
     public Vector3 CameraLocalOffset { get; set; } = new Vector3(0, 3, 12);
-    public Quaternion CameraLocalOffsetRot { get; set; } = Quaternion.RotationX(MathUtil.DegreesToRadians(-20));
+    public Quaternion CameraLocalOffsetRot { get; set; } = Quaternion.CreateRotationX(MathUtil.DegreesToRadians(-20));
 
     public float TiltFactor { get; set; } = 0.35f;
     public float RotationFactor { get; set; } = 1f;
@@ -37,25 +38,21 @@ public class MagusOrb : SyncScript, ISimulationUpdate
         var deltaTime = (float)this.Game.UpdateTime.Elapsed.TotalSeconds;
         
         if (Input.IsKeyDown(Keys.A))
-            _localRotation *= Quaternion.RotationY(MathUtil.Pi * RotationFactor * deltaTime);
+            _localRotation = Quaternion.Concatenate(_localRotation, Quaternion.CreateRotationY(MathUtil.Pi * RotationFactor * deltaTime));
         if (Input.IsKeyDown(Keys.D))
-            _localRotation *= Quaternion.RotationY(-MathUtil.Pi * RotationFactor * deltaTime);
+            _localRotation = Quaternion.Concatenate(_localRotation, Quaternion.CreateRotationY(-MathUtil.Pi * RotationFactor * deltaTime));
 
         var gravityInducedRot = GravityTilt();
-        gravityInducedRot.Invert();
+        gravityInducedRot = Quaternion.Inverse(gravityInducedRot);
 
-        var cameraTargetRotation = CameraLocalOffsetRot
-                          * _localRotation
-                          * gravityInducedRot
-                          // +Z faces away from view
-                          * Quaternion.RotationY(MathUtil.Pi);
+        var cameraTargetRotation = Quaternion.Concatenate(Quaternion.Concatenate(Quaternion.Concatenate(CameraLocalOffsetRot, _localRotation), gravityInducedRot), Quaternion.CreateRotationY(MathUtil.Pi));
         Camera.Rotation = Quaternion.Slerp(Camera.Rotation, cameraTargetRotation, 1f - MathF.Exp(-100 * deltaTime * CameraSmoothness));
         Hands.Rotation = Quaternion.Slerp(Hands.Rotation, cameraTargetRotation, 1f - MathF.Exp(-100 * deltaTime * HandsSmoothness));
 
         // Picking the transform position instead of rigidbody, we want the interpolated position, not the physics engine one
         var orbPosition = Orb.Entity.Transform.Position;
-        Camera.Position = orbPosition + Camera.Rotation * CameraLocalOffset;
-        Hands.Position = orbPosition + Hands.Rotation * CameraLocalOffset;
+        Camera.Position = orbPosition + Vector3.Transform(CameraLocalOffset, Camera.Rotation);
+        Hands.Position = orbPosition + Vector3.Transform(CameraLocalOffset, Hands.Rotation);
 
         // Prevents camera going through world geometry
         var sim = this.Entity.GetSimulation();
@@ -81,19 +78,19 @@ public class MagusOrb : SyncScript, ISimulationUpdate
     public void SimulationUpdate(BepuSimulation simulation, float simTimeStep)
     {
         _affectedSims.TryAdd(simulation, simulation.PoseGravity);
-        simulation.PoseGravity = GravityTilt() * _affectedSims[simulation];
+        simulation.PoseGravity = Vector3.Transform(_affectedSims[simulation], GravityTilt());
     }
 
     private Quaternion GravityTilt()
     {
         float gravityTilt = 0;
-        var forward = _localRotation * Vector3.UnitZ;
+        var forward = Vector3.Transform(Vector3.UnitZ, _localRotation);
         if (Input.IsKeyDown(Keys.W))
             gravityTilt += TiltFactor;
         if (Input.IsKeyDown(Keys.S))
             gravityTilt -= TiltFactor;
 
-        var downToForward = Quaternion.BetweenDirections(new Vector3(0, -1, 0), forward);
+        var downToForward = Quaternion.CreateFromDirections(new Vector3(0, -1, 0), forward);
         return Quaternion.Slerp(Quaternion.Identity, downToForward, gravityTilt);
     }
 

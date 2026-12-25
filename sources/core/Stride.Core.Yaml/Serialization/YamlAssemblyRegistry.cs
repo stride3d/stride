@@ -327,7 +327,11 @@ namespace Stride.Core.Yaml.Serialization
                 }
             }
 
-            return null;
+            // The alias can be the full name of a type that was replaced, here as an argument of a generic type or the element of an array
+            lock (lockCache)
+            {
+                return tagToType.TryGetValue($"!{typeName},{assemblyName}", out var mappedType) ? mappedType.Type : null;
+            }
         }
 
         public void ParseType(string typeFullName, out string typeName, out string assemblyName)

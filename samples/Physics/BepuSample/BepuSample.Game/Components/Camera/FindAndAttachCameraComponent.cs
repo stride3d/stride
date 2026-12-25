@@ -2,6 +2,7 @@ using System.Threading.Tasks;
 using BepuSample.Game.Extensions;
 using Stride.Engine;
 using Stride.Core.Mathematics;
+using System.Numerics;
 
 namespace BepuSample.Game.Components.Camera;
 public class FindAndAttachCameraComponent : AsyncScript
@@ -32,7 +33,7 @@ public class FindAndAttachCameraComponent : AsyncScript
 
             var newPosition = Vector3.Lerp(initialPosition, targetPosition, t);
             CameraComponent.Entity.Transform.Position = newPosition;
-            Quaternion.Slerp(ref initialRotation, ref targetRotation, t, out var newRotation);
+            var newRotation = Quaternion.Slerp(initialRotation, targetRotation, t);
             CameraComponent.Entity.Transform.Rotation = newRotation;
             await Script.NextFrame();
         }

@@ -15,6 +15,7 @@ using Stride.Rendering.Materials;
 using Stride.Rendering.Materials.ComputeColors;
 using Stride.Rendering.ProceduralModels;
 using Stride.Rendering.Shadows;
+using System.Numerics;
 
 namespace Stride.Engine.Tests;
 
@@ -107,7 +108,7 @@ public class ShadowAtlasOverflowTest : EngineTestBase
             var light = new Entity { new LightComponent { Type = createLight(), Intensity = 1.0f / count } };
             light.Transform.Position = new Vector3(-7 + 14.0f * i / (count - 1), 4, -5);
             // Pointing down, a little to the side
-            light.Transform.Rotation = Quaternion.RotationZ(0.1f * i) * Quaternion.RotationX(-MathUtil.PiOverTwo);
+            light.Transform.Rotation = Quaternion.Concatenate(Quaternion.CreateRotationZ(0.1f * i), Quaternion.CreateRotationX(-MathUtil.PiOverTwo));
             Scene.Entities.Add(light);
         }
     }

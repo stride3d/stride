@@ -20,8 +20,8 @@ namespace Stride.Rendering
         public int ModelTransformUsage;
 
         // Data
-        public Matrix[] WorldMatrices;
-        public Matrix[] WorldInverseMatrices;
+        public Matrix4x4[] WorldMatrices;
+        public Matrix4x4[] WorldInverseMatrices;
 
         // GPU buffers
         public bool BuffersManagedByUser;
@@ -279,8 +279,8 @@ namespace Stride.Rendering
 
                 var mappedWorld = context.CommandList.MapSubResource(entry.WorldBuffers[level], 0, MapMode.WriteDiscard);
                 var mappedWorldInverse = context.CommandList.MapSubResource(entry.WorldInverseBuffers[level], 0, MapMode.WriteDiscard);
-                var world = (Matrix*)mappedWorld.DataBox.DataPointer;
-                var worldInverse = (Matrix*)mappedWorldInverse.DataBox.DataPointer;
+                var world = (Matrix4x4*)mappedWorld.DataBox.DataPointer;
+                var worldInverse = (Matrix4x4*)mappedWorldInverse.DataBox.DataPointer;
 
                 int index = 0;
                 for (int i = 0; i < entry.InstanceCount; i++)
@@ -298,9 +298,9 @@ namespace Stride.Rendering
             }
         }
 
-        private static Buffer<Matrix> CreateMatrixBuffer(GraphicsDevice graphicsDevice, int elementCount)
+        private static Buffer<Matrix4x4> CreateMatrixBuffer(GraphicsDevice graphicsDevice, int elementCount)
         {
-            return Buffer.New<Matrix>(graphicsDevice, elementCount, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, GraphicsResourceUsage.Dynamic);
+            return Buffer.New<Matrix4x4>(graphicsDevice, elementCount, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, GraphicsResourceUsage.Dynamic);
         }
     }
 }

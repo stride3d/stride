@@ -882,8 +882,8 @@ static class Ai
     // Dollars per million input and output tokens, for the estimated cost of the API calls
     static readonly Dictionary<string, (decimal Input, decimal Output)> Prices = new()
     {
-        ["claude-opus-5-5"] = (4m, 20m),
-        ["claude-sonnet-5-5"] = (2m, 10m),
+        ["claude-opus-5-6"] = (4m, 20m),
+        ["claude-sonnet-5-6"] = (2m, 10m),
         ["claude-haiku-5-5"] = (0.10m, 0.50m),
     };
     static readonly Lock usageLock = new();

@@ -8,6 +8,7 @@ using Stride.Core.Mathematics;
 using Stride.Rendering;
 using Stride.Rendering.Shadows;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Engine.Tests;
 
@@ -492,7 +493,7 @@ public class TestModelLod
         public int[] CollectOrthographicLevels(float height, float roll = 0)
         {
             Place(Camera, 10);
-            Camera.Projection = Matrix.OrthoRH(2 * height, height, 0.1f, 100) * Matrix.RotationZ(roll);
+            Camera.Projection = Matrix4x4.CreateOrthographic(2 * height, height, 0.1f, 100) * Matrix4x4.CreateRotationZ(roll);
             Camera.ViewProjection = Camera.View * Camera.Projection;
             var levels = Collect(Camera);
             System.Reset();
@@ -504,8 +505,8 @@ public class TestModelLod
         /// </summary>
         public static void Place(RenderView view, float distance, float fieldOfView = WideFov, float roll = 0, float aspectRatio = 1)
         {
-            view.View = Matrix.LookAtRH(new Vector3(0, 0, distance), Vector3.Zero, Vector3.UnitY);
-            view.Projection = Matrix.PerspectiveFovRH(fieldOfView, aspectRatio, 0.1f, 100) * Matrix.RotationZ(roll);
+            view.View = Matrix4x4.CreateLookAt(new Vector3(0, 0, distance), Vector3.Zero, Vector3.UnitY);
+            view.Projection = Matrix4x4.CreatePerspectiveFieldOfView(fieldOfView, aspectRatio, 0.1f, 100) * Matrix4x4.CreateRotationZ(roll);
             view.ViewProjection = view.View * view.Projection;
             view.NearClipPlane = 0.1f;
             view.FarClipPlane = 100;

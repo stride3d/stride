@@ -7,9 +7,9 @@
 #              as "emoji **Title**: lead" (the lead is the section's first paragraph), the bullets of "And also" (or
 #              of Highlights when it has no section) as they are, the titles of Breaking and behavior changes, and
 #              the thanks;
-#   changelog  the entry of the release for the `## Changelog` of the docs release notes (stable releases): its intro,
-#              the link to the release, and Breaking and behavior changes: the titles of its list, or their count when
-#              it has more than five.
+#   changelog  the entry of the release for the `## Changelog` of the docs release notes: its intro (without one, the
+#              leads of its Highlights when it has at most three sections), the link to the release, and Breaking and
+#              behavior changes: the titles of its list, or their count when it has more than five.
 # Neither has the line of Breaking and behavior changes about the upgrade steps.
 param(
     [Parameter(Mandatory)][string]$Body,
@@ -82,6 +82,7 @@ foreach ($line in $lines) {
 
 $introText = (Get-Paragraphs $intro | Where-Object { Test-Prose $_ }) -join ' '
 $items = [Collections.Generic.List[string]]::new()
+$leads = [Collections.Generic.List[string]]::new()
 $thanks = ''
 $breaking = ''
 foreach ($s in $sections) {
@@ -104,6 +105,8 @@ foreach ($s in $sections) {
         default {
             $lead = Get-Paragraphs $s.Lines | Where-Object { Test-Prose $_ } | Select-Object -First 1
             $items.Add("$label**$($s.Name)**$(if ($lead) { ": $lead" })")
+            # Its bold sentence, when it opens with one
+            if ($lead) { $leads.Add(($lead -match '^\*\*([^*]+)\*\*' ? $Matches[1] : $lead)) }
         }
     }
 }
@@ -119,7 +122,8 @@ if ($Format -eq 'discord') {
     $out.Add("Release notes: $Url")
 }
 else {
-    $out.Add("* **$Version** ($Date): $(if ($introText) { "$introText " })See the [$Title release on GitHub]($Url).")
+    $summary = if ($introText) { $introText } elseif ($leads.Count -le 3) { $leads -join ' ' }
+    $out.Add("* **$Version** ($Date): $(if ($summary) { "$summary See" } else { 'see' }) the [$Title release on GitHub]($Url).")
     if ($breaking) { $out.Add("  * $breaking") }
 }
 $out -join "`n"

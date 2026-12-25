@@ -9,6 +9,7 @@ using Stride.Core.Threading;
 using Stride.Graphics;
 using Stride.Rendering;
 using Buffer = Stride.Graphics.Buffer;
+using System.Numerics;
 
 namespace Stride.Engine.Processors
 {
@@ -29,7 +30,7 @@ namespace Stride.Engine.Processors
             public RenderModel RenderModel;
             public RenderInstancing RenderInstancing = new RenderInstancing();
             // The sphere of the meshes of each node, to compute the instance spheres with PostMultiply
-            internal readonly List<(int NodeIndex, Matrix World, BoundingSphere Sphere)> NodeSpheres = new();
+            internal readonly List<(int NodeIndex, Matrix4x4 World, BoundingSphere Sphere)> NodeSpheres = new();
         }
 
         public InstancingProcessor()
@@ -147,9 +148,9 @@ namespace Stride.Engine.Processors
             }
         }
 
-        private static Buffer<Matrix> CreateMatrixBuffer(GraphicsDevice graphicsDevice, int elementCount)
+        private static Buffer<Matrix4x4> CreateMatrixBuffer(GraphicsDevice graphicsDevice, int elementCount)
         {
-            return Buffer.New<Matrix>(graphicsDevice, elementCount, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, GraphicsResourceUsage.Dynamic);
+            return Buffer.New<Matrix4x4>(graphicsDevice, elementCount, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, GraphicsResourceUsage.Dynamic);
         }
 
         private void UpdateInstancing(InstancingComponent instancingComponent, InstancingData instancingData)
@@ -223,9 +224,9 @@ namespace Stride.Engine.Processors
                     var result = BoundingSphere.Empty;
                     foreach (ref var nodeSphere in CollectionsMarshal.AsSpan(nodeSpheres))
                     {
-                        BoundingSphere.Transform(ref nodeSphere.Sphere, ref worldMatrices[i], out var instanceSphere);
-                        BoundingSphere.Transform(ref instanceSphere, ref nodeSphere.World, out var worldSphere);
-                        BoundingSphere.Merge(ref result, ref worldSphere, out result);
+                        var instanceSphere = BoundingSphere.Transform(nodeSphere.Sphere, worldMatrices[i]);
+                        var worldSphere = BoundingSphere.Transform(instanceSphere, nodeSphere.World);
+                        result = BoundingSphere.Merge(result, worldSphere);
                     }
                     instanceSpheres[i] = result;
                 }
@@ -234,7 +235,7 @@ namespace Stride.Engine.Processors
             {
                 var localSphere = usage == ModelTransformUsage.PreMultiply ? modelComponent.BoundingSphere : GetModelSpaceSphere(modelComponent, renderModel);
                 for (int i = 0; i < instanceCount; i++)
-                    BoundingSphere.Transform(ref localSphere, ref worldMatrices[i], out instanceSpheres[i]);
+                    instanceSpheres[i] = BoundingSphere.Transform(localSphere, worldMatrices[i]);
             }
         }
 
@@ -246,13 +247,13 @@ namespace Stride.Engine.Processors
             for (int meshIndex = 0; meshIndex < meshes.Count; meshIndex++)
             {
                 var sphere = GetNodeSpaceSphere(modelComponent, meshes[meshIndex], meshIndex);
-                BoundingSphere.Merge(ref result, ref sphere, out result);
+                result = BoundingSphere.Merge(result, sphere);
             }
             return result;
         }
 
         // Merges the spheres of the meshes which share a node, so that each instance transforms one sphere per node
-        private static void UpdateNodeSpheres(ModelComponent modelComponent, RenderModel renderModel, List<(int NodeIndex, Matrix World, BoundingSphere Sphere)> nodeSpheres)
+        private static void UpdateNodeSpheres(ModelComponent modelComponent, RenderModel renderModel, List<(int NodeIndex, Matrix4x4 World, BoundingSphere Sphere)> nodeSpheres)
         {
             nodeSpheres.Clear();
             var meshes = renderModel.Model.Meshes;
@@ -273,7 +274,7 @@ namespace Stride.Engine.Processors
                 else
                 {
                     ref var nodeSphere = ref CollectionsMarshal.AsSpan(nodeSpheres)[index];
-                    BoundingSphere.Merge(ref nodeSphere.Sphere, ref sphere, out nodeSphere.Sphere);
+                    nodeSphere.Sphere = BoundingSphere.Merge(nodeSphere.Sphere, sphere);
                 }
             }
         }
@@ -284,8 +285,8 @@ namespace Stride.Engine.Processors
             if (mesh.Skinning != null)
             {
                 // The bones place a skinned mesh in world space, and the shader takes it back to the space of its node
-                Matrix.Invert(ref modelComponent.Skeleton.NodeTransformations[mesh.NodeIndex].WorldMatrix, out var nodeWorldInverse);
-                BoundingSphere.Transform(ref modelComponent.MeshInfos[meshIndex].BoundingSphere, ref nodeWorldInverse, out sphere);
+                Matrix4x4.InvertSafe(modelComponent.Skeleton.NodeTransformations[mesh.NodeIndex].WorldMatrix, out var nodeWorldInverse);
+                sphere = BoundingSphere.Transform(modelComponent.MeshInfos[meshIndex].BoundingSphere, nodeWorldInverse);
             }
             return sphere;
         }
@@ -298,7 +299,7 @@ namespace Stride.Engine.Processors
                 var ibb = instancing.BoundingBox;
                 var mbb = new BoundingBoxExt(meshInfo.BoundingBox);
 
-                Matrix.Invert(ref instancingData.ModelComponent.Skeleton.NodeTransformations[0].LocalMatrix, out var invWorld);
+                Matrix4x4.InvertSafe(instancingData.ModelComponent.Skeleton.NodeTransformations[0].LocalMatrix, out var invWorld);
                 mbb.Transform(invWorld);
 
                 var center = ibb.Center;
@@ -328,7 +329,7 @@ namespace Stride.Engine.Processors
         {
             var ibb = new BoundingBoxExt(instancing.BoundingBox);
             ibb.Transform(instancingData.TransformComponent.WorldMatrix);
-            var center = meshInfo.BoundingBox.Center + ibb.Center - instancingData.TransformComponent.WorldMatrix.TranslationVector; // World translation was applied twice now
+            var center = meshInfo.BoundingBox.Center + ibb.Center - instancingData.TransformComponent.WorldMatrix.Translation; // World translation was applied twice now
             var extend = meshInfo.BoundingBox.Extent + ibb.Extent;
             return new BoundingBox(center - extend, center + extend);
         }

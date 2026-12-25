@@ -51,7 +51,7 @@ public class KeysGeneratorTests
             {
                 public struct KeysWithCSharpType
                 {
-                    public Stride.Core.Mathematics.Vector4 A;
+                    public System.Numerics.Vector4 A;
                 }
             }
             """;
@@ -91,7 +91,7 @@ public class KeysGeneratorTests
         Assert.Empty(errors);
         Assert.Contains("ParameterKeys.NewValue<Vector3>(new Vector3(0f, -1.5f, 1f))", generated);
         Assert.Contains("ParameterKeys.NewValue<Int2>(new Int2(1, -2))", generated);
-        Assert.Contains("ParameterKeys.NewValue<Matrix>(new Matrix(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f))", generated);
+        Assert.Contains("ParameterKeys.NewValue<Matrix4x4>(new Matrix4x4(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f))", generated);
         // A default the key can't hold: none
         Assert.Contains("ParameterKeys.NewValue<Vector2>()", generated);
     }
@@ -183,15 +183,15 @@ public class KeysGeneratorTests
     [InlineData("vector<int, 2>", "Int2")]
     [InlineData("vector < uint , 4 >", "Int4")]
     [InlineData("vector<float, 1>", "float")]
-    [InlineData("matrix<float, 4, 4>", "Matrix")]
-    [InlineData("matrix", "Matrix")]
+    [InlineData("matrix<float, 4, 4>", "Matrix4x4")]
+    [InlineData("matrix", "Matrix4x4")]
     [InlineData("min16float", "float")]
     [InlineData("min16float4", "Vector4")]
     [InlineData("min10float2", "Vector2")]
     [InlineData("min16int3", "Int3")]
     [InlineData("min12int", "int")]
     [InlineData("min16uint2", "Int2")]
-    [InlineData("min16float4x4", "Matrix")]
+    [InlineData("min16float4x4", "Matrix4x4")]
     [InlineData("vector<min16float, 3>", "Vector3")]
     public void HlslTypeNamesHaveTheKeyOfTheirType(string type, string keyType)
     {
@@ -236,7 +236,7 @@ public class KeysGeneratorTests
         Assert.Equal(plain.Replace("Plain", "Factors"), factors);
     }
 
-    // A key needs a C# type of the same size as the member: a Matrix key would write past a float3x3. Such a member gets no key,
+    // A key needs a C# type of the same size as the member: a Matrix4x4 key would write past a float3x3. Such a member gets no key,
     // and a warning on its name.
     [Theory]
     [InlineData("float2x2", "float2x2")]
@@ -272,7 +272,7 @@ public class KeysGeneratorTests
         Assert.Empty(errors);
         Assert.Contains($"// No key for Member: no C# type for {typeName}", generated);
         Assert.DoesNotContain("> Member", generated);
-        Assert.Contains("ValueParameterKey<Matrix> Transform", generated);
+        Assert.Contains("ValueParameterKey<Matrix4x4> Transform", generated);
         Assert.Contains($"KeysGeneratorCheck.sdsl(5,{type.Length + 6}): warning SDSL0326: Member gets no parameter key, as its type {typeName} has no C# type", Assert.Single(warnings));
     }
 
@@ -284,7 +284,7 @@ public class KeysGeneratorTests
 
         Assert.Empty(errors);
         Assert.Empty(warnings);
-        Assert.Contains("ValueParameterKey<Matrix> Transform", generated);
+        Assert.Contains("ValueParameterKey<Matrix4x4> Transform", generated);
     }
 
     [Fact]
@@ -318,7 +318,7 @@ public class KeysGeneratorTests
     private static (string Generated, List<string> Errors, List<string> Warnings) Build((string Path, string Text)[] files, string csharp)
     {
         // The assemblies the generated keys use
-        var references = new[] { typeof(object), typeof(Stride.Rendering.ParameterKeys), typeof(Stride.Core.Mathematics.Vector4), typeof(Stride.Graphics.Texture), typeof(Stride.Core.DataContractAttribute), typeof(Stride.Shaders.ShaderMixinSource) }
+        var references = new[] { typeof(object), typeof(Stride.Rendering.ParameterKeys), typeof(System.Numerics.Vector4), typeof(Stride.Core.Mathematics.Color4), typeof(Stride.Graphics.Texture), typeof(Stride.Core.DataContractAttribute), typeof(Stride.Shaders.ShaderMixinSource) }
             .Select(x => x.Assembly.Location)
             .Concat(Directory.EnumerateFiles(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "*.dll").Where(x => Path.GetFileName(x) is "System.Runtime.dll" or "netstandard.dll" or "System.Collections.dll"))
             .Distinct()

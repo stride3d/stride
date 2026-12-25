@@ -15,6 +15,7 @@ using Stride.Rendering;
 using Stride.Rendering.Compositing;
 using Stride.Assets.Editor.AssetEditors.EntityHierarchyEditor.Game;
 using Stride.Assets.Editor.AssetEditors.GameEditor.Game;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.AssetEditors.Gizmos
 {
@@ -74,7 +75,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
         /// <summary>
         /// The projection matrix used to render the space marker.
         /// </summary>
-        //private Matrix projectionMatrix;
+        //private Matrix4x4 projectionMatrix;
 
         private CameraComponent cameraComponent;
 
@@ -91,7 +92,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
         private void UpdateCamera()
         {
             var view = Game.EditorServices.Get<IEditorGameCameraService>().ViewMatrix;
-            view.TranslationVector = new Vector3(0, 0, -BodyLength * CameraDistanceFactor);
+            view.Translation = new Vector3(0, 0, -BodyLength * CameraDistanceFactor);
             cameraComponent.ViewMatrix = view;
         }
 
@@ -110,7 +111,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                 var vector = GizmoRootEntity.Transform.Position;
                 vector[i] += 1.15f * GizmoRootEntity.Transform.Scale[i];
 
-                var projectedPosition = Vector3.TransformCoordinate(vector, viewMatrix * projectionMatrix);
+                var projectedPosition = Vector4.Transform(vector, viewMatrix * projectionMatrix).PerspectiveDivide();
                 var screenPosition = new Vector2(projectedPosition.X / 2 + 0.5f, 0.5f - projectedPosition.Y / 2) * viewPortSize;
 
                 var textSize = spriteBatch.MeasureString(defaultFont, axisNames[i], viewPortSize);
@@ -189,7 +190,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
 
                 coneEntity.Transform.Position.X = BodyLength + ConeHeigth * 0.5f;
                 bodyEntity.Transform.Position.X = BodyLength / 2;
-                coneEntity.Transform.Rotation = Quaternion.RotationZ(-MathUtil.Pi / 2);
+                coneEntity.Transform.Rotation = Quaternion.CreateRotationZ(-MathUtil.Pi / 2);
                 bodyEntity.Transform.RotationEulerXYZ = -MathUtil.Pi / 2 * Vector3.UnitZ;
 
                 // create the arrow entity composed of the cone and bode

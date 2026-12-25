@@ -16,6 +16,7 @@ using Stride.Rendering.Materials.ComputeColors;
 using Stride.Rendering.ProceduralModels;
 using Stride.Rendering.Shadows;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Engine.Tests;
 
@@ -93,7 +94,7 @@ public class TestModelLodInstancing : GameTestBase
         else
         {
             entity.Transform.Position = new Vector3(0, 0, -1);
-            entity.Transform.Rotation = Quaternion.RotationY(MathUtil.Pi);
+            entity.Transform.Rotation = Quaternion.CreateRotationY(MathUtil.Pi);
         }
         scene.Entities.Add(entity);
 
@@ -161,7 +162,7 @@ public class TestModelLodInstancing : GameTestBase
     /// <summary>
     /// The instance matrix which puts a cube of the given scale with its centre at the given position.
     /// </summary>
-    private Matrix InstanceAt(Vector3 position, float scale = 1)
+    private Matrix4x4 InstanceAt(Vector3 position, float scale = 1)
     {
         // With the others than Ignore, the entity is half a turn around Y and one unit ahead of the camera
         var translation = usage switch
@@ -170,13 +171,13 @@ public class TestModelLodInstancing : GameTestBase
             ModelTransformUsage.PostMultiply => new Vector3(-position.X, position.Y, -position.Z - 1),
             _ => position,
         };
-        return Matrix.Scaling(scale) * Matrix.Translation(translation);
+        return Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(translation);
     }
 
     /// <summary>
     /// The instance matrix which puts a cube of the given scale at the given distance in front of the camera.
     /// </summary>
-    private Matrix InstanceAt(float distance, float scale = 1)
+    private Matrix4x4 InstanceAt(float distance, float scale = 1)
     {
         return InstanceAt(new Vector3(0, 0, -distance), scale);
     }
@@ -233,8 +234,8 @@ public class TestModelLodInstancing : GameTestBase
     private static void PlaceAt(RenderView view, float z, float direction)
     {
         var position = new Vector3(0, 0, z);
-        view.View = Matrix.LookAtRH(position, position + new Vector3(0, 0, direction), Vector3.UnitY);
-        view.Projection = Matrix.PerspectiveFovRH(MathUtil.PiOverFour, 1, 0.1f, 100);
+        view.View = Matrix4x4.CreateLookAt(position, position + new Vector3(0, 0, direction), Vector3.UnitY);
+        view.Projection = Matrix4x4.CreatePerspectiveFieldOfView(MathUtil.PiOverFour, 1, 0.1f, 100);
         view.ViewProjection = view.View * view.Projection;
         view.NearClipPlane = 0.1f;
         view.FarClipPlane = 100;
@@ -646,8 +647,9 @@ public class TestModelLodInstancing : GameTestBase
         Run(game, async () =>
         {
             // The entity, at distance 100, is below the Cull size; the instance is only known to the GPU
-            Matrix[] worldMatrices = [game.InstanceAt(2.5f)];
-            Matrix[] worldInverseMatrices = [Matrix.Invert(worldMatrices[0])];
+            Matrix4x4[] worldMatrices = [game.InstanceAt(2.5f)];
+            Matrix4x4.InvertSafe(worldMatrices[0], out var worldInverse);
+            Matrix4x4[] worldInverseMatrices = [worldInverse];
             await game.WaitFrames();
             var flags = BufferFlags.ShaderResource | BufferFlags.StructuredBuffer;
             using var worldBuffer = Stride.Graphics.Buffer.New(game.GraphicsDevice, worldMatrices, flags, GraphicsResourceUsage.Default);

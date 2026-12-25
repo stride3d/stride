@@ -1,6 +1,8 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Numerics;
+
 namespace Stride.Core.Mathematics;
 
 /// <summary>
@@ -13,7 +15,7 @@ public interface IIntersectableWithRay
     /// </summary>
     /// <param name="ray">The ray to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Ray ray);
+    public bool Intersects(in Ray ray);
 
     /// <summary>
     /// Determines if there is an intersection between the current object and a <see cref="Ray"/>.
@@ -22,7 +24,7 @@ public interface IIntersectableWithRay
     /// <param name="distance">When the method completes, contains the distance of the intersection,
     /// or 0 if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Ray ray, out float distance);
+    public bool Intersects(in Ray ray, out float distance);
 
     /// <summary>
     /// Determines if there is an intersection between the current object and a <see cref="Ray"/>.
@@ -31,5 +33,5 @@ public interface IIntersectableWithRay
     /// <param name="point">When the method completes, contains the point of intersection,
     /// or <see cref="Vector3.Zero"/> if there was no intersection.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public bool Intersects(ref readonly Ray ray, out Vector3 point);
+    public bool Intersects(in Ray ray, out Vector3 point);
 }

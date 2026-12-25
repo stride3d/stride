@@ -1,0 +1,35 @@
+<Project>
+  <Import Project="$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'Directory.Build.props'))/sdk/Stride.Build.Sdk/Sdk/Sdk.props" />
+  <PropertyGroup>
+    <TargetFrameworks>$(StrideFrameworkWindows)10.0.19041.0</TargetFrameworks>
+    <TargetFrameworks Condition="$(_StridePlatforms.Contains(';Android;'))">$(TargetFrameworks);$(StrideFrameworkAndroid)</TargetFrameworks>
+    <TargetFrameworks Condition="$(_StridePlatforms.Contains(';iOS;'))">$(TargetFrameworks);$(StrideFrameworkiOS)</TargetFrameworks>
+    <TargetPlatformMinVersion Condition="$(TargetFramework.StartsWith('$(StrideFrameworkWindows)'))">10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Stride.Maui</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <StrideCodeAnalysis>true</StrideCodeAnalysis>
+    <DefineConstants Condition="$(TargetFramework.StartsWith('$(StrideFrameworkWindows)'))">$(DefineConstants);STRIDE_MAUI_WINDOWS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\shared\SharedAssemblyInfo.cs">
+      <Link>Properties\SharedAssemblyInfo.cs</Link>
+    </Compile>
+    <Compile Include="..\Shared\GameHost.cs" Link="Shared\GameHost.cs" />
+    <Compile Include="..\Shared\IGameHostInput.cs" Link="Shared\IGameHostInput.cs" />
+    <Compile Include="..\Shared\IGameHostView.cs" Link="Shared\IGameHostView.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\engine\Stride.Engine\Stride.Engine.csproj" />
+    <ProjectReference Include="..\..\..\engine\Stride.Games\Stride.Games.csproj" />
+    <ProjectReference Include="..\..\..\engine\Stride.Graphics\Stride.Graphics.csproj" />
+    <ProjectReference Include="..\..\..\engine\Stride.Input\Stride.Input.csproj" />
+    <ProjectReference Include="..\Stride.WinUI\Stride.WinUI.csproj" Condition="$(TargetFramework.StartsWith('$(StrideFrameworkWindows)'))" />
+  </ItemGroup>
+  <Import Project="$(StrideRoot)sources/sdk/Stride.Build.Sdk/Sdk/Sdk.targets" />
+</Project>

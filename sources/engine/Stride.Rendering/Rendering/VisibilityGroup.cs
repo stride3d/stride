@@ -12,6 +12,7 @@ using Stride.Core.Mathematics;
 using Stride.Core.Threading;
 using Stride.Core.Diagnostics;
 using Stride.Rendering.Shadows;
+using System.Numerics;
 
 namespace Stride.Rendering
 {
@@ -108,10 +109,10 @@ namespace Stride.Rendering
             view.MinimumDistance = float.PositiveInfinity;
             view.MaximumDistance = float.NegativeInfinity;
 
-            Matrix.Invert(ref view.View, out var viewInverse);
+            Matrix4x4.InvertSafe(view.View, out var viewInverse);
             var planeNormal = viewInverse.Forward;
-            var pointOnPlane = viewInverse.TranslationVector + viewInverse.Forward * view.NearClipPlane;
-            var plane = new Plane(pointOnPlane, planeNormal);
+            var pointOnPlane = viewInverse.Translation + viewInverse.Forward * view.NearClipPlane;
+            var plane = new Plane(planeNormal, -Vector3.Dot(planeNormal, pointOnPlane));
 
             // Prepare culling mask
             foreach (var renderViewStage in view.RenderStages)
@@ -122,7 +123,7 @@ namespace Stride.Rendering
 
             // Create the bounding frustum locally on the stack, so that frustum.Contains is performed with boundingBox that is also on the stack
             // TODO GRAPHICS REFACTOR frustum culling is currently hardcoded (cf previous TODO, we should make this more modular and move it out of here)
-            var frustum = new BoundingFrustum(ref view.ViewProjection);
+            var frustum = new BoundingFrustum(view.ViewProjection);
             var cullingMode = DisableCulling ? CameraCullingMode.None : view.CullingMode;
 
             // TODO GRAPHICS REFACTOR we currently forward SceneCameraRenderer.CullingMask
@@ -144,13 +145,13 @@ namespace Stride.Rendering
             // A camera view which is not collected yet has no levels, so pick them now
             if (lodView == view)
             {
-                var viewPosition = viewInverse.TranslationVector;
+                var viewPosition = viewInverse.Translation;
                 Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, view, viewPosition));
             }
             else if (lodView.LastFrameCollected != RenderSystem.FrameCounter)
             {
-                Matrix.Invert(ref lodView.View, out var lodViewInverse);
-                var lodViewPosition = lodViewInverse.TranslationVector;
+                Matrix4x4.InvertSafe(lodView.View, out var lodViewInverse);
+                var lodViewPosition = lodViewInverse.Translation;
                 Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, lodView, lodViewPosition));
             }
 
@@ -192,7 +193,7 @@ namespace Stride.Rendering
             }
         }
 
-        internal static float ComputeScreenSize(in Matrix projection, Vector3 viewPosition, in BoundingSphere sphere)
+        internal static float ComputeScreenSize(in Matrix4x4 projection, Vector3 viewPosition, in BoundingSphere sphere)
         {
             // The length of this row stays the same when the projection is pre-rotated to the surface orientation
             var yScale = MathF.Sqrt(projection.M21 * projection.M21 + projection.M22 * projection.M22);
@@ -365,11 +366,11 @@ namespace Stride.Rendering
             float oldDistance;
 
             // Interlocked exchange if lower
-            var distance = CollisionHelper.DistancePlanePoint(in plane, in nearCorner);
+            var distance = CollisionHelper.DistancePlanePoint(plane, nearCorner);
             while ((oldDistance = minDistance) > distance && Interlocked.CompareExchange(ref minDistance, distance, oldDistance) != oldDistance) { }
 
             // Interlocked exchange if greater
-            distance = CollisionHelper.DistancePlanePoint(in plane, in farCorner);
+            distance = CollisionHelper.DistancePlanePoint(plane, farCorner);
             while ((oldDistance = maxDistance) < distance && Interlocked.CompareExchange(ref maxDistance, distance, oldDistance) != oldDistance) { }
         }
 

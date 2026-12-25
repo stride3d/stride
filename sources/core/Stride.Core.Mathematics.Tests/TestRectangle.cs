@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Core.Mathematics.Tests;
 
@@ -133,15 +134,6 @@ public class TestRectangle
     }
 
     [Fact]
-    public void TestRectangleContainsPointWithOutParameter()
-    {
-        var rect = new Rectangle(10, 20, 100, 200);
-        var point = new Point(50, 100);
-        rect.Contains(ref point, out bool result);
-        Assert.True(result);
-    }
-
-    [Fact]
     public void TestRectangleContainsRectangle()
     {
         var rect = new Rectangle(10, 20, 100, 200);
@@ -150,15 +142,6 @@ public class TestRectangle
 
         Assert.True(rect.Contains(inner));
         Assert.False(rect.Contains(outer));
-    }
-
-    [Fact]
-    public void TestRectangleContainsRectangleWithOutParameter()
-    {
-        var rect = new Rectangle(10, 20, 100, 200);
-        var inner = new Rectangle(20, 30, 50, 100);
-        rect.Contains(ref inner, out bool result);
-        Assert.True(result);
     }
 
     [Fact]
@@ -189,15 +172,6 @@ public class TestRectangle
     }
 
     [Fact]
-    public void TestRectangleIntersectsWithOutParameter()
-    {
-        var rect1 = new Rectangle(10, 20, 100, 200);
-        var rect2 = new Rectangle(50, 100, 100, 200);
-        rect1.Intersects(ref rect2, out bool result);
-        Assert.True(result);
-    }
-
-    [Fact]
     public void TestRectangleIntersect()
     {
         var rect1 = new Rectangle(10, 20, 100, 200);
@@ -211,37 +185,11 @@ public class TestRectangle
     }
 
     [Fact]
-    public void TestRectangleIntersectWithOutParameter()
-    {
-        var rect1 = new Rectangle(10, 20, 100, 200);
-        var rect2 = new Rectangle(50, 100, 100, 200);
-        Rectangle.Intersect(ref rect1, ref rect2, out Rectangle result);
-
-        Assert.Equal(50, result.X);
-        Assert.Equal(100, result.Y);
-        Assert.Equal(60, result.Width);
-        Assert.Equal(120, result.Height);
-    }
-
-    [Fact]
     public void TestRectangleUnion()
     {
         var rect1 = new Rectangle(10, 20, 100, 200);
         var rect2 = new Rectangle(50, 100, 150, 250);
         var result = Rectangle.Union(rect1, rect2);
-
-        Assert.Equal(10, result.X);
-        Assert.Equal(20, result.Y);
-        Assert.Equal(190, result.Width);
-        Assert.Equal(330, result.Height);
-    }
-
-    [Fact]
-    public void TestRectangleUnionWithOutParameter()
-    {
-        var rect1 = new Rectangle(10, 20, 100, 200);
-        var rect2 = new Rectangle(50, 100, 150, 250);
-        Rectangle.Union(ref rect1, ref rect2, out Rectangle result);
 
         Assert.Equal(10, result.X);
         Assert.Equal(20, result.Y);

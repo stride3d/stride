@@ -13,7 +13,7 @@ using Stride.Core.Annotations;
 using Stride.Core.Extensions;
 using Stride.Core.Mathematics;
 using Stride.Engine;
-using NVector3 = System.Numerics.Vector3;
+using System.Numerics;
 
 namespace Stride.BepuPhysics;
 
@@ -64,8 +64,8 @@ public class CharacterComponent : CharacterComponentAbstract
         {
             _velocity = value;
 
-            var inv = Quaternion.Invert(GlobalBasis);
-            value = inv * value;
+            var inv = Quaternion.Inverse(GlobalBasis);
+            value = Vector3.Transform(value, inv);
             MoveVector = new Vector2(value.X, value.Z) / Speed;
         }
     }
@@ -85,7 +85,7 @@ public class CharacterComponent : CharacterComponentAbstract
         set
         {
             field = value;
-            _velocity = GlobalBasis * new Vector3(value.X, 0, value.Y) * Speed;
+            _velocity = Vector3.Transform(new Vector3(value.X, 0, value.Y), GlobalBasis) * Speed;
         }
     }
 
@@ -130,7 +130,7 @@ public class CharacterComponent : CharacterComponentAbstract
     [DataMemberIgnore, Obsolete($"Contacts are no longer collected, add your own {nameof(ContactEventHandler)}")]
     public List<(CollidableComponent Source, Contact Contact)> Contacts { get; } = new();
 
-    private Quaternion GlobalBasis => Quaternion.LookRotation(Orientation * Vector3.UnitZ, Orientation * LocalUp);
+    private Quaternion GlobalBasis => Quaternion.CreateLookRotation(Vector3.Transform(Vector3.UnitZ, Orientation), Vector3.Transform(LocalUp, Orientation));
 
     public CharacterComponent()
     {
@@ -148,8 +148,8 @@ public class CharacterComponent : CharacterComponentAbstract
     public virtual void Move(Vector3 direction)
     {
         // Note that this method should be thread safe, see usage in RecastPhysicsNavigationProcessor
-        var inv = Quaternion.Invert(GlobalBasis);
-        direction = inv * direction;
+        var inv = Quaternion.Inverse(GlobalBasis);
+        direction = Vector3.Transform(direction, inv);
         MoveVector = new Vector2(direction.X, direction.Z);
     }
 
@@ -169,7 +169,7 @@ public class CharacterComponent : CharacterComponentAbstract
     /// <inheritdoc/>
     protected override void SimulationUpdate(BepuSimulation sim, float simTimeStep, ref InternalCharacterData character, in BodyReference characterBody, out bool wakeupBody)
     {
-        var viewDirection = (NVector3)(Orientation * Vector3.UnitZ);
+        var viewDirection = Vector3.Transform(Vector3.UnitZ, Orientation);
 
         var newTargetVelocity = new System.Numerics.Vector2(MoveVector.X, MoveVector.Y) * Speed;
         //Modifying the character's raw data does not automatically wake the character up, so we do so explicitly if necessary.
@@ -246,7 +246,7 @@ public class CharacterComponent : CharacterComponentAbstract
     /// and 1 would return true only when a surface matches <paramref name="groundNormal"/> exactly.
     /// </param>
     [Obsolete($"Contacts are no longer collected, add your own {nameof(ContactEventHandler)}")]
-    protected bool GroundTest(NVector3 groundNormal, float threshold = 0f)
+    protected bool GroundTest(Vector3 groundNormal, float threshold = 0f)
     {
         if (Simulation == null || Contacts.Count == 0)
             return false;
@@ -258,7 +258,7 @@ public class CharacterComponent : CharacterComponentAbstract
 
             var contactNormal = contact.Contact.Normal;
 
-            if (NVector3.Dot(groundNormal, contactNormal) >= threshold) // If the body is supported by a contact whose surface is against gravity
+            if (Vector3.Dot(groundNormal, contactNormal) >= threshold) // If the body is supported by a contact whose surface is against gravity
             {
                 return true;
             }

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
 using Buffer = Stride.Graphics.Buffer;
+using System.Numerics;
 
 namespace Stride.Rendering
 {
@@ -17,8 +18,8 @@ namespace Stride.Rendering
         public int ModelTransformUsage;
 
         // Data
-        public Matrix[] WorldMatrices;
-        public Matrix[] WorldInverseMatrices;
+        public Matrix4x4[] WorldMatrices;
+        public Matrix4x4[] WorldInverseMatrices;
 
         // GPU buffers
         public bool BuffersManagedByUser;
@@ -47,7 +48,7 @@ namespace Stride.Rendering
         /// The previous level of an instance, which the margin and the freeze use, follows its index. Reordering the instances
         /// can therefore change a level for one frame.
         /// </remarks>
-        internal void SelectLevels(RenderView view, Vector3 viewPosition, in Matrix projection, RenderModel renderModel, float lodBias, int? forcedLevel, bool freeze, int frame)
+        internal void SelectLevels(RenderView view, Vector3 viewPosition, in Matrix4x4 projection, RenderModel renderModel, float lodBias, int? forcedLevel, bool freeze, int frame)
         {
             var entry = GetViewInstances(view);
             if (entry == null)
@@ -169,12 +170,12 @@ namespace Stride.Rendering
             /// <summary>
             /// The world matrices of the instances of each LOD level, or <c>null</c> for a level which never had one.
             /// </summary>
-            public Buffer<Matrix>[] WorldBuffers;
+            public Buffer<Matrix4x4>[] WorldBuffers;
 
             /// <summary>
             /// The inverses of <see cref="WorldBuffers"/>.
             /// </summary>
-            public Buffer<Matrix>[] WorldInverseBuffers;
+            public Buffer<Matrix4x4>[] WorldInverseBuffers;
 
             public void DisposeBuffers()
             {

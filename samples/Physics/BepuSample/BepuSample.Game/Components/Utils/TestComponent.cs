@@ -3,6 +3,7 @@
 
 using Stride.Core.Mathematics;
 using Stride.Engine;
+using System.Numerics;
 
 namespace BepuSample.Game.Components.Utils
 {
@@ -22,9 +23,9 @@ namespace BepuSample.Game.Components.Utils
             var origin = Entity.Transform.GetWorldPos();
 
             var dir = dest - origin;
-            dir.Normalize();
+            dir = Vector3.NormalizeSafe(dir);
 
-            Entity.Transform.Rotation = Quaternion.LookRotation(dir, up);
+            Entity.Transform.Rotation = Quaternion.CreateLookRotation(dir, up);
         }
     }
 }
