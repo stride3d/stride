@@ -41,7 +41,7 @@ namespace Stride.Graphics
         ///   The Buffer is a Structured Buffer, but <c>StructureByteStride</c> is less than or equal to 0.
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        ///   A Buffer with <see cref="GraphicsResourceUsage.Staging"/> cannot be created with initial data
+        ///   A Buffer with <see cref="CpuAccess.Read"/> cannot be created with initial data
         ///   (<paramref name="dataPointer"/> is not <see cref="IntPtr.Zero"/>).
         /// </exception>
         protected partial Buffer InitializeFromImpl(ref readonly BufferDescription description, BufferFlags bufferFlags, PixelFormat viewFormat, IntPtr dataPointer)
@@ -98,7 +98,30 @@ namespace Stride.Graphics
         {
             GraphicsDevice?.RegisterBufferMemoryUsage(-SizeInBytes);
 
+            // Released with the resource
+            mappedMemory = null;
+
             base.OnDestroyed(immediately);
+        }
+
+        private unsafe partial byte* MapImpl()
+        {
+            // Upload memory is written, never read: an empty read range
+            var noRead = new D3D12Range { Begin = 0, End = 0 };
+            void* memory = null;
+            HResult result = CpuAccess == CpuAccess.Write
+                ? NativeResource.Map(Subresource: 0, in noRead, ref memory)
+                : NativeResource.Map(Subresource: 0, in NullRef<D3D12Range>(), ref memory);
+
+            if (result.IsFailure)
+                result.Throw();
+
+            return (byte*) memory;
+        }
+
+        private partial void UnmapImpl()
+        {
+            NativeResource.Unmap(Subresource: 0, pWrittenRange: in NullRef<D3D12Range>());
         }
 
         /// <summary>
@@ -112,11 +135,13 @@ namespace Stride.Graphics
         ///   The Buffer is a Structured Buffer, but <c>StructureByteStride</c> is less than or equal to 0.
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        ///   A Buffer with <see cref="GraphicsResourceUsage.Staging"/> cannot be created with initial data
+        ///   A Buffer with <see cref="CpuAccess.Read"/> cannot be created with initial data
         ///   (<paramref name="dataPointer"/> is not <see cref="IntPtr.Zero"/>).
         /// </exception>
         public void Recreate(IntPtr dataPointer)
         {
+            ThrowIfMapped();
+
             bool hasInitData = dataPointer != IntPtr.Zero;
 
             // Final post-init state derived from the buffer's flags. Consumed by
@@ -149,7 +174,7 @@ namespace Stride.Graphics
 
             var heapType = HeapType.Default;
             IsHostVisibleHeap = false;
-            if (Usage == GraphicsResourceUsage.Staging)
+            if (CpuAccess == CpuAccess.Read)
             {
                 // Per our own definition of staging resource (read-back only)
                 if (hasInitData)
@@ -159,7 +184,7 @@ namespace Stride.Graphics
                 desiredResourceState = ResourceStates.CopyDest;
                 IsHostVisibleHeap = true;
             }
-            else if (Usage == GraphicsResourceUsage.Dynamic)
+            else if (CpuAccess == CpuAccess.Write)
             {
                 heapType = HeapType.Upload;
                 desiredResourceState = ResourceStates.GenericRead;
@@ -214,18 +239,15 @@ namespace Stride.Graphics
             else if (heapType == HeapType.Default && hasInitData)
             {
                 // Buffers implicitly promote to CopyDest and decay back to Common at the end of the submission: no barriers
-                var uploadMemory = GraphicsDevice.AllocateUploadBuffer(SizeInBytes, out var uploadResource, out var uploadOffset, out var uploadLease);
-                MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
-
                 var uploader = GraphicsDevice.Uploader;
                 lock (uploader.Lock)
                 {
-                    uploader.Record()->CopyBufferRegion(NativeResource, DstOffset: 0, uploadResource, (ulong) uploadOffset, (ulong) SizeInBytes);
+                    var uploadMemory = uploader.AllocateUploadMemory(SizeInBytes, alignment: 0, out var uploadBuffer, out var uploadOffset);
+                    MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
+
+                    uploader.Record()->CopyBufferRegion(NativeResource, DstOffset: 0, uploadBuffer.Resource, (ulong) uploadOffset, (ulong) SizeInBytes);
                     uploader.Add(this, layout: null, SizeInBytes);
                 }
-
-                // Done writing the upload buffer: a replaced one is released only once the frame is completed
-                GraphicsDevice.ReleaseUploadBuffer(uploadLease);
             }
 
             // Default-heap buffers live in Common — non-default heaps live in their

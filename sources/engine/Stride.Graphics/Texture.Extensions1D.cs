@@ -42,14 +42,11 @@ public partial class Texture
     ///   The number of array slices for the Texture.
     ///   The default value is 1, indicating the Texture is not a Texture Array.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new one-dimensional Texture.</returns>
-    public static Texture New1D(GraphicsDevice device, int width, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+    public static Texture New1D(GraphicsDevice device, int width, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, CpuAccess cpuAccess = CpuAccess.None)
     {
-        return New1D(device, width, MipMapCount.One, format, textureFlags, arraySize, usage);
+        return New1D(device, width, MipMapCount.One, format, textureFlags, arraySize, cpuAccess);
     }
 
     /// <summary>
@@ -79,14 +76,11 @@ public partial class Texture
     ///   The number of array slices for the Texture.
     ///   The default value is 1, indicating the Texture is not a Texture Array.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new one-dimensional Texture.</returns>
-    public static Texture New1D(GraphicsDevice device, int width, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+    public static Texture New1D(GraphicsDevice device, int width, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, CpuAccess cpuAccess = CpuAccess.None)
     {
-        var description = TextureDescription.New1D(width, mipCount, format, textureFlags, arraySize, usage);
+        var description = TextureDescription.New1D(width, mipCount, format, textureFlags, arraySize, cpuAccess);
 
         return New(device, description);
     }
@@ -112,17 +106,14 @@ public partial class Texture
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Immutable"/>, meaning it will need read access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new one-dimensional Texture.</returns>
-    public static unsafe Texture New1D<T>(GraphicsDevice device, int width, PixelFormat format, T[] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable) where T : unmanaged
+    public static unsafe Texture New1D<T>(GraphicsDevice device, int width, PixelFormat format, T[] textureData, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
     {
         fixed (T* texture = textureData)
         {
             var dataBox = GetDataBox(format, width, height: 1, depth: 1, textureData, (nint) texture);
-            var description = TextureDescription.New1D(width, format, textureFlags, usage);
+            var description = TextureDescription.New1D(width, format, textureFlags, cpuAccess);
 
             return New(device, description, [dataBox]);
         }
@@ -140,15 +131,12 @@ public partial class Texture
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Immutable"/>, meaning it will need read access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new one-dimensional Texture.</returns>
-    public static Texture New1D(GraphicsDevice device, int width, PixelFormat format, IntPtr dataPtr, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable)
+    public static Texture New1D(GraphicsDevice device, int width, PixelFormat format, IntPtr dataPtr, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
     {
         var dataBox = new DataBox(dataPtr, rowPitch: 0, slicePitch: 0);
-        var description = TextureDescription.New1D(width, format, textureFlags, usage);
+        var description = TextureDescription.New1D(width, format, textureFlags, cpuAccess);
 
         return New(device, description, [dataBox]);
     }

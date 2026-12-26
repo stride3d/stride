@@ -160,7 +160,7 @@ namespace Stride.Graphics
             var arrayCount = Dimension == TextureDimension.Texture3D ? 1 : arrayOrDepthCount;
             NativeResourceRange = new VkImageSubresourceRange(NativeImageAspect, (uint) mipLevel, (uint) mipCount, (uint) arraySlice, (uint) arrayCount);
 
-            if (Usage == GraphicsResourceUsage.Staging)
+            if (CpuAccess == CpuAccess.Read)
             {
                 if (NativeImage != VkImage.Null)
                     throw new InvalidOperationException();
@@ -273,7 +273,8 @@ namespace Stride.Graphics
             // Allocate and bind memory
             GraphicsDevice.NativeDeviceApi.vkGetBufferMemoryRequirements(NativeBuffer, out var memoryRequirements);
 
-            AllocateMemory(VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent, memoryRequirements);
+            // Read back: memory the CPU caches when there is some
+            AllocateMemory(VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent, memoryRequirements, preferredProperties: VkMemoryPropertyFlags.HostCached);
 
             if (NativeMemory != VkDeviceMemory.Null)
             {
@@ -315,7 +316,7 @@ namespace Stride.Graphics
                     break;
             }
 
-            // TODO VULKAN: Can we restrict more based on GraphicsResourceUsage?
+            // TODO VULKAN: Can we restrict more based on CpuAccess?
             createInfo.usage |= VkImageUsageFlags.TransferSrc | VkImageUsageFlags.TransferDst;
 
             if (IsRenderTarget)
@@ -399,12 +400,11 @@ namespace Stride.Graphics
             if (dataBoxes is not { Length: > 0 })
             {
                 // No content to wait for: the graphics queue moves the image into its layout before its next submission
-                if (Usage != GraphicsResourceUsage.Staging)
+                if (CpuAccess != CpuAccess.Read)
                     GraphicsDevice.Uploader.AddHandover(this);
                 return;
             }
 
-            GraphicsDevice.UploadBufferLease uploadLease;
             var uploader = GraphicsDevice.Uploader;
             lock (uploader.Lock)
             {
@@ -415,19 +415,23 @@ namespace Stride.Graphics
                 // SlicePitch in a DataBox is the size of one depth slice; for 3D textures the
                 // full subresource size is SlicePitch * Depth. Account for that or the upload
                 // buffer is undersized and slices 1..Depth-1 read stale ring-buffer bytes.
-                int totalSize = dataBoxes.Length * (offsetAlignment - 1);
+                // Allocated at the alignment, the subresources need padding only between them, so that a Texture of exactly
+                // UploadBufferPool.BufferSize fits a pooled upload buffer.
+                int totalSize = 0;
                 for (int i = 0; i < dataBoxes.Length; i++)
                 {
                     var mipSlice = i % MipLevelCount;
+                    totalSize += (offsetAlignment - totalSize % offsetAlignment) % offsetAlignment;
                     totalSize += dataBoxes[i].SlicePitch * GetMipMapDescription(mipSlice).Depth;
                 }
 
-                var uploadMemory = GraphicsDevice.AllocateUploadBuffer(totalSize, out var uploadResource, out var uploadOffset, out uploadLease);
+                var uploadMemory = uploader.AllocateUploadMemory(totalSize, offsetAlignment, out var uploadBuffer, out var uploadOffset);
+                var uploadResource = uploadBuffer.Buffer;
 
                 // Upload buffer barrier
                 var uploadBarrier = PipelineBarriers.BufferBarrier(uploadResource, VkPipelineStageFlags.Host, VkAccessFlags.HostWrite, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferRead, (ulong) uploadOffset, (ulong) totalSize);
 
-                if (Usage == GraphicsResourceUsage.Staging)
+                if (CpuAccess == CpuAccess.Read)
                 {
                     PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [
                         uploadBarrier,
@@ -460,7 +464,7 @@ namespace Stride.Graphics
 
                     MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) (dataBoxes[i].DataPointer), (uint) subresourceSize);
 
-                    if (Usage == GraphicsResourceUsage.Staging)
+                    if (CpuAccess == CpuAccess.Read)
                     {
                         var copy = new VkBufferCopy
                         {
@@ -495,14 +499,11 @@ namespace Stride.Graphics
                 IsInitialized = true;
 
                 // The image moves from TransferDstOptimal to its layout after the copies
-                if (Usage == GraphicsResourceUsage.Staging)
+                if (CpuAccess == CpuAccess.Read)
                     uploader.AddBuffer(this, NativeBuffer, NativeAccessMask, totalSize);
                 else
                     uploader.AddImage(this, totalSize);
             }
-
-            // Done writing the upload buffer: a replaced one is collected only once the frame is completed
-            GraphicsDevice.ReleaseUploadBuffer(uploadLease);
         }
 
         /// <inheritdoc/>

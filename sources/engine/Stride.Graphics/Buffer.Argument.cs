@@ -43,14 +43,12 @@ namespace Stride.Graphics
             /// </summary>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="bufferSize">Size of the Buffer in bytes.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
             [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
-            public static Buffer New(GraphicsDevice device, int bufferSize, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+            public static Buffer New(GraphicsDevice device, int bufferSize, CpuAccess cpuAccess = CpuAccess.None)
             {
-                return Buffer.New(device, bufferSize, BufferFlags.ArgumentBuffer, usage);
+                return Buffer.New(device, bufferSize, BufferFlags.ArgumentBuffer, cpuAccess);
             }
 
             /// <summary>
@@ -58,13 +56,11 @@ namespace Stride.Graphics
             /// </summary>
             /// <typeparam name="T">Type of the data stored in the Buffer.</typeparam>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
             {
-                return Buffer.New<T>(device, elementCount: 1, BufferFlags.ArgumentBuffer, usage);
+                return Buffer.New<T>(device, elementCount: 1, BufferFlags.ArgumentBuffer, cpuAccess);
             }
 
             /// <summary>
@@ -73,13 +69,11 @@ namespace Stride.Graphics
             /// <typeparam name="T">Type of the data stored in the Buffer.</typeparam>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="value">The value to initialize the Argument Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
             {
-                return Buffer.New(device, in value, BufferFlags.ArgumentBuffer, usage);
+                return Buffer.New(device, in value, BufferFlags.ArgumentBuffer, cpuAccess);
             }
 
             /// <summary>
@@ -91,17 +85,15 @@ namespace Stride.Graphics
             ///   <see langword="true"/> to let shaders write the arguments, through a <c>RWBuffer&lt;uint&gt;</c> view
             ///   (<see cref="PixelFormat.R32_UInt"/>).
             /// </param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
             /// <remarks>
             ///   Transition the Buffer to <see cref="BarrierLayout.IndirectArgument"/> between the shader that writes it and the
             ///   indirect call that reads it.
             /// </remarks>
-            public static Buffer New(GraphicsDevice device, int bufferSize, bool unorderedAccess, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+            public static Buffer New(GraphicsDevice device, int bufferSize, bool unorderedAccess, CpuAccess cpuAccess = CpuAccess.None)
             {
-                return Buffer.New(device, bufferSize, elementSize: sizeof(uint), GetFlags(unorderedAccess), GetViewFormat(unorderedAccess), usage);
+                return Buffer.New(device, bufferSize, elementSize: sizeof(uint), GetFlags(unorderedAccess), GetViewFormat(unorderedAccess), cpuAccess);
             }
 
             /// <summary>
@@ -114,13 +106,11 @@ namespace Stride.Graphics
             ///   <see langword="true"/> to let shaders write the arguments, through a <c>RWBuffer&lt;uint&gt;</c> view
             ///   (<see cref="PixelFormat.R32_UInt"/>).
             /// </param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, T[] initialValue, bool unorderedAccess = false, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, T[] initialValue, bool unorderedAccess = false, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
             {
-                return Buffer.New(device, initialValue, GetFlags(unorderedAccess), GetViewFormat(unorderedAccess), usage);
+                return Buffer.New(device, initialValue, GetFlags(unorderedAccess), GetViewFormat(unorderedAccess), cpuAccess);
             }
 
             // Vulkan only gives a typed view the storage texel usage when it is also a shader resource

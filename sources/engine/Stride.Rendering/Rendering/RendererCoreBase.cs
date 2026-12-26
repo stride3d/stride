@@ -169,12 +169,12 @@ namespace Stride.Rendering
         /// <param name="count">The number of elements in the buffer.</param>
         /// <param name="viewFormat">The pixel format used to view the buffer.</param>
         /// <param name="isUnorderedAccess">Whether the buffer supports unordered access.</param>
-        /// <param name="usage">The intended usage of the buffer.</param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer.</param>
         /// <returns>The temporary buffer.</returns>
         /// <seealso cref="PostDrawCoreInternal"/>
-        protected Buffer NewScopedTypedBuffer(int count, PixelFormat viewFormat, bool isUnorderedAccess, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+        protected Buffer NewScopedTypedBuffer(int count, PixelFormat viewFormat, bool isUnorderedAccess, CpuAccess cpuAccess = CpuAccess.None)
         {
-            return NewScopedBuffer(new BufferDescription(count * viewFormat.SizeInBytes, BufferFlags.ShaderResource | (isUnorderedAccess ? BufferFlags.UnorderedAccess : BufferFlags.None), usage), viewFormat);
+            return NewScopedBuffer(new BufferDescription(count * viewFormat.SizeInBytes, BufferFlags.ShaderResource | (isUnorderedAccess ? BufferFlags.UnorderedAccess : BufferFlags.None), cpuAccess), viewFormat);
         }
 
         /// <summary>

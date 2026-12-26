@@ -110,7 +110,7 @@ public class TestGraphicsResourceAllocator : GameTestBase
         PerformTest(game =>
         {
             using var allocator = new GraphicsResourceAllocator(game.GraphicsDevice);
-            var description = new BufferDescription(64, BufferFlags.VertexBuffer, GraphicsResourceUsage.Default);
+            var description = new BufferDescription(64, BufferFlags.VertexBuffer, CpuAccess.None);
             var buffer = allocator.GetTemporaryBuffer(description);
             allocator.AddReference(buffer);
             allocator.ReleaseReference(buffer);
@@ -155,7 +155,7 @@ public class TestGraphicsResourceAllocator : GameTestBase
             using (allocator)
             {
                 texture = allocator.GetTemporaryTexture(Description);
-                buffer = allocator.GetTemporaryBuffer(new BufferDescription(64, BufferFlags.VertexBuffer, GraphicsResourceUsage.Default));
+                buffer = allocator.GetTemporaryBuffer(new BufferDescription(64, BufferFlags.VertexBuffer, CpuAccess.None));
                 pool = allocator.GetQueryPool(QueryType.Timestamp, 2);
                 allocator.ReleaseReference(texture);
                 // Destruction must also dispose resources still checked out by callers.

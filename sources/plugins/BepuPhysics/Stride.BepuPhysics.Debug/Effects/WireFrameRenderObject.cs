@@ -34,7 +34,7 @@ namespace Stride.BepuPhysics.Debug.Effects
         {
             #warning change dynamic to default
             #warning we should pool those as well
-            return new(T.Declaration().VertexStride, Buffer.Vertex.New(graphicsDevice, vertices, GraphicsResourceUsage.Dynamic), Buffer.Index.New(graphicsDevice, indices));
+            return new(T.Declaration().VertexStride, Buffer.Vertex.New(graphicsDevice, vertices, CpuAccess.Write), Buffer.Index.New(graphicsDevice, indices));
         }
 
         public void Dispose()

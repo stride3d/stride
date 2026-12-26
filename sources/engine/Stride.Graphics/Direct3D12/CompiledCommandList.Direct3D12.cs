@@ -49,6 +49,11 @@ public unsafe partial struct CompiledCommandList
     ///   The pending uploads of the Graphics Resources this Command List uses, which its submission takes over.
     /// </summary>
     internal List<PendingUpload> UploadUses;
+
+    /// <summary>
+    ///   The upload buffers this Command List filled, which its submission retires.
+    /// </summary>
+    internal List<UploadBuffer> UploadBuffers;
 }
 
 #endif

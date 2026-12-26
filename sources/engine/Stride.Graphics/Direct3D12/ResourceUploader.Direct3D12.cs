@@ -59,6 +59,10 @@ internal sealed unsafe class ResourceUploader : IDisposable
     private readonly List<PendingUpload> batch = [];
     private long batchSize;
 
+    // The upload buffers the batch filled, the last one still filled, retired when the batch is submitted
+    private readonly List<UploadBuffer> batchBuffers = [];
+    private UploadBuffer uploadBuffer;
+
     // The submitted uploads that the graphics queue has not taken over, under the lock of the graphics queue
     private readonly List<PendingUpload> submitted = [];
     private readonly List<D3D12TextureBarrier> handoverBarriers = [];
@@ -110,6 +114,21 @@ internal sealed unsafe class ResourceUploader : IDisposable
             result.Throw();
 
         return commandList;
+    }
+
+    /// <summary>
+    ///   Allocates memory in an upload buffer of the batch, for an upload recorded in it. Call under <see cref="Lock"/>.
+    /// </summary>
+    /// <param name="size">The size of the memory, in bytes.</param>
+    /// <param name="alignment">The alignment of the offset, or <c>0</c> for none.</param>
+    /// <param name="buffer">When the method returns, the upload buffer of the memory.</param>
+    /// <param name="offset">When the method returns, the offset of the memory in <paramref name="buffer"/>.</param>
+    /// <returns>The address of the memory, to write the data at.</returns>
+    public nint AllocateUploadMemory(int size, int alignment, out UploadBuffer buffer, out int offset)
+    {
+        var address = device.UploadBuffers.Allocate(ref uploadBuffer, batchBuffers, size, alignment, out offset);
+        buffer = uploadBuffer;
+        return address;
     }
 
     /// <summary>
@@ -185,6 +204,8 @@ internal sealed unsafe class ResourceUploader : IDisposable
             Queue.Submit(&list, 1);
             var syncPoint = Queue.Signal();
             allocators.RecycleObject(syncPoint.Value, batchAllocator);
+            device.UploadBuffers.Retire(batchBuffers, syncPoint);
+            uploadBuffer = null;
 
             foreach (var upload in batch)
             {

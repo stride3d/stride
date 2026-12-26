@@ -82,6 +82,8 @@ public unsafe partial struct GraphicsDeviceFeatures
         HasPixelShaderUnorderedAccess = true;
 
         HasResourceRenaming = false;
+        HasBufferMapping = true;
+        ConstantBufferOffsetAlignment = device.ConstantBufferDataPlacementAlignment;
 
         HasMultiThreadingConcurrentResources = true;
         HasDriverCommandLists = true;

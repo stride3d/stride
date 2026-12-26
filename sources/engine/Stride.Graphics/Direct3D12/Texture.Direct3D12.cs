@@ -70,7 +70,7 @@ namespace Stride.Graphics
         ///   Specify <see langword="null"/> if no initial data is needed.
         /// </param>
         /// <exception cref="NotSupportedException">
-        ///   The Texture is initialized with <see cref="GraphicsResourceUsage.Staging"/> and staging Textures
+        ///   The Texture is initialized with <see cref="CpuAccess.Read"/> and staging Textures
         ///   cannot be created with initial data (<paramref name="dataBoxes"/> must be <see langword="null"/> or empty).
         /// </exception>
         public void Recreate(DataBox[] dataBoxes = null)
@@ -142,7 +142,7 @@ namespace Stride.Graphics
                     MultisampleCount = (MultisampleCount) description.SampleDesc.Count,
                     Format = (PixelFormat) description.Format,
                     MipLevelCount = description.MipLevels,
-                    Usage = GraphicsResourceUsage.Default,
+                    CpuAccess = CpuAccess.None,
                     ArraySize = description.DepthOrArraySize,
                     Flags = TextureFlags.None
                 };
@@ -182,7 +182,7 @@ namespace Stride.Graphics
         ///   for Depth-Stencil Textures is not supported,
         /// </exception>
         /// <exception cref="NotSupportedException">
-        ///   The Texture is initialized with <see cref="GraphicsResourceUsage.Staging"/> and staging Textures
+        ///   The Texture is initialized with <see cref="CpuAccess.Read"/> and staging Textures
         ///   cannot be created with initial data (<paramref name="dataBoxes"/> must be <see langword="null"/> or empty).
         /// </exception>
         private partial void InitializeFromImpl(DataBox[] dataBoxes)
@@ -196,7 +196,7 @@ namespace Stride.Graphics
             // If no underlying resource, we must create it and copy the init data to it if needed
             if (NativeDeviceChild.IsNull())
             {
-                if (Usage == GraphicsResourceUsage.Staging)
+                if (CpuAccess == CpuAccess.Read)
                 {
                     InitializeStagingTexture();
 
@@ -274,8 +274,9 @@ namespace Stride.Graphics
                     NativeDevice.GetCopyableFootprints(in nativeDescription, FirstSubresource: 0, (uint)subresourceCount, BaseOffset: 0,
                         ref placedSubresources.GetReference(), ref rowCounts.GetReference(), ref rowSizeInBytes.GetReference(), ref textureCopySize);
 
-                    nint uploadMemory = GraphicsDevice.AllocateUploadBuffer((int)textureCopySize,
-                        out ComPtr<ID3D12Resource> uploadResource, out int uploadOffset, out var uploadLease, D3D12.TextureDataPlacementAlignment);
+                    nint uploadMemory = uploader.AllocateUploadMemory((int)textureCopySize, D3D12.TextureDataPlacementAlignment,
+                        out var uploadBuffer, out int uploadOffset);
+                    var uploadResource = uploadBuffer.Resource;
 
                     for (int i = 0; i < subresourceCount; ++i)
                     {
@@ -344,9 +345,6 @@ namespace Stride.Graphics
                     }
 
                     uploader.Add(this, layout: null, (long) textureCopySize);
-
-                    // Done writing the upload buffer: a replaced one is released only once the frame is completed
-                    GraphicsDevice.ReleaseUploadBuffer(uploadLease);
                 }
 
                 // The copies read the temporary texture: it is released once the frame, which ends after them, is completed
@@ -392,7 +390,6 @@ namespace Stride.Graphics
                 if (hasInitData)
                 {
                     var uploader = GraphicsDevice.Uploader;
-                    GraphicsDevice.UploadBufferLease uploadLease;
                     lock (uploader.Lock)
                     {
                         var commandList = ToComPtr(uploader.Record());
@@ -423,11 +420,9 @@ namespace Stride.Graphics
                                                            ref rowSizeInBytes.GetReference(),
                                                            ref textureCopySize);
 
-                        nint uploadMemory = GraphicsDevice.AllocateUploadBuffer((int) textureCopySize,
-                                                                                out ComPtr<ID3D12Resource> uploadResource,
-                                                                                out int uploadOffset,
-                                                                                out uploadLease,
-                                                                                D3D12.TextureDataPlacementAlignment);
+                        nint uploadMemory = uploader.AllocateUploadMemory((int) textureCopySize, D3D12.TextureDataPlacementAlignment,
+                                                                          out var uploadBuffer, out int uploadOffset);
+                        var uploadResource = uploadBuffer.Resource;
                         for (int i = 0; i < subresourceCount; ++i)
                         {
                             scoped ref readonly var databox = ref initialData[i];
@@ -454,7 +449,7 @@ namespace Stride.Graphics
                                 }
                             }
 
-                            // Adjust upload offset (circular dependency between GetCopyableFootprints and AllocateUploadBuffer)
+                            // Adjust upload offset (circular dependency between GetCopyableFootprints and AllocateUploadMemory)
                             placedSubresource.Offset += (ulong) uploadOffset;
 
                             var dest = new TextureCopyLocation { Type = TextureCopyType.SubresourceIndex, PResource = NativeResource, SubresourceIndex = (uint) i };
@@ -474,9 +469,6 @@ namespace Stride.Graphics
 
                         uploader.Add(this, desiredLayout, (long) textureCopySize);
                     }
-
-                    // Done writing the upload buffer: a replaced one is released only once the frame is completed
-                    GraphicsDevice.ReleaseUploadBuffer(uploadLease);
                 }
                 else if (desiredLayout != BarrierLayout.Common)
                 {

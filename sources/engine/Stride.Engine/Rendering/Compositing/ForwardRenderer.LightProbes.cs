@@ -87,7 +87,7 @@ namespace Stride.Rendering.Compositing
             // Render IBL tetrahedra ID so that we can assign them per pixel
             //ibl = PushScopedResource(Context.Allocator.GetTemporaryTexture2D(drawContext.CommandList.DepthStencilBuffer.Width, drawContext.CommandList.DepthStencilBuffer.Height, PixelFormat.R16_UInt));
             ibl = PushScopedResource(Context.Allocator.GetTemporaryTexture2D(TextureDescription.New2D(drawContext.CommandList.DepthStencilBuffer.Width, drawContext.CommandList.DepthStencilBuffer.Height,
-                        1, PixelFormat.R16_UInt, TextureFlags.ShaderResource | TextureFlags.RenderTarget, 1, GraphicsResourceUsage.Default, drawMultisampleCount)));
+                        1, PixelFormat.R16_UInt, TextureFlags.ShaderResource | TextureFlags.RenderTarget, 1, CpuAccess.None, drawMultisampleCount)));
             using (drawContext.PushRenderTargetsAndRestore())
             {
                 drawContext.CommandList.Clear(ibl, Color4.Black);
@@ -236,8 +236,8 @@ namespace Stride.Rendering.Compositing
                 Array.Sort(tetraDepth);
 
                 // Draw shape
-                tetrahedronMatrices = PushScopedResource(Context.Allocator.GetTemporaryBuffer(new BufferDescription(tetraResult.Count * 3 * sizeof(Vector4), BufferFlags.ShaderResource, GraphicsResourceUsage.Default), PixelFormat.R32G32B32A32_Float));
-                tetrahedronProbeIndices = PushScopedResource(Context.Allocator.GetTemporaryBuffer(new BufferDescription(tetraResult.Count * 4 * sizeof(int), BufferFlags.ShaderResource, GraphicsResourceUsage.Default), PixelFormat.R32G32B32A32_UInt));
+                tetrahedronMatrices = PushScopedResource(Context.Allocator.GetTemporaryBuffer(new BufferDescription(tetraResult.Count * 3 * sizeof(Vector4), BufferFlags.ShaderResource, CpuAccess.None), PixelFormat.R32G32B32A32_Float));
+                tetrahedronProbeIndices = PushScopedResource(Context.Allocator.GetTemporaryBuffer(new BufferDescription(tetraResult.Count * 4 * sizeof(int), BufferFlags.ShaderResource, CpuAccess.None), PixelFormat.R32G32B32A32_UInt));
                 // Padded to four floats: a three-float texel buffer has no Metal equivalent, and Vulkan only
                 // optionally supports one
                 var coefficientCount = lightProbesData.Coefficients.Length;
@@ -249,7 +249,7 @@ namespace Stride.Rendering.Compositing
                     paddedLightProbeCoefficients[i] = new Vector4(coefficient.R, coefficient.G, coefficient.B, 0.0f);
                 }
 
-                lightprobesCoefficients = PushScopedResource(Context.Allocator.GetTemporaryBuffer(new BufferDescription(coefficientCount * sizeof(Vector4), BufferFlags.ShaderResource, GraphicsResourceUsage.Default), PixelFormat.R32G32B32A32_Float));
+                lightprobesCoefficients = PushScopedResource(Context.Allocator.GetTemporaryBuffer(new BufferDescription(coefficientCount * sizeof(Vector4), BufferFlags.ShaderResource, CpuAccess.None), PixelFormat.R32G32B32A32_Float));
 
                 var tetraInsideIndex = -1;
 
@@ -288,12 +288,11 @@ namespace Stride.Rendering.Compositing
                     }
                 }
 
-                // Fill vertex/index buffers
-                var vertexBuffer = PushScopedResource(Context.Allocator.GetTemporaryBuffer(new BufferDescription((tetraResult.Count * 4 + 3) * LightProbeVertex.Size, BufferFlags.VertexBuffer, GraphicsResourceUsage.Dynamic)));
-                var indexBuffer = PushScopedResource(Context.Allocator.GetTemporaryBuffer(new BufferDescription(tetraResult.Count * 12 * sizeof(uint), BufferFlags.IndexBuffer, GraphicsResourceUsage.Dynamic)));
+                // Fill vertex/index data
+                var vertexData = drawContext.CommandList.AllocateTransient((tetraResult.Count * 4 + 3) * LightProbeVertex.Size);
+                var indexData = drawContext.CommandList.AllocateTransient(tetraResult.Count * 12 * sizeof(uint));
 
-                var mappedVertexBuffer = drawContext.CommandList.MapSubResource(vertexBuffer, 0, MapMode.WriteDiscard);
-                var vertices = (LightProbeVertex*)mappedVertexBuffer.DataBox.DataPointer;
+                var vertices = (LightProbeVertex*)vertexData.Pointer;
                 // Upload sorted tetrahedron indices
                 for (int i = 0; i < tetraResult.Count; ++i)
                 {
@@ -309,10 +308,8 @@ namespace Stride.Rendering.Compositing
                     vertices[tetraResult.Count * 4 + 1] = new LightProbeVertex(new Vector3(3, 1, 0), (uint)tetraInsideIndex);
                     vertices[tetraResult.Count * 4 + 2] = new LightProbeVertex(new Vector3(-1, -3, 0), (uint)tetraInsideIndex);
                 }
-                drawContext.CommandList.UnmapSubResource(mappedVertexBuffer);
 
-                var mappedIndexBuffer = drawContext.CommandList.MapSubResource(indexBuffer, 0, MapMode.WriteDiscard);
-                var indices = (int*)mappedIndexBuffer.DataBox.DataPointer;
+                var indices = (int*)indexData.Pointer;
                 for (int i = 0; i < tetraResult.Count; ++i)
                 {
                     indices[i * 12 + 0] = i * 4 + 0;
@@ -331,10 +328,9 @@ namespace Stride.Rendering.Compositing
                     indices[i * 12 + 10] = i * 4 + 0;
                     indices[i * 12 + 11] = i * 4 + 1;
                 }
-                drawContext.CommandList.UnmapSubResource(mappedIndexBuffer);
 
-                drawContext.CommandList.SetVertexBuffer(0, vertexBuffer, 0, LightProbeVertex.Size);
-                drawContext.CommandList.SetIndexBuffer(indexBuffer, 0, true);
+                drawContext.CommandList.SetVertexBuffer(0, vertexData.Buffer, vertexData.Offset, LightProbeVertex.Size);
+                drawContext.CommandList.SetIndexBuffer(indexData.Buffer, indexData.Offset, true);
 
                 // Draw until current tetrahedra
                 drawContext.CommandList.DrawIndexed(tetraResult.Count * 12);

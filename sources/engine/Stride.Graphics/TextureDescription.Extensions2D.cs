@@ -20,18 +20,15 @@ public partial struct TextureDescription
     ///   The number of array slices for the Texture.
     ///   The default value is 1, indicating the Texture is not a Texture Array.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <param name="textureOptions">
     ///   A combination of flags indicating options about the creation of the Texture, like creating it as a shared resource.
     ///   The default value is <see cref="TextureOptions.None"/>.
     /// </param>
     /// <returns>A new description for a two-dimensional Texture.</returns>
-    public static TextureDescription New2D(int width, int height, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, GraphicsResourceUsage usage = GraphicsResourceUsage.Default, TextureOptions textureOptions = TextureOptions.None)
+    public static TextureDescription New2D(int width, int height, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, CpuAccess cpuAccess = CpuAccess.None, TextureOptions textureOptions = TextureOptions.None)
     {
-        return New2D(width, height, MipMapCount.One, format, textureFlags, arraySize, usage, MultisampleCount.None, textureOptions);
+        return New2D(width, height, MipMapCount.One, format, textureFlags, arraySize, cpuAccess, MultisampleCount.None, textureOptions);
     }
 
     /// <summary>
@@ -61,10 +58,7 @@ public partial struct TextureDescription
     ///   The number of array slices for the Texture.
     ///   The default value is 1, indicating the Texture is not a Texture Array.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <param name="multisampleCount">
     ///   The number of samples per texel the Texture will have.
     ///   The default value is <see cref="MultisampleCount.None"/>, indicating a non-multisampled Texture.
@@ -74,15 +68,15 @@ public partial struct TextureDescription
     ///   The default value is <see cref="TextureOptions.None"/>.
     /// </param>
     /// <returns>A new description for a two-dimensional Texture.</returns>
-    public static TextureDescription New2D(int width, int height, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, GraphicsResourceUsage usage = GraphicsResourceUsage.Default, MultisampleCount multisampleCount = MultisampleCount.None, TextureOptions textureOptions = TextureOptions.None)
+    public static TextureDescription New2D(int width, int height, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, CpuAccess cpuAccess = CpuAccess.None, MultisampleCount multisampleCount = MultisampleCount.None, TextureOptions textureOptions = TextureOptions.None)
     {
-        return New2D(width, height, format, textureFlags, mipCount, arraySize, usage, multisampleCount, textureOptions);
+        return New2D(width, height, format, textureFlags, mipCount, arraySize, cpuAccess, multisampleCount, textureOptions);
     }
 
-    private static TextureDescription New2D(int width, int height, PixelFormat format, TextureFlags textureFlags, int mipCount, int arraySize, GraphicsResourceUsage usage, MultisampleCount multisampleCount, TextureOptions textureOptions = TextureOptions.None)
+    private static TextureDescription New2D(int width, int height, PixelFormat format, TextureFlags textureFlags, int mipCount, int arraySize, CpuAccess cpuAccess, MultisampleCount multisampleCount, TextureOptions textureOptions = TextureOptions.None)
     {
         if (textureFlags.HasFlag(TextureFlags.UnorderedAccess))
-            usage = GraphicsResourceUsage.Default;
+            cpuAccess = CpuAccess.None;
 
         var desc = new TextureDescription
         {
@@ -95,7 +89,7 @@ public partial struct TextureDescription
             Flags = textureFlags,
             Format = format,
             MipLevelCount = Texture.CalculateMipMapCount(mipCount, width, height),
-            Usage = Texture.GetUsageWithFlags(usage, textureFlags),
+            CpuAccess = Texture.GetHostAccessWithFlags(cpuAccess, textureFlags),
             Options = textureOptions
         };
         return desc;

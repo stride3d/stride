@@ -123,7 +123,7 @@ public class TestResourceDebugNames : BackendTestGameBase
     {
         RunGameTest(CreateGame(device =>
         {
-            using var texture = Texture.New2D(device, 4, 4, PixelFormat.R8G8B8A8_UNorm, TextureFlags.None, usage: GraphicsResourceUsage.Staging);
+            using var texture = Texture.New2D(device, 4, 4, PixelFormat.R8G8B8A8_UNorm, TextureFlags.None, cpuAccess: CpuAccess.Read);
             texture.Name = "RenamedStagingTexture";
 
             Assert.Contains("RenamedStagingTexture", ReportObjectNames(device, () => CreateTexelView(device, texture)));

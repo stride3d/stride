@@ -19,14 +19,11 @@ public partial struct TextureDescription
     ///   The number of array slices for the Texture.
     ///   The default value is 1, indicating the Texture is not a Texture Array.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new description for a one-dimensional Texture.</returns>
-    public static TextureDescription New1D(int width, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+    public static TextureDescription New1D(int width, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, CpuAccess cpuAccess = CpuAccess.None)
     {
-        return New1D(width, MipMapCount.One, format, textureFlags, arraySize, usage);
+        return New1D(width, MipMapCount.One, format, textureFlags, arraySize, cpuAccess);
     }
 
     /// <summary>
@@ -55,14 +52,11 @@ public partial struct TextureDescription
     ///   The number of array slices for the Texture.
     ///   The default value is 1, indicating the Texture is not a Texture Array.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new description for a one-dimensional Texture.</returns>
-    public static TextureDescription New1D(int width, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+    public static TextureDescription New1D(int width, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, CpuAccess cpuAccess = CpuAccess.None)
     {
-        return New1D(width, format, textureFlags, mipCount, arraySize, usage);
+        return New1D(width, format, textureFlags, mipCount, arraySize, cpuAccess);
     }
 
     /// <summary>
@@ -75,20 +69,17 @@ public partial struct TextureDescription
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
+    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new description for a one-dimensional Texture.</returns>
-    public static TextureDescription New1D(int width, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable)
+    public static TextureDescription New1D(int width, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
     {
-        return New1D(width, format, textureFlags, mipCount: 1, arraySize: 1, usage);
+        return New1D(width, format, textureFlags, mipCount: 1, arraySize: 1, cpuAccess);
     }
 
-    private static TextureDescription New1D(int width, PixelFormat format, TextureFlags textureFlags, int mipCount, int arraySize, GraphicsResourceUsage usage)
+    private static TextureDescription New1D(int width, PixelFormat format, TextureFlags textureFlags, int mipCount, int arraySize, CpuAccess cpuAccess)
     {
         if (textureFlags.HasFlag(TextureFlags.UnorderedAccess))
-            usage = GraphicsResourceUsage.Default;
+            cpuAccess = CpuAccess.None;
 
         var desc = new TextureDescription
         {
@@ -100,7 +91,7 @@ public partial struct TextureDescription
             Flags = textureFlags,
             Format = format,
             MipLevelCount = Texture.CalculateMipMapCount(mipCount, width),
-            Usage = Texture.GetUsageWithFlags(usage, textureFlags)
+            CpuAccess = Texture.GetHostAccessWithFlags(cpuAccess, textureFlags)
         };
         return desc;
     }

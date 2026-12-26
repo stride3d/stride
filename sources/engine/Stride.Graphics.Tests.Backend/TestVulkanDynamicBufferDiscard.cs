@@ -25,7 +25,7 @@ public class TestVulkanDynamicBufferDiscard : BackendTestGameBase
         game.FrameGameSystem.IsUnitTestFeeding = true;
 
         Buffer buffer = null;
-        game.FrameGameSystem.Draw(0, () => buffer = Buffer.Vertex.New(game.GraphicsDevice, 16 * 1024, GraphicsResourceUsage.Dynamic));
+        game.FrameGameSystem.Draw(0, () => buffer = Buffer.Vertex.New(game.GraphicsDevice, 16 * 1024, CpuAccess.Write));
 
         for (var frame = 1; frame <= FrameCount; frame++)
         {
@@ -61,7 +61,7 @@ public class TestVulkanDynamicBufferDiscard : BackendTestGameBase
         game.FrameGameSystem.Draw(0, () =>
         {
             memoryBefore = game.GraphicsDevice.BuffersMemory;
-            buffer = Buffer.Vertex.New(game.GraphicsDevice, BufferSize, GraphicsResourceUsage.Dynamic);
+            buffer = Buffer.Vertex.New(game.GraphicsDevice, BufferSize, CpuAccess.Write);
         });
 
         game.FrameGameSystem.Draw(1, () =>

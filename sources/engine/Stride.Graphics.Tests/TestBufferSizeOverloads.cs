@@ -29,36 +29,36 @@ namespace Stride.Graphics.Tests
         public void VertexSize() => Check(d => { int size = Size; return Buffer.Vertex.New(d, size); });
 
         [SkippableFact]
-        public void VertexSizeUsage() => Check(d => { int size = Size; return Buffer.Vertex.New(d, size, GraphicsResourceUsage.Dynamic); });
+        public void VertexSizeUsage() => Check(d => { int size = Size; return Buffer.Vertex.New(d, size, CpuAccess.Write); });
 
         [SkippableFact]
-        public void VertexExplicitTypeArgumentCountsElements() => Check(d => { int count = 10; return Buffer.Vertex.New<int>(d, count, GraphicsResourceUsage.Dynamic); }, 10 * sizeof(int));
+        public void VertexExplicitTypeArgumentCountsElements() => Check(d => { int count = 10; return Buffer.Vertex.New<int>(d, count, CpuAccess.Write); }, 10 * sizeof(int));
 
         [SkippableFact]
-        public void VertexInValueMakesBufferOfValue() => Check(d => { int value = Size; return Buffer.Vertex.New(d, in value, GraphicsResourceUsage.Immutable); }, sizeof(int));
+        public void VertexInValueMakesBufferOfValue() => Check(d => { int value = Size; return Buffer.Vertex.New(d, in value, CpuAccess.None); }, sizeof(int));
 
         [SkippableFact]
         public void IndexSize() => Check(d => { int size = Size; return Buffer.Index.New(d, size); });
 
         [SkippableFact]
-        public void IndexSizeUsage() => Check(d => { int size = Size; return Buffer.Index.New(d, size, GraphicsResourceUsage.Dynamic); });
+        public void IndexSizeUsage() => Check(d => { int size = Size; return Buffer.Index.New(d, size, CpuAccess.Write); });
 
         [SkippableFact]
         public void ConstantSize() => Check(d => { int size = Size; return Buffer.Constant.New(d, size); });
 
         [SkippableFact]
-        public void ConstantSizeUsage() => Check(d => { int size = Size; return Buffer.Constant.New(d, size, GraphicsResourceUsage.Dynamic); });
+        public void ConstantSizeUsage() => Check(d => { int size = Size; return Buffer.Constant.New(d, size, CpuAccess.Write); });
 
         [SkippableFact]
         public void RawSizeFlags() => Check(d => { int size = Size; return Buffer.Raw.New(d, size, BufferFlags.UnorderedAccess); });
 
         [SkippableFact]
-        public void RawSizeFlagsUsage() => Check(d => { int size = Size; return Buffer.Raw.New(d, size, BufferFlags.UnorderedAccess, GraphicsResourceUsage.Default); });
+        public void RawSizeFlagsUsage() => Check(d => { int size = Size; return Buffer.Raw.New(d, size, BufferFlags.UnorderedAccess, CpuAccess.None); });
 
         [SkippableFact]
         public void ArgumentSize() => Check(d => { int size = Size; return Buffer.Argument.New(d, size); });
 
         [SkippableFact]
-        public void ArgumentSizeUsage() => Check(d => { int size = Size; return Buffer.Argument.New(d, size, GraphicsResourceUsage.Default); });
+        public void ArgumentSizeUsage() => Check(d => { int size = Size; return Buffer.Argument.New(d, size, CpuAccess.None); });
     }
 }

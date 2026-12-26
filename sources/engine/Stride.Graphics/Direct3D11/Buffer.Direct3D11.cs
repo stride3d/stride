@@ -21,6 +21,12 @@ namespace Stride.Graphics
         // Internal Direct3D 11 Buffer description
         private BufferDesc nativeDescription;
 
+        /// <summary>
+        ///   For a transient vertex Buffer on feature levels 9.x, the index Buffer with the same data that
+        ///   <see cref="CommandList.SetIndexBuffer"/> binds instead: those feature levels can't bind one Buffer as both.
+        /// </summary>
+        internal Buffer TransientIndexBuffer;
+
 
         /// <summary>
         ///   Gets the internal Direct3D 11 Buffer.
@@ -94,9 +100,9 @@ namespace Stride.Graphics
                 {
                     ByteWidth = (uint) bufferDescription.SizeInBytes,
                     StructureByteStride = (uint) bufferDescription.StructureByteStride,
-                    CPUAccessFlags = (uint) GetCpuAccessFlagsFromUsage(bufferDescription.Usage),
+                    CPUAccessFlags = (uint) GetCpuAccessFlagsFromCpuAccess(bufferDescription.CpuAccess),
                     BindFlags = 0,
-                    Usage = (Usage) bufferDescription.Usage
+                    Usage = GetUsageFromCpuAccess(bufferDescription.CpuAccess)
                 };
 
                 if (bufferDescription.BufferFlags.HasFlag(BufferFlags.ConstantBuffer))
@@ -157,6 +163,11 @@ namespace Stride.Graphics
 
             base.OnDestroyed(immediately);
         }
+
+        // Not reached: Map throws first, as the device has no GraphicsDeviceFeatures.HasBufferMapping
+        private unsafe partial byte* MapImpl() => throw new NotSupportedException();
+
+        private partial void UnmapImpl() => throw new NotSupportedException();
 
         /// <summary>
         ///   Replaces the native buffer with a new one initialized with the provided data, keeping the description.

@@ -51,13 +51,11 @@ namespace Stride.Graphics
             /// <param name="elementCount">The number of data with the following viewFormat.</param>
             /// <param name="elementFormat">The format of the typed elements in the Buffer.</param>
             /// <param name="unorderedAccess"><see langword="true"/> if the Buffer should support unordered access (<c>RW</c> in SDSL).</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer New(GraphicsDevice device, int elementCount, PixelFormat elementFormat, bool unorderedAccess = false, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+            public static Buffer New(GraphicsDevice device, int elementCount, PixelFormat elementFormat, bool unorderedAccess = false, CpuAccess cpuAccess = CpuAccess.None)
             {
-                return Buffer.New(device, bufferSize: elementCount * elementFormat.SizeInBytes, BufferFlags.ShaderResource | (unorderedAccess ? BufferFlags.UnorderedAccess : BufferFlags.None), elementFormat, usage);
+                return Buffer.New(device, bufferSize: elementCount * elementFormat.SizeInBytes, BufferFlags.ShaderResource | (unorderedAccess ? BufferFlags.UnorderedAccess : BufferFlags.None), elementFormat, cpuAccess);
             }
 
             /// <summary>
@@ -68,13 +66,11 @@ namespace Stride.Graphics
             /// <param name="data">The data to initialize the Typed Buffer.</param>
             /// <param name="elementFormat">The format of the typed elements in the Buffer.</param>
             /// <param name="unorderedAccess"><see langword="true"/> if the Buffer should support unordered access (<c>RW</c> in SDSL).</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, T[] data, PixelFormat elementFormat, bool unorderedAccess = false, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, T[] data, PixelFormat elementFormat, bool unorderedAccess = false, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
             {
-                return Buffer.New(device, (ReadOnlySpan<T>)data, BufferFlags.ShaderResource | (unorderedAccess ? BufferFlags.UnorderedAccess : BufferFlags.None), elementFormat, usage);
+                return Buffer.New(device, (ReadOnlySpan<T>)data, BufferFlags.ShaderResource | (unorderedAccess ? BufferFlags.UnorderedAccess : BufferFlags.None), elementFormat, cpuAccess);
             }
 
             /// <summary>
@@ -85,13 +81,11 @@ namespace Stride.Graphics
             /// <param name="data">The data to initialize the Typed Buffer.</param>
             /// <param name="elementFormat">The format of the typed elements in the Buffer.</param>
             /// <param name="unorderedAccess"><see langword="true"/> if the Buffer should support unordered access (<c>RW</c> in SDSL).</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, ReadOnlySpan<T> data, PixelFormat elementFormat, bool unorderedAccess = false, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, ReadOnlySpan<T> data, PixelFormat elementFormat, bool unorderedAccess = false, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
             {
-                return Buffer.New(device, data, BufferFlags.ShaderResource | (unorderedAccess ? BufferFlags.UnorderedAccess : BufferFlags.None), elementFormat, usage);
+                return Buffer.New(device, data, BufferFlags.ShaderResource | (unorderedAccess ? BufferFlags.UnorderedAccess : BufferFlags.None), elementFormat, cpuAccess);
             }
 
             /// <summary>
@@ -101,14 +95,12 @@ namespace Stride.Graphics
             /// <param name="dataPointer">The data pointer to the data to initialize the Typed Buffer.</param>
             /// <param name="elementFormat">The format of the typed elements in the Buffer.</param>
             /// <param name="unorderedAccess"><see langword="true"/> if the Buffer should support unordered access (<c>RW</c> in SDSL).</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
             [Obsolete("This method is obsolete. Use the span-based methods instead")]
-            public static Buffer New(GraphicsDevice device, DataPointer dataPointer, PixelFormat elementFormat, bool unorderedAccess = false, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+            public static Buffer New(GraphicsDevice device, DataPointer dataPointer, PixelFormat elementFormat, bool unorderedAccess = false, CpuAccess cpuAccess = CpuAccess.None)
             {
-                return Buffer.New(device, dataPointer, 0, BufferFlags.ShaderResource | (unorderedAccess ? BufferFlags.UnorderedAccess : BufferFlags.None), elementFormat, usage);
+                return Buffer.New(device, dataPointer, 0, BufferFlags.ShaderResource | (unorderedAccess ? BufferFlags.UnorderedAccess : BufferFlags.None), elementFormat, cpuAccess);
             }
         }
     }

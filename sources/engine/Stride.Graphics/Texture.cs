@@ -44,10 +44,10 @@ namespace Stride.Graphics
     ///   <para><see cref="Texture"/> constains static methods for creating new Textures by specifying all their characteristics.</para>
     ///   <para>
     ///     Also look for the following static methods that aid in the creation of specific kinds of buffers:
-    ///     <see cref="New1D(GraphicsDevice, int, PixelFormat, TextureFlags, int, GraphicsResourceUsage)"/> (for <strong>one-dimensional Textures</strong>),
-    ///     <see cref="New2D(GraphicsDevice, int, int, PixelFormat, TextureFlags, int, GraphicsResourceUsage, TextureOptions)"/> (for <strong>two-dimensional Textures</strong>),
-    ///     <see cref="New3D(GraphicsDevice, int, int, int, PixelFormat, TextureFlags, GraphicsResourceUsage)"/> (for <strong>three-dimensional Textures</strong>), and
-    ///     <see cref="NewCube(GraphicsDevice, int, PixelFormat, TextureFlags, GraphicsResourceUsage)"/> (for <strong>six-sided two-dimensional Cube-maps</strong>).
+    ///     <see cref="New1D(GraphicsDevice, int, PixelFormat, TextureFlags, int, CpuAccess)"/> (for <strong>one-dimensional Textures</strong>),
+    ///     <see cref="New2D(GraphicsDevice, int, int, PixelFormat, TextureFlags, int, CpuAccess, TextureOptions)"/> (for <strong>two-dimensional Textures</strong>),
+    ///     <see cref="New3D(GraphicsDevice, int, int, int, PixelFormat, TextureFlags, CpuAccess)"/> (for <strong>three-dimensional Textures</strong>), and
+    ///     <see cref="NewCube(GraphicsDevice, int, PixelFormat, TextureFlags, CpuAccess)"/> (for <strong>six-sided two-dimensional Cube-maps</strong>).
     ///   </para>
     ///   <para>Consult the documentation of your graphics API for more information on each kind of Texture.</para>
     /// </remarks>
@@ -189,10 +189,9 @@ namespace Stride.Graphics
         public MultisampleCount MultisampleCount => textureDescription.MultisampleCount;
 
         /// <summary>
-        ///   Gets the intended usage of the Texture.
+        ///   Gets how the CPU reaches the memory of the Texture.
         /// </summary>
-        /// <value>A value that identifies how the Texture is to be read from and written to.</value>
-        public GraphicsResourceUsage Usage => textureDescription.Usage;
+        public CpuAccess CpuAccess => textureDescription.CpuAccess;
 
         /// <summary>
         ///   Gets a combination of flags indicating how the Texture can be bound to the graphics pipeline.
@@ -270,12 +269,12 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   Computes the initial <see cref="BarrierLayout"/> a texture should be created in
-        ///   based on its <see cref="Texture.Usage"/> and <see cref="TextureFlags"/>. Used by
+        ///   based on its <see cref="Texture.CpuAccess"/> and <see cref="TextureFlags"/>. Used by
         ///   platform backends to seed <c>LayoutTracker</c> at resource creation.
         /// </summary>
         internal BarrierLayout GetInitialBarrierLayout()
         {
-            if (Usage == GraphicsResourceUsage.Staging)
+            if (CpuAccess == CpuAccess.Read)
                 return BarrierLayout.CopyDest;
             if (IsDepthStencil)
                 return BarrierLayout.DepthStencilWrite;
@@ -898,7 +897,7 @@ namespace Stride.Graphics
         /// <returns>A string representing the debug name of the Texture.</returns>
         private static string GetDebugName(ref readonly TextureDescription textureDescription)
         {
-            var textureUsage = textureDescription.Usage;
+            var textureUsage = textureDescription.CpuAccess;
             var arraySize = textureDescription.ArraySize;
             var textureDimension = textureDescription.Dimension;
             var multiSampleCount = textureDescription.MultisampleCount;
@@ -924,12 +923,12 @@ namespace Stride.Graphics
         /// <param name="format">The pixel format of the Texture.</param>
         /// <param name="multiSampleCount">The multi-sample count of the Texture.</param>
         /// <returns>A string representing the debug name of the Texture.</returns>
-        private static string GetDebugName(GraphicsResourceUsage textureUsage, TextureDimension textureDimension,
+        private static string GetDebugName(CpuAccess textureUsage, TextureDimension textureDimension,
                                            int width, int height = 1, int depth = 1, int arraySize = 1,
                                            TextureFlags textureFlags = TextureFlags.None, PixelFormat format = PixelFormat.None,
                                            MultisampleCount multiSampleCount = MultisampleCount.None)
         {
-            var usage = textureUsage != GraphicsResourceUsage.Default
+            var usage = textureUsage != CpuAccess.None
                 ? $"{textureUsage} "
                 : string.Empty;
 
@@ -1116,7 +1115,7 @@ namespace Stride.Graphics
         /// </remarks>
         public bool GetData<TData>(CommandList commandList, TData[] toData, int arrayIndex = 0, int mipLevel = 0, bool doNotWait = false) where TData : unmanaged
         {
-            if (Usage == GraphicsResourceUsage.Staging)
+            if (CpuAccess == CpuAccess.Read)
             {
                 // Get the data directly if this is a staging Resource
                 return GetData(commandList, stagingTexture: this, toData, arrayIndex, mipLevel, doNotWait);
@@ -1349,7 +1348,7 @@ namespace Stride.Graphics
         ///   the largestSize of <see cref="Format"/>.
         /// </exception>
         /// <exception cref="ArgumentException">
-        ///   <paramref name="region"/> can only be specified (non-<see langword="null"/>) for Textures with <see cref="GraphicsResourceUsage.Default"/>.
+        ///   <paramref name="region"/> can only be specified (non-<see langword="null"/>) for Textures with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
         ///   The <paramref name="region"/> largestSize (in any of its dimensions) cannot be greater than the mip-level largestSize.
@@ -1389,7 +1388,7 @@ namespace Stride.Graphics
         ///   The buffer must contain enough bytes for the selected region, including its row pitch.
         /// </exception>
         /// <exception cref="ArgumentException">
-        ///   <paramref name="region"/> can only be specified (non-<see langword="null"/>) for Textures with <see cref="GraphicsResourceUsage.Default"/>.
+        ///   <paramref name="region"/> can only be specified (non-<see langword="null"/>) for Textures with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
         ///   The <paramref name="region"/> largestSize (in any of its dimensions) cannot be greater than the mip-level largestSize.
@@ -1432,7 +1431,7 @@ namespace Stride.Graphics
         ///   the largestSize of <see cref="Format"/>.
         /// </exception>
         /// <exception cref="ArgumentException">
-        ///   <paramref name="region"/> can only be specified (non-<see langword="null"/>) for Textures with <see cref="GraphicsResourceUsage.Default"/>.
+        ///   <paramref name="region"/> can only be specified (non-<see langword="null"/>) for Textures with <see cref="CpuAccess.None"/>.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
         ///   The <paramref name="region"/> largestSize (in any of its dimensions) cannot be greater than the mip-level largestSize.
@@ -1445,8 +1444,8 @@ namespace Stride.Graphics
         {
             ArgumentNullException.ThrowIfNull(commandList);
 
-            if (region.HasValue && Usage != GraphicsResourceUsage.Default)
-                throw new ArgumentException($"A region can only be specified for Textures with {nameof(GraphicsResourceUsage)}.{nameof(GraphicsResourceUsage.Default)}", nameof(region));
+            if (region.HasValue && CpuAccess != CpuAccess.None)
+                throw new ArgumentException($"A region can only be specified for Textures with {nameof(CpuAccess)}.{nameof(CpuAccess.None)}", nameof(region));
 
             // Get a description for the specified mip-level
             ref readonly var mipmap = ref GetMipMapDescription(mipLevel);
@@ -1490,7 +1489,7 @@ namespace Stride.Graphics
             fixed (void* ptrFromData = fromData)
             {
                 // If the Texture is declared as Default usage, we use UpdateSubresource that supports sub-Resource region
-                if (Usage == GraphicsResourceUsage.Default)
+                if (CpuAccess == CpuAccess.None)
                 {
                     if (region is ResourceRegion validRegion)
                     {
@@ -1503,7 +1502,7 @@ namespace Stride.Graphics
                 }
                 else
                 {
-                    var mappedResource = commandList.MapSubResource(resource: this, subResourceIndex, Usage == GraphicsResourceUsage.Dynamic ? MapMode.WriteDiscard : MapMode.Write);
+                    var mappedResource = commandList.MapSubResource(resource: this, subResourceIndex, CpuAccess == CpuAccess.Write ? MapMode.WriteDiscard : MapMode.Write);
                     var box = mappedResource.DataBox;
 
                     // If depth == 1 (like for 1D, 2D, or Cube), then depthStride is not used
@@ -1552,13 +1551,11 @@ namespace Stride.Graphics
         /// </remarks>
         public Texture Clone()
         {
-            var cloneableDescription = textureDescription.ToCloneableDescription();
-
             var texture = GraphicsDevice.IsDebugMode
                 ? new Texture(GraphicsDevice, Name)
                 : new Texture(GraphicsDevice);
 
-            return texture.InitializeFrom(in cloneableDescription, in ViewDescription);
+            return texture.InitializeFrom(in textureDescription, in ViewDescription);
         }
 
         /// <summary>
@@ -1587,21 +1584,18 @@ namespace Stride.Graphics
         ///   (i.e. how it is bound, how can it be read / written, etc.).
         ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
         /// </param>
-        /// <param name="usage">
-        ///   A combination of flags determining how the Texture will be used during rendering.
-        ///   The default is <see cref="GraphicsResourceUsage.Immutable"/>, meaning it will need read access by the GPU.
-        /// </param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
         /// <param name="loadAsSrgb">
         ///   <see langword="true"/> if the Texture should be loaded as an sRGB Texture;
         ///   <see langword="false"/> to load it in its default format.
         /// </param>
         /// <param name="alphaLoadMode">The requested alpha conversion mode.</param>
         /// <returns>The loaded Texture.</returns>
-        public static Texture Load(GraphicsDevice device, Stream stream, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable, bool loadAsSrgb = false, AlphaLoadMode alphaLoadMode = AlphaLoadMode.Preserve)
+        public static Texture Load(GraphicsDevice device, Stream stream, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None, bool loadAsSrgb = false, AlphaLoadMode alphaLoadMode = AlphaLoadMode.Preserve)
         {
             using var image = Image.Load(stream, loadAsSrgb, alphaLoadMode);
 
-            return New(device, image, textureFlags, usage);
+            return New(device, image, textureFlags, cpuAccess);
         }
 
         /// <summary>
@@ -1614,16 +1608,13 @@ namespace Stride.Graphics
         ///   (i.e. how it is bound, how can it be read / written, etc.).
         ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
         /// </param>
-        /// <param name="usage">
-        ///   A combination of flags determining how the Texture will be used during rendering.
-        ///   The default is <see cref="GraphicsResourceUsage.Immutable"/>, meaning it will need read access by the GPU.
-        /// </param>
+        /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
         /// <returns>The loaded Texture.</returns>
         /// <exception cref="ArgumentNullException">
         ///   <paramref name="device"/> is <see langword="null"/>, or
         ///   <paramref name="image"/> is <see langword="null"/>.
         /// </exception>
-        public static Texture New(GraphicsDevice device, Image image, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable)
+        public static Texture New(GraphicsDevice device, Image image, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
         {
             ArgumentNullException.ThrowIfNull(device);
             ArgumentNullException.ThrowIfNull(image);
@@ -1702,7 +1693,7 @@ namespace Stride.Graphics
         public Image GetDataAsImage(CommandList commandList)
         {
             // Directly if this is a staging Resource
-            if (Usage == GraphicsResourceUsage.Staging)
+            if (CpuAccess == CpuAccess.Read)
                 return GetDataAsImage(commandList, stagingTexture: this);
 
             using var stagingTexture = ToStaging();
@@ -1723,8 +1714,8 @@ namespace Stride.Graphics
         {
             ArgumentNullException.ThrowIfNull(stagingTexture);
 
-            if (stagingTexture.Usage != GraphicsResourceUsage.Staging)
-                throw new ArgumentException("Invalid Texture used as staging Resource. It must have GraphicsResourceUsage.Staging", nameof(stagingTexture));
+            if (stagingTexture.CpuAccess != CpuAccess.Read)
+                throw new ArgumentException("Invalid Texture used as staging Resource. It must have CpuAccess.Read", nameof(stagingTexture));
 
             var image = Image.New(stagingTexture.Description);
             try
@@ -2001,17 +1992,17 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Determines the correct <see cref="GraphicsResourceUsage"/> for the provided Texture flags combination.
+        ///   Determines the correct <see cref="CpuAccess"/> for the provided Texture flags combination.
         /// </summary>
-        /// <param name="usage">The current Texture's intended usage.</param>
+        /// <param name="cpuAccess">How the CPU should reach the memory of the Texture.</param>
         /// <param name="flags">The Texture's flags.</param>
-        /// <returns>The adjusted Texture flags.</returns>
-        internal static GraphicsResourceUsage GetUsageWithFlags(GraphicsResourceUsage usage, TextureFlags flags)
+        /// <returns>The adjusted host access.</returns>
+        internal static CpuAccess GetHostAccessWithFlags(CpuAccess cpuAccess, TextureFlags flags)
         {
-            // If we have a Texture supporting Render Target View or Unordered Access View, force GraphicsResourceUsage.Default
+            // A Texture supporting Render Target View or Unordered Access View is in GPU memory
             return flags.HasFlag(TextureFlags.RenderTarget) || flags.HasFlag(TextureFlags.UnorderedAccess)
-                ? GraphicsResourceUsage.Default
-                : usage;
+                ? CpuAccess.None
+                : cpuAccess;
         }
 
         /// <summary>

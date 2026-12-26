@@ -59,8 +59,8 @@ namespace Stride.Graphics.Tests
 
             var indices = new short[] { 0, 1, 2, 0, 2, 3 };
 
-            var vertexBuffer = Buffer.Vertex.New(GraphicsDevice, vertices, GraphicsResourceUsage.Default);
-            var indexBuffer = Buffer.Index.New(GraphicsDevice, indices, GraphicsResourceUsage.Default);
+            var vertexBuffer = Buffer.Vertex.New(GraphicsDevice, vertices, CpuAccess.None);
+            var indexBuffer = Buffer.Index.New(GraphicsDevice, indices, CpuAccess.None);
             var meshDraw = new MeshDraw
             {
                 DrawCount = 4,

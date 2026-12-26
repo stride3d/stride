@@ -55,9 +55,19 @@ namespace Stride.Graphics
         /// <summary>
         ///   Closes and executes the Command List.
         /// </summary>
-        public partial void Flush()
+        public partial GpuSyncPoint Flush()
         {
             NullHelper.ToImplement();
+            return default;
+        }
+
+        /// <summary>
+        ///   Allocates memory that the CPU writes and the GPU reads during the current frame.
+        /// </summary>
+        public TransientAllocation AllocateTransient(int sizeInBytes, int alignment = 16)
+        {
+            NullHelper.ToImplement();
+            return default;
         }
 
         /// <summary>

@@ -20,17 +20,17 @@ public class TestShaderResourceBufferViewFormat : GraphicTestGameBase
             var device = game.GraphicsDevice;
             var data = new int[256];
 
-            var error = Assert.Throws<ArgumentException>(() => Buffer.New(device, data, BufferFlags.ShaderResource, GraphicsResourceUsage.Default));
+            var error = Assert.Throws<ArgumentException>(() => Buffer.New(device, data, BufferFlags.ShaderResource, CpuAccess.None));
             Assert.Equal("viewFormat", error.ParamName);
             Assert.Contains("view format", error.Message);
 
             using var typed = Buffer.New(device, data, BufferFlags.ShaderResource, PixelFormat.R32_UInt);
             Assert.Equal(256, typed.ElementCount);
 
-            using var structured = Buffer.New(device, data, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, GraphicsResourceUsage.Default);
+            using var structured = Buffer.New(device, data, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, CpuAccess.None);
             Assert.Equal(256, structured.ElementCount);
 
-            using var raw = Buffer.New(device, data, BufferFlags.ShaderResource | BufferFlags.RawBuffer, GraphicsResourceUsage.Default);
+            using var raw = Buffer.New(device, data, BufferFlags.ShaderResource | BufferFlags.RawBuffer, CpuAccess.None);
             Assert.Equal(256, raw.ElementCount);
         });
     }

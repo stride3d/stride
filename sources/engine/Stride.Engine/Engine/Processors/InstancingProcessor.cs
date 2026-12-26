@@ -146,7 +146,7 @@ namespace Stride.Engine.Processors
 
         private static Buffer<Matrix4x4> CreateMatrixBuffer(GraphicsDevice graphicsDevice, int elementCount)
         {
-            return Buffer.New<Matrix4x4>(graphicsDevice, elementCount, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, GraphicsResourceUsage.Dynamic);
+            return Buffer.New<Matrix4x4>(graphicsDevice, elementCount, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, CpuAccess.Write);
         }
 
         private void UpdateInstancing(InstancingComponent instancingComponent, InstancingData instancingData)

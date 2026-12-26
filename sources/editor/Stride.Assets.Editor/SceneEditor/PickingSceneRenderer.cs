@@ -89,7 +89,7 @@ namespace Stride.Assets.Editor.SceneEditor
             if (pickingTexture == null)
             {
                 // TODO: Release resources!
-                pickingTexture = Texture.New2D(drawContext.GraphicsDevice, 1, 1, PickingRenderStage.Output.RenderTargetFormat0, TextureFlags.None, 1, GraphicsResourceUsage.Staging);
+                pickingTexture = Texture.New2D(drawContext.GraphicsDevice, 1, 1, PickingRenderStage.Output.RenderTargetFormat0, TextureFlags.None, 1, CpuAccess.Read);
             }
             var inputManager = context.Services.GetSafeServiceAs<InputManager>();
 
