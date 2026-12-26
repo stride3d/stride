@@ -5,7 +5,6 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
-using Avalonia.Media;
 
 namespace Stride.Launcher.Views;
 
@@ -21,6 +20,11 @@ public sealed class SlideOut : Decorator
     // How far the panel is out, as a fraction of its width (0 open, 1 closed), so that it stays out at any window size
     private static readonly StyledProperty<double> ClosedFractionProperty = AvaloniaProperty.Register<SlideOut, double>("ClosedFraction", 1.0);
 
+    static SlideOut()
+    {
+        AffectsArrange<SlideOut>(ClosedFractionProperty);
+    }
+
     public SlideOut()
     {
         ClipToBounds = true;
@@ -35,7 +39,13 @@ public sealed class SlideOut : Decorator
         base.OnPropertyChanged(change);
         if (change.Property == IsOpenProperty)
             SetValue(ClosedFractionProperty, IsOpen ? 0.0 : 1.0);
-        else if (change.Property == ClosedFractionProperty || change.Property == BoundsProperty || change.Property == ChildProperty)
-            Child?.RenderTransform = new TranslateTransform(GetValue(ClosedFractionProperty) * Bounds.Width, 0);
+    }
+
+    // Slides by layout, not with a RenderTransform: only a layout pass updates the effective viewport, which the release notes
+    // use to load the images in view.
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        Child?.Arrange(new Rect(new Point(GetValue(ClosedFractionProperty) * finalSize.Width, 0), finalSize));
+        return finalSize;
     }
 }
