@@ -591,7 +591,7 @@ namespace Stride.Graphics
         /// <summary>Maximum frames the CPU is allowed to be ahead of the GPU (bounds deferred-release queues).</summary>
         internal const int MaxFramesInFlight = 3;
 
-        /// <summary>Maximum frames the CPU is allowed to be ahead of the uploads of the copy queue.</summary>
+        /// <summary>Maximum frames the CPU is allowed to be ahead of the uploads of the copy queues.</summary>
         internal const int MaxFramesOfUploads = 60;
     }
 }

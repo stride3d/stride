@@ -102,8 +102,10 @@ public class TestResourceUploads : BackendTestGameBase
                         buffer.Dispose();
                     }
 
-                    // The native resources wait for the end of their frame
-                    Assert.All(destroyed, entry => Assert.True(Volatile.Read(ref entry.Upload.IsOrphaned)));
+                    // The native resources wait for the end of their frame. An upload is orphaned, or, on the graphics queue,
+                    // taken over by the submission of its batch, which the Dispose of another resource of the batch made
+                    Assert.All(destroyed, entry => Assert.True(Volatile.Read(ref entry.Upload.IsOrphaned) || entry.Upload.IsTakenOver));
+                    Assert.Contains(destroyed, entry => Volatile.Read(ref entry.Upload.IsOrphaned));
 #if STRIDE_GRAPHICS_API_DIRECT3D12
                     Assert.All(destroyed, entry => Assert.True(ReferenceCount(entry.Native) > 1));
 #else
@@ -218,7 +220,8 @@ public class TestResourceUploads : BackendTestGameBase
                 using var empty = Texture.New2D(device, 32, 32, PixelFormat.R8G8B8A8_UNorm);
                 Assert.True(empty.IsUploadComplete);
 
-                using var texture = Texture.New2D(device, 32, 32, PixelFormat.R8G8B8A8_UNorm, new Color[32 * 32]);
+                // 256 KB, above the size of the uploads that go on the graphics queue
+                using var texture = Texture.New2D(device, 256, 256, PixelFormat.R8G8B8A8_UNorm, new Color[256 * 256]);
                 Assert.False(texture.IsUploadComplete);
 
                 // On the graphics queue, the later submissions run after the upload; on a copy queue, the upload has to complete

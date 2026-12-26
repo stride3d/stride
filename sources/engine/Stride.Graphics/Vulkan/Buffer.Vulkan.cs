@@ -358,28 +358,33 @@ namespace Stride.Graphics
             else if (SizeInBytes > 0 && (dataPointer != IntPtr.Zero || clearContents))
             {
                 var uploader = GraphicsDevice.Uploader;
+                var lane = uploader.LaneFor(SizeInBytes);
+                UploadBuffer uploadBuffer = null;
+                var uploadOffset = 0;
+                if (dataPointer != IntPtr.Zero)
+                {
+                    var uploadMemory = lane.AllocateUploadMemory(SizeInBytes, alignment: 0, out uploadBuffer, out uploadOffset);
+                    MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
+                }
+
                 lock (uploader.Lock)
                 {
-                    var commandBuffer = uploader.Record();
+                    var commandBuffer = lane.Record();
 
-                    if (dataPointer != IntPtr.Zero)
+                    if (uploadBuffer is not null)
                     {
-                        var sizeInBytes = bufferDescription.SizeInBytes;
-                        var uploadMemory = uploader.AllocateUploadMemory(sizeInBytes, alignment: 0, out var uploadBuffer, out var uploadOffset);
                         var uploadResource = uploadBuffer.Buffer;
-
-                        MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) sizeInBytes);
 
                         // Barrier
                         PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [
-                            PipelineBarriers.BufferBarrier(uploadResource, VkPipelineStageFlags.Host, VkAccessFlags.HostWrite, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferRead, (ulong) uploadOffset, (ulong) sizeInBytes)]);
+                            PipelineBarriers.BufferBarrier(uploadResource, VkPipelineStageFlags.Host, VkAccessFlags.HostWrite, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferRead, (ulong) uploadOffset, (ulong) SizeInBytes)]);
 
                         // Copy
                         var bufferCopy = new VkBufferCopy
                         {
                             srcOffset = (uint) uploadOffset,
                             dstOffset = 0,
-                            size = (uint) sizeInBytes
+                            size = (uint) SizeInBytes
                         };
                         GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(commandBuffer, uploadResource, NativeBuffer, 1, &bufferCopy);
                     }
@@ -388,7 +393,7 @@ namespace Stride.Graphics
                         GraphicsDevice.NativeDeviceApi.vkCmdFillBuffer(commandBuffer, NativeBuffer, 0, NativeSizeInBytes, 0);
                     }
 
-                    uploader.AddBuffer(this, NativeBuffer, NativeAccessMask, SizeInBytes);
+                    lane.AddBuffer(this, NativeBuffer, NativeAccessMask, SizeInBytes, uploadBuffer);
                 }
             }
             else

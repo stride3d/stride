@@ -405,28 +405,57 @@ namespace Stride.Graphics
                 return;
             }
 
+            var offsetAlignment = GetCopyOffsetAlignment(Format.BlockSize);
+
+            // SlicePitch in a DataBox is the size of one depth slice; for 3D textures the
+            // full subresource size is SlicePitch * Depth. Account for that or the upload
+            // buffer is undersized and slices 1..Depth-1 read stale ring-buffer bytes.
+            // Allocated at the alignment, the subresources need padding only between them, so that a Texture of exactly
+            // UploadBufferPool.BufferSize fits a pooled upload buffer.
+            int totalSize = 0;
+            for (int i = 0; i < dataBoxes.Length; i++)
+            {
+                var mipSlice = i % MipLevelCount;
+                totalSize += (offsetAlignment - totalSize % offsetAlignment) % offsetAlignment;
+                totalSize += dataBoxes[i].SlicePitch * GetMipMapDescription(mipSlice).Depth;
+            }
+
             var uploader = GraphicsDevice.Uploader;
+            var lane = uploader.LaneFor(totalSize, UploadUrgency);
+            var uploadMemory = lane.AllocateUploadMemory(totalSize, offsetAlignment, out var uploadBuffer, out var uploadOffset);
+            var uploadResource = uploadBuffer.Buffer;
+
+            // Copy data boxes to upload buffer. Each copy writes a whole subresource, which every
+            // minImageTransferGranularity of a transfer queue family allows.
+            var copies = new VkBufferImageCopy[dataBoxes.Length];
+            var copyOffset = uploadOffset;
+            for (int i = 0; i < dataBoxes.Length; i++)
+            {
+                int arraySlice = i / MipLevelCount;
+                int mipSlice = i % MipLevelCount;
+                var mipMapDescription = GetMipMapDescription(mipSlice);
+                // Full subresource = one slice (SlicePitch) * Depth; for 2D Depth==1.
+                var subresourceSize = dataBoxes[i].SlicePitch * mipMapDescription.Depth;
+
+                copyOffset += (offsetAlignment - copyOffset % offsetAlignment) % offsetAlignment;
+                MemoryUtilities.CopyWithAlignmentFallback((void*) (uploadMemory + copyOffset - uploadOffset), (void*) dataBoxes[i].DataPointer, (uint) subresourceSize);
+
+                // TODO VULKAN: Check if pitches are valid
+                copies[i] = new VkBufferImageCopy
+                {
+                    bufferOffset = (ulong) copyOffset,
+                    imageSubresource = new VkImageSubresourceLayers(NativeImageAspect, (uint) mipSlice, (uint) arraySlice, layerCount: 1),
+                    bufferRowLength = (uint) (dataBoxes[i].RowPitch * Format.BlockWidth / Format.BlockSize),
+                    bufferImageHeight = (uint) (dataBoxes[i].SlicePitch * Format.BlockHeight / dataBoxes[i].RowPitch),
+                    imageOffset = new VkOffset3D(0, 0, 0),
+                    imageExtent = new VkExtent3D(mipMapDescription.Width, mipMapDescription.Height, mipMapDescription.Depth)
+                };
+                copyOffset += subresourceSize;
+            }
+
             lock (uploader.Lock)
             {
-                var commandBuffer = uploader.Record();
-
-                var offsetAlignment = GetCopyOffsetAlignment(Format.BlockSize);
-
-                // SlicePitch in a DataBox is the size of one depth slice; for 3D textures the
-                // full subresource size is SlicePitch * Depth. Account for that or the upload
-                // buffer is undersized and slices 1..Depth-1 read stale ring-buffer bytes.
-                // Allocated at the alignment, the subresources need padding only between them, so that a Texture of exactly
-                // UploadBufferPool.BufferSize fits a pooled upload buffer.
-                int totalSize = 0;
-                for (int i = 0; i < dataBoxes.Length; i++)
-                {
-                    var mipSlice = i % MipLevelCount;
-                    totalSize += (offsetAlignment - totalSize % offsetAlignment) % offsetAlignment;
-                    totalSize += dataBoxes[i].SlicePitch * GetMipMapDescription(mipSlice).Depth;
-                }
-
-                var uploadMemory = uploader.AllocateUploadMemory(totalSize, offsetAlignment, out var uploadBuffer, out var uploadOffset);
-                var uploadResource = uploadBuffer.Buffer;
+                var commandBuffer = lane.Record();
 
                 // Upload buffer barrier
                 var uploadBarrier = PipelineBarriers.BufferBarrier(uploadResource, VkPipelineStageFlags.Host, VkAccessFlags.HostWrite, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferRead, (ulong) uploadOffset, (ulong) totalSize);
@@ -446,63 +475,34 @@ namespace Stride.Graphics
                                                       VkPipelineStageFlags.Transfer, VkAccessFlags.TransferWrite, VkImageLayout.TransferDstOptimal)]);
                 }
 
-                // Copy data boxes to upload buffer. Each copy writes a whole subresource, which every
-                // minImageTransferGranularity of a transfer queue family allows.
-                for (int i = 0; i < dataBoxes.Length; i++)
+                for (int i = 0; i < copies.Length; i++)
                 {
-                    var slicePitch = dataBoxes[i].SlicePitch;
-
-                    int arraySlice = i / MipLevelCount;
-                    int mipSlice = i % MipLevelCount;
-                    var mipMapDescription = GetMipMapDescription(mipSlice);
-                    // Full subresource = one slice (slicePitch) * Depth; for 2D Depth==1.
-                    var subresourceSize = slicePitch * mipMapDescription.Depth;
-
-                    var padding = (offsetAlignment - uploadOffset % offsetAlignment) % offsetAlignment;
-                    uploadMemory += padding;
-                    uploadOffset += padding;
-
-                    MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) (dataBoxes[i].DataPointer), (uint) subresourceSize);
-
+                    // In the background, the copies of large Textures go in several pieces
+                    var copy = copies[i];
+                    commandBuffer = lane.Record((long) dataBoxes[i].SlicePitch * copy.imageExtent.depth);
                     if (CpuAccess == CpuAccess.Read)
                     {
-                        var copy = new VkBufferCopy
+                        var bufferCopy = new VkBufferCopy
                         {
-                            srcOffset = (ulong) uploadOffset,
+                            srcOffset = copy.bufferOffset,
                             dstOffset = (ulong) ComputeBufferOffset(i, depthSlice: 0),
                             size = (uint) ComputeSubResourceSize(i)
                         };
-
-                        GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(commandBuffer, uploadResource, NativeBuffer, regionCount: 1, &copy);
+                        GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(commandBuffer, uploadResource, NativeBuffer, regionCount: 1, &bufferCopy);
                     }
                     else
                     {
-                        // TODO VULKAN: Check if pitches are valid
-                        var copy = new VkBufferImageCopy
-                        {
-                            bufferOffset = (ulong) uploadOffset,
-                            imageSubresource = new VkImageSubresourceLayers(NativeImageAspect, (uint) mipSlice, (uint) arraySlice, layerCount: 1),
-                            bufferRowLength = (uint) (dataBoxes[i].RowPitch * Format.BlockWidth / Format.BlockSize),
-                            bufferImageHeight = (uint) (dataBoxes[i].SlicePitch * Format.BlockHeight / dataBoxes[i].RowPitch),
-                            imageOffset = new VkOffset3D(0, 0, 0),
-                            imageExtent = new VkExtent3D(mipMapDescription.Width, mipMapDescription.Height, mipMapDescription.Depth)
-                        };
-
-                        // Copy from upload buffer to image
                         GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(commandBuffer, uploadResource, NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
                     }
-
-                    uploadMemory += subresourceSize;
-                    uploadOffset += subresourceSize;
                 }
 
                 IsInitialized = true;
 
                 // The image moves from TransferDstOptimal to its layout after the copies
                 if (CpuAccess == CpuAccess.Read)
-                    uploader.AddBuffer(this, NativeBuffer, NativeAccessMask, totalSize);
+                    lane.AddBuffer(this, NativeBuffer, NativeAccessMask, totalSize, uploadBuffer);
                 else
-                    uploader.AddImage(this, totalSize);
+                    lane.AddImage(this, totalSize, uploadBuffer);
             }
         }
 

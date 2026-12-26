@@ -78,12 +78,20 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   The queue the initial data of the Graphics Resources is uploaded on: a queue of a transfer-only family, or
-        ///   <see cref="GraphicsQueue"/> when the GPU has none or <see cref="UseCopyQueue"/> is off.
+        ///   <see cref="GraphicsQueue"/> when the GPU has none or <see cref="UseCopyQueue"/> is off. Streaming uploads on
+        ///   it in the background.
         /// </summary>
         internal CommandQueue CopyQueue;
 
         /// <summary>
-        ///   Records the initial data of the Graphics Resources and submits it in batches on <see cref="CopyQueue"/>.
+        ///   A second queue of the family of <see cref="CopyQueue"/>, for the uploads a frame needs too large for
+        ///   <see cref="GraphicsQueue"/>, so that they don't wait behind the background uploads; <see cref="CopyQueue"/>
+        ///   when the family has a single queue. In the same family, the uploads need no other ownership transfer.
+        /// </summary>
+        internal CommandQueue UrgentCopyQueue;
+
+        /// <summary>
+        ///   Records the initial data of the Graphics Resources and submits it in batches on the graphics and copy queues.
         /// </summary>
         internal ResourceUploader Uploader;
 
@@ -304,13 +312,14 @@ namespace Stride.Graphics
             ulong frame;
             lock (Uploader.Lock)
             {
-                Uploader.SubmitLocked();
+                Uploader.SubmitFrameLocked();
                 var copyEnd = CopyQueue != GraphicsQueue ? CopyQueue.Fence.LastSignaled : default;
+                var urgentCopyEnd = UrgentCopyQueue != CopyQueue ? UrgentCopyQueue.Fence.LastSignaled : default;
                 lock (GraphicsQueue.Lock)
-                    frame = Frames.EndFrame(Uploader.TakeOverAndSignal(), copyEnd);
+                    frame = Frames.EndFrame(Uploader.TakeOverAndSignal(), copyEnd, urgentCopyEnd);
             }
 
-            // Throttle CPU ahead of GPU so the deferred-release queue stays bounded. The copy queue may be many more frames
+            // Throttle CPU ahead of GPU so the deferred-release queue stays bounded. The copy queues may be many more frames
             // behind: a long upload doesn't hold the rendering back
             if (frame >= (ulong)MaxFramesInFlight)
             {
@@ -382,6 +391,8 @@ namespace Stride.Graphics
 
             // The command lists can use the resources whose upload is in the batch
             Uploader.Submit();
+            for (int i = 0; i < count; i++)
+                Uploader.SubmitUsed(commandLists[i].UploadUses);
 
             ulong commandListFenceValue;
             GpuSyncPoint syncPoint;
@@ -394,7 +405,7 @@ namespace Stride.Graphics
                 submittedUploadUses.Clear();
                 for (int i = 0; i < count; i++)
                     submittedUploadUses.Add(commandLists[i].UploadUses);
-                if (Uploader.TakeOver(CollectionsMarshal.AsSpan(submittedUploadUses), commandListFenceValue, out var uploadWait) is { } handover)
+                if (Uploader.TakeOver(CollectionsMarshal.AsSpan(submittedUploadUses), commandListFenceValue, out var uploadWaits) is { } handover)
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(handover);
 
                 for (int i = 0; i < count; i++)
@@ -404,7 +415,7 @@ namespace Stride.Graphics
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandLists[i].NativeCommandBuffer);
                 }
 
-                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWait);
+                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWaits);
                 for (int i = 0; i < count; i++)
                     SetWriteSyncPoints(commandLists[i], syncPoint);
 
@@ -568,14 +579,18 @@ namespace Stride.Graphics
                     break;
                 }
             }
+            // A second queue of the family for the urgent uploads, at the same priority: a higher one changed nothing on
+            // the GPUs measured
+            var copyQueueCount = copyFamilyIndex >= 0 ? Math.Min(2u, queueFamilies[copyFamilyIndex].queueCount) : 0u;
+            var copyQueuePriorities = stackalloc float[2];
             if (copyFamilyIndex >= 0)
             {
                 queueCreateInfos[queueCreateInfoCount++] = new VkDeviceQueueCreateInfo
                 {
                     sType = VkStructureType.DeviceQueueCreateInfo,
                     queueFamilyIndex = (uint) copyFamilyIndex,
-                    queueCount = 1,
-                    pQueuePriorities = &queuePriorities,
+                    queueCount = copyQueueCount,
+                    pQueuePriorities = copyQueuePriorities,
                 };
             }
 
@@ -797,6 +812,7 @@ namespace Stride.Graphics
 
             GraphicsQueue = new CommandQueue(this, familyIndex: 0, queueIndex: 0);
             CopyQueue = copyFamilyIndex >= 0 ? new CommandQueue(this, (uint) copyFamilyIndex, queueIndex: 0) : GraphicsQueue;
+            UrgentCopyQueue = copyQueueCount > 1 ? new CommandQueue(this, (uint) copyFamilyIndex, queueIndex: 1) : CopyQueue;
             if (copyFamilyIndex >= 0)
             {
                 // The uploads copy whole subresources, which any granularity allows
@@ -805,7 +821,7 @@ namespace Stride.Graphics
             }
 
             UploadBuffers = new UploadBufferPool(this);
-            Uploader = new ResourceUploader(this, CopyQueue);
+            Uploader = new ResourceUploader(this, CopyQueue, UrgentCopyQueue);
             layoutCorrectionCommandBuffers = new CommandBufferPool(this, false);
 
             DescriptorPools = new HeapPool(this, true);
@@ -861,7 +877,7 @@ namespace Stride.Graphics
         /// </summary>
         partial void WaitForGPUIdle()
         {
-            Uploader.Submit();
+            Uploader.SubmitAll();
             WaitIdle();
         }
 
@@ -945,6 +961,8 @@ namespace Stride.Graphics
 
             Uploader.Dispose();
             UploadBuffers.Dispose();
+            if (UrgentCopyQueue != CopyQueue)
+                UrgentCopyQueue.Dispose();
             if (CopyQueue != GraphicsQueue)
                 CopyQueue.Dispose();
             GraphicsQueue.Dispose();
@@ -1043,6 +1061,7 @@ namespace Stride.Graphics
         {
             // The command list can use the resources whose upload is in the batch
             Uploader.Submit();
+            Uploader.SubmitUsed(commandList.UploadUses);
 
             ulong commandListFenceValue;
             GpuSyncPoint syncPoint;
@@ -1054,13 +1073,13 @@ namespace Stride.Graphics
                 // Submit commands, after the handover of the uploads and the barriers that bring what it assumed into place
                 var commandBufferInfos = stackalloc VkCommandBufferSubmitInfo[3];
                 var commandBufferCount = 0;
-                if (Uploader.TakeOver(new ReadOnlySpan<List<PendingUpload>>(in commandList.UploadUses), commandListFenceValue, out var uploadWait) is { } handover)
+                if (Uploader.TakeOver(new ReadOnlySpan<List<PendingUpload>>(in commandList.UploadUses), commandListFenceValue, out var uploadWaits) is { } handover)
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(handover);
                 if (CorrectAssumedLayouts(commandList.RecordedTransitions, commandListFenceValue) is { } correction)
                     commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(correction);
                 commandBufferInfos[commandBufferCount++] = CommandBufferSubmit(commandList.NativeCommandBuffer);
 
-                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWait);
+                syncPoint = GraphicsQueue.Submit(commandBufferInfos, (uint)commandBufferCount, uploadWaits);
                 SetWriteSyncPoints(commandList, syncPoint);
 
                 if (IsDebugMode)

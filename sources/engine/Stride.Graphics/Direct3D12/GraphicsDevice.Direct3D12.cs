@@ -115,12 +115,19 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   The queue the initial data of the Graphics Resources is uploaded on: a copy queue, or <see cref="GraphicsQueue"/>
-        ///   when <see cref="UseCopyQueue"/> is off.
+        ///   when <see cref="UseCopyQueue"/> is off. Streaming uploads on it in the background.
         /// </summary>
         internal CommandQueue CopyQueue;
 
         /// <summary>
-        ///   Records the initial data of the Graphics Resources and submits it in batches on <see cref="CopyQueue"/>.
+        ///   A second copy queue, for the uploads a frame needs too large for <see cref="GraphicsQueue"/>, so that they
+        ///   don't wait behind the background uploads of <see cref="CopyQueue"/>; <see cref="GraphicsQueue"/> when
+        ///   <see cref="UseCopyQueue"/> is off.
+        /// </summary>
+        internal CommandQueue UrgentCopyQueue;
+
+        /// <summary>
+        ///   Records the initial data of the Graphics Resources and submits it in batches on the graphics and copy queues.
         /// </summary>
         internal ResourceUploader Uploader;
 
@@ -306,13 +313,14 @@ namespace Stride.Graphics
             ulong frame;
             lock (Uploader.Lock)
             {
-                Uploader.SubmitLocked();
+                Uploader.SubmitFrameLocked();
                 var copyEnd = CopyQueue != GraphicsQueue ? CopyQueue.Fence.LastSignaled : default;
+                var urgentCopyEnd = UrgentCopyQueue != CopyQueue ? UrgentCopyQueue.Fence.LastSignaled : default;
                 lock (GraphicsQueue.Lock)
-                    frame = Frames.EndFrame(Uploader.TakeOverAndSignal(), copyEnd);
+                    frame = Frames.EndFrame(Uploader.TakeOverAndSignal(), copyEnd, urgentCopyEnd);
             }
 
-            // Throttle CPU ahead of GPU so the deferred-release queue stays bounded. The copy queue may be many more frames
+            // Throttle CPU ahead of GPU so the deferred-release queue stays bounded. The copy queues may be many more frames
             // behind: a long upload doesn't hold the rendering back
             if (frame >= (ulong)MaxFramesInFlight)
             {
@@ -353,6 +361,8 @@ namespace Stride.Graphics
 
             // The Command Lists can use the resources whose upload is in the batch
             Uploader.Submit();
+            for (int index = 0; index < count; index++)
+                Uploader.SubmitUsed(commandLists[index].UploadUses);
 
             ulong commandListFenceValue;
             GpuSyncPoint syncPoint;
@@ -601,9 +611,11 @@ namespace Stride.Graphics
             DepthStencilViewAllocator = new DescriptorAllocator(this, DescriptorHeapType.Dsv);
             RenderTargetViewAllocator = new DescriptorAllocator(this, DescriptorHeapType.Rtv);
 
+            // Both copy queues at normal priority: a higher one changed nothing on the GPUs measured
             CopyQueue = UseCopyQueue ? new CommandQueue(this, CommandListType.Copy) : GraphicsQueue;
+            UrgentCopyQueue = UseCopyQueue ? new CommandQueue(this, CommandListType.Copy) : GraphicsQueue;
             UploadBuffers = new UploadBufferPool(this);
-            Uploader = new ResourceUploader(this, CopyQueue);
+            Uploader = new ResourceUploader(this, CopyQueue, UrgentCopyQueue);
 
             drawCommandSignature = CreateCommandSignature(IndirectArgumentType.Draw, (uint) sizeof(DrawArguments));
             drawIndexedCommandSignature = CreateCommandSignature(IndirectArgumentType.DrawIndexed, (uint) sizeof(DrawIndexedArguments));
@@ -716,9 +728,11 @@ namespace Stride.Graphics
             if (nativeDevice is null || nativeDevice->GetDeviceRemovedReason() < 0)
                 return;
 
-            Uploader.Submit();
+            Uploader.SubmitAll();
             if (CopyQueue != GraphicsQueue && !CopyQueue.Signal().Wait(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] Copy queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown.");
+            if (UrgentCopyQueue != CopyQueue && !UrgentCopyQueue.Signal().Wait(GpuIdleTimeoutMs))
+                Log.Error($"[D3D12] Urgent copy queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown.");
             if (!GraphicsQueue.Signal().Wait(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] GPU queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown. A pending Present whose window was already destroyed can never complete.");
         }
@@ -756,6 +770,8 @@ namespace Stride.Graphics
         {
             Uploader.Dispose();
             UploadBuffers.Dispose();
+            if (UrgentCopyQueue != GraphicsQueue)
+                UrgentCopyQueue.Dispose();
             if (CopyQueue != GraphicsQueue)
                 CopyQueue.Dispose();
             GraphicsQueue.Dispose();
@@ -1051,6 +1067,7 @@ namespace Stride.Graphics
         {
             // The Command List can use the resources whose upload is in the batch
             Uploader.Submit();
+            Uploader.SubmitUsed(commandList.UploadUses);
 
             ulong commandListFenceValue;
             GpuSyncPoint syncPoint;
