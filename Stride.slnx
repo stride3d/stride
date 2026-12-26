@@ -92,6 +92,7 @@
     <Project Path="sources/shared/Stride.Core.ShellHelper/Stride.Core.ShellHelper.shproj" />
   </Folder>
   <Folder Name="/22-StrideRuntime.Shaders/">
+    <Project Path="sources/shaders/Stride.Shaders.Benchmarks/Stride.Shaders.Benchmarks.csproj" />
     <Project Path="sources/shaders/Stride.Shaders.Compilers/Stride.Shaders.Compilers.csproj" />
     <Project Path="sources/shaders/Stride.Shaders.Effects/Stride.Shaders.Effects.csproj" />
     <Project Path="sources/shaders/Stride.Shaders.Generators.Internal/Stride.Shaders.Generators.Internal.csproj" />

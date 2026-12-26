@@ -12,10 +12,7 @@ public class LiteralFoldingTests
 {
     static Expression Parse(string text)
     {
-        var scanner = new Scanner(text);
-        var result = new ParseResult();
-        Assert.True(ExpressionParser.Expression(ref scanner, result, out var parsed), text);
-        Assert.True(scanner.IsEof, text);
+        Assert.True(SDSLParser.TryParseExpression(text, out var parsed), text);
         return parsed;
     }
 
