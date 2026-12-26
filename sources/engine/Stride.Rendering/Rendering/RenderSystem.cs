@@ -74,6 +74,41 @@ namespace Stride.Rendering
         public EffectSystem EffectSystem { get; private set; }
 
         /// <summary>
+        /// Scales every <see cref="ModelLod.ScreenSize"/> of the models, the Cull size too.
+        /// </summary>
+        /// <remarks>Applies to the models drawn by this render system; each graphics compositor has its own.</remarks>
+        /// <value>
+        /// The scale, 1 by default. A larger scale draws coarser levels and culls sooner. A change applies to the next frame.
+        /// </value>
+        public float LodScreenSizeScale { get; set; } = 1.0f;
+
+        /// <summary>
+        /// Draws every model with LOD at this level, whatever its Screen size and Cull size. For debugging.
+        /// </summary>
+        /// <remarks>Applies to the models drawn by this render system; each graphics compositor has its own.</remarks>
+        /// <value>
+        /// The LOD level, or <c>null</c> (default) to pick by Screen size. A model with fewer levels draws its last one.
+        /// A change applies to the next frame.
+        /// </value>
+        public int? ForcedLodLevel { get; set; }
+
+        /// <summary>
+        /// Keeps the LOD level which every view has for each model, so that the camera can move without switches. For debugging.
+        /// </summary>
+        /// <remarks>Applies to the models drawn by this render system; each graphics compositor has its own.</remarks>
+        /// <value>
+        /// <c>false</c> by default. A culled model stays culled. A view without a level for a model picks one and keeps it.
+        /// <see cref="ForcedLodLevel"/> has priority.
+        /// </value>
+        public bool FreezeLodLevels { get; set; }
+
+        /// <summary>
+        /// The margin around a LOD threshold, as a fraction of it, in which a view keeps its previous level (hysteresis).
+        /// </summary>
+        /// <remarks>Only tests change it.</remarks>
+        internal float LodMargin { get; set; } = 0.1f;
+
+        /// <summary>
         /// List of views.
         /// </summary>
         public FastTrackingCollection<RenderView> Views { get; } = new FastTrackingCollection<RenderView>();

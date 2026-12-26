@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 #nullable enable
 
+using System.Collections;
 using System.Collections.Generic;
 using Stride.Assets.Models;
 using Stride.Assets.Presentation.ViewModels;
@@ -15,6 +16,28 @@ internal sealed class ModelAssetNodeUpdater : AssetNodePresenterUpdaterBase
 {
     protected override void UpdateNode(IAssetNodePresenter node)
     {
+        // Models and prefab models have the same LOD level entries, a LOD model has one entry per level too
+        var levelsName = node.Asset?.Asset switch
+        {
+            ModelAsset or PrefabModelAsset => nameof(ModelAsset.Lods),
+            LodModelAsset => nameof(LodModelAsset.Levels),
+            _ => null,
+        };
+        if (levelsName is not null && node.Parent?.Name == levelsName && !node.Index.IsEmpty)
+        {
+            var level = node.Index.Int;
+            var isLast = level == ((ICollection)node.Parent.Value).Count - 1;
+            // Only a LOD model knows that its last entry is the last level
+            var cullSize = node.Asset?.Asset is LodModelAsset ? "(Cull size)" : "/ Cull size";
+            node.DisplayName = isLast ? $"Level {level} {cullSize}" : $"Level {level}";
+            // The entry of a Model is edited as its Screen size, the entry of a LOD model holds it next to the model
+            var screenSize = node.Value is LodModelLevel ? node[nameof(LodModelLevel.ScreenSize)] : node;
+            screenSize.AttachedProperties.Set(NumericData.MinimumKey, 0f);
+            // The entry of a LOD model shows its model and Screen size only when expanded
+            if (node.Value is LodModelLevel)
+                node.AttachedProperties.Set(DisplayData.AutoExpandRuleKey, ExpandRule.Once);
+        }
+
         if (node.Asset is not ModelViewModel)
             return;
 

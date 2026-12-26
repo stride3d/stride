@@ -4,7 +4,7 @@
 # define ModelTransformUsage 0
 #endif
 
-shader TransformationInstancing : TransformationBase, Transformation
+shader TransformationInstancing : TransformationInstanceIndex, TransformationBase, Transformation
 {
     struct InstanceTransform
     {

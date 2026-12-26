@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Runtime.CompilerServices;
 using Stride.Assets.Editor.Templates;
 using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Assets.Effect;
@@ -108,6 +109,28 @@ public sealed class AssetTemplateGeneratorTests
         Assert.Equal(AssetsSessionFixture.Url("Cube"), cube.Url);
         var model = Assert.IsType<ProceduralModelAsset>(cube.Asset);
         Assert.IsType<CubeProceduralModel>(model.Type);
+    }
+
+    [Fact]
+    public async Task TheLodModelTemplateOfTheStridePackageCreatesALodModel()
+    {
+        await using var fixture = await OpenAsync();
+        var log = new LoggerResult();
+        var package = Package.Load(log, StrideTemplatesPackagePath(), new PackageLoadParameters { LoadAssemblyReferences = false, AutoCompileProjects = false })!;
+        var description = package.Templates.OfType<TemplateAssetDescription>().Single(x => x.AssetTypeName == nameof(LodModelAsset));
+        var template = new TemplateDescriptionViewModel(fixture.ServiceProvider, description);
+
+        var assets = await fixture.Session.Dispatcher.InvokeTask(() => fixture.Session.AssetCollection.RunAssetTemplateAsync(template, null));
+
+        var lodModel = Assert.Single(assets);
+        Assert.Equal(AssetsSessionFixture.Url("LodModel"), lodModel.Url);
+        Assert.Empty(Assert.IsType<LodModelAsset>(lodModel.Asset).Levels);
+        Assert.Equal("Model", description.Group);
+    }
+
+    private static string StrideTemplatesPackagePath([CallerFilePath] string testFile = "")
+    {
+        return Path.Combine(Path.GetDirectoryName(testFile)!, "..", "..", "Stride.Assets.Templates", "Stride.Assets.Templates.sdpkg");
     }
 
     [Fact]

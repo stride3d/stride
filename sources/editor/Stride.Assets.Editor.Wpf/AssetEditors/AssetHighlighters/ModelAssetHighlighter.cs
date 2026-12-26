@@ -18,10 +18,11 @@ using Stride.Assets.Editor.SceneEditor;
 namespace Stride.Assets.Presentation.AssetEditors.AssetHighlighters
 {
     /// <summary>
-    /// The <see cref="AssetHighlighter"/> for <see cref="ModelAsset"/> and <see cref="ProceduralModelAsset"/>.
+    /// The <see cref="AssetHighlighter"/> for <see cref="ModelAsset"/>, <see cref="ProceduralModelAsset"/> and <see cref="LodModelAsset"/>.
     /// </summary>
     [AssetHighlighter(typeof(ModelAsset))]
     [AssetHighlighter(typeof(ProceduralModelAsset))]
+    [AssetHighlighter(typeof(LodModelAsset))]
     public class ModelAssetHighlighter : AssetHighlighter
     {
         private readonly Dictionary<Mesh, Color4> highlightedMeshes = new Dictionary<Mesh, Color4>();

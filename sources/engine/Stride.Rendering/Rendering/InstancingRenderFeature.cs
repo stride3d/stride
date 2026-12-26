@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Stride.Core;
@@ -10,7 +11,6 @@ using Stride.Core.Mathematics;
 using Stride.Core.Threading;
 using Stride.Graphics;
 using Buffer = Stride.Graphics.Buffer;
-using System.Numerics;
 
 namespace Stride.Rendering
 {
@@ -40,6 +40,10 @@ namespace Stride.Rendering
 
         private StaticObjectPropertyKey<RenderEffect> renderEffectKey;
         private LogicalGroupReference instancingResourceGroupKey;
+        private LogicalGroupReference instanceIndicesResourceGroupKey;
+
+        // The list 0, 1, 2... of the draws without per-instance LOD
+        private Buffer<uint> sequentialIndexBuffer;
 
         private Dictionary<Buffer, bool> bufferUploaded = new Dictionary<Buffer, bool>();
 
@@ -49,6 +53,15 @@ namespace Stride.Rendering
             renderObjectInstancingDataInfoKey = RootRenderFeature.RenderData.CreateStaticObjectKey<InstancingData>();
             renderEffectKey = ((RootEffectRenderFeature)RootRenderFeature).RenderEffectKey;
             instancingResourceGroupKey = ((RootEffectRenderFeature)RootRenderFeature).CreateDrawLogicalGroup("Instancing");
+            instanceIndicesResourceGroupKey = ((RootEffectRenderFeature)RootRenderFeature).CreateDrawLogicalGroup("InstanceIndices");
+        }
+
+        /// <inheritdoc/>
+        protected override void Destroy()
+        {
+            sequentialIndexBuffer?.Dispose();
+            sequentialIndexBuffer = null;
+            base.Destroy();
         }
 
         /// <inheritdoc/>
@@ -165,6 +178,9 @@ namespace Stride.Rendering
         {
             var renderObjectInstancingData = RootRenderFeature.RenderData.GetData(renderObjectInstancingDataInfoKey);
 
+            int frame = RenderSystem.FrameCounter;
+            int maxInstanceCount = 0;
+
             // Upload buffers data per render object
             foreach (var renderObject in RootRenderFeature.RenderObjects)
             {
@@ -175,7 +191,10 @@ namespace Stride.Rendering
                 if (renderMesh == null)
                     continue;
 
+                renderMesh.RenderModel?.Instancing?.DisposeStaleViews(frame);
+
                 ref var instancingData = ref renderObjectInstancingData[renderMesh.StaticObjectNode];
+                maxInstanceCount = Math.Max(maxInstanceCount, instancingData.InstanceCount);
 
                 if (instancingData.InstanceCount <= 0 || instancingData.BuffersManagedByUser || !bufferUploaded.TryGetValue(instancingData.InstanceWorldBuffer, out var uploaded) || uploaded)
                     continue;
@@ -185,6 +204,8 @@ namespace Stride.Rendering
 
                 bufferUploaded[instancingData.InstanceWorldBuffer] = true;
             }
+
+            GrowSequentialIndexBuffer(context.GraphicsDevice, maxInstanceCount);
 
             // Assign buffers to render node
             foreach (var renderNode in ((RootEffectRenderFeature)RootRenderFeature).RenderNodes)
@@ -197,7 +218,8 @@ namespace Stride.Rendering
                     continue;
 
                 var group = perDrawLayout.GetLogicalGroup(instancingResourceGroupKey);
-                if (group.DescriptorEntryStart == -1)
+                var indicesGroup = perDrawLayout.GetLogicalGroup(instanceIndicesResourceGroupKey);
+                if (group.DescriptorEntryStart == -1 || indicesGroup.DescriptorEntryStart == -1)
                     continue;
                 
                 var renderMesh = renderNode.RenderObject as RenderMesh;
@@ -207,10 +229,83 @@ namespace Stride.Rendering
                 ref var instancingData = ref renderObjectInstancingData[renderMesh.StaticObjectNode];
 
                 if (instancingData.InstanceCount > 0)
-                { 
+                {
+                    var indexBuffer = sequentialIndexBuffer;
+
+                    var renderModel = renderMesh.RenderModel;
+                    if (renderModel.UsesInstanceLod)
+                    {
+                        var instancing = renderModel.Instancing;
+                        var lodView = renderNode.RenderView.LodView ?? renderNode.RenderView;
+                        var entry = instancing.GetViewInstances(lodView);
+                        int level = renderMesh.Mesh.LodLevel;
+                        // A view draws nothing for a level without instances
+                        if (entry == null || level >= entry.Counts.Length || entry.Counts[level] == 0)
+                            continue;
+
+                        if (entry.UploadedFrame != frame)
+                        {
+                            Upload(context, entry);
+                            entry.UploadedFrame = frame;
+                        }
+                        indexBuffer = entry.IndexBuffers[level];
+                    }
+
                     renderNode.Resources.DescriptorSet.SetShaderResourceView(group.DescriptorEntryStart, instancingData.InstanceWorldBuffer);
                     renderNode.Resources.DescriptorSet.SetShaderResourceView(group.DescriptorEntryStart + 1, instancingData.InstanceWorldInverseBuffer);
+                    renderNode.Resources.DescriptorSet.SetShaderResourceView(indicesGroup.DescriptorEntryStart, indexBuffer);
                 }
+            }
+        }
+
+        // The capacity doubles, so that a growing instance count does not create a buffer every frame
+        private void GrowSequentialIndexBuffer(GraphicsDevice graphicsDevice, int count)
+        {
+            if (count == 0 || (sequentialIndexBuffer != null && sequentialIndexBuffer.ElementCount >= count))
+                return;
+
+            var indices = new uint[BitOperations.RoundUpToPowerOf2((uint)count)];
+            for (int i = 0; i < indices.Length; i++)
+                indices[i] = (uint)i;
+
+            sequentialIndexBuffer?.Dispose();
+            sequentialIndexBuffer = Buffer.New(graphicsDevice, indices, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, GraphicsResourceUsage.Default);
+        }
+
+        // Writes the indices of the instances of each level into the buffer of that level
+        private unsafe void Upload(RenderDrawContext context, RenderInstancing.ViewInstances entry)
+        {
+            var counts = entry.Counts;
+            if (entry.IndexBuffers.Length < counts.Length)
+                Array.Resize(ref entry.IndexBuffers, counts.Length);
+
+            for (int level = 0; level < counts.Length; level++)
+            {
+                int count = counts[level];
+                if (count == 0)
+                    continue;
+
+                var indexBuffer = entry.IndexBuffers[level];
+                if (indexBuffer == null || indexBuffer.ElementCount < count)
+                {
+                    indexBuffer?.Dispose();
+
+                    int capacity = (int)BitOperations.RoundUpToPowerOf2((uint)count);
+                    indexBuffer = Buffer.New<uint>(context.GraphicsDevice, capacity, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, GraphicsResourceUsage.Dynamic);
+                    entry.IndexBuffers[level] = indexBuffer;
+                }
+
+                var mappedIndices = context.CommandList.MapSubResource(indexBuffer, 0, MapMode.WriteDiscard);
+                var indices = (uint*)mappedIndices.DataBox.DataPointer;
+
+                int index = 0;
+                for (int i = 0; i < entry.InstanceCount; i++)
+                {
+                    if (entry.Levels[i] == level)
+                        indices[index++] = (uint)i;
+                }
+
+                context.CommandList.UnmapSubResource(mappedIndices);
             }
         }
     }

@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Stride.Core;
@@ -150,6 +151,16 @@ namespace Stride.Rendering
             var modelViewHierarchy = modelComponent.Skeleton;
             var nodeTransformations = modelViewHierarchy.NodeTransformations;
 
+            var screenSizeSphere = modelComponent.BoundingSphere;
+            if (renderModel.UsesLod)
+            {
+                // The radius of the component sphere changes with the animation, so only its center is used
+                var modelSphere = new BoundingSphere(default, renderModel.Model.GetDefaultPoseRadius());
+                var entityWorld = nodeTransformations[0].LocalMatrix;
+                screenSizeSphere.Radius = BoundingSphere.Transform(modelSphere, entityWorld).Radius;
+            }
+            renderModel.BoundingSphere = screenSizeSphere;
+
             for (int sourceMeshIndex = 0; sourceMeshIndex < renderModel.Materials.Length; sourceMeshIndex++)
             {
                 var passes = renderModel.Materials[sourceMeshIndex].MeshCount;
@@ -223,6 +234,7 @@ namespace Stride.Rendering
 
             // Check materials
             var modelComponentMaterials = modelComponent.Materials;
+            renderModel.LodLevelCount = 1;
             for (int sourceMeshIndex = 0; sourceMeshIndex < model.Meshes.Count; sourceMeshIndex++)
             {
                 ref var material = ref renderModel.Materials[sourceMeshIndex];
@@ -234,6 +246,9 @@ namespace Stride.Rendering
                 // If material changed or its number of pass changed, trigger a full regeneration of RenderMeshes (note: we could do partial later)
                 if ((newMaterial?.Passes.Count ?? 1) != material.MeshCount)
                     goto RegenerateMeshes;
+
+                var meshLevelCount = model.Meshes[sourceMeshIndex].LodLevel + 1;
+                renderModel.LodLevelCount = Math.Max(renderModel.LodLevelCount, meshLevelCount);
 
                 // Update materials
                 material.Material = newMaterial;
@@ -247,6 +262,8 @@ namespace Stride.Rendering
             return;
 
         RegenerateMeshes:
+            if (renderModel.Model != model)
+                renderModel.ForgetLodLevels();
             renderModel.Model = model;
 
             // Remove old meshes
@@ -268,6 +285,7 @@ namespace Stride.Rendering
             // Count meshes
             var materialMeshCount = 0;
             renderModel.Materials = new RenderModel.MaterialInfo[model.Meshes.Count];
+            renderModel.LodLevelCount = 1;
             for (int sourceMeshIndex = 0; sourceMeshIndex < model.Meshes.Count; sourceMeshIndex++)
             {
                 var materialIndex = model.Meshes[sourceMeshIndex].MaterialIndex;
@@ -275,6 +293,8 @@ namespace Stride.Rendering
                 var meshCount = material?.Passes.Count ?? 1;
                 renderModel.Materials[sourceMeshIndex] = new RenderModel.MaterialInfo { Material = material, MeshStartIndex = materialMeshCount, MeshCount = meshCount };
                 materialMeshCount += meshCount;
+                var meshLevelCount = model.Meshes[sourceMeshIndex].LodLevel + 1;
+                renderModel.LodLevelCount = Math.Max(renderModel.LodLevelCount, meshLevelCount);
             }
 
             // Create render meshes
