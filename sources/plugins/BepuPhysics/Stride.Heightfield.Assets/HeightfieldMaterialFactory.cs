@@ -6,6 +6,7 @@ using Stride.Assets.Materials;
 using Stride.Rendering.Materials;
 using Stride.Rendering.Materials.ComputeColors;
 using Stride.Core.Mathematics;
+using Stride.Graphics;
 
 namespace Stride.Heightfield.Assets;
 
@@ -21,19 +22,21 @@ public class HeightfieldMaterialFactory : AssetFactory<MaterialAsset>
                 Displacement = new HeightfieldDisplacementFeature()
                 {
                     Stage = DisplacementMapStage.Domain,
-                    HeightfieldSource = null
+                    HeightfieldSource = null,
                 },
                 Surface = new MaterialNormalMapFeature()
                 {
                     NormalMap = new ComputeTextureColor()
                     {
-                        FallbackValue = new ComputeColor(Color4.White)
+                        FallbackValue = new ComputeColor(Color4.White),
+                        AddressModeU = TextureAddressMode.Clamp,
+                        AddressModeV = TextureAddressMode.Clamp,
                     }
                 },
 
                 Diffuse = new MaterialDiffuseMapFeature()
                 {
-                    DiffuseMap = new ComputeColor(new Color4(0.5f, 0.5f, 0.5f))
+                    DiffuseMap = new ComputeColor(new Color4(0.5f, 0.5f, 0.5f)),
                 },
                 DiffuseModel = new MaterialDiffuseLambertModelFeature(),
             }
