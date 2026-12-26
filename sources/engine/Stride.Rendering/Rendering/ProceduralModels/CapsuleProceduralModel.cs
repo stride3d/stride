@@ -11,27 +11,50 @@ using Stride.Graphics.GeometricPrimitives;
 namespace Stride.Rendering.ProceduralModels
 {
     /// <summary>
-    /// A Capsule descriptor
+    /// Describes how to generate a capsule.
     /// </summary>
+    /// <remarks>
+    /// You can use this class to generate a 3D model of a capsule procedurally using your own parameters.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// var modelDescriptor = new CapsuleProceduralModel(1f, 0.5f);
+    /// Entity.Get&lt;ModelComponent&gt;().Model = modelDescriptor.Generate(Services);
+    /// </code>
+    /// </example>
     [DataContract("CapsuleProceduralModel")]
     [Display("Capsule")]
     public class CapsuleProceduralModel : PrimitiveProceduralModelBase
     {
         /// <summary>
-        /// Initializes a new instance of the Capsule descriptor class.
+        /// Initializes a new instance of the <see cref="CapsuleProceduralModel"/> class with the length of 1, radius of 0.5 and a tessellation factor of 8.
         /// </summary>
-        public CapsuleProceduralModel()
+        public CapsuleProceduralModel() : this(1f, 0.5f) { }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="CapsuleProceduralModel"/> class with a length, radius and an optional tessellation factor.
+        /// </summary>
+        /// <param name="length">Length of the capsule (distance between the centers of two extermity spheres).</param>
+        /// <param name="radius">Radius of the capsule.</param>
+        /// <param name="tessellation">The tessellation factor of the capsule.</param>
+        public CapsuleProceduralModel(float length, float radius, int tessellation = 8)
         {
+            Length = length;
+            Radius = radius;
+            Tessellation = tessellation;
         }
 
         /// <summary>
         /// Gets or sets the length.
         /// </summary>
+        /// <remarks>
+        /// Length is the distance between the center of two extermity spheres and <b>not</b> the total height. The actual height is equal to length + 2 * Radius
+        /// </remarks>
         /// <value>The length.</value>
         /// <userdoc>The length of the capsule. That is the distance between the center of two extremity spheres.</userdoc>
         [DataMember(10)]
-        [DefaultValue(0.5f)]
-        public float Length { get; set; } = 0.5f;
+        [DefaultValue(1f)]
+        public float Length { get; set; }
 
         /// <summary>
         /// Gets or sets the radius of the base of the Capsule.
@@ -39,16 +62,16 @@ namespace Stride.Rendering.ProceduralModels
         /// <value>The radius.</value>
         /// <userdoc>The radius of the capsule.</userdoc>
         [DataMember(20)]
-        [DefaultValue(0.35f)]
-        public float Radius { get; set; } = 0.35f;
+        [DefaultValue(0.5f)]
+        public float Radius { get; set; }
 
         /// <summary>
-        /// Gets or sets the tessellation factor.
+        /// Gets or sets the tessellation factor (default: 8). The higher the value, the smoother the capsule will be.
         /// </summary>
-        /// <userdoc>The tessellation of the capsule. That is the number of polygons composing it.</userdoc>
+        /// <userdoc>The tessellation of the capsule. That is the number of polygons composing it. The higher the value, the smoother the capsule will be.</userdoc>
         [DataMember(30)]
         [DefaultValue(8)]
-        public int Tessellation { get; set; } = 8;
+        public int Tessellation { get; set; }
 
         /// <summary>
         /// Gets or sets the number of vertex rings added along the length, between the two hemispheres.
