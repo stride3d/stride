@@ -28,37 +28,26 @@ public partial class NaturalStringComparer : IComparer<string>
         var splitX = NumericRegex.Split(x.Replace(" ", string.Empty));
         var splitY = NumericRegex.Split(y.Replace(" ", string.Empty));
 
-        var comparer = 0;
-        for (var i = 0; comparer == 0 && i < splitX.Length; i++)
+        // The numbers are at the odd indices
+        for (var i = 0; i < splitX.Length && i < splitY.Length; i++)
         {
-            if (splitY.Length <= i)
-            {
-                // x has more numeric patterns: x > y
-                comparer = 1;
-                break;
-            }
-
-            if (int.TryParse(splitX[i], out var numericX))
-            {
-                if (int.TryParse(splitY[i], out var numericY))
-                {
-                    // both numbers
-                    comparer = numericX - numericY;
-                }
-                else
-                {
-                    // x is a number but y is not
-                    comparer = 1;
-                }
-            }
-            else
-            {
-                // both not numbers, fallback to default string comparison
-                comparer = string.Compare(splitX[i], splitY[i], comparison);
-            }
+            var result = i % 2 == 1 ? CompareNumbers(splitX[i], splitY[i]) : string.Compare(splitX[i], splitY[i], comparison);
+            if (result != 0)
+                return result;
         }
 
-        return comparer;
+        // One string starts with the other: the longer one has more numeric patterns and comes last
+        return splitX.Length.CompareTo(splitY.Length);
+    }
+
+    /// <summary>
+    /// Compares two strings of digits by their value, whatever their length.
+    /// </summary>
+    private static int CompareNumbers(string x, string y)
+    {
+        var digitsX = x.AsSpan().TrimStart('0');
+        var digitsY = y.AsSpan().TrimStart('0');
+        return digitsX.Length != digitsY.Length ? digitsX.Length.CompareTo(digitsY.Length) : digitsX.SequenceCompareTo(digitsY);
     }
 
     [GeneratedRegex("([0-9]+)")]
