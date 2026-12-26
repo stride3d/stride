@@ -22,7 +22,6 @@ public sealed partial class ReleaseNotesViewModel : DispatcherViewModel
     private bool isUnavailable;
 
     private const string RootUrl = "https://doc.stride3d.net";
-    private const string ReleaseNotesFileName = "ReleaseNotes.md";
     private readonly string baseUrl;
     private readonly string releaseNotesFileName;
 
@@ -38,15 +37,14 @@ public sealed partial class ReleaseNotesViewModel : DispatcherViewModel
         baseUrl = $"{RootUrl}/en/release-notes/";
         releaseNotesFileName = $"{Version}.md";
 #if DEBUG
-        if (Environment.CommandLine.ToLowerInvariant().Contains("/previewreleasenotes"))
+        // /previewreleasenotes <file.md> shows a local file in place of the notes of every version
+        var args = Environment.GetCommandLineArgs();
+        var previewIndex = Array.FindIndex(args, x => string.Equals(x, "/previewreleasenotes", StringComparison.OrdinalIgnoreCase));
+        if (previewIndex >= 0 && previewIndex + 1 < args.Length)
         {
-            var launcherPath = AppDomain.CurrentDomain.BaseDirectory;
-            var mdPath = Path.Combine(launcherPath, @"..\..\..\..\..\doc\");
-            if (File.Exists($"{mdPath}{ReleaseNotesFileName}"))
-            {
-                baseUrl = $"file:///{mdPath.Replace("\\", "/")}";
-                releaseNotesFileName = ReleaseNotesFileName;
-            }
+            var fileUrl = new Uri(Path.GetFullPath(args[previewIndex + 1]));
+            baseUrl = new Uri(fileUrl, ".").AbsoluteUri;
+            releaseNotesFileName = fileUrl.Segments[^1];
         }
 #endif
 
