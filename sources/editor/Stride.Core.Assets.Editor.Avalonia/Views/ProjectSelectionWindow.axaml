@@ -12,15 +12,18 @@
         Width="1024" Height="768"
         MinWidth="720" MinHeight="520"
         ShowInTaskbar="False"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"                
+        WindowDecorations="{OnPlatform BorderOnly, macOS=Full}" ExtendClientAreaToDecorationsHint="True">
   <Window.Resources>
     <ResourceDictionary>
-      <ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary.MergedDictionaries>        
+        <ResourceInclude Source="avares://Stride.Core.Presentation.Avalonia/Windows/GeometryResources.axaml"/>
+        <ResourceInclude Source="avares://Stride.Core.Presentation.Avalonia/Windows/TitleBar.axaml" />
         <ResourceInclude Source="avares://Stride.Core.Assets.Editor.Avalonia/Views/ImageResources.axaml"/>
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Window.Resources>
-  <DockPanel Margin="10">
+  <DockPanel Margin="10,32,10,10">
     <!-- Buttons -->
     <DockPanel DockPanel.Dock="Bottom" Margin="10">
       <Button x:Name="BrowseButton" DockPanel.Dock="Left" Padding="20,6"
