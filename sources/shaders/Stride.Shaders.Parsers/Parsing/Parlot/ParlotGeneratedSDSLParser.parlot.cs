@@ -15,7 +15,7 @@ using static Parlot.Fluent.Parsers;
 
 namespace Stride.Shaders.Parsing.Parlot;
 
-public static partial class ParlotGeneratedSDSLParser
+internal static partial class ParlotGeneratedSDSLParser
 {
     private static Parser<T> Opt<T>(Parser<T> parser) where T : class => parser.Else(default(T)!);
 

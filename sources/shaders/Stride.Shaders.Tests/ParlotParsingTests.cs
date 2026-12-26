@@ -66,28 +66,6 @@ public class ParlotParsingTests
         AssertAstEquivalent(custom.AST!, generated.AST!, "BlogPostShader");
     }
 
-    [Fact]
-    public void UseParlotFlagSwitchesParser()
-    {
-        var previous = SDSLParser.UseParlot;
-        try
-        {
-            SDSLParser.UseParlot = false;
-            var legacyResult = SDSLParser.Parse(BlogPostShader);
-
-            SDSLParser.UseParlot = true;
-            var parlotResult = SDSLParser.Parse(BlogPostShader);
-
-            Assert.Empty(legacyResult.Errors);
-            Assert.Empty(parlotResult.Errors);
-            AssertAstEquivalent(legacyResult.AST!, parlotResult.AST!, "UseParlot flag switch");
-        }
-        finally
-        {
-            SDSLParser.UseParlot = previous;
-        }
-    }
-
     [Theory]
     [MemberData(nameof(ParsingTests1.GetShaderFilePaths), MemberType = typeof(ParsingTests1))]
     public void ParseFileMatchesCustomParser(string path)
@@ -157,7 +135,7 @@ public class ParlotParsingTests
     public void DanglingPostfixAccessorIsAnError(string statement)
     {
         var text = "shader Foo { void Bar() { float a = 0; " + statement + " } };";
-        var genResult = ParlotGeneratedSDSLParser.Parse(text);
+        var genResult = SDSLParser.ParseParlot(text);
         Assert.True(genResult.Errors.Count > 0, "Expected a generated parse error for '" + statement + "'");
     }
 
@@ -175,10 +153,207 @@ public class ParlotParsingTests
     public void PostfixAccessorChainParses(string statement)
     {
         var text = "shader Foo { void Bar() { float a = 0; " + statement + " } };";
-        var custom = SDSLParser.Parse(text);
-        var generated = ParlotGeneratedSDSLParser.Parse(text);
+        var custom = SDSLParser.ParseLegacy(text);
+        var generated = SDSLParser.ParseParlot(text);
         Assert.Empty(generated.Errors);
         AssertAstEquivalent(custom.AST!, generated.AST!, statement);
+    }
+
+    [Theory]
+    [InlineData("shader S { SamplerState Linear;", "shader S")]
+    [InlineData("shader S { float4 F() { return 0; }", "shader S")]
+    [InlineData("shader S { cbuffer PerDraw { float a; }", "shader S")]
+    [InlineData("shader S { cbuffer PerDraw { float a;", "cbuffer PerDraw")]
+    [InlineData("shader S { rgroup PerDraw { Texture2D T;", "rgroup PerDraw")]
+    [InlineData("namespace N.M { shader S { };", "namespace N.M")]
+    [InlineData("shader S\n{\n    float4 F()\n    {\n        return 0;", "the block that starts on line 4")]
+    [InlineData("shader S { void F() { switch (1) { case 0: break;", "the switch that starts on line 1")]
+    public void ParlotCodeThatEndsBeforeAClosingBraceSaysSo(string code, string opened)
+    {
+        var error = SDSLParser.ParseParlot(code).Errors[0];
+        Assert.Equal($"SDSL0051: The code ends inside {opened}, before its closing brace. Add the missing '}}'", error.Message);
+        Assert.Equal(code.Length, error.Location.Position);
+    }
+
+    [Theory]
+    [InlineData("shader S { void F() { int triangle=1<2?3:4; } };", "triangle")]
+    [InlineData("shader S { void F() { float4 texture = 0; } };", "texture")]
+    [InlineData("shader S { void F() { int a, line[2]; } };", "line")]
+    [InlineData("shader S { float point; };", "point")]
+    public void ParlotReservedWordAsANameSaysSo(string code, string word)
+    {
+        var errors = SDSLParser.ParseParlot(code).Errors;
+        Assert.StartsWith($"SDSL0048: '{word}' is a reserved word and can't be a name.", errors[0].Message);
+        Assert.DoesNotContain(errors, x => x.Message.StartsWith("SDSL0049"));
+        Assert.EndsWith($": {word}", errors[0].ToString());
+    }
+
+    [Fact]
+    public void ParlotReservedMethodNameKeepsGeneralError()
+    {
+        var errors = SDSLParser.ParseParlot("shader S { float4 point(float4 a) { return a; } };").Errors;
+        Assert.StartsWith("SDSL0001", errors[0].Message);
+    }
+
+    [Theory]
+    [InlineData("shader S { };\nfloat PW <float uimin=1.0;> = 15.0;")]
+    [InlineData("namespace N;\nshader S { };\nfloat PW;")]
+    [InlineData("namespace N { shader S { }; float PW; }")]
+    public void ParlotCodeAfterShaderSaysSo(string code)
+    {
+        var error = SDSLParser.ParseParlot(code).Errors[0];
+        Assert.StartsWith("SDSL0049: Code after the end of shader S.", error.Message);
+        Assert.EndsWith(": float", error.ToString());
+    }
+
+    [Fact]
+    public void ParlotCodeAfterParamsKeepsGeneralError()
+    {
+        var errors = SDSLParser.ParseParlot("params P { bool A; }\nfloat PW;").Errors;
+        Assert.StartsWith("SDSL0001", errors[0].Message);
+    }
+
+    [Theory]
+    [InlineData("return a + ;", ";")]
+    [InlineData("return a +\n}", "}")]
+    [InlineData("return a * (b - );", ")")]
+    [InlineData("float4 c = a + ;", ";")]
+    [InlineData("c = a + ;", ";")]
+    [InlineData("if (a && ) { }", ")")]
+    [InlineData("F(a + );", ")")]
+    [InlineData("return a b;", "b")]
+    [InlineData("int b = 1 }", "}")]
+    public void ParlotErrorIsAtTheBadToken(string statement, string token)
+    {
+        var code = $"shader S\n{{\n    float4 F()\n    {{\n        {statement}\n    }}\n}};";
+        var error = SDSLParser.ParseParlot(code).Errors[0];
+        Assert.EndsWith($": {token}", error.ToString());
+        Assert.Equal(code[..error.Location.Position].Count(c => c == '\n') + 1, error.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("shader S { void F() { return a +", "")]
+    [InlineData("shader S { void F() { return a", "")]
+    [InlineData("shader S { float a", "")]
+    public void ParlotErrorAtEndOfCodeCanBeWritten(string code, string token)
+    {
+        var error = SDSLParser.ParseParlot(code).Errors[0];
+        Assert.EndsWith($": {token}", error.ToString());
+    }
+
+    [Fact]
+    public void ParlotCommentAndTabLocationsMatchFile()
+    {
+        const string code = """
+            // A line comment
+            /* A block comment
+               over three lines */
+            shader S
+            {
+                // Another line comment
+                void F() { /* before */ int x = 1 }
+            };
+            """;
+
+        var error = SDSLParser.ParseParlot(code).Errors[0];
+        Assert.Equal((7, 39), (error.Location.Line, error.Location.Column));
+
+        var tabError = SDSLParser.ParseParlot("shader S\n{\n\tvoid F() {\t/*\tx\t*/\tint y = 1 }\n};").Errors[0];
+        Assert.Equal((3, 31), (tabError.Location.Line, tabError.Location.Column));
+
+        var ok = SDSLParser.ParseParlot(code.Replace("int x = 1 }", "int x = 1; }"));
+        Assert.Empty(ok.Errors);
+        var shader = Assert.IsType<ShaderClass>(Assert.Single(((ShaderFile)ok.AST!).RootDeclarations));
+        Assert.Equal((4, 1), (shader.Info.Line, shader.Info.Column));
+        var declare = shader.Elements.OfType<ShaderMethod>().Single().Body!.Statements.Single();
+        Assert.Equal((7, 29), (declare.Info.Line, declare.Info.Column));
+    }
+
+    [Theory]
+    [InlineData("shader S { rgroup PerMaterial { stage Texture2D ShrinkTexture; stage compose ComputeFloat ShrinkStrength; } };", "Composition ShrinkStrength", "rgroup PerMaterial")]
+    [InlineData("shader S { cbuffer PerDraw { float Scale; compose ComputeColor Color; } };", "Composition Color", "cbuffer PerDraw")]
+    [InlineData("shader S { cbuffer PerDraw { float Scale; [Link(\"X\")] compose ComputeColor Color; } };", "Composition Color", "cbuffer PerDraw")]
+    [InlineData("shader S { cbuffer PerDraw { stage float2 GridSize; stage stream float2 ObjectUV; } };", "Stream ObjectUV", "cbuffer PerDraw")]
+    public void ParlotComposeOrStreamInBufferSaysSo(string code, string member, string block)
+    {
+        var error = SDSLParser.ParseParlot(code).Errors[0];
+        var blockKind = block.Split(' ')[0];
+        Assert.True(error.Message.StartsWith($"SDSL0050: {member} is declared inside {block}, but it is not a member of a {blockKind}. Move it out of the block"), error.ToString());
+    }
+
+    [Fact]
+    public void ParlotOtherWrongBufferMemberKeepsGeneralError()
+    {
+        var error = SDSLParser.ParseParlot("shader S { cbuffer PerDraw { float Scale; 42; } };").Errors[0];
+        Assert.StartsWith("SDSL0001", error.Message);
+    }
+
+    [Theory]
+    [InlineData("float3x1", "float3")]
+    [InlineData("int1x2", "int2")]
+    public void ParlotOneRowOrColumnMatrixConstructorSaysSo(string type, string vectorType)
+    {
+        var errors = SDSLParser.ParseParlot($"shader S {{ float4 F() {{ return {type}(1, 2); }} }};").Errors;
+        Assert.StartsWith($"SDSL0155: {type} (a matrix with one row or one column) is not supported yet. Use {vectorType}.", errors[0].Message);
+    }
+
+    [Theory]
+    [InlineData("typedef float Real;\nshader S { };", 1, 1, "SDSL0324: A typedef outside a shader is not supported. Declare it in the shader that uses it: its name works only in that shader.")]
+    [InlineData("namespace N\n{\n    typedef float Real;\n}\nshader S { };", 3, 5, "SDSL0324: A typedef outside a shader is not supported.")]
+    [InlineData("shader S { float F() { typedef float Real; return 1; } };", 1, 24, "SDSL0324: A typedef in a method is not supported. Declare it in the shader, outside the methods.")]
+    [InlineData("shader S { typedef const float Real; };", 1, 20, "SDSL0324: const in a typedef is not supported. Write const where the type is used.")]
+    [InlineData("shader S { typedef row_major float4x4 T; };", 1, 20, "SDSL0324: row_major in a typedef is not supported. Write row_major where the type is used.")]
+    [InlineData("shader S { typedef column_major float4x4 T; };", 1, 20, "SDSL0324: column_major in a typedef is not supported.")]
+    [InlineData("shader S { typedef struct { float A; } Data; };", 1, 20, "SDSL0324: struct in a typedef is not supported. Declare the struct on its own (struct Name { ... };), then use its name, or write typedef Name OtherName;.")]
+    [InlineData("shader S { struct Data { float A; }; typedef struct Data Other; };", 1, 46, "SDSL0324: struct in a typedef is not supported.")]
+    [InlineData("shader S { typedef int float; };", 1, 24, "SDSL0048: 'float' is a reserved word and can't be a name.")]
+    public void ParlotUnsupportedTypeDefSaysSo(string code, int line, int col, string expectedMessage)
+    {
+        var error = SDSLParser.ParseParlot(code).Errors[0];
+        Assert.Equal((line, col), (error.Location.Line, error.Location.Column));
+        Assert.StartsWith(expectedMessage, error.Message);
+    }
+
+    [Fact]
+    public void ParlotReturnStatementErrorAndEffectParity()
+    {
+        const string badReturn = """
+            shader BadStatement
+            {
+                float4 F()
+                {
+                    return float4(1, 0, 0, 1) + ;
+                }
+            };
+            """;
+        var err = SDSLParser.ParseParlot(badReturn).Errors[0];
+        Assert.Equal((5, 37), (err.Location.Line, err.Location.Column));
+        Assert.Equal("SDSL0041: Expected expression or semi colon", err.Message);
+
+        var brokenEffect = SDSLParser.ParseParlot("shader S { float4 F() { return 0 } };", isEffectFile: true);
+        var brokenShader = SDSLParser.ParseParlot("shader S { float4 F() { return 0 } };", isEffectFile: false);
+        Assert.Equal(brokenShader.Errors.Select(x => x.ToString()), brokenEffect.Errors.Select(x => x.ToString()));
+    }
+
+    [Theory]
+    [InlineData("0u8", "8-bit and 16-bit")]
+    [InlineData("0u16", "8-bit and 16-bit")]
+    [InlineData("0xFFi16", "8-bit and 16-bit")]
+    [InlineData("1i8", "8-bit and 16-bit")]
+    [InlineData("1ux", "Invalid suffix 'ux'")]
+    [InlineData("1uu", "Invalid suffix 'uu'")]
+    [InlineData("1lL", "Invalid suffix 'lL'")]
+    [InlineData("0x10q", "Invalid suffix 'q'")]
+    [InlineData("18446744073709551616", "too large")]
+    [InlineData("0x10000000000000000", "bigger than ulong")]
+    [InlineData("09", null)]
+    [InlineData("0x", null)]
+    public void ParlotInvalidIntegerLiteralReportsExactError(string literal, string? expected)
+    {
+        Assert.False(ParlotGeneratedSDSLParser.TryParseNumber(literal, out _));
+        var error = SDSLParser.ParseParlot($"shader S {{ void F() {{ int x = {literal}; }} }};").Errors[0];
+        if (expected is not null)
+            Assert.Contains(expected, error.Message);
     }
 
     internal static void AssertAstEquivalent(Node expected, Node actual, string context)

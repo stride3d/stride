@@ -97,7 +97,6 @@
     <Project Path="sources/shaders/Stride.Shaders.Effects/Stride.Shaders.Effects.csproj" />
     <Project Path="sources/shaders/Stride.Shaders.Generators.Internal/Stride.Shaders.Generators.Internal.csproj" />
     <Project Path="sources/shaders/Stride.Shaders.Generators/Stride.Shaders.Generators.csproj" />
-    <Project Path="sources/shaders/Stride.Shaders.Parsers.Parlot/Stride.Shaders.Parsers.Parlot.csproj" />
     <Project Path="sources/shaders/Stride.Shaders.Parsers/Stride.Shaders.Parsers.csproj" />
     <Project Path="sources/shaders/Stride.Shaders.Spirv.Generators/Stride.Shaders.Spirv.Generators.csproj" />
     <Project Path="sources/shaders/Stride.Shaders.Spirv/Stride.Shaders.Spirv.csproj" />

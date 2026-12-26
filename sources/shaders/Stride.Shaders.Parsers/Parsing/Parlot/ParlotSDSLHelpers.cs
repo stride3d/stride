@@ -12,7 +12,7 @@ using Stride.Shaders.Spirv;
 
 namespace Stride.Shaders.Parsing.Parlot;
 
-public enum ElementModifierKind : byte
+internal enum ElementModifierKind : byte
 {
     None = 0,
     Stage,
@@ -40,7 +40,7 @@ public enum ElementModifierKind : byte
     ColumnMajor,
 }
 
-public struct ShaderElementModifiers
+internal struct ShaderElementModifiers
 {
     public bool HasMethodOnly;
     public bool HasMemberOnly;
@@ -56,27 +56,27 @@ public struct ShaderElementModifiers
     public StorageClass StorageClass;
 }
 
-public readonly record struct MemberQualifier(Identifier? Semantic, TextLocation? Register);
+internal readonly record struct MemberQualifier(Identifier? Semantic, TextLocation? Register);
 
-public readonly record struct MemberTail(
+internal readonly record struct MemberTail(
     List<Expression>? ArraySize,
     Expression? InitialValue,
     Identifier? Semantic,
     TextLocation? Register);
 
-public readonly record struct IdentPrimaryTail(
+internal readonly record struct IdentPrimaryTail(
     byte Kind,
     ShaderExpressionList? Args);
 
-public readonly record struct MethodBodyOrAbstract(
+internal readonly record struct MethodBodyOrAbstract(
     bool IsAbstract,
     Identifier? ReturnSemantic,
     BlockStatement? Body);
 
-public readonly record struct SamplerBodyOrEmpty(
+internal readonly record struct SamplerBodyOrEmpty(
     List<SamplerStateParameter>? Parameters);
 
-public readonly record struct ElementAfterTypeResult(
+internal readonly record struct ElementAfterTypeResult(
     byte Kind, // 1 = Method, 2 = Sampler, 3 = Member
     IdentifierBase? Qualifier,
     Identifier Name,
@@ -86,7 +86,7 @@ public readonly record struct ElementAfterTypeResult(
     SamplerBodyOrEmpty SamplerBody,
     MemberTail MemberTail);
 
-public readonly record struct AfterIdentTail(
+internal readonly record struct AfterIdentTail(
     byte Kind, // 1 = GenericMethod, 2 = DotMethod, 3 = DirectMethod, 4 = Sampler, 5 = Member
     ShaderExpressionList? GenArgs = null,
     Identifier? SubName = null,
@@ -96,7 +96,7 @@ public readonly record struct AfterIdentTail(
     SamplerBodyOrEmpty Sampler = default,
     MemberTail Member = default);
 
-public readonly record struct ColonTailResult(
+internal readonly record struct ColonTailResult(
     bool IsSampler,
     SamplerBodyOrEmpty Sampler = default,
     Expression? InitialValue = null);
@@ -105,7 +105,7 @@ public readonly record struct ColonTailResult(
 /// AST construction helpers used by the Parlot source-generated SDSL/SDFX parser.
 /// All lexing and token recognition is handled by Parlot's built-in combinators.
 /// </summary>
-public static class ParlotSDSLHelpers
+internal static class ParlotSDSLHelpers
 {
     public const string AsciiIdentifierPart = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
 
@@ -228,7 +228,50 @@ public static class ParlotSDSLHelpers
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static TextLocation CreateLocation(string buffer, int start, int end)
-        => new(buffer.AsMemory(), start..end);
+    {
+        if ((uint)start < (uint)end)
+        {
+            var c = buffer[start];
+            if (c <= ' ' || c == '/')
+                start = SkipLeadingTrivia(buffer, start, end);
+        }
+        return new(buffer.AsMemory(), start..end);
+    }
+
+    internal static int SkipLeadingTrivia(string buffer, int start, int end)
+    {
+        var i = start;
+        while (i < end)
+        {
+            var c = buffer[i];
+            if (c is ' ' or '\t' or '\r' or '\n')
+            {
+                i++;
+                continue;
+            }
+            if (c == '/' && i + 1 < end)
+            {
+                var next = buffer[i + 1];
+                if (next == '/')
+                {
+                    i += 2;
+                    while (i < end && buffer[i] != '\n')
+                        i++;
+                    continue;
+                }
+                if (next == '*')
+                {
+                    i += 2;
+                    while (i + 1 < end && !(buffer[i] == '*' && buffer[i + 1] == '/'))
+                        i++;
+                    i = i + 1 < end ? i + 2 : end;
+                    continue;
+                }
+            }
+            break;
+        }
+        return i;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static TextLocation SpanLocation(TextLocation first, TextLocation last)
@@ -326,6 +369,9 @@ public static class ParlotSDSLHelpers
                     return true;
                 }
             }
+
+            if (SymbolType.IsOneRowOrColumnMatrix(name, out _))
+                return false;
 
             if (KeywordsSet.Contains(name))
                 return false;
@@ -544,17 +590,5 @@ public static class ParlotSDSLHelpers
                 file.RootDeclarations.Add(decl);
         }
         return file;
-    }
-
-    public static ParseResult CreateParseResult(string code, ShaderFile? ast, int errorOffset, string? errorMessage)
-    {
-        var result = new ParseResult { AST = ast };
-        if (ast is null)
-        {
-            var scanner = new Scanner(code);
-            var clampedOffset = Math.Clamp(errorOffset, 0, code.Length);
-            result.Errors.Add(new ParseError(errorMessage ?? SDSLErrorMessages.SDSL0001, new ErrorLocation(scanner, clampedOffset), code.AsMemory()));
-        }
-        return result;
     }
 }

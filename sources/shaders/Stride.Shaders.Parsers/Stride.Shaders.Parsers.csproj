@@ -1,4 +1,4 @@
-<Project>
+﻿<Project>
   <Import Project="$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'Directory.Build.props'))/sdk/Stride.Build.Sdk/Sdk/Sdk.props" />
   <PropertyGroup>
     <TargetFrameworks>$(StrideRuntimeTargetFrameworks)</TargetFrameworks>
@@ -15,8 +15,35 @@
     <PackageReference Include="CommunityToolkit.HighPerformance" PrivateAssets="compile" />
     <!-- SPIRV-Tools: in-process spirv-val + spirv-opt via Stride's combined stride_spirv_tools native library. -->
     <PackageReference Include="Stride.Dependencies.SPIRVTools" />
-    <InternalsVisibleTo Include="Stride.Shaders.Parsers.Parlot" />
+    <InternalsVisibleTo Include="Stride.Shaders.Parsers.ParlotGen" />
+    <InternalsVisibleTo Include="Stride.Shaders.Tests" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="Parsing\Parlot\ParlotGeneratedSDSLParser.parlot.cs" />
+    <None Include="Parsing\Parlot\ParlotGeneratedSDSLParser.parlot.cs" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(ParlotRegen)' == 'true'">
+    <DefineConstants>$(DefineConstants);PARLOT_REGEN</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(ParlotRegen)' == 'true'">
+    <Compile Remove="Parsing\Parlot\Generated\**\*.cs" />
+    <Compile Remove="Parsing\Parlot\ParlotGeneratedSDSLParser.cs" />
+  </ItemGroup>
+
+  <Target Name="_VerifyParlotGeneratedUpToDate" BeforeTargets="CoreCompile" Condition="'$(ParlotRegen)' != 'true'">
+    <PropertyGroup>
+      <_ParlotGrammarFile>$(MSBuildProjectDirectory)\Parsing\Parlot\ParlotGeneratedSDSLParser.parlot.cs</_ParlotGrammarFile>
+      <_ParlotStampFile>$(MSBuildProjectDirectory)\Parsing\Parlot\Generated\ParlotGeneratedSDSLParser.parlot.cs.sha256</_ParlotStampFile>
+      <_ParlotGrammarContent>$([System.IO.File]::ReadAllText('$(_ParlotGrammarFile)').Replace('&#x0D;&#x0A;', '&#x0A;'))</_ParlotGrammarContent>
+      <_ParlotActualHash>$([MSBuild]::StableStringHash('$(_ParlotGrammarContent)', 'Sha256'))</_ParlotActualHash>
+      <_ParlotExpectedHash Condition="Exists('$(_ParlotStampFile)')">$([System.IO.File]::ReadAllText('$(_ParlotStampFile)').Trim())</_ParlotExpectedHash>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_ParlotStampFile)') or '$(_ParlotActualHash)' != '$(_ParlotExpectedHash)'"
+           Text="ParlotGeneratedSDSLParser.parlot.cs has changed since the committed generated files were updated. Regenerate them with: dotnet build sources/shaders/Stride.Shaders.Parsers.ParlotGen -c Release -p:ParlotRegen=true" />
+  </Target>
 
   <PropertyGroup>
     <StrideBuildTags>*</StrideBuildTags>

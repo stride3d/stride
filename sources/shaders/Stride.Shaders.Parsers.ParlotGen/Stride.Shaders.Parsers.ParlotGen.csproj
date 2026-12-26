@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Stride.Shaders.Parsing.Parlot</RootNamespace>
+    <ParlotLineDirectives>none</ParlotLineDirectives>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <CompilerGeneratedFilesOutputPath>$(MSBuildProjectDirectory)\obj\Generated</CompilerGeneratedFilesOutputPath>
+    <_ParlotDir>$(MSBuildProjectDirectory)\..\Stride.Shaders.Parsers\Parsing\Parlot</_ParlotDir>
+    <_ParlotGrammarFile>$(_ParlotDir)\ParlotGeneratedSDSLParser.parlot.cs</_ParlotGrammarFile>
+    <_ParlotGeneratedOutDir>$(_ParlotDir)\Generated</_ParlotGeneratedOutDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Stride.Shaders.Parsers\Stride.Shaders.Parsers.csproj" AdditionalProperties="ParlotRegen=true" />
+    <PackageReference Include="Parlot.SourceGenerator" PrivateAssets="all" />
+    <Compile Include="$(_ParlotDir)\ParlotGeneratedSDSLParser.cs" Link="ParlotGeneratedSDSLParser.cs" />
+    <AdditionalFiles Include="$(_ParlotGrammarFile)" Link="ParlotGeneratedSDSLParser.parlot.cs" />
+  </ItemGroup>
+
+  <Target Name="ExportParlotGeneratedFiles" AfterTargets="Build" Condition="'$(ParlotRegen)' == 'true'">
+    <ItemGroup>
+      <_GeneratedParlotFiles Include="$(CompilerGeneratedFilesOutputPath)\Parlot.SourceGenerator\**\*.g.cs" />
+      <_OldGeneratedParlotFiles Include="$(_ParlotGeneratedOutDir)\*.g.cs" />
+    </ItemGroup>
+    <Error Condition="'@(_GeneratedParlotFiles)' == ''" Text="Parlot.SourceGenerator did not emit any .g.cs files under $(CompilerGeneratedFilesOutputPath)." />
+    <Delete Files="@(_OldGeneratedParlotFiles)" />
+    <MakeDir Directories="$(_ParlotGeneratedOutDir)" />
+    <Copy SourceFiles="@(_GeneratedParlotFiles)" DestinationFolder="$(_ParlotGeneratedOutDir)" />
+    <PropertyGroup>
+      <_ParlotGrammarContent>$([System.IO.File]::ReadAllText('$(_ParlotGrammarFile)').Replace('&#x0D;&#x0A;', '&#x0A;'))</_ParlotGrammarContent>
+      <_ParlotGrammarHash>$([MSBuild]::StableStringHash('$(_ParlotGrammarContent)', 'Sha256'))</_ParlotGrammarHash>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_ParlotGeneratedOutDir)\ParlotGeneratedSDSLParser.parlot.cs.sha256" Lines="$(_ParlotGrammarHash)" Overwrite="true" Encoding="UTF-8" />
+    <Message Importance="High" Text="Regenerated Parlot SDSL parser files into $(_ParlotGeneratedOutDir) (sha256=$(_ParlotGrammarHash))." />
+  </Target>
+</Project>
