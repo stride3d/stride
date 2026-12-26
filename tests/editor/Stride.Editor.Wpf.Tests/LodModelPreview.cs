@@ -55,7 +55,7 @@ public class LodModelPreview : IUITest
         failed |= !await ctx.WaitForPreviewDrawnLevel("Level 0");
         await ctx.WaitIdle();
 
-        await ctx.CapturePanel("PropertyGrid", "01-grid", 900, 520, [Levels]);
+        await ctx.CapturePanel("PropertyGrid", "01-grid", 900, 580, [Levels]);
 
         await Capture("02-level0", "Level 0");
 
