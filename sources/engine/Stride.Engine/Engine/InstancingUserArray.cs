@@ -46,6 +46,20 @@ namespace Stride.Engine
         bool matricesUpdated;
 
         /// <summary>
+        /// Grows each time the matrices change, so the renderer uploads them only in a frame after a change.
+        /// </summary>
+        [DataMemberIgnore]
+        internal int Version { get; private set; }
+
+        /// <summary>
+        /// Tells the renderer that <see cref="WorldMatrices"/> or <see cref="WorldInverseMatrices"/> were written or replaced directly, so it uploads them again.
+        /// </summary>
+        /// <remarks>
+        /// This does not update <see cref="WorldInverseMatrices"/> and <see cref="BoundingBox"/>. <see cref="UpdateWorldMatrices"/> does, and marks the change itself.
+        /// </remarks>
+        public void MarkChanged() => Version++;
+
+        /// <summary>
         /// Updates the world matrices.
         /// </summary>
         /// <param name="matrices">The matrices.</param>
@@ -64,6 +78,7 @@ namespace Stride.Engine
             }
 
             matricesUpdated = true;
+            Version++;
         }
 
 
