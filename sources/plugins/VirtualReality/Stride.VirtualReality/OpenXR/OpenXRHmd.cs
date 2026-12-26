@@ -253,8 +253,8 @@ namespace Stride.VirtualReality
             var requirements = new GraphicsRequirementsVulkan2KHR { Type = StructureType.GraphicsRequirementsVulkanKhr };
             GetGraphicsRequirements("xrGetVulkanGraphicsRequirements2KHR", &requirements);
 
-            // The runtime submits to this queue for the copies to the swapchain images: the one queue of the device
-            queueLock = baseDevice.QueueLock;
+            // The runtime submits to this queue for the copies to the swapchain images: the graphics queue of the device
+            queueLock = baseDevice.GraphicsQueue.Lock;
             var graphicsBinding = new GraphicsBindingVulkan2KHR
             {
                 Type = StructureType.GraphicsBindingVulkanKhr,

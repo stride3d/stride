@@ -10,8 +10,6 @@ using Silk.NET.Core.Native;
 using Silk.NET.DXGI;
 using Silk.NET.Direct3D12;
 
-using static Stride.Graphics.ComPtrHelpers;
-
 namespace Stride.Graphics;
 
 public unsafe partial class GraphicsDevice
@@ -29,14 +27,6 @@ public unsafe partial class GraphicsDevice
     {
         private readonly object lockObject = new();
 
-        /// <summary>
-        ///   Gets the internal Direct3D 12 Fence.
-        /// </summary>
-        /// <remarks>
-        ///   If the reference is going to be kept, use <c>AddRef()</c> on the COM pointer to increment the internal
-        ///   reference count, and <see cref="ComPtr{T}.Dispose()"/> when no longer needed to release the object.
-        /// </remarks>
-        public ComPtr<ID3D12Fence> Fence => ToComPtr(fence);
         private readonly ID3D12Fence* fence;
 
         private ulong nextFenceValue = 1;
@@ -67,6 +57,11 @@ public unsafe partial class GraphicsDevice
             fence = gfxFence.Handle;
         }
 
+
+        /// <summary>
+        ///   Gets the Direct3D 12 fence, for a queue that waits for one of its values.
+        /// </summary>
+        internal ID3D12Fence* NativeFence => fence;
 
         /// <summary>
         ///   Gets the fence value the next <see cref="Signal"/> will use.
@@ -104,31 +99,6 @@ public unsafe partial class GraphicsDevice
                 return true;
 
             return fenceValue <= UpdateLastCompletedFence(fence->GetCompletedValue());
-        }
-
-        /// <summary>
-        ///   Waits for the specified fence value to be signaled by a Command Queue,
-        ///   blocking the calling thread if necessary.
-        /// </summary>
-        /// <param name="fenceValue">The fence value to wait for.</param>
-        /// <exception cref="InvalidOperationException">
-        ///   <paramref name="fenceValue"/> has not been signaled yet, so the wait would never end.
-        /// </exception>
-        /// <remarks>
-        ///   <para>
-        ///     This method ensures that the specified fence value has been reached before continuing execution.
-        ///     If the fence value is already complete, the method returns immediately. Otherwise, it blocks the
-        ///     calling thread until the fence value is signaled.
-        ///   </para>
-        ///   <para>
-        ///     Note that this method uses a lock to synchronize access to the underlying native fence,
-        ///     which may cause contention in multi-threaded scenarios if multiple threads are waiting
-        ///     on different fence values.
-        ///   </para>
-        /// </remarks>
-        internal void WaitForFenceCPUInternal(ulong fenceValue)
-        {
-            WaitForFenceCPUInternal(fenceValue, Timeout.Infinite);
         }
 
         /// <summary>
@@ -172,8 +142,13 @@ public unsafe partial class GraphicsDevice
         }
 
         /// <summary>
+        ///   Gets the last fence value the GPU has completed.
+        /// </summary>
+        internal ulong GetCompletedValue() => fence->GetCompletedValue();
+
+        /// <summary>
         ///   Signals <see cref="NextFenceValue"/> from the GPU (i.e., using a Command Queue), then increments it.
-        ///   Call under <see cref="QueueLock"/>.
+        ///   Only the <see cref="CommandQueue"/> that owns the fence calls it, under its lock.
         /// </summary>
         /// <param name="nativeCommandQueue">The Command Queue to signal the fence.</param>
         /// <returns>The sync point of the signaled value.</returns>

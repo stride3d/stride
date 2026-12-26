@@ -186,8 +186,9 @@ namespace Stride.Graphics
             // leaks the prior ref on repeated Recreate. Avoid OnDestroyed so Destroyed doesn't fire.
             if (NativeDeviceChild.IsNotNull())
             {
-                GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.FrameFence.NextFenceValue, NativeResource);
+                GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.Frames.CurrentFrame, NativeResource);
                 UnsetNativeDeviceChild();
+                OrphanPendingUpload();
             }
 
             SetNativeDeviceChild(buffer.AsDeviceChild());
@@ -212,33 +213,18 @@ namespace Stride.Graphics
             }
             else if (heapType == HeapType.Default && hasInitData)
             {
-                // Default-heap buffer with init data: upload via the copy queue through
-                // Common → CopyDest → Common. The resource must end in Common so the first
-                // runtime enhanced Barrier can take over — non-Common initial states are
-                // rejected by the D3D12 enhanced/legacy interop check.
-                // TODO: D3D12: Move that to a shared upload heap
+                // Buffers implicitly promote to CopyDest and decay back to Common at the end of the submission: no barriers
                 var uploadMemory = GraphicsDevice.AllocateUploadBuffer(SizeInBytes, out var uploadResource, out var uploadOffset, out var uploadLease);
                 MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
 
-                var commandList = GraphicsDevice.NativeCopyCommandList;
-
-                lock (GraphicsDevice.NativeCopyCommandListLock)
+                var uploader = GraphicsDevice.Uploader;
+                lock (uploader.Lock)
                 {
-                    GraphicsDevice.ResetCopyCommandList();
-
-                    // Buffers implicitly promote to CopyDest and decay back to Common at
-                    // ExecuteCommandLists — no explicit barriers needed.
-                    commandList.CopyBufferRegion(NativeResource, DstOffset: 0, uploadResource, (ulong) uploadOffset, (ulong) SizeInBytes);
-
-                    result = commandList.Close();
-
-                    if (result.IsFailure)
-                        result.Throw();
-
-                    GraphicsDevice.ExecuteAndWaitCopyQueueGPU(this);
+                    uploader.Record()->CopyBufferRegion(NativeResource, DstOffset: 0, uploadResource, (ulong) uploadOffset, (ulong) SizeInBytes);
+                    uploader.Add(this, layout: null, SizeInBytes);
                 }
 
-                // Done writing the upload buffer: a replaced one is released only once the GPU is done with it
+                // Done writing the upload buffer: a replaced one is released only once the frame is completed
                 GraphicsDevice.ReleaseUploadBuffer(uploadLease);
             }
 

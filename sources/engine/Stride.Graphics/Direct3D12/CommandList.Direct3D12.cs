@@ -144,7 +144,7 @@ namespace Stride.Graphics
             // TODO: Note that it won't be available right away because CommandAllocators is currently not using a PriorityQueue but a simple Queue
             if (currentCommandList.NativeCommandAllocator.IsNotNull())
             {
-                GraphicsDevice.CommandAllocators.RecycleObject(GraphicsDevice.CommandListFence.LastSignaledValue, currentCommandList.NativeCommandAllocator);
+                GraphicsDevice.CommandAllocators.RecycleObject(GraphicsDevice.GraphicsQueue.Fence.LastSignaledValue, currentCommandList.NativeCommandAllocator);
                 currentCommandList.NativeCommandAllocator = null;
             }
 
@@ -190,9 +190,10 @@ namespace Stride.Graphics
             currentCommandList.SamplerHeaps = GraphicsDevice.DescriptorHeapLists.Acquire();
             currentCommandList.StagingResources = GraphicsDevice.StagingResourceLists.Acquire();
             currentCommandList.RecordedTransitions = GraphicsDevice.RecordedTransitionLists.Acquire();
+            currentCommandList.UploadUses = GraphicsDevice.PendingUploadLists.Acquire();
 
             // Get a new allocator and unused command list
-            currentCommandList.NativeCommandAllocator = GraphicsDevice.CommandAllocators.GetObject(GraphicsDevice.CommandListFence.Fence.GetCompletedValue());
+            currentCommandList.NativeCommandAllocator = GraphicsDevice.CommandAllocators.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
             ResetCommandList();
 
             boundPipelineState = null;
@@ -347,6 +348,10 @@ namespace Stride.Graphics
         /// <param name="renderTargetViews">The Render Targets to bind.</param>
         private partial void SetRenderTargetsImpl(Texture depthStencilBuffer, ReadOnlySpan<Texture> renderTargetViews)
         {
+            TrackUpload(depthStencilBuffer);
+            foreach (var renderTarget in renderTargetViews)
+                TrackUpload(renderTarget);
+
             int renderTargetCount = renderTargetViews.Length;
 
             var renderTargetHandles = stackalloc CpuDescriptorHandle[renderTargetCount];
@@ -533,6 +538,7 @@ namespace Stride.Graphics
         /// </param>
         public void SetVertexBuffer(int index, Buffer buffer, int offset, int stride)
         {
+            TrackUpload(buffer);
             TrackVertexBuffer(index, buffer, offset, stride);
 
             if (buffer is null)
@@ -565,6 +571,7 @@ namespace Stride.Graphics
         /// </param>
         public void SetIndexBuffer(Buffer buffer, int offset, bool is32Bits) // TODO: Use IndexElementSize?
         {
+            TrackUpload(buffer);
             TrackIndexBuffer(buffer, offset, is32Bits);
 
             if (buffer is null)
@@ -601,6 +608,7 @@ namespace Stride.Graphics
         /// </param>
         public void ResourceBarrierTransition(GraphicsResource resource, BarrierLayout newLayout, uint subresource = uint.MaxValue)
         {
+            TrackUpload(resource);
             if (currentCommandList.Builder is null)
                 ThrowCommandListClosed();
 
@@ -819,6 +827,18 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Records that the Command List uses a Graphics Resource, so that its submission takes the pending upload of the resource over.
+        /// </summary>
+        /// <remarks>
+        ///   Does nothing on a closed list: the command that called it throws.
+        /// </remarks>
+        private void TrackUpload(GraphicsResource resource)
+        {
+            if (currentCommandList.UploadUses is { } uses)
+                GraphicsResource.TrackUpload(uses, resource);
+        }
+
+        /// <summary>
         ///   Gets the barrier that moves a subresource of a Texture (not a View), or the whole Texture with
         ///   <see cref="uint.MaxValue"/>, between two layouts.
         /// </summary>
@@ -948,6 +968,7 @@ namespace Stride.Graphics
                         }
 
                         descriptorSet.RefreshStaleDescriptors();
+                        descriptorSet.TrackUploads(currentCommandList.UploadUses);
 
                         // Copy
                         var destHandle = new CpuDescriptorHandle(srvHeap.CPUDescriptorHandleForHeapStart.Ptr +
@@ -1072,7 +1093,7 @@ namespace Stride.Graphics
             // If we need to create a new heap, get one from the pool
             if (createNewHeap)
             {
-                srvHeap = GraphicsDevice.SrvHeaps.GetObject(GraphicsDevice.CommandListFence.Fence.GetCompletedValue());
+                srvHeap = GraphicsDevice.SrvHeaps.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
                 srvHeapOffset = 0;
                 srvMapping.Clear();
             }
@@ -1106,7 +1127,7 @@ namespace Stride.Graphics
             // If we need to create a new heap, get one from the pool
             if (createNewHeap)
             {
-                samplerHeap = GraphicsDevice.SamplerHeaps.GetObject(GraphicsDevice.CommandListFence.Fence.GetCompletedValue());
+                samplerHeap = GraphicsDevice.SamplerHeaps.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
                 samplerHeapOffset = 0;
                 samplerMapping.Clear();
             }
@@ -1140,6 +1161,7 @@ namespace Stride.Graphics
         /// <exception cref="ArgumentNullException"><paramref name="indirectBuffer"/> is <see langword="null"/>.</exception>
         public void Dispatch(Buffer indirectBuffer, int offsetInBytes)
         {
+            TrackUpload(indirectBuffer);
             ArgumentNullException.ThrowIfNull(indirectBuffer);
 
             PrepareDraw(isDispatch: true);
@@ -1234,6 +1256,7 @@ namespace Stride.Graphics
         /// <exception cref="ArgumentNullException"><paramref name="argumentsBuffer"/> is <see langword="null"/>.</exception>
         public void DrawIndexedInstanced(Buffer argumentsBuffer, int alignedByteOffsetForArgs = 0)
         {
+            TrackUpload(argumentsBuffer);
             ArgumentNullException.ThrowIfNull(argumentsBuffer);
 
             PrepareDraw();
@@ -1269,6 +1292,7 @@ namespace Stride.Graphics
         /// <exception cref="ArgumentNullException"><paramref name="argumentsBuffer"/> is <see langword="null"/>.</exception>
         public void DrawInstanced(Buffer argumentsBuffer, int alignedByteOffsetForArgs = 0)
         {
+            TrackUpload(argumentsBuffer);
             ArgumentNullException.ThrowIfNull(argumentsBuffer);
 
             PrepareDraw();
@@ -1287,7 +1311,7 @@ namespace Stride.Graphics
         {
             NativeCommandList.EndQuery(queryPool.NativeQueryHeap, Silk.NET.Direct3D12.QueryType.Timestamp, (uint) index);
 
-            queryPool.PendingValue = queryPool.CompletedValue + 1;
+            queryPool.WrittenSinceReadback = true;
         }
 
         /// <summary>
@@ -1414,6 +1438,7 @@ namespace Stride.Graphics
         /// <exception cref="ArgumentException"><paramref name="buffer"/> must support Unordered Access.</exception>
         public void ClearReadWrite(Buffer buffer, Vector4 value)
         {
+            TrackUpload(buffer);
             ArgumentNullException.ThrowIfNull(buffer);
 
             if (buffer.NativeUnorderedAccessView.Ptr == 0)
@@ -1444,6 +1469,7 @@ namespace Stride.Graphics
         /// <exception cref="ArgumentException"><paramref name="buffer"/> must support Unordered Access.</exception>
         public void ClearReadWrite(Buffer buffer, Int4 value)
         {
+            TrackUpload(buffer);
             ArgumentNullException.ThrowIfNull(buffer);
 
             if (buffer.NativeUnorderedAccessView.Ptr == 0)
@@ -1474,6 +1500,7 @@ namespace Stride.Graphics
         /// <exception cref="ArgumentException"><paramref name="buffer"/> must support Unordered Access.</exception>
         public void ClearReadWrite(Buffer buffer, UInt4 value)
         {
+            TrackUpload(buffer);
             ArgumentNullException.ThrowIfNull(buffer);
 
             if (buffer.NativeUnorderedAccessView.Ptr == 0)
@@ -1504,6 +1531,7 @@ namespace Stride.Graphics
         /// <exception cref="ArgumentException"><paramref name="texture"/> must support Unordered Access.</exception>
         public void ClearReadWrite(Texture texture, Vector4 value)
         {
+            TrackUpload(texture);
             ArgumentNullException.ThrowIfNull(texture);
 
             if (texture.NativeUnorderedAccessView.Ptr == 0)
@@ -1534,6 +1562,7 @@ namespace Stride.Graphics
         /// <exception cref="ArgumentException"><paramref name="texture"/> must support Unordered Access.</exception>
         public void ClearReadWrite(Texture texture, Int4 value)
         {
+            TrackUpload(texture);
             ArgumentNullException.ThrowIfNull(texture);
 
             if (texture.NativeUnorderedAccessView.Ptr == 0)
@@ -1564,6 +1593,7 @@ namespace Stride.Graphics
         /// <exception cref="ArgumentException"><paramref name="texture"/> must support Unordered Access.</exception>
         public void ClearReadWrite(Texture texture, UInt4 value)
         {
+            TrackUpload(texture);
             ArgumentNullException.ThrowIfNull(texture);
 
             if (texture.NativeUnorderedAccessView.Ptr == 0)
@@ -1639,6 +1669,8 @@ namespace Stride.Graphics
         /// </exception>
         public void Copy(GraphicsResource source, GraphicsResource destination)
         {
+            TrackUpload(source);
+            TrackUpload(destination);
             ArgumentNullException.ThrowIfNull(source);
             ArgumentNullException.ThrowIfNull(destination);
 
@@ -1695,6 +1727,7 @@ namespace Stride.Graphics
             void CopyStagingTextureToStagingTexture(Texture sourceTexture, Texture destinationTexture)
             {
                 // Wait for the pending GPU writes (e.g. InitializeStagingData) before reading
+                GraphicsDevice.Uploader.SubmitUploadOf(sourceTexture);
                 sourceTexture.WriteSyncPoint.Wait();
 
                 var size = destinationTexture.ComputeBufferTotalSize();
@@ -1920,6 +1953,8 @@ namespace Stride.Graphics
                                     Texture destinationTexture, int destinationSubResourceIndex,
                                     PixelFormat format = PixelFormat.None)
         {
+            TrackUpload(sourceMultiSampledTexture);
+            TrackUpload(destinationTexture);
             ArgumentNullException.ThrowIfNull(sourceMultiSampledTexture);
             ArgumentNullException.ThrowIfNull(destinationTexture);
 
@@ -1998,6 +2033,8 @@ namespace Stride.Graphics
         public void CopyRegion(GraphicsResource source, int sourceSubResourceIndex, ResourceRegion? sourceRegion,
                                GraphicsResource destination, int destinationSubResourceIndex, int dstX = 0, int dstY = 0, int dstZ = 0)
         {
+            TrackUpload(source);
+            TrackUpload(destination);
             RecordDebugCounter(DebugCounterKind.Copy);
 
             if (source is Texture sourceTexture &&
@@ -2130,6 +2167,8 @@ namespace Stride.Graphics
         /// <exception cref="ArgumentNullException"><paramref name="destinationBuffer"/> is <see langword="null"/>.</exception>
         public void CopyCount(Buffer sourceBuffer, Buffer destinationBuffer, int destinationOffsetInBytes)
         {
+            TrackUpload(sourceBuffer);
+            TrackUpload(destinationBuffer);
             ArgumentNullException.ThrowIfNull(sourceBuffer);
             ArgumentNullException.ThrowIfNull(destinationBuffer);
 
@@ -2266,6 +2305,8 @@ namespace Stride.Graphics
         /// <inheritdoc cref="UpdateSubResource(GraphicsResource, int, ReadOnlySpan{byte}, ResourceRegion)" path="/remarks" />
         internal unsafe partial void UpdateSubResource(GraphicsResource resource, int subResourceIndex, DataBox sourceData, ResourceRegion region)
         {
+            TrackUpload(resource);
+
             if (resource is Texture texture)
             {
                 UpdateTexture(texture);
@@ -2557,6 +2598,9 @@ namespace Stride.Graphics
             }
             else if (mapMode != MapMode.WriteNoOverwrite)   // Write / Read / ReadWrite
             {
+                // An upload not submitted yet has no sync point to wait for
+                GraphicsDevice.Uploader.SubmitUploadOf(resource);
+
                 // Need to wait?
                 if (
                     // used in command list which hasn't be submitted yet? (only valid if our own, checked later)

@@ -252,18 +252,18 @@ namespace Stride.Graphics
                 var subresourceCount = initialData.Length;
                 var nativeDescription = GetTextureDescription(Dimension);
 
-                // Create a temporary default texture to hold the data
+                // Create a temporary default texture to hold the data, in Common as a copy queue needs: the first copy
+                // promotes it to CopyDest
                 var heap = new HeapProperties { Type = HeapType.Default };
-                HResult result = NativeDevice.CreateCommittedResource(in heap, HeapFlags.None, in nativeDescription, ResourceStates.CopyDest,
+                HResult result = NativeDevice.CreateCommittedResource(in heap, HeapFlags.None, in nativeDescription, ResourceStates.Common,
                     pOptimizedClearValue: null, out ComPtr<ID3D12Resource> tempTexture);
                 if (result.IsFailure)
                     result.Throw();
 
-                var commandList = GraphicsDevice.NativeCopyCommandList;
-                GpuSyncPoint copySyncPoint;
-                lock (GraphicsDevice.NativeCopyCommandListLock)
+                var uploader = GraphicsDevice.Uploader;
+                lock (uploader.Lock)
                 {
-                    GraphicsDevice.ResetCopyCommandList();
+                    var commandList = ToComPtr(uploader.Record());
 
                     // Upload data to the temporary texture (same logic as InitializeTexture)
                     scoped Span<PlacedSubresourceFootprint> placedSubresources = stackalloc PlacedSubresourceFootprint[subresourceCount];
@@ -308,13 +308,23 @@ namespace Stride.Graphics
                         commandList.CopyTextureRegion(in dest, DstX: 0, DstY: 0, DstZ: 0, in src, pSrcBox: in NullRef<Box>());
                     }
 
-                    // Transition temp texture to CopySrc
-                    var barrier = new ResourceBarrier { Type = ResourceBarrierType.Transition };
-                    barrier.Transition.PResource = tempTexture;
-                    barrier.Transition.Subresource = 0xFFFFFFFF;
-                    barrier.Transition.StateBefore = ResourceStates.CopyDest;
-                    barrier.Transition.StateAfter = ResourceStates.CopySource;
-                    commandList.ResourceBarrier(1, in barrier);
+                    if (uploader.IsOnGraphicsQueue)
+                    {
+                        // Transition temp texture to CopySrc
+                        var barrier = new ResourceBarrier { Type = ResourceBarrierType.Transition };
+                        barrier.Transition.PResource = tempTexture;
+                        barrier.Transition.Subresource = 0xFFFFFFFF;
+                        barrier.Transition.StateBefore = ResourceStates.CopyDest;
+                        barrier.Transition.StateAfter = ResourceStates.CopySource;
+                        commandList.ResourceBarrier(1, in barrier);
+                    }
+                    else
+                    {
+                        // A copy queue takes no state transition: the end of the submission takes the temp texture back to
+                        // Common, where the next submission can read it
+                        uploader.SubmitLocked();
+                        commandList = ToComPtr(uploader.Record());
+                    }
 
                     // Copy temp texture -> staging buffer (with proper footprint alignment)
                     for (int i = 0; i < subresourceCount; ++i)
@@ -333,20 +343,14 @@ namespace Stride.Graphics
                         commandList.CopyTextureRegion(in stagingDest, DstX: 0, DstY: 0, DstZ: 0, in texSrc, pSrcBox: in NullRef<Box>());
                     }
 
-                    result = commandList.Close();
-                    if (result.IsFailure)
-                        result.Throw();
+                    uploader.Add(this, layout: null, (long) textureCopySize);
 
-                    copySyncPoint = GraphicsDevice.ExecuteAndWaitCopyQueueGPU(this);
-
-                    // Done writing the upload buffer: a replaced one is released only once the GPU is done with it
+                    // Done writing the upload buffer: a replaced one is released only once the frame is completed
                     GraphicsDevice.ReleaseUploadBuffer(uploadLease);
                 }
 
-                // Defer temp texture release until the copy queue finishes executing.
-                // The copy commands reference this resource, so we can't release it immediately.
-                GraphicsDevice.CopyTemporaryResources.Enqueue(copySyncPoint.Value, tempTexture);
-                tempTexture.Handle = null;
+                // The copies read the temporary texture: it is released once the frame, which ends after them, is completed
+                GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.Frames.CurrentFrame, tempTexture);
             }
 
             //
@@ -362,14 +366,16 @@ namespace Stride.Graphics
 
                 var nativeDescription = NativeTextureDescription = GetTextureDescription(Dimension);
 
+                // A recreated texture: the upload of the previous one doesn't apply
+                OrphanPendingUpload();
+
                 // Textures settle at their "resting" layout right after init (SR for shader-readable,
                 // RenderTarget/DepthStencilWrite for write-only targets, etc.). Renderers transition
                 // to/from the write state explicitly at pass boundaries.
                 var desiredLayout = GetInitialBarrierLayout();
                 bool hasInitData = initialData?.Length > 0;
 
-                // CreateCommittedResource must use COMMON so the subsequent enhanced Barrier on the
-                // copy CL is valid (legacy-to-enhanced barrier interop requires COMMON).
+                // Created in Common: the layout the initial data is uploaded in, and that a copy queue can hand over.
                 // TODO: D3D12: Move that to a global allocator in bigger committed resources
                 var heap = new HeapProperties { Type = HeapType.Default };
 
@@ -381,111 +387,103 @@ namespace Stride.Graphics
                 SetNativeDeviceChild(textureResource.AsDeviceChild());
                 GraphicsDevice.RegisterTextureMemoryUsage(SizeInBytes);
 
-                // Submit an init CL whenever we need to move the texture off Common — either to
-                // upload data or to reach the resting layout for no-data textures (so a parallel
-                // worker's first SRV bind doesn't race with the Common → resting transition).
-                bool needsInitCL = hasInitData || desiredLayout != BarrierLayout.Common;
-                if (needsInitCL)
+                // The first submission of the graphics queue that uses the texture moves it from Common to its resting
+                // layout, after its initial data
+                if (hasInitData)
                 {
-                    var commandList = GraphicsDevice.NativeCopyCommandList;
-                    lock (GraphicsDevice.NativeCopyCommandListLock)
+                    var uploader = GraphicsDevice.Uploader;
+                    GraphicsDevice.UploadBufferLease uploadLease;
+                    lock (uploader.Lock)
                     {
-                        GraphicsDevice.ResetCopyCommandList();
+                        var commandList = ToComPtr(uploader.Record());
 
-                        GraphicsDevice.UploadBufferLease uploadLease = null;
-                        if (hasInitData)
+                        // A copy queue leaves the texture in Common at the end of the submission, and takes no layout
+                        // transition. The graphics queue would keep an implicit CopyDest, which blocks the handover: there
+                        // the upload runs between explicit barriers.
+                        var explicitBarriers = uploader.IsOnGraphicsQueue;
+                        if (explicitBarriers)
                         {
-                            // Enhanced Barrier Common → CopyDest for the upload.
                             EnhancedBarriers.TextureBarrier(commandList,
                                 NativeResource,
                                 syncBefore: D3D12BarrierSync.None, syncAfter: D3D12BarrierSync.Copy,
                                 accessBefore: D3D12BarrierAccess.NoAccess, accessAfter: D3D12BarrierAccess.CopyDest,
                                 layoutBefore: Silk.NET.Direct3D12.BarrierLayout.Common, layoutAfter: Silk.NET.Direct3D12.BarrierLayout.CopyDest);
-
-                            var subresourceCount = initialData.Length;
-                            scoped Span<PlacedSubresourceFootprint> placedSubresources = stackalloc PlacedSubresourceFootprint[subresourceCount];
-                            scoped Span<uint> rowCounts = stackalloc uint[subresourceCount];
-                            scoped Span<ulong> rowSizeInBytes = stackalloc ulong[subresourceCount];
-
-                            ulong textureCopySize = 0;
-
-                            NativeDevice.GetCopyableFootprints(in nativeDescription, FirstSubresource: 0, (uint) subresourceCount, BaseOffset: 0,
-                                                               ref placedSubresources.GetReference(),
-                                                               ref rowCounts.GetReference(),
-                                                               ref rowSizeInBytes.GetReference(),
-                                                               ref textureCopySize);
-
-                            nint uploadMemory = GraphicsDevice.AllocateUploadBuffer((int) textureCopySize,
-                                                                                    out ComPtr<ID3D12Resource> uploadResource,
-                                                                                    out int uploadOffset,
-                                                                                    out uploadLease,
-                                                                                    D3D12.TextureDataPlacementAlignment);
-                            for (int i = 0; i < subresourceCount; ++i)
-                            {
-                                scoped ref readonly var databox = ref initialData[i];
-                                scoped ref var placedSubresource = ref placedSubresources[i];
-
-                                var dataPointer = databox.DataPointer;
-
-                                var rowCount = rowCounts[i];
-                                var sliceCount = placedSubresource.Footprint.Depth;
-                                var rowSize = (int) rowSizeInBytes[i];
-                                var destRowPitch = placedSubresource.Footprint.RowPitch;
-
-                                // Copy the init data to the upload buffer
-                                for (int zSlice = 0; zSlice < sliceCount; zSlice++)
-                                {
-                                    var uploadMemoryCurrent = uploadMemory + (int) placedSubresource.Offset + zSlice * destRowPitch * rowCount;
-                                    var dataPointerCurrent = dataPointer + zSlice * databox.SlicePitch;
-
-                                    for (int row = 0; row < rowCount; ++row)
-                                    {
-                                        MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemoryCurrent, (void*) dataPointerCurrent, (uint) rowSize);
-                                        uploadMemoryCurrent += destRowPitch;
-                                        dataPointerCurrent += databox.RowPitch;
-                                    }
-                                }
-
-                                // Adjust upload offset (circular dependency between GetCopyableFootprints and AllocateUploadBuffer)
-                                placedSubresource.Offset += (ulong) uploadOffset;
-
-                                var dest = new TextureCopyLocation { Type = TextureCopyType.SubresourceIndex, PResource = NativeResource, SubresourceIndex = (uint) i };
-                                var src = new TextureCopyLocation { Type = TextureCopyType.PlacedFootprint, PResource = uploadResource, PlacedFootprint = placedSubresource };
-
-                                commandList.CopyTextureRegion(in dest, DstX: 0, DstY: 0, DstZ: 0, in src, pSrcBox: in NullRef<Box>());
-                            }
                         }
 
-                        // Transition to the resting layout so the texture is immediately usable
-                        // without any further transition for its primary purpose (SR for shader-
-                        // readable textures, RT/DSWrite for write targets, etc.). The LayoutBefore
-                        // is CopyDest when we uploaded, or Common (creation state) when we didn't.
-                        var preLayout = hasInitData ? Silk.NET.Direct3D12.BarrierLayout.CopyDest : Silk.NET.Direct3D12.BarrierLayout.Common;
-                        var preAccess = hasInitData ? D3D12BarrierAccess.CopyDest : D3D12BarrierAccess.NoAccess;
-                        var preSync = hasInitData ? D3D12BarrierSync.Copy : D3D12BarrierSync.None;
-                        EnhancedBarriers.TextureBarrier(commandList,
-                            NativeResource,
-                            syncBefore: preSync, syncAfter: D3D12BarrierSync.None,
-                            accessBefore: preAccess, accessAfter: D3D12BarrierAccess.NoAccess,
-                            layoutBefore: preLayout, layoutAfter: BarrierMapping.ToEnhancedLayout(desiredLayout));
+                        var subresourceCount = initialData.Length;
+                        scoped Span<PlacedSubresourceFootprint> placedSubresources = stackalloc PlacedSubresourceFootprint[subresourceCount];
+                        scoped Span<uint> rowCounts = stackalloc uint[subresourceCount];
+                        scoped Span<ulong> rowSizeInBytes = stackalloc ulong[subresourceCount];
 
-                        result = commandList.Close();
+                        ulong textureCopySize = 0;
 
-                        if (result.IsFailure)
-                            result.Throw();
+                        NativeDevice.GetCopyableFootprints(in nativeDescription, FirstSubresource: 0, (uint) subresourceCount, BaseOffset: 0,
+                                                           ref placedSubresources.GetReference(),
+                                                           ref rowCounts.GetReference(),
+                                                           ref rowSizeInBytes.GetReference(),
+                                                           ref textureCopySize);
 
-                        GraphicsDevice.ExecuteAndWaitCopyQueueGPU(this);
+                        nint uploadMemory = GraphicsDevice.AllocateUploadBuffer((int) textureCopySize,
+                                                                                out ComPtr<ID3D12Resource> uploadResource,
+                                                                                out int uploadOffset,
+                                                                                out uploadLease,
+                                                                                D3D12.TextureDataPlacementAlignment);
+                        for (int i = 0; i < subresourceCount; ++i)
+                        {
+                            scoped ref readonly var databox = ref initialData[i];
+                            scoped ref var placedSubresource = ref placedSubresources[i];
 
-                        // Done writing the upload buffer: a replaced one is released only once the GPU is done with it
-                        if (uploadLease != null)
-                            GraphicsDevice.ReleaseUploadBuffer(uploadLease);
+                            var dataPointer = databox.DataPointer;
+
+                            var rowCount = rowCounts[i];
+                            var sliceCount = placedSubresource.Footprint.Depth;
+                            var rowSize = (int) rowSizeInBytes[i];
+                            var destRowPitch = placedSubresource.Footprint.RowPitch;
+
+                            // Copy the init data to the upload buffer
+                            for (int zSlice = 0; zSlice < sliceCount; zSlice++)
+                            {
+                                var uploadMemoryCurrent = uploadMemory + (int) placedSubresource.Offset + zSlice * destRowPitch * rowCount;
+                                var dataPointerCurrent = dataPointer + zSlice * databox.SlicePitch;
+
+                                for (int row = 0; row < rowCount; ++row)
+                                {
+                                    MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemoryCurrent, (void*) dataPointerCurrent, (uint) rowSize);
+                                    uploadMemoryCurrent += destRowPitch;
+                                    dataPointerCurrent += databox.RowPitch;
+                                }
+                            }
+
+                            // Adjust upload offset (circular dependency between GetCopyableFootprints and AllocateUploadBuffer)
+                            placedSubresource.Offset += (ulong) uploadOffset;
+
+                            var dest = new TextureCopyLocation { Type = TextureCopyType.SubresourceIndex, PResource = NativeResource, SubresourceIndex = (uint) i };
+                            var src = new TextureCopyLocation { Type = TextureCopyType.PlacedFootprint, PResource = uploadResource, PlacedFootprint = placedSubresource };
+
+                            commandList.CopyTextureRegion(in dest, DstX: 0, DstY: 0, DstZ: 0, in src, pSrcBox: in NullRef<Box>());
+                        }
+
+                        if (explicitBarriers)
+                        {
+                            EnhancedBarriers.TextureBarrier(commandList,
+                                NativeResource,
+                                syncBefore: D3D12BarrierSync.Copy, syncAfter: D3D12BarrierSync.None,
+                                accessBefore: D3D12BarrierAccess.CopyDest, accessAfter: D3D12BarrierAccess.NoAccess,
+                                layoutBefore: Silk.NET.Direct3D12.BarrierLayout.CopyDest, layoutAfter: Silk.NET.Direct3D12.BarrierLayout.Common);
+                        }
+
+                        uploader.Add(this, desiredLayout, (long) textureCopySize);
                     }
+
+                    // Done writing the upload buffer: a replaced one is released only once the frame is completed
+                    GraphicsDevice.ReleaseUploadBuffer(uploadLease);
+                }
+                else if (desiredLayout != BarrierLayout.Common)
+                {
+                    GraphicsDevice.Uploader.AddHandover(this, desiredLayout);
                 }
 
-                // needsInitCL transitioned the texture to its resting layout; otherwise it stays
-                // at Common and the first runtime enhanced Barrier will transition it from there.
-                LayoutTracker.Initialize(needsInitCL ? desiredLayout : BarrierLayout.Common,
-                                         ArraySize * MipLevelCount);
+                LayoutTracker.Initialize(desiredLayout, ArraySize * MipLevelCount);
                 // A new resource: what the submissions left applies to the previous one
                 SubmittedLayouts = default;
             }
