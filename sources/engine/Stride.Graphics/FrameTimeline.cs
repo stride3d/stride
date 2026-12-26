@@ -15,14 +15,15 @@ namespace Stride.Graphics;
 /// </summary>
 /// <remarks>
 ///   A resource that a frame may still use, on either queue, is released once the frame is completed. The frame
-///   throttle waits only for the graphics queue, so that a long upload never holds the rendering back.
+///   throttle waits for the graphics queue, and for the copy queue only when it is many frames behind, so that a long
+///   upload doesn't hold the rendering back.
 /// </remarks>
 internal sealed class FrameTimeline
 {
     private readonly object lockObject = new();
 
     // The frames that ended and that the GPU may not have completed, oldest first: their sync points complete in this order
-    private readonly Queue<(ulong Frame, GpuSyncPoint GraphicsEnd, GpuSyncPoint CopyEnd)> pendingFrames = new();
+    private readonly Queue<PendingFrame> pendingFrames = new();
 
     private ulong currentFrame = 1;
     private ulong lastCompletedFrame;
@@ -54,7 +55,7 @@ internal sealed class FrameTimeline
         lock (lockObject)
         {
             var frame = currentFrame;
-            pendingFrames.Enqueue((frame, graphicsEnd, copyEnd));
+            pendingFrames.Enqueue(new PendingFrame(frame, graphicsEnd, copyEnd));
             Volatile.Write(ref currentFrame, frame + 1);
             return frame;
         }
@@ -86,27 +87,47 @@ internal sealed class FrameTimeline
     /// <exception cref="InvalidOperationException"><paramref name="frame"/> has not ended, so the wait would never end.</exception>
     public void WaitForGraphicsQueue(ulong frame)
     {
-        GpuSyncPoint end = default;
+        if (FindPendingFrame(frame) is not { } pending)
+            return;
+
+        pending.GraphicsEnd.Wait();
+        IsCompleted(frame);
+    }
+
+    /// <summary>
+    ///   Blocks the calling thread until the GPU has completed a frame that ended, on both queues.
+    /// </summary>
+    /// <exception cref="InvalidOperationException"><paramref name="frame"/> has not ended, so the wait would never end.</exception>
+    public void Wait(ulong frame)
+    {
+        if (FindPendingFrame(frame) is not { } pending)
+            return;
+
+        pending.GraphicsEnd.Wait();
+        pending.CopyEnd.Wait();
+        IsCompleted(frame);
+    }
+
+    /// <summary>
+    ///   Gets the sync points of a frame that ended, or <see langword="null"/> when the GPU has completed it.
+    /// </summary>
+    private PendingFrame? FindPendingFrame(ulong frame)
+    {
         lock (lockObject)
         {
-            if (frame <= lastCompletedFrame)
-                return;
             if (frame >= currentFrame)
                 throw new InvalidOperationException($"Waiting on frame {frame}, but the last frame that ended is {currentFrame - 1}.");
 
             foreach (var pending in pendingFrames)
             {
                 if (pending.Frame == frame)
-                {
-                    end = pending.GraphicsEnd;
-                    break;
-                }
+                    return pending;
             }
+            return null;
         }
-
-        end.Wait();
-        IsCompleted(frame);
     }
+
+    private readonly record struct PendingFrame(ulong Frame, GpuSyncPoint GraphicsEnd, GpuSyncPoint CopyEnd);
 }
 
 #endif
