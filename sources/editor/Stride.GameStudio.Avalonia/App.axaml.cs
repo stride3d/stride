@@ -14,6 +14,7 @@ using MarkView.Avalonia;
 using MarkView.Avalonia.Rendering;
 using Stride.Assets;
 using Stride.Assets.Editor;
+using Stride.Assets.Editor.Avalonia.Templates;
 using Stride.Assets.Templates;
 using Stride.Core.Assets.Editor;
 using Stride.Core.Assets.Editor.Components.Build;
@@ -458,6 +459,8 @@ public partial class App : Application
         // The notification bar of the main view: the dialog service shows the background operations there
         serviceProvider.RegisterService(new NotificationsViewModel(serviceProvider));
         serviceProvider.RegisterService(new EditorDialogService(serviceProvider) { ApplicationName = StrideGameStudio.EditorName });
+        // The Template packages window of the start screen
+        serviceProvider.RegisterService(new AvaloniaTemplatePackagesService(serviceProvider));
         return serviceProvider;
     }
 }

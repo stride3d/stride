@@ -154,6 +154,40 @@ public class PackageStore
     public long StartedDownloadBytes => store.NugetStartedDownloadBytes;
 
     /// <summary>
+    /// Every package installed in the store, regardless of id, and the loose .nupkg files of the local-folder sources
+    /// (see <see cref="NugetStore.GetAllPackagesInstalled"/>).
+    /// </summary>
+    public IEnumerable<NugetLocalPackage> GetAllPackagesInstalled() => store.GetAllPackagesInstalled();
+
+    /// <summary>
+    /// The paths of the enabled local-folder sources (see <see cref="NugetStore.LocalFolderSources"/>).
+    /// </summary>
+    public IReadOnlyList<string> LocalFolderSources => store.LocalFolderSources;
+
+    /// <summary>
+    /// Every listed version of <paramref name="packageId"/> in the configured sources (see <see cref="NugetStore.FindSourcePackagesById"/>).
+    /// </summary>
+    public Task<IEnumerable<NugetServerPackage>> FindSourcePackagesById(string packageId, CancellationToken cancellationToken)
+        => store.FindSourcePackagesById(packageId, cancellationToken);
+
+    /// <summary>
+    /// Uninstalls <paramref name="packages"/> from the global packages folder (see <see cref="NugetStore.UninstallPackages"/>).
+    /// </summary>
+    public Task UninstallPackages(IReadOnlyList<NugetPackage> packages, bool runPackageTools = true) => store.UninstallPackages(packages, null, runPackageTools);
+
+    /// <summary>
+    /// Downloads exactly a version of a package from one package source, without installing it (see <see cref="NugetStore.DownloadPackageFile"/>).
+    /// </summary>
+    public Task<bool> DownloadPackageFile(string packageId, PackageVersion version, string source, string destinationFile, CancellationToken cancellationToken)
+        => store.DownloadPackageFile(packageId, version, source, destinationFile, cancellationToken);
+
+    /// <summary>
+    /// Adds a package file to the global packages folder as it is (see <see cref="NugetStore.AddPackageFile"/>).
+    /// </summary>
+    public Task<PackageFileAddition> AddPackageFile(string packageId, PackageVersion version, string nupkgPath, CancellationToken cancellationToken)
+        => store.AddPackageFile(packageId, version, nupkgPath, cancellationToken);
+
+    /// <summary>
     /// Restores a package and its dependencies from the NuGet sources configured for <paramref name="settingsRoot"/>.
     /// </summary>
     public Task<LockFile> RestorePackage(string packageName, PackageVersion version, string targetFramework, string? settingsRoot, string outputPath)
