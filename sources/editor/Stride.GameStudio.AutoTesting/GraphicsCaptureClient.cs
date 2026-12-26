@@ -137,7 +137,7 @@ internal static class GraphicsCaptureClient
     /// Creates a GraphicsCaptureItem from the HWND (with WS_EX_APPWINDOW promotion fallback for
     /// owned/transient windows), spins up a D3D11 device + framepool + session, and returns a
     /// handle. The caller must attach its FrameArrived handler before calling
-    /// <see cref="StartCaptureAndNudge"/>, then dispose via <see cref="CloseSession"/>.
+    /// <see cref="StartCapture"/>, then dispose via <see cref="CloseSession"/>.
     /// </summary>
     private static unsafe CaptureSessionHandle OpenSession(IntPtr hwnd)
     {
@@ -236,7 +236,7 @@ internal static class GraphicsCaptureClient
 
         // With numberOfBuffers=1, any frame produced before the FrameArrived handler is attached
         // cycles through the pool without firing the event. Caller attaches its handler then
-        // calls StartCaptureAndNudge.
+        // calls StartCapture.
         return new CaptureSessionHandle
         {
             Session = session,
@@ -251,22 +251,28 @@ internal static class GraphicsCaptureClient
     }
 
     /// <summary>
-    /// Starts a capture session opened via <see cref="OpenSession"/> after the caller has attached
-    /// its FrameArrived handler. Nudges the window so DWM produces composition.
+    /// Brings the window to the front and asks it to repaint.
     /// </summary>
-    private static void StartCaptureAndNudge(CaptureSessionHandle handle)
+    private static void Nudge(CaptureSessionHandle handle)
     {
-        // WGC only delivers FrameArrived when DWM presents new composition; nudge the window.
         var fg = SetForegroundWindow(handle.Hwnd);
         var sw = ShowWindow(handle.Hwnd, SW_RESTORE);
         var rd = RedrawWindow(handle.Hwnd, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
         DiagLog($"Nudge: SetForegroundWindow={fg} ShowWindow={sw} RedrawWindow={rd}");
+    }
+
+    /// <summary>
+    /// Starts a capture session opened via <see cref="OpenSession"/> after the caller has attached
+    /// its FrameArrived handler.
+    /// </summary>
+    private static void StartCapture(CaptureSessionHandle handle)
+    {
+        // The first frame is what DWM composed last: let it compose what the window presented.
+        try { DwmFlush(); }
+        catch (Exception ex) { DiagLog($"DwmFlush threw: {ex.Message}"); }
 
         handle.Session.StartCapture();
         DiagLog("StartCapture returned");
-
-        try { DwmFlush(); }
-        catch (Exception ex) { DiagLog($"DwmFlush threw: {ex.Message}"); }
     }
 
     private static void CloseSession(CaptureSessionHandle h)
@@ -282,26 +288,47 @@ internal static class GraphicsCaptureClient
         }
     }
 
-    public static Task CaptureToPngAsync(IntPtr hwnd, string path)
+    /// <summary>Captures the window to a PNG file.</summary>
+    /// <param name="waitForPresent">Completes once the window has presented what it was asked to draw.</param>
+    public static async Task CaptureToPngAsync(IntPtr hwnd, string path, Func<Task>? waitForPresent = null)
     {
         var handle = OpenSession(hwnd);
-
-        var tcs = new TaskCompletionSource<Direct3D11CaptureFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var framePool = handle.FramePool;
-        int frameCallbackCount = 0;
-        Windows.Foundation.TypedEventHandler<Direct3D11CaptureFramePool, object> handler = null!;
-        handler = (sender, _) =>
+        try
         {
-            var n = System.Threading.Interlocked.Increment(ref frameCallbackCount);
-            var frame = sender.TryGetNextFrame();
-            DiagLog($"FrameArrived #{n} frame={(frame is null ? "null" : $"{frame.ContentSize.Width}x{frame.ContentSize.Height}")}");
-            if (frame is null) return;
-            framePool.FrameArrived -= handler;
-            tcs.TrySetResult(frame);
-        };
-        framePool.FrameArrived += handler;
-        StartCaptureAndNudge(handle);
-        return WaitAndEncodeAsync(tcs.Task, handle, path);
+            var tcs = new TaskCompletionSource<Direct3D11CaptureFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var framePool = handle.FramePool;
+            int frameCallbackCount = 0;
+            Windows.Foundation.TypedEventHandler<Direct3D11CaptureFramePool, object> handler = null!;
+            handler = (sender, _) =>
+            {
+                var n = System.Threading.Interlocked.Increment(ref frameCallbackCount);
+                var frame = sender.TryGetNextFrame();
+                DiagLog($"FrameArrived #{n} frame={(frame is null ? "null" : $"{frame.ContentSize.Width}x{frame.ContentSize.Height}")}");
+                if (frame is null) return;
+                framePool.FrameArrived -= handler;
+                tcs.TrySetResult(frame);
+            };
+            framePool.FrameArrived += handler;
+
+            // OpenSession and Nudge both make the window repaint, so the wait comes after them.
+            Nudge(handle);
+            if (waitForPresent is not null)
+            {
+                await waitForPresent().ConfigureAwait(false);
+                DiagLog("Window presented");
+            }
+            StartCapture(handle);
+
+            var winner = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromSeconds(10))).ConfigureAwait(false);
+            if (winner != tcs.Task)
+                throw new TimeoutException("WGC FrameArrived didn't fire within 10s; window may be occluded or DWM isn't compositing it.");
+            using var capturedFrame = await tcs.Task.ConfigureAwait(false);
+            EncodeFrameToPng(capturedFrame, handle.DeviceAbi, handle.ContextAbi, path);
+        }
+        finally
+        {
+            CloseSession(handle);
+        }
     }
 
     /// <summary>
@@ -330,7 +357,8 @@ internal static class GraphicsCaptureClient
             }
         };
         framePool.FrameArrived += handler;
-        StartCaptureAndNudge(handle);
+        Nudge(handle);
+        StartCapture(handle);
 
         try
         {
@@ -339,22 +367,6 @@ internal static class GraphicsCaptureClient
                 DiagLog($"WaitForFramesAsync: timed out after {timeoutSeconds}s with count={count} firstFrameAt={(firstFrameAt == DateTime.MinValue ? "(none)" : firstFrameAt.ToString("HH:mm:ss.fff"))}");
             else
                 DiagLog($"WaitForFramesAsync: completed with count={count} elapsedSinceFirstFrame={(DateTime.UtcNow - firstFrameAt).TotalSeconds:F2}s");
-        }
-        finally
-        {
-            CloseSession(handle);
-        }
-    }
-
-    private static async Task WaitAndEncodeAsync(Task<Direct3D11CaptureFrame> frameTask, CaptureSessionHandle handle, string path)
-    {
-        try
-        {
-            var winner = await Task.WhenAny(frameTask, Task.Delay(TimeSpan.FromSeconds(10))).ConfigureAwait(false);
-            if (winner != frameTask)
-                throw new TimeoutException("WGC FrameArrived didn't fire within 10s; window may be occluded or DWM isn't compositing it.");
-            using var frame = await frameTask.ConfigureAwait(false);
-            EncodeFrameToPng(frame, handle.DeviceAbi, handle.ContextAbi, path);
         }
         finally
         {
