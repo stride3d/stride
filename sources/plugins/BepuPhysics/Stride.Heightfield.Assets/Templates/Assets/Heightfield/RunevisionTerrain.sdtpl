@@ -1,10 +1,10 @@
 !TemplateAssetFactory
 Id: 5ab767f1-29d1-4d40-ac7d-33c8fc8c408e
 AssetTypeName: RunevisionTerrainAsset
-Name: RunevisionTerrainAsset
+Name: Runevision terrain
 Scope: Asset
-Description: A heightmap with height in R, erosion in G, ridges in B and trees in A
+Description: A generated heightmap terrain with erosion containing different data in each color channel (erosion, ridges, trees)
 Group: Texture
 Icon: ..\.sdtpl\Terrain.png
-DefaultOutputName: RunevisionTerrainAsset
+DefaultOutputName: RunevisionTerrain
 FactoryTypeName: RunevisionTerrainAssetFactory
