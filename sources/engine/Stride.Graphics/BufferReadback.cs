@@ -128,7 +128,7 @@ public sealed class BufferReadback : IDisposable
     public void Wait(CommandList commandList)
     {
         ArgumentNullException.ThrowIfNull(commandList);
-        ring.WaitForLast(commandList);
+        ring.WaitForLast(commandList, "BufferReadback.Wait");
     }
 
     /// <summary>

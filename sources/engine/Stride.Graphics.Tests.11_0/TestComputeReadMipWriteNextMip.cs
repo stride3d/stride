@@ -65,7 +65,7 @@ public class TestComputeReadMipWriteNextMip : GraphicTestGameBase
         ((RendererBase)computeEffect).Draw(renderDrawContext);
 
         // Mip-level 1: texel (x, y) is the average of the 2x2 block at (2x, 2y)
-        var mip1 = texture.GetData<Vector4>(commandList, arrayIndex: 0, mipLevel: 1);
+        var mip1 = texture.ReadBack<Vector4>(commandList, arrayIndex: 0, mipLevel: 1).Wait();
         for (int y = 0; y < TextureSize / 2; y++)
             for (int x = 0; x < TextureSize / 2; x++)
                 Assert.Equal(new Vector4(2 * x + 0.5f, 2 * y + 0.5f, 2 * x + 2 * y + 1, 1), mip1[y * (TextureSize / 2) + x]);

@@ -30,7 +30,7 @@ public class TestTextureUploadOffset : GraphicTestGameBase
                 using var texture = Texture.New2D(device, 1, 1, PixelFormat.R32G32B32_Float, data);
                 buffer.SetData(commandList, in i);
                 texture.SetData(commandList, data);
-                Assert.Equal(data, texture.GetData<float>(commandList));
+                Assert.Equal(data, texture.ReadBack<float>(commandList).Wait());
             }
         });
     }

@@ -49,10 +49,10 @@ public class TestUploadRouting : BackendTestGameBase
                 Assert.True(SpinWait.SpinUntil(() => submission.IsCompleted, TimeSpan.FromSeconds(10)), "The submission waited for the large upload.");
                 Assert.False(largeBuffer.WriteSyncPoint.IsCompleted);
                 Assert.NotNull(largeBuffer.PendingUpload);
-                Assert.Equal(small, readback.GetData<int>(commandList));
+                Assert.Equal(small, readback.ReadBack<int>(commandList).Wait());
 
                 blocker.Release();
-                Assert.Equal(large, largeBuffer.GetData<int>(commandList));
+                Assert.Equal(large, largeBuffer.ReadBack<int>(commandList).Wait());
             }
         });
     }

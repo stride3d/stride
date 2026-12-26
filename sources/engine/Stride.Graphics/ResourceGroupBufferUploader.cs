@@ -129,13 +129,13 @@ namespace Stride.Graphics
                     {
                         if (hasResourceRenaming)
                         {
-                            var mappedConstantBuffer = commandList.MapSubResource(preAllocatedBuffer, subResourceIndex: 0, MapMode.WriteDiscard);
+                            var mappedConstantBuffer = commandList.MapInNewMemory(preAllocatedBuffer);
 
-                            MemoryUtilities.CopyWithAlignmentFallback((void*) mappedConstantBuffer.DataBox.DataPointer,
+                            MemoryUtilities.CopyWithAlignmentFallback(mappedConstantBuffer,
                                                                       (void*) resourceGroup.ConstantBuffer.Data,
                                                                       (uint) resourceGroup.ConstantBuffer.Size);
 
-                            commandList.UnmapSubResource(mappedConstantBuffer);
+                            commandList.UnmapNewMemory(preAllocatedBuffer);
                         }
                         else
                         {

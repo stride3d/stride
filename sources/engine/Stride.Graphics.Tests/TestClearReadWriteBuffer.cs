@@ -65,35 +65,35 @@ namespace Stride.Graphics.Tests
                         // Raw and structured views: X is written to every 32-bit word
                         using var buffer = Buffer.Structured.New<uint>(device, ElementCount, unorderedAccess: true);
                         commandList.ClearReadWrite(buffer, new UInt4(7, 8, 9, 10));
-                        AssertWords(buffer.GetData<uint>(commandList), 7u);
+                        AssertWords(buffer.ReadBack<uint>(commandList).Wait(), 7u);
                         break;
                     }
                     case ClearCase.RawUInt:
                     {
                         using var buffer = Buffer.Raw.New(device, ElementCount * sizeof(uint), BufferFlags.UnorderedAccess);
                         commandList.ClearReadWrite(buffer, new UInt4(0xDEADBEEF, 1, 2, 3));
-                        AssertWords(buffer.GetData<uint>(commandList), 0xDEADBEEF);
+                        AssertWords(buffer.ReadBack<uint>(commandList).Wait(), 0xDEADBEEF);
                         break;
                     }
                     case ClearCase.TypedR32UInt:
                     {
                         using var buffer = Buffer.Typed.New(device, ElementCount, PixelFormat.R32_UInt, unorderedAccess: true);
                         commandList.ClearReadWrite(buffer, new UInt4(5, 6, 7, 8));
-                        AssertWords(buffer.GetData<uint>(commandList), 5u);
+                        AssertWords(buffer.ReadBack<uint>(commandList).Wait(), 5u);
                         break;
                     }
                     case ClearCase.TypedR32SInt:
                     {
                         using var buffer = Buffer.Typed.New(device, ElementCount, PixelFormat.R32_SInt, unorderedAccess: true);
                         commandList.ClearReadWrite(buffer, new Int4(-2, 0, 0, 0));
-                        AssertWords(buffer.GetData<int>(commandList), -2);
+                        AssertWords(buffer.ReadBack<int>(commandList).Wait(), -2);
                         break;
                     }
                     case ClearCase.TypedR32Float:
                     {
                         using var buffer = Buffer.Typed.New(device, ElementCount, PixelFormat.R32_Float, unorderedAccess: true);
                         commandList.ClearReadWrite(buffer, new Vector4(1.5f, 0, 0, 0));
-                        AssertWords(buffer.GetData<float>(commandList), 1.5f);
+                        AssertWords(buffer.ReadBack<float>(commandList).Wait(), 1.5f);
                         break;
                     }
                     case ClearCase.TypedR32Float_Bits:
@@ -101,14 +101,14 @@ namespace Stride.Graphics.Tests
                         // The UInt overloads copy bits, they don't convert
                         using var buffer = Buffer.Typed.New(device, ElementCount, PixelFormat.R32_Float, unorderedAccess: true);
                         commandList.ClearReadWrite(buffer, new UInt4(0x3FC00000, 0, 0, 0));
-                        AssertWords(buffer.GetData<float>(commandList), 1.5f);
+                        AssertWords(buffer.ReadBack<float>(commandList).Wait(), 1.5f);
                         break;
                     }
                     case ClearCase.TypedR8G8B8A8UInt:
                     {
                         using var buffer = Buffer.Typed.New(device, ElementCount, PixelFormat.R8G8B8A8_UInt, unorderedAccess: true);
                         commandList.ClearReadWrite(buffer, new UInt4(1, 2, 3, 4));
-                        AssertWords(buffer.GetData<uint>(commandList), 0x04030201u);
+                        AssertWords(buffer.ReadBack<uint>(commandList).Wait(), 0x04030201u);
                         break;
                     }
                     case ClearCase.TypedR8G8B8A8UNorm:
@@ -116,7 +116,7 @@ namespace Stride.Graphics.Tests
                         // The float overload converts: 0.2 * 255 = 51 = 0x33
                         using var buffer = Buffer.Typed.New(device, ElementCount, PixelFormat.R8G8B8A8_UNorm, unorderedAccess: true);
                         commandList.ClearReadWrite(buffer, new Vector4(1, 0.2f, 0, 1));
-                        AssertWords(buffer.GetData<uint>(commandList), 0xFF0033FFu);
+                        AssertWords(buffer.ReadBack<uint>(commandList).Wait(), 0xFF0033FFu);
                         break;
                     }
                     case ClearCase.TypedR32G32B32A32UInt:
@@ -128,14 +128,14 @@ namespace Stride.Graphics.Tests
                             break;
                         }
                         commandList.ClearReadWrite(buffer, new UInt4(1, 2, 3, 4));
-                        AssertWords(buffer.GetData<UInt4>(commandList), new UInt4(1, 2, 3, 4));
+                        AssertWords(buffer.ReadBack<UInt4>(commandList).Wait(), new UInt4(1, 2, 3, 4));
                         break;
                     }
                     case ClearCase.TypedR32G32B32A32UInt_SameWords:
                     {
                         using var buffer = Buffer.Typed.New(device, ElementCount, PixelFormat.R32G32B32A32_UInt, unorderedAccess: true);
                         commandList.ClearReadWrite(buffer, new UInt4(5, 5, 5, 5));
-                        AssertWords(buffer.GetData<UInt4>(commandList), new UInt4(5, 5, 5, 5));
+                        AssertWords(buffer.ReadBack<UInt4>(commandList).Wait(), new UInt4(5, 5, 5, 5));
                         break;
                     }
                     case ClearCase.TypedR32G32B32A32Float:
@@ -147,7 +147,7 @@ namespace Stride.Graphics.Tests
                             break;
                         }
                         commandList.ClearReadWrite(buffer, new Vector4(1, 2, 3, 4));
-                        AssertWords(buffer.GetData<Vector4>(commandList), new Vector4(1, 2, 3, 4));
+                        AssertWords(buffer.ReadBack<Vector4>(commandList).Wait(), new Vector4(1, 2, 3, 4));
                         break;
                     }
                     case ClearCase.TypedR16G16Float:
@@ -155,7 +155,7 @@ namespace Stride.Graphics.Tests
                         using var buffer = Buffer.Typed.New(device, ElementCount, PixelFormat.R16G16_Float, unorderedAccess: true);
                         commandList.ClearReadWrite(buffer, new Vector4(1, 2, 0, 0));
                         // Half 1.0 = 0x3C00, half 2.0 = 0x4000
-                        AssertWords(buffer.GetData<uint>(commandList), 0x40003C00u);
+                        AssertWords(buffer.ReadBack<uint>(commandList).Wait(), 0x40003C00u);
                         break;
                     }
                 }
@@ -176,7 +176,7 @@ namespace Stride.Graphics.Tests
                 var commandList = game.GraphicsContext.CommandList;
 
                 using var buffer = Buffer.Typed.New(device, UnalignedSize, PixelFormat.R8_UInt, unorderedAccess: true);
-                var bytes = buffer.GetData<byte>(commandList);
+                var bytes = buffer.ReadBack<byte>(commandList).Wait();
 
                 Assert.Equal(UnalignedSize, buffer.SizeInBytes);
                 Assert.Equal(UnalignedSize, bytes.Length);
@@ -194,7 +194,7 @@ namespace Stride.Graphics.Tests
 
                 using var buffer = Buffer.Typed.New(device, UnalignedSize, PixelFormat.R8_UInt, unorderedAccess: true);
                 commandList.ClearReadWrite(buffer, new UInt4(0xAB, 0, 0, 0));
-                var bytes = buffer.GetData<byte>(commandList);
+                var bytes = buffer.ReadBack<byte>(commandList).Wait();
 
                 Assert.Equal(UnalignedSize, bytes.Length);
                 Assert.All(bytes, b => Assert.Equal(0xAB, b));

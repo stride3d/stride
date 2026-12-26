@@ -94,7 +94,7 @@ public class MSAADepthResolveTest : EngineTestBase
         spriteBatch.Begin(GraphicsContext, SpriteSortMode.Immediate, BlendStates.Opaque, GraphicsDevice.SamplerStates.PointClamp, DepthStencilStates.None);
         spriteBatch.Draw(resolved, new RectangleF(0, 0, Size, Size), Color.White);
         spriteBatch.End();
-        var data = target.GetData<float>(commandList);
+        var data = target.ReadBack<float>(commandList).Wait();
 
         commandList.ResourceBarrierTransition(resolved, BarrierLayout.DepthStencilWrite);
         commandList.SetRenderTargetAndViewport(presenter.DepthStencilBuffer, presenter.BackBuffer);

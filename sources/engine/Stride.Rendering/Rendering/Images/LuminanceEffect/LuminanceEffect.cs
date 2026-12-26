@@ -189,10 +189,11 @@ namespace Stride.Rendering.Images
             if (EnableAverageLuminanceReadback)
             {
                 readback.SetInput(AverageLuminanceTexture);
+                readback.Draw(context);
 
                 // The exposure starts from the first luminance: wait for that one, and only for it
-                readback.ForceGetLatestBlocking = !hasAverageLuminance;
-                readback.Draw(context);
+                if (!hasAverageLuminance)
+                    readback.Wait(context.CommandList);
                 hasAverageLuminance = true;
 
                 var rawLogValue = readback.Result[0];

@@ -11,8 +11,8 @@ public partial class Buffer
     /// <remarks>
     ///   A read-back Buffer is <see cref="CpuAccess.Read"/> and has no bind flags: the GPU only copies into it, with
     ///   <see cref="CommandList.CopyBuffer"/> or <see cref="CommandList.CopyTextureToBuffer"/>, and the CPU reads it with
-    ///   <see cref="GetData{TData}(CommandList)"/>. <see cref="BufferReadback"/> and <see cref="TextureReadback"/> keep one
-    ///   and read it without waiting.
+    ///   <see cref="ReadBack{T}(CommandList)"/> or <see cref="Map"/>. <see cref="BufferReadback"/> and
+    ///   <see cref="TextureReadback"/> keep one and read it without waiting.
     /// </remarks>
     public static class Readback
     {

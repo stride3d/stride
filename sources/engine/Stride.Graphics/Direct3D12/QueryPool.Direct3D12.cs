@@ -173,7 +173,7 @@ namespace Stride.Graphics
             if (immediately)
             {
                 if (nativeQueryHeap is not null)
-                    GraphicsDevice.GraphicsQueue.Fence.LastSignaled.Wait();
+                    GraphicsDevice.GraphicsQueue.Fence.LastSignaled.WaitUntracked();
 
                 SafeRelease(ref nativeQueryHeap);
                 SafeRelease(ref readbackBuffer);

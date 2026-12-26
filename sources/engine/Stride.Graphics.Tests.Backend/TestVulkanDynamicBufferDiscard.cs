@@ -10,7 +10,7 @@ using Stride.Core.Mathematics;
 namespace Stride.Graphics.Tests;
 
 /// <summary>
-///   On Vulkan, a Dynamic Buffer mapped with <see cref="MapMode.WriteDiscard"/> takes a new native allocation, reuses the
+///   On Vulkan, a Write Buffer written with <see cref="Buffer.SetData{TData}(CommandList, TData[], int)"/> takes a new native allocation, reuses the
 ///   ones the GPU is done with, and releases them once the Buffer stays idle.
 /// </summary>
 public class TestVulkanDynamicBufferDiscard : BackendTestGameBase

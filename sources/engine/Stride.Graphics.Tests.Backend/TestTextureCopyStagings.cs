@@ -37,7 +37,7 @@ public class TestTextureCopyStagings : BackendTestGameBase
             }
 
             Assert.Equal(1, buffer.TextureCopyStagingCount);
-            var bytes = buffer.GetData<byte>(commandList);
+            var bytes = buffer.ReadBack<byte>(commandList).Wait();
             for (var row = 0; row < footprint.RowCount; row++)
                 Assert.Equal(last.AsSpan(row * footprint.RowSize, footprint.RowSize), bytes.AsSpan((int) (footprint.Offset + row * footprint.RowPitch), footprint.RowSize));
         });
@@ -59,7 +59,7 @@ public class TestTextureCopyStagings : BackendTestGameBase
                 var region = new ResourceRegion(0, 0, 0, size, size, 1);
                 commandList.CopyTextureToBuffer(texture, 0, buffer, 0, region);
             }
-            buffer.GetData<byte>(commandList);
+            buffer.ReadBack<byte>(commandList).Wait();
 
             Assert.InRange(buffer.TextureCopyStagingCount, 1, 4);
         });

@@ -120,7 +120,7 @@ namespace Stride.Rendering.ComputeEffect.LambertianPrefiltering
             PrefilteredLambertianSH = new SphericalHarmonics(HarmonicOrder);
 
             // Read back coefficients and store it in the SH
-            var coefficients = readback.GetData<byte>(context.CommandList);
+            var coefficients = readback.ReadBack<byte>(context.CommandList).Wait();
             for (var c = 0; c < coefficientsCount; c++)
             {
                 var value = MemoryMarshal.Read<Vector4>(coefficients.AsSpan(checked((int) footprints[c].Offset)));

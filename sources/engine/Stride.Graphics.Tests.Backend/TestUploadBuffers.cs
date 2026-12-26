@@ -45,7 +45,7 @@ public class TestUploadBuffers : BackendTestGameBase
                 Assert.True(pool.BufferCount <= bufferCount, $"Upload {i} took a new upload buffer.");
             }
 
-            Assert.All(buffer.GetData<int>(commandList), value => Assert.Equal(15, value));
+            Assert.All(buffer.ReadBack<int>(commandList).Wait(), value => Assert.Equal(15, value));
         });
     }
 
@@ -293,7 +293,7 @@ public class TestUploadBuffers : BackendTestGameBase
             using var texture = Texture.New2D(device, Size, Size, PixelFormat.R8G8B8A8_UNorm, pixels);
             Assert.Equal(bufferCount, pool.BufferCount);
 
-            Assert.Equal(pixels, texture.GetData<Color>(game.GraphicsContext.CommandList));
+            Assert.Equal(pixels, texture.ReadBack<Color>(game.GraphicsContext.CommandList).Wait());
         });
     }
 

@@ -64,7 +64,7 @@ public class TestUnorderedAccessAfterShaderResource : GraphicTestGameBase
         computeEffect.Parameters.Set(UnorderedAccessOnlyTextureShaderKeys.Output, texture);
         ((RendererBase)computeEffect).Draw(renderDrawContext);
 
-        var pixels = texture.GetData<Vector4>(commandList);
+        var pixels = texture.ReadBack<Vector4>(commandList).Wait();
 
         for (int y = 0; y < TextureSize; y++)
         {

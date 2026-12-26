@@ -13,7 +13,7 @@ namespace Stride.Graphics.Tests;
 
 /// <summary>
 ///   <see cref="CommandList.CopyTextureToBuffer"/> and <see cref="CommandList.CopyBufferToTexture"/> copy a box of texels
-///   of a subresource at the footprint of <see cref="Texture.GetCopyableFootprint(int, ResourceRegion, long)"/>, such as
+///   of a subresource at the footprint of <see cref="Texture.GetCopyableFootprint(int, ResourceRegion, long, TexturePlane?)"/>, such as
 ///   the glyphs of an atlas written into <see cref="CommandList.AllocateTransient"/> memory.
 /// </summary>
 public class TestTextureRegionCopies : GraphicTestGameBase
@@ -55,7 +55,7 @@ public class TestTextureRegionCopies : GraphicTestGameBase
                 var footprint = source.GetCopyableFootprint(mip, box);
                 using var readback = Buffer.New(device, checked((int) (footprint.Offset + footprint.Size)), BufferFlags.None, CpuAccess.Read);
                 Assert.Equal(footprint, commandList.CopyTextureToBuffer(source, mip, readback, footprint.Offset, box));
-                Assert.Equal(expected, TightRows(readback.GetData<byte>(commandList), footprint));
+                Assert.Equal(expected, TightRows(readback.ReadBack<byte>(commandList).Wait(), footprint));
 
                 // From transient memory into the other Texture
                 var allocation = commandList.AllocateTransient(checked((int) footprint.Size), alignment: device.Features.TextureCopyPlacementAlignment);
@@ -69,7 +69,7 @@ public class TestTextureRegionCopies : GraphicTestGameBase
                 var written = new byte[whole.TightSize];
                 PutBoxRows(written, whole, box, expected);
                 var result = new byte[whole.TightSize];
-                destination.GetData(commandList, result, mipLevel: mip);
+                destination.ReadBack<byte>(commandList, mipLevel: mip).Wait(result);
                 Assert.Equal(written, result);
             }
         });

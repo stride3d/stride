@@ -163,6 +163,7 @@ namespace Stride.Graphics
         {
             const int S_FALSE = 1;
 
+            BeginFrame();
             Volatile.Write(ref renderThreadId, Environment.CurrentManagedThreadId);
             MapCompletedReadbacks();
 
@@ -236,6 +237,8 @@ namespace Stride.Graphics
         /// </summary>
         public void End()
         {
+            EndFrame();
+
             // If this fails, it means Begin() / End() don't match, something is very wrong
             var currentDisjointQuery = currentDisjointQueries.Pop();
             nativeDeviceContext->End(currentDisjointQuery);
@@ -521,7 +524,7 @@ namespace Stride.Graphics
 
             IsProfilingSupported = IsDebugMode || deviceCreationFlags.HasFlag(DeviceCreationFlags.GpuMarkers);
 
-            GraphicsFence = FenceHelper.TryCreate(nativeDevice);
+            GraphicsFence = FenceHelper.TryCreate(this, nativeDevice);
             if (GraphicsFence is not null)
             {
                 HResult result = nativeDeviceContext->QueryInterface(out ComPtr<ID3D11DeviceContext4> context4);
@@ -921,15 +924,14 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   Tags a Graphics Resource as having no alive references, meaning it should be safe to dispose it
-        ///   or discard its contents during the next <see cref="CommandList.MapSubResource"/> or <c>SetData</c> operation.
+        ///   or discard its contents during the next <see cref="Buffer.Map"/> or <c>SetData</c> operation.
         /// </summary>
         /// <param name="resourceLink">
         ///   A <see cref="GraphicsResourceLink"/> object identifying the Graphics Resource along some related allocation information.
         /// </param>
         internal partial void TagResourceAsNotAlive(GraphicsResourceLink resourceLink)
         {
-            if (resourceLink.Resource is GraphicsResource resource)
-                resource.DiscardNextMap = true;
+            // Nothing to do: each write of a Write Buffer takes new memory (D3D11_MAP_WRITE_DISCARD)
         }
     }
 }

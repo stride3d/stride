@@ -172,7 +172,7 @@ namespace Stride.Graphics
         private unsafe partial byte* MapImpl()
         {
             // Only MapMemory gets here, for a Read Buffer, as the device has no GraphicsDeviceFeatures.HasBufferMapping.
-            // The map waits for the copies into it
+            // The map waits for the copies into it; a copy while it is mapped throws (see CommandList.CopyBufferImpl)
             ResolvePendingTextureCopies(doNotWait: false);
 
             MappedSubresource memory = default;

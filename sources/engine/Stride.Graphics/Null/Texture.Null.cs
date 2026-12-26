@@ -9,14 +9,13 @@ namespace Stride.Graphics
 {
     public partial class Texture
     {
-        private const int TextureSubresourceAlignment = 4;
         private const int TextureRowPitchAlignment = 1;
 
         internal bool HasStencil;
 
         internal static partial void GetCopyableFootprintsImpl(GraphicsDevice device, in TextureDescription description, int firstSubresource,
-                                                               Span<TextureFootprint> footprints, long baseOffset)
-            => ComputeCopyableFootprints(in description, firstSubresource, footprints, baseOffset, TextureRowPitchAlignment);
+                                                               Span<TextureFootprint> footprints, long baseOffset, TexturePlane? plane)
+            => ComputeCopyableFootprints(in description, firstSubresource, footprints, baseOffset, TextureRowPitchAlignment, plane);
 
         public void Recreate(DataBox[] dataBoxes = null)
         {

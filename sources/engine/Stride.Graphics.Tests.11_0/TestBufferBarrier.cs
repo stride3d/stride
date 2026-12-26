@@ -80,7 +80,7 @@ public class TestBufferBarrier : GraphicTestGameBase
         readEffect.Parameters.Set(BufferBarrierReadTestShaderKeys.Result, resultBuffer);
         ((RendererBase)readEffect).Draw(renderDrawContext);
 
-        var values = resultBuffer.GetData<uint>(commandList);
+        var values = resultBuffer.ReadBack<uint>(commandList).Wait();
 
         Assert.Equal(ElementCount, values.Length);
         for (uint i = 0; i < ElementCount; i++)

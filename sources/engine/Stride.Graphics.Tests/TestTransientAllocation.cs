@@ -34,7 +34,7 @@ public class TestTransientAllocation : GraphicTestGameBase
             var region = new ResourceRegion(allocation.Offset, 0, 0, allocation.Offset + allocation.Size, 1, 1);
             commandList.CopyRegion(allocation.Buffer, 0, region, destination, 0);
 
-            Assert.Equal(values, destination.GetData<int>(commandList));
+            Assert.Equal(values, destination.ReadBack<int>(commandList).Wait());
         });
     }
 
@@ -73,7 +73,7 @@ public class TestTransientAllocation : GraphicTestGameBase
             Assert.True(buffers.Distinct().Count() < Frames, "No frame was given a Buffer of an earlier frame again.");
             for (var frame = 0; frame < Frames; frame++)
             {
-                Assert.Equal(Enumerable.Range(frame * Count, Count), destinations[frame].GetData<int>(game.GraphicsContext.CommandList));
+                Assert.Equal(Enumerable.Range(frame * Count, Count), destinations[frame].ReadBack<int>(game.GraphicsContext.CommandList).Wait());
                 destinations[frame].Dispose();
             }
             checkedValues = true;

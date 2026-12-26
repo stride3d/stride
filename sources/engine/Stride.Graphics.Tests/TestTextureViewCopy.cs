@@ -33,7 +33,7 @@ public class TestTextureViewCopy : GraphicTestGameBase
 
             commandList.Copy(view, copy);
 
-            Assert.Equal(Color.Red, copy.GetData<Color>(commandList)[0]);
+            Assert.Equal(Color.Red, copy.ReadBack<Color>(commandList).Wait()[0]);
         });
     }
 
@@ -55,7 +55,7 @@ public class TestTextureViewCopy : GraphicTestGameBase
             pixels.AsSpan().Fill(Color.Blue);
             view.SetData(commandList, pixels);
 
-            Assert.Equal(Color.Blue, texture.GetData<Color>(commandList)[0]);
+            Assert.Equal(Color.Blue, texture.ReadBack<Color>(commandList).Wait()[0]);
         });
     }
 
@@ -76,7 +76,7 @@ public class TestTextureViewCopy : GraphicTestGameBase
             using var view = texture.ToTextureView(ViewType.Single, 0, 0);
             commandList.Copy(texture, copy);
 
-            Assert.Equal(Color.Green, copy.GetData<Color>(commandList)[0]);
+            Assert.Equal(Color.Green, copy.ReadBack<Color>(commandList).Wait()[0]);
         });
     }
 }

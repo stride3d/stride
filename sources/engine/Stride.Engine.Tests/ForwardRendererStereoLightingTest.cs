@@ -73,7 +73,7 @@ public class ForwardRendererStereoLightingTest : EngineTestBase
 
         FrameGameSystem.Draw(3, () =>
         {
-            using var image = GraphicsDevice.Presenter.BackBuffer.GetDataAsImage(GraphicsContext.CommandList);
+            using var image = GraphicsDevice.Presenter.BackBuffer.ReadBackImage(GraphicsContext.CommandList).Wait();
             width = image.Description.Width;
             height = image.Description.Height;
             pixels = image.PixelBuffer[0].GetPixels<Color>();

@@ -44,7 +44,7 @@ public class TestSpriteBatchBufferWrap : GraphicTestGameBase
                 }
                 spriteBatch.End();
 
-                var pixels = target.GetData<Color>(commandList);
+                var pixels = target.ReadBack<Color>(commandList).Wait();
                 for (int i = 0; i < Size * Size; i++)
                 {
                     var expected = (i / SpritesPerTexture + session) % 2 == 0 ? Color.Red : Color.Blue;

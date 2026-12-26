@@ -16,11 +16,6 @@ public abstract unsafe partial class GraphicsResource
     private ID3D11UnorderedAccessView* unorderedAccessView;
 
     /// <summary>
-    ///   Used to internally force a <c>WriteDiscard</c> (to force a resource rename) with the <see cref="GraphicsResourceAllocator"/>.
-    /// </summary>
-    internal bool DiscardNextMap;
-
-    /// <summary>
     ///   The sync point after the last GPU copy into the resource, a Read Buffer, that the CPU waits for before it reads.
     /// </summary>
     internal GpuSyncPoint WriteSyncPoint;

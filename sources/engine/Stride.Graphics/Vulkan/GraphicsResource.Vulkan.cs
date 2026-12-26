@@ -32,6 +32,11 @@ namespace Stride.Graphics
         internal long UpdatingRecording;
 
         /// <summary>
+        ///   Whether the resource is in host-visible memory, which the CPU maps and writes directly. Set at creation.
+        /// </summary>
+        internal bool IsHostVisibleHeap;
+
+        /// <summary>
         ///   ID of the command list that last recorded a barrier transition for this resource.
         ///   Used to detect when a resource is first used on a different command list, in which
         ///   case the barrier must be re-issued even if the layout already matches.
@@ -70,11 +75,9 @@ namespace Stride.Graphics
                 return;
 
             // A texture view shares its parent's image: naming it would rename the parent.
-            // A staging texture has a buffer instead of an image.
             var (objectType, objectHandle) = this switch
             {
                 Texture { ParentTexture: null } texture when texture.NativeImage != VkImage.Null => (VkObjectType.Image, texture.NativeImage.Handle),
-                Texture { ParentTexture: null } texture when texture.NativeBuffer != VkBuffer.Null => (VkObjectType.Buffer, texture.NativeBuffer.Handle),
                 Buffer buffer when buffer.NativeBuffer != VkBuffer.Null => (VkObjectType.Buffer, buffer.NativeBuffer.Handle),
                 _ => (VkObjectType.Unknown, 0UL),
             };

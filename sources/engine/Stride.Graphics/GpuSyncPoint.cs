@@ -88,7 +88,21 @@ public readonly struct GpuSyncPoint
     public bool Wait(int millisecondsTimeout)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(millisecondsTimeout, Timeout.Infinite);
+        if (IsCompleted)
+            return true;
 
+#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
+        using var stall = GpuStalls.Begin(fence.Device, "GpuSyncPoint.Wait", "Check IsCompleted in a later frame instead.");
+#endif
+        return WaitUntracked(millisecondsTimeout);
+    }
+
+    /// <summary>
+    ///   Blocks until the GPU has completed the work up to this point, or the timeout elapses, without counting the wait as
+    ///   a stall: for the frame pacing, <c>WaitForGpuIdle</c>, and the waits of Dispose and Resize.
+    /// </summary>
+    internal bool WaitUntracked(int millisecondsTimeout = Timeout.Infinite)
+    {
 #if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
         return fence is null || fence.WaitForFenceCPUInternal(Value, millisecondsTimeout);
 #else
