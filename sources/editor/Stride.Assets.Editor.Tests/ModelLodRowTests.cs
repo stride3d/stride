@@ -47,7 +47,7 @@ public sealed class ModelLodRowTests
         var lods = root.GetChild(nameof(ModelAsset.Lods))!;
 
         Assert.Equal("LOD levels", lods.DisplayName);
-        Assert.Equal(["Level 0", "Level 1", "Level 2 (Cull size if last level)"], lods.Children.Select(x => x.DisplayName));
+        Assert.Equal(["Level 0", "Level 1", "Level 2 / Cull size"], lods.Children.Select(x => x.DisplayName));
     }
 
     [Fact]
@@ -62,11 +62,11 @@ public sealed class ModelLodRowTests
 
         lods.GetCommand(AddNewItemCommand.CommandName)!.Execute(null);
 
-        Assert.Equal(["Level 0", "Level 1", "Level 2 (Cull size if last level)"], lods.Children.Select(x => x.DisplayName));
+        Assert.Equal(["Level 0", "Level 1", "Level 2 / Cull size"], lods.Children.Select(x => x.DisplayName));
 
         lods.Children.Last().GetCommand(RemoveItemCommand.CommandName)!.Execute(null);
 
-        Assert.Equal(["Level 0", "Level 1 (Cull size if last level)"], lods.Children.Select(x => x.DisplayName));
+        Assert.Equal(["Level 0", "Level 1 / Cull size"], lods.Children.Select(x => x.DisplayName));
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public sealed class ModelLodRowTests
         var lods = root.GetChild(nameof(PrefabModelAsset.Lods))!;
 
         Assert.Equal("LOD levels", lods.DisplayName);
-        Assert.Equal(["Level 0", "Level 1 (Cull size if last level)"], lods.Children.Select(x => x.DisplayName));
+        Assert.Equal(["Level 0", "Level 1 / Cull size"], lods.Children.Select(x => x.DisplayName));
         Assert.All(lods.Children, x => Assert.Equal(0f, x.GetChild(InlineData.InlinedProperty)!.AssociatedData[NumericData.Minimum]));
     }
 
