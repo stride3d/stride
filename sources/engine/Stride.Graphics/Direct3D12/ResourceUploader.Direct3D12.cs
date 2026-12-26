@@ -59,6 +59,7 @@ internal sealed unsafe class UploadLane : IDisposable
     private Piece current;
     private readonly Queue<Piece> closed = new();
     private readonly Stack<Piece> freePieces = new();
+    private readonly OpenUploadBuffer openBuffer;
 
     // The pieces submitted and not seen completed yet, oldest first, and the bytes they copy: what the budget limits
     private readonly Queue<(GpuSyncPoint SyncPoint, long Size)> inFlight = new();
@@ -95,6 +96,7 @@ internal sealed unsafe class UploadLane : IDisposable
         this.device = device;
         Queue = queue;
         IsBackground = isBackground;
+        openBuffer = new OpenUploadBuffer(device);
         allocators = new GraphicsDevice.CommandAllocatorPool(device, threadSafe: false, queue.Type);
     }
 
@@ -161,8 +163,8 @@ internal sealed unsafe class UploadLane : IDisposable
     /// <returns>The address of the memory, to write the data at.</returns>
     public nint AllocateUploadMemory(int size, int alignment, out UploadBuffer buffer, out int offset)
     {
-        // A buffer of the current piece with room left. Taken out of the piece, it is retired with the piece of the new
-        // upload instead, which doesn't complete before
+        // A buffer of the current piece or of the submitted ones with room left. Taken out, it is retired with the piece of
+        // the new upload instead, which doesn't complete before
         lock (uploader.Lock)
         {
             var buffers = current?.Buffers;
@@ -175,6 +177,8 @@ internal sealed unsafe class UploadLane : IDisposable
                     return buffer.MappedAddress + offset;
                 }
             }
+            if (openBuffer.TryAllocate(size, alignment, out buffer, out offset))
+                return buffer.MappedAddress + offset;
         }
 
         buffer = device.UploadBuffers.Acquire(size);
@@ -291,7 +295,7 @@ internal sealed unsafe class UploadLane : IDisposable
             Queue.Submit(&list, 1);
             var syncPoint = Queue.Signal();
             allocators.RecycleObject(syncPoint.Value, piece.Allocator);
-            device.UploadBuffers.Retire(piece.Buffers, syncPoint);
+            openBuffer.KeepOneAndRetire(piece.Buffers, syncPoint);
             if (IsBackground)
             {
                 inFlight.Enqueue((syncPoint, piece.Size));
