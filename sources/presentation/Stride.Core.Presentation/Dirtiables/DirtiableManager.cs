@@ -116,13 +116,12 @@ public sealed class DirtiableManager : IDisposable
         {
             var dirtyingOperations = TryGetOperationsMap(dirtyingOperationsMap, dirtiable);
             var discardedOperations = TryGetOperationsMap(frozenOperationsMap, dirtiable);
-            var dirtiableSnapshot = dirtiableSnapshots.GetValueOrDefault(dirtiable) ?? snapshot;
 
             var isDirty = false;
             // Check if it is dirty regarding to operations currently in the transaction stack
             if (dirtyingOperations != null)
             {
-                isDirty = dirtyingOperations.Any(x => x.IsDone != (dirtiableSnapshot?.Contains(x) ?? false));
+                isDirty = dirtyingOperations.Any(x => IsDirtying(x, dirtiable));
             }
             // Check if it is dirty regarding to operations frozen but still unsaved.
             if (discardedOperations != null)
@@ -165,7 +164,7 @@ public sealed class DirtiableManager : IDisposable
 
     private void TransactionDiscarded(object? sender, TransactionsDiscardedEventArgs e)
     {
-        var dirtiables = new HashSet<IDirtiable>();
+        // The dirty flags don't change here: an operation that makes its dirtiable dirty still does once it is frozen.
         foreach (var dirtyingOperation in e.Transactions.SelectMany(x => x.Operations).SelectMany(GetDirtyingOperations))
         {
             allOperations.Remove(dirtyingOperation);
@@ -175,16 +174,23 @@ public sealed class DirtiableManager : IDisposable
                 // Unregister this operation from its dirtiable
                 var dirtyingOperations = TryGetOperationsMap(dirtyingOperationsMap, dirtiable);
                 dirtyingOperations?.Remove(dirtyingOperation);
-                if (e.Reason == DiscardReason.StackFull)
+                // And register it back as a frozen operation if its state isn't the saved one: it can't be undone nor redone anymore
+                if (IsDirtying(dirtyingOperation, dirtiable))
                 {
-                    // And register it back as a frozen operation if it is still affecting the dirtiable
                     dirtyingOperations = GetOrCreateOperationsMap(frozenOperationsMap, dirtiable);
                     dirtyingOperations.Add(dirtyingOperation);
                 }
             }
         }
-        // Then update affected dirtiables
-        UpdateDirtiables(dirtiables);
+    }
+
+    /// <summary>
+    /// Indicates whether the current state of an operation, done or undone, differs from its state in the last snapshot of the dirtiable.
+    /// </summary>
+    private bool IsDirtying(IDirtyingOperation operation, IDirtiable dirtiable)
+    {
+        var dirtiableSnapshot = dirtiableSnapshots.GetValueOrDefault(dirtiable) ?? snapshot;
+        return operation.IsDone != (dirtiableSnapshot?.Contains(operation) ?? false);
     }
 
     private void StackCleared(object? sender, EventArgs e)

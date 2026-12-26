@@ -152,5 +152,72 @@ namespace Stride.Core.Presentation.Tests.Dirtiables
                 Assert.True(dirtiable.IsDirty);
             }
         }
+
+        [Fact]
+        public void TestUndoSavedOperationThenDropItsRedo()
+        {
+            var stack = new TransactionStack(5);
+            using (var manager = new DirtiableManager(stack))
+            {
+                var dirtiable = new SimpleDirtiable();
+                using (stack.CreateTransaction())
+                {
+                    stack.PushOperation(new SimpleDirtyingOperation(dirtiable.Yield()));
+                }
+                manager.CreateSnapshot();
+                stack.Rollback();
+                // A new transaction drops the redo of the saved operation, which can't be done again
+                using (stack.CreateTransaction())
+                {
+                    stack.PushOperation(new SimpleDirtyingOperation(dirtiable.Yield()));
+                }
+                stack.Rollback();
+                Assert.True(dirtiable.IsDirty);
+                manager.CreateSnapshot();
+                Assert.False(dirtiable.IsDirty);
+            }
+        }
+
+        [Fact]
+        public void TestDiscardSavedOperationWhenStackIsFull()
+        {
+            var stack = new TransactionStack(1);
+            using (var manager = new DirtiableManager(stack))
+            {
+                var dirtiable = new SimpleDirtiable();
+                using (stack.CreateTransaction())
+                {
+                    stack.PushOperation(new SimpleDirtyingOperation(dirtiable.Yield()));
+                }
+                manager.CreateSnapshot();
+                // The stack is full: this transaction discards the saved one, which stays done
+                using (stack.CreateTransaction())
+                {
+                    stack.PushOperation(new SimpleDirtyingOperation(dirtiable.Yield()));
+                }
+                Assert.True(dirtiable.IsDirty);
+                stack.Rollback();
+                Assert.False(dirtiable.IsDirty);
+            }
+        }
+
+        [Fact]
+        public void TestDiscardUnsavedOperationWhenStackIsFull()
+        {
+            var stack = new TransactionStack(1);
+            using (new DirtiableManager(stack))
+            {
+                var dirtiable = new SimpleDirtiable();
+                for (var i = 0; i < 2; ++i)
+                {
+                    using (stack.CreateTransaction())
+                    {
+                        stack.PushOperation(new SimpleDirtyingOperation(dirtiable.Yield()));
+                    }
+                }
+                stack.Rollback();
+                Assert.True(dirtiable.IsDirty);
+            }
+        }
     }
 }
