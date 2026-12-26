@@ -30,7 +30,7 @@ Access via `ServiceProvider.Get<IUndoRedoService>()`. Both `AssetEditorViewModel
 | `NotifySave()` | `void` | Mark the current stack position as the clean state; `IsDirty` becomes `false` for all tracked objects |
 | `NotifySave(IDirtiable)` | `void` | Mark the current stack position as the clean state of one object only, e.g. an asset reloaded from its file |
 | `Done` / `Undone` / `Redone` | events | Raised after each transaction completes, is rolled back, or is rolled forward |
-| `TransactionDiscarded` | event | Raised when the stack is full and the oldest transaction is dropped |
+| `TransactionDiscarded` | event | Raised when transactions leave the stack: the oldest one when the stack is full, or the undone ones that a new transaction replaces |
 
 ## Wrapping a Mutation
 
@@ -121,6 +121,7 @@ internal sealed class %%OperationName%%Operation : DirtyingOperation, IMergeable
 - After `Undo()` / `Redo()`: dirty state is recalculated against the current stack position.
 - After `NotifySave()`: the current stack position is snapshotted; all tracked dirtiables become clean.
 - After `NotifySave(IDirtiable)`: the current stack position is snapshotted for that one dirtiable, which becomes clean; undoing an operation done before it makes it dirty again. GameStudio calls it when it reloads an asset from its file, changed outside of GameStudio. The next `NotifySave()` replaces these snapshots.
+- After a transaction is discarded (the oldest one of a full stack, or the undone ones that a new transaction replaces): its operations can't be undone nor redone anymore. An object that such an operation makes different from its last save stays dirty until the next save.
 
 Pass `new[] { this }` (or `this.Yield()`, or the asset's `.Dirtiables` property) when constructing any operation — this is the link between an operation and the objects it marks dirty.
 
