@@ -20,6 +20,9 @@ using Stride.Core.Yaml.Serialization;
 
 namespace Stride.TemplateGenerator;
 
+/// <summary>A project that a template references as a package: its path, and the id and version of its package.</summary>
+public sealed record TemplatePackageProject(string ProjectPath, string PackageId, string Version);
+
 /// <summary>
 /// Transforms a raw sample dir into a staged tree that the dotnet new template engine can pack.
 /// See <see cref="Run"/> for the inline-documented step sequence.
@@ -119,13 +122,15 @@ Cache/
     /// When set, staged <c>.csproj</c> files get this engine version stamped in: every literal
     /// <c>$EngineVersion$</c> (NewGame starter) and every concrete engine-family <c>Stride.*</c>
     /// <c>PackageReference</c> version of this engine's number (a sample commits the release, as
-    /// <c>4.5.4-beta</c>, which doesn't restore against a <c>4.5.4-dev2</c> build of it). That content
+    /// <c>4.5.4-beta</c>, which doesn't restore against a <c>4.5.4-dev2</c> build of it), and every one given by an
+    /// MSBuild property alone (<c>$(AcmeStrideVersion)</c>, as a plugin's sample writes it). That content
     /// instantiates as it is for every consumer, including plain <c>dotnet new</c>, which has no
     /// Stride-side rewrite hook.
     /// </summary>
     /// <remarks>
     /// A version of another number stays as the sample commits it: it records the upgrader gates the sample had, so
-    /// a project made from a sample behind the engine runs the gates above its version when it is upgraded.
+    /// a project made from a sample behind the engine runs the gates above its version when it is upgraded. The package
+    /// of a project of <see cref="PackageProjects"/> keeps its own version, whatever its name.
     /// </remarks>
     public string? EngineVersion { get; set; }
 
@@ -165,6 +170,23 @@ Cache/
     public string? PlatformTemplatePath { get; set; }
 
     /// <summary>
+    /// Folders of the sample that the template leaves out, relative to <see cref="InputPath"/>, with either separator.
+    /// </summary>
+    public List<string> ExcludeFolders { get; } = [];
+
+    /// <summary>
+    /// Projects outside the sample that ship as packages of their own: a staged project's reference to one becomes a
+    /// reference to its package.
+    /// </summary>
+    public List<TemplatePackageProject> PackageProjects { get; } = [];
+
+    /// <summary>The author written in <c>template.json</c>.</summary>
+    public string Author { get; set; } = "Stride";
+
+    /// <summary>The identity of a template whose <c>.sdtpl</c> has no <c>Id</c> is this prefix, a dot and its short name.</summary>
+    public string IdentityPrefix { get; set; } = "Stride.Templates";
+
+    /// <summary>
     /// Map of original GUID → placeholder index (1-based). Populated by the GUID scan pass,
     /// consumed by the placeholder substitution pass and template.json emission.
     /// </summary>
@@ -187,6 +209,8 @@ Cache/
             logger.Error($"Input path does not exist: {InputPath}");
             return false;
         }
+        if (!ResolveExcludeFolders(logger))
+            return false;
 
         // Parse the sample's .sdtpl if present. Drives template.json metadata + per-template
         // parameter opt-in. Absent .sdtpl is fine — defaults apply.
@@ -206,7 +230,7 @@ Cache/
         // from prior runs polluting the staged tree.
         if (Directory.Exists(OutputDirectory))
             Directory.Delete(OutputDirectory, recursive: true);
-        CopyDirectory(InputPath, OutputDirectory);
+        CopyDirectory(InputPath, OutputDirectory, ExcludedPaths);
         logger.Info($"Staged {InputPath} → {OutputDirectory}");
 
         // .sdtpl is metadata for the package, not content for the user. Strip from the staged
@@ -225,8 +249,8 @@ Cache/
 
         // Dep collapse: for sample templates whose .csproj references shared external asset packs
         // (e.g. Templates/Packs/PrototypingBlocks), inline those packs' Assets/ and Resources/
-        // content into the folders of the referencing package and strip the ProjectReference.
-        // Intra-template refs (e.g. MyTemplate.Windows → MyTemplate) are preserved. No-op when no
+        // content into the folders of the referencing package and strip the ProjectReference; a
+        // project listed in PackageProjects becomes a PackageReference to its package. Intra-template refs (e.g. MyTemplate.Windows → MyTemplate) are preserved. No-op when no
         // .csproj contains an external ProjectReference (e.g. the NewGame scaffold).
         if (!CollapseProjectReferences(logger))
             return false;
@@ -255,6 +279,8 @@ Cache/
         // contents, file names, and directory names. The template engine then sourceName-
         // substitutes "MyTemplate" → user's -n value at instantiation. No-op when the detected
         // source name is already "MyTemplate" (NewGame scaffold case).
+        if (!CheckSourceNameInPackageIds(logger))
+            return false;
         RenameSourceName(logger);
 
         // Copy MyTemplate.{Platform}/ from --platform-template-path for any platform the sample
@@ -331,6 +357,7 @@ Cache/
     {
         // The top-level folders are what the pack contains. The input is a real project, so its build output is not content.
         var unknownFolders = Directory.EnumerateDirectories(InputPath!)
+            .Where(path => !ExcludedPaths.Contains(Path.GetFullPath(path)))
             .Select(path => Path.GetFileName(path))
             .Where(name => name is not ("Assets" or "Resources") && !name.StartsWith('.')
                 && !name.Equals("bin", StringComparison.OrdinalIgnoreCase) && !name.Equals("obj", StringComparison.OrdinalIgnoreCase))
@@ -351,7 +378,7 @@ Cache/
             var source = Path.Combine(InputPath!, subdir);
             if (!Directory.Exists(source))
                 continue;
-            CopyDirectory(source, Path.Combine(OutputDirectory!, subdir));
+            CopyDirectory(source, Path.Combine(OutputDirectory!, subdir), ExcludedPaths);
             staged++;
         }
         if (staged == 0)
@@ -382,7 +409,7 @@ Cache/
         Directory.CreateDirectory(configDir);
 
         var shortName = TemplateName ?? "stride-pack";
-        var identity = Sdtpl?.Id?.ToString() ?? $"Stride.Templates.{shortName}";
+        var identity = Sdtpl?.Id?.ToString() ?? $"{IdentityPrefix}.{shortName}";
         var displayName = JsonEscape(Sdtpl?.Name ?? shortName);
         var description = JsonEscape(Sdtpl?.Description ?? string.Empty);
         var classifications = Sdtpl?.Group is { Length: > 0 } g
@@ -392,9 +419,9 @@ Cache/
         var sb = new StringBuilder();
         sb.AppendLine("{");
         sb.AppendLine("  \"$schema\": \"http://json.schemastore.org/template\",");
-        sb.AppendLine("  \"author\": \"Stride\",");
+        sb.AppendLine($"  \"author\": \"{JsonEscape(Author)}\",");
         sb.AppendLine($"  \"classifications\": [{classifications}],");
-        sb.AppendLine($"  \"identity\": \"{identity}\",");
+        sb.AppendLine($"  \"identity\": \"{JsonEscape(identity)}\",");
         sb.AppendLine($"  \"name\": \"{displayName}\",");
         sb.AppendLine($"  \"shortName\": \"{shortName}\",");
         if (description.Length > 0)
@@ -507,6 +534,14 @@ Cache/
 
     private static string GetValue(XObject node) => node is XAttribute attribute ? attribute.Value : ((XElement)node).Value;
 
+    /// <summary>
+    /// True when a version is only an MSBuild property, <c>$(Name)</c>: the way a plugin's projects share one Stride version.
+    /// </summary>
+    private static bool IsPropertyVersion(string version)
+        => version.Length > 3 && version.StartsWith("$(", StringComparison.Ordinal) && version.EndsWith(')')
+            && version.AsSpan(2, version.Length - 3).IndexOfAnyExcept("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") < 0
+            && (char.IsAsciiLetter(version[2]) || version[2] == '_');
+
     /// <summary>The number of a version, without its prerelease label and build metadata: <c>4.5.4</c> of <c>4.5.4-beta</c>.</summary>
     private static string NumberPart(string version) => version.Split('-', '+')[0];
 
@@ -541,9 +576,11 @@ Cache/
             foreach (var (include, version) in StrideReferences(doc))
             {
                 var value = GetValue(version);
-                // A remaining $placeholder$ is someone else's substitution point; community
-                // packages keep their committed version, and so does a sample on another number.
-                if (value.Contains('$') || value == EngineVersion || IsNonEnginePackage(include) || NumberPart(value) != NumberPart(EngineVersion!))
+                // A version given by a property is the engine's. A remaining $placeholder$ is someone else's substitution
+                // point; community packages and listed projects keep their version, and so does a sample on another number.
+                if (IsNonEnginePackage(include) || PackageReferenceIds.Contains(include) || value == EngineVersion)
+                    continue;
+                if (!IsPropertyVersion(value) && (value.Contains('$') || NumberPart(value) != NumberPart(EngineVersion!)))
                     continue;
                 if (version is XAttribute versionAttribute)
                     versionAttribute.Value = EngineVersion;
@@ -586,10 +623,11 @@ Cache/
             .Select(x => (x.Path, x.Content, Document: XDocument.Parse(x.Content, LoadOptions.PreserveWhitespace)))
             .ToList();
 
-        // Another $placeholder$ is no version yet
+        // A version given by a property is the engine being packed; another $placeholder$ is no version yet
         string? EngineVersionOf(XDocument doc)
-            => StrideReferences(doc).Where(x => !IsNonEnginePackage(x.Include))
-                .Select(x => string.IsNullOrEmpty(EngineVersion) ? GetValue(x.Version) : GetValue(x.Version).Replace("$EngineVersion$", EngineVersion))
+            => StrideReferences(doc).Where(x => !IsNonEnginePackage(x.Include) && !PackageReferenceIds.Contains(x.Include))
+                .Select(x => GetValue(x.Version))
+                .Select(x => string.IsNullOrEmpty(EngineVersion) ? x : IsPropertyVersion(x) ? EngineVersion : x.Replace("$EngineVersion$", EngineVersion))
                 .FirstOrDefault(x => !x.Contains('$'));
         var templateVersion = projects.Select(x => EngineVersionOf(x.Document)).FirstOrDefault(x => x is not null);
 
@@ -715,18 +753,21 @@ Cache/
     }
 
     /// <summary>
-    /// Walks all <c>.csproj</c> files under the staged output, removes any
-    /// <c>&lt;ProjectReference&gt;</c> whose target resolves outside the staging dir, and inlines
-    /// the referenced pack into the package of that <c>.csproj</c> (see <see cref="InlinePack"/>).
-    /// Intra-template references (e.g. exec → game library, same staging tree) are left untouched.
+    /// Walks all <c>.csproj</c> files under the staged output and resolves each
+    /// <c>&lt;ProjectReference&gt;</c> whose target is outside the sample: a project of
+    /// <see cref="PackageProjects"/> becomes a reference to its package, an asset pack is inlined into
+    /// the package of that <c>.csproj</c> (see <see cref="InlinePack"/>), and a project that does not exist is
+    /// dropped with a warning. Intra-template references (e.g. exec → game library, same staging tree) are left
+    /// untouched, unless their target is in a folder the template leaves out.
     /// </summary>
-    /// <returns>False when a pack can't be inlined, as the template would not compile.</returns>
+    /// <returns>False when a reference can't be resolved, as the template would not compile.</returns>
     private bool CollapseProjectReferences(ILogger logger)
     {
         var stagedRoot = new DirectoryInfo(OutputDirectory!).FullName;
         var inputRoot = new DirectoryInfo(InputPath!).FullName;
         var totalCopied = 0;
         var totalRefsRemoved = 0;
+        var totalPackageReferences = 0;
 
         foreach (var csprojPath in Directory.EnumerateFiles(OutputDirectory!, "*.csproj", SearchOption.AllDirectories))
         {
@@ -744,7 +785,8 @@ Cache/
             // ProjectReference is always under the default namespace (i.e. no xmlns prefix on SDK
             // csprojs). Match by local name to be robust against either form.
             var refsToRemove = new List<XElement>();
-            foreach (var refElem in doc.Descendants().Where(e => e.Name.LocalName == "ProjectReference"))
+            var changed = false;
+            foreach (var refElem in doc.Descendants().Where(e => e.Name.LocalName == "ProjectReference").ToList())
             {
                 var include = refElem.Attribute("Include")?.Value;
                 if (string.IsNullOrEmpty(include))
@@ -763,11 +805,27 @@ Cache/
                 var resolved = Path.GetFullPath(Path.Combine(refDir, normalizedInclude));
                 var resolvedDir = Path.GetDirectoryName(resolved)!;
 
-                if (resolvedDir.StartsWith(inputRoot, StringComparison.OrdinalIgnoreCase))
+                if (IsInFolder(resolvedDir, inputRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))
                 {
+                    if (ExcludedPaths.FirstOrDefault(folder => IsInFolder(resolved, folder)) is { } excludedFolder)
+                    {
+                        logger.Error($"'{Path.GetFileName(csprojPath)}' references '{include}' ({resolved}), which is in the folder '{Path.GetRelativePath(inputRoot, excludedFolder)}' that the template leaves out. Remove the reference, or keep the folder.");
+                        return false;
+                    }
+
                     // Intra-template reference — keep. The pre-collapse input tree may contain
                     // multiple csprojs that ref each other (e.g. Foo.Windows → Foo.Game); those
                     // are part of the template, not external packs.
+                    continue;
+                }
+
+                // Before the check on disk: a listed project needs only its package id and version.
+                if (PackageProjects.FirstOrDefault(project => PathComparer.Equals(Path.GetFullPath(project.ProjectPath.Replace('\\', Path.DirectorySeparatorChar)), resolved)) is { } packageProject)
+                {
+                    ReplaceWithPackageReference(doc, refElem, packageProject);
+                    totalPackageReferences++;
+                    changed = true;
+                    logger.Info($"Replaced ProjectReference '{include}' with the package {packageProject.PackageId} {packageProject.Version}");
                     continue;
                 }
 
@@ -776,6 +834,12 @@ Cache/
                     logger.Warning($"ProjectReference target does not exist on disk: {resolved} (in {csprojPath})");
                     refsToRemove.Add(refElem);
                     continue;
+                }
+
+                if (!IsPack(resolved))
+                {
+                    logger.Error($"'{Path.GetFileName(csprojPath)}' references '{include}' ({resolved}), a project that is neither an asset pack (it has no Assets or Resources folder) nor listed as a StrideTemplatePackageProject. List it, so that the template references its package, or remove the reference.");
+                    return false;
                 }
 
                 int copiedCount;
@@ -793,7 +857,7 @@ Cache/
                 refsToRemove.Add(refElem);
             }
 
-            if (refsToRemove.Count == 0)
+            if (refsToRemove.Count == 0 && !changed)
                 continue;
 
             // Remove the ProjectReference nodes (and their immediate trailing whitespace, if any,
@@ -810,7 +874,59 @@ Cache/
 
         if (totalRefsRemoved > 0)
             logger.Info($"Dep-collapse: removed {totalRefsRemoved} external ProjectReference(s), inlined {totalCopied} files");
+        if (totalPackageReferences > 0)
+            logger.Info($"Dep-collapse: replaced {totalPackageReferences} ProjectReference(s) with package references");
         return true;
+    }
+
+    /// <summary>
+    /// Puts a reference to the package of <paramref name="packageProject"/> in the place of a project reference to it,
+    /// or only removes the project reference when the project already references the package.
+    /// </summary>
+    private void ReplaceWithPackageReference(XDocument doc, XElement projectReference, TemplatePackageProject packageProject)
+    {
+        PackageReferenceIds.Add(packageProject.PackageId);
+        var hasPackage = doc.Descendants().Any(e => e.Name.LocalName == "PackageReference"
+            && string.Equals((string?)e.Attribute("Include"), packageProject.PackageId, StringComparison.OrdinalIgnoreCase));
+        if (hasPackage)
+        {
+            if (projectReference.NextNode is XText whitespace && string.IsNullOrWhiteSpace(whitespace.Value))
+                whitespace.Remove();
+            projectReference.Remove();
+            return;
+        }
+        var packageReference = new XElement(projectReference.Name.Namespace + "PackageReference",
+            new XAttribute("Include", packageProject.PackageId),
+            new XAttribute("Version", packageProject.Version));
+        foreach (var attribute in projectReference.Attributes())
+        {
+            if (attribute.Name.LocalName == "Condition" || PackageReferenceMetadata.Contains(attribute.Name.LocalName))
+                packageReference.Add(new XAttribute(attribute));
+        }
+        foreach (var metadata in projectReference.Elements())
+        {
+            if (PackageReferenceMetadata.Contains(metadata.Name.LocalName))
+                packageReference.Add(new XElement(metadata));
+        }
+        projectReference.ReplaceWith(packageReference);
+    }
+
+    /// <summary>The metadata of a project reference that a package reference also takes.</summary>
+    private static readonly HashSet<string> PackageReferenceMetadata = new(StringComparer.Ordinal)
+    {
+        "PrivateAssets", "IncludeAssets", "ExcludeAssets", "Aliases", "NoWarn",
+    };
+
+    /// <summary>The package ids that <see cref="ReplaceWithPackageReference"/> wrote: their versions are the packages' own.</summary>
+    private readonly HashSet<string> PackageReferenceIds = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>True when a project is an asset pack: its folder has an <c>Assets</c> folder, or resource files.</summary>
+    private static bool IsPack(string projectPath)
+    {
+        var directory = Path.GetDirectoryName(projectPath)!;
+        var resources = Path.Combine(directory, "Resources");
+        return Directory.Exists(Path.Combine(directory, "Assets"))
+            || (Directory.Exists(resources) && Directory.EnumerateFiles(resources, "*", SearchOption.AllDirectories).Any());
     }
 
     /// <summary>
@@ -827,8 +943,6 @@ Cache/
         var resources = Directory.Exists(packResources)
             ? Directory.EnumerateFiles(packResources, "*", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(packResources, file)).ToList()
             : [];
-        if (!Directory.Exists(Path.Combine(packDirectory, "Assets")) && resources.Count == 0)
-            return 0;
 
         var folders = AssetPackPlacement.GetFolders(new AssetPackPlacement.PackageProject(stagedProjectPath, IsHead: false));
         var upgrade = $"Run 'Stride.AssetCompiler upgrade \"{Path.ChangeExtension(packProjectPath, ".sdpkg")}\" --resave-all' on the pack";
@@ -1038,6 +1152,33 @@ Cache/
     }
 
     /// <summary>
+    /// The rename of <see cref="RenameSourceName"/> also reaches the references to the packages of
+    /// <see cref="PackageProjects"/>: a sample named <c>Fog</c> that references <c>Acme.Fog</c> would make a template
+    /// that references <c>Acme.MyTemplate</c>, then the name of the user's project, which does not restore.
+    /// </summary>
+    /// <returns>False, with an error, when the sample's name is a part of the id of a package it references.</returns>
+    private bool CheckSourceNameInPackageIds(ILogger logger)
+    {
+        var sourceName = SourceName ?? DetectSourceNameFromSdpkg(logger);
+        if (string.IsNullOrEmpty(sourceName) || sourceName == "MyTemplate")
+            return true;
+        var pattern = SourceNamePattern(sourceName);
+        var clashes = PackageReferenceIds.Where(id => pattern.IsMatch(id)).Order(StringComparer.Ordinal).ToList();
+        if (clashes.Count == 0)
+            return true;
+        logger.Error($"The sample's name '{sourceName}' is a part of the package id {string.Join(", ", clashes.Select(id => $"'{id}'"))}, which the template references. "
+            + "The template replaces that name with the name of the user's project everywhere, the reference included, so it would name a package that does not exist. Give the sample another name.");
+        return false;
+    }
+
+    /// <summary>
+    /// The sample's name as a word, optionally followed by a Stride executable project's suffix (only the name is
+    /// matched: <c>SampleNameApp</c> becomes <c>MyTemplateApp</c>).
+    /// </summary>
+    private static Regex SourceNamePattern(string sourceName)
+        => new($@"\b{Regex.Escape(sourceName)}(?=(App|AppDelegate|Activity)?\b)", RegexOptions.Compiled);
+
+    /// <summary>
     /// Replaces the sample's original literal name with <c>MyTemplate</c> across the staged
     /// tree: text file contents (word-boundary match so prefixed identifiers aren't mangled),
     /// file names, and directory names. Auto-detected from the first <c>.sdpkg</c>'s <c>Name</c>
@@ -1065,8 +1206,7 @@ Cache/
         // The lookahead means only "SampleName" is consumed; the suffix stays intact, so
         // CSharpBeginnerApp.cs → MyTemplateApp.cs (then sourceName substitutes at instantiation).
         // CSharpBeginnerExtraFoo stays untouched because no boundary follows "SampleName" there.
-        // Escape sourceName in case it contains regex-special chars.
-        var pattern = new Regex($@"\b{Regex.Escape(sourceName)}(?=(App|AppDelegate|Activity)?\b)", RegexOptions.Compiled);
+        var pattern = SourceNamePattern(sourceName);
 
         // Rewrite file contents first (paths still valid during this pass).
         var filesRewritten = 0;
@@ -1272,6 +1412,75 @@ Cache/
     }
 
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private static readonly StringComparison PathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>True when <paramref name="path"/> is <paramref name="folder"/> or is under it (full paths).</summary>
+    private static bool IsInFolder(string path, string folder)
+        => path.StartsWith(folder, PathComparison)
+            && (path.Length == folder.Length || path[folder.Length] == Path.DirectorySeparatorChar || path[folder.Length] == Path.AltDirectorySeparatorChar);
+
+    /// <summary>Full paths of the folders of <see cref="ExcludeFolders"/>, filled by <see cref="ResolveExcludeFolders"/>.</summary>
+    private readonly HashSet<string> ExcludedPaths = new(PathComparer);
+
+    /// <summary>
+    /// Checks each entry of <see cref="ExcludeFolders"/>: a folder that exists inside the sample, given by a relative path.
+    /// A typo would otherwise ship the folder it meant to leave out.
+    /// </summary>
+    /// <returns>False when an entry is not such a folder; each one is logged.</returns>
+    private bool ResolveExcludeFolders(ILogger logger)
+    {
+        var inputRoot = Path.GetFullPath(InputPath!).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var valid = true;
+        foreach (var entry in ExcludeFolders)
+        {
+            var relative = entry.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar).TrimEnd(Path.DirectorySeparatorChar);
+            if (relative.Length == 0 || Path.IsPathRooted(relative))
+            {
+                logger.Error($"The folder to leave out '{entry}' must be a path relative to the sample folder {inputRoot}.");
+                valid = false;
+                continue;
+            }
+            var folder = Path.GetFullPath(Path.Combine(inputRoot, relative));
+            if (folder.Length == inputRoot.Length || !IsInFolder(folder, inputRoot))
+            {
+                logger.Error($"The folder to leave out '{entry}' is not inside the sample folder {inputRoot}.");
+                valid = false;
+            }
+            else if (!Directory.Exists(folder))
+            {
+                logger.Error($"The folder to leave out '{entry}' does not exist in the sample folder {inputRoot}.");
+                valid = false;
+            }
+            else if (Path.GetRelativePath(inputRoot, folder) is var written && OnDiskName(inputRoot, written) is var onDisk && !string.Equals(written, onDisk, StringComparison.Ordinal))
+            {
+                // A file system that ignores case finds the folder, but the copy compares full paths as written.
+                logger.Error($"The folder to leave out '{entry}' is written '{onDisk}' in the sample folder {inputRoot}: write it the same way.");
+                valid = false;
+            }
+            else
+            {
+                ExcludedPaths.Add(folder);
+            }
+        }
+        return valid;
+    }
+
+    /// <summary>The path of an existing folder under <paramref name="root"/>, with the letter case of each folder on disk.</summary>
+    private static string OnDiskName(string root, string relative)
+    {
+        var current = root;
+        var names = new List<string>();
+        foreach (var segment in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            var children = Directory.EnumerateDirectories(current).Select(Path.GetFileName).ToList();
+            var name = children.FirstOrDefault(child => string.Equals(child, segment, StringComparison.Ordinal))
+                ?? children.FirstOrDefault(child => string.Equals(child, segment, StringComparison.OrdinalIgnoreCase))
+                ?? segment;
+            names.Add(name!);
+            current = Path.Combine(current, name!);
+        }
+        return string.Join(Path.DirectorySeparatorChar, names);
+    }
 
     /// <summary>Full paths of the pack resources <see cref="InlinePack"/> wrote.</summary>
     private readonly HashSet<string> InlinedResources = new(PathComparer);
@@ -1540,7 +1749,7 @@ Cache/
         // Identity stable across reinstalls — prefer the .sdtpl Id (UI state survives engine
         // version bumps) and fall back to a name-derived literal for templates without an
         // explicit Id.
-        var identity = Sdtpl?.Id?.ToString() ?? $"Stride.Templates.{shortName}";
+        var identity = Sdtpl?.Id?.ToString() ?? $"{IdentityPrefix}.{shortName}";
         var displayName = JsonEscape(Sdtpl?.Name ?? shortName);
         var description = JsonEscape(Sdtpl?.Description ?? string.Empty);
         var defaultName = JsonEscape(Sdtpl?.DefaultOutputName ?? "MyGame");
@@ -1554,9 +1763,9 @@ Cache/
         var sb = new StringBuilder();
         sb.AppendLine("{");
         sb.AppendLine("  \"$schema\": \"http://json.schemastore.org/template\",");
-        sb.AppendLine("  \"author\": \"Stride\",");
+        sb.AppendLine($"  \"author\": \"{JsonEscape(Author)}\",");
         sb.AppendLine($"  \"classifications\": [{classifications}],");
-        sb.AppendLine($"  \"identity\": \"{identity}\",");
+        sb.AppendLine($"  \"identity\": \"{JsonEscape(identity)}\",");
         sb.AppendLine($"  \"name\": \"{displayName}\",");
         sb.AppendLine($"  \"shortName\": \"{shortName}\",");
         if (description.Length > 0)
@@ -1950,11 +2159,18 @@ Cache/
     /// <summary>Prefix of the timestamped folders an upgrade leaves next to a project, also never staged.</summary>
     private const string UpgradeBackupDirPrefix = ".stride-backup-";
 
-    public static void CopyDirectory(string source, string dest)
+    /// <summary>
+    /// Copies a folder and its subfolders, without build outputs, editor state and the folders of <paramref name="skip"/>
+    /// (full paths).
+    /// </summary>
+    public static void CopyDirectory(string source, string dest, IReadOnlySet<string>? skip = null)
     {
         Directory.CreateDirectory(dest);
         foreach (var file in Directory.EnumerateFiles(source))
         {
+            // A sample's nuget.config names feeds of its own repository, which a project made from the template doesn't have.
+            if (string.Equals(Path.GetFileName(file), "nuget.config", StringComparison.OrdinalIgnoreCase))
+                continue;
             File.Copy(file, Path.Combine(dest, Path.GetFileName(file)), overwrite: true);
         }
         foreach (var subdir in Directory.EnumerateDirectories(source))
@@ -1964,7 +2180,9 @@ Cache/
             var name = Path.GetFileName(subdir);
             if (ExcludedCopyDirs.Contains(name) || name.StartsWith(UpgradeBackupDirPrefix, StringComparison.OrdinalIgnoreCase))
                 continue;
-            CopyDirectory(subdir, Path.Combine(dest, name));
+            if (skip is { Count: > 0 } && skip.Contains(Path.GetFullPath(subdir)))
+                continue;
+            CopyDirectory(subdir, Path.Combine(dest, name), skip);
         }
     }
 }
