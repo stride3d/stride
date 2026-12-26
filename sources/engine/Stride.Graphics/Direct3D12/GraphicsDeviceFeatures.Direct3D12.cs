@@ -84,6 +84,7 @@ public unsafe partial struct GraphicsDeviceFeatures
         HasResourceRenaming = false;
         HasBufferMapping = true;
         ConstantBufferOffsetAlignment = device.ConstantBufferDataPlacementAlignment;
+        TextureCopyPlacementAlignment = Silk.NET.Direct3D12.D3D12.TextureDataPlacementAlignment;
 
         HasMultiThreadingConcurrentResources = true;
         HasDriverCommandLists = true;

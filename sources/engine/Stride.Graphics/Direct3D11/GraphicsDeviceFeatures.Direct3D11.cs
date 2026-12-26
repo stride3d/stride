@@ -61,6 +61,7 @@ namespace Stride.Graphics
             // A mapped Buffer can't be used by the GPU
             HasBufferMapping = false;
             ConstantBufferOffsetAlignment = device.ConstantBufferDataPlacementAlignment;
+            TextureCopyPlacementAlignment = 16;
 
             HasComputeShaders = CheckComputeShadersSupport();
             HasDoublePrecision = CheckDoubleOpsInShadersSupport();

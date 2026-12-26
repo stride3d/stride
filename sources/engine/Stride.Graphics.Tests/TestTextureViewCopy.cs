@@ -25,15 +25,15 @@ public class TestTextureViewCopy : GraphicTestGameBase
 
             using var texture = Texture.New2D(device, 4, 4, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource | TextureFlags.RenderTarget);
             using var view = texture.ToTextureView(ViewType.Full, 0, 0);
-            using var staging = texture.ToStaging();
+            using var copy = Texture.New2D(device, 4, 4, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource);
 
             // The texture leaves the layout it had when the view was created
             commandList.Clear(texture, Color.Red);
             commandList.ResourceBarrierTransition(texture, BarrierLayout.ShaderResource);
 
-            commandList.Copy(view, staging);
+            commandList.Copy(view, copy);
 
-            Assert.Equal(Color.Red, staging.GetData<Color>(commandList)[0]);
+            Assert.Equal(Color.Red, copy.GetData<Color>(commandList)[0]);
         });
     }
 
@@ -68,15 +68,15 @@ public class TestTextureViewCopy : GraphicTestGameBase
             var commandList = game.GraphicsContext.CommandList;
 
             using var texture = Texture.New2D(device, 4, 4, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource | TextureFlags.RenderTarget);
-            using var staging = texture.ToStaging();
+            using var copy = Texture.New2D(device, 4, 4, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource);
             commandList.Clear(texture, Color.Green);
             commandList.ResourceBarrierTransition(texture, BarrierLayout.ShaderResource);
 
             // A view shares the state of its texture: creating one does not reset it to the initial layout
             using var view = texture.ToTextureView(ViewType.Single, 0, 0);
-            commandList.Copy(texture, staging);
+            commandList.Copy(texture, copy);
 
-            Assert.Equal(Color.Green, staging.GetData<Color>(commandList)[0]);
+            Assert.Equal(Color.Green, copy.GetData<Color>(commandList)[0]);
         });
     }
 }

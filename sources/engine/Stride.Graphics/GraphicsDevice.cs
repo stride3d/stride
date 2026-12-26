@@ -580,6 +580,117 @@ namespace Stride.Graphics
         private partial void AdjustDefaultPipelineStateDescription(ref PipelineStateDescription pipelineStateDescription);
 
         /// <summary>
+        ///   Gets where consecutive subresources of a Texture with a description lie in a Buffer they are copied to or from,
+        ///   before the Texture exists: to plan the upload memory of a Texture, for example.
+        /// </summary>
+        /// <param name="description">The description of the whole Texture.</param>
+        /// <param name="firstSubresource">The index of the first subresource: <c>arraySlice * MipLevelCount + mipLevel</c>.</param>
+        /// <param name="footprints">Receives one footprint per subresource, from <paramref name="firstSubresource"/> on.</param>
+        /// <param name="baseOffset">
+        ///   Where the subresources start in the Buffer. The first footprint starts at the next offset the graphics API accepts
+        ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
+        /// </param>
+        /// <returns>The bytes from <paramref name="baseOffset"/> to the end of the last subresource.</returns>
+        /// <remarks>
+        ///   <see cref="Texture.GetCopyableFootprints"/> gives the same footprints for a Texture with that description.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The subresources are not all in the Texture.</exception>
+        /// <exception cref="NotSupportedException">The Texture is multi-sampled.</exception>
+        public long GetCopyableFootprints(in TextureDescription description, int firstSubresource, Span<TextureFootprint> footprints, long baseOffset = 0)
+        {
+            if (description.MultisampleCount > MultisampleCount.None)
+                throw new NotSupportedException("A multi-sampled Texture can't be copied to or from a Buffer: resolve it into a Texture that is not multi-sampled first (CommandList.CopyMultisample).");
+            var subresourceCount = description.MipLevelCount * description.ArraySize;
+            if (firstSubresource < 0 || firstSubresource + footprints.Length > subresourceCount)
+                throw new ArgumentOutOfRangeException(nameof(firstSubresource), $"The Texture has {subresourceCount} subresources.");
+            ArgumentOutOfRangeException.ThrowIfNegative(baseOffset);
+
+            if (footprints.IsEmpty)
+                return 0;
+
+            Texture.GetCopyableFootprintsImpl(this, in description, firstSubresource, footprints, baseOffset);
+
+            var last = footprints[^1];
+            return last.Offset + last.Size - baseOffset;
+        }
+
+        /// <summary>
+        ///   Gets where one subresource of a Texture with a description lies in a Buffer it is copied to or from, before the
+        ///   Texture exists.
+        /// </summary>
+        /// <param name="description">The description of the whole Texture.</param>
+        /// <param name="subresource">The index of the subresource: <c>arraySlice * MipLevelCount + mipLevel</c>.</param>
+        /// <param name="offset">
+        ///   Where the subresource starts in the Buffer, aligned up to what the graphics API accepts
+        ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
+        /// </param>
+        /// <returns>The footprint of the subresource.</returns>
+        public TextureFootprint GetCopyableFootprint(in TextureDescription description, int subresource, long offset = 0)
+        {
+            Span<TextureFootprint> footprint = stackalloc TextureFootprint[1];
+            GetCopyableFootprints(in description, subresource, footprint, offset);
+            return footprint[0];
+        }
+
+        /// <summary>
+        ///   Gets where a box of texels of one subresource of a Texture with a description lies in a Buffer it is copied to or
+        ///   from, before the Texture exists.
+        /// </summary>
+        /// <param name="description">The description of the whole Texture.</param>
+        /// <param name="subresource">The index of the subresource: <c>arraySlice * MipLevelCount + mipLevel</c>.</param>
+        /// <param name="region">
+        ///   The box of texels in the subresource. For a block-compressed format, it starts on a block, and ends on a block or
+        ///   at the edge of the subresource.
+        /// </param>
+        /// <param name="offset">
+        ///   Where the box starts in the Buffer, aligned up to what the graphics API accepts
+        ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
+        /// </param>
+        /// <returns>The footprint of the box, with its size in texels.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">The subresource is not in the Texture, or the box is not all in it.</exception>
+        /// <exception cref="ArgumentException">The box of a block-compressed Texture doesn't start and end on blocks.</exception>
+        public TextureFootprint GetCopyableFootprint(in TextureDescription description, int subresource, ResourceRegion region, long offset = 0)
+        {
+            var subresourceCount = description.MipLevelCount * description.ArraySize;
+            if ((uint) subresource >= (uint) subresourceCount)
+                throw new ArgumentOutOfRangeException(nameof(subresource), $"The Texture has {subresourceCount} subresources.");
+            CheckCopyRegion(in description, subresource % description.MipLevelCount, region);
+
+            // The footprint of a one-mip Texture of the size of the box, in whole blocks
+            var format = description.Format;
+            var blockWidth = format.IsCompressed ? format.BlockWidth : 1;
+            var blockHeight = format.IsCompressed ? format.BlockHeight : 1;
+            var boxDescription = description with
+            {
+                Width = (region.Width + blockWidth - 1) / blockWidth * blockWidth,
+                Height = (region.Height + blockHeight - 1) / blockHeight * blockHeight,
+                Depth = region.Depth,
+                ArraySize = 1,
+                MipLevelCount = 1,
+            };
+            return GetCopyableFootprint(in boxDescription, subresource: 0, offset) with { Width = region.Width, Height = region.Height };
+        }
+
+        /// <summary>
+        ///   Checks that a box of texels is all in a mip-level of a Texture, on whole blocks for a block-compressed format.
+        /// </summary>
+        internal static void CheckCopyRegion(in TextureDescription description, int mipLevel, ResourceRegion region)
+        {
+            var width = Texture.CalculateMipSize(description.Width, mipLevel);
+            var height = Texture.CalculateMipSize(description.Height, mipLevel);
+            var depth = Texture.CalculateMipSize(description.Depth, mipLevel);
+            if (region.Left < 0 || region.Top < 0 || region.Front < 0 || region.Right > width || region.Bottom > height || region.Back > depth ||
+                region.Width <= 0 || region.Height <= 0 || region.Depth <= 0)
+                throw new ArgumentOutOfRangeException(nameof(region), $"The box is not all in mip-level {mipLevel} ({width} x {height} x {depth}), or it is empty.");
+
+            var format = description.Format;
+            if (format.IsCompressed &&
+                (region.Left % format.BlockWidth != 0 || region.Top % format.BlockHeight != 0 ||
+                 (region.Right % format.BlockWidth != 0 && region.Right != width) || (region.Bottom % format.BlockHeight != 0 && region.Bottom != height)))
+                throw new ArgumentException($"A box of a {format} Texture starts on a block, and ends on a block or at the edge of the mip-level.", nameof(region));
+        }
+
+        /// <summary>
         ///   Tags a Graphics Resource as no having alive references, meaning it should be safe to dispose it
         ///   or discard its contents during the next <see cref="CommandList.MapSubResource"/> or <c>SetData</c> operation.
         /// </summary>

@@ -24,6 +24,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 using Stride.Core.Serialization;
 using Stride.Core.Serialization.Contents;
@@ -249,8 +250,8 @@ namespace Stride.Graphics
         /// <remarks>
         ///   This method only works when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         ///   <para>
-        ///     This method creates internally a staging resource (if this <see cref="Buffer"/> is not already a staging resource),
-        ///     copies to it and map it to memory. Use a method that allows to specify an explicit staging resource for optimal performance.
+        ///     It copies the Buffer into a temporary staging Buffer, submits the Command List and waits for the GPU: for tools
+        ///     and tests. In frame code, read back with a <see cref="BufferReadback"/>, which doesn't wait.
         ///   </para>
         /// </remarks>
         public unsafe TData[] GetData<TData>(CommandList commandList) where TData : unmanaged
@@ -272,8 +273,8 @@ namespace Stride.Graphics
         /// <remarks>
         ///   This method only works when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         ///   <para>
-        ///     This method creates internally a staging resource (if this <see cref="Buffer"/> is not already a staging resource),
-        ///     copies to it and map it to memory. Use a method that allows to specify an explicit staging resource for optimal performance.
+        ///     It copies the Buffer into a temporary staging Buffer, submits the Command List and waits for the GPU: for tools
+        ///     and tests. In frame code, read back with a <see cref="BufferReadback"/>, which doesn't wait.
         ///   </para>
         /// </remarks>
         public void GetData<TData>(CommandList commandList, TData[] toData) where TData : unmanaged
@@ -304,8 +305,8 @@ namespace Stride.Graphics
         /// <remarks>
         ///   This method only works when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         ///   <para>
-        ///     This method creates internally a staging resource (if this <see cref="Buffer"/> is not already a staging resource),
-        ///     copies to it and map it to memory. Use a method that allows to specify an explicit staging resource for optimal performance.
+        ///     It copies the Buffer into a temporary staging Buffer, submits the Command List and waits for the GPU: for tools
+        ///     and tests. In frame code, read back with a <see cref="BufferReadback"/>, which doesn't wait.
         ///   </para>
         /// </remarks>
         public void GetData<TData>(CommandList commandList, ref TData toData) where TData : unmanaged
@@ -604,6 +605,37 @@ namespace Stride.Graphics
                     throw new InvalidOperationException($"The Buffer is mapped with {nameof(CommandList)}.{nameof(CommandList.MapSubResource)}.");
                 mappedMemory = MapImpl();
             }
+            return new Span<byte>(mappedMemory, SizeInBytes);
+        }
+
+        /// <summary>
+        ///   Waits for the GPU copies recorded into the Buffer so far, whose Command List was submitted (see
+        ///   <see cref="CommandList.SubmitWritesOf"/>), so that the CPU can read it.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">A Command List that copies into the Buffer has not been submitted.</exception>
+        internal void WaitForGpuWrites()
+        {
+#if STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
+            GraphicsDevice.Uploader.SubmitUploadOf(this);
+#endif
+#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
+            if (Volatile.Read(ref UpdatingRecording) != 0)
+                throw new InvalidOperationException("A Command List that copies into the Buffer has not been submitted.");
+            WriteSyncPoint.Wait();
+#endif
+        }
+
+        /// <summary>
+        ///   Maps the memory of the Buffer for the CPU without the checks of <see cref="Map"/>, until <see cref="Unmap"/>:
+        ///   for the read-backs, once the GPU has run the copies into it.
+        /// </summary>
+        /// <remarks>
+        ///   On Direct3D 11 only the render thread calls it: the native map uses the immediate context.
+        /// </remarks>
+        internal unsafe Span<byte> MapMemory()
+        {
+            if (mappedMemory is null)
+                mappedMemory = MapImpl();
             return new Span<byte>(mappedMemory, SizeInBytes);
         }
 
@@ -1145,8 +1177,8 @@ namespace Stride.Graphics
         /// <remarks>
         ///   This method only works when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         ///   <para>
-        ///     This method creates internally a staging resource (if this <see cref="Buffer"/> is not already a staging resource),
-        ///     copies to it and map it to memory. Use a method that allows to specify an explicit staging resource for optimal performance.
+        ///     It copies the Buffer into a temporary staging Buffer, submits the Command List and waits for the GPU: for tools
+        ///     and tests. In frame code, read back with a <see cref="BufferReadback"/>, which doesn't wait.
         ///   </para>
         /// </remarks>
         public T[] GetData(CommandList commandList)

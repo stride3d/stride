@@ -62,6 +62,9 @@ namespace Stride.Assets.Editor.SceneEditor
         private PickingObjectInfo pickingResult;
         private readonly Dictionary<int, Entity> idToEntity = new Dictionary<int, Entity>();
         private Texture pickingTexture;
+        // Frames don't wait for the GPU: the result is one or two frames late
+        private TextureReadback readback;
+        private readonly PickingObjectInfo[] pickingData = new PickingObjectInfo[1];
 
         [DataMemberIgnore]
         public RenderStage PickingRenderStage { get; set; }
@@ -86,11 +89,7 @@ namespace Stride.Assets.Editor.SceneEditor
             if (context.Tags.Get(EditorGameMultiViewService.IsSecondaryViewKey))
                 return;
 
-            if (pickingTexture == null)
-            {
-                // TODO: Release resources!
-                pickingTexture = Texture.New2D(drawContext.GraphicsDevice, 1, 1, PickingRenderStage.Output.RenderTargetFormat0, TextureFlags.None, 1, CpuAccess.Read);
-            }
+            pickingTexture ??= Texture.New2D(drawContext.GraphicsDevice, 1, 1, PickingRenderStage.Output.RenderTargetFormat0, TextureFlags.ShaderResource);
             var inputManager = context.Services.GetSafeServiceAs<InputManager>();
 
             // Skip rendering if mouse position is the same
@@ -123,10 +122,21 @@ namespace Stride.Assets.Editor.SceneEditor
             // Copy results to 1x1 target
             drawContext.CommandList.CopyRegion(pickingRenderTarget, 0, new ResourceRegion(x, y, 0, x + 1, y + 1, 1), pickingTexture, 0);
 
-            // Get data
-            var data = new PickingObjectInfo[1];
-            pickingTexture.GetData(drawContext.CommandList, data);
-            pickingResult = data[0];
+            // The newest copy the GPU is done with gives the result
+            readback ??= new TextureReadback(drawContext.GraphicsDevice);
+            if (readback.TryGetData<PickingObjectInfo>(pickingData))
+                pickingResult = pickingData[0];
+            readback.Copy(drawContext.CommandList, pickingTexture);
+        }
+
+        protected override void Destroy()
+        {
+            readback?.Dispose();
+            readback = null;
+            pickingTexture?.Dispose();
+            pickingTexture = null;
+
+            base.Destroy();
         }
 
         /// <summary>
