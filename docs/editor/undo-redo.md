@@ -121,6 +121,7 @@ internal sealed class %%OperationName%%Operation : DirtyingOperation, IMergeable
 - After `Undo()` / `Redo()`: dirty state is recalculated against the current stack position.
 - After `NotifySave()`: the current stack position is snapshotted; all tracked dirtiables become clean.
 - After `NotifySave(IDirtiable)`: the current stack position is snapshotted for that one dirtiable, which becomes clean; undoing an operation done before it makes it dirty again. GameStudio calls it when it reloads an asset from its file, changed outside of GameStudio. The next `NotifySave()` replaces these snapshots.
+- After a transaction is discarded (the oldest one of a full stack, or the undone ones that a new transaction replaces): its operations can't be undone nor redone anymore. An object that such an operation makes different from its last save stays dirty until the next save.
 
 Pass `new[] { this }` (or `this.Yield()`, or the asset's `.Dirtiables` property) when constructing any operation — this is the link between an operation and the objects it marks dirty.
 
