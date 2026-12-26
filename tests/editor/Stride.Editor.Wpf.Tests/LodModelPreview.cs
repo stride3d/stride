@@ -2,7 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 // GameStudio capture of a LOD model: create a new game, import three models, combine them in a LOD model asset
-// and capture its property grid, and its preview at level 0 and at a forced level 2.
+// and capture its property grid, and its preview at level 0 and at a forced level 1.
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -55,13 +55,13 @@ public class LodModelPreview : IUITest
         failed |= !await ctx.WaitForPreviewDrawnLevel("Level 0");
         await ctx.WaitIdle();
 
-        await ctx.CapturePanel("PropertyGrid", "01-grid", 900, 900, [Levels]);
+        await ctx.CapturePanel("PropertyGrid", "01-grid", 900, 520, [Levels]);
 
         await Capture("02-level0", "Level 0");
 
-        // Option 0 is Auto, so 3 forces level 2
-        failed |= !await ctx.SetPreviewLevelOption(3);
-        await Capture("03-level2", "Level 2");
+        // Option 0 is Auto, so 2 forces level 1
+        failed |= !await ctx.SetPreviewLevelOption(2);
+        await Capture("03-level1", "Level 1");
 
         ctx.Exit(failed ? 1 : 0);
     }
