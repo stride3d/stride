@@ -33,6 +33,9 @@ internal sealed class ModelAssetNodeUpdater : AssetNodePresenterUpdaterBase
             // The entry of a Model is edited as its Screen size, the entry of a LOD model holds it next to the model
             var screenSize = node.Value is LodModelLevel ? node[nameof(LodModelLevel.ScreenSize)] : node;
             screenSize.AttachedProperties.Set(NumericData.MinimumKey, 0f);
+            // The entry of a LOD model shows its model and Screen size only when expanded
+            if (node.Value is LodModelLevel)
+                node.AttachedProperties.Set(DisplayData.AutoExpandRuleKey, ExpandRule.Once);
         }
 
         if (node.Asset is not ModelViewModel)

@@ -3,6 +3,7 @@
 
 using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Assets.Models;
+using Stride.Core;
 using Stride.Core.Assets.Editor.Quantum.NodePresenters.Commands;
 using Stride.Core.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.IO;
@@ -131,6 +132,21 @@ public sealed class ModelLodRowTests
         levels.Children.Last().GetCommand(RemoveItemCommand.CommandName)!.Execute(null);
 
         Assert.Equal(["Level 0 (Cull size)"], levels.Children.Select(x => x.DisplayName));
+    }
+
+    [Fact]
+    public async Task TheRowsOfALodModelAreExpandedByDefaultWithTheAddedOnes()
+    {
+        var lodModel = new LodModelAsset();
+        lodModel.Levels.Add(new LodModelLevel());
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true, ("LodModel", lodModel));
+        var root = await fixture.PropertiesOf(fixture.Asset("LodModel"));
+        var levels = root.GetChild(nameof(LodModelAsset.Levels))!;
+
+        levels.GetCommand(AddNewItemCommand.CommandName)!.Execute(null);
+
+        Assert.Equal(2, levels.Children.Count);
+        Assert.All(levels.Children, x => Assert.Equal(ExpandRule.Once, x.AssociatedData[DisplayData.AutoExpandRule]));
     }
 
     [Fact]
