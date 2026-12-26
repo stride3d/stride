@@ -100,6 +100,61 @@ internal sealed partial class UploadBufferPool(GraphicsDevice device) : SizeClas
     protected override bool IsCompleted(GpuSyncPoint syncPoint) => syncPoint.IsCompleted;
 }
 
+/// <summary>
+///   The upload buffer with room left that the submissions of a queue go on filling, so that many small ones share it.
+/// </summary>
+/// <remarks>
+///   The queue completes its submissions in order: the buffer waits only for the last one that read it.
+/// </remarks>
+internal sealed class OpenUploadBuffer(GraphicsDevice device)
+{
+    private UploadBuffer buffer;
+    private GpuSyncPoint syncPoint;
+
+    /// <summary>
+    ///   Takes the buffer to allocate memory at its end, if it has room: the caller then has it for itself.
+    /// </summary>
+    public bool TryAllocate(int size, int alignment, out UploadBuffer allocated, out int offset)
+    {
+        allocated = null;
+        offset = 0;
+        if (buffer is null)
+            return false;
+
+        if (buffer.TryAllocate(size, alignment, out offset))
+        {
+            allocated = buffer;
+            buffer = null;
+            return true;
+        }
+
+        // Full, unless the upload needs a buffer of a larger size anyway
+        if (size <= UploadBufferPool.BufferSize)
+        {
+            device.UploadBuffers.Retire([buffer], syncPoint);
+            buffer = null;
+        }
+        return false;
+    }
+
+    /// <summary>
+    ///   Retires the buffers a submission reads, except one that the next submissions fill when there is none yet.
+    /// </summary>
+    /// <param name="buffers">The buffers. The method clears the list.</param>
+    /// <param name="submission">The sync point of the submission.</param>
+    public void KeepOneAndRetire(List<UploadBuffer> buffers, GpuSyncPoint submission)
+    {
+        var index = buffer is null ? buffers.FindLastIndex(candidate => candidate.Size == UploadBufferPool.BufferSize) : -1;
+        if (index >= 0)
+        {
+            buffer = buffers[index];
+            syncPoint = submission;
+            buffers.RemoveAt(index);
+        }
+        device.UploadBuffers.Retire(buffers, submission);
+    }
+}
+
 public partial class CommandList
 {
     // The upload buffer the Command List fills, one of the upload buffers of its open recording
