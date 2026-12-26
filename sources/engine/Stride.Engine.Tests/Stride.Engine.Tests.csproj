@@ -42,6 +42,9 @@
     <Compile Include="RenderFeatureTestBase.cs" />
     <Compile Include="RenderFeatureTests.cs" />
     <Compile Include="TestModelRenderStageSelection.cs" />
+    <Compile Include="TestModelLod.cs" />
+    <Compile Include="LodScene.cs" />
+    <Compile Include="TestModelLodFlicker.cs" />
     <Compile Include="EntityUpdateEngineTest.cs" />
     <Compile Include="AnimatedModelTests.cs" />
     <Compile Include="MorphTargetTests.cs" />
@@ -67,6 +70,8 @@
     <Compile Include="TestCameraComponent.cs" />
     <Compile Include="TestCameraProcessor.cs" />
     <Compile Include="TestInstancingProcessor.cs" />
+    <Compile Include="TestModelLodInstancing.cs" />
+    <Compile Include="TestPickingRendering.cs" />
     <Compile Include="TestPreferredGraphicsProfiles.cs" />
     <Compile Include="TestTransformComponent.cs" />
     <Compile Include="TestUpdateEngine.cs" />

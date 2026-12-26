@@ -86,6 +86,9 @@ namespace Stride.Assets.Models
                 : base(url, parameters, assetItem.Package)
             {
                 this.renderingSettings = renderingSettings;
+
+                // Increase it every time the result changes, to rebuild every prefab model
+                Version = 1;
             }
 
             protected override void ComputeParameterHash(BinarySerializationWriter writer)

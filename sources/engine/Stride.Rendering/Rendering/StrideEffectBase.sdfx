@@ -17,6 +17,11 @@ namespace Stride.Rendering
         // Base shaders
         // -----------------------------------------------
         mixin ShaderBase;
+        // Comes first: the shaders which follow read the instance ID
+        if (StrideEffectBaseKeys.HasInstancing)
+        {
+            mixin TransformationInstanceIndex;
+        }
         mixin ShadingBase;
 
         // -----------------------------------------------

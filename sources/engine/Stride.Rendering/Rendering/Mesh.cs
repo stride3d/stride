@@ -36,6 +36,7 @@ namespace Stride.Rendering
             BoundingSphere = mesh.BoundingSphere;
             Skinning = mesh.Skinning;
             MorphTargets = mesh.MorphTargets;
+            LodLevel = mesh.LodLevel;
         }
 
         /// <summary>
@@ -57,6 +58,23 @@ namespace Stride.Rendering
         public int MaterialIndex { get; set; }
 
         public ParameterCollection Parameters { get; }
+
+        private int lodLevel;
+
+        /// <summary>
+        /// The LOD level of this mesh; 0 is the most detailed.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+        [DataMember]
+        public int LodLevel
+        {
+            get => lodLevel;
+            set
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(value);
+                lodLevel = value;
+            }
+        }
         
         /// <summary>
         /// Index of the transformation node in <see cref="Model"/>.
