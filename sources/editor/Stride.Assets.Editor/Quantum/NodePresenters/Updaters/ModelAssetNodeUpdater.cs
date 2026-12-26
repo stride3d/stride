@@ -21,7 +21,7 @@ internal sealed class ModelAssetNodeUpdater : AssetNodePresenterUpdaterBase
         {
             var level = node.Index.Int;
             var isLast = level == ((List<ModelLod>)node.Parent.Value).Count - 1;
-            node.DisplayName = isLast ? $"Level {level} (Cull size if last level)" : $"Level {level}";
+            node.DisplayName = isLast ? $"Level {level} / Cull size" : $"Level {level}";
             node.AttachedProperties.Set(NumericData.MinimumKey, 0f);
         }
 
