@@ -91,8 +91,7 @@ internal sealed unsafe class TransientBuffer(Buffer buffer) : IPooledBuffer
 /// </summary>
 /// <remarks>
 ///   Each Command List fills Buffers of its own, so that an allocation takes no lock until a Buffer is full. The Buffers a
-///   Command List filled in a frame are retired at that frame, and are free again once the GPU has completed it on every
-///   queue.
+///   Command List filled in a frame are retired at that frame, and are free again once the graphics queue has completed it.
 /// </remarks>
 internal sealed class TransientBufferPool(GraphicsDevice device) : SizeClassBufferPool<TransientBuffer, ulong>(BufferSize)
 {
@@ -123,7 +122,8 @@ internal sealed class TransientBufferPool(GraphicsDevice device) : SizeClassBuff
     /// </summary>
     public ulong CurrentFrame => device.Frames.CurrentFrame;
 
-    protected override bool IsCompleted(ulong frame) => device.Frames.IsCompleted(frame);
+    // Only the graphics queue runs Command Lists: a long upload doesn't keep the Buffers from being reused
+    protected override bool IsCompleted(ulong frame) => device.Frames.IsCompletedOnGraphicsQueue(frame);
 #endif
 
     protected override unsafe TransientBuffer CreateBuffer(int size)

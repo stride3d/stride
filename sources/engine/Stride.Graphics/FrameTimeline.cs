@@ -81,6 +81,12 @@ internal sealed class FrameTimeline
     }
 
     /// <summary>
+    ///   Determines whether the graphics queue has completed a frame. The copy queue may still run uploads recorded in it.
+    /// </summary>
+    public bool IsCompletedOnGraphicsQueue(ulong frame)
+        => frame < CurrentFrame && (FindPendingFrame(frame) is not { } pending || pending.GraphicsEnd.IsCompleted);
+
+    /// <summary>
     ///   Blocks the calling thread until the graphics queue has completed a frame that ended. The copy queue may still
     ///   run uploads recorded in it.
     /// </summary>
