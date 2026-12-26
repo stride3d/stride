@@ -72,10 +72,19 @@ public static class StringExtensions
         return startIndex != -1 ? str.Remove(startIndex, oldValue.Length).Insert(startIndex, newValue) : str;
     }
 
+    /// <summary>
+    /// Checks if a filter matches the starts of the camel case words of a text, ignoring the case: "sa" and "sphas" match "SphereAsset".
+    /// </summary>
+    /// <param name="inputText">The filter. An empty filter matches any text.</param>
+    /// <param name="text">The text to match, made of camel case words.</param>
+    /// <returns><c>true</c> if the filter matches the text; otherwise, <c>false</c>.</returns>
     public static bool MatchCamelCase(this string inputText, string text)
     {
         ArgumentNullException.ThrowIfNull(inputText);
         ArgumentNullException.ThrowIfNull(text);
+
+        if (inputText.Length == 0)
+            return true;
 
         var camelCaseSplit = text.CamelCaseSplit();
         var filter = inputText.ToLowerInvariant();
