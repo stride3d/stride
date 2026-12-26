@@ -94,6 +94,8 @@
     <Compile Include="TestLegacyTextureRoles.cs" />
     <Compile Include="TestTangentImport.cs" />
     <Compile Include="TestModelComponentMorphs.cs" />
+    <Compile Include="TestModelAssetLod.cs" />
+    <Compile Include="TestModelLodImport.cs" />
     <Compile Include="TestModelAssetMorphTargetNames.cs" />
     <Compile Include="TestDependencyResolver.cs" />
     <Compile Include="TestEffectLogStore.cs" />
@@ -101,6 +103,7 @@
     <Compile Include="TestShaderSourceFileProvider.cs" />
     <Compile Include="TestSkyboxAssetCompiler.cs" />
     <Compile Include="TestPrefabAsset.cs" />
+    <Compile Include="TestPrefabModelCompile.cs" />
     <Compile Include="TestGraphicsCompositorUpgrader.cs" />
     <Compile Include="TestNodeNameUpgraders.cs" />
     <Compile Include="TestAssetUpgrade.cs" />

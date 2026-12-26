@@ -53,6 +53,7 @@ public class EditorScreenshotTests
         yield return new object?[] { "TopDownLoad",   (Guid?)new Guid("A363FBC5-89EF-4E7A-B870-6D070813D034"), 5 };
         yield return new object?[] { "ScriptEditor",  (Guid?)new Guid("81d2adea-37b1-4711-834c-0d73a05c206c"), 6 };
         yield return new object?[] { "NewGameEditor", (Guid?)null,                                             5 };
+        yield return new object?[] { "LodPreview",    (Guid?)null,                                             5 };
     }
 
     [Theory]

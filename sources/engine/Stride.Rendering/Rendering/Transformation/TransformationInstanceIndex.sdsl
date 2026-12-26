@@ -1,0 +1,19 @@
+// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
+// Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
+/// <summary>
+/// Replaces the instance ID of an instanced draw with the index of the instance in the instance array, which the list of
+/// instance indices of the draw gives. This happens at the start of the vertex shader, before anything reads the instance ID.
+/// </summary>
+shader TransformationInstanceIndex : ShaderBase
+{
+    rgroup PerDraw.InstanceIndices
+    {
+        stage StructuredBuffer<uint> InstanceIndices;
+    }
+
+    stage override void VSMain()
+    {
+        streams.InstanceID = InstanceIndices[streams.InstanceID];
+        base.VSMain();
+    }
+};
