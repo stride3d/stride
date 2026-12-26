@@ -57,13 +57,9 @@ namespace Stride.CrashReport
             if (reporter == null || !reporter.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 return;
 
-            try { NativeInvoke.stride_crash_install(reporter, dumpDir, CaptureTimeoutMilliseconds, applicationName, resolvedVersion, resolvedEnvironment); }
+            try { NativeInvoke.stride_crash_install(reporter, dumpDir, (uint)DumpTimeout(CrashPolicy.FullMemoryDump()).TotalMilliseconds, applicationName, resolvedVersion, resolvedEnvironment); }
             catch { return; }
         }
-
-        // The crashing thread stays frozen while the reporter captures the dump; this bounds that wait so a
-        // missing or wedged reporter can't hang the (already dying) process indefinitely.
-        private const uint CaptureTimeoutMilliseconds = 30000;
 
         /// <summary>
         /// The dedup signature for a native crash: the faulting frame (<c>module+0x&lt;rva&gt;</c>) when the handler
@@ -147,7 +143,7 @@ namespace Stride.CrashReport
                 if (fullMemory)
                     startInfo.ArgumentList.Add("--full");
                 using var process = Process.Start(startInfo);
-                if (process == null || !process.WaitForExit(fullMemory ? FullDumpTimeout : TriageDumpTimeout))
+                if (process == null || !process.WaitForExit(DumpTimeout(fullMemory)))
                     return false;
                 return process.ExitCode == 0 && File.Exists(path);
             }
@@ -157,9 +153,9 @@ namespace Stride.CrashReport
             }
         }
 
-        // A triage dump takes about a second; a full-memory one of a large host can take minutes.
-        private static readonly TimeSpan TriageDumpTimeout = TimeSpan.FromSeconds(60);
-        private static readonly TimeSpan FullDumpTimeout = TimeSpan.FromMinutes(10);
+        // How long a process waits for a reporter that may hang; one that gives up too early loses its report. A triage
+        // dump takes about a second, but over 40 on a busy machine; a full-memory one of a large host can take minutes.
+        private static TimeSpan DumpTimeout(bool fullMemory) => TimeSpan.FromMinutes(fullMemory ? 10 : 2);
 
         private static Process StartReporter(string runDirectory, bool hostCrash, IntPtr ownerWindow, bool requested)
         {
