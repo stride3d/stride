@@ -938,8 +938,7 @@ internal static class ParlotSDSLErrorReporter
 
     private static ParseError CreateError(string code, int position, string message, bool isAboutToken = false)
     {
-        var scanner = new Scanner(code);
         var clamped = Math.Clamp(position, 0, code.Length);
-        return new ParseError(message, new ErrorLocation(scanner, clamped), code.AsMemory()) { IsAboutToken = isAboutToken };
+        return new ParseError(message, new ErrorLocation(code, clamped), code.AsMemory()) { IsAboutToken = isAboutToken };
     }
 }

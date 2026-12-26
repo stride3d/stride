@@ -66,11 +66,6 @@ public class ParseResult<T>
 {
     public T? AST { get; set; }
     public List<ParseError> Errors { get; internal set; } = [];
-
-    /// <summary>
-    /// The furthest position any parser reached before it gave up: where the code stops making sense.
-    /// </summary>
-    internal int FurthestFailure { get; set; }
 }
 
 /// <summary>

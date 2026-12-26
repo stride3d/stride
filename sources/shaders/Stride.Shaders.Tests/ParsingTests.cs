@@ -122,10 +122,7 @@ public class ParsingTests1
     [InlineData("!(bool)(uint)x", "!(bool)(uint)x", typeof(PrefixExpression))]
     public void CastOperandParses(string text, string expected, Type expectedType)
     {
-        var scanner = new Scanner(text);
-        var result = new ParseResult();
-        Assert.True(ExpressionParser.Expression(ref scanner, result, out var parsed), text + "\n" + string.Join("\n", result.Errors.Select(x => x.ToString())));
-        Assert.True(scanner.IsEof, text);
+        Assert.True(SDSLParser.TryParseExpression(text, out var parsed), text);
         Assert.Equal(expected, parsed.ToString());
         Assert.IsType(expectedType, parsed);
     }

@@ -88,11 +88,7 @@ public class IntegerLiteralSuffixTests
     [MemberData(nameof(ValidLiterals))]
     public void LiteralHasTheTypeAndValueOfItsSuffix(string text, object expected)
     {
-        var scanner = new Scanner(text);
-        var result = new ParseResult();
-        Assert.True(new NumberParser().Match(ref scanner, result, out var parsed), string.Join("\n", result.Errors));
-        Assert.Empty(result.Errors);
-        Assert.True(scanner.IsEof, $"'{text}' was not fully consumed");
+        Assert.True(Stride.Shaders.Parsing.Parlot.ParlotGeneratedSDSLParser.TryParseNumber(text, out var parsed), $"Failed to parse '{text}'");
 
         var literal = Assert.IsAssignableFrom<IntegerLiteral>(parsed);
         AssertConstant(literal, expected);
@@ -120,10 +116,7 @@ public class IntegerLiteralSuffixTests
     [MemberData(nameof(NegatedLiterals))]
     public void NegatedLiteralIsFolded(string text, object expected)
     {
-        var scanner = new Scanner(text);
-        var result = new ParseResult();
-        Assert.True(ExpressionParser.Expression(ref scanner, result, out var parsed), string.Join("\n", result.Errors));
-        Assert.Empty(result.Errors);
+        Assert.True(SDSLParser.TryParseExpression(text, out var parsed), $"Failed to parse '{text}'");
 
         var literal = Assert.IsAssignableFrom<IntegerLiteral>(parsed);
         AssertConstant(literal, expected);
@@ -145,12 +138,11 @@ public class IntegerLiteralSuffixTests
     [InlineData("0x", null)]
     public void InvalidLiteralIsAParseError(string text, string? message)
     {
-        var scanner = new Scanner(text);
-        var result = new ParseResult();
-        Assert.False(new NumberParser().Match(ref scanner, result, out _));
-        var error = Assert.Single(result.Errors);
+        Assert.False(Stride.Shaders.Parsing.Parlot.ParlotGeneratedSDSLParser.TryParseNumber(text, out _));
+        var error = Stride.Shaders.Parsing.Parlot.ParlotSDSLErrorReporter.DiagnoseNumberError(text);
+        Assert.NotNull(error);
         if (message is not null)
-            Assert.Contains(message, error.Message);
+            Assert.Contains(message, error.Value.Message);
     }
 
     [Fact]

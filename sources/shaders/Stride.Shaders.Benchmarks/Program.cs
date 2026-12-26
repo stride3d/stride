@@ -23,7 +23,6 @@ public static class Program
 }
 
 [MemoryDiagnoser]
-[RankColumn]
 [HideColumns(Column.Error, Column.StdDev, Column.Median)]
 public class SDSLParserBenchmarks
 {
@@ -86,13 +85,9 @@ public class SDSLParserBenchmarks
             _ => throw new InvalidOperationException($"Unknown shader: {ShaderName}")
         };
 
-        // Sanity-check both parsers before benchmarking
-        var r1 = SDSLParser.ParseLegacy(_code);
-        var r2 = SDSLParser.ParseParlot(_code);
-        if (r1.Errors.Count > 0 || r1.AST is null)
-            throw new InvalidOperationException($"Custom parser failed on {ShaderName}: {string.Join("; ", r1.Errors)}");
-        if (r2.Errors.Count > 0 || r2.AST is null)
-            throw new InvalidOperationException($"ParlotSourceGenerated failed on {ShaderName}: {string.Join("; ", r2.Errors)}");
+        var result = SDSLParser.Parse(_code);
+        if (result.Errors.Count > 0 || result.AST is null)
+            throw new InvalidOperationException($"Parser failed on {ShaderName}: {string.Join("; ", result.Errors)}");
     }
 
     internal static string FindRepoRoot()
@@ -109,19 +104,14 @@ public class SDSLParserBenchmarks
         return MonoGamePreProcessor.OpenAndRun(fullPath, []);
     }
 
-    [Benchmark(Baseline = true)]
-    public ParseResult CustomParser() => SDSLParser.ParseLegacy(_code);
-
     [Benchmark]
-    public ParseResult ParlotSourceGenerated() => SDSLParser.ParseParlot(_code);
+    public ParseResult Parse() => SDSLParser.Parse(_code);
 }
 
 /// <summary>
-/// End-to-end cold shader compilation benchmarks (preprocessing + parsing + SDSL->SPIR-V + effect mixing + spirv-opt)
-/// comparing <see cref="SDSLParser.UseParlot"/> = false vs true.
+/// End-to-end cold shader compilation benchmarks (preprocessing + parsing + SDSL->SPIR-V + effect mixing + spirv-opt).
 /// </summary>
 [MemoryDiagnoser]
-[RankColumn]
 [HideColumns(Column.Error, Column.StdDev, Column.Median)]
 public class ShaderCompileEndToEndBenchmarks
 {
@@ -188,20 +178,12 @@ public class ShaderCompileEndToEndBenchmarks
             },
         };
 
-        // Sanity-check both modes before benchmarking
-        RunScenario(useParlot: false);
-        RunScenario(useParlot: true);
+        CompileEndToEnd();
     }
 
-    [Benchmark(Baseline = true)]
-    public int CustomParser_EndToEnd() => RunScenario(useParlot: false);
-
     [Benchmark]
-    public int Parlot_EndToEnd() => RunScenario(useParlot: true);
-
-    private int RunScenario(bool useParlot)
+    public int CompileEndToEnd()
     {
-        SDSLParser.UseParlot = useParlot;
         var loader = new InMemoryShaderLoader(_shaderFiles);
 
         return Scenario switch
