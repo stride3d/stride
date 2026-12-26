@@ -855,7 +855,6 @@ namespace Stride.Games
             }
 
             var commandList = GraphicsContext.CommandList;
-            GraphicsContext.ResourceGroupAllocator.Flush();
             commandList.Flush();
 
             try
@@ -902,8 +901,6 @@ namespace Stride.Games
                 // presenters transition to Present, render-target (headless) presenters skip
                 // since there is no Present call. Keeps this method presenter-agnostic.
                 GraphicsDevice.Presenter?.EndDraw(GraphicsContext.CommandList, present);
-
-                GraphicsContext.ResourceGroupAllocator.Flush();
 
                 // Close command list
                 GraphicsContext.CommandList.Flush();

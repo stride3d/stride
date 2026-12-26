@@ -1546,6 +1546,46 @@ public class TestCodeUpgrade
     }
 
     [Fact]
+    public async Task FluentCallRemoveDropsACallWhoseReceiverIsAPropertyChain()
+    {
+        // The 4.6.3 shape: ResourceGroupAllocator.Flush did nothing and went.
+        var source = """
+            namespace TestNs
+            {
+                class Allocator
+                {
+                    public void Flush() { }
+                }
+                class QueryManager
+                {
+                    public void Flush() { }
+                }
+                class Context
+                {
+                    public Allocator ResourceGroupAllocator { get; } = new();
+                    public QueryManager QueryManager { get; } = new();
+                }
+                class Usage
+                {
+                    void A(Context context)
+                    {
+                        context.ResourceGroupAllocator.Flush();
+                        context.QueryManager.Flush();
+                    }
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, Rewrite(FluentCallRemove("TestNs.Allocator", "Flush")));
+
+        Assert.DoesNotContain("ResourceGroupAllocator.Flush", result);
+        Assert.DoesNotContain("context.ResourceGroupAllocator;", result);
+        // The same-named method of another type is untouched.
+        Assert.Contains("context.QueryManager.Flush();", result);
+        AssertCompiles(result);
+    }
+
+    [Fact]
     public async Task FluentCallRemoveDropsTheCallsOfEveryOverload()
     {
         // The 4.5.1 shape: CommandList.SetStreamTargets went, with a span overload on Direct3D 11 and an array one elsewhere.
