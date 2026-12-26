@@ -27,7 +27,9 @@ internal sealed class ModelAssetNodeUpdater : AssetNodePresenterUpdaterBase
         {
             var level = node.Index.Int;
             var isLast = level == ((ICollection)node.Parent.Value).Count - 1;
-            node.DisplayName = isLast ? $"Level {level} (Cull size)" : $"Level {level}";
+            // Only a LOD model knows that its last entry is the last level
+            var cullSize = node.Asset?.Asset is LodModelAsset ? "Cull size" : "Cull size if last level";
+            node.DisplayName = isLast ? $"Level {level} ({cullSize})" : $"Level {level}";
             // The entry of a Model is edited as its Screen size, the entry of a LOD model holds it next to the model
             var screenSize = node.Value is LodModelLevel ? node[nameof(LodModelLevel.ScreenSize)] : node;
             screenSize.AttachedProperties.Set(NumericData.MinimumKey, 0f);

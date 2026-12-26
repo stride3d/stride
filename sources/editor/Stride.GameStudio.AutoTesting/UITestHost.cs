@@ -720,7 +720,7 @@ internal sealed class UITestHost
 
                 foreach (var property in revealProperties)
                 {
-                    if (!await WaitForRevealedProperty(idOrTitle, property))
+                    if (!await WaitForRevealedProperty(anchorable, property))
                     {
                         host.CaptureFailed(name, $"property '{property}' not found in panel '{idOrTitle}'");
                         return;
@@ -768,28 +768,28 @@ internal sealed class UITestHost
             }
         }
 
-        private async Task<bool> WaitForRevealedProperty(string idOrTitle, string memberName, double timeoutSeconds = 30)
+        private async Task<bool> WaitForRevealedProperty(LayoutAnchorable anchorable, string memberName, double timeoutSeconds = 30)
         {
             var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
             while (DateTime.UtcNow < deadline)
             {
                 // The property grid can fill after the panel is shown
-                var revealed = await host.dispatcher.InvokeAsync(() => RevealProperty(idOrTitle, memberName)).Task.ConfigureAwait(false);
+                var revealed = await host.dispatcher.InvokeAsync(() => RevealProperty(anchorable, memberName)).Task.ConfigureAwait(false);
                 if (revealed)
                     return true;
                 await Task.Delay(100).ConfigureAwait(false);
             }
-            host.Log($"RevealProperty: '{memberName}' not found in '{idOrTitle}' after {timeoutSeconds}s");
+            host.Log($"RevealProperty: '{memberName}' not found in '{anchorable.ContentId}' after {timeoutSeconds}s");
             return false;
         }
 
         /// <summary>
-        /// Expands the property grid row of the member <paramref name="memberName"/> in the floating panel, and scrolls to it.
+        /// Expands the property grid row of the member <paramref name="memberName"/> in the panel, and scrolls to it.
         /// </summary>
-        private bool RevealProperty(string idOrTitle, string memberName)
+        private static bool RevealProperty(LayoutAnchorable anchorable, string memberName)
         {
-            var window = FindFloatingWindow(idOrTitle);
-            var item = window is null ? null : FindPropertyItem(window, memberName);
+            // A floating window hosts its panel in a child HWND, so the rows are not in the visual tree of the window
+            var item = anchorable.Content is DependencyObject content ? FindPropertyItem(content, memberName) : null;
             if (item is null) return false;
             item.SetCurrentValue(ExpandableItemsControl.IsExpandedProperty, true);
             item.UpdateLayout();
