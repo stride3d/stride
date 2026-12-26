@@ -318,11 +318,13 @@ namespace Stride.Graphics
                     frame = Frames.EndFrame(Uploader.TakeOverAndSignal(), copyEnd);
             }
 
-            // Throttle CPU ahead of GPU so the deferred-release queue stays bounded. Only the graphics queue: a long upload
-            // doesn't hold the rendering back
+            // Throttle CPU ahead of GPU so the deferred-release queue stays bounded. The copy queue may be many more frames
+            // behind: a long upload doesn't hold the rendering back
             if (frame >= (ulong)MaxFramesInFlight)
             {
                 Frames.WaitForGraphicsQueue(frame + 1 - (ulong)MaxFramesInFlight);
+                if (frame >= (ulong)MaxFramesOfUploads)
+                    Frames.Wait(frame + 1 - (ulong)MaxFramesOfUploads);
                 nativeResourceCollector.Release();
                 graphicsResourceLinkCollector.Release();
                 TrimRetiredBufferAllocations();
