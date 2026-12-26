@@ -115,5 +115,16 @@ namespace Stride.Core.Presentation.Tests
                 }
             }
         }
+
+        [Theory]
+        [InlineData("sa", true)]
+        [InlineData("sphas", true)]
+        [InlineData("as", true)]
+        [InlineData("ap", false)]
+        [InlineData("", true)]
+        public void TestMatchCamelCase(string filter, bool expected)
+        {
+            Assert.Equal(expected, filter.MatchCamelCase("SphereAsset"));
+        }
     }
 }
