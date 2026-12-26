@@ -11,7 +11,7 @@ namespace Stride.Graphics.Tests;
 
 /// <summary>
 ///   The Buffers of <see cref="CommandList.AllocateTransient"/> go back to the pool of the device once the frame that used
-///   them completes, and only then.
+///   them completes on the graphics queue, and only then.
 /// </summary>
 public class TestTransientBuffers : BackendTestGameBase
 {
@@ -27,15 +27,28 @@ public class TestTransientBuffers : BackendTestGameBase
         game.FrameGameSystem.IsUnitTestFeeding = true;
 
         var bufferCount = 0;
+        QueueBlocker blocker = null;
         for (var frame = 0; frame < FrameCount; frame++)
         {
+            var currentFrame = frame;
             game.FrameGameSystem.Draw(frame, () =>
             {
+                // The copy queue completes no frame: only the graphics queue reads the Buffers
+                var device = game.GraphicsDevice;
+                if (currentFrame == 0 && device.CopyQueue != device.GraphicsQueue)
+                {
+                    blocker = new QueueBlocker(device, device.CopyQueue);
+                    device.CopyQueue.Signal();
+                }
+
                 // Each takes a Buffer of its own: without reuse, every frame would take new ones
                 for (var i = 0; i < AllocationsPerFrame; i++)
                     game.GraphicsContext.CommandList.AllocateTransient(allocationSize);
 
-                bufferCount = Math.Max(bufferCount, game.GraphicsDevice.TransientBuffers.BufferCount);
+                bufferCount = Math.Max(bufferCount, device.TransientBuffers.BufferCount);
+
+                if (currentFrame == FrameCount - 1)
+                    blocker?.Dispose();
             });
         }
 
