@@ -341,6 +341,140 @@ namespace Stride.BepuPhysics.Tests
         }
 
         [Fact]
+        public static void BodiesWokeAndFellAsleepTest()
+        {
+            var game = new GameTest();
+            game.Script.AddTask(async () =>
+            {
+                game.ScreenShotAutomationEnabled = false;
+
+                var resting = new BodyComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider() } } };
+                var dropped = new BodyComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider() } } };
+                var floor = new Entity { new StaticComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider { Size = new(10, 1, 10) } } } } };
+                var restingEntity = new Entity { resting };
+                restingEntity.Transform.Position.Y = 1f;
+
+                var woke = new List<BodyComponent>();
+                var fellAsleep = new List<BodyComponent>();
+                var raised = 0;
+                game.SceneSystem.SceneInstance.RootScene.Entities.AddRange(new[] { floor, restingEntity });
+                var simulation = resting.Simulation!;
+                simulation.BodiesWoke += (sim, bodies) =>
+                {
+                    Assert.Same(simulation, sim);
+                    raised++;
+                    woke.AddRange(bodies);
+                };
+                simulation.BodiesFellAsleep += (sim, bodies) =>
+                {
+                    Assert.Same(simulation, sim);
+                    raised++;
+                    fellAsleep.AddRange(bodies);
+                };
+
+                // A body that is attached is awake and raises nothing
+                await simulation.AfterUpdate();
+                Assert.Empty(woke);
+
+                // The body comes to rest and the solver puts it to sleep
+                for (var tick = 0; tick < 600 && fellAsleep.Count == 0; tick++)
+                    await simulation.AfterUpdate();
+                Assert.Equal(new[] { resting }, fellAsleep);
+                Assert.Empty(woke);
+                Assert.False(resting.Awake);
+
+                // A body that falls on it wakes it
+                fellAsleep.Clear();
+                var droppedEntity = new Entity { dropped };
+                droppedEntity.Transform.Position.Y = 3f;
+                game.SceneSystem.SceneInstance.RootScene.Entities.Add(droppedEntity);
+                for (var tick = 0; tick < 120 && woke.Count == 0; tick++)
+                    await simulation.AfterUpdate();
+                Assert.Equal(new[] { resting }, woke);
+
+                // A body forced asleep is reported in the tick that follows, with its island
+                woke.Clear();
+                var before = raised;
+                dropped.Awake = false;
+                await simulation.AfterUpdate();
+                Assert.Equal(before + 1, raised);
+                Assert.Contains(dropped, fellAsleep);
+                Assert.Contains(resting, fellAsleep);
+                Assert.Empty(woke);
+
+                // A body that is detached raises nothing
+                fellAsleep.Clear();
+                dropped.Awake = true;
+                await simulation.AfterUpdate();
+                woke.Clear();
+                droppedEntity.Scene = null;
+                for (var tick = 0; tick < 5; tick++)
+                    await simulation.AfterUpdate();
+                Assert.DoesNotContain(dropped, fellAsleep);
+                Assert.DoesNotContain(dropped, woke);
+
+                // A body that moves to another simulation raises nothing in either
+                resting.Awake = true;
+                await simulation.AfterUpdate();
+                await game.Script.NextFrame(); // Outside of the tick, as it enumerates the simulations
+                var otherSimulation = new BepuSimulation();
+                var simulations = resting.Processor!.BepuConfiguration.BepuSimulations;
+                simulations.Add(otherSimulation);
+                otherSimulation.BodiesWoke += (_, _) => raised++;
+                otherSimulation.BodiesFellAsleep += (_, _) => raised++;
+                before = raised;
+                resting.SimulationSelector = new IndexBasedSimulationSelector { Index = simulations.Count - 1 };
+                for (var frame = 0; frame < 5; frame++)
+                    await game.Script.NextFrame();
+                Assert.Same(otherSimulation, resting.Simulation);
+                Assert.Equal(before, raised);
+
+                game.Exit();
+            });
+            RunGameTest(game);
+        }
+
+        [Fact]
+        public static void BodyDetachedInBodiesWokeTest()
+        {
+            var game = new GameTest();
+            game.Script.AddTask(async () =>
+            {
+                game.ScreenShotAutomationEnabled = false;
+
+                var bodies = new BodyComponent[3];
+                for (var i = 0; i < bodies.Length; i++)
+                {
+                    bodies[i] = new BodyComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider() } } };
+                    var entity = new Entity { bodies[i] };
+                    entity.Transform.Position.X = i * 10f;
+                    game.SceneSystem.SceneInstance.RootScene.Entities.Add(entity);
+                }
+
+                var simulation = bodies[0].Simulation!;
+                simulation.PoseGravity = Vector3.Zero;
+                bodies[0].Awake = false;
+                await simulation.AfterUpdate();
+                await game.Script.NextFrame();
+
+                // In one tick the first body wakes and the others fall asleep, one of which is detached before the second event
+                var fellAsleep = new List<BodyComponent>();
+                simulation.BodiesWoke += (_, _) => bodies[1].Entity.Scene = null;
+                simulation.BodiesFellAsleep += (_, list) => fellAsleep.AddRange(list);
+                bodies[0].Awake = true;
+                bodies[1].Awake = false;
+                bodies[2].Awake = false;
+                await game.Script.NextFrame();
+                await game.Script.NextFrame();
+                Assert.Null(bodies[1].Simulation);
+                Assert.Equal(new[] { bodies[2] }, fellAsleep);
+
+                game.Exit();
+            });
+            RunGameTest(game);
+        }
+
+        [Fact]
         public static void OnTriggerRemovalTest()
         {
             var game = new GameTest();
@@ -446,6 +580,45 @@ namespace Stride.BepuPhysics.Tests
                     await simulation.AfterUpdate();
 
                 Assert.Contains(contactE.ImpactForces, x => x.Length() > 100);
+
+                game.Exit();
+            });
+            RunGameTest(game);
+        }
+
+        [Fact]
+        public static void ContactImpulseOnStoppedBodyTest()
+        {
+            var game = new GameTest();
+            game.Script.AddTask(async () =>
+            {
+                game.ScreenShotAutomationEnabled = false;
+
+                var contacts = new ContactSampleForces();
+                var target = new BodyComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider() } }, ContactEventHandler = contacts };
+                var hitter = new BodyComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider() } } };
+                var hitterEntity = new Entity { hitter };
+                hitterEntity.Transform.Position.X = -10f;
+                game.SceneSystem.SceneInstance.RootScene.Entities.AddRange(new[] { new Entity { target }, hitterEntity });
+
+                var simulation = target.Simulation!;
+                simulation.PoseGravity = Vector3.Zero;
+                target.LinearVelocity = new Vector3(6f, 0f, 0f);
+                await simulation.AfterUpdate();
+                await game.Script.NextFrame();
+
+                // The moving body is stopped and put to sleep, and is hit in the next tick
+                target.Awake = false;
+                target.LinearVelocity = default;
+                hitter.Teleport(target.Position - new Vector3(0.99f, 0f, 0f), Quaternion.Identity);
+                hitter.LinearVelocity = new Vector3(10f, 0f, 0f);
+                for (var tick = 0; tick < 10 && contacts.ImpactForces.Count == 0; tick++)
+                    await simulation.AfterUpdate();
+                await game.Script.NextFrame();
+
+                // Half of the unit mass, at 10 units per second, in a sixtieth of a second
+                Assert.NotEmpty(contacts.ImpactForces);
+                Assert.All(contacts.ImpactForces, force => Assert.InRange(force.X, 290f, 310f));
 
                 game.Exit();
             });
