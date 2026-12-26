@@ -31,6 +31,7 @@ using Stride.Core.Assets.Editor.View;
 using Stride.Core.Assets;
 using Stride.Core.Assets.Editor.ViewModel;
 using Stride.Core.Assets.Editor.ViewModels;
+using Stride.Core.Assets.Presentation.Services;
 using Stride.Core.Assets.Templates;
 using Stride.Core.Diagnostics;
 using Stride.Core.IO;
@@ -1162,6 +1163,41 @@ internal sealed class UITestHost
             host.Log($"SetAssetMember: '{asset.Url}' {memberName} = {text}");
             return true;
         }
+
+        public Task<bool> SetLodModelLevels(Guid lodModelId, IReadOnlyList<(Guid ModelId, float ScreenSize)> levels) =>
+            host.dispatcher.InvokeAsync(() =>
+            {
+                var session = TryGetSession();
+                var asset = session?.AllAssets.FirstOrDefault(a => (Guid)a.Id == lodModelId);
+                if (session is null || asset?.PropertyGraph is null || asset.Asset is not LodModelAsset lodModel) { host.Log($"SetLodModelLevels: LOD model id={lodModelId} not found"); return false; }
+
+                var entries = new List<LodModelLevel>();
+                foreach (var (modelId, screenSize) in levels)
+                {
+                    var model = session.AllAssets.FirstOrDefault(a => (Guid)a.Id == modelId);
+                    if (model is null) { host.Log($"SetLodModelLevels: model asset id={modelId} not found"); return false; }
+                    var reference = ContentReferenceHelper.CreateReference<Model>(model);
+                    entries.Add(new LodModelLevel { Model = reference, ScreenSize = screenSize });
+                }
+
+                var actions = session.ServiceProvider.Get<IUndoRedoService>();
+                using (var transaction = actions.CreateTransaction())
+                {
+                    var list = asset.PropertyGraph.RootNode[nameof(LodModelAsset.Levels)].Target!;
+                    for (var i = lodModel.Levels.Count - 1; i >= 0; i--)
+                    {
+                        var index = new NodeIndex(i);
+                        list.Remove(list.Retrieve(index), index);
+                    }
+                    foreach (var entry in entries)
+                    {
+                        list.Add(entry);
+                    }
+                    actions.SetName(transaction, $"Set {nameof(LodModelAsset.Levels)}");
+                }
+                host.Log($"SetLodModelLevels: '{asset.Url}' has {entries.Count} levels");
+                return true;
+            }).Task;
 
         /// <summary>The view model of the Model preview shown in the preview panel, if any. UI thread only.</summary>
         private static ModelPreviewViewModel? TryGetModelPreview()
