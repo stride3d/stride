@@ -1,6 +1,6 @@
 !ProceduralModelAsset
 Id: F2F68144-DFFC-4688-ABD6-E5098B22449F
-SerializedVersion: {Stride: 2.0.1.0}
+SerializedVersion: {Stride: 2.0.0.0}
 Tags: []
 Type: !SphereProceduralModel
     Tessellation: 30

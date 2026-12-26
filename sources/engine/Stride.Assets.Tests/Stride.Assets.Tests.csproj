@@ -92,6 +92,7 @@
     <Compile Include="TestShaderSourceFileProvider.cs" />
     <Compile Include="TestSkyboxAssetCompiler.cs" />
     <Compile Include="TestPrefabAsset.cs" />
+    <Compile Include="TestProceduralModelUpgrader.cs" />
     <Compile Include="TestGraphicsCompositorUpgrader.cs" />
     <Compile Include="TestNodeNameUpgraders.cs" />
     <Compile Include="TestAssetUpgrade.cs" />
