@@ -530,50 +530,188 @@ namespace Stride.Core.Assets.Editor.ViewModels
             return changed;
         }
 
+        /// <summary>
+        /// Adds to the session the assets of files that the editor has just written, without waiting for the watcher, which then finds nothing to change.
+        /// </summary>
+        /// <param name="files">The full paths of the files.</param>
+        /// <returns>What became of each file, in the order of <paramref name="files"/>. A file that is already an asset of the session gives this asset.</returns>
+        /// <remarks>This method must be called from the UI thread.</remarks>
+        [ItemNotNull]
+        public async Task<IReadOnlyList<AddedAssetFile>> AddFiles([NotNull] IReadOnlyCollection<string> files)
+        {
+            var results = new Dictionary<string, AddedAssetFile>();
+            var newFiles = new List<NewAssetFile>();
+            foreach (var file in files.Distinct())
+            {
+                var package = FindPackage(file);
+                if (package == null)
+                {
+                    results[file] = new AddedAssetFile(file, null, $"[{file}] is not in an asset folder of an editable package.");
+                    continue;
+                }
+
+                var logger = new LoggerResult();
+                var assetItem = await LoadAsset(package, file, logger);
+                if (assetItem != null)
+                {
+                    newFiles.Add(new NewAssetFile(file, package, assetItem));
+                    continue;
+                }
+                var errors = logger.Messages.Where(x => x.IsAtLeast(LogMessageType.Error)).Select(x => x.Text).ToList();
+                results[file] = new AddedAssetFile(file, null, errors.Count > 0 ? string.Join(Environment.NewLine, errors) : $"[{file}] could not be read as an asset.");
+            }
+
+            // The session does not change from here: nothing is awaited
+            var addedAssets = new List<AssetViewModel>();
+            foreach (var (file, package, assetItem) in SortBasesFirst(newFiles))
+            {
+                var asset = FindAssetOfFile(assetItem);
+                string error = null;
+                if (asset == null)
+                {
+                    error = GetConflict(package, assetItem);
+                    if (error == null)
+                    {
+                        try
+                        {
+                            asset = CreateAsset(package, assetItem);
+                            addedAssets.Add(asset);
+                        }
+                        catch (Exception ex)
+                        {
+                            error = ex.Message;
+                            Log.Error($"[{file}] could not be added to the session.", ex);
+                        }
+                    }
+                }
+                results[file] = new AddedAssetFile(file, asset, error);
+            }
+
+            NotifySaved(addedAssets.Select(x => x.AssetItem));
+            if (addedAssets.Count > 0)
+                session.NotifyAssetPropertiesChanged(addedAssets);
+            return files.Select(x => results[x]).ToList();
+        }
+
         private async Task AddAsset(string path, IDictionary<string, AssetViewModel> assetsByPath, ISet<AssetViewModel> movedAssets)
         {
-            var package = session.LocalPackages.Where(x => x.IsEditable)
-                .FirstOrDefault(x => x.Package.RootDirectory != null && x.Package.GetDistinctAssetFolderPaths().Any(f => f.Contains(new UFile(path))));
+            var package = FindPackage(path);
             if (package == null)
                 return;
 
-            var assetFolder = package.Package.GetDistinctAssetFolderPaths().First(x => x.Contains(new UFile(path)));
-            var filePath = new UFile(GetActualCase(assetFolder.ToOSPath(), path));
-            var assetItem = await Task.Run(() => package.Package.LoadAssetFromFile(filePath, Log));
+            var assetItem = await LoadAsset(package, path, Log);
             if (assetItem == null || FindAsset(assetsByPath, path) != null)
                 return;
 
-            var existing = session.GetAssetById(assetItem.Id);
+            // The editor has added its own file while this one was read
+            var existing = FindAssetOfFile(assetItem);
+            if (existing != null)
+            {
+                assetsByPath[existing.AssetItem.FullPath.ToOSPath()] = existing;
+                return;
+            }
+
+            existing = session.GetAssetById(assetItem.Id);
             if (existing != null && !File.Exists(existing.AssetItem.FullPath.ToOSPath()))
             {
                 // Its file has been renamed or moved, by a switch of branch for instance. Not followed in the session (yet): it keeps
                 // the asset at its location, where a save writes it again, giving two files with the same identifier
                 movedAssets.Add(existing);
-                Log.Warning($"[{existing.Url}] has been renamed or moved to [{filePath}] outside of Game Studio. Close and open the project again to take it into account: until then, saving changes to it writes it again at its previous location.");
+                Log.Warning($"[{existing.Url}] has been renamed or moved to [{assetItem.FullPath}] outside of Game Studio. Close and open the project again to take it into account: until then, saving changes to it writes it again at its previous location.");
                 return;
             }
-            if (existing != null)
+            var conflict = GetConflict(package, assetItem);
+            if (conflict != null)
             {
-                Log.Error($"[{filePath}] has been added outside of Game Studio, but it is not added to the session: it has the same identifier as [{existing.Url}].");
-                return;
-            }
-            existing = package.Assets.FirstOrDefault(x => string.Equals(x.Url, assetItem.Location, StringComparison.OrdinalIgnoreCase));
-            if (existing != null)
-            {
-                Log.Error($"[{filePath}] has been added outside of Game Studio, but it is not added to the session: [{existing.Url}] has the same location.");
+                Log.Error($"[{assetItem.FullPath}] has been added outside of Game Studio, but it is not added to the session: {conflict}");
                 return;
             }
 
-            // The asset is what the file holds: it is not an undoable creation
-            var directory = package.GetOrCreateAssetDirectory(package.GetDisplayDirectory(assetItem.Location), false);
-            var logger = new LoggerResult();
-            var asset = package.CreateAsset(directory, assetItem, false, logger);
+            var asset = CreateAsset(package, assetItem);
             assetsByPath[asset.AssetItem.FullPath.ToOSPath()] = asset;
 
             // Builds its thumbnail, as for an asset created in Game Studio
             session.NotifyAssetPropertiesChanged([asset]);
-            logger.Messages.Where(x => x.IsAtLeast(LogMessageType.Warning)).ForEach(x => Log.Log(x));
             Log.Info($"[{assetItem.Location}] has been added: its file has been created outside of Game Studio.");
+        }
+
+        // The editable package that has the file in one of its asset folders
+        [CanBeNull]
+        private PackageViewModel FindPackage(string path)
+        {
+            return session.LocalPackages.Where(x => x.IsEditable)
+                .FirstOrDefault(x => x.Package.RootDirectory != null && x.Package.GetDistinctAssetFolderPaths().Any(f => f.Contains(new UFile(path))));
+        }
+
+        [ItemCanBeNull]
+        private static Task<AssetItem> LoadAsset([NotNull] PackageViewModel package, string path, ILogger logger)
+        {
+            var assetFolder = package.Package.GetDistinctAssetFolderPaths().First(x => x.Contains(new UFile(path)));
+            var filePath = new UFile(GetActualCase(assetFolder.ToOSPath(), path));
+            return Task.Run(() => package.Package.LoadAssetFromFile(filePath, logger));
+        }
+
+        // The asset of the session that has the identifier and the file of the given one
+        [CanBeNull]
+        private AssetViewModel FindAssetOfFile([NotNull] AssetItem assetItem)
+        {
+            var asset = session.GetAssetById(assetItem.Id);
+            return asset != null && string.Equals(asset.AssetItem.FullPath.ToOSPath(), assetItem.FullPath.ToOSPath(), StringComparison.OrdinalIgnoreCase) ? asset : null;
+        }
+
+        // Why the asset of a new file cannot be in the session, or null
+        [CanBeNull]
+        private string GetConflict([NotNull] PackageViewModel package, [NotNull] AssetItem assetItem)
+        {
+            var existing = session.GetAssetById(assetItem.Id);
+            if (existing != null)
+                return $"it has the same identifier as [{existing.Url}].";
+            existing = package.Assets.FirstOrDefault(x => string.Equals(x.Url, assetItem.Location, StringComparison.OrdinalIgnoreCase));
+            return existing != null ? $"[{existing.Url}] has the same location." : null;
+        }
+
+        // The asset is what the file holds: it is not an undoable creation
+        [NotNull]
+        private static AssetViewModel CreateAsset([NotNull] PackageViewModel package, [NotNull] AssetItem assetItem)
+        {
+            var directory = package.GetOrCreateAssetDirectory(package.GetDisplayDirectory(assetItem.Location), false);
+            var logger = new LoggerResult();
+            var asset = package.CreateAsset(directory, assetItem, false, logger);
+            logger.Messages.Where(x => x.IsAtLeast(LogMessageType.Warning)).ForEach(x => Log.Log(x));
+            package.Package.Session.RecordSavedAsset(asset.AssetItem);
+            return asset;
+        }
+
+        // An asset links to the nodes of its bases (its archetype, the prefabs of its parts) when it is created: they are created before it
+        private static List<NewAssetFile> SortBasesFirst([NotNull] IReadOnlyCollection<NewAssetFile> files)
+        {
+            var filesById = files.DistinctBy(x => x.AssetItem.Id).ToDictionary(x => x.AssetItem.Id);
+            var visited = new HashSet<NewAssetFile>();
+            var result = new List<NewAssetFile>(files.Count);
+            files.ForEach(Visit);
+            return result;
+
+            void Visit(NewAssetFile file)
+            {
+                if (!visited.Add(file))
+                    return;
+                foreach (var baseId in GetBases(file.AssetItem.Asset))
+                {
+                    if (filesById.TryGetValue(baseId, out var baseFile))
+                        Visit(baseFile);
+                }
+                result.Add(file);
+            }
+        }
+
+        private static IEnumerable<AssetId> GetBases([NotNull] Asset asset)
+        {
+            var bases = new HashSet<AssetId>();
+            if (asset.Archetype != null)
+                bases.Add(asset.Archetype.Id);
+            if (asset is IAssetComposite composite)
+                bases.UnionWith(composite.CollectParts().Where(x => x.Base != null).Select(x => x.Base.BasePartAsset.Id));
+            return bases;
         }
 
         // The directory watcher reports lower-cased paths: the file system gives back the actual case of each part below the asset folder
@@ -586,6 +724,11 @@ namespace Stride.Core.Assets.Editor.ViewModels
             }
             return result;
         }
+
+        /// <summary>
+        /// The asset read from a new file, to add to the package.
+        /// </summary>
+        private sealed record NewAssetFile(string Path, PackageViewModel Package, AssetItem AssetItem);
 
         /// <summary>
         /// The reload of an asset from its file. It replaces the asset as a whole, so that undoing it brings back the previous asset.

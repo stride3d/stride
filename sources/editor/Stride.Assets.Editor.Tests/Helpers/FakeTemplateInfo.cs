@@ -47,7 +47,7 @@ public sealed class FakeTemplateInfo : ITemplateInfo, ITemplateInfoHostJsonCache
 
     public IParameterDefinitionSet ParameterDefinitions { get; }
 
-    public IReadOnlyDictionary<string, string> TagsCollection => new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> TagsCollection { get; set; } = new Dictionary<string, string>();
 
     public IReadOnlyDictionary<string, IBaselineInfo> BaselineInfo => new Dictionary<string, IBaselineInfo>();
 

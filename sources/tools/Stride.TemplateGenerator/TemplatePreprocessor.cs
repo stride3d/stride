@@ -226,6 +226,9 @@ Cache/
         if (Sdtpl?.Type == TemplateType.AssetPack)
             return RunAssetPack(sdtplPath, logger);
 
+        if (Sdtpl?.Requires.Count > 0)
+            logger.Warning($"{Path.GetFileName(sdtplPath)}: Requires is for an asset pack; it is ignored here. A game's projects reference their packages themselves.");
+
         // Stage: recursively mirror input → output. Clean output first to avoid leftover files
         // from prior runs polluting the staged tree.
         if (Directory.Exists(OutputDirectory))
@@ -355,6 +358,9 @@ Cache/
     /// </summary>
     private bool RunAssetPack(string? sdtplPath, ILogger logger)
     {
+        if (!TryResolveRequirements(Path.GetFileName(sdtplPath), logger, out var requirements))
+            return false;
+
         // The top-level folders are what the pack contains. The input is a real project, so its build output is not content.
         var unknownFolders = Directory.EnumerateDirectories(InputPath!)
             .Where(path => !ExcludedPaths.Contains(Path.GetFullPath(path)))
@@ -391,7 +397,7 @@ Cache/
         // Icon/screenshots declared in the .sdtpl (possibly outside the pack dir) land in .sdtpl/.
         CopyExternalSdtplAssets(sdtplPath, logger);
 
-        EmitAssetPackTemplateJson();
+        EmitAssetPackTemplateJson(requirements);
         logger.Info("Wrote item-template template.json");
 
         NormalizeLineEndings(logger);
@@ -399,11 +405,58 @@ Cache/
     }
 
     /// <summary>
+    /// The packages the pack requires, each with a version: the one written with its name, else the one of the
+    /// <see cref="PackageProjects"/> project that makes it.
+    /// </summary>
+    private bool TryResolveRequirements(string? sdtplName, ILogger logger, out IReadOnlyList<AssetPackRequirement> requirements)
+    {
+        var resolved = new List<AssetPackRequirement>();
+        requirements = resolved;
+        foreach (var entry in Sdtpl!.Requires)
+        {
+            var parts = entry.Split('/', 2, StringSplitOptions.TrimEntries);
+            if (parts[0].Length == 0)
+            {
+                logger.Error($"{sdtplName}: Requires has an entry without a package name: '{entry}'.");
+                return false;
+            }
+
+            var project = PackageProjects.FirstOrDefault(project => project.PackageId.Equals(parts[0], StringComparison.OrdinalIgnoreCase));
+            var version = parts is [_, { Length: > 0 } written] ? written : project?.Version;
+            if (version is null)
+            {
+                logger.Error($"{sdtplName}: Requires names '{parts[0]}' without a version, and no StrideTemplatePackageProject makes that package. Write it as {parts[0]}/<version>, or list its project as a StrideTemplatePackageProject.");
+                return false;
+            }
+
+            var requirement = new AssetPackRequirement(project?.PackageId ?? parts[0], version);
+            if (AssetPackRequirements.FindOddVersion([requirement]) is not null)
+            {
+                logger.Error($"{sdtplName}: Requires names '{requirement.PackageId}' at '{version}', which is not a version. Write a full version, such as 1.2.0.");
+                return false;
+            }
+
+            var same = resolved.FirstOrDefault(other => other.PackageId.Equals(requirement.PackageId, StringComparison.OrdinalIgnoreCase));
+            if (same is null)
+            {
+                resolved.Add(requirement);
+            }
+            else if (same.Version != requirement.Version)
+            {
+                logger.Error($"{sdtplName}: Requires names '{same.PackageId}' at two versions, {same.Version} and {requirement.Version}.");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
     /// template.json for an asset pack: a dotnet new item template with no parameters and no
     /// symbols. Content is copied as-is into the output directory (the game library dir when
-    /// driven by GameStudio / the stride CLI).
+    /// driven by GameStudio / the stride CLI). The host reads <paramref name="requirements"/> from a tag and adds the
+    /// references to the project that receives the pack.
     /// </summary>
-    private void EmitAssetPackTemplateJson()
+    private void EmitAssetPackTemplateJson(IReadOnlyList<AssetPackRequirement> requirements)
     {
         var configDir = Path.Combine(OutputDirectory!, ".template.config");
         Directory.CreateDirectory(configDir);
@@ -426,7 +479,8 @@ Cache/
         sb.AppendLine($"  \"shortName\": \"{shortName}\",");
         if (description.Length > 0)
             sb.AppendLine($"  \"description\": \"{description}\",");
-        sb.AppendLine("  \"tags\": { \"type\": \"item\" },");
+        var requirementsTag = requirements.Count > 0 ? $", \"{AssetPackRequirements.Tag}\": \"{JsonEscape(AssetPackRequirements.Format(requirements))}\"" : "";
+        sb.AppendLine($"  \"tags\": {{ \"type\": \"item\"{requirementsTag} }},");
         sb.AppendLine("""
           "sources": [
             {

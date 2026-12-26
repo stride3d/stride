@@ -115,4 +115,45 @@ public sealed class TestTemplatePackageRule
     [InlineData("4.5.7", "4.5.6", false)]
     public void IsCompatibleNeedsAMarkerNoNewerThanTheEngine(string? marker, string engine, bool expected)
         => Assert.Equal(expected, TemplatePackageRule.IsCompatible(marker is null ? null : new PackageVersion(marker), new PackageVersion(engine)));
+
+    [Fact]
+    public void APreferredVersionIsTaken()
+    {
+        TemplatePackageCandidate[] candidates = [Candidate("Acme.Templates", "1.0.0"), Candidate("Acme.Templates", "2.0.0"), Candidate("Foo.Templates", "1.0.0"), Candidate("Foo.Templates", "2.0.0")];
+
+        Assert.Equal(["2.0.0", "2.0.0"], Versions(TemplatePackageRule.Select(candidates, Engine, NoPins)));
+        Assert.Equal(["1.0.0", "2.0.0"], Versions(TemplatePackageRule.Select(candidates, Engine, NoPins, Preferred("acme.templates", "1.0.0"))));
+    }
+
+    [Fact]
+    public void APreferredVersionWithoutAMarkerIsTaken()
+    {
+        TemplatePackageCandidate[] candidates = [Candidate("Acme.Templates", "1.0.0", marker: null), Candidate("Acme.Templates", "2.0.0")];
+
+        Assert.Equal(["1.0.0"], Versions(TemplatePackageRule.Select(candidates, Engine, NoPins, Preferred("Acme.Templates", "1.0.0"))));
+    }
+
+    [Theory]
+    [InlineData("1.5.0")] // Not installed
+    [InlineData("3.0.0")] // For a newer engine
+    [InlineData("4.0.0")] // Without the tag
+    [InlineData("5.0.0")] // Without the type
+    public void APreferredVersionThatCannotBeUsedIsNotTaken(string version)
+    {
+        TemplatePackageCandidate[] candidates =
+        [
+            Candidate("Acme.Templates", "1.0.0"), Candidate("Acme.Templates", "2.0.0"), Candidate("Acme.Templates", "3.0.0", marker: "4.6.0"),
+            Candidate("Acme.Templates", "4.0.0", tagged: false), Candidate("Acme.Templates", "5.0.0", isTemplate: false),
+        ];
+
+        Assert.Equal(["2.0.0"], Versions(TemplatePackageRule.Select(candidates, Engine, NoPins, Preferred("Acme.Templates", version))));
+    }
+
+    [Fact]
+    public void APreferredVersionOfAPinnedIdChangesNothing()
+        => Assert.Empty(TemplatePackageRule.Select([Candidate("Stride.Templates.Games", "4.5.6")], Engine, new HashSet<string>(["Stride.Templates.Games"]), Preferred("Stride.Templates.Games", "4.5.6")));
+
+    private static IEnumerable<string> Versions(IEnumerable<TemplatePackageCandidate> candidates) => candidates.Select(candidate => candidate.Version.ToString());
+
+    private static Dictionary<string, PackageVersion> Preferred(string id, string version) => new() { [id] = new PackageVersion(version) };
 }

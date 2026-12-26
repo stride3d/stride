@@ -70,7 +70,7 @@ namespace Stride.Core.Tasks
                 { "msbuild-uptodatecheck-filebase=", "File base of the lists for MSBuild: the inputs in .inputs, the files to pack in .outputs", v => upToDateCheckFileBase = v },
                 { "pack-host-assembly=", "Host-loadable assembly (package-relative path) to declare in the packed sdpkg; repeat for each", v => packHostAssemblies.Add(v) },
                 { "pack-asset-namespace=", "Asset URL namespace declaration to resolve into the packed sdpkg (true/false/name)", v => packAssetNamespace = v },
-                { "pack-companion=", "Companion package to declare in the packed sdpkg, as Kind:Name:Version[:Replaces[:Toolkit]] (Kind = Assets or Editor; Replaces = ';'-separated package ids; Toolkit = the UI toolkit of an Editor companion's views); repeat for each", v => packCompanionPackages.Add(v) },
+                { "pack-companion=", "Companion package to declare in the packed sdpkg, as Kind:Name:Version[:Replaces[:Toolkit]] (Kind = Assets, Editor or Templates; Replaces = ';'-separated package ids; Toolkit = the UI toolkit of an Editor companion's views); repeat for each", v => packCompanionPackages.Add(v) },
                 { "pack-kind=", "What the packed package carries (Assets or Editor); a companion package states it", v => packPackageKind = v },
                 { "pack-toolkit=", "The UI toolkit of an Editor package's views (e.g. Wpf); a view package states it", v => packPackageToolkit = v },
                 { "pack-version=", "The version of the NuGet package the packed sdpkg goes in (PackageVersion)", v => packPackageVersion = v },

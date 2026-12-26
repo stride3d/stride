@@ -103,6 +103,9 @@ public static class DotNetNewTemplateBridge
     /// </summary>
     private static volatile Task<IReadOnlyList<ThirdPartyTemplatePackage>> thirdPartyScan = Task.FromResult<IReadOnlyList<ThirdPartyTemplatePackage>>([]);
 
+    /// <summary>The versions of the third-party packages that the open project names, by id (see <see cref="UseProjectTemplatePackagesAsync"/>).</summary>
+    private static volatile IReadOnlyDictionary<string, PackageVersion> preferredVersions = new Dictionary<string, PackageVersion>();
+
     /// <summary>Cancels the third-party scans; replaced by <see cref="RegisterProjectTemplates"/> once cancelled (guarded by <see cref="InitLock"/>).</summary>
     private static CancellationTokenSource thirdPartyCancellation = new();
 
@@ -243,7 +246,7 @@ public static class DotNetNewTemplateBridge
 
             lock (InitLock)
             {
-                var scanTask = thirdParty!.ScanAsync(installed, cancellationToken);
+                var scanTask = thirdParty!.ScanAsync(installed, preferredVersions, cancellationToken);
                 // Not Wait(token): the scan checks the token between registry calls, and a call still running must end
                 // before the lock is released
                 scanTask.Wait();
@@ -333,17 +336,44 @@ public static class DotNetNewTemplateBridge
     /// The shared code that adds and removes third-party template packages (the <em>Template packages</em> window), over
     /// Game Studio's package store, for this engine. Call <see cref="RescanThirdPartyAsync"/> after an add or a remove.
     /// </summary>
-    public static TemplatePackageInstaller CreateTemplatePackageInstaller()
+    public static TemplatePackageInstaller CreateTemplatePackageInstaller() => CreateTemplatePackageInstaller(CreateTemplatePackageStore());
+
+    private static TemplatePackageInstaller CreateTemplatePackageInstaller(ITemplatePackageStore store)
+        => new(store, HostVersion, new HashSet<string>(BundledTemplatePackageIds, StringComparer.OrdinalIgnoreCase));
+
+    private static NugetTemplatePackageStore CreateTemplatePackageStore()
     {
         var packages = PackageStore.Instance;
-        var store = new NugetTemplatePackageStore(
+        return new NugetTemplatePackageStore(
             packages.GetAllPackagesInstalled,
             () => packages.LocalFolderSources,
             packages.FindSourcePackagesById,
             packages.DownloadPackageFile,
             packages.AddPackageFile,
             installed => packages.UninstallPackages(installed, runPackageTools: false));
-        return new TemplatePackageInstaller(store, HostVersion, new HashSet<string>(BundledTemplatePackageIds, StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Makes the template packages of the open project available: fetches the ones missing from the store, at the versions the
+    /// project's plugins name, then scans the third-party packages again with these versions preferred over the newest ones.
+    /// They stay preferred until the next call, for another project.
+    /// </summary>
+    /// <param name="declared">The template packages of the project (see <see cref="ProjectTemplatePackages.Declared"/>).</param>
+    /// <param name="cancellationToken">Stops the fetch.</param>
+    /// <returns>One entry per package, in the order of <paramref name="declared"/>, once their templates are registered.</returns>
+    public static Task<IReadOnlyList<ProjectTemplatePackageState>> UseProjectTemplatePackagesAsync(IReadOnlyList<ProjectTemplatePackage> declared, CancellationToken cancellationToken = default)
+    {
+        // The store reads one nuspec per installed package: not on the UI thread
+        return Task.Run(async () =>
+        {
+            var store = CreateTemplatePackageStore();
+            var states = await ProjectTemplatePackages.EnsureInStoreAsync(
+                declared, store, CreateTemplatePackageInstaller(store), TemplateDownloads.Report, cancellationToken).ConfigureAwait(false);
+            preferredVersions = states.Where(state => state.Available)
+                .ToDictionary(state => state.Package.Id, state => state.Package.Version, StringComparer.OrdinalIgnoreCase);
+            await RescanThirdPartyAsync().ConfigureAwait(false);
+            return states;
+        }, cancellationToken);
     }
 
     /// <summary>The group of a third-party template that names none.</summary>

@@ -253,6 +253,11 @@ public sealed class TemplatePackageInstaller(ITemplatePackageStore store, Packag
         return null;
     }
 
+    /// <summary>Why the installed <paramref name="package"/> cannot be used, or null when it can: the reasons of a package to add.</summary>
+    public string? Refusal(TemplatePackageCandidate package)
+        => Refusal(new TemplatePackageInfo(package.Id, package.Version, package.Authors, package.License, package.Description,
+            package.IsTemplatePackage, package.HasTemplateTag, package.MarkerFloor, null, null, package.InstallSource, null));
+
     /// <summary>The question asked before <paramref name="package"/> is installed.</summary>
     public string Confirmation(TemplatePackageInfo package)
     {

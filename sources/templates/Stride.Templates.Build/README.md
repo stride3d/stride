@@ -28,9 +28,21 @@ The package holds the Stride template generator and the build targets that turn 
 ```
 
 - `StrideSampleTemplate`: one template. `Include` is its short name: start it with a prefix of your own, not `stride-`. `SamplePath` is the sample folder, with a `.sdtpl` file that says whether it is a game (`!TemplateSample`) or an asset pack (`!TemplateAssetPack`). `ExcludeFolders` lists folders of the sample to leave out.
+- `Requires`, a list in the `.sdtpl` of an asset pack: the packages the pack's assets need, such as your plugin. They are added to the project with the pack. A name alone takes the version of the `StrideTemplatePackageProject` with that package id; `Other.Package/1.2.0` gives one.
 - `StrideTemplatePackageProject`: a project of yours that ships as a package. A sample's reference to it becomes a reference to its package, at the version the project packs.
 - The reference to `Stride.Core` names the Stride version of the templates. Give it the version of `Stride.Templates.Build`, and keep `IncludeAssets="contentfiles"`: the build checks both.
 
 `dotnet pack` makes the package. `dotnet pack -p:StrideVerifyTemplates=true` also creates a game from each game template, in a folder that nothing above configures, and builds it.
+
+## Templates of a plugin
+
+A plugin names its template package in the project of its runtime, so that Game Studio offers the asset packs in each project that uses the plugin:
+
+```xml
+<!-- Acme.Plugin.csproj -->
+<StrideCompanionProject Include="..\..\templates\Acme.Templates\Acme.Templates.csproj" Kind="Templates" />
+```
+
+Packing the runtime records the id and the version of the template package. Publish both.
 
 What a sample must be, and the other settings: [Stride template packages](https://github.com/stride3d/stride/blob/master/sources/templates/README.md).

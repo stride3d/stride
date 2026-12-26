@@ -24,7 +24,7 @@
        The files of the program are inputs too: in a source checkout they change with the engine. So are the project's
        files with an asset extension of the project (StrideProjectAssetExtensions), which the program reads from the
        project: a file added through a wildcard changes no file the program listed. -->
-  <Target Name="_StrideCollectPackAssetsInputs" DependsOnTargets="_StrideGetPackAssetsCommand;_StrideInferEditorToolkit;_StrideResolveCompanionProjects">
+  <Target Name="_StrideCollectPackAssetsInputs" DependsOnTargets="_StrideGetPackAssetsCommand;_StrideInferEditorToolkit;_StrideResolveCompanionProjects;_StrideResolveTemplatesCompanions">
     <!-- The host-loadable assembly of the package (its own dll under lib/<tfm>/): the host build only
          (_StrideHostFramework: the plain netX.0 one, else a net*-windows*), as the build manifest does. The lib folder
          of a single-framework Windows package names the platform version (net10.0-windows7.0). -->
@@ -40,7 +40,8 @@
 
     <!-- Companion packages (StrideCompanionProject / StrideCompanionPackage, resolved by _StrideResolveCompanionProjects):
          the packed sdpkg declares their id, version and kind. The asset compiler loads the Assets ones, the editor every
-         one; the game never references them. A companion states its own kind (StridePackageKind).
+         one; the game never references them. A companion states its own kind (StridePackageKind). No host loads the
+         Templates ones (_StrideResolveTemplatesCompanions): they name the package of this package's templates.
          The packed sdpkg carries the version of its NuGet package, which a project without a version in its sdpkg has
          nowhere else. -->
     <PropertyGroup>
@@ -48,7 +49,7 @@
       <_StridePackAssetsArgs> --build-path=&quot;$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'stride', 'pack'))&quot; --msbuild-uptodatecheck-filebase=&quot;$(_StridePackAssetsFileBase)&quot;</_StridePackAssetsArgs>
       <_StridePackAssetsArgs Condition="'$(StrideContainsAssetTypes)' == 'true'">$(_StridePackAssetsArgs)@(_StrideHostAssetAssembly->' --pack-host-assembly=&quot;%(Identity)&quot;', '')</_StridePackAssetsArgs>
       <_StridePackAssetsArgs Condition="'$(StrideAssetNamespace)' != ''">$(_StridePackAssetsArgs) --pack-asset-namespace=&quot;$(StrideAssetNamespace)&quot;</_StridePackAssetsArgs>
-      <_StridePackAssetsArgs>$(_StridePackAssetsArgs)@(_StrideCompanion->' --pack-companion=&quot;%(Kind):%(PackageId):%(PackageVersion):%(Replaces):%(Toolkit)&quot;', '')</_StridePackAssetsArgs>
+      <_StridePackAssetsArgs>$(_StridePackAssetsArgs)@(_StrideCompanion->' --pack-companion=&quot;%(Kind):%(PackageId):%(PackageVersion):%(Replaces):%(Toolkit)&quot;', '')@(_StrideTemplatesCompanion->' --pack-companion=&quot;Templates:%(PackageId):%(PackageVersion)::&quot;', '')</_StridePackAssetsArgs>
       <_StridePackAssetsArgs Condition="'$(StridePackageKind)' != ''">$(_StridePackAssetsArgs) --pack-kind=&quot;$(StridePackageKind)&quot;</_StridePackAssetsArgs>
       <_StridePackAssetsArgs Condition="'$(StrideEditorToolkit)' != ''">$(_StridePackAssetsArgs) --pack-toolkit=&quot;$(StrideEditorToolkit)&quot;</_StridePackAssetsArgs>
       <_StridePackAssetsArgs Condition="'$(PackageVersion)' != ''">$(_StridePackAssetsArgs) --pack-version=&quot;$(PackageVersion)&quot;</_StridePackAssetsArgs>

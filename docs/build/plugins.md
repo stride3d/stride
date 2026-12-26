@@ -96,6 +96,24 @@ The name can be dotted, as NuGet package ids usually are: `Acme.Fog` gives the p
 
 A plugin can also bring game templates and asset packs to the people who use it: a template package (NuGet type `Template`, tag `stride-template`, a dependency on `Stride.Core` at the engine version it is made for) that they add from the *Template packages* window of the cross-platform Game Studio or with `stride template add`. Its game templates then show on the start screen (in *Other* unless they name a group) and in `stride new list`, and its asset packs in the New Game window under the package's id. See [Third-party template packages](../../sources/templates/README.md#third-party-template-packages).
 
+The runtime package names its template package as a companion of kind `Templates`, by project or by package:
+
+```xml
+<!-- MyPlugin.csproj -->
+<ItemGroup>
+  <StrideCompanionProject Include="..\MyPlugin.Templates\MyPlugin.Templates.csproj" Kind="Templates" />
+  <!-- or, when the template package comes from a feed -->
+  <StrideCompanionPackage Include="MyPlugin.Templates" Version="1.2.0" Kind="Templates" />
+</ItemGroup>
+```
+
+A project that uses the plugin then has its templates at hand: the *Add asset pack* window of the cross-platform Game Studio (Project menu, and the context menu of a package in the solution explorer) lists the asset packs under *From this project's plugins*, at the version the plugin names, and downloads the package when it is missing. No question is asked for this download, since the project already loads the code of the plugin. Its game templates show on the start screen from then on.
+
+- `Kind="Templates"` is written on the project item too, unlike the `Assets` and `Editor` companions, whose projects say what they are. Without it, a build of the plugin would have to restore the template project to learn its kind. The template project is asked for its id and version only when the runtime is packed (`dotnet pack`), and the packed `.sdpkg` records them.
+- No host loads a `Templates` companion: the asset compiler and the sessions of Game Studio skip it, and the build of a game does not restore it. It can have no `Replaces` and no `Toolkit`.
+- Publish the template package with the runtime: the version recorded is the one that Game Studio looks for. When it finds none, the window says so and shows the other packs.
+- An asset pack that uses the plugin's asset types says so with `Requires`: the plugin is then added to the project with the pack. See [Packages a pack requires](../../sources/templates/README.md#packages-a-pack-requires).
+
 A small project that references the `Stride.Templates.Build` package makes such a package with `dotnet pack`, from the plugin's sample game and packs; a sample's reference to the plugin's own projects becomes a reference to their packages. See [Making a template package](../../sources/templates/README.md#making-a-template-package).
 
 ## Building and packing

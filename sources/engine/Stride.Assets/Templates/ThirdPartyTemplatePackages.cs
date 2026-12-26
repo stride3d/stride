@@ -50,11 +50,13 @@ public sealed class ThirdPartyTemplatePackages(
     /// installed in id order, so of two packages with one template identity the first by id stays.
     /// </summary>
     /// <param name="installed">The installed packages (the store listing).</param>
+    /// <param name="preferred">The versions the open project names for some ids (see <see cref="TemplatePackageRule.Select"/>), or null.</param>
     /// <param name="cancellationToken">Stops the scan between two registry calls.</param>
     /// <returns>One entry per selected package, in id order.</returns>
-    public async Task<IReadOnlyList<ThirdPartyTemplatePackage>> ScanAsync(IReadOnlyList<TemplatePackageCandidate> installed, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<ThirdPartyTemplatePackage>> ScanAsync(
+        IReadOnlyList<TemplatePackageCandidate> installed, IReadOnlyDictionary<string, PackageVersion>? preferred = null, CancellationToken cancellationToken = default)
     {
-        var selected = TemplatePackageRule.Select(installed, engine, pinnedIds);
+        var selected = TemplatePackageRule.Select(installed, engine, pinnedIds, preferred);
         var builtIn = builtInSources();
         await registry.RemovePackagesExceptAsync([.. builtIn, .. selected.Select(candidate => candidate.InstallSource)], cancellationToken).ConfigureAwait(false);
 

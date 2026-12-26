@@ -96,6 +96,7 @@ namespace Stride.Assets.Tests
                   </Target>
                   <Target Name="_StrideInferEditorToolkit" />
                   <Target Name="_StrideResolveCompanionProjects" />
+                  <Target Name="_StrideResolveTemplatesCompanions" />
                 </Project>
                 """);
         }

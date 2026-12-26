@@ -110,6 +110,30 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
     }
 
     [Fact]
+    public void ARequirementIsResolvedThroughTheTargets()
+    {
+        Pack("Requires: [Acme.Plugin]");
+        workspace.Write("Plugin Source/Acme.Plugin.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <PackageId>Acme.Plugin</PackageId>
+                <Version>0.1.0-late</Version>
+              </PropertyGroup>
+            </Project>
+            """);
+        Project("""
+            <StrideSampleTemplate Include="acme-pack-rocks" SamplePath="../Rocks" />
+            <StrideTemplatePackageProject Include="../Plugin Source/Acme.Plugin.csproj" />
+            """);
+
+        var (exitCode, log) = MSBuild("StrideGenerateTemplateContent");
+
+        Assert.True(exitCode == 0, log);
+        Assert.Contains("\"stride-requires\": \"Acme.Plugin/0.1.0-late\"", File.ReadAllText(Content("acme-pack-rocks/.template.config/template.json")));
+    }
+
+    [Fact]
     public void AListedProjectThatIsNotThereIsAnError()
     {
         Game();
@@ -245,6 +269,24 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
 
         Assert.True(exitCode == 0, log);
         Assert.Equal(warns, log.Contains($"The template short name '{shortName}' starts with 'stride-'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ATemplatesProjectAnswersItsIdentity()
+    {
+        // The late version, as the engine's own version suffix: PackageVersion changes in a target
+        Project("", properties: "<Version>1.2.0</Version><GetPackageVersionDependsOn>$(GetPackageVersionDependsOn);AcmeLateVersion</GetPackageVersionDependsOn>",
+            targets: "<Target Name=\"AcmeLateVersion\"><PropertyGroup><PackageVersion>1.2.0-late</PackageVersion></PropertyGroup></Target>");
+
+        var (exitCode, log) = MSBuild("GetStridePackageIdentity", "-getTargetResult:GetStridePackageIdentity");
+
+        Assert.True(exitCode == 0, log);
+        using var json = System.Text.Json.JsonDocument.Parse(log[log.IndexOf('{')..(log.LastIndexOf('}') + 1)]);
+        var identity = Assert.Single(json.RootElement.GetProperty("TargetResults").GetProperty("GetStridePackageIdentity").GetProperty("Items").EnumerateArray());
+        Assert.Equal("Acme.Templates", identity.GetProperty("Identity").GetString());
+        Assert.Equal("1.2.0-late", identity.GetProperty("Version").GetString());
+        Assert.Equal("Templates", identity.GetProperty("Kind").GetString());
+        Assert.Equal("", identity.GetProperty("Toolkit").GetString());
     }
 
     [Fact]
@@ -392,18 +434,19 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
         }
     }
 
-    private void Pack()
+    private void Pack(string requires = "")
     {
-        workspace.Write("Rocks/Rocks.sdtpl", """
+        workspace.Write("Rocks/Rocks.sdtpl", $"""
             !TemplateAssetPack
             Name: Rocks
             Scope: Package
+            {requires}
             """);
         workspace.Write("Rocks/Assets/Rock.sdm3d", "!Model\nId: 0a1b2c3d-0000-4000-8000-000000000061\n");
     }
 
     // The template project, in "My Templates": the general targets from the source tree, the generator built with the tests.
-    private void Project(string templates, string marker = Marker, string packageId = "Acme.Templates", string properties = "")
+    private void Project(string templates, string marker = Marker, string packageId = "Acme.Templates", string properties = "", string targets = "")
     {
         var build = Path.Combine(repoRoot, "sources", "templates", "Stride.Templates.Build", "build");
         workspace.Write("My Templates/Acme.Templates.csproj", $"""
@@ -426,6 +469,7 @@ public sealed class TemplateAuthoringTargetsTests : IDisposable
                 {templates}
               </ItemGroup>
               <Import Project="{build}/Stride.Templates.Build.targets" />
+              {targets}
             </Project>
             """);
     }

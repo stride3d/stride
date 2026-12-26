@@ -69,6 +69,8 @@
     <Compile Include="TemplatePackageFolder.cs" />
     <Compile Include="TestDotNetNewTemplateRegistry.cs" />
     <Compile Include="TestThirdPartyTemplatePackages.cs" />
+    <Compile Include="TestProjectTemplatePackages.cs" />
+    <Compile Include="TestOpenProjectAssetPacks.cs" />
     <Compile Include="TemplatePackageFixtures.cs" />
     <Compile Include="TestTemplatePackageRule.cs" />
     <Compile Include="TestTemplatePackageInstaller.cs" />

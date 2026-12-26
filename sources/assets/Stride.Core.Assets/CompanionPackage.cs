@@ -9,7 +9,7 @@ namespace Stride.Core.Assets;
 
 /// <summary>
 /// What a package carries: the asset compiler loads <see cref="Assets"/> packages, the editor loads
-/// <see cref="Assets"/> and <see cref="Editor"/> ones.
+/// <see cref="Assets"/> and <see cref="Editor"/> ones. No host loads a <see cref="Templates"/> package.
 /// </summary>
 [DataContract("PackageKind")]
 public enum PackageKind
@@ -22,6 +22,9 @@ public enum PackageKind
 
     /// <summary>Editor extensions: gizmos, previews, thumbnails, property grid behaviour.</summary>
     Editor,
+
+    /// <summary>Project templates and asset packs; a runtime package names its template package with it.</summary>
+    Templates,
 }
 
 /// <summary>

@@ -135,6 +135,9 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
         return UpgradeGeneratedProjects(parameters);
     }
 
+    /// <summary>The templates the asset packs come from; null until the bridge registered them.</summary>
+    protected virtual DotNetNewTemplateRegistry? Registry => DotNetNewTemplateBridge.Registry;
+
     /// <summary>
     /// Instantiates each selected asset-pack item template into the folders the generated game
     /// library lists, the way <c>stride new</c> does — the dotnet new equivalent of the legacy New
@@ -148,14 +151,15 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
             return;
 
         var log = parameters.Logger;
-        if (DotNetNewTemplateBridge.Registry == null)
+        if (Registry is not { } registry)
         {
             log.Error("DotNetNewTemplateBridge is not initialized; cannot add asset packs.");
             return;
         }
 
         var package = new AssetPackPlacement.PackageProject(Path.ChangeExtension(sdpkgPath, ".csproj"), IsHead: false);
-        var templates = DotNetNewTemplateBridge.Registry.GetTemplatesAsync().GetAwaiter().GetResult();
+        var templates = registry.GetTemplatesAsync().GetAwaiter().GetResult();
+        var placedPacks = new List<ITemplateInfo>();
         foreach (var identity in identities)
         {
             var packTemplate = templates.FirstOrDefault(t => string.Equals(t.Identity, identity, StringComparison.Ordinal));
@@ -164,25 +168,59 @@ public class DotNetNewTemplateGenerator : SessionTemplateGenerator
                 log.Error($"Asset pack template '{identity}' could not be resolved; skipping.");
                 continue;
             }
+            if (AssetPackRequirements.FindOddVersion(AssetPackRequirements.Of(packTemplate.TagsCollection)) is { } odd)
+            {
+                log.Error($"Asset pack '{packTemplate.Name}' is not added: it requires {odd.PackageId} {odd.Version}, which is not a version.");
+                continue;
+            }
             try
             {
                 var name = packTemplate.ShortNameList.FirstOrDefault() ?? "asset-pack";
                 // The game was just generated, so no file the user edited can be in the way.
                 AssetPackPlacement.AddAsync(async staging =>
                 {
-                    var creation = await DotNetNewTemplateBridge.Registry
+                    var creation = await registry
                         .InstantiateAsync(packTemplate, name, staging, new Dictionary<string, string>())
                         .ConfigureAwait(false);
                     if (creation.Status != CreationResultStatus.Success)
                         throw new InvalidOperationException($"{creation.Status} — {creation.ErrorMessage}");
                 }, name, AssetPackPlacement.GetFolders(package), replace: true).GetAwaiter().GetResult();
                 log.Info($"Added asset pack '{packTemplate.Name}'.");
+                placedPacks.Add(packTemplate);
             }
             catch (Exception ex)
             {
                 log.Error($"Asset pack '{packTemplate.Name}' failed: {ex.Message}", ex);
             }
         }
+
+        try
+        {
+            AddRequiredReferences(placedPacks, package, log);
+        }
+        catch (Exception ex)
+        {
+            log.Error($"Could not add the packages that the asset packs require: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// References in the game library's project the packages that the packs placed in it require, so that the game
+    /// restores them with its own. Of the versions that the packs name for a package, the highest is referenced.
+    /// </summary>
+    private static void AddRequiredReferences(IReadOnlyList<ITemplateInfo> packs, AssetPackPlacement.PackageProject package, ILogger log)
+    {
+        var required = packs
+            .SelectMany(pack => AssetPackRequirements.Of(pack.TagsCollection).Select(requirement => (Pack: pack, Requirement: requirement)))
+            .GroupBy(x => x.Requirement.PackageId, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.MaxBy(x => new PackageVersion(x.Requirement.Version)))
+            .ToList();
+        var packOf = required.ToDictionary(x => x.Requirement, x => x.Pack);
+        var edit = AssetPackRequirements.AddMissingReferences(package.ProjectPath, required.Select(x => x.Requirement).ToList());
+        foreach (var requirement in edit.Added)
+            log.Info($"Added the package reference {requirement.PackageId} {requirement.Version} to '{package.Name}', for asset pack '{packOf[requirement].Name}'.");
+        foreach (var requirement in edit.NotWritten)
+            log.Warning($"Asset pack '{packOf[requirement].Name}' requires {requirement.PackageId} {requirement.Version}. '{package.Name}' manages its package versions centrally: add the reference yourself.");
     }
 
     /// <summary>

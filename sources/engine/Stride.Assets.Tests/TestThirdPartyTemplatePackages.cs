@@ -183,4 +183,24 @@ public sealed class TestThirdPartyTemplatePackages : IDisposable
 
         Assert.True(DotNetNewTemplateBridge.HasBuiltInAssetPacks(await registry.GetTemplatesAsync(), assetPacks));
     }
+
+    [Fact]
+    public async Task TheProjectsVersionTakesThePlaceOfTheNewest()
+    {
+        var old = Candidate("Foo.Templates", "1.0.0", new Template("foo-game", "Foo.Game"));
+        var newer = Candidate("Foo.Templates", "1.1.0", new Template("foo-game", "Foo.Game"), new Template("foo-pack", "Foo.Pack", Item: true));
+        await packages.ScanAsync([old, newer]);
+        Assert.Equal(["Foo.Game", "Foo.Pack"], await Identities());
+
+        var preferred = await packages.ScanAsync([old, newer], preferred: new Dictionary<string, PackageVersion> { ["Foo.Templates"] = new("1.0.0") });
+
+        Assert.Equal(old, Assert.Single(preferred).Package);
+        var template = Assert.Single(await registry.GetTemplatesAsync());
+        Assert.Equal(Path.GetFullPath(old.InstallSource), Path.GetFullPath(template.MountPointUri).TrimEnd('/', '\\'));
+
+        var newest = await packages.ScanAsync([old, newer], preferred: new Dictionary<string, PackageVersion>());
+
+        Assert.Equal(newer, Assert.Single(newest).Package);
+        Assert.Equal(["Foo.Game", "Foo.Pack"], await Identities());
+    }
 }
