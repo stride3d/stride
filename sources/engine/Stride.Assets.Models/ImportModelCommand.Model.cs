@@ -50,6 +50,15 @@ namespace Stride.Assets.Models
         public List<IModelModifier> ModelModifiers { get; set; }
 
         /// <summary>
+        /// Gets or sets the settings of the LOD levels of the model (<see cref="Model.Lods"/>).
+        /// </summary>
+        /// <remarks>
+        /// Not serialized with the other parameters: <see cref="ComputeParameterHash"/> adds it only when it has entries.
+        /// </remarks>
+        [DataMemberIgnore]
+        public List<ModelLod> Lods { get; set; } = new();
+
+        /// <summary>
         /// Checks if the vertex buffer input slots for the model are supported by the target graphics profile level
         /// </summary>
         /// <param name="commandContext">The context for this command, used to access the logger and parameters</param>
@@ -94,6 +103,9 @@ namespace Stride.Assets.Models
                 }
                 model.Materials.Add(modelMaterial.MaterialInstance);
             }
+
+            foreach (var lod in Lods)
+                model.Lods.Add(new ModelLod(lod));
 
             model.BoundingBox = BoundingBox.Empty;
 

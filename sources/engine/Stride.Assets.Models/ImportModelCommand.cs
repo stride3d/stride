@@ -161,6 +161,11 @@ namespace Stride.Assets.Models
             // Hashed only when on, so build caches of models that leave it off stay valid
             if (ShaderReadableBuffers)
                 writer.Write(nameof(ShaderReadableBuffers));
+            if (Lods.Count > 0)
+            {
+                writer.Write(nameof(Lods));
+                writer.SerializeExtended(Lods, ArchiveMode.Serialize);
+            }
 
             // Hashed only when set, so that a new version of the retargeting rebuilds only the animations it retargets
             if (Retarget != null)
