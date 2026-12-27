@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using System.Threading.Tasks;
 using Stride.Assets.Models;
+using Stride.Core.Assets;
 using Stride.Core.Mathematics;
 using Stride.Editor.Annotations;
 using Stride.Editor.Preview;
@@ -19,8 +20,11 @@ namespace Stride.Assets.Editor.Preview;
 /// <summary>
 /// An implementation of the <see cref="AssetPreview"/> that can preview models.
 /// </summary>
+/// <remarks>
+/// It reads only the compiled model, so it is also the base of the preview of other model assets.
+/// </remarks>
 [AssetPreview<ModelAsset>]
-public class ModelPreview : PreviewFromEntity<ModelAsset>
+public class ModelPreview : PreviewFromEntity<Asset>
 {
     private readonly object lodLock = new();
     private int? forcedLodLevel;

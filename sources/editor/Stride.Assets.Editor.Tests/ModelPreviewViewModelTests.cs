@@ -3,9 +3,15 @@
 
 #nullable enable
 
+using System.Reflection;
 using Stride.Assets.Editor.Preview;
 using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Assets.Editor.ViewModels.Preview;
+using Stride.Assets.Models;
+using Stride.Core.Assets.Editor.Services;
+using Stride.Core.Reflection;
+using Stride.Editor.Annotations;
+using Stride.Editor.Preview;
 using Stride.Rendering;
 
 namespace Stride.Assets.Editor.Tests;
@@ -72,6 +78,23 @@ public sealed class ModelPreviewViewModelTests
         Assert.Equal(hasCullSize, state.HasCullSize);
         Assert.Equal(levelCount > 1 || hasCullSize, viewModel.HasLod);
         Assert.Equal(hint, viewModel.Hint);
+    }
+
+    [Fact]
+    public async Task ALodModelHasAPreviewWithTheLodControlsOfTheModelPreview()
+    {
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true);
+        var plugins = fixture.ServiceProvider.Get<IAssetsPluginService>();
+
+        var preview = AssemblyRegistry.GetScanTypes(typeof(ModelPreview).Assembly, typeof(IAssetPreview))
+            .Single(x => x.GetCustomAttribute<AssetPreviewAttribute>()?.AssetType == typeof(LodModelAsset));
+
+        Assert.Equal(typeof(ModelPreviewViewModel), plugins.GetPreviewViewModelType(preview));
+        // A preview reads its asset as the type argument of its base: another asset type would throw in the preview game
+        var baseType = preview;
+        while (!baseType.IsGenericType || baseType.GetGenericTypeDefinition() != typeof(AssetPreview<>))
+            baseType = baseType.BaseType!;
+        Assert.True(baseType.GetGenericArguments()[0].IsAssignableFrom(typeof(LodModelAsset)));
     }
 
     private static ModelPreviewLodState State(int levelCount, float[] screenSizes, float screenSize, int drawnLevel)

@@ -3,6 +3,7 @@
 
 using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Assets.Models;
+using Stride.Core;
 using Stride.Core.Assets.Editor.Quantum.NodePresenters.Commands;
 using Stride.Core.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.IO;
@@ -12,7 +13,7 @@ using Stride.Rendering;
 namespace Stride.Assets.Editor.Tests;
 
 /// <summary>
-/// The property grid of the Model and Prefab model assets edits the Screen size of its LOD levels.
+/// The property grid of the Model, Prefab model and LOD model assets edits the Screen size of their LOD levels.
 /// </summary>
 public sealed class ModelLodRowTests
 {
@@ -95,6 +96,57 @@ public sealed class ModelLodRowTests
         Assert.Equal("LOD levels", lods.DisplayName);
         Assert.Equal(["Level 0", "Level 1 / Cull size"], lods.Children.Select(x => x.DisplayName));
         Assert.All(lods.Children, x => Assert.Equal(0f, x.GetChild(InlineData.InlinedProperty)!.AssociatedData[NumericData.Minimum]));
+    }
+
+    [Fact]
+    public async Task TheRowsOfALodModelAreNamedAsThoseOfAModel()
+    {
+        var lodModel = new LodModelAsset();
+        lodModel.Levels.Add(new LodModelLevel { ScreenSize = 0.5f });
+        lodModel.Levels.Add(new LodModelLevel());
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true, ("LodModel", lodModel));
+        var root = await fixture.PropertiesOf(fixture.Asset("LodModel"));
+
+        var levels = root.GetChild(nameof(LodModelAsset.Levels))!;
+
+        Assert.Equal("LOD levels", levels.DisplayName);
+        Assert.Equal(["Level 0", "Level 1 (Cull size)"], levels.Children.Select(x => x.DisplayName));
+        Assert.All(levels.Children, x => Assert.Equal(0f, x.GetChild(nameof(LodModelLevel.ScreenSize))!.AssociatedData[NumericData.Minimum]));
+    }
+
+    [Fact]
+    public async Task AddingAndRemovingALevelOfALodModelRenamesItsRows()
+    {
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true, ("LodModel", new LodModelAsset()));
+        var asset = (LodModelAsset)fixture.Asset("LodModel").Asset;
+        var root = await fixture.PropertiesOf(fixture.Asset("LodModel"));
+        var levels = root.GetChild(nameof(LodModelAsset.Levels))!;
+
+        levels.GetCommand(AddNewItemCommand.CommandName)!.Execute(null);
+        levels.GetCommand(AddNewItemCommand.CommandName)!.Execute(null);
+
+        Assert.Equal(2, asset.Levels.Count);
+        Assert.All(asset.Levels, Assert.NotNull);
+        Assert.Equal(["Level 0", "Level 1 (Cull size)"], levels.Children.Select(x => x.DisplayName));
+
+        levels.Children.Last().GetCommand(RemoveItemCommand.CommandName)!.Execute(null);
+
+        Assert.Equal(["Level 0 (Cull size)"], levels.Children.Select(x => x.DisplayName));
+    }
+
+    [Fact]
+    public async Task TheRowsOfALodModelAreExpandedByDefaultWithTheAddedOnes()
+    {
+        var lodModel = new LodModelAsset();
+        lodModel.Levels.Add(new LodModelLevel());
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true, ("LodModel", lodModel));
+        var root = await fixture.PropertiesOf(fixture.Asset("LodModel"));
+        var levels = root.GetChild(nameof(LodModelAsset.Levels))!;
+
+        levels.GetCommand(AddNewItemCommand.CommandName)!.Execute(null);
+
+        Assert.Equal(2, levels.Children.Count);
+        Assert.All(levels.Children, x => Assert.Equal(ExpandRule.Once, x.AssociatedData[DisplayData.AutoExpandRule]));
     }
 
     [Fact]
