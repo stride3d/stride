@@ -80,6 +80,16 @@ public interface IUITestContext
     Task<bool> SetAssetMember(Guid assetId, string memberName, object value, double timeoutSeconds = 60);
 
     /// <summary>
+    /// Sets the LOD levels of a LOD model asset through its Quantum node, as one undoable change.
+    /// </summary>
+    /// <remarks>
+    /// The entries of <paramref name="levels"/> replace all the levels: each gives the id of a model asset and its Screen size.
+    /// It does not wait for the preview: set the levels while the preview shows another asset, then select the LOD model.
+    /// Returns false on failure.
+    /// </remarks>
+    Task<bool> SetLodModelLevels(Guid lodModelId, IReadOnlyList<(Guid ModelId, float ScreenSize)> levels);
+
+    /// <summary>
     /// Selects the level choice of the Model preview: 0 is Auto, n+1 is level n. Returns false on timeout.
     /// </summary>
     Task<bool> SetPreviewLevelOption(int option, double timeoutSeconds = 30);
