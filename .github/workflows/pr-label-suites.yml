@@ -78,6 +78,18 @@ jobs:
     with:
       build-type: Debug
 
+  # The same label for the Avalonia Game Studio, unless the PR only changes the WPF one. Its comparison needs no API key.
+  editor-avalonia:
+    needs: changes
+    if: >
+      contains(github.event.pull_request.labels.*.name, 'ci-gamestudio-screenshots')
+      && ((github.event.action == 'labeled' && github.event.label.name == 'ci-gamestudio-screenshots')
+          || (github.event.action != 'labeled' && needs.changes.outputs.run == 'true'))
+      && needs.changes.outputs.gamestudio-avalonia == 'true'
+    uses: ./.github/workflows/test-gamestudio-avalonia-screenshots.yml
+    with:
+      build-type: Debug
+
   # iOS auto-runs in main.yml on the narrow ios-tests filter. Run it here only when main.yml won't:
   # on a draft that ci-run-on-draft doesn't punch through, or when the path filter didn't match.
   # On a draft, only the ci-ios label event itself runs it; pushes skip it like main.yml does.

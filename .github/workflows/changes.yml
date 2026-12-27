@@ -39,6 +39,8 @@ on:
         value: ${{ jobs.detect.outputs.editor }}
       gamestudio-wpf:
         value: ${{ jobs.detect.outputs.gamestudio-wpf }}
+      gamestudio-avalonia:
+        value: ${{ jobs.detect.outputs.gamestudio-avalonia }}
 
 permissions:
   contents: read
@@ -59,6 +61,7 @@ jobs:
       full: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.full || 'true' }}
       editor: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.editor || 'true' }}
       gamestudio-wpf: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.gamestudio-wpf || 'true' }}
+      gamestudio-avalonia: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.gamestudio-avalonia || 'true' }}
     steps:
       # From the PR, not from the event: a run queued while the PR was a draft, and its re-runs, carry the draft state
       # and labels of that time
@@ -355,6 +358,20 @@ jobs:
               - '**'
               - '!sources/**/*.Avalonia*/**/*'
               - '!sources/Stride.Editor.Avalonia.sln*'
+              - '!tests/editor/Stride.Editor.Avalonia.ScreenshotTests/**'
               - '!.github/workflows/test-editor-avalonia.yml'
+              - '!.github/workflows/test-gamestudio-avalonia-screenshots.yml'
+              - '!docs/**'
+              - '!**/*.md'
+            # The same for the Avalonia Game Studio: 'false' only when every file is WPF or documentation
+            gamestudio-avalonia:
+              - '**'
+              - '!sources/**/*.Wpf*/**/*'
+              - '!sources/editor/Stride.GameStudio/**'
+              - '!sources/editor/Stride.GameStudio.AutoTesting/**'
+              - '!sources/editor/Stride.GameStudio.Tests/**'
+              - '!tests/editor/Stride.Editor.Wpf.Tests/**'
+              - '!.github/workflows/test-editor-wpf.yml'
+              - '!.github/workflows/test-gamestudio-screenshots.yml'
               - '!docs/**'
               - '!**/*.md'
