@@ -297,7 +297,7 @@ public sealed class TestPrefabModelCompile : IDisposable
         return text.ToString();
     }
 
-    private static IEnumerable<Vector3> Positions(Mesh mesh)
+    internal static IEnumerable<Vector3> Positions(Mesh mesh)
     {
         var vertexBuffer = mesh.Draw.VertexBuffers[0];
         var vertices = vertexBuffer.Buffer.GetSerializationData().Content;
@@ -313,7 +313,7 @@ public sealed class TestPrefabModelCompile : IDisposable
     }
 
     // A glTF scene with a root node per mesh, all with the same material. Triangle i of a mesh starts at x = i.
-    private static string Gltf((string MeshName, int Triangles)[] meshes)
+    internal static string Gltf((string MeshName, int Triangles)[] meshes)
     {
         var buffers = new List<object>();
         var bufferViews = new List<object>();

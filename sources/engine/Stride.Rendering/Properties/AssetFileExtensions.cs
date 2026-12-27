@@ -4,6 +4,7 @@
 using Stride.Core.Serialization;
 
 // The asset files of this package and the type their compiled content loads as, for the asset URL constants generator
+[assembly: AssetFileExtension(".sdlodmodel", typeof(Stride.Rendering.Model))]
 [assembly: AssetFileExtension(".sdm3d", typeof(Stride.Rendering.Model))]
 [assembly: AssetFileExtension(".sdmat", typeof(Stride.Rendering.Material))]
 [assembly: AssetFileExtension(".sdprefabmodel", typeof(Stride.Rendering.Model))]
