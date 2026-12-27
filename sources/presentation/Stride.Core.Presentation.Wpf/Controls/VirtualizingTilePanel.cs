@@ -176,6 +176,11 @@ namespace Stride.Core.Presentation.Controls
 
             UpdateScrollInfo(availableSize);
 
+            // WPF empties the children one slot at a time and can run a layout in between: a tile created now would be lost.
+            // The panel is measured again once the children are cleared.
+            if (InternalChildren.Contains(null))
+                return desiredSize;
+
             int firstVisibleItemIndex, lastVisibleItemIndex;
             GetVisibilityRange(availableSize, out firstVisibleItemIndex, out lastVisibleItemIndex);
 
@@ -237,6 +242,8 @@ namespace Stride.Core.Presentation.Controls
             for (var i = 0; i < Children.Count; i++)
             {
                 var child = Children[i];
+                if (child == null)
+                    continue;
 
                 // Map the child offset to an item offset
                 var itemIndex = generator.IndexFromGeneratorPosition(new GeneratorPosition(i, 0));
