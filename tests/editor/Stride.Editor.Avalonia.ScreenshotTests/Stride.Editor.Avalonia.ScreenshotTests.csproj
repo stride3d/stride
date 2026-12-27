@@ -1,0 +1,54 @@
+<Project>
+  <Import Project="..\..\..\sources\sdk\Stride.Build.Sdk.Editor\Sdk\Sdk.props" />
+  <PropertyGroup>
+    <TargetFramework>$(StrideXplatEditorTargetFramework)</TargetFramework>
+    <!-- The tests, and the program they start for each scenario (Program.Main) -->
+    <OutputType>Exe</OutputType>
+    <GenerateProgramFile>false</GenerateProgramFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <StrideSkipAutoPack>true</StrideSkipAutoPack>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="StbImageNext" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(StrideHostPlatform)' == 'Windows'">
+    <!-- The same software renderer on every machine: this copy wins over the one of Windows -->
+    <PackageReference Include="Microsoft.Direct3D.WARP" GeneratePathProperty="true" />
+    <Content Include="$(PkgMicrosoft_Direct3D_WARP)\build\native\bin\x64\d3d10warp.dll" Condition="'$(PkgMicrosoft_Direct3D_WARP)' != ''"
+             Link="d3d10warp.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\infra\Shared\RedirectedProcess.cs" Link="Shared\RedirectedProcess.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\sources\editor\Stride.GameStudio.Avalonia\Stride.GameStudio.Avalonia.csproj" />
+    <!-- Build order only: the packages of the plugins, of the New Game template and of the asset compiler, which the games
+         of the scenarios restore -->
+    <ProjectReference Include="..\..\..\sources\editor\Stride.GameStudio.Avalonia.Desktop\Stride.GameStudio.Avalonia.Desktop.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\..\..\sources\assets\Stride.AssetCompiler\Stride.AssetCompiler.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+      <!-- Builds all its target frameworks: a build of one makes no package -->
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+      <!-- Visual Studio builds it on its own, then asks each reference for its output, which a build of all frameworks doesn't have -->
+      <BuildReference Condition="'$(BuildingInsideVisualStudio)' == 'true' Or '$(BuildProjectReferences)' == 'false'">false</BuildReference>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="..\..\..\sources\sdk\Stride.Build.Sdk.Editor\Sdk\Sdk.targets" />
+</Project>
