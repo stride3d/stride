@@ -278,7 +278,7 @@ namespace Stride.Engine
                         meshInfo.BlendMatrices[boneIndex] = bones[boneIndex].LinkToMeshMatrix * skeleton.NodeTransformations[nodeIndex].WorldMatrix;
 
                         var skinnedBoundingBox = BoundingBox.Transform(mesh.BoundingBox, meshInfo.BlendMatrices[boneIndex]);
-                        var skinnedBoundingSphere = BoundingSphere.Transform(mesh.BoundingSphere, meshInfo.BlendMatrices[boneIndex]);
+                        var skinnedBoundingSphere = BoundingSphere.Transform(Model.GetBoundingSphere(mesh), meshInfo.BlendMatrices[boneIndex]);
 
                         if (meshHasBoundingBox)
                         {
@@ -298,7 +298,7 @@ namespace Stride.Engine
                     // If there is a skeleton, use the corresponding node's transform. Otherwise, fall back to the model transform.
                     var transform = skeleton != null ? skeleton.NodeTransformations[mesh.NodeIndex].WorldMatrix : worldMatrix;
                     meshInfo.BoundingBox = BoundingBox.Transform(mesh.BoundingBox, transform);
-                    meshInfo.BoundingSphere = BoundingSphere.Transform(mesh.BoundingSphere, transform);
+                    meshInfo.BoundingSphere = BoundingSphere.Transform(Model.GetBoundingSphere(mesh), transform);
                 }
 
                 if (modelHasBoundingBox)

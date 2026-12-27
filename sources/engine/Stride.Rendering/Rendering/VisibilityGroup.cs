@@ -11,6 +11,7 @@ using Stride.Core.Extensions;
 using Stride.Core.Mathematics;
 using Stride.Core.Threading;
 using Stride.Core.Diagnostics;
+using Stride.Rendering.Shadows;
 using System.Numerics;
 
 namespace Stride.Rendering
@@ -130,16 +131,93 @@ namespace Stride.Rendering
             // This is still supported so that existing gizmo code kept working with new graphics refactor. Might be reconsidered at some point.
             var cullingMask = view.CullingMask;
 
+            // A shadow view draws the levels of its camera view, so that a model does not shadow itself with another shape
+            var lodView = view;
+            if (view is ShadowMapRenderView shadowView && shadowView.RenderView != null)
+            {
+                // The camera view can itself be a copy of another view
+                var camera = shadowView.RenderView;
+                lodView = camera.LodView ?? camera;
+            }
+            view.LodView = lodView;
+
+            // Pick the LOD level of each model in this view, before the meshes are collected
+            // A camera view which is not collected yet has no levels, so pick them now
+            if (lodView == view)
+            {
+                var viewPosition = viewInverse.Translation;
+                Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, view, viewPosition));
+            }
+            else if (lodView.LastFrameCollected != RenderSystem.FrameCounter)
+            {
+                Matrix4x4.InvertSafe(lodView.View, out var lodViewInverse);
+                var lodViewPosition = lodViewInverse.Translation;
+                Dispatcher.ForBatched(RenderObjects.Count, new SelectLodJob(this, lodView, lodViewPosition));
+            }
+
             // Process objects
-            Dispatcher.ForBatched(RenderObjects.Count, new CollectJob(this, view, frustum, cullingMode, cullingMask, plane));
+            Dispatcher.ForBatched(RenderObjects.Count, new CollectJob(this, view, lodView, frustum, cullingMode, cullingMask, plane));
 
             view.RenderObjects.Close();
         }
 
-        private readonly struct CollectJob(VisibilityGroup group, RenderView view, BoundingFrustum frustum, CameraCullingMode cullingMode, RenderGroupMask cullingMask, Plane plane) : Dispatcher.IBatchJob
+        private readonly struct SelectLodJob(VisibilityGroup group, RenderView view, Vector3 viewPosition) : Dispatcher.IBatchJob
         {
             private readonly VisibilityGroup group = group;
             private readonly RenderView view = view;
+            private readonly Vector3 viewPosition = viewPosition;
+
+            public void Process(int start, int endExclusive)
+            {
+                for (int index = start; index < endExclusive; index++)
+                {
+                    // Each model is processed once, with its first mesh
+                    if (group.RenderObjects[index] is RenderMesh renderMesh
+                        && renderMesh.RenderModel != null
+                        && renderMesh.RenderModel.UsesLod
+                        && renderMesh.RenderModel.Meshes[0] == renderMesh)
+                    {
+                        var renderModel = renderMesh.RenderModel;
+                        var system = group.RenderSystem;
+                        if (renderModel.UsesInstanceLod)
+                        {
+                            renderModel.Instancing.SelectLevels(view, viewPosition, in view.Projection, renderModel, system);
+                        }
+                        else
+                        {
+                            var screenSize = ComputeScreenSize(in view.Projection, viewPosition, in renderModel.BoundingSphere);
+                            renderModel.SelectLodLevel(view, screenSize, system);
+                        }
+                    }
+                }
+            }
+        }
+
+        internal static float ComputeScreenSize(in Matrix4x4 projection, Vector3 viewPosition, in BoundingSphere sphere)
+        {
+            // Nothing gives a size: never cull, as the frustum culling does with missing bounds
+            if (sphere.Radius == 0)
+                return float.PositiveInfinity;
+
+            // The length of this row stays the same when the projection is pre-rotated to the surface orientation
+            var yScale = MathF.Sqrt(projection.M21 * projection.M21 + projection.M22 * projection.M22);
+
+            // Orthographic
+            if (projection.M44 == 1.0f)
+                return sphere.Radius * yScale;
+
+            var distance = Vector3.Distance(viewPosition, sphere.Center);
+            if (distance <= sphere.Radius)
+                return float.PositiveInfinity;
+
+            return sphere.Radius * yScale / distance;
+        }
+
+        private readonly struct CollectJob(VisibilityGroup group, RenderView view, RenderView lodView, BoundingFrustum frustum, CameraCullingMode cullingMode, RenderGroupMask cullingMask, Plane plane) : Dispatcher.IBatchJob
+        {
+            private readonly VisibilityGroup group = group;
+            private readonly RenderView view = view;
+            private readonly RenderView lodView = lodView;
             private readonly BoundingFrustum frustum = frustum;
             private readonly CameraCullingMode cullingMode = cullingMode;
             private readonly RenderGroupMask cullingMask = cullingMask;
@@ -194,6 +272,24 @@ namespace Stride.Rendering
                             continue;
                         }
 
+                        // Skip the meshes of the other LOD levels, and all of them when the view culls the model
+                        if (renderObject is RenderMesh renderMesh
+                            && renderMesh.RenderModel != null
+                            && renderMesh.RenderModel.UsesLod)
+                        {
+                            var renderModel = renderMesh.RenderModel;
+                            var level = renderMesh.Mesh.LodLevel;
+                            if (renderModel.UsesInstanceLod)
+                            {
+                                if (renderModel.Instancing.GetInstanceCount(lodView, level) == 0)
+                                    continue;
+                            }
+                            else if (level != renderModel.GetLodLevel(lodView))
+                            {
+                                continue;
+                            }
+                        }
+
                         // Add object to list of visible objects
                         // TODO GRAPHICS REFACTOR we should be able to push multiple elements with future VisibilityObject
                         view.RenderObjects.Add(renderObject, cache);
@@ -220,6 +316,9 @@ namespace Stride.Rendering
             // Copy min and max distances
             target.MinimumDistance = source.MinimumDistance;
             target.MaximumDistance = source.MaximumDistance;
+
+            // The nodes of the target view draw the LOD levels of the source view
+            target.LodView = source.LodView;
 
             // Copy collected objects
             foreach (var renderObject in source.RenderObjects)

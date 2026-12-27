@@ -14,15 +14,28 @@ using Stride.Core.Serialization;
 using Stride.Core.Serialization.Contents;
 using Stride.Graphics;
 using Stride.Graphics.Data;
+using System.Numerics;
 
 using Buffer = Stride.Graphics.Buffer;
 
 namespace Stride.Rendering
 {
     /// <summary>
-    /// Collection of <see cref="Mesh"/>, each one usually being a different LOD of the same Model.
-    /// The effect system will select the appropriate LOD depending on distance, current pass, and other effect-specific requirements.
+    /// A collection of <see cref="Mesh"/>es, each of which has a LOD level (<see cref="Mesh.LodLevel"/>).
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Each view draws only the meshes of one level, which the Screen size of the model in that view picks from <see cref="Lods"/>.
+    /// A view does not draw the model when that Screen size is below the Cull size, which is the Screen size of the entry of the last level.
+    /// </para>
+    /// <para>
+    /// The Screen size is the projected diameter of the bounding sphere of the model, divided by the height of the view.
+    /// The center of this sphere follows the animation, but the animation does not change the radius. The radius is the one of
+    /// <see cref="BoundingSphere"/> with the scale of the entity, and of the instance. A model without that sphere uses its mesh
+    /// spheres on the default transforms of their nodes. A mesh without a sphere uses the one around its bounding box.
+    /// A model which none of these gives a size draws level 0 and is never culled.
+    /// </para>
+    /// </remarks>
     [ReferenceSerializer, DataSerializerGlobal(typeof(ReferenceSerializer<Model>), Profile = "Content")]
     [ContentSerializer(typeof(DataContentSerializer<Model>))]
     [DataContract]
@@ -58,6 +71,25 @@ namespace Stride.Rendering
         public List<Mesh> Meshes { get; set; } = new();
 
         /// <summary>
+        /// Gets the settings of the LOD levels: entry <c>i</c> belongs to level <c>i</c>.
+        /// </summary>
+        /// <value>
+        /// The level <c>i</c> is drawn down to <see cref="ModelLod.ScreenSize"/> of entry <c>i</c>; below it, the level <c>i + 1</c> is
+        /// drawn. Enter the Screen sizes from the largest to the smallest.
+        /// The Screen size of the entry of the last level is the Cull size: the model is not drawn below it, and 0 means that
+        /// it is never culled. A missing entry counts as 0, so that the levels after it are not drawn and the model is never
+        /// culled. Entries beyond the last level are ignored.
+        /// When the list is empty, the model always draws level 0.
+        /// </value>
+        /// <remarks>
+        /// Each instance of an instanced model has its own Screen size. Instances which only the GPU knows are all drawn
+        /// at level 0, or at the forced level, and are never culled.
+        /// </remarks>
+        [DataMember]
+        [MemberCollection(NotNullItems = true)]
+        public List<ModelLod> Lods { get; } = new();
+
+        /// <summary>
         /// Gets or sets the hierarchy definition, which describes nodes name, default transformation and hierarchical parent.
         /// </summary>
         /// <value>
@@ -85,6 +117,47 @@ namespace Stride.Rendering
         //{
         //    get { return parameters; }
         //}
+
+        /// <summary>
+        /// Gets the radius of the model in its default pose. This is the radius of <see cref="BoundingSphere"/>.
+        /// A model without that sphere merges the spheres of its meshes, each moved by the default transform of its node.
+        /// </summary>
+        internal float GetDefaultPoseRadius()
+        {
+            if (BoundingSphere.Radius > 0)
+                return BoundingSphere.Radius;
+
+            var nodes = Skeleton?.Nodes;
+            var result = BoundingSphere.Empty;
+            foreach (var mesh in Meshes)
+            {
+                var sphere = GetBoundingSphere(mesh);
+                if (sphere.Radius == 0)
+                    continue;
+
+                var nodeWorld = Matrix4x4.Identity;
+                if (nodes != null)
+                {
+                    // The transform of the entity replaces the one of the root
+                    for (int node = mesh.NodeIndex; node > 0; node = nodes[node].ParentIndex)
+                    {
+                        var transform = nodes[node].Transform;
+                        nodeWorld *= Matrix4x4.CreateTransformation(transform.Scale, transform.Rotation, transform.Position);
+                    }
+                }
+                var meshSphere = BoundingSphere.Transform(sphere, nodeWorld);
+                result = BoundingSphere.Merge(result, meshSphere);
+            }
+            return result.Radius;
+        }
+
+        /// <summary>
+        /// Gets the bounding sphere of a mesh, or the sphere around its bounding box when it has none.
+        /// </summary>
+        internal static BoundingSphere GetBoundingSphere(Mesh mesh)
+        {
+            return mesh.BoundingSphere.Radius > 0 ? mesh.BoundingSphere : BoundingSphere.FromBox(mesh.BoundingBox);
+        }
 
         /// <summary>
         /// Adds the specified model view (for collection Initializers).
@@ -142,6 +215,11 @@ namespace Stride.Rendering
 
             result.Skeleton = Skeleton;
             result.BoundingBox = BoundingBox;
+            result.BoundingSphere = BoundingSphere;
+            foreach (var lod in Lods)
+            {
+                result.Lods.Add(new ModelLod(lod));
+            }
 
             return result;
         }
