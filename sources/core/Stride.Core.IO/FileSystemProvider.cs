@@ -155,7 +155,12 @@ public partial class FileSystemProvider : VirtualFileProviderBase
     }
 
 #if STRIDE_PLATFORM_IOS
-        public bool AutoSetSkipBackupAttribute { get; set; }
+    public bool AutoSetSkipBackupAttribute { get; set; }
+
+    private const int LOCK_UN = 8;
+
+    [System.Runtime.InteropServices.DllImport("/usr/lib/libSystem.dylib")]
+    private static extern int flock(int fd, int operation);
 #endif
 
     /// <inheritdoc/>
@@ -167,10 +172,15 @@ public partial class FileSystemProvider : VirtualFileProviderBase
         var result = new FileStream(filename, (FileMode)mode, (FileAccess)access, (FileShare)share);
 
 #if STRIDE_PLATFORM_IOS
-            if (AutoSetSkipBackupAttribute && (mode == VirtualFileMode.CreateNew || mode == VirtualFileMode.Create || mode == VirtualFileMode.OpenOrCreate))
-            {
-                Foundation.NSFileManager.SetSkipBackupAttribute(filename, true);
-            }
+        // .NET 10 locks every file it opens, and iOS kills a suspended app that holds a lock outside its data folder (0xdead10cc),
+        // such as on a file of the app bundle. .NET 11 doesn't lock on iOS. Exclusive opens keep their lock.
+        if (Environment.Version.Major < 11 && share != VirtualFileShare.None)
+            flock((int)result.SafeFileHandle.DangerousGetHandle(), LOCK_UN);
+
+        if (AutoSetSkipBackupAttribute && (mode == VirtualFileMode.CreateNew || mode == VirtualFileMode.Create || mode == VirtualFileMode.OpenOrCreate))
+        {
+            Foundation.NSFileManager.SetSkipBackupAttribute(filename, true);
+        }
 #endif
 
         return result;
