@@ -5,6 +5,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Stride.Core.Assets.Editor;
 using Stride.Core.Assets.Editor.Settings;
@@ -50,6 +51,14 @@ internal static class Program
             .UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .WithInterFont()
+            // The code editor takes a font of the system: the same one everywhere here, for one set of baselines
+            .With(new FontManagerOptions
+            {
+                FontFamilyMappings = new Dictionary<string, FontFamily>
+                {
+                    ["Consolas"] = new("avares://Stride.Editor.Avalonia.ScreenshotTests/Fonts#Liberation Mono"),
+                },
+            })
             .AfterSetup(_ => Dispatcher.UIThread.Post(async () => await editor.RunAsync(scenario)))
             .StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
     }

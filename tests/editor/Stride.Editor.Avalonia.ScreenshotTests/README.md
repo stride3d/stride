@@ -10,7 +10,7 @@ The pictures and the games of the last run are in `bin/editor-tests/avalonia/<sc
 
 ## Baselines
 
-There is one set for every system, taken on Windows. The comparison ([Picture.cs](Picture.cs)) accepts the differences in text smoothing between systems, and also a short label that moves by one pixel. It does not accept a missing icon, or one that lost its color.
+There is one set for every system, taken on Windows. The code editor draws with Liberation Mono there, not with the code font of the system. The comparison ([Picture.cs](Picture.cs)) accepts the differences in text smoothing between systems, and also a short label that moves by one pixel. It does not accept a missing icon, or one that lost its color.
 
 To update a baseline, look at the new picture, then copy it over the old one. Take it from the `editor-avalonia-pictures-Windows` artifact of the CI run, or from a local run on Windows. Put the new baseline in the commit that changed the picture.
 

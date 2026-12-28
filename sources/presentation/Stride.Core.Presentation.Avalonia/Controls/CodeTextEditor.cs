@@ -3,6 +3,7 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Styling;
 using AvaloniaEdit;
 using Stride.Core.Presentation.Avalonia.Commands;
@@ -21,12 +22,16 @@ namespace Stride.Core.Presentation.Avalonia.Controls;
 /// </remarks>
 public sealed class CodeTextEditor : TextEditor, IEditCommandHandler
 {
+    // The code fonts of Windows, macOS and the Linux distributions. By name: in a list, Avalonia skips the generic "monospace".
+    private static readonly FontFamily CodeFont = new("Consolas, Menlo, DejaVu Sans Mono, Liberation Mono, Noto Sans Mono, Courier New");
+
     private readonly RegistryOptions registryOptions;
     private readonly TextMate.Installation textMate;
     private bool isLoadingText;
 
     public CodeTextEditor()
     {
+        FontFamily = CodeFont;
         ShowLineNumbers = true;
         WordWrap = false;
         registryOptions = new RegistryOptions(HighlightingTheme);
