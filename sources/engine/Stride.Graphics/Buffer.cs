@@ -612,6 +612,7 @@ namespace Stride.Graphics
         ///   Waits for the GPU copies recorded into the Buffer so far, whose Command List was submitted (see
         ///   <see cref="CommandList.SubmitWritesOf"/>), so that the CPU can read it.
         /// </summary>
+        /// <remarks>On Direct3D 11 only the render thread calls it: it waits with a map, which uses the immediate context.</remarks>
         /// <exception cref="InvalidOperationException">A Command List that copies into the Buffer has not been submitted.</exception>
         internal void WaitForGpuWrites()
         {
@@ -621,6 +622,13 @@ namespace Stride.Graphics
 #if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
             if (Volatile.Read(ref UpdatingRecording) != 0)
                 throw new InvalidOperationException("A Command List that copies into the Buffer has not been submitted.");
+#endif
+#if STRIDE_GRAPHICS_API_DIRECT3D11
+            // Not the event of the fence: with the software renderer (WARP), the editor's thumbnails take a third longer with it.
+            // Nothing copies into a mapped Buffer, so it has nothing to wait for.
+            if (!IsMapped)
+                WaitUntilReadable(doNotWait: false);
+#elif STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
             WriteSyncPoint.Wait();
 #endif
         }

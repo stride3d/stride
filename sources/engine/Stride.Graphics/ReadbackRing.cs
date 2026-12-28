@@ -223,7 +223,6 @@ internal sealed unsafe class ReadbackRing<TLayout> : IDisposable
 
         lock (lockObject)
         {
-            // Without a fence, the map on Direct3D 11 waits for the GPU
             if (slots.Contains(last))
                 Map(last);
         }
