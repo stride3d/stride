@@ -24,6 +24,12 @@ internal readonly struct GpuSyncPoint
     internal ulong Value { get; }
 
     /// <summary>
+    ///   Gets the fence that was signaled, or <see langword="null"/> for the <see langword="default"/> value. A queue
+    ///   waits for the sync point on the GPU through it (see <see cref="CommandQueue"/>).
+    /// </summary>
+    internal GraphicsDevice.FenceHelper Fence => fence;
+
+    /// <summary>
     ///   Initializes a new <see cref="GpuSyncPoint"/>. Only <see cref="GraphicsDevice.FenceHelper"/> creates one, when it signals.
     /// </summary>
     internal GpuSyncPoint(GraphicsDevice.FenceHelper fence, ulong value)

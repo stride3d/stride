@@ -104,7 +104,7 @@ namespace Stride.Graphics
         {
             CommandBufferPool = new CommandBufferPool(GraphicsDevice, false);
 
-            descriptorPool = GraphicsDevice.DescriptorPools.GetObject(GraphicsDevice.CommandListFence.GetCompletedValue());
+            descriptorPool = GraphicsDevice.DescriptorPools.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
             allocatedTypeCounts = new uint[DescriptorSetLayout.DescriptorTypeCount];
             allocatedSetCount = 0;
 
@@ -135,11 +135,12 @@ namespace Stride.Graphics
             renderingDirty = true;
 
             currentCommandList.Builder = this;
-            currentCommandList.NativeCommandBuffer = CommandBufferPool.GetObject(GraphicsDevice.CommandListFence.GetCompletedValue());
+            currentCommandList.NativeCommandBuffer = CommandBufferPool.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
             currentCommandList.DescriptorPools = GraphicsDevice.DescriptorPoolLists.Acquire();
             currentCommandList.StagingResources = GraphicsDevice.StagingResourceLists.Acquire();
             currentCommandList.QueryPools = GraphicsDevice.QueryPoolLists.Acquire();
             currentCommandList.RecordedTransitions = GraphicsDevice.RecordedTransitionLists.Acquire();
+            currentCommandList.UploadUses = GraphicsDevice.PendingUploadLists.Acquire();
 
             var beginInfo = new VkCommandBufferBeginInfo
             {
@@ -240,6 +241,10 @@ namespace Stride.Graphics
         /// <param name="renderTargets">The render targets.</param>
         private partial void SetRenderTargetsImpl(Texture depthStencilBuffer, ReadOnlySpan<Texture> renderTargets)
         {
+            TrackUpload(depthStencilBuffer);
+            foreach (var renderTarget in renderTargets)
+                TrackUpload(renderTarget);
+
             // The base class updated the bound targets; the next draw restarts the render pass
             // instance with them if they changed
             renderingDirty = true;
@@ -359,7 +364,7 @@ namespace Stride.Graphics
             {
                 // Retrieve a new pool
                 OpenCommandList.DescriptorPools.Add(descriptorPool);
-                descriptorPool = GraphicsDevice.DescriptorPools.GetObject(GraphicsDevice.CommandListFence.GetCompletedValue());
+                descriptorPool = GraphicsDevice.DescriptorPools.GetObject(GraphicsDevice.GraphicsQueue.Fence.GetCompletedValue());
 
                 allocatedSetCount = 1;
                 for (int i = 0; i < DescriptorSetLayout.DescriptorTypeCount; i++)
@@ -412,6 +417,7 @@ namespace Stride.Graphics
                 var mapping = activePipeline.DescriptorBindingMapping[index];
                 var sourceSet = boundDescriptorSets[mapping.SourceSet];
                 var heapObject = sourceSet.HeapObjects[sourceSet.DescriptorStartOffset + mapping.SourceBinding];
+                TrackUpload(heapObject.Value as GraphicsResource);
 
                 var write = writes + index;
                 var descriptorData = descriptorDatas + index;
@@ -544,6 +550,7 @@ namespace Stride.Graphics
 
         public unsafe void SetVertexBuffer(int index, Buffer buffer, int offset, int stride)
         {
+            TrackUpload(buffer);
             // TODO VULKAN API: Stride is part of Pipeline
 
             // TODO VULKAN: Handle multiple buffers. Collect and apply before draw?
@@ -560,6 +567,7 @@ namespace Stride.Graphics
 
         public void SetIndexBuffer(Buffer buffer, int offset, bool is32bits)
         {
+            TrackUpload(buffer);
             TrackIndexBuffer(buffer, offset, is32bits);
 
             GraphicsDevice.NativeDeviceApi.vkCmdBindIndexBuffer(NativeCommandBuffer, buffer.NativeBuffer, (ulong) offset, is32bits ? VkIndexType.Uint32 : VkIndexType.Uint16);
@@ -587,6 +595,7 @@ namespace Stride.Graphics
         /// </remarks>
         public unsafe void ResourceBarrierTransition(GraphicsResource resource, BarrierLayout newLayout, uint subresource = uint.MaxValue)
         {
+            TrackUpload(resource);
             if (currentCommandList.Builder is null)
                 ThrowCommandListClosed();
 
@@ -950,6 +959,7 @@ namespace Stride.Graphics
 
         private void CopyWithExternalImage(Texture texture, VkImage externalImage, VkImageLayout externalLayout, bool toExternal)
         {
+            TrackUpload(texture);
             RecordDebugCounter(DebugCounterKind.Copy);
             CleanupRenderPass();
 
@@ -1032,6 +1042,18 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Records that the command list uses a Graphics Resource, so that its submission takes the pending upload of the resource over.
+        /// </summary>
+        /// <remarks>
+        ///   Does nothing on a closed list: the command that called it throws.
+        /// </remarks>
+        private void TrackUpload(GraphicsResource resource)
+        {
+            if (currentCommandList.UploadUses is { } uses)
+                GraphicsResource.TrackUpload(uses, resource);
+        }
+
+        /// <summary>
         ///   Ensures the pipeline stage mask is compatible with the access flags in a buffer barrier.
         ///   HOST_READ/HOST_WRITE access requires VK_PIPELINE_STAGE_HOST_BIT, which is not included
         ///   in VK_PIPELINE_STAGE_ALL_COMMANDS_BIT.
@@ -1082,6 +1104,7 @@ namespace Stride.Graphics
         /// <param name="offsetInBytes">The offset information bytes.</param>
         public void Dispatch(Buffer indirectBuffer, int offsetInBytes)
         {
+            TrackUpload(indirectBuffer);
             ArgumentNullException.ThrowIfNull(indirectBuffer);
 
             RecordDebugCounter(DebugCounterKind.Dispatch);
@@ -1158,6 +1181,7 @@ namespace Stride.Graphics
         /// <param name="alignedByteOffsetForArgs">Offset in <em>pBufferForArgs</em> to the start of the GPU generated primitives.</param>
         public void DrawIndexedInstanced(Buffer argumentsBuffer, int alignedByteOffsetForArgs = 0)
         {
+            TrackUpload(argumentsBuffer);
             ArgumentNullException.ThrowIfNull(argumentsBuffer);
 
             PrepareDraw();
@@ -1191,6 +1215,7 @@ namespace Stride.Graphics
         /// <param name="alignedByteOffsetForArgs">Offset in <em>pBufferForArgs</em> to the start of the GPU generated primitives.</param>
         public void DrawInstanced(Buffer argumentsBuffer, int alignedByteOffsetForArgs = 0)
         {
+            TrackUpload(argumentsBuffer);
             ArgumentNullException.ThrowIfNull(argumentsBuffer);
 
             PrepareDraw();
@@ -1288,6 +1313,7 @@ namespace Stride.Graphics
         /// <exception cref="InvalidOperationException"></exception>
         public unsafe void Clear(Texture depthStencilBuffer, DepthStencilClearOptions options, float depth = 1, byte stencil = 0)
         {
+            TrackUpload(depthStencilBuffer);
             RecordDebugCounter(DebugCounterKind.Clear);
 
             // Adjust aspectMask to clear only the specified part (depth or stencil)
@@ -1322,6 +1348,7 @@ namespace Stride.Graphics
         /// <exception cref="ArgumentNullException">renderTarget</exception>
         public unsafe void Clear(Texture renderTarget, Color4 color)
         {
+            TrackUpload(renderTarget);
             RecordDebugCounter(DebugCounterKind.Clear);
             // TODO VULKAN: Detect if inside render pass. If so, NativeCommandBuffer.ClearAttachments()
 
@@ -1393,6 +1420,7 @@ namespace Stride.Graphics
 
         private unsafe void ClearReadWriteImpl(Buffer buffer, uint word)
         {
+            TrackUpload(buffer);
             RecordDebugCounter(DebugCounterKind.Clear);
 
             // The fill is a transfer, synchronized like the Texture clear; leave the buffer in the unordered access
@@ -1568,6 +1596,7 @@ namespace Stride.Graphics
 
         private unsafe void ClearReadWriteImpl(Texture texture, VkClearColorValue clearValue)
         {
+            TrackUpload(texture);
             ArgumentNullException.ThrowIfNull(texture);
             RecordDebugCounter(DebugCounterKind.Clear);
 
@@ -1585,6 +1614,8 @@ namespace Stride.Graphics
 
         public unsafe void Copy(GraphicsResource source, GraphicsResource destination)
         {
+            TrackUpload(source);
+            TrackUpload(destination);
             RecordDebugCounter(DebugCounterKind.Copy);
             // TODO VULKAN: One copy per mip level
 
@@ -1714,6 +1745,8 @@ namespace Stride.Graphics
         /// </remarks>
         public unsafe void CopyMultisample(Texture sourceMultisampleTexture, int sourceSubResource, Texture destTexture, int destSubResource, PixelFormat format = PixelFormat.None)
         {
+            TrackUpload(sourceMultisampleTexture);
+            TrackUpload(destTexture);
             ArgumentNullException.ThrowIfNull(sourceMultisampleTexture);
             ArgumentNullException.ThrowIfNull(destTexture);
 
@@ -1757,6 +1790,8 @@ namespace Stride.Graphics
 
         public unsafe void CopyRegion(GraphicsResource source, int sourceSubresource, ResourceRegion? sourceRegion, GraphicsResource destination, int destinationSubResource, int dstX = 0, int dstY = 0, int dstZ = 0)
         {
+            TrackUpload(source);
+            TrackUpload(destination);
             RecordDebugCounter(DebugCounterKind.Copy);
             // TODO VULKAN: One copy per mip level
 
@@ -1874,6 +1909,8 @@ namespace Stride.Graphics
         /// <inheritdoc />
         public void CopyCount(Buffer sourceBuffer, Buffer destBuffer, int offsetInBytes)
         {
+            TrackUpload(sourceBuffer);
+            TrackUpload(destBuffer);
             throw new NotImplementedException();
         }
 
@@ -1960,6 +1997,8 @@ namespace Stride.Graphics
 
         internal unsafe partial void UpdateSubResource(GraphicsResource resource, int subResourceIndex, DataBox databox, ResourceRegion region)
         {
+            TrackUpload(resource);
+
             // Barriers need to be global to command buffer
             CleanupRenderPass();
 
@@ -2116,6 +2155,9 @@ namespace Stride.Graphics
                 RebindBuffer(discardedBuffer);
             }
 
+            // An upload not submitted yet has no sync point to wait for
+            GraphicsDevice.Uploader.SubmitUploadOf(resource);
+
             if (mapMode != MapMode.WriteNoOverwrite && mapMode != MapMode.Write && !isDiscard)
             {
                 // Need to wait?
@@ -2162,7 +2204,7 @@ namespace Stride.Graphics
 
             if (descriptorPool != VkDescriptorPool.Null)
             {
-                GraphicsDevice.DescriptorPools.RecycleObject(GraphicsDevice.CommandListFence.LastSignaledValue, descriptorPool);
+                GraphicsDevice.DescriptorPools.RecycleObject(GraphicsDevice.GraphicsQueue.Fence.LastSignaledValue, descriptorPool);
                 descriptorPool = VkDescriptorPool.Null;
             }
 

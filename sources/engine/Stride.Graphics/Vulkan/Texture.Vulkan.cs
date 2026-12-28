@@ -236,6 +236,8 @@ namespace Stride.Graphics
                 {
                     if (!isNotOwningResources)
                     {
+                        // A new image: the upload of the previous one doesn't apply
+                        OrphanPendingUpload();
                         CreateImage();
 
                         InitializeData(dataBoxes);
@@ -394,14 +396,20 @@ namespace Stride.Graphics
 
         private unsafe void InitializeData(DataBox[] dataBoxes)
         {
-            var commandBuffer = GraphicsDevice.NativeCopyCommandPools.Value.GetObject(GraphicsDevice.CopyFence.GetCompletedValue());
-
-            var beginInfo = new VkCommandBufferBeginInfo { sType = VkStructureType.CommandBufferBeginInfo, flags = VkCommandBufferUsageFlags.OneTimeSubmit };
-            GraphicsDevice.NativeDeviceApi.vkBeginCommandBuffer(commandBuffer, &beginInfo);
-
-            GraphicsDevice.UploadBufferLease uploadLease = null;
-            if (dataBoxes != null && dataBoxes.Length > 0)
+            if (dataBoxes is not { Length: > 0 })
             {
+                // No content to wait for: the graphics queue moves the image into its layout before its next submission
+                if (Usage != GraphicsResourceUsage.Staging)
+                    GraphicsDevice.Uploader.AddHandover(this);
+                return;
+            }
+
+            GraphicsDevice.UploadBufferLease uploadLease;
+            var uploader = GraphicsDevice.Uploader;
+            lock (uploader.Lock)
+            {
+                var commandBuffer = uploader.Record();
+
                 var offsetAlignment = GetCopyOffsetAlignment(Format.BlockSize);
 
                 // SlicePitch in a DataBox is the size of one depth slice; for 3D textures the
@@ -434,7 +442,8 @@ namespace Stride.Graphics
                                                       VkPipelineStageFlags.Transfer, VkAccessFlags.TransferWrite, VkImageLayout.TransferDstOptimal)]);
                 }
 
-                // Copy data boxes to upload buffer
+                // Copy data boxes to upload buffer. Each copy writes a whole subresource, which every
+                // minImageTransferGranularity of a transfer queue family allows.
                 for (int i = 0; i < dataBoxes.Length; i++)
                 {
                     var slicePitch = dataBoxes[i].SlicePitch;
@@ -483,40 +492,24 @@ namespace Stride.Graphics
                     uploadOffset += subresourceSize;
                 }
 
-                if (Usage == GraphicsResourceUsage.Staging)
-                {
-                    var stagingDstStages = CommandList.FixStagesForAccess(NativePipelineStageMask, NativeAccessMask);
-                    PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [
-                        PipelineBarriers.BufferBarrier(NativeBuffer, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferWrite, stagingDstStages, NativeAccessMask)]);
-                }
-
                 IsInitialized = true;
+
+                // The image moves from TransferDstOptimal to its layout after the copies
+                if (Usage == GraphicsResourceUsage.Staging)
+                    uploader.AddBuffer(this, NativeBuffer, NativeAccessMask, totalSize);
+                else
+                    uploader.AddImage(this, totalSize);
             }
 
-            if (Usage != GraphicsResourceUsage.Staging)
-            {
-                // Transition to default layout, after the upload of the initial data if there is some
-                bool hasData = dataBoxes != null && dataBoxes.Length > 0;
-                var texDstStages = CommandList.FixStagesForAccess(NativePipelineStageMask, NativeAccessMask);
-                PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, imageBarriers: [
-                    PipelineBarriers.ImageBarrier(NativeImage, new VkImageSubresourceRange(NativeImageAspect, baseMipLevel: 0, levelCount: uint.MaxValue, baseArrayLayer: 0, layerCount: uint.MaxValue),
-                                                  hasData ? VkPipelineStageFlags.Transfer : VkPipelineStageFlags.None,
-                                                  hasData ? VkAccessFlags.TransferWrite : VkAccessFlags.None,
-                                                  hasData ? VkImageLayout.TransferDstOptimal : VkImageLayout.Undefined,
-                                                  texDstStages, NativeAccessMask, NativeLayout)]);
-            }
-
-            var copySyncPoint = GraphicsDevice.ExecuteAndWaitCopyQueueGPU(commandBuffer, this);
-            GraphicsDevice.NativeCopyCommandPools.Value.RecycleObject(copySyncPoint.Value, commandBuffer);
-
-            // Done writing the upload buffer: a replaced one is collected only once the GPU is done with it
-            if (uploadLease != null)
-                GraphicsDevice.ReleaseUploadBuffer(uploadLease);
+            // Done writing the upload buffer: a replaced one is collected only once the frame is completed
+            GraphicsDevice.ReleaseUploadBuffer(uploadLease);
         }
 
         /// <inheritdoc/>
         protected internal override void OnDestroyed(bool immediately = false)
         {
+            OrphanPendingUpload();
+
             if (ParentTexture != null || isNotOwningResources)
             {
                 NativeImage = VkImage.Null;

@@ -735,9 +735,9 @@ namespace Stride.Graphics
             {
                 // Command lists in flight may still reference them: released once the GPU is done, like the other resources
                 if (nativeRootSignature is not null)
-                    GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.FrameFence.NextFenceValue, ToComPtr(nativeRootSignature));
+                    GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.Frames.CurrentFrame, ToComPtr(nativeRootSignature));
                 if (compiledPipelineState is not null)
-                    GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.FrameFence.NextFenceValue, ToComPtr(compiledPipelineState));
+                    GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.Frames.CurrentFrame, ToComPtr(compiledPipelineState));
                 nativeRootSignature = null;
                 compiledPipelineState = null;
             }
