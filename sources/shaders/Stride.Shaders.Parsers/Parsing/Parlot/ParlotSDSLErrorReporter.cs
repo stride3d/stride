@@ -188,6 +188,10 @@ internal static class ParlotSDSLErrorReporter
         if (TryDiagnoseOneRowOrColumnMatrixConstructor(code, tokens, stmtStartIdx, stmtEndIdx, out var matrixError))
             return matrixError;
 
+        // 4b. Vector / matrix / scalar constructor with too many arguments: float2(1, 2, 3) (SDSL0005)
+        if (TryDiagnoseTooManyNumericConstructorValues(code, tokens, stmtStartIdx, stmtEndIdx, out var tooManyError))
+            return tooManyError;
+
         // 5. Malformed integer literal (unsupported 8/16-bit suffix, invalid suffix, overflow)
         if (TryDiagnoseNumberNearError(code, tokens, errorTokenIdx, tokenPos, out var numberError))
             return numberError;
@@ -195,6 +199,11 @@ internal static class ParlotSDSLErrorReporter
         // 6. Reserved word used as a variable / member / struct-field name (SDSL0048)
         if (TryDiagnoseReservedWordAsName(code, tokens, stmtStartIdx, stmtEndIdx, currentScope.Kind, out var reservedError))
             return reservedError;
+
+        // 6b. Non-abstract method declaration ending with ';' instead of a body (SDSL0040)
+        if (currentScope.Kind == ScopeKind.Shader
+            && TryDiagnoseMissingMethodBody(code, tokens, stmtStartIdx, stmtEndIdx, out var missingBodyError))
+            return missingBodyError;
 
         // 7. Code after the end of a shader (SDSL0049)
         if (currentScope.Kind is ScopeKind.Root or ScopeKind.Namespace
@@ -206,6 +215,10 @@ internal static class ParlotSDSLErrorReporter
             return CreateError(code, tokenPos, string.Format(SDSLErrorMessages.SDSL0049, currentScope.LastDeclName));
         }
 
+        // 7b. Missing closing parenthesis: F(a;, if (a { }, (a + b; (SDSL0018)
+        if (TryDiagnoseMissingClosingParenthesis(code, tokens, stmtStartIdx, errorTokenIdx, tokenPos, out var missingParenError))
+            return missingParenError;
+
         // 8. Return statement with invalid expression or missing semicolon (SDSL0041)
         if (currentScope.Kind is ScopeKind.Block or ScopeKind.Switch
             && stmtStartIdx < tokens.Count
@@ -214,8 +227,284 @@ internal static class ParlotSDSLErrorReporter
             return CreateError(code, tokenPos, SDSLErrorMessages.SDSL0041);
         }
 
+        // 8b. Missing semicolon at end of a statement or local declaration: int b = 1 } (SDSL0033)
+        if (currentScope.Kind is ScopeKind.Block or ScopeKind.Switch
+            && TryDiagnoseMissingSemicolon(code, tokens, stmtStartIdx, errorTokenIdx, tokenPos, out var missingSemiError))
+            return missingSemiError;
+
         // 9. General parse error at exact bad token
         return CreateError(code, tokenPos, SDSLErrorMessages.SDSL0001);
+    }
+
+    private static bool TryDiagnoseTooManyNumericConstructorValues(
+        string code,
+        List<Token> tokens,
+        int stmtStartIdx,
+        int stmtEndIdx,
+        out ParseError error)
+    {
+        error = default;
+        for (var i = stmtStartIdx; i + 1 < stmtEndIdx; i++)
+        {
+            if (tokens[i].Kind != TokenKind.Word || !tokens[i + 1].IsChar(code, '('))
+                continue;
+
+            var word = tokens[i].Span(code).ToString();
+            if (!SymbolType.TryGetNumeric(word, out var numericType))
+                continue;
+
+            var maxValues = numericType switch
+            {
+                ScalarType => 1,
+                VectorType v => v.Size,
+                MatrixType m => m.Rows * m.Columns,
+                _ => int.MaxValue,
+            };
+
+            // Walk top-level arguments inside the matching `(...)`.
+            var openParen = i + 1;
+            var depth = 0;
+            var argCount = 0;
+            var firstExcessPos = -1;
+            var closed = false;
+            var expectArg = true;
+
+            for (var j = openParen + 1; j < stmtEndIdx; j++)
+            {
+                var tok = tokens[j];
+                if (tok.IsChar(code, '(') || tok.IsChar(code, '[') || tok.IsChar(code, '{'))
+                {
+                    if (depth == 0 && expectArg)
+                    {
+                        argCount++;
+                        if (argCount == maxValues + 1)
+                            firstExcessPos = tok.Start;
+                        expectArg = false;
+                    }
+                    depth++;
+                }
+                else if (tok.IsChar(code, ')'))
+                {
+                    if (depth == 0)
+                    {
+                        closed = true;
+                        break;
+                    }
+                    depth--;
+                }
+                else if (tok.IsChar(code, ']') || tok.IsChar(code, '}'))
+                {
+                    depth--;
+                }
+                else if (depth == 0 && tok.IsChar(code, ','))
+                {
+                    expectArg = true;
+                }
+                else if (depth == 0 && expectArg)
+                {
+                    argCount++;
+                    if (argCount == maxValues + 1)
+                        firstExcessPos = tok.Start;
+                    expectArg = false;
+                }
+            }
+
+            if (closed && argCount > maxValues && firstExcessPos >= 0)
+            {
+                error = CreateError(code, firstExcessPos, SDSLErrorMessages.SDSL0005, isAboutToken: true);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool TryDiagnoseMissingMethodBody(
+        string code,
+        List<Token> tokens,
+        int stmtStartIdx,
+        int stmtEndIdx,
+        out ParseError error)
+    {
+        error = default;
+        if (stmtStartIdx >= stmtEndIdx)
+            return false;
+
+        var idx = stmtStartIdx;
+
+        // Skip optional attribute lists: `[...]`
+        while (idx < stmtEndIdx && tokens[idx].IsChar(code, '['))
+            idx = SkipBalanced(code, tokens, idx, stmtEndIdx, '[', ']');
+
+        var hasAbstract = false;
+        while (idx < stmtEndIdx && tokens[idx].Kind == TokenKind.Word && IsMemberModifier(tokens[idx].Span(code)))
+        {
+            if (tokens[idx].Is(code, "abstract"))
+                hasAbstract = true;
+            idx++;
+        }
+
+        if (hasAbstract || idx >= stmtEndIdx || tokens[idx].Kind != TokenKind.Word)
+            return false;
+
+        if (IsNonTypeMemberKeyword(tokens[idx].Span(code)))
+            return false;
+
+        // Return type
+        var afterType = SkipTypeName(code, tokens, idx, stmtEndIdx);
+        if (afterType == idx || afterType >= stmtEndIdx)
+            return false;
+
+        // Method name, optionally qualified (`Base.Name` or `Base<T>.Name`)
+        idx = afterType;
+        if (tokens[idx].Kind != TokenKind.Word || ParlotSDSLHelpers.IsKeyword(tokens[idx].Span(code)))
+            return false;
+        idx++;
+        if (idx < stmtEndIdx && tokens[idx].IsChar(code, '<'))
+            idx = SkipBalanced(code, tokens, idx, stmtEndIdx, '<', '>');
+        if (idx < stmtEndIdx && tokens[idx].IsChar(code, '.'))
+        {
+            idx++;
+            if (idx >= stmtEndIdx || tokens[idx].Kind != TokenKind.Word || ParlotSDSLHelpers.IsKeyword(tokens[idx].Span(code)))
+                return false;
+            idx++;
+        }
+
+        // Parameter list `(...)`
+        if (idx >= stmtEndIdx || !tokens[idx].IsChar(code, '('))
+            return false;
+        var afterParams = SkipBalanced(code, tokens, idx, stmtEndIdx, '(', ')');
+        if (afterParams <= idx || afterParams >= stmtEndIdx)
+            return false;
+        idx = afterParams;
+
+        // Optional return semantic `: SEMANTIC`
+        if (idx < stmtEndIdx && tokens[idx].IsChar(code, ':'))
+        {
+            idx++;
+            if (idx >= stmtEndIdx || tokens[idx].Kind != TokenKind.Word)
+                return false;
+            idx++;
+        }
+
+        // Non-abstract method ended with `;` instead of `{ ... }`
+        if (idx < stmtEndIdx && tokens[idx].IsChar(code, ';'))
+        {
+            error = CreateError(code, tokens[idx].Start, SDSLErrorMessages.SDSL0040, isAboutToken: true);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryDiagnoseMissingClosingParenthesis(
+        string code,
+        List<Token> tokens,
+        int stmtStartIdx,
+        int errorTokenIdx,
+        int tokenPos,
+        out ParseError error)
+    {
+        error = default;
+        if (stmtStartIdx >= errorTokenIdx || errorTokenIdx > tokens.Count)
+            return false;
+
+        var openParens = 0;
+        var inForHeader = tokens[stmtStartIdx].Is(code, "for");
+        var forSemicolons = 0;
+
+        for (var i = stmtStartIdx; i < errorTokenIdx; i++)
+        {
+            if (tokens[i].IsChar(code, '('))
+                openParens++;
+            else if (tokens[i].IsChar(code, ')'))
+            {
+                if (openParens > 0)
+                    openParens--;
+            }
+            else if (inForHeader && openParens == 1 && tokens[i].IsChar(code, ';'))
+            {
+                forSemicolons++;
+            }
+        }
+
+        if (openParens <= 0)
+            return false;
+
+        // Only report missing `)` when the bad token is a delimiter that terminates the enclosing construct
+        // (`;`, `{`, `}`, `]`) — not `)` itself (e.g. `F(a + );` is a missing operand, not a missing `)`).
+        if (errorTokenIdx < tokens.Count)
+        {
+            var errTok = tokens[errorTokenIdx];
+            var isTerminator = errTok.IsChar(code, ';') || errTok.IsChar(code, '{') || errTok.IsChar(code, '}') || errTok.IsChar(code, ']');
+            if (!isTerminator)
+                return false;
+            if (inForHeader && errTok.IsChar(code, ';') && forSemicolons < 2)
+                return false;
+        }
+
+        // If the immediately preceding token is an operator/comma/open-delimiter, the missing piece is an operand, not `)`.
+        if (!EndsValueOrParameter(code, tokens, errorTokenIdx - 1))
+            return false;
+
+        error = CreateError(code, tokenPos, SDSLErrorMessages.SDSL0018);
+        return true;
+    }
+
+    private static bool TryDiagnoseMissingSemicolon(
+        string code,
+        List<Token> tokens,
+        int stmtStartIdx,
+        int errorTokenIdx,
+        int tokenPos,
+        out ParseError error)
+    {
+        error = default;
+        if (stmtStartIdx >= errorTokenIdx || errorTokenIdx > tokens.Count)
+            return false;
+
+        // If the bad token itself is `;`, the semicolon is not what's missing.
+        if (errorTokenIdx < tokens.Count && tokens[errorTokenIdx].IsChar(code, ';'))
+            return false;
+
+        // Control-flow headers (`if`, `for`, `while`, `switch`, ...) have their own syntax.
+        if (tokens[stmtStartIdx].Kind == TokenKind.Word
+            && tokens[stmtStartIdx].Span(code) is "if" or "else" or "for" or "foreach" or "while" or "do" or "switch" or "case" or "default")
+            return false;
+
+        // Must have balanced `(...)` and `[...]` before the error token.
+        var openParens = 0;
+        var openBrackets = 0;
+        for (var i = stmtStartIdx; i < errorTokenIdx; i++)
+        {
+            if (tokens[i].IsChar(code, '(')) openParens++;
+            else if (tokens[i].IsChar(code, ')')) openParens--;
+            else if (tokens[i].IsChar(code, '[')) openBrackets++;
+            else if (tokens[i].IsChar(code, ']')) openBrackets--;
+        }
+        if (openParens != 0 || openBrackets != 0)
+            return false;
+
+        if (!EndsValueOrParameter(code, tokens, errorTokenIdx - 1))
+            return false;
+
+        error = CreateError(code, tokenPos, SDSLErrorMessages.SDSL0033);
+        return true;
+    }
+
+    private static bool EndsValueOrParameter(string code, List<Token> tokens, int idx)
+    {
+        if (idx < 0 || idx >= tokens.Count)
+            return false;
+        var tok = tokens[idx];
+        if (tok.Kind is TokenKind.Word or TokenKind.Number or TokenKind.String)
+            return true;
+        if (tok.IsChar(code, ')') || tok.IsChar(code, ']') || tok.IsChar(code, '}'))
+            return true;
+        // Postfix `++` / `--`
+        if (idx > 0 && ((tok.IsChar(code, '+') && tokens[idx - 1].IsChar(code, '+'))
+            || (tok.IsChar(code, '-') && tokens[idx - 1].IsChar(code, '-'))))
+            return true;
+        return false;
     }
 
     private static bool TryDiagnoseTypeDef(

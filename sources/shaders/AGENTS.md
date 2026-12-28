@@ -12,3 +12,4 @@
   - Changes that keep the same code once legalized or optimized don't change what runs: say nothing about them.
   - A failing `Shader output` job only waits for the `shader-output-change` label, which a maintainer adds once the changes are explained. It is not a bug of the pull request.
 - A language change or a new diagnostic comes with its documentation in [stride-docs](https://github.com/stride3d/stride-docs). Diagnostic pages follow the `en/diagnostics/STRDIAG*.md` format there.
+- The SDSL/SDFX parser grammar lives in [ParlotGeneratedSDSLParser.parlot.cs](Stride.Shaders.Parsers/Parsing/Parlot/ParlotGeneratedSDSLParser.parlot.cs) and its generated C# output is committed under `Stride.Shaders.Parsers/Parsing/Parlot/Generated/` (never edit `Generated/` by hand). After changing the grammar, regenerate the files and SHA-256 stamp with `dotnet build sources/shaders/Stride.Shaders.Parsers.ParlotGen -c Release -p:ParlotRegen=true`.
