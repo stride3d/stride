@@ -30,14 +30,14 @@ public static partial class Utils
     }
 
     /// <summary>
-    /// Gets a color computed from the display name of a type, the same in every process.
+    /// Gets a color computed from the display name of a type and its <see cref="DisplayAttribute.CustomHue"/>, the same in every process.
     /// </summary>
     public static Color4 GetUniqueColor(this Type type)
     {
         var displayAttribute = TypeDescriptorFactory.Default.AttributeRegistry.GetAttribute<DisplayAttribute>(type);
         // Not string.GetHashCode(), which differs in each process
         var hash = ObjectId.FromBytes(Encoding.UTF8.GetBytes(displayAttribute?.Name ?? type.Name)).Hash1;
-        var hue = displayAttribute?.CustomHue ?? hash % 360;
+        var hue = displayAttribute is { CustomHue: not float.NaN } ? displayAttribute.CustomHue : hash % 360;
         return new ColorHSV(hue, 0.75f + (hash % 101 / 400f), 0.5f + (hash % 151 / 300f), 1).ToColor();
     }
 
