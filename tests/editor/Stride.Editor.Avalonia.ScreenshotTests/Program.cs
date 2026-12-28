@@ -38,14 +38,16 @@ internal static class Program
         // Before anything reads the settings: the scenarios start from none, and leave the user's as they are
         EditorPath.UserDataPath = Directory.CreateDirectory(Path.Combine(runDirectory, "settings")).FullName;
         EditorSettings.Language.SetValue(SupportedLanguage.English);
-        InternalSettings.TemplatesWindowDialogLastNewSessionTemplateDirectory.SetValue(Directory.CreateDirectory(Path.Combine(runDirectory, "projects")).FullName);
+        var projects = Directory.CreateDirectory(Path.Combine(runDirectory, "projects")).FullName;
+        InternalSettings.TemplatesWindowDialogLastNewSessionTemplateDirectory.SetValue(projects);
         GlobalLogger.GlobalMessageLogged += message =>
         {
             if (message.Type >= LogMessageType.Warning)
                 Console.WriteLine($"[{message.Type}] {message.Module}: {message.Text}");
         };
 
-        App.Options = new StartupOptions { NewProject = true };
+        var game = Directory.EnumerateFiles(projects, "*.slnx", SearchOption.AllDirectories).SingleOrDefault();
+        App.Options = game is null ? new StartupOptions { NewProject = true } : new StartupOptions { InitialSessionPath = game };
         var editor = new HeadlessEditor(Directory.CreateDirectory(Path.Combine(runDirectory, "screenshots")).FullName);
         return AppBuilder.Configure<App>()
             .UseSkia()

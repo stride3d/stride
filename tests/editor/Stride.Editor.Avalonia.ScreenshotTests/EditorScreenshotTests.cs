@@ -9,8 +9,8 @@ using Xunit.Abstractions;
 namespace Stride.Editor.Avalonia.ScreenshotTests;
 
 /// <summary>
-/// Runs each scenario in a Game Studio of its own (<see cref="Program"/>), and compares its pictures with the baselines in
-/// <c>baselines/&lt;scenario&gt;</c>, taken on Windows for every system.
+/// Runs each scenario in a Game Studio of its own (<see cref="Program"/>), and compares the pictures of the test with the baselines
+/// in <c>baselines/&lt;first scenario&gt;</c>, taken on Windows for every system.
 /// </summary>
 public class EditorScreenshotTests(ITestOutputHelper output)
 {
@@ -20,33 +20,35 @@ public class EditorScreenshotTests(ITestOutputHelper output)
     [InlineData("StartWindow")]
     [InlineData("NewGame")]
     [InlineData("ScriptEditor")]
-    public void PicturesMatchTheBaselines(string scenario)
+    [InlineData("TopDownCreate", "TopDownLoad")]
+    public void PicturesMatchTheBaselines(params string[] scenarios)
     {
         var root = FindRepositoryRoot();
         var testsDirectory = Path.Combine(root, "bin", "editor-tests", "avalonia");
-        var runDirectory = Path.Combine(testsDirectory, scenario);
+        var runDirectory = Path.Combine(testsDirectory, scenarios[0]);
         if (Directory.Exists(runDirectory))
             Directory.Delete(runDirectory, recursive: true);
         Directory.CreateDirectory(runDirectory);
         // The games restore Stride from bin/packages, as the samples of the repository do
         File.Copy(Path.Combine(root, "samples", "nuget.config"), Path.Combine(testsDirectory, "nuget.config"), overwrite: true);
 
-        var start = new ProcessStartInfo("dotnet") { WorkingDirectory = root, ArgumentList = { typeof(Program).Assembly.Location, scenario, runDirectory } };
-        // The same renderer everywhere: WARP on Windows, Lavapipe on Linux (VK_DRIVER_FILES). macOS has none: its GPU draws.
-        if (!OperatingSystem.IsMacOS())
-            start.Environment["STRIDE_GRAPHICS_SOFTWARE_RENDERING"] = "1";
-        using (var editor = RedirectedProcess.Start(start, output.WriteLine, output.WriteLine))
+        foreach (var scenario in scenarios)
         {
+            var start = new ProcessStartInfo("dotnet") { WorkingDirectory = root, ArgumentList = { typeof(Program).Assembly.Location, scenario, runDirectory } };
+            // The same renderer everywhere: WARP on Windows, Lavapipe on Linux (VK_DRIVER_FILES). macOS has none: its GPU draws.
+            if (!OperatingSystem.IsMacOS())
+                start.Environment["STRIDE_GRAPHICS_SOFTWARE_RENDERING"] = "1";
+            using var editor = RedirectedProcess.Start(start, output.WriteLine, output.WriteLine);
             if (!editor.WaitForExit(Timeout, output.WriteLine))
             {
                 editor.Process.Kill(entireProcessTree: true);
-                Assert.Fail($"Game Studio still runs after {Timeout.TotalMinutes} minutes.");
+                Assert.Fail($"{scenario}: Game Studio still runs after {Timeout.TotalMinutes} minutes.");
             }
-            Assert.True(editor.Process.ExitCode == 0, $"Game Studio exited with {editor.Process.ExitCode}: see the output of the test, and the pictures of its windows in {runDirectory}.");
+            Assert.True(editor.Process.ExitCode == 0, $"{scenario}: Game Studio exited with {editor.Process.ExitCode}: see the output of the test, and the pictures of its windows in {runDirectory}.");
         }
 
         var pictures = PicturesIn(Path.Combine(runDirectory, "screenshots"));
-        var baselines = PicturesIn(Path.Combine(root, "tests", "editor", "Stride.Editor.Avalonia.ScreenshotTests", "baselines", scenario));
+        var baselines = PicturesIn(Path.Combine(root, "tests", "editor", "Stride.Editor.Avalonia.ScreenshotTests", "baselines", scenarios[0]));
         var failures = new List<string>();
         foreach (var name in pictures.Keys.Union(baselines.Keys))
         {

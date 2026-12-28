@@ -8,6 +8,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
+using Stride.Core.Assets;
 using Stride.Core.Assets.Editor.Services;
 using Stride.Core.Assets.Editor.ViewModels.Progress;
 using Stride.Core.Diagnostics;
@@ -104,6 +105,22 @@ internal sealed class HeadlessEditor(string screenshotDirectory)
                 busy = clock.Elapsed;
             return clock.Elapsed - busy > TimeSpan.FromSeconds(3);
         }, 300);
+    }
+
+    /// <summary>
+    /// Fails when the session has an object that could not be loaded, or a warning or an error in its "Asset errors" panel.
+    /// </summary>
+    public static async Task CheckAssetsAsync(MainWindow window)
+    {
+        // The panel shows its messages 500 ms after a change
+        await Task.Delay(1000);
+        var session = ((MainViewModel)window.DataContext!).Session!;
+        var problems = session.AllAssets
+            .SelectMany(asset => UnloadableObjectRemover.Discover(asset.Asset).Select(x => $"{asset.Url}: {x.MemberPath} could not be loaded"))
+            .Concat(session.AssetLog.FilteredMessages.Where(x => x.IsAtLeast(LogMessageType.Warning)).Select(x => $"{x.Type}: {x.Text}"))
+            .ToList();
+        if (problems.Count > 0)
+            throw new InvalidOperationException(string.Join(Environment.NewLine, problems));
     }
 
     /// <summary>
