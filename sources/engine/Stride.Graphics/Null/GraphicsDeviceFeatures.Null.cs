@@ -11,7 +11,7 @@ namespace Stride.Graphics
         {
             NullHelper.ToImplement();
 
-            mapFeaturesPerFormat = new FeaturesPerFormat[256];
+            mapFeaturesPerFormat = new FeaturesPerFormat[FormatMapLength];
             for (int i = 0; i < mapFeaturesPerFormat.Length; i++)
                 mapFeaturesPerFormat[i] = new FeaturesPerFormat((PixelFormat)i, MultisampleCount.None, ComputeShaderFormatSupport.None, FormatSupport.None);
             HasComputeShaders = true;

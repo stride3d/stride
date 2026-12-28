@@ -51,7 +51,7 @@ namespace Stride.Graphics
 
             HasSRgb = true;
 
-            mapFeaturesPerFormat = new FeaturesPerFormat[256];
+            mapFeaturesPerFormat = new FeaturesPerFormat[FormatMapLength];
 
             // Set back the real GraphicsProfile that is used
             RequestedProfile = device.RequestedProfile;

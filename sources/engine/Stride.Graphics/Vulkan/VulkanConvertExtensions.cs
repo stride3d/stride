@@ -239,8 +239,9 @@ namespace Stride.Graphics
             VkFormat.B8G8R8A8Unorm => PixelFormat.B8G8R8A8_UNorm,
             VkFormat.R8G8B8A8Srgb => PixelFormat.R8G8B8A8_UNorm_SRgb,
             VkFormat.B8G8R8A8Srgb => PixelFormat.B8G8R8A8_UNorm_SRgb,
-            VkFormat.A2R10G10B10UintPack32 => PixelFormat.R10G10B10A2_UInt,
-            VkFormat.A2R10G10B10UnormPack32 => PixelFormat.R10G10B10A2_UNorm,
+            VkFormat.A2B10G10R10UintPack32 => PixelFormat.R10G10B10A2_UInt,
+            VkFormat.A2B10G10R10UnormPack32 => PixelFormat.R10G10B10A2_UNorm,
+            VkFormat.A2R10G10B10UnormPack32 => PixelFormat.B10G10R10A2_UNorm,
             VkFormat.R16Sfloat => PixelFormat.R16_Float,
             VkFormat.R16Unorm => PixelFormat.R16_UNorm,
             VkFormat.R16Snorm => PixelFormat.R16_SNorm,
@@ -379,10 +380,14 @@ namespace Stride.Graphics
                     break;
 
                 case PixelFormat.R10G10B10A2_UInt:
-                    format = VkFormat.A2R10G10B10UintPack32;
+                    format = VkFormat.A2B10G10R10UintPack32;
                     pixelSize = 4;
                     break;
                 case PixelFormat.R10G10B10A2_UNorm:
+                    format = VkFormat.A2B10G10R10UnormPack32;
+                    pixelSize = 4;
+                    break;
+                case PixelFormat.B10G10R10A2_UNorm:
                     format = VkFormat.A2R10G10B10UnormPack32;
                     pixelSize = 4;
                     break;
