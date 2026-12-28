@@ -172,11 +172,15 @@ public static unsafe class GraphicsMarshal
     ///   <see langword="true"/> to not call it, effectively taking ownership of the resource.</param>
     /// <param name="isSRgb">A value indicating whether to set the format of the Texture to sRGB.</param>
     /// <returns>A Stride <see cref="Texture"/>.</returns>
+    /// <remarks>
+    ///   The texture must be in the common layout, as a texture that another device shares is.
+    /// </remarks>
     public static Texture CreateTextureFromNative(GraphicsDevice device, ID3D12Resource* dxTexture2D, bool takeOwnership, bool isSRgb = false)
     {
         var texture = new Texture(device);
 
-        texture.InitializeFromImpl(dxTexture2D, isSRgb);
+        texture.InitializeFromImpl(dxTexture2D, isSRgb, isShaderResource: true);
+        texture.LayoutTracker.Initialize(BarrierLayout.Common, texture.ArraySize * texture.MipLevelCount);
 
         if (takeOwnership)
         {
