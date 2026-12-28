@@ -108,6 +108,12 @@ namespace Stride.Graphics
         internal ResourceDesc NativeTextureDescription;
 
         /// <summary>
+        ///   A value indicating whether the native texture allows simultaneous access, as the ones Direct3D 11 shares do:
+        ///   its native layout is always Common.
+        /// </summary>
+        internal bool HasSimultaneousAccess;
+
+        /// <summary>
         ///   A value indicating whether the Texture is a Depth-Stencil Buffer with a stencil component.
         /// </summary>
         internal bool HasStencil;
@@ -149,6 +155,7 @@ namespace Stride.Graphics
             (NativeRenderTargetView, otherTexture.NativeRenderTargetView)     = (otherTexture.NativeRenderTargetView, NativeRenderTargetView);
             (NativeDepthStencilView, otherTexture.NativeDepthStencilView)     = (otherTexture.NativeDepthStencilView, NativeDepthStencilView);
             (NativeTextureDescription, otherTexture.NativeTextureDescription) = (otherTexture.NativeTextureDescription, NativeTextureDescription);
+            (HasSimultaneousAccess, otherTexture.HasSimultaneousAccess)       = (otherTexture.HasSimultaneousAccess, HasSimultaneousAccess);
             (HasStencil, otherTexture.HasStencil)                             = (otherTexture.HasStencil, HasStencil);
         }
 
@@ -160,13 +167,18 @@ namespace Stride.Graphics
         ///   <see langword="true"/> to treat the Texture's pixel format as if it were an sRGB format, even if it was created as non-sRGB;
         ///   <see langword="false"/> to respect the Texture's original pixel format.
         /// </param>
+        /// <param name="isShaderResource">
+        ///   <see langword="true"/> to let shaders read the Texture, when its format has a Shader Resource View.
+        /// </param>
         /// <returns>This Texture after being initialized.</returns>
-        internal Texture InitializeFromImpl(ID3D12Resource* texture, bool treatAsSrgb)
+        internal Texture InitializeFromImpl(ID3D12Resource* texture, bool treatAsSrgb, bool isShaderResource = false)
         {
             var ptrTexture = ToComPtr(texture);
             NativeDeviceChild = ptrTexture.AsDeviceChild();
 
-            var newTextureDescription = ConvertFromNativeDescription(ptrTexture.GetDesc());
+            var nativeDescription = ptrTexture.GetDesc();
+            HasSimultaneousAccess = nativeDescription.Flags.HasFlag(ResourceFlags.AllowSimultaneousAccess);
+            var newTextureDescription = ConvertFromNativeDescription(nativeDescription, isShaderResource);
 
             // We might have created the swapchain as a non-sRGB format (specially on Win 10 & RT) but we want it to
             // behave like it is (specially for the View and Render Target)
@@ -179,7 +191,7 @@ namespace Stride.Graphics
             //
             // Converts a Silk.NET's ResourceDesc structure to a TextureDescription.
             //
-            static TextureDescription ConvertFromNativeDescription(ResourceDesc description, bool isShaderResource = false)
+            static TextureDescription ConvertFromNativeDescription(ResourceDesc description, bool isShaderResource)
             {
                 var desc = new TextureDescription()
                 {
@@ -201,7 +213,9 @@ namespace Stride.Graphics
                 if (description.Flags.HasFlag(ResourceFlags.AllowDepthStencil))
                     desc.Flags |= TextureFlags.DepthStencil;
 
-                if (!description.Flags.HasFlag(ResourceFlags.DenyShaderResource) && isShaderResource)
+                // A view needs a typed color format, and only the creator of a typeless or depth texture knows which one
+                if (isShaderResource && !desc.Format.IsTypeless
+                    && (description.Flags & (ResourceFlags.DenyShaderResource | ResourceFlags.AllowDepthStencil)) == 0)
                     desc.Flags |= TextureFlags.ShaderResource;
 
                 return desc;

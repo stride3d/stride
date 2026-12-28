@@ -853,14 +853,17 @@ namespace Stride.Graphics
             SyncAfter = BarrierMapping.ToEnhancedSync(layoutAfter),
             AccessBefore = BarrierMapping.ToEnhancedAccess(layoutBefore),
             AccessAfter = BarrierMapping.ToEnhancedAccess(layoutAfter),
-            LayoutBefore = BarrierMapping.ToEnhancedLayout(layoutBefore),
-            LayoutAfter = BarrierMapping.ToEnhancedLayout(layoutAfter),
+            LayoutBefore = NativeLayout(texture, layoutBefore),
+            LayoutAfter = NativeLayout(texture, layoutAfter),
             PResource = texture.NativeResource,
             Subresources = subresource == uint.MaxValue
                 ? D3D12SubresourceRange.All
                 : D3D12SubresourceRange.Single(subresource),
             Flags = 0,
         };
+
+        private static Silk.NET.Direct3D12.BarrierLayout NativeLayout(GraphicsResource texture, BarrierLayout layout)
+            => BarrierMapping.ToEnhancedLayout(texture is Texture { HasSimultaneousAccess: true } ? BarrierLayout.Common : layout);
 
         /// <summary>
         ///   Makes the unordered access writes to a Graphics Resource visible to the next unordered accesses to it, such as
@@ -912,7 +915,7 @@ namespace Stride.Graphics
             const D3D12BarrierAccess Access = D3D12BarrierAccess.UnorderedAccess;
             if (resource is Texture)
             {
-                var layout = BarrierMapping.ToEnhancedLayout(BarrierLayout.UnorderedAccess);
+                var layout = NativeLayout(resource, BarrierLayout.UnorderedAccess);
                 EnhancedBarriers.TextureBarrier(NativeCommandList.Handle, resource.NativeResource, syncBefore, syncAfter, Access, Access, layout, layout, subresources);
             }
             else
