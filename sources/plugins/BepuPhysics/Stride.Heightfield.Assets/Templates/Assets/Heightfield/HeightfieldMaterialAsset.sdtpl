@@ -1,0 +1,19 @@
+!TemplateAssetFactory
+Id: d17f5809-f0d0-4aa6-a18a-b676af0a06f2
+AssetTypeName: MaterialAsset
+Name: Heightfield material
+Scope: Asset
+Description: A material for a heightfield
+Group: Material
+Icon: ..\.sdtpl\Heightfield.png
+DefaultOutputName: HeightfieldMaterial
+FactoryTypeName: HeightfieldMaterialFactory
+Prompts:
+    - !AssetReferencePrompt
+      Member: Attributes.Displacement.HeightfieldSource
+      Message: Select the heightfield for which the material should be created or click cancel to use none
+      AssetTypes: [HeightfieldAsset]
+    - !AssetReferencePrompt
+      Member: Attributes.Surface.NormalMap.Texture
+      Message: Select heightfield's normal map texture or click cancel to use none
+      AssetTypes: [NormalFromHeightAsset]
