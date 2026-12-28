@@ -933,6 +933,40 @@ namespace Stride.BepuPhysics.Tests
             RunGameTest(game);
         }
 
+        [Fact]
+        public void SoftStartResetWhileRunningTest()
+        {
+            var simulation = new BepuSimulation { SolverSubStep = 2 };
+            simulation.SoftStartDuration = simulation.FixedTimeStep * 4;
+            int substepsDuring = 0, substepsAfter = 0;
+
+            var game = new GameTest();
+            game.Script.AddTask(async () =>
+            {
+                game.ScreenShotAutomationEnabled = false;
+
+                game.Services.GetOrCreate<BepuConfiguration>().BepuSimulations.Add(simulation);
+
+                simulation.ResetSoftStart();
+                await simulation.AfterUpdate();
+                simulation.ResetSoftStart();
+                await simulation.AfterUpdate();
+                substepsDuring = simulation.Simulation.Solver.SubstepCount;
+
+                // The three ticks left of the soft start, then two more
+                for (var tick = 0; tick < 5; tick++)
+                    await simulation.AfterUpdate();
+                substepsAfter = simulation.Simulation.Solver.SubstepCount;
+
+                game.Exit();
+            });
+            RunGameTest(game);
+
+            // Out of the script: an assert that fails after AfterUpdate would leave the game running
+            Assert.Equal(2 * simulation.SoftStartSubstepFactor, substepsDuring);
+            Assert.Equal(2, substepsAfter);
+        }
+
         private class SimUpdateListener : ScriptComponent, ISimulationUpdate
         {
             public Action? SimUpdate, AfterSimUpdate;
