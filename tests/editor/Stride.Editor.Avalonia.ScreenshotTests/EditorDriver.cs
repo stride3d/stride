@@ -8,14 +8,19 @@ using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Media.Imaging;
 using Avalonia.Rendering.Composition;
 using Stride.Assets.Editor.ViewModels;
 using Stride.Core.Assets;
 using Stride.Core.Assets.Editor.Services;
+using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Assets.Editor.ViewModels.Progress;
+using Stride.Core.Assets.Presentation.ViewModels;
 using Stride.Core.Diagnostics;
 using Stride.Editor.Build;
+using Stride.Editor.Preview;
 using Stride.GameStudio.Avalonia.ViewModels;
 using Stride.GameStudio.Avalonia.Views;
 
@@ -132,6 +137,28 @@ internal sealed class EditorDriver(string screenshotDirectory, bool isHeadless)
             }
             return clock.Elapsed - busy > TimeSpan.FromSeconds(3) && (scene is null || frames >= 20);
         }, 300);
+    }
+
+    /// <summary>
+    /// Waits until the preview shows an asset, for some frames.
+    /// </summary>
+    public async Task WaitForPreviewAsync(SessionViewModel session, AssetViewModel asset)
+    {
+        var preview = (GameStudioPreviewServiceBase)session.ServiceProvider.Get<IAssetPreviewService>();
+        await WaitForAsync($"the preview of {asset.Name}", () => preview.PreviewedAsset == asset);
+        var frame = preview.PreviewGame.DrawTime.FrameCount;
+        await WaitForAsync("the frames of the preview", () => preview.PreviewGame.DrawTime.FrameCount >= frame + 20);
+    }
+
+    /// <summary>
+    /// Drags data over a control and drops it there.
+    /// </summary>
+    /// <param name="position">The position in the control, from (0, 0) to (1, 1).</param>
+    public static void Drop(Window window, Control target, Point position, IDataTransfer data)
+    {
+        var point = target.TranslatePoint(new Point(position.X * target.Bounds.Width, position.Y * target.Bounds.Height), window)!.Value;
+        foreach (var type in (RawDragEventType[])[RawDragEventType.DragEnter, RawDragEventType.DragOver, RawDragEventType.Drop])
+            window.DragDrop(point, type, data, DragDropEffects.Copy | DragDropEffects.Move);
     }
 
     /// <summary>

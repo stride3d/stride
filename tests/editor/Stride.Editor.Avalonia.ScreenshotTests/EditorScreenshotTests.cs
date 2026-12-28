@@ -20,6 +20,7 @@ public class EditorScreenshotTests(ITestOutputHelper output)
     [InlineData("StartWindow")]
     [InlineData("NewGame")]
     [InlineData("ScriptEditor")]
+    [InlineData("EditScene")]
     [InlineData("TopDownCreate", "TopDownLoad")]
     [InlineData("RealWindow")]
     public void PicturesMatchTheBaselines(params string[] scenarios)

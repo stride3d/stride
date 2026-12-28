@@ -7,11 +7,14 @@ using Avalonia.VisualTree;
 using Stride.Assets.Editor.Avalonia.Templates;
 using Stride.Assets.Editor.Avalonia.Views;
 using Stride.Assets.Editor.Templates;
+using Stride.Assets.Editor.ViewModels;
 using Stride.Assets.Presentation.ViewModels;
 using Stride.Assets.Templates;
 using Stride.Core;
+using Stride.Core.Assets.Editor.Avalonia.DragDrop;
 using Stride.Core.Assets.Editor.Avalonia.Views;
 using Stride.Core.Assets.Editor.Components.TemplateDescriptions;
+using Stride.Core.Assets.Editor.Panels;
 using Stride.Core.Presentation.Avalonia.Controls;
 using Stride.Editor.Avalonia.Engine;
 using Stride.GameStudio.Avalonia.ViewModels;
@@ -33,6 +36,7 @@ internal static class Scenarios
         [nameof(StartWindow)] = StartWindow,
         [nameof(NewGame)] = NewGame,
         [nameof(ScriptEditor)] = ScriptEditor,
+        [nameof(EditScene)] = EditScene,
         [nameof(TopDownCreate)] = TopDownCreate,
         [nameof(TopDownLoad)] = TopDownLoad,
         [nameof(RealWindow)] = RealWindow,
@@ -72,6 +76,40 @@ internal static class Scenarios
         });
         await editor.WaitForIdleAsync(window);
         await editor.CaptureAsync(window, "script-editor");
+    }
+
+    private static async Task EditScene(EditorDriver editor)
+    {
+        var window = await CreateGameAsync(editor, NewGameTemplateId);
+        var main = (MainViewModel)window.DataContext!;
+        var session = main.Session!;
+        main.Panels.Show(BuiltInPanels.AssetPreview);
+
+        // As a choice in the Add asset menu, which asks for the material of the model. Undo is enabled once a panel had the focus.
+        FindAssetList(window).Focus();
+        var assets = session.AssetCollection;
+        assets.RunAssetTemplateCommand.Execute(assets.AddAssetTemplateCollection.RootGroup.GetTemplatesRecursively().Single(x => x.Id == ProceduralModelFactoryTemplateGenerator.TemplateId && x.Name == "Capsule"));
+        var materials = await editor.WaitForWindowAsync<AssetPickerWindow>();
+        materials.Picker!.SelectedAsset = materials.Picker.FilteredAssets.Single(x => x.Name == "Sphere Material");
+        await editor.ClickAsync(materials, "OkButton");
+
+        await editor.WaitForAsync("the new asset to be selected", () => assets.SingleSelectedAsset is { Name: "Capsule" });
+        var capsule = assets.SingleSelectedAsset!;
+        await editor.WaitForPreviewAsync(session, capsule);
+        await editor.WaitForIdleAsync(window);
+        await editor.CaptureAsync(window, "asset-created");
+
+        // In front of the sphere of the scene
+        var scene = (EntityHierarchyEditorViewModel)session.EditorCollection.ActiveEditor!;
+        EditorDriver.Drop(window, window.GetVisualDescendants().OfType<OffscreenGameView>().First(), new Point(0.65, 0.72), AssetDragDropHelper.CreateData([capsule]));
+        await editor.WaitForAsync("the entity in the scene", () => scene.EntityWithGizmo is { Name: "Capsule" }, 30);
+        await editor.WaitForIdleAsync(window);
+        await EditorDriver.CheckAssetsAsync(window);
+        await editor.CaptureAsync(window, "capsule-in-scene");
+
+        // Else Game Studio asks what to do with the changes when it closes
+        session.SaveSessionCommand.Execute();
+        await editor.WaitForAsync("the session to be saved", () => !session.HasUnsavedAssets(), 60);
     }
 
     // The published template of the game has fewer assets than the one built from samples: hidden in the pictures
