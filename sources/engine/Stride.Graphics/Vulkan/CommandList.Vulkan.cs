@@ -1076,10 +1076,21 @@ namespace Stride.Graphics
         private readonly List<DescriptorSet> boundDescriptorSets = new();
 #endif
 
+        /// <summary>
+        ///   Binds an array of Descriptor Sets at the specified index in the current pipeline's layout,
+        ///   making shader resources available for rendering operations.
+        /// </summary>
+        /// <param name="index">
+        ///   The index of the first set that <paramref name="descriptorSets"/> binds. Only <c>0</c> is supported for now.
+        /// </param>
+        /// <param name="descriptorSets">
+        ///   An array of Descriptor Sets containing resource bindings (such as Textures, Samplers, and Constant Buffers)
+        ///   to be used by the currently active Pipeline State.
+        /// </param>
         public void SetDescriptorSets(int index, DescriptorSet[] descriptorSets)
         {
             if (index != 0)
-                throw new NotImplementedException();
+                throw new NotImplementedException("Only the Descriptor Set index 0 is supported for now.");
 
             boundDescriptorSets.Clear();
             for (int i = 0; i < descriptorSets.Length; i++)

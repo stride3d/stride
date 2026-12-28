@@ -44,14 +44,6 @@ namespace Stride.Assets
         /// </summary>
         public const string UpgraderName = "Stride";
 
-        public static readonly string DefaultGraphicsCompositorLevel9Url = "/Stride.Engine/DefaultGraphicsCompositorLevel9";
-        public static readonly string DefaultGraphicsCompositorLevel10Url = "/Stride.Engine/DefaultGraphicsCompositorLevel10";
-
-        public static readonly Guid DefaultGraphicsCompositorLevel9CameraSlot = new Guid("bbfef2cb-8c63-4cab-9caf-6ae48f44a8ba");
-        public static readonly Guid DefaultGraphicsCompositorLevel10CameraSlot = new Guid("d0a6bf72-b3cd-4bd4-94ca-69952999d537");
-
-        public static readonly Guid UpdatePlatformsTemplateId = new Guid("446B52D3-A6A8-4274-A357-736ADEA87321");
-
         /// <summary>
         /// Rewrites every <c>Stride.*</c> <c>PackageReference</c> in the csproj at
         /// <paramref name="csprojPath"/> to <see cref="CurrentVersion"/>, after renaming
@@ -350,6 +342,9 @@ namespace Stride.Assets
                 // allocator. BufferPool itself is internal now, so its own uses don't compile any more: no rewrite for them.
                 Rewrite("Remove the `allocator` argument of the `ResourceGroupAllocator` constructor",
                     ArgumentRemove("Stride.Graphics.ResourceGroupAllocator", ".ctor", "allocator")),
+
+                // 4.6.3: ResourceGroupAllocator.Flush did nothing: the memory of the resource groups is host coherent.
+                Rewrite(FluentCallRemove("Stride.Graphics.ResourceGroupAllocator", "Flush")),
             ]);
 
             // Structural csproj migrations, gated by the version each change landed at. Run against the
