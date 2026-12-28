@@ -154,20 +154,39 @@ namespace Stride.Graphics
         /// <inheritdoc/>
         protected internal override void OnDestroyed(bool immediately = false)
         {
+            if (IsMapped)
+                UnmapImpl();
+            mappedMemory = null;
+
             // As we both track the native buffer and the native device child (they are the same),
             // no need to Release() both
             SafeRelease(ref nativeBuffer);
             UnsetNativeDeviceChild();
+            DisposeTextureCopies();
 
             GraphicsDevice.RegisterBufferMemoryUsage(-SizeInBytes);
 
             base.OnDestroyed(immediately);
         }
 
-        // Not reached: Map throws first, as the device has no GraphicsDeviceFeatures.HasBufferMapping
-        private unsafe partial byte* MapImpl() => throw new NotSupportedException();
+        private unsafe partial byte* MapImpl()
+        {
+            // Only MapMemory gets here, for a Read Buffer, as the device has no GraphicsDeviceFeatures.HasBufferMapping.
+            // The map waits for the copies into it
+            ResolvePendingTextureCopies(doNotWait: false);
 
-        private partial void UnmapImpl() => throw new NotSupportedException();
+            MappedSubresource memory = default;
+            HResult result = GraphicsDevice.NativeDeviceContext.Handle->Map((ID3D11Resource*) nativeBuffer, Subresource: 0, Silk.NET.Direct3D11.Map.ReadWrite, MapFlags: 0, ref memory);
+            if (result.IsFailure)
+                result.Throw();
+
+            return (byte*) memory.PData;
+        }
+
+        private partial void UnmapImpl()
+        {
+            GraphicsDevice.NativeDeviceContext.Handle->Unmap((ID3D11Resource*) nativeBuffer, Subresource: 0);
+        }
 
         /// <summary>
         ///   Replaces the native buffer with a new one initialized with the provided data, keeping the description.

@@ -191,6 +191,17 @@ public partial struct GraphicsDeviceFeatures
     public readonly int ConstantBufferOffsetAlignment;
 
     /// <summary>
+    ///   The alignment, in bytes, of the offset of a subresource in a Buffer that a Texture is copied to or from: 512 on
+    ///   Direct3D 12, 16 on Vulkan and Direct3D 11.
+    /// </summary>
+    /// <remarks>
+    ///   An offset that is a multiple of it fits every format, but a format of 12-byte texels (such as
+    ///   <see cref="PixelFormat.R32G32B32_Float"/>) on Vulkan and Direct3D 11, which also needs a multiple of 12.
+    ///   <see cref="Texture.GetCopyableFootprint(int, long)"/> aligns an offset up to what the format needs.
+    /// </remarks>
+    public readonly int TextureCopyPlacementAlignment;
+
+    /// <summary>
     ///   A value indicating if the <see cref="GraphicsDevice"/> supports index buffers of 32-bit indices.
     /// </summary>
     /// <seealso cref="Buffer.Index"/>

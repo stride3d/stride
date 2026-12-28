@@ -22,6 +22,7 @@ namespace Stride.Rendering.Images
 
         private ImageMultiScaler multiScaler;
         private ImageReadback<Half> readback;
+        private bool hasAverageLuminance;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="LuminanceEffect" /> class.
@@ -120,6 +121,7 @@ namespace Stride.Rendering.Images
         public override void Reset()
         {
             readback.Reset();
+            hasAverageLuminance = false;
 
             base.Reset();
         }
@@ -187,7 +189,12 @@ namespace Stride.Rendering.Images
             if (EnableAverageLuminanceReadback)
             {
                 readback.SetInput(AverageLuminanceTexture);
+
+                // The exposure starts from the first luminance: wait for that one, and only for it
+                readback.ForceGetLatestBlocking = !hasAverageLuminance;
                 readback.Draw(context);
+                hasAverageLuminance = true;
+
                 var rawLogValue = readback.Result[0];
                 AverageLuminance = (float)Math.Pow(2.0, (float)rawLogValue);
 

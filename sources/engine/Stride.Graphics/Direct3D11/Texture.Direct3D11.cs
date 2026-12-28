@@ -42,6 +42,11 @@ namespace Stride.Graphics
         private const int TextureRowPitchAlignment = 1;
         private const int TextureSubresourceAlignment = 1;
 
+        // Direct3D 11 copies through its own staging textures: the rows of the Buffer are as tight as on Vulkan
+        internal static partial void GetCopyableFootprintsImpl(GraphicsDevice device, in TextureDescription description, int firstSubresource,
+                                                               Span<TextureFootprint> footprints, long baseOffset)
+            => ComputeCopyableFootprints(in description, firstSubresource, footprints, baseOffset, TextureRowPitchAlignment);
+
         private ID3D11RenderTargetView* renderTargetView;
         private ID3D11DepthStencilView* depthStencilView;
 

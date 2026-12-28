@@ -392,6 +392,31 @@ namespace Stride.Graphics
             NullHelper.ToImplement();
         }
 
+        private partial void CopyBufferImpl(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size)
+        {
+            NullHelper.ToImplement();
+        }
+
+        private partial void CopyWholeTextureImpl(Texture source, Texture destination)
+        {
+            NullHelper.ToImplement();
+        }
+
+        private partial void CopyTextureImpl(Texture source, int sourceSubresource, ResourceRegion? sourceRegion, Texture destination, int destinationSubresource, int x, int y, int z)
+        {
+            NullHelper.ToImplement();
+        }
+
+        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region)
+        {
+            NullHelper.ToImplement();
+        }
+
+        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region)
+        {
+            NullHelper.ToImplement();
+        }
+
         public void CopyCount(Buffer sourceBuffer, Buffer destBuffer, int offsetInBytes)
         {
             NullHelper.ToImplement();

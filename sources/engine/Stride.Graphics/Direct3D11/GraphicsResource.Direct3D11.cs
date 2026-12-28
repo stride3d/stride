@@ -20,6 +20,16 @@ public abstract unsafe partial class GraphicsResource
     /// </summary>
     internal bool DiscardNextMap;
 
+    /// <summary>
+    ///   The sync point after the last GPU copy into the resource, a Read Buffer, that the CPU waits for before it reads.
+    /// </summary>
+    internal GpuSyncPoint WriteSyncPoint;
+
+    /// <summary>
+    ///   The fence value of the signal that will follow a GPU copy into the resource, or 0. The signal sets
+    ///   <see cref="WriteSyncPoint"/> and clears it (see <see cref="GraphicsDevice.TrackGpuWrite"/>).
+    /// </summary>
+    internal long UpdatingRecording;
 
     /// <inheritdoc/>
     protected override void OnNameChanged()

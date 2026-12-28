@@ -96,5 +96,26 @@ public class TestGpuSyncPoint : BackendTestGameBase
             Assert.True(nextSyncPoint.Wait(30_000));
         });
     }
+
+    [SkippableFact]
+    public void ACopyIntoAReadbackBufferOfDirect3D11IsPendingUntilTheNextSignal()
+    {
+        PerformTest(game =>
+        {
+            var device = game.GraphicsDevice;
+            var commandList = game.GraphicsContext.CommandList;
+            Skip.If(device.GraphicsFence is null, "The driver has no ID3D11Fence.");
+            using var source = Buffer.New(device, new int[16], BufferFlags.VertexBuffer, CpuAccess.None);
+            using var readback = Buffer.New(device, 16 * sizeof(int), BufferFlags.None, CpuAccess.Read);
+
+            commandList.Copy(source, readback);
+            Assert.NotEqual(0, readback.UpdatingRecording);
+
+            var syncPoint = commandList.Flush();
+            Assert.Equal(0, readback.UpdatingRecording);
+            Assert.Equal(syncPoint.Value, readback.WriteSyncPoint.Value);
+            Assert.True(syncPoint.Wait(30_000));
+        });
+    }
 #endif
 }

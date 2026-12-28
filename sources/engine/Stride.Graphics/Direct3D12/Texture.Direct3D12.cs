@@ -44,6 +44,55 @@ namespace Stride.Graphics
         private const int TextureRowPitchAlignment = D3D12.TextureDataPitchAlignment;
         private const int TextureSubresourceAlignment = D3D12.TextureDataPlacementAlignment;
 
+        internal static partial void GetCopyableFootprintsImpl(GraphicsDevice device, in TextureDescription description, int firstSubresource,
+                                                               Span<TextureFootprint> footprints, long baseOffset)
+        {
+            // On the stack for the few subresources of a copy, such as one per call
+            var count = footprints.Length;
+            Span<PlacedSubresourceFootprint> nativeFootprints = count <= 16 ? stackalloc PlacedSubresourceFootprint[count] : new PlacedSubresourceFootprint[count];
+            Span<uint> rowCounts = count <= 16 ? stackalloc uint[count] : new uint[count];
+            Span<ulong> rowSizes = count <= 16 ? stackalloc ulong[count] : new ulong[count];
+            ulong totalBytes = 0;
+            var alignedOffset = (baseOffset + TextureSubresourceAlignment - 1) / TextureSubresourceAlignment * TextureSubresourceAlignment;
+
+            // Only the size, the format and the subresources place the footprints: no bind flags
+            var nativeDescription = new ResourceDesc
+            {
+                Dimension = description.Dimension switch
+                {
+                    TextureDimension.Texture1D => ResourceDimension.Texture1D,
+                    TextureDimension.Texture3D => ResourceDimension.Texture3D,
+                    _ => ResourceDimension.Texture2D
+                },
+                Width = (ulong) description.Width,
+                Height = (uint) description.Height,
+                DepthOrArraySize = (ushort) (description.Dimension == TextureDimension.Texture3D ? description.Depth : description.ArraySize),
+                MipLevels = (ushort) description.MipLevelCount,
+                // A depth format is typeless in the resource, as it is created
+                Format = description.Format switch
+                {
+                    PixelFormat.D16_UNorm => Silk.NET.DXGI.Format.FormatR16Typeless,
+                    PixelFormat.D32_Float => Silk.NET.DXGI.Format.FormatR32Typeless,
+                    PixelFormat.D24_UNorm_S8_UInt => Silk.NET.DXGI.Format.FormatR24G8Typeless,
+                    PixelFormat.D32_Float_S8X24_UInt => Silk.NET.DXGI.Format.FormatR32G8X24Typeless,
+                    _ => (Format) description.Format
+                },
+                SampleDesc = { Count = (uint) Math.Max(1, (int) description.MultisampleCount), Quality = 0 },
+                Layout = TextureLayout.LayoutUnknown
+            };
+            device.NativeDevice.GetCopyableFootprints(in nativeDescription, (uint) firstSubresource, (uint) count, (ulong) alignedOffset,
+                                                      ref nativeFootprints[0], ref rowCounts[0], ref rowSizes[0], ref totalBytes);
+
+            for (int i = 0; i < count; i++)
+            {
+                var mipLevel = (firstSubresource + i) % description.MipLevelCount;
+                ref readonly var native = ref nativeFootprints[i];
+                footprints[i] = new TextureFootprint((long) native.Offset, (int) native.Footprint.RowPitch, (int) rowCounts[i], (int) rowSizes[i],
+                                                     CalculateMipSize(description.Width, mipLevel), CalculateMipSize(description.Height, mipLevel),
+                                                     (int) native.Footprint.Depth, description.Format);
+            }
+        }
+
         /// <summary>
         ///   A handle to the CPU-accessible Render Target View (RTV) Descriptor.
         /// </summary>

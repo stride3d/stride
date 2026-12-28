@@ -50,6 +50,7 @@ namespace Stride.Graphics
             HasResourceRenaming = false;
             HasBufferMapping = true;
             ConstantBufferOffsetAlignment = deviceRoot.ConstantBufferDataPlacementAlignment;
+            TextureCopyPlacementAlignment = 16;
 
             var physicalDevice = deviceRoot.NativePhysicalDevice;
             var instanceApi = deviceRoot.NativeInstanceApi;
