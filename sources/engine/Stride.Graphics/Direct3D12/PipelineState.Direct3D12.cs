@@ -615,7 +615,7 @@ namespace Stride.Graphics
                     SlopeScaledDepthBias = description.SlopeScaleDepthBias,
                     DepthBiasClamp = description.DepthBiasClamp,
                     DepthClipEnable = description.DepthClipEnable,
-                    MultisampleEnable = description.MultisampleCount >= MultisampleCount.None,
+                    MultisampleEnable = description.MultisampleCount > MultisampleCount.None,
                     AntialiasedLineEnable = description.MultisampleAntiAliasLine,
 
                     ConservativeRaster = ConservativeRasterizationMode.Off,
