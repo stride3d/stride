@@ -32,7 +32,7 @@ public class TestDebugLayerMessageText
             device.DeviceInfoQueueMessage += OnMessage;
 
             // Feature level 9.x forbids a buffer that is both a vertex and an index buffer
-            Assert.ThrowsAny<Exception>(() => Buffer.New(device, 64, BufferFlags.VertexBuffer | BufferFlags.IndexBuffer, GraphicsResourceUsage.Default));
+            Assert.ThrowsAny<Exception>(() => Buffer.New(device, 64, BufferFlags.VertexBuffer | BufferFlags.IndexBuffer, CpuAccess.None));
             device.ProcessInfoQueueMessages();
 
             Assert.NotEmpty(descriptions);

@@ -465,6 +465,75 @@ public class TestCodeUpgrade
         Assert.Contains("t.Fill(other: \"x\")", result);
     }
 
+    [Fact]
+    public async Task ArgumentRemoveDropsThePositionalOrNamedArgumentOfAMethod()
+    {
+        // The 4.6.3 shape: BufferPool.New lost its allocator, which it ignored.
+        var source = """
+            namespace TestNs
+            {
+                class Allocator { }
+                class Device { }
+                class Pool
+                {
+                    public static Pool New(Allocator allocator, Device device, int size) => new();
+                    public static Pool New(Device device) => new();
+                }
+                class Other
+                {
+                    public static Other New(Allocator allocator, Device device, int size) => new();
+                }
+                class Usage
+                {
+                    Pool A(Allocator a, Device d) => Pool.New(a, d, 1024);
+                    Pool B(Allocator a, Device d) => Pool.New(device: d, size: 1024, allocator: a);
+                    Pool C(Device d) => Pool.New(d);
+                    Other D(Allocator a, Device d) => Other.New(a, d, 1024);
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, Rewrite(ArgumentRemove("TestNs.Pool", "New", "allocator")));
+
+        Assert.Contains("Pool.New(d, 1024)", result);
+        Assert.Contains("Pool.New(device: d, size: 1024)", result);
+        // The overload without the parameter and the unrelated same-shaped method are untouched.
+        Assert.Contains("Pool.New(d);", result);
+        Assert.Contains("Other.New(a, d, 1024)", result);
+    }
+
+    [Fact]
+    public async Task ArgumentRemoveDropsTheArgumentOfAConstructor()
+    {
+        // The 4.6.3 shape: the ResourceGroupAllocator constructor lost its allocator.
+        var source = """
+            namespace TestNs
+            {
+                class Allocator { }
+                class CommandList { }
+                class Target
+                {
+                    public Target(Allocator allocator, CommandList commandList) { }
+                }
+                class Derived : Target
+                {
+                    public Derived(Allocator a, CommandList c) : base(a, c) { }
+                }
+                class Usage
+                {
+                    Target A(Allocator a, CommandList c) => new Target(a, c);
+                    Target B(Allocator a, CommandList c) => new(a, c);
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, Rewrite(ArgumentRemove("TestNs.Target", ".ctor", "allocator")));
+
+        Assert.Contains("new Target(c)", result);
+        Assert.Contains("new(c)", result);
+        Assert.Contains(": base(c)", result);
+    }
+
     [Theory]
     [InlineData(DocumentationMode.Parse)]
     [InlineData(DocumentationMode.None)]
@@ -1108,6 +1177,303 @@ public class TestCodeUpgrade
         Assert.Contains("""/// <summary>Same as <see cref="ResetTargets"/>.</summary>""", result);
         Assert.Contains("""/// <summary>Calls <see cref="Target.ResetTargets"/> and <see cref="TestNs.Target.ResetTargets()"/>, not <see cref="Other.UnsetRenderTargets"/>.</summary>""", result);
         AssertCompiles(result);
+    }
+
+    [Fact]
+    public async Task TypeRenameRenamesEveryReferenceOfTheType()
+    {
+        var source = """
+            using static TestNs.Old;
+            using Alias = TestNs.Old;
+
+            namespace TestNs
+            {
+                enum Old { A, B }
+                enum New { A, B }
+                class Generic<T> { }
+                class OldAttribute : System.Attribute { }
+                class NewAttribute : System.Attribute { }
+            }
+            namespace UserNs
+            {
+                using TestNs;
+
+                /// <summary>Takes an <see cref="Old"/>.</summary>
+                [Old]
+                class Usage
+                {
+                    Old field = Old.A;
+                    TestNs.Old A(Old value) => (Old)value;
+                    Generic<Old> B() => new Generic<Old>();
+                    System.Type C() => typeof(Old);
+                    string D() => nameof(Old);
+                    Alias F() => Alias.A;
+                    object G() => (Old)1;
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, DocumentationMode.None, Rewrite(TypeRename("TestNs.Old", "New"), TypeRename("TestNs.OldAttribute", "NewAttribute")));
+
+        Assert.Contains("using static TestNs.New;", result);
+        Assert.Contains("using Alias = TestNs.New;", result);
+        Assert.Contains("""/// <summary>Takes an <see cref="New"/>.</summary>""", result);
+        Assert.Contains("[New]", result);
+        Assert.Contains("New field = New.A;", result);
+        Assert.Contains("TestNs.New A(New value) => (New)value;", result);
+        Assert.Contains("Generic<New> B() => new Generic<New>();", result);
+        Assert.Contains("typeof(New)", result);
+        Assert.Contains("nameof(New)", result);
+        // An alias keeps its name
+        Assert.Contains("Alias F() => Alias.A;", result);
+        // A number cast to the enum stays, as the values of the new enum may differ
+        Assert.Contains("object G() => (Old)1;", result);
+        AssertCompiles(result);
+    }
+
+    // The 4.6.3 shape: GraphicsResourceUsage became CpuAccess, Default and Immutable both None
+    private const string EnumMergeSource = """
+        namespace TestNs
+        {
+            public enum OldUsage { Default, Immutable, Dynamic, Staging }
+            public enum CpuAccess { None, Write, Read }
+            public class Description { public OldUsage Usage; }
+        }
+
+        """;
+
+    private static readonly CodeStep EnumMergeUpgrade = Rewrite(
+        TypeRename("TestNs.OldUsage", "CpuAccess"),
+        EnumMemberRename("TestNs.OldUsage", "Default", "None"),
+        EnumMemberRename("TestNs.OldUsage", "Dynamic", "Write"),
+        EnumMemberRename("TestNs.OldUsage", "Staging", "Read"),
+        MemberRename("TestNs.Description", "Usage", "CpuAccess", leaveNumericUses: true),
+        EnumMemberRename("TestNs.OldUsage", "Immutable", "None", mergedWith: "Default"));
+
+    [Fact]
+    public async Task EnumMemberRenameComposesWithTypeRenameAndLeavesNumericUses()
+    {
+        var source = EnumMergeSource + """
+            namespace UserNs
+            {
+                using TestNs;
+                using static TestNs.OldUsage;
+
+                class User
+                {
+                    OldUsage A() => OldUsage.Dynamic;
+                    OldUsage B() => Staging;
+                    bool C(OldUsage u) => u == OldUsage.Default;
+                    string D() => nameof(OldUsage.Dynamic);
+                    void E(Description d) => d.Usage = OldUsage.Staging;
+                    int F() => (int)OldUsage.Dynamic;
+                    bool G(OldUsage u) => u >= OldUsage.Dynamic;
+                    int H(Description d) => (int)d.Usage;
+                    bool I(Description d) => d.Usage is > OldUsage.Default;
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, EnumMergeUpgrade);
+
+        Assert.Contains("using static TestNs.CpuAccess;", result);
+        Assert.Contains("CpuAccess A() => CpuAccess.Write;", result);
+        Assert.Contains("CpuAccess B() => Read;", result);
+        Assert.Contains("bool C(CpuAccess u) => u == CpuAccess.None;", result);
+        Assert.Contains("nameof(CpuAccess.Write)", result);
+        Assert.Contains("void E(Description d) => d.CpuAccess = CpuAccess.Read;", result);
+        // Uses as numbers stay, so that they don't compile
+        Assert.Contains("int F() => (int)CpuAccess.Dynamic;", result);
+        Assert.Contains("bool G(CpuAccess u) => u >= CpuAccess.Dynamic;", result);
+        Assert.Contains("int H(Description d) => (int)d.Usage;", result);
+        Assert.Contains("bool I(Description d) => d.CpuAccess is > CpuAccess.Default;", result);
+    }
+
+    [Fact]
+    public async Task EnumMemberRenameGivesAnotherNameWhereTheValueGoesToAType()
+    {
+        var source = EnumMergeSource + """
+            namespace TestNs
+            {
+                public class Texture { public static Texture New(OldUsage usage) => null; public OldUsage Usage { get; set; } }
+                public class Buffer { public static Buffer New(OldUsage usage) => null; }
+            }
+
+            namespace UserNs
+            {
+                using TestNs;
+
+                class User
+                {
+                    Texture A() => Texture.New(OldUsage.Dynamic);
+                    Texture B(bool b) => Texture.New(b ? OldUsage.Dynamic : OldUsage.Staging);
+                    void C(Texture t) => t.Usage = OldUsage.Dynamic;
+                    Texture D() => new Texture { Usage = OldUsage.Dynamic };
+                    Buffer E() => Buffer.New(OldUsage.Dynamic);
+                    Texture F() { var usage = OldUsage.Dynamic; return Texture.New(usage); }
+                    Buffer G() => Buffer.New(OldUsage.Staging);
+                }
+            }
+            """;
+        var upgrade = Rewrite(
+            TypeRename("TestNs.OldUsage", "CpuAccess"),
+            EnumMemberRename("TestNs.OldUsage", "Dynamic", "None", onlyFor: ["TestNs.Texture"]),
+            EnumMemberRename("TestNs.OldUsage", "Dynamic", "Write", exceptFor: ["TestNs.Texture"]),
+            EnumMemberRename("TestNs.OldUsage", "Staging", "Read", exceptFor: ["TestNs.Texture"]));
+
+        var result = await ApplyAsync(source, upgrade);
+
+        Assert.Contains("Texture A() => Texture.New(CpuAccess.None);", result);
+        // Left for the compile error
+        Assert.Contains("Texture.New(b ? CpuAccess.None : CpuAccess.Staging)", result);
+        Assert.Contains("Buffer G() => Buffer.New(CpuAccess.Read);", result);
+        Assert.Contains("t.Usage = CpuAccess.None;", result);
+        Assert.Contains("new Texture { Usage = CpuAccess.None }", result);
+        Assert.Contains("Buffer E() => Buffer.New(CpuAccess.Write);", result);
+        // Through a variable it is not certain: the other name
+        Assert.Contains("var usage = CpuAccess.Write;", result);
+    }
+
+    [Fact]
+    public async Task EnumMemberRenameMergesAMemberOnlyWhereItIsCertain()
+    {
+        var source = EnumMergeSource + """
+            namespace UserNs
+            {
+                using TestNs;
+                /// <summary>Not for <see cref="OldUsage.Immutable"/>, but for <see cref="OldUsage.Dynamic"/>.</summary>
+                class User
+                {
+                    OldUsage A() => OldUsage.Immutable;
+                    void B(OldUsage u = OldUsage.Immutable) { }
+                    void C(bool b) => B(b ? OldUsage.Immutable : OldUsage.Dynamic);
+                    Description D() => new Description { Usage = OldUsage.Immutable };
+                    bool E(OldUsage u) => u is OldUsage.Default or OldUsage.Immutable;
+                    bool F(OldUsage u) => u == OldUsage.Immutable;
+                    bool G(object o) => Equals(o, OldUsage.Immutable);
+                    int H(OldUsage u)
+                    {
+                        switch (u)
+                        {
+                            case OldUsage.Default:
+                            case OldUsage.Immutable:
+                                return 0;
+                            case OldUsage.Dynamic:
+                                return 1;
+                            default:
+                                return 2;
+                        }
+                    }
+                    int I(OldUsage u)
+                    {
+                        switch (u)
+                        {
+                            case OldUsage.Default:
+                                return 0;
+                            case OldUsage.Immutable:
+                                return 0;
+                            default:
+                                return 2;
+                        }
+                    }
+                    int J(OldUsage u)
+                    {
+                        switch (u)
+                        {
+                            case OldUsage.Default:
+                                return 0;
+                            case OldUsage.Immutable:
+                                return 1;
+                            default:
+                                return 2;
+                        }
+                    }
+                    int K(OldUsage u) => u switch
+                    {
+                        OldUsage.Default => 0,
+                        OldUsage.Immutable => 0,
+                        _ => 2,
+                    };
+                    int L(OldUsage u) => u switch
+                    {
+                        OldUsage.Default => 0,
+                        OldUsage.Immutable => 1,
+                        _ => 2,
+                    };
+                }
+            }
+            """;
+
+        var result = await ApplyAsync(source, EnumMergeUpgrade);
+        var squashed = string.Concat(result.Where(x => !char.IsWhiteSpace(x)));
+
+        // Values
+        Assert.Contains("CpuAccess A() => CpuAccess.None;", result);
+        Assert.Contains("void B(CpuAccess u = CpuAccess.None) { }", result);
+        Assert.Contains("B(b ? CpuAccess.None : CpuAccess.Write);", result);
+        Assert.Contains("new Description { CpuAccess = CpuAccess.None };", result);
+        // Tests the merged member does as well
+        Assert.Contains("bool E(CpuAccess u) => u is CpuAccess.None;", result);
+        Assert.Contains("caseCpuAccess.None:return0;caseCpuAccess.Write:return1;", squashed);
+        Assert.Contains("caseCpuAccess.None:return0;default:return2;", squashed);
+        Assert.Contains("CpuAccess.None=>0,_=>2,", squashed);
+        // Tests of the member alone stay, so that they don't compile
+        Assert.Contains("bool F(CpuAccess u) => u == CpuAccess.Immutable;", result);
+        Assert.Contains("Equals(o, CpuAccess.Immutable)", result);
+        Assert.Contains("caseCpuAccess.None:return0;caseCpuAccess.Immutable:return1;", squashed);
+        Assert.Contains("CpuAccess.None=>0,CpuAccess.Immutable=>1,", squashed);
+        Assert.Contains("""/// <summary>Not for <see cref="CpuAccess.Immutable"/>, but for <see cref="CpuAccess.Write"/>.</summary>""", result);
+        // The removed labels and arms leave their lines
+        Assert.DoesNotContain(result.Split("namespace UserNs")[1].Split('\n').Skip(1), line => line.Trim().Length == 0);
+        Assert.Equal(5, result.Split("namespace UserNs")[1].Split("Immutable").Length - 1);
+    }
+
+    // A library loaded in two configurations has its files in both projects: a reference in a project that uses the second may come
+    // with the symbol of the first, while the document binds the enum of the second
+    [Fact]
+    public async Task EnumMemberRenameMergesInAProjectThatUsesAnotherConfigurationOfTheLibrary()
+    {
+        var user = """
+            namespace UserNs
+            {
+                using TestNs;
+                class User
+                {
+                    void B(OldUsage u) { }
+                    void C() => B(OldUsage.Immutable);
+                    object D() => (OldUsage)1;
+                    object E(OldUsage u) => (OldUsage)u;
+                }
+            }
+            """;
+
+        using var workspace = new AdhocWorkspace();
+        var solution = workspace.CurrentSolution;
+        var libraryPath = Path.Combine(Path.GetTempPath(), "Library.cs");
+        var first = AddProject("Library.First", libraryPath, EnumMergeSource);
+        var second = AddProject("Library.Second", libraryPath, EnumMergeSource);
+        var userDocument = AddProject("User", Path.Combine(Path.GetTempPath(), "User.cs"), user);
+        solution = solution.AddProjectReference(userDocument.ProjectId, new Microsoft.CodeAnalysis.ProjectReference(second.ProjectId));
+        solution = RoslynCodeUpgradeRunner.ParseDocumentationComments(solution);
+
+        solution = await EnumMergeUpgrade.Upgrade(solution, [first.ProjectId, second.ProjectId, userDocument.ProjectId], CancellationToken.None);
+        var result = (await solution.GetDocument(userDocument)!.GetTextAsync()).ToString();
+
+        Assert.Contains("void C() => B(CpuAccess.None);", result);
+        Assert.Contains("object D() => (OldUsage)1;", result);
+        Assert.Contains("object E(CpuAccess u) => (CpuAccess)u;", result);
+
+        DocumentId AddProject(string name, string filePath, string source)
+        {
+            var projectId = ProjectId.CreateNewId();
+            solution = solution.AddProject(ProjectInfo.Create(projectId, VersionStamp.Create(), name, name, LanguageNames.CSharp)
+                .WithMetadataReferences(FrameworkReferences())
+                .WithCompilationOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+                .WithParseOptions(new CSharpParseOptions(LanguageVersion.Preview, DocumentationMode.Parse)));
+            var documentId = DocumentId.CreateNewId(projectId);
+            solution = solution.AddDocument(documentId, Path.GetFileName(filePath), SourceText.From(source), filePath: filePath);
+            return documentId;
+        }
     }
 
     [Fact]
@@ -2111,6 +2477,7 @@ public class TestCodeUpgrade
     public void EachFactoryNamesWhatItsReferencesHave()
     {
         Assert.Equal(["Old"], Rewrite(MemberRename("TestNs.Target", "Old", "New")).Names);
+        Assert.Equal(["Dynamic"], Rewrite(EnumMemberRename("TestNs.Usage", "Dynamic", "Write", mergedWith: "None")).Names);
         Assert.Equal(["IsSRgb"], Rewrite(MethodToProperty("TestNs.Target", "IsSRgb")).Names);
         Assert.Equal(["Free"], Rewrite(StaticMemberMove("TestNs.Utilities", "Free", "TestNs.MemoryUtilities")).Names);
         // A constructor isn't named where it is called, the parameter of a named argument is

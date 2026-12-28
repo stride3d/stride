@@ -27,7 +27,7 @@ public class TestDebugLayerErrorWithoutDebugger
         device.DeviceInfoQueueMessage += OnMessage;
 
         // Feature level 9.x forbids a buffer that is both a vertex and an index buffer
-        Assert.ThrowsAny<Exception>(() => Buffer.New(device, 64, BufferFlags.VertexBuffer | BufferFlags.IndexBuffer, GraphicsResourceUsage.Default));
+        Assert.ThrowsAny<Exception>(() => Buffer.New(device, 64, BufferFlags.VertexBuffer | BufferFlags.IndexBuffer, CpuAccess.None));
 
         var otherThread = Task.Run(() => Buffer.Vertex.New(device, 64).Dispose());
         // No Dispose when this fails: it would wait on the same lock as the other thread

@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace Stride.Graphics
 {
-    public class BufferPool : IDisposable
+    internal class BufferPool : IDisposable
     {
 #if STRIDE_GRAPHICS_API_DIRECT3D12
         private const bool UseBufferOffsets = true;
@@ -20,104 +20,73 @@ namespace Stride.Graphics
         public int Size;
         public IntPtr Data;
 
-        private readonly GraphicsResourceAllocator allocator;
+        // The transient memory of the frame, from the Command List: null until the first allocation of the frame
         private Buffer constantBuffer;
-        private MappedResource mappedConstantBuffer;
+        private int constantBufferOffset;
         private CommandList commandList;
 
         private int bufferAllocationOffset;
 
-        internal BufferPool(GraphicsResourceAllocator allocator, GraphicsDevice graphicsDevice, int size)
+        internal BufferPool(GraphicsDevice graphicsDevice, int size)
         {
             constantBufferAlignment = graphicsDevice.ConstantBufferDataPlacementAlignment;
             if (size % constantBufferAlignment != 0)
                 throw new ArgumentException($"size needs to be a multiple of constant buffer alignment ({constantBufferAlignment})", nameof(size));
-
-            this.allocator = allocator;
 
             Size = size;
 
 #pragma warning disable 162 // Unreachable code detected
             if (!UseBufferOffsets)
                 Data = Marshal.AllocHGlobal(size);
-#pragma warning disable 162 // Unreachable code detected
+#pragma warning restore 162
 
             Reset();
         }
 
-        public static BufferPool New(GraphicsResourceAllocator allocator, GraphicsDevice graphicsDevice, int size)
+        public static BufferPool New(GraphicsDevice graphicsDevice, int size)
         {
-            return new BufferPool(allocator, graphicsDevice, size);
+            return new BufferPool(graphicsDevice, size);
         }
 
         public void Dispose()
         {
-            Unmap();
-
 #pragma warning disable 162 // Unreachable code detected
             if (UseBufferOffsets)
-                ReleaseBuffer();
-#pragma warning restore 162
+                constantBuffer = null;
             else
                 Marshal.FreeHGlobal(Data);
+#pragma warning restore 162
             Data = IntPtr.Zero;
         }
 
-        private void ReleaseBuffer()
-        {
-            constantBuffer.Destroyed -= OnBufferDestroyed;
-            allocator.ReleaseReference(constantBuffer);
-        }
-
+        /// <summary>
+        ///   Gets the memory of the pool for the frame, if it has none yet.
+        /// </summary>
+        /// <param name="commandList">The Command List the memory is allocated from, which can be closed.</param>
         public void Map(CommandList commandList)
         {
+            this.commandList = commandList;
+
 #pragma warning disable 162 // Unreachable code detected
-            if (UseBufferOffsets)
+            if (UseBufferOffsets && constantBuffer is null)
             {
-                using (new DefaultCommandListLock(commandList))
-                {
-                    this.commandList = commandList;
-                    mappedConstantBuffer = commandList.MapSubResource(constantBuffer, 0, MapMode.WriteNoOverwrite);
-                    Data = mappedConstantBuffer.DataBox.DataPointer;
-                }
+                // Written and read during the frame: the GPU reads it at an offset of a Buffer it shares
+                var memory = commandList.AllocateTransient(Size, constantBufferAlignment);
+                constantBuffer = memory.Buffer;
+                constantBufferOffset = memory.Offset;
+                Data = memory.Pointer;
             }
 #pragma warning restore 162
-        }
-
-        public void Unmap()
-        {
-#pragma warning disable 162
-            if (UseBufferOffsets && mappedConstantBuffer.Resource != null)
-            {
-                using (new DefaultCommandListLock(commandList))
-                    commandList.UnmapSubResource(mappedConstantBuffer);
-
-                mappedConstantBuffer = new MappedResource();
-            }
-#pragma warning restore 162
-        }
-
-        // The mapping goes with the buffer's memory: once the buffer is destroyed there is nothing to unmap
-        // (and trying is a null dereference on Direct3D 12, a crash on MoltenVK)
-        private void OnBufferDestroyed(object sender, EventArgs e)
-        {
-            mappedConstantBuffer = new MappedResource();
         }
 
         public void Reset()
         {
-            // Pools stay mapped for the whole frame, so this is where the previous frame's mapping ends
-            Unmap();
-
 #pragma warning disable 162
             if (UseBufferOffsets)
             {
-                // Release previous buffer
-                if (constantBuffer != null)
-                    ReleaseBuffer();
-
-                constantBuffer = allocator.GetTemporaryBuffer(new BufferDescription(Size, BufferFlags.ConstantBuffer, GraphicsResourceUsage.Dynamic));
-                constantBuffer.Destroyed += OnBufferDestroyed;
+                // The memory of the previous frame stays with it: the next Map takes new memory
+                constantBuffer = null;
+                Data = IntPtr.Zero;
             }
 #pragma warning restore 162
 
@@ -143,7 +112,7 @@ namespace Stride.Graphics
 
             // Map (if needed)
 #pragma warning disable 162
-            if (UseBufferOffsets && mappedConstantBuffer.Resource == null)
+            if (UseBufferOffsets && constantBuffer is null)
                 Map(commandList);
 #pragma warning restore 162
 
@@ -154,7 +123,7 @@ namespace Stride.Graphics
             if (UseBufferOffsets)
             {
                 bufferPoolAllocationResult.Uploaded = true;
-                bufferPoolAllocationResult.Offset = result;
+                bufferPoolAllocationResult.Offset = constantBufferOffset + result;
                 bufferPoolAllocationResult.Buffer = constantBuffer;
             }
             else
@@ -169,7 +138,7 @@ namespace Stride.Graphics
                         if (bufferPoolAllocationResult.Buffer != null)
                             bufferPoolAllocationResult.Buffer.Dispose();
 
-                        bufferPoolAllocationResult.Buffer = Buffer.Constant.New(graphicsDevice, size, graphicsDevice.Features.HasResourceRenaming ? GraphicsResourceUsage.Dynamic : GraphicsResourceUsage.Default);
+                        bufferPoolAllocationResult.Buffer = Buffer.Constant.New(graphicsDevice, size, graphicsDevice.Features.HasResourceRenaming ? CpuAccess.Write : CpuAccess.None);
                         //bufferPoolAllocationResult.Buffer = Buffer.New(graphicsDevice, size, BufferFlags.ConstantBuffer);
                     }
                 }

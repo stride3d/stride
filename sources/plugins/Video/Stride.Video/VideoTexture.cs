@@ -60,7 +60,7 @@ namespace Stride.Video
             // Create a mip mapped texture with the same size as our video
             // Only generate up to "MaxMipMapCount" number of mip maps
             var mipMapCount = Math.Min(Texture.CountMipLevels(Math.Max(width, height)), maxMipMapCount + 1);
-            var textureDescription = TextureDescription.New2D(width, height, mipMapCount, PixelFormat.R8G8B8A8_UNorm_SRgb, TextureFlags.ShaderResource | TextureFlags.RenderTarget, 1, GraphicsResourceUsage.Dynamic);
+            var textureDescription = TextureDescription.New2D(width, height, mipMapCount, PixelFormat.R8G8B8A8_UNorm_SRgb, TextureFlags.ShaderResource | TextureFlags.RenderTarget, 1, CpuAccess.Write);
             renderTargetTexture = Texture.New(graphicsDevice, textureDescription, null); // Supply no data. Create an empty texture.
         }
 

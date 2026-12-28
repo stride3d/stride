@@ -36,7 +36,7 @@ public class TestVulkanPipelineBind : BackendTestGameBase
             var depth = device.Presenter.DepthStencilBuffer;
 
             var declaration = new VertexDeclaration(VertexElement.Position<Vector3>(), VertexElement.TextureCoordinate<Vector2>());
-            var vertexBuffer = Buffer.Vertex.New(device, new Vertex[3], GraphicsResourceUsage.Default);
+            var vertexBuffer = Buffer.Vertex.New(device, new Vertex[3], CpuAccess.None);
             var sampledTexture = Texture.New2D(device, 4, 4, PixelFormat.R8G8B8A8_UNorm, TextureFlags.ShaderResource);
 
             var effect = new EffectInstance(new Effect(device, SpriteEffect.Bytecode));

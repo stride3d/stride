@@ -160,6 +160,9 @@ namespace Stride.Graphics
 
             // Initialize the internal states of the new Graphics Device
             SamplerStates = new SamplerStateFactory(this);
+#if !STRIDE_GRAPHICS_API_NULL
+            TransientBuffers = new TransientBufferPool(this);
+#endif
 
             var defaultPipelineStateDescription = new PipelineStateDescription();
             defaultPipelineStateDescription.SetDefaults();
@@ -230,6 +233,11 @@ namespace Stride.Graphics
         {
             // Wait for all GPU work to complete before releasing resources
             WaitForGPUIdle();
+
+#if !STRIDE_GRAPHICS_API_NULL
+            // Before the Resources below: the pool destroys its own Buffers
+            TransientBuffers.Dispose();
+#endif
 
             SamplerStates.Dispose();
             SamplerStates = null;

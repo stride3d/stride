@@ -2,7 +2,9 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Stride.Core.Mathematics;
 using Stride.Core.Threading;
@@ -91,6 +93,7 @@ namespace Stride.Particles.Rendering
         protected override void Destroy()
         {
             descriptorSets.Dispose();
+            particleBufferContext.Dispose();
 
             base.Destroy();
         }
@@ -232,35 +235,32 @@ namespace Stride.Particles.Rendering
                 resourceGroupPool[descriptorSetPoolOffset + perMaterialDescriptorSetSlot.Index] = resources;
             }
 
-            particleBufferContext.AllocateBuffers(context, totalVertexBufferSize, highestIndexCount);
+            particleBufferContext.AllocateIndexBuffer(context.GraphicsDevice, highestIndexCount);
 
-            BuildParticleBuffers(context);
+            BuildParticleBuffers(context, totalVertexBufferSize);
         }
 
         /// <summary>
-        /// Builds the shared vertex and index buffers used by the particle systems
+        /// Builds the shared vertex data used by the particle systems
         /// </summary>
-        /// <param name="renderDrawContext"><see cref="RenderDrawContext"/> to access the command list and the graphics context</param>
-        private void BuildParticleBuffers(RenderDrawContext renderDrawContext)
+        /// <param name="renderDrawContext"><see cref="RenderDrawContext"/> to access the command list</param>
+        /// <param name="vertexBufferSize">The size of the vertex data of all the particle systems, in bytes</param>
+        private void BuildParticleBuffers(RenderDrawContext renderDrawContext, int vertexBufferSize)
         {
-            // Build particle buffers
-            var commandList = renderDrawContext.CommandList;
-
-            // Build the vertex buffer with particles data
-            if (particleBufferContext.VertexBuffer == null || particleBufferContext.VertexBufferSize == 0)
+            if (vertexBufferSize == 0)
                 return;
 
             var renderParticleNodeData = RenderData.GetData(renderParticleNodeKey);
 
-            var mappedVertices = commandList.MapSubResource(particleBufferContext.VertexBuffer, 0, MapMode.WriteNoOverwrite, false, 0, particleBufferContext.VertexBufferSize);
-            var sharedBufferPtr = mappedVertices.DataBox.DataPointer;
+            // Written every frame: transient memory, read during this frame only
+            var vertices = renderDrawContext.CommandList.AllocateTransient(vertexBufferSize);
 
             //for (int renderNodeIndex = 0; renderNodeIndex < RenderNodes.Count; renderNodeIndex++)
-            Dispatcher.For(0, RenderNodes.Count, (this, renderParticleNodeData, sharedBufferPtr), ForAction);
+            Dispatcher.For(0, RenderNodes.Count, (this, renderParticleNodeData, vertices), ForAction);
 
-            static void ForAction((ParticleEmitterRenderFeature, RenderPropertyData<RenderAttributesPerNode>, IntPtr) state, int renderNodeIndex)
+            static void ForAction((ParticleEmitterRenderFeature, RenderPropertyData<RenderAttributesPerNode>, TransientAllocation) state, int renderNodeIndex)
             {
-                var (@this, renderParticleNodeData, sharedBufferPtr) = state;
+                var (@this, renderParticleNodeData, vertices) = state;
                 var renderNode = @this.RenderNodes[renderNodeIndex];
                 var renderParticleEmitter = (RenderParticleEmitter)renderNode.RenderObject;
 
@@ -269,17 +269,18 @@ namespace Stride.Particles.Rendering
                 if (nodeData.IndexCount <= 0)
                     return; // Nothing to draw, nothing to build
 
-                nodeData.VertexBuffer = @this.particleBufferContext.VertexBuffer;
+                var vertexPointer = vertices.Pointer + nodeData.VertexBufferOffset;
+
+                nodeData.VertexBuffer = vertices.Buffer;
+                nodeData.VertexBufferOffset += vertices.Offset;
                 nodeData.IndexBuffer = @this.particleBufferContext.IndexBuffer;
 
                 renderParticleNodeData[renderNodeReference] = nodeData;
 
                 // TODO Build this per view, not per node!!!
                 Matrix4x4.InvertSafe(renderNode.RenderView.View, out var viewInverse);
-                renderParticleEmitter.ParticleEmitter.BuildVertexBuffer(sharedBufferPtr + nodeData.VertexBufferOffset, ref viewInverse, ref renderNode.RenderView.ViewProjection);
+                renderParticleEmitter.ParticleEmitter.BuildVertexBuffer(vertexPointer, ref viewInverse, ref renderNode.RenderView.ViewProjection);
             }
-
-            commandList.UnmapSubResource(mappedVertices);
         }
 
         /// <inheritdoc/>
@@ -384,106 +385,67 @@ namespace Stride.Particles.Rendering
             }
         }
 
-        /// <inheritdoc/>
-        public override void Flush(RenderDrawContext context)
+        internal class ParticleBufferContext : IDisposable
         {
-            // Release the temporary vertex buffer
-            particleBufferContext.ReleaseBuffers(context);
-        }
-
-        internal class ParticleBufferContext
-        {
-            public Buffer    VertexBuffer;
-            public int       VertexBufferSize;
-
             public Buffer    IndexBuffer;
             public int       IndexBufferSize;
             public const int IndexStride = sizeof(short);
 
-            public unsafe void AllocateBuffers(RenderDrawContext renderDrawContext, int vertexBufferSize, int requiredIndexCount)
+            /// <summary>
+            /// Creates the shared index buffer when it is too small: its quads stay the same from frame to frame
+            /// </summary>
+            public void AllocateIndexBuffer(GraphicsDevice graphicsDevice, int requiredIndexCount)
             {
-                // Build the shared vertex buffer - every frame
-                if (vertexBufferSize > 0)
+                var requiredIndexBufferSize = requiredIndexCount * IndexStride;
+                if (requiredIndexBufferSize <= IndexBufferSize)
+                    return;
+
+                //  We start allocating from 64K (allowing 32K indices to be written at once - this is most probably going to be sufficient in all cases)
+                IndexBufferSize = requiredIndexBufferSize;
+                if (IndexBufferSize < 64 * 1024)
+                    IndexBufferSize = 64 * 1024;
+
                 {
-                    {
-                        vertexBufferSize--;
-                        vertexBufferSize |= vertexBufferSize >> 1;
-                        vertexBufferSize |= vertexBufferSize >> 2;
-                        vertexBufferSize |= vertexBufferSize >> 3;
-                        vertexBufferSize |= vertexBufferSize >> 8;
-                        vertexBufferSize |= vertexBufferSize >> 16;
-                        vertexBufferSize++;
-                    }
-
-                    VertexBufferSize = vertexBufferSize;
-
-                    VertexBuffer = renderDrawContext.GraphicsContext.Allocator.GetTemporaryBuffer(
-                        new BufferDescription(VertexBufferSize, BufferFlags.VertexBuffer, GraphicsResourceUsage.Dynamic));
+                    IndexBufferSize--;
+                    IndexBufferSize |= IndexBufferSize >> 1;
+                    IndexBufferSize |= IndexBufferSize >> 2;
+                    IndexBufferSize |= IndexBufferSize >> 3;
+                    IndexBufferSize |= IndexBufferSize >> 8;
+                    IndexBufferSize |= IndexBufferSize >> 16;
+                    IndexBufferSize++;
                 }
 
-                // Build the shared index buffer - only when necessary
-                var requiredIndexBufferSize = requiredIndexCount * IndexStride;
-                if (requiredIndexBufferSize > IndexBufferSize)
+                var indices = ArrayPool<short>.Shared.Rent(IndexBufferSize / IndexStride);
+                try
                 {
-                    if (IndexBuffer != null)
+                    var indexSpan = indices.AsSpan(0, IndexBufferSize / IndexStride);
+                    var quadIndexCount = indexSpan.Length / 6 * 6;
+                    var k = 0;
+                    for (var i = 0; i < quadIndexCount; k += 4)
                     {
-                        renderDrawContext.GraphicsContext.Allocator.ReleaseReference(IndexBuffer);
-                        IndexBuffer = null;
+                        indexSpan[i++] = (short)(k + 0);
+                        indexSpan[i++] = (short)(k + 1);
+                        indexSpan[i++] = (short)(k + 2);
+                        indexSpan[i++] = (short)(k + 0);
+                        indexSpan[i++] = (short)(k + 2);
+                        indexSpan[i++] = (short)(k + 3);
                     }
+                    indexSpan[quadIndexCount..].Clear();
 
-                    //  We start allocating from 64K (allowing 32K indices to be written at once - this is most probably going to be sufficient in all cases)
-                    IndexBufferSize = requiredIndexBufferSize;
-                    if (IndexBufferSize < 64 * 1024)
-                        IndexBufferSize = 64 * 1024;
-
-                    {
-                        IndexBufferSize--;
-                        IndexBufferSize |= IndexBufferSize >> 1;
-                        IndexBufferSize |= IndexBufferSize >> 2;
-                        IndexBufferSize |= IndexBufferSize >> 3;
-                        IndexBufferSize |= IndexBufferSize >> 8;
-                        IndexBufferSize |= IndexBufferSize >> 16;
-                        IndexBufferSize++;
-                    }
-
-                    IndexBuffer = renderDrawContext.GraphicsContext.Allocator.GetTemporaryBuffer(
-                        new BufferDescription(IndexBufferSize, BufferFlags.IndexBuffer, GraphicsResourceUsage.Dynamic));
-
-                    var indexCount = IndexBufferSize / IndexStride;
-                    indexCount = ((indexCount / 6) * 6);
-                    {
-                        var commandList = renderDrawContext.CommandList;
-
-                        var mappedIndices = commandList.MapSubResource(IndexBuffer, 0, MapMode.WriteNoOverwrite, false, 0, IndexBufferSize);
-                        var indexPointer = mappedIndices.DataBox.DataPointer;
-
-                        int indexStructSize = sizeof(short);
-                        int verticesPerQuad = 4;
-
-                        var k = 0;
-                        for (var i = 0; i < indexCount; k += verticesPerQuad)
-                        {
-                            *(short*)(indexPointer + indexStructSize * i++) = (short)(k + 0);
-                            *(short*)(indexPointer + indexStructSize * i++) = (short)(k + 1);
-                            *(short*)(indexPointer + indexStructSize * i++) = (short)(k + 2);
-                            *(short*)(indexPointer + indexStructSize * i++) = (short)(k + 0);
-                            *(short*)(indexPointer + indexStructSize * i++) = (short)(k + 2);
-                            *(short*)(indexPointer + indexStructSize * i++) = (short)(k + 3);
-                        }
-
-                        commandList.UnmapSubResource(mappedIndices);
-                    }
+                    IndexBuffer?.Dispose();
+                    IndexBuffer = Buffer.Index.New(graphicsDevice, MemoryMarshal.AsBytes(indexSpan));
+                }
+                finally
+                {
+                    ArrayPool<short>.Shared.Return(indices);
                 }
             }
 
-            public void ReleaseBuffers(RenderDrawContext renderDrawContext)
+            public void Dispose()
             {
-                // Release the temporary vertex buffer
-                if (VertexBuffer != null)
-                {
-                    renderDrawContext.GraphicsContext.Allocator.ReleaseReference(VertexBuffer);
-                    VertexBuffer = null;
-                }
+                IndexBuffer?.Dispose();
+                IndexBuffer = null;
+                IndexBufferSize = 0;
             }
         }
     }

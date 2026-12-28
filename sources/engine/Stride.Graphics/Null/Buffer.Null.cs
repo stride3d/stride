@@ -40,6 +40,11 @@ namespace Stride.Graphics
         public void Recreate(IntPtr dataPointer)
         {
         }
+
+        // Not reached: Map throws first, as the device has no GraphicsDeviceFeatures.HasBufferMapping
+        private unsafe partial byte* MapImpl() => throw new NotSupportedException();
+
+        private partial void UnmapImpl() => throw new NotSupportedException();
     }
 }
 

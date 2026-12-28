@@ -12,7 +12,7 @@ public enum MapMode
     ///   The Graphics Resource is <strong>mapped for reading</strong>.
     /// </summary>
     /// <remarks>
-    ///   The Graphics Resource must have been created with <see cref="GraphicsResourceUsage.Staging"/>.
+    ///   The Graphics Resource must have been created with <see cref="CpuAccess.Read"/>.
     /// </remarks>
     Read = 1,
 
@@ -20,7 +20,7 @@ public enum MapMode
     ///   The Graphics Resource is <strong>mapped for writing</strong>.
     /// </summary>
     /// <remarks>
-    ///   The Graphics Resource must have been created with <see cref="GraphicsResourceUsage.Dynamic"/> or <see cref="GraphicsResourceUsage.Staging"/>.
+    ///   The Graphics Resource must have been created with <see cref="CpuAccess.Write"/> or <see cref="CpuAccess.Read"/>.
     /// </remarks>
     Write = 2,
 
@@ -28,7 +28,7 @@ public enum MapMode
     ///   The Graphics Resource is <strong>mapped for reading and writing</strong>.
     /// </summary>
     /// <remarks>
-    ///   The Graphics Resource must have been created with <see cref="GraphicsResourceUsage.Staging"/>.
+    ///   The Graphics Resource must have been created with <see cref="CpuAccess.Read"/>.
     /// </remarks>
     ReadWrite = 3,
 
@@ -36,7 +36,7 @@ public enum MapMode
     ///   The Graphics Resource is <strong>mapped for writing</strong>, making the previous contents of the resource undefined.
     /// </summary>
     /// <remarks>
-    ///   The Graphics Resource must have been created with <see cref="GraphicsResourceUsage.Dynamic"/>.
+    ///   The Graphics Resource must have been created with <see cref="CpuAccess.Write"/>.
     /// </remarks>
     WriteDiscard = 4,
 

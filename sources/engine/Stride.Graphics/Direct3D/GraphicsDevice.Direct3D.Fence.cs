@@ -1,33 +1,40 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
-#if STRIDE_GRAPHICS_API_DIRECT3D12
+#if STRIDE_GRAPHICS_API_DIRECT3D11 || STRIDE_GRAPHICS_API_DIRECT3D12
 
 using System;
 using System.Threading;
 
 using Silk.NET.Core.Native;
-using Silk.NET.DXGI;
+#if STRIDE_GRAPHICS_API_DIRECT3D11
+using Silk.NET.Direct3D11;
+
+using NativeFence = Silk.NET.Direct3D11.ID3D11Fence;
+#else
 using Silk.NET.Direct3D12;
+
+using NativeFence = Silk.NET.Direct3D12.ID3D12Fence;
+#endif
 
 namespace Stride.Graphics;
 
 public unsafe partial class GraphicsDevice
 {
     /// <summary>
-    ///   Provides helper functionality for managing and synchronizing Direct3D 12 fence operations,
-    ///   enabling CPU-GPU synchronization and signaling within a Graphics Device context.
+    ///   A native fence that the GPU signals in order, which the CPU checks or waits for.
     /// </summary>
     /// <remarks>
     ///   Values are signaled in order: <see cref="Signal"/> uses <see cref="NextFenceValue"/>, then increments it.
+    ///   The checks and the waits never touch a command queue or a device context, so any thread can make them.
     ///   <para/>
-    ///   Call <see cref="Dispose"/> to release the Direct3D 12 fence.
+    ///   Call <see cref="Dispose"/> to release the native fence.
     /// </remarks>
     internal sealed class FenceHelper : IDisposable
     {
         private readonly object lockObject = new();
 
-        private readonly ID3D12Fence* fence;
+        private readonly NativeFence* fence;
 
         private ulong nextFenceValue = 1;
         private ulong lastSignaledValue;
@@ -38,6 +45,33 @@ public unsafe partial class GraphicsDevice
         private static AutoResetEvent fenceEvent;
 
 
+#if STRIDE_GRAPHICS_API_DIRECT3D11
+        private FenceHelper(NativeFence* fence)
+        {
+            this.fence = fence;
+        }
+
+        /// <summary>
+        ///   Creates a fence that starts at 0, or returns <see langword="null"/> when the driver has no <c>ID3D11Fence</c>
+        ///   (it needs Direct3D 11.4).
+        /// </summary>
+        public static FenceHelper TryCreate(ID3D11Device* device)
+        {
+            HResult result = device->QueryInterface(out ComPtr<ID3D11Device5> device5);
+            if (result.IsFailure)
+                return null;
+
+            try
+            {
+                result = device5.CreateFence(InitialValue: 0, FenceFlag.None, out ComPtr<NativeFence> nativeFence);
+                return result.IsSuccess ? new FenceHelper(nativeFence.Handle) : null;
+            }
+            finally
+            {
+                device5.Dispose();
+            }
+        }
+#else
         /// <summary>
         ///   Initializes a new instance of the <see cref="FenceHelper"/> class, creating
         ///   a Direct3D 12 fence for GPU synchronization.
@@ -49,19 +83,20 @@ public unsafe partial class GraphicsDevice
         public FenceHelper(GraphicsDevice graphicsDevice)
         {
             // Fences for next frame and resource cleaning
-            HResult result = graphicsDevice.nativeDevice->CreateFence(InitialValue: 0, FenceFlags.None, out ComPtr<ID3D12Fence> gfxFence);
+            HResult result = graphicsDevice.nativeDevice->CreateFence(InitialValue: 0, FenceFlags.None, out ComPtr<NativeFence> gfxFence);
 
             if (result.IsFailure)
                 result.Throw();
 
             fence = gfxFence.Handle;
         }
+#endif
 
 
         /// <summary>
-        ///   Gets the Direct3D 12 fence, for a queue that waits for one of its values.
+        ///   Gets the native fence, for a queue or a context that waits for one of its values.
         /// </summary>
-        internal ID3D12Fence* NativeFence => fence;
+        internal NativeFence* NativeFence => fence;
 
         /// <summary>
         ///   Gets the fence value the next <see cref="Signal"/> will use.
@@ -69,7 +104,7 @@ public unsafe partial class GraphicsDevice
         public ulong NextFenceValue => Volatile.Read(ref nextFenceValue);
 
         /// <summary>
-        ///   Gets the last fence value a Command Queue was asked to signal, or 0 if none was.
+        ///   Gets the last fence value the GPU was asked to signal, or 0 if none was.
         /// </summary>
         public ulong LastSignaledValue => Volatile.Read(ref lastSignaledValue);
 
@@ -85,7 +120,7 @@ public unsafe partial class GraphicsDevice
 
 
         /// <summary>
-        ///   Determines whether the specified fence value has been completed by a Command Queue.
+        ///   Determines whether the GPU has completed the specified fence value.
         /// </summary>
         /// <param name="fenceValue">The fence value to check for completion.</param>
         /// <returns>
@@ -102,8 +137,8 @@ public unsafe partial class GraphicsDevice
         }
 
         /// <summary>
-        ///   Waits for the specified fence value to be signaled by a Command Queue, blocking
-        ///   the calling thread up to <paramref name="millisecondsTimeout"/>.
+        ///   Waits for the GPU to complete the specified fence value, blocking the calling thread up to
+        ///   <paramref name="millisecondsTimeout"/>.
         /// </summary>
         /// <param name="fenceValue">The fence value to wait for.</param>
         /// <param name="millisecondsTimeout">
@@ -123,7 +158,7 @@ public unsafe partial class GraphicsDevice
 
             ThrowIfNotSignaled(fenceValue);
 
-            // TODO: D3D12: In case of concurrency, this lock could end up blocking too long a second thread with lower fenceValue than the first one
+            // TODO: In case of concurrency, this lock could end up blocking too long a second thread with lower fenceValue than the first one
             lock (lockObject)
             {
                 var localFenceEvent = fenceEvent ??= new AutoResetEvent(initialState: false);
@@ -146,6 +181,18 @@ public unsafe partial class GraphicsDevice
         /// </summary>
         internal ulong GetCompletedValue() => fence->GetCompletedValue();
 
+#if STRIDE_GRAPHICS_API_DIRECT3D11
+        /// <summary>
+        ///   Signals <see cref="NextFenceValue"/> after the commands recorded so far on the immediate context, then
+        ///   increments it. Only the render thread calls it, as it uses the context.
+        /// </summary>
+        /// <param name="context">The immediate context.</param>
+        /// <returns>The sync point of the signaled value.</returns>
+        internal GpuSyncPoint Signal(ID3D11DeviceContext4* context)
+        {
+            var fenceValue = nextFenceValue;
+            HResult result = context->Signal(fence, fenceValue);
+#else
         /// <summary>
         ///   Signals <see cref="NextFenceValue"/> from the GPU (i.e., using a Command Queue), then increments it.
         ///   Only the <see cref="CommandQueue"/> that owns the fence calls it, under its lock.
@@ -156,6 +203,7 @@ public unsafe partial class GraphicsDevice
         {
             var fenceValue = nextFenceValue;
             HResult result = nativeCommandQueue->Signal(fence, fenceValue);
+#endif
 
             if (result.IsFailure)
                 result.Throw();

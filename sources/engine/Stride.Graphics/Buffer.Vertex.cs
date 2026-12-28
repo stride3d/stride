@@ -43,17 +43,15 @@ namespace Stride.Graphics
             /// </summary>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="bufferSize">Size of the Buffer in bytes.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <param name="additionalFlags">
             ///   Additional Buffer flags, combined with <see cref="BufferFlags.VertexBuffer"/>.
             /// </param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
             [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
-            public static Buffer New(GraphicsDevice device, int bufferSize, GraphicsResourceUsage usage = GraphicsResourceUsage.Default, BufferFlags additionalFlags = BufferFlags.None)
+            public static Buffer New(GraphicsDevice device, int bufferSize, CpuAccess cpuAccess = CpuAccess.None, BufferFlags additionalFlags = BufferFlags.None)
             {
-                return Buffer.New(device, bufferSize, BufferFlags.VertexBuffer | additionalFlags, usage);
+                return Buffer.New(device, bufferSize, BufferFlags.VertexBuffer | additionalFlags, cpuAccess);
             }
 
             /// <summary>
@@ -61,13 +59,11 @@ namespace Stride.Graphics
             /// </summary>
             /// <typeparam name="T">Type of the data stored in the Buffer.</typeparam>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
             {
-                return Buffer.New<T>(device, elementCount: 1, BufferFlags.VertexBuffer, usage);
+                return Buffer.New<T>(device, elementCount: 1, BufferFlags.VertexBuffer, cpuAccess);
             }
 
             /// <summary>
@@ -76,13 +72,11 @@ namespace Stride.Graphics
             /// <typeparam name="T">Type of the data stored in the Buffer.</typeparam>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="value">The value to initialize the Vertex buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Immutable"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
             {
-                return Buffer.New(device, in value, BufferFlags.VertexBuffer, usage);
+                return Buffer.New(device, in value, BufferFlags.VertexBuffer, cpuAccess);
             }
 
             /// <summary>
@@ -91,17 +85,15 @@ namespace Stride.Graphics
             /// <typeparam name="T">Type of the data stored in the Buffer.</typeparam>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="data">The data to initialize the Vertex buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Immutable"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <param name="additionalFlags">
             ///   Additional Buffer flags. For example, <see cref="BufferFlags.ShaderResource"/> | <see cref="BufferFlags.RawBuffer"/>
             ///   lets shaders read the vertices as a <c>ByteAddressBuffer</c> (the data size must then be a multiple of 4 bytes).
             /// </param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, T[] data, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable, BufferFlags additionalFlags = BufferFlags.None) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, T[] data, CpuAccess cpuAccess = CpuAccess.None, BufferFlags additionalFlags = BufferFlags.None) where T : unmanaged
             {
-                return Buffer.New(device, (ReadOnlySpan<T>) data, BufferFlags.VertexBuffer | additionalFlags, PixelFormat.None, usage);
+                return Buffer.New(device, (ReadOnlySpan<T>) data, BufferFlags.VertexBuffer | additionalFlags, PixelFormat.None, cpuAccess);
             }
 
             /// <summary>
@@ -110,13 +102,11 @@ namespace Stride.Graphics
             /// <typeparam name="T">Type of the data stored in the Buffer.</typeparam>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="vertexCount">The number of vertices in this Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Default"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, int vertexCount, GraphicsResourceUsage usage = GraphicsResourceUsage.Default) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, int vertexCount, CpuAccess cpuAccess = CpuAccess.None) where T : unmanaged
             {
-                return Buffer.New<T>(device, vertexCount, BufferFlags.VertexBuffer, usage);
+                return Buffer.New<T>(device, vertexCount, BufferFlags.VertexBuffer, cpuAccess);
             }
 
             /// <summary>
@@ -124,13 +114,11 @@ namespace Stride.Graphics
             /// </summary>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="data">The data to initialize the Vertex buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Immutable"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer New(GraphicsDevice device, ReadOnlySpan<byte> data, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable)
+            public static Buffer New(GraphicsDevice device, ReadOnlySpan<byte> data, CpuAccess cpuAccess = CpuAccess.None)
             {
-                return Buffer.New(device, data, elementSize: 0, BufferFlags.VertexBuffer, PixelFormat.None, usage);
+                return Buffer.New(device, data, elementSize: 0, BufferFlags.VertexBuffer, PixelFormat.None, cpuAccess);
             }
 
             /// <summary>
@@ -138,14 +126,12 @@ namespace Stride.Graphics
             /// </summary>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="dataPointer">The data pointer to the data to initialize the Vertex buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Immutable"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.None"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
             [Obsolete("This method is obsolete. Use the span-based methods instead")]
-            public static Buffer New(GraphicsDevice device, DataPointer dataPointer, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable)
+            public static Buffer New(GraphicsDevice device, DataPointer dataPointer, CpuAccess cpuAccess = CpuAccess.None)
             {
-                return Buffer.New(device, dataPointer, elementSize: 0, BufferFlags.VertexBuffer, usage);
+                return Buffer.New(device, dataPointer, elementSize: 0, BufferFlags.VertexBuffer, cpuAccess);
             }
         }
     }

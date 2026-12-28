@@ -25,7 +25,7 @@ public class TestVulkanDeferredRelease : BackendTestGameBase
         for (var frame = 0; frame < FrameCount; frame++)
         {
             // Cleared on the GPU when created, so that the GPU uses it in this frame
-            game.FrameGameSystem.Draw(frame, () => Buffer.New(game.GraphicsDevice, BufferSize, BufferFlags.None, GraphicsResourceUsage.Default).Dispose());
+            game.FrameGameSystem.Draw(frame, () => Buffer.New(game.GraphicsDevice, BufferSize, BufferFlags.None, CpuAccess.None).Dispose());
         }
 
         game.FrameGameSystem.Draw(FrameCount, () =>

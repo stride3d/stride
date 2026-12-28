@@ -157,13 +157,13 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                 if (lightSpot.ProjectiveTexture != null)    // If no projection texture has been supplied, we render the regular cone:
                 {
                     indices = BuildRectangleIndexBuffer();
-                    vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[9], GraphicsResourceUsage.Dynamic);
+                    vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[9]);
                     RebuildRectangleVertexBuffer(commandList, lightSpot);
                 }
                 else    // If a projection texture has been supplied, we render a rectangular frustum instead:
                 {
                     indices = BuildConeIndexBuffer();
-                    vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[4 * Tesselation + 1], GraphicsResourceUsage.Dynamic);
+                    vertexBuffer = Buffer.Vertex.New(graphicsDevice, new VertexPositionNormalTexture[4 * Tesselation + 1]);
                     RebuildConeVertexBuffer(commandList, lightSpot);
                 }
 
@@ -188,11 +188,10 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                 }
             }
 
-            private unsafe void RebuildConeVertexBuffer(CommandList commandList, LightSpot lightSpot)
+            // Written when the light changes, and read every frame
+            private void RebuildConeVertexBuffer(CommandList commandList, LightSpot lightSpot)
             {
-                var mappedVertices = commandList.MapSubResource(vertexBuffer, 0, MapMode.WriteDiscard);
-                var vertexPointer = mappedVertices.DataBox.DataPointer;
-                var vertex = (VertexPositionNormalTexture*)vertexPointer;
+                Span<VertexPositionNormalTexture> vertex = stackalloc VertexPositionNormalTexture[4 * Tesselation + 1];
 
                 // the two ring
                 var angleOuter = Math.Max(lightSpot.AngleInner, lightSpot.AngleOuter);
@@ -210,14 +209,12 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                 vertex[4 * Tesselation].Position = Vector3.Zero;
                 vertex[4 * Tesselation].Normal = new Vector3(0, 0, -1);
 
-                commandList.UnmapSubResource(mappedVertices);
+                vertexBuffer.SetData<VertexPositionNormalTexture>(commandList, vertex);
             }
 
-            private unsafe void RebuildRectangleVertexBuffer(CommandList commandList, LightSpot lightSpot)
+            private void RebuildRectangleVertexBuffer(CommandList commandList, LightSpot lightSpot)
             {
-                var mappedVertices = commandList.MapSubResource(vertexBuffer, 0, MapMode.WriteDiscard);
-                var vertexPointer = mappedVertices.DataBox.DataPointer;
-                var vertex = (VertexPositionNormalTexture*)vertexPointer;
+                Span<VertexPositionNormalTexture> vertex = stackalloc VertexPositionNormalTexture[9];
 
                 Vector3 normal = new Vector3(0, 0, -1);
 
@@ -261,7 +258,7 @@ namespace Stride.Assets.Editor.AssetEditors.Gizmos
                 vertex[8].Position = new Vector3(-projectionPlaneX, projectionPlaneY, -projectionPlaneDistance);
                 vertex[8].Normal = normal;
 
-                commandList.UnmapSubResource(mappedVertices);
+                vertexBuffer.SetData<VertexPositionNormalTexture>(commandList, vertex);
             }
 
             private static int[] BuildConeIndexBuffer()

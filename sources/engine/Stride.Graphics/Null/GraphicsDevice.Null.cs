@@ -83,9 +83,13 @@ namespace Stride.Graphics
         /// Executes a deferred command list.
         /// </summary>
         /// <param name="commandList">The deferred command list.</param>
-        public void ExecuteCommandList(CompiledCommandList commandList)
+        /// <returns>
+        ///   The sync point of the submission: once it is completed, the GPU has run the commands of the Command List.
+        /// </returns>
+        public GpuSyncPoint ExecuteCommandList(CompiledCommandList commandList)
         {
             NullHelper.ToImplement();
+            return default;
         }
 
         /// <summary>
@@ -93,9 +97,13 @@ namespace Stride.Graphics
         /// </summary>
         /// <param name="count">Number of command lists to execute.</param>
         /// <param name="commandLists">The deferred command lists.</param>
-        public void ExecuteCommandLists(int count, CompiledCommandList[] commandLists)
+        /// <returns>
+        ///   The sync point of the submission: once it is completed, the GPU has run the commands of the Command Lists.
+        /// </returns>
+        public GpuSyncPoint ExecuteCommandLists(int count, CompiledCommandList[] commandLists)
         {
             NullHelper.ToImplement();
+            return default;
         }
 
         /// <summary>
