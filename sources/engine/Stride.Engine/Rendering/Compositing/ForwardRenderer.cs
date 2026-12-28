@@ -789,20 +789,20 @@ namespace Stride.Rendering.Compositing
 
             commandList.SetRenderTargets(depthStencilView: null, commandList.RenderTargets);
 
-            var depthStencilROCached = context.Resolver.GetDepthStencilAsRenderTarget(depthStencil, this.depthStencilROCached);
-            if (depthStencilROCached != this.depthStencilROCached)
+            var depthStencilRO = context.Resolver.GetDepthStencilAsRenderTarget(depthStencil, depthStencilROCached);
+            // The depth buffer itself, which isn't ours to dispose, when the device has no read-only views
+            if (depthStencilRO != depthStencil && depthStencilRO != depthStencilROCached)
             {
-                // Dispose cached view
-                this.depthStencilROCached?.Dispose();
-                this.depthStencilROCached = depthStencilROCached;
+                depthStencilROCached?.Dispose();
+                depthStencilROCached = depthStencilRO;
             }
 
             // Move the depth buffer to the read-only layout so it can be depth-tested and sampled
             // at the same time (no transition on the copy fallback, where the writable view stays bound)
-            if (depthStencilROCached.IsDepthStencilReadOnly)
+            if (depthStencilRO.IsDepthStencilReadOnly)
                 commandList.ResourceBarrierTransition(depthStencil, BarrierLayout.DepthStencilRead);
 
-            commandList.SetRenderTargets(depthStencilROCached, commandList.RenderTargets);
+            commandList.SetRenderTargets(depthStencilRO, commandList.RenderTargets);
 
             return depthStencilSRV;
         }
