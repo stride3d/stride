@@ -72,7 +72,7 @@ internal sealed class UITestHost
     private readonly string? testClassName;
     private readonly string outputDir;
     private StreamWriter? logWriter;
-    private readonly List<string> capturedNames = new();
+    private readonly List<(string Name, float? Threshold)> captures = new();
     // A failed capture doesn't stop the fixture; done.json lists it and the test fails on it
     private readonly List<(string Name, string Error)> failedCaptures = new();
     private string lastSeenWindowsSummary = "";
@@ -228,7 +228,7 @@ internal sealed class UITestHost
             var payload = new
             {
                 status,
-                screenshots = capturedNames.Select(n => new { name = n, claudeFallback = true }),
+                screenshots = captures.Select(c => new { name = c.Name, threshold = c.Threshold, claudeFallback = true }),
                 failedScreenshots = failedCaptures.Select(f => new { name = f.Name, error = f.Error }),
                 exception = exceptionInfo,
             };
@@ -554,7 +554,7 @@ internal sealed class UITestHost
                 var path = Path.Combine(host.outputDir, ScreenshotsDir, name + ".png");
                 if (hwnd == IntPtr.Zero) throw new InvalidOperationException("Window has no HWND yet.");
                 await GraphicsCaptureClient.CaptureToPngAsync(hwnd, path, WaitForWpfPresent).ConfigureAwait(false);
-                host.capturedNames.Add(name);
+                host.captures.Add((name, null));
             }
             catch (Exception ex)
             {
@@ -695,7 +695,7 @@ internal sealed class UITestHost
                 win.UpdateLayout();
             }, DispatcherPriority.Render).Task.ConfigureAwait(false);
 
-        public async Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900)
+        public async Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900, float? threshold = null)
         {
             host.Log($"CapturePanel: id='{idOrTitle}' name='{name}' size={width}x{height}");
             var path = Path.Combine(host.outputDir, ScreenshotsDir, name + ".png");
@@ -731,7 +731,7 @@ internal sealed class UITestHost
                 // embedded scene preview's swap-chain.
                 await GraphicsCaptureClient.CaptureToPngAsync(hwnd, path, WaitForWpfPresent).ConfigureAwait(false);
                 host.Log($"CapturePanel: wrote → {path}");
-                host.capturedNames.Add(name);
+                host.captures.Add((name, threshold));
             }
             catch (Exception ex)
             {
@@ -900,7 +900,7 @@ internal sealed class UITestHost
             try
             {
                 await GraphicsCaptureClient.CaptureToPngAsync(hwnd, path).ConfigureAwait(false);
-                host.capturedNames.Add(name);
+                host.captures.Add((name, null));
                 host.Log($"ScreenshotHwnd: wrote → {path}");
             }
             catch (Exception ex) { host.CaptureFailed(name, ex); }
