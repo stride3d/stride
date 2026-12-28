@@ -55,6 +55,8 @@ namespace Stride.Games
         private readonly AutoResetEvent suspendDrained = new AutoResetEvent(false);
         private volatile bool lifecyclePending;
         private bool pendingActivate, pendingDeactivate, pendingForeground, pendingBackground;
+        // The thread that runs the game loop: NotifyAppBackground can't wait on it from that thread.
+        private int gameThreadId;
 
         public string FullName { get; protected set; } = string.Empty;
 
@@ -182,6 +184,8 @@ namespace Stride.Games
 
         private void OnInitCallback()
         {
+            gameThreadId = Environment.CurrentManagedThreadId;
+
             // If/else outside of try-catch to separate user-unhandled exceptions properly
             var unhandledException = game.UnhandledExceptionInternal;
             if (unhandledException != null)
@@ -263,13 +267,25 @@ namespace Stride.Games
         protected void NotifyAppForeground() => QueueAppLifecycle(foreground: true);
 
         /// <summary>
-        /// The app is entering the background. Marshalled to the game thread, then blocks (bounded)
-        /// until the GPU has been drained, since the OS may freeze the process right after.
+        /// The app is entering the background. Marshalled to the game thread, or run inline when already on it;
+        /// returns once the GPU has been drained (bounded), since the OS may freeze the process right after.
         /// </summary>
         protected void NotifyAppBackground()
         {
+            // A game that is not running has nothing in flight, and no loop to drain it.
+            if (!game.IsRunning)
+                return;
+
             suspendDrained.Reset();
             QueueAppLifecycle(background: true);
+
+            // iOS posts the notification on the main thread from inside the game loop's event pump:
+            // the loop can't reach the drain while this thread waits, so drain here, on the loop's own thread.
+            if (Environment.CurrentManagedThreadId == gameThreadId)
+            {
+                ProcessPendingAppLifecycle();
+                return;
+            }
 
             // Wait for the game thread to drain on the render thread (correct Vulkan ordering).
             // If the loop is already parked and doesn't reach the drain in time, fall back to a
