@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/test-launcher-update.yml'
+      - '.github/actions/runner-folders/**'
       - 'sources/assets/Stride.Core.Packages/**'
       - 'sources/launcher/MacAppStub/**'
       - 'sources/launcher/Stride.Launcher/**'

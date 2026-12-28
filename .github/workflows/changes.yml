@@ -210,6 +210,9 @@ jobs:
               - 'nuget.config'
               # The workflows of the jobs it gates, their actions and the auditor the ApiNeutral job runs: an
               # edit runs them
+              - '.github/workflows/build-windows-runtime.yml'
+              - '.github/workflows/build-linux-runtime.yml'
+              - '.github/workflows/build-android.yml'
               - '.github/workflows/test-windows-game-api-neutral.yml'
               - '.github/workflows/test-windows-game.yml'
               - '.github/workflows/test-windows-simple.yml'
@@ -223,6 +226,8 @@ jobs:
               - '.github/actions/setup-vulkan-windows/**'
               - '.github/actions/stride-checkout/**'
               - '.github/actions/stride-workload/**'
+              - '.github/actions/unpublished-packages/**'
+              - '.github/actions/use-sdk/**'
               - 'build/tools/ParallelBuildAuditor/**'
             # What only the Simple test jobs need, on top of runtime: the folders of the projects the
             # sources/Stride.Tests.Simple*.slnf filters build that runtime doesn't cover (only Linux has the Quantum tests)
@@ -248,9 +253,11 @@ jobs:
               - 'global.json'
               - 'nuget.config'
               - '.github/workflows/build-build-tasks.yml'
+              - '.github/actions/lfs-pull/**'
               - '.github/actions/runner-folders/**'
               - '.github/actions/stride-checkout/**'
               - '.github/actions/unpublished-packages/**'
+              - '.github/actions/use-sdk/**'
             ios:
               - 'sources/engine/**'
               - 'sources/plugins/**'
@@ -264,6 +271,12 @@ jobs:
               - 'sources/Directory.*'
               - 'global.json'
               - 'nuget.config'
+              - '.github/workflows/build-ios.yml'
+              - '.github/actions/lfs-pull/**'
+              - '.github/actions/runner-folders/**'
+              - '.github/actions/stride-checkout/**'
+              - '.github/actions/stride-workload/**'
+              - '.github/actions/unpublished-packages/**'
             # Strictly iOS-specific paths: shared engine / MoltenVK / AVFoundation code is
             # already covered per-PR by macOS-Tests-Game on the cheaper macOS-vs-iOS surface.
             ios-tests:
@@ -282,6 +295,7 @@ jobs:
               - '.github/actions/lfs-pull/**'
               - '.github/actions/stride-checkout/**'
               - '.github/actions/stride-workload/**'
+              - '.github/actions/unpublished-packages/**'
             android:
               - 'sources/engine/Stride.Games/**'
               - 'sources/**/*.Android.*'
@@ -299,6 +313,7 @@ jobs:
               - '.github/actions/lfs-pull/**'
               - '.github/actions/stride-checkout/**'
               - '.github/actions/stride-workload/**'
+              - '.github/actions/unpublished-packages/**'
             full:
               - 'sources/**'
               # The full build compiles them too, but the job of the editor filter already does
@@ -312,14 +327,19 @@ jobs:
               - 'tests/infra/Stride.*/**'
               - 'tests/enduser/Stride.Templates.Tests/**'
               - 'Stride.slnx'
-              # The workflows of the full build and of the WPF editor tests, their coverage settings, their actions, and
-              # the check the build runs: an edit runs them
+              # The workflows of the jobs it gates (runtime also starts the assembly processor's), their coverage
+              # settings, their actions, and the check the full build runs: an edit runs them
               - '.github/workflows/build-windows-full.yml'
+              - '.github/workflows/build-vspackage.yml'
+              - '.github/workflows/build-assembly-processor.yml'
               - '.github/workflows/test-editor-wpf.yml'
               - 'tests/coverage.runsettings'
               - '.github/actions/coverage-lane/**'
               - '.github/actions/lfs-pull/**'
               - '.github/actions/runner-folders/**'
+              - '.github/actions/stride-checkout/**'
+              - '.github/actions/unpublished-packages/**'
+              - '.github/actions/use-sdk/**'
               - 'build/check-graphics-api-compat.ps1'
             # The Avalonia editor job: the folders of the projects sources/Stride.Editor.Avalonia.slnf builds,
             # engine included (the filter compiles it, and the editor tests run on top of it), and its build inputs
@@ -353,6 +373,8 @@ jobs:
               - '.github/actions/lfs-pull/**'
               - '.github/actions/coverage-lane/**'
               - '.github/actions/runner-folders/**'
+              - '.github/actions/unpublished-packages/**'
+              - '.github/actions/use-sdk/**'
             # What can change a picture of the WPF Game Studio: 'false' only when every file is Avalonia or documentation
             gamestudio-wpf:
               - '**'

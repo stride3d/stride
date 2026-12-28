@@ -20,11 +20,13 @@ on:
           - Debug
           - Release
   pull_request:
-    # Build-logic paths only: the places engine-compat regressions actually come from.
+    # Only build logic, where engine-compat regressions actually come from, and this workflow with its actions.
     paths:
       - 'sources/sdk/**'
       - 'sources/native/**'
       - '.github/workflows/build-windows-full-msbuild.yml'
+      - '.github/actions/lfs-pull/**'
+      - '.github/actions/runner-folders/**'
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
