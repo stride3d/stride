@@ -69,12 +69,11 @@ namespace Stride.Games
             if (window != null)
             {
                 window.FullscreenIsBorderlessWindow = FullscreenIsBorderlessWindow;
-                // A window that covers the screen keeps its size; on iOS, SDL lays out a full-screen window again at each size set, which resizes it and loops back here.
-                var canResize = !WindowAlwaysCoversScreen && clientWidth > 0 && clientHeight > 0 && window.WindowState != FormWindowState.Minimized;
+                var canResize = clientWidth > 0 && clientHeight > 0 && window.WindowState != FormWindowState.Minimized;
                 if (deviceChangeWillBeFullScreen.Value) //windowed to fullscreen
                 {
                     if (canResize)
-                        window.ClientSize = new Size2(clientWidth, clientHeight);
+                        SetClientSize(clientWidth, clientHeight);
                     window.IsFullScreen = true;
                 }
                 else //fullscreen to windowed or window resize
@@ -82,7 +81,7 @@ namespace Stride.Games
                     if (!WindowAlwaysCoversScreen)
                         window.IsFullScreen = false;
                     if (canResize)
-                        window.ClientSize = new Size2(clientWidth, clientHeight);
+                        SetClientSize(clientWidth, clientHeight);
                     // Only restore the windowed position when actually leaving fullscreen. On plain
                     // resizes the get/set round-trip is not symmetric about the decoration frame on
                     // X11 reparenting WMs, so restoring it every resize walks the window up-left.
@@ -120,7 +119,7 @@ namespace Stride.Games
 
             windowHandle = new WindowHandle(AppContextType.DesktopSDL, window, window.Handle);
 
-            window.ClientSize = new Size2(width, height);
+            SetClientSize(width, height);
 
             window.MouseEnterActions += WindowOnMouseEnterActions;   
             window.MouseLeaveActions += WindowOnMouseLeaveActions;
@@ -301,7 +300,14 @@ namespace Stride.Games
 
         internal override void Resize(int width, int height)
         {
-            window.ClientSize = new Size2(width, height);
+            SetClientSize(width, height);
+        }
+
+        private void SetClientSize(int width, int height)
+        {
+            // On iOS, SDL answers any size set on its full-screen window by resizing it to the screen in portrait, until UIKit lays it out again.
+            if (!WindowAlwaysCoversScreen)
+                window.ClientSize = new Size2(width, height);
         }
 
         public override bool AllowUserResizing
