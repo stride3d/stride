@@ -3,11 +3,15 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using AvaloniaEdit;
-using Stride.Core.Presentation.Avalonia.Commands;
+using AvaloniaEdit.Rendering;
 using AvaloniaEdit.TextMate;
+using Stride.Core.Presentation.Avalonia.Commands;
 using TextMateSharp.Grammars;
+using TextMateSharp.Model;
 
 namespace Stride.Core.Presentation.Avalonia.Controls;
 
@@ -21,15 +25,21 @@ namespace Stride.Core.Presentation.Avalonia.Controls;
 /// </remarks>
 public sealed class CodeTextEditor : TextEditor, IEditCommandHandler
 {
+    // The code fonts of Windows, macOS and the Linux distributions. By name: in a list, Avalonia skips the generic "monospace".
+    private static readonly FontFamily CodeFont = new("Consolas, Menlo, DejaVu Sans Mono, Liberation Mono, Noto Sans Mono, Courier New");
+
     private readonly RegistryOptions registryOptions;
     private readonly TextMate.Installation textMate;
     private bool isLoadingText;
 
     public CodeTextEditor()
     {
+        FontFamily = CodeFont;
         ShowLineNumbers = true;
         WordWrap = false;
         registryOptions = new RegistryOptions(HighlightingTheme);
+        // InstallTextMate uses the transformer that is already there
+        TextArea.TextView.LineTransformers.Add(new ColoringTransformer(TextArea.TextView));
         textMate = this.InstallTextMate(registryOptions);
         textMate.SetGrammar(registryOptions.GetScopeByLanguageId(registryOptions.GetLanguageByExtension(".cs").Id));
         TextChanged += OnTextChanged;
@@ -143,5 +153,34 @@ public sealed class CodeTextEditor : TextEditor, IEditCommandHandler
     {
         if (!isLoadingText)
             TextEdited?.Invoke(this, Text);
+    }
+
+    /// <summary>
+    /// Redraws each line whose colors changed. The highlighting runs on its own thread, and AvaloniaEdit only redraws the lines
+    /// that were visible after the last layout: a line of a new text could stay without colors.
+    /// </summary>
+    /// <remarks>
+    /// Can go once AvaloniaEdit chooses the lines to redraw on the UI thread, as here.
+    /// </remarks>
+    private sealed class ColoringTransformer(TextView textView) : TextMateColoringTransformer(textView, null), IModelTokensChangedListener
+    {
+        void IModelTokensChangedListener.ModelTokensChanged(ModelTokensChangedEvent e)
+        {
+            if (e.Ranges is not { Count: > 0 } ranges)
+                return;
+
+            var firstLine = ranges.Min(x => x.FromLineNumber);
+            var lastLine = ranges.Max(x => x.ToLineNumber);
+            Dispatcher.UIThread.Post(() =>
+            {
+                // The text may have become shorter since
+                if (textView.Document is not { } document || firstLine > document.LineCount)
+                    return;
+
+                var start = document.GetLineByNumber(Math.Max(firstLine, 1)).Offset;
+                var end = document.GetLineByNumber(Math.Clamp(lastLine, 1, document.LineCount)).EndOffset;
+                textView.Redraw(start, end - start);
+            });
+        }
     }
 }

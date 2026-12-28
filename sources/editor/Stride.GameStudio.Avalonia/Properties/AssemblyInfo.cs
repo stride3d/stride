@@ -4,3 +4,4 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Stride.GameStudio.Avalonia.Tests")]
+[assembly: InternalsVisibleTo("Stride.Editor.Avalonia.ScreenshotTests")]

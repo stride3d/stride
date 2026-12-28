@@ -1,0 +1,25 @@
+# Avalonia Game Studio screenshot tests
+
+Each test runs one or more scenarios of [Scenarios.cs](Scenarios.cs), each in a Game Studio of its own, and compares pictures of its windows with `baselines/<first scenario>/<picture>.png`. Game Studio runs headless: it draws in memory, without a window system, so the tests also run with a locked screen.
+
+Only `RealWindow` opens Game Studio on the desktop, as users see it. On Windows, it also checks that the scene goes to the window through the GPU; Lavapipe on Linux can't do that. The test needs a screen larger than 1920x1080. To leave it out, add `--filter "DisplayName!~RealWindow"`.
+
+```
+dotnet test tests/editor/Stride.Editor.Avalonia.ScreenshotTests
+```
+
+The pictures and the games of the last run are in `bin/editor-tests/avalonia/<first scenario>/`. Linux needs a Vulkan driver and a display server (`Xvfb` is enough), as the game tests do.
+
+## Graphics API
+
+On Windows, Game Studio renders with Direct3D 11. To run the tests on another API that `StrideGraphicsApis` lists (`build/Stride.Local.props`), add `-e STRIDE_GRAPHICS_API=Direct3D12` (or `Vulkan`). Leave `RealWindow` out then: Avalonia only shares the frames of Direct3D 11 on Windows.
+
+## Baselines
+
+There is one set for every system and graphics API, taken on Windows with Direct3D 11. The code editor draws with Liberation Mono there, not with the code font of the system. The comparison ([Picture.cs](Picture.cs)) accepts the differences in text smoothing between systems, and also a short label that moves by one pixel. It does not accept a missing icon, or one that lost its color.
+
+To update a baseline, look at the new picture, then copy it over the old one. Take it from the `editor-avalonia-pictures-Windows-Direct3D11` artifact of the CI run, or from a local run on Windows. Put the new baseline in the commit that changed the picture.
+
+## New scenario
+
+Add it to `Scenarios.All`, and its name to `EditorScreenshotTests`. The first run fails because it has no baseline, and says where the picture is. What depends on the machine, such as a path, is painted over: pass its control to `CaptureAsync`.

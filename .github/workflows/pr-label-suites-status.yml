@@ -22,6 +22,7 @@ env:
     {
       "enduser": "EndUser-Suite",
       "editor": "GameStudio-Screenshots-Suite",
+      "editor-avalonia": "GameStudio-Avalonia-Screenshots-Suite",
       "ios": "iOS-Suite",
       "android": "Android-Suite"
     }

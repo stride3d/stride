@@ -1,0 +1,194 @@
+// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
+// Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
+
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Headless;
+using Avalonia.Media.Imaging;
+using Avalonia.Rendering.Composition;
+using Stride.Assets.Editor.ViewModels;
+using Stride.Core.Assets;
+using Stride.Core.Assets.Editor.Services;
+using Stride.Core.Assets.Editor.ViewModels.Progress;
+using Stride.Core.Diagnostics;
+using Stride.Editor.Build;
+using Stride.GameStudio.Avalonia.ViewModels;
+using Stride.GameStudio.Avalonia.Views;
+
+namespace Stride.Editor.Avalonia.ScreenshotTests;
+
+/// <summary>
+/// Drives the Game Studio of this process for a scenario: waits, clicks and pictures.
+/// </summary>
+internal sealed class EditorDriver(string screenshotDirectory, bool isHeadless)
+{
+    private readonly Stopwatch clock = Stopwatch.StartNew();
+
+    private static IClassicDesktopStyleApplicationLifetime Lifetime => (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
+
+    /// <summary>
+    /// Runs a scenario, closes Game Studio and ends the process: with 1 when something failed, and a picture of each open window.
+    /// </summary>
+    public async Task RunAsync(Func<EditorDriver, Task> scenario)
+    {
+        var exitCode = 0;
+        try
+        {
+            await scenario(this);
+            Log("closing Game Studio");
+            foreach (var dialog in Lifetime.Windows.Where(x => x != Lifetime.MainWindow).ToList())
+                dialog.Close();
+            Lifetime.MainWindow?.Close();
+            await WaitForAsync("Game Studio to close", () => Lifetime.Windows.Count == 0, 60);
+        }
+        catch (Exception e)
+        {
+            exitCode = 1;
+            Log($"FAILED: {e}");
+            foreach (var window in Lifetime.Windows.ToList())
+            {
+                using var picture = await DrawAsync(window);
+                picture.Save(Path.Combine(screenshotDirectory, "..", $"failed-{window.GetType().Name}.png"));
+            }
+        }
+        Lifetime.Shutdown(exitCode);
+    }
+
+    /// <summary>
+    /// Waits for a condition. Fails at once when the progress window of an operation stays open: it shows errors to the user.
+    /// </summary>
+    public async Task WaitForAsync(string what, Func<bool> condition, int timeoutSeconds = 180)
+    {
+        var start = clock.Elapsed;
+        while (!condition())
+        {
+            foreach (var window in Lifetime.Windows.OfType<ProgressWindow>())
+            {
+                if (window.DataContext is WorkProgressViewModel { WorkDone: true } work && work.ShouldStayOpen())
+                    throw new InvalidOperationException($"'{work.Title}' failed: {string.Join(Environment.NewLine, work.Log.Messages.Where(x => x.Type >= LogMessageType.Warning).Select(x => x.Text))}");
+            }
+            if (clock.Elapsed - start > TimeSpan.FromSeconds(timeoutSeconds))
+                throw new TimeoutException($"Waited {timeoutSeconds} s for {what}. Open windows: {string.Join(", ", Lifetime.Windows.Select(x => $"{x.GetType().Name} '{x.Title}'"))}");
+            await Task.Delay(50);
+        }
+        Log($"{what}: after {(clock.Elapsed - start).TotalSeconds:F1} s");
+    }
+
+    public async Task<T> WaitForWindowAsync<T>(Func<T, bool>? condition = null) where T : Window
+    {
+        T? window = null;
+        await WaitForAsync(typeof(T).Name, () => (window = Lifetime.Windows.OfType<T>().FirstOrDefault(x => x.IsVisible && condition?.Invoke(x) != false)) is not null);
+        return window!;
+    }
+
+    public async Task ClickAsync(Window window, string buttonName)
+    {
+        var button = window.FindControl<Button>(buttonName)!;
+        await WaitForAsync($"{buttonName} to be enabled", () => button.IsEffectivelyEnabled && button.Bounds.Width > 0, 30);
+        ((IInvokeProvider)ControlAutomationPeer.CreatePeerForElement(button)).Invoke();
+    }
+
+    /// <summary>
+    /// Waits until the assets, the shaders and the thumbnails have been built and the scene shows them, for some time and some frames.
+    /// </summary>
+    public async Task WaitForIdleAsync(MainWindow window)
+    {
+        var session = ((MainViewModel)window.DataContext!).Session!;
+        var services = session.ServiceProvider;
+        var scene = session.EditorCollection.ActiveEditor as EntityHierarchyEditorViewModel;
+        var busy = clock.Elapsed;
+        var frames = 0;
+        var frame = Task.CompletedTask;
+        await WaitForAsync("the builds and the scene", () =>
+        {
+            // The game answers between two frames. The time alone is not enough: a frame that creates many pipelines can take seconds.
+            if (scene?.Controller is { } game && frame.IsCompleted)
+            {
+                frames++;
+                frame = game.InvokeAsync(() => { });
+            }
+            // Work comes in steps: a queue is empty for a moment before the next one fills
+            if (services.TryGet<AssetBuilderService>() is not { QueuedBuildUnitCount: 0 }
+                || services.TryGet<GameStudioBuilderService>() is not { PendingShaderCompilationCount: 0 }
+                || services.TryGet<IThumbnailService>() is not { PendingThumbnailCount: 0 }
+                || scene is { ViewOptions: null } or { CompilingAssets: true })
+            {
+                busy = clock.Elapsed;
+                frames = 0;
+            }
+            return clock.Elapsed - busy > TimeSpan.FromSeconds(3) && (scene is null || frames >= 20);
+        }, 300);
+    }
+
+    /// <summary>
+    /// Fails when the session has an object that could not be loaded, or a warning or an error in its "Asset errors" panel.
+    /// </summary>
+    public static async Task CheckAssetsAsync(MainWindow window)
+    {
+        // The panel shows its messages 500 ms after a change
+        await Task.Delay(1000);
+        var session = ((MainViewModel)window.DataContext!).Session!;
+        var problems = session.AllAssets
+            .SelectMany(asset => UnloadableObjectRemover.Discover(asset.Asset).Select(x => $"{asset.Url}: {x.MemberPath} could not be loaded"))
+            .Concat(session.AssetLog.FilteredMessages.Where(x => x.IsAtLeast(LogMessageType.Warning)).Select(x => $"{x.Type}: {x.Text}"))
+            .ToList();
+        if (problems.Count > 0)
+            throw new InvalidOperationException(string.Join(Environment.NewLine, problems));
+    }
+
+    /// <summary>
+    /// Saves a picture of a window, once two pictures in a row are the same.
+    /// </summary>
+    /// <param name="name">The name of the picture, and of its baseline.</param>
+    /// <param name="hidden">The controls whose content depends on the machine, painted over.</param>
+    public async Task CaptureAsync(Window window, string name, params Control[] hidden)
+    {
+        // No blinking caret
+        window.FocusManager?.Focus(null);
+        var path = Path.Combine(screenshotDirectory, name + ".png");
+        var start = clock.Elapsed;
+        Picture? last = null;
+        while (true)
+        {
+            using (var frame = await DrawAsync(window))
+            {
+                foreach (var control in hidden)
+                    PaintOver((WriteableBitmap)frame, new Rect(control.TranslatePoint(default, window)!.Value, control.Bounds.Size));
+                frame.Save(path);
+            }
+            var picture = Picture.Load(path);
+            if (last is not null && picture.CompareTo(last).IsMatch)
+                break;
+            if (clock.Elapsed - start > TimeSpan.FromSeconds(60))
+                throw new TimeoutException($"{name} still changes after 60 s: {picture.CompareTo(last!)}");
+            last = picture;
+            await Task.Delay(500);
+        }
+        Log($"picture {name}");
+    }
+
+    /// <summary>
+    /// Gets what a window shows. For a real window, the compositor draws it on the GPU, with the scene that the game shares with it.
+    /// </summary>
+    private async Task<Bitmap> DrawAsync(Window window)
+    {
+        if (isHeadless)
+            return window.CaptureRenderedFrame() ?? throw new InvalidOperationException($"{window.GetType().Name} drew nothing.");
+        var visual = ElementComposition.GetElementVisual(window)!;
+        return await visual.Compositor.CreateCompositionVisualSnapshot(visual, 1);
+    }
+
+    private static unsafe void PaintOver(WriteableBitmap frame, Rect area)
+    {
+        using var buffer = frame.Lock();
+        var pixels = PixelRect.FromRect(area, 1).Intersect(new PixelRect(buffer.Size));
+        for (var y = pixels.Y; y < pixels.Bottom; y++)
+            new Span<uint>((void*)(buffer.Address + y * buffer.RowBytes + pixels.X * sizeof(uint)), pixels.Width).Fill(0xFF808080);
+    }
+
+    private void Log(string message) => Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:F1}s {message}");
+}

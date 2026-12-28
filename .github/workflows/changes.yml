@@ -37,6 +37,10 @@ on:
         value: ${{ jobs.detect.outputs.full }}
       editor:
         value: ${{ jobs.detect.outputs.editor }}
+      gamestudio-wpf:
+        value: ${{ jobs.detect.outputs.gamestudio-wpf }}
+      gamestudio-avalonia:
+        value: ${{ jobs.detect.outputs.gamestudio-avalonia }}
 
 permissions:
   contents: read
@@ -56,6 +60,8 @@ jobs:
       android: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.android || 'true' }}
       full: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.full || 'true' }}
       editor: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.editor || 'true' }}
+      gamestudio-wpf: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.gamestudio-wpf || 'true' }}
+      gamestudio-avalonia: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.gamestudio-avalonia || 'true' }}
     steps:
       # From the PR, not from the event: a run queued while the PR was a draft, and its re-runs, carry the draft state
       # and labels of that time
@@ -190,6 +196,8 @@ jobs:
               - 'sources/sdk/**'
               - 'sources/assets/**'
               - 'sources/plugins/**'
+              # The Avalonia editor and its plugin views have a job of their own (the editor filter below)
+              - '!sources/**/*.Avalonia*/**/*'
               - 'sources/tests/Stride.XunitRunner/**'  # the test runner of the game and core tests
               - 'deps/**'
               - 'tests/**'
@@ -246,6 +254,7 @@ jobs:
             ios:
               - 'sources/engine/**'
               - 'sources/plugins/**'
+              - '!sources/**/*.Avalonia*/**/*'
               - 'sources/core/**'
               - 'sources/native/**'
               - 'sources/shared/**'
@@ -292,6 +301,9 @@ jobs:
               - '.github/actions/stride-workload/**'
             full:
               - 'sources/**'
+              # The full build compiles them too, but the job of the editor filter already does
+              - '!sources/**/*.Avalonia*/**/*'
+              - '!sources/Stride.Editor.Avalonia.sln*'
               - 'deps/**'
               # The SDK and the package sources
               - 'global.json'
@@ -341,3 +353,25 @@ jobs:
               - '.github/actions/lfs-pull/**'
               - '.github/actions/coverage-lane/**'
               - '.github/actions/runner-folders/**'
+            # What can change a picture of the WPF Game Studio: 'false' only when every file is Avalonia or documentation
+            gamestudio-wpf:
+              - '**'
+              - '!sources/**/*.Avalonia*/**/*'
+              - '!sources/Stride.Editor.Avalonia.sln*'
+              - '!tests/editor/Stride.Editor.Avalonia.ScreenshotTests/**'
+              - '!.github/workflows/test-editor-avalonia.yml'
+              - '!.github/workflows/test-gamestudio-avalonia-screenshots.yml'
+              - '!docs/**'
+              - '!**/*.md'
+            # The same for the Avalonia Game Studio: 'false' only when every file is WPF or documentation
+            gamestudio-avalonia:
+              - '**'
+              - '!sources/**/*.Wpf*/**/*'
+              - '!sources/editor/Stride.GameStudio/**'
+              - '!sources/editor/Stride.GameStudio.AutoTesting/**'
+              - '!sources/editor/Stride.GameStudio.Tests/**'
+              - '!tests/editor/Stride.Editor.Wpf.Tests/**'
+              - '!.github/workflows/test-editor-wpf.yml'
+              - '!.github/workflows/test-gamestudio-screenshots.yml'
+              - '!docs/**'
+              - '!**/*.md'
