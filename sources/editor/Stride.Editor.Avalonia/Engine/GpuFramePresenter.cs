@@ -282,7 +282,7 @@ internal sealed class GpuFramePresenter : IDisposable
         {
             if (exportableTexture == null && !ExportableTexture.IsSupported(commandList.GraphicsDevice))
             {
-                Fail($"The Vulkan device ({commandList.GraphicsDevice.Adapter.Description}) has no VK_KHR_external_memory_fd and VK_KHR_external_semaphore_fd.");
+                Fail($"The Vulkan device ({commandList.GraphicsDevice.Adapter.Description}) can't export textures and semaphores as POSIX file descriptors.");
                 return false;
             }
             // The compositor imported its own reference to the memory: this one can go

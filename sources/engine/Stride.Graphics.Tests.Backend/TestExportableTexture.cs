@@ -56,7 +56,7 @@ public class TestExportableTexture : BackendTestGameBase
         PerformTest(game =>
         {
             var device = game.GraphicsDevice;
-            Skip.IfNot(ExportableTexture.IsSupported(device), $"{device.Adapter.Description} has no VK_KHR_external_memory_fd and VK_KHR_external_semaphore_fd (lavapipe has none).");
+            Skip.IfNot(ExportableTexture.IsSupported(device), $"{device.Adapter.Description} can't export textures and semaphores as POSIX file descriptors (Lavapipe can't).");
 
             using var exportable = ExportableTexture.Create(device, Width, Height);
             Assert.Equal(Width, exportable.Texture.Width);

@@ -589,6 +589,7 @@
               <TextBlock Text="X" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding X, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -601,6 +602,7 @@
               <TextBlock Text="Y" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding Y, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -624,6 +626,7 @@
               <TextBlock Text="X" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding X, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -636,6 +639,7 @@
               <TextBlock Text="Y" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding Y, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -648,6 +652,7 @@
               <TextBlock Text="Z" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding Z, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -671,6 +676,7 @@
               <TextBlock Text="X" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding X, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -683,6 +689,7 @@
               <TextBlock Text="Y" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding Y, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -695,6 +702,7 @@
               <TextBlock Text="Z" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding Z, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -707,6 +715,7 @@
               <TextBlock Text="W" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding W, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -925,6 +934,7 @@
               <TextBlock Text="X" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding RectX, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -936,6 +946,7 @@
               <TextBlock Text="Y" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding RectY, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -947,6 +958,7 @@
               <TextBlock Text="W" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding RectWidth, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -958,6 +970,7 @@
               <TextBlock Text="H" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding RectHeight, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -995,6 +1008,7 @@
               <TextBlock Text="X" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding X, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -1007,6 +1021,7 @@
               <TextBlock Text="Y" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding Y, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -1019,6 +1034,7 @@
               <TextBlock Text="Z" Margin="3,0" MinWidth="12" VerticalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource WhiteBrush}"/>
               <sd:NumericTextBox Margin="-1" TextAlignment="Center"
                                  Value="{Binding Z, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                                 DecimalPlaces="{TemplateBinding DecimalPlaces}"
                                  PlaceholderText="{TemplateBinding PlaceholderText}"/>
             </DockPanel>
           </Border>
@@ -1036,54 +1052,70 @@
           <!-- first row -->
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M11, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M12, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M13, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M14, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <!-- second row -->
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M21, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M22, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M23, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M24, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <!-- third row -->
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M31, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M32, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M33, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M34, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <!-- fourth row -->
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M41, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M42, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M43, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
           <sd:NumericTextBox Margin="2" TextAlignment="Center"
                              Value="{Binding M44, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=Explicit}"
+                             DecimalPlaces="{TemplateBinding DecimalPlaces}"
                              PlaceholderText="{TemplateBinding PlaceholderText}"/>
         </UniformGrid>
       </ControlTemplate>
