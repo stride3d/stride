@@ -36,6 +36,8 @@ namespace Stride.Editor.Thumbnails
             public CustomAssetThumbnailBuildCommand(ThumbnailCompilerContext context, string url, AssetItem assetItem, IAssetFinder assetFinder, ThumbnailCommandParameters description)
                 : base(context, assetItem, assetFinder, url, description)
             {
+                // The color of an asset type is the same in every run; older cached results have a random one
+                Version++;
             }
 
             protected override void PreloadAsset()
