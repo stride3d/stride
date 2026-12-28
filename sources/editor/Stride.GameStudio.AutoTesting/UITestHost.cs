@@ -267,12 +267,13 @@ internal sealed class UITestHost
             return session?.ServiceProvider.TryGet<GameStudioBuilderService>()?.PendingShaderCompilationCount ?? 0;
         });
 
-        // Thumbnails build on a background queue; panel captures show blank tiles unless it is drained
+        // Thumbnails build on a background queue; panel captures show placeholders unless it is drained.
+        // A slow CI machine needs up to 20 s for one thumbnail
         public Task WaitForThumbnails() => WaitForQueueDrained("thumbnails", () =>
         {
             var session = TryGetSession();
             return session?.ServiceProvider.TryGet<Stride.Core.Assets.Editor.Services.IThumbnailService>()?.PendingThumbnailCount ?? 0;
-        });
+        }, stuckSeconds: 60);
 
         public Task WaitDispatcherIdle()
         {
@@ -487,18 +488,23 @@ internal sealed class UITestHost
         /// <summary>
         /// Returns when <paramref name="getCount"/> reads zero on two consecutive idle ticks.
         /// The two-tick rule absorbs the race where one drain seeds the queue from a follow-up.
+        /// Gives up after 120 s; with <paramref name="stuckSeconds"/>, throws once the queue hasn't got shorter for that time.
         /// </summary>
-        private async Task WaitForQueueDrained(string label, Func<int> getCount)
+        private async Task WaitForQueueDrained(string label, Func<int> getCount, int? stuckSeconds = null)
         {
             const int RequiredStableTicks = 2;
             var deadline = DateTime.UtcNow.AddSeconds(120);
             var stable = 0;
+            var previous = int.MaxValue;
             var lastLogged = -1;
             var nextLogAt = DateTime.UtcNow.AddSeconds(2);
             while (DateTime.UtcNow < deadline)
             {
                 await WaitDispatcherIdle();
                 var count = await host.dispatcher.InvokeAsync(getCount, DispatcherPriority.ApplicationIdle);
+                if (stuckSeconds is { } seconds && count < previous)
+                    deadline = DateTime.UtcNow.AddSeconds(seconds);
+                previous = count;
                 if (DateTime.UtcNow >= nextLogAt && count != lastLogged)
                 {
                     host.Log($"WaitForQueueDrained('{label}') count={count}");
@@ -514,6 +520,8 @@ internal sealed class UITestHost
                     stable = 0;
                 }
             }
+            if (stuckSeconds is not null)
+                throw new TimeoutException($"The '{label}' queue is stuck: {previous} left, and it didn't get shorter in {stuckSeconds}s.");
             host.Log($"WaitForQueueDrained('{label}') timed out after 120s.");
         }
 

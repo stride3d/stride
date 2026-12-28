@@ -23,7 +23,10 @@ public interface IUITestContext
     /// <summary>Awaits N successive render frames.</summary>
     Task WaitFrames(int n = 1);
 
-    /// <summary>Convenience: awaits asset build, shaders, dispatcher idle, one trailing frame, and rendering.</summary>
+    /// <summary>
+    /// Convenience: awaits asset build, shaders, thumbnails, dispatcher idle, one trailing frame, and rendering.
+    /// Throws when the thumbnails stop building before the last one.
+    /// </summary>
     Task WaitIdle();
 
     /// <summary>
