@@ -39,6 +39,7 @@ internal static class ParlotSDSLErrorReporter
         Struct,
         Switch,
         Block,
+        Initializer,
     }
 
     private struct ScopeFrame
@@ -48,6 +49,7 @@ internal static class ParlotSDSLErrorReporter
         public string Name;
         public ScopeKind LastDeclKind;
         public string? LastDeclName;
+        public int ParenDepth;
     }
 
     internal static ParseResult CreateErrorResult(string code, bool isEffectFile, int failureOffset)
@@ -85,7 +87,34 @@ internal static class ParlotSDSLErrorReporter
                 trackedUpToError = true;
             }
 
-            if (tok.IsChar(code, '{'))
+            if (tok.IsChar(code, '('))
+            {
+                var frame = fullScopes[^1];
+                frame.ParenDepth++;
+                fullScopes[^1] = frame;
+                if (!trackedUpToError)
+                {
+                    var errFrame = scopesAtError[^1];
+                    errFrame.ParenDepth++;
+                    scopesAtError[^1] = errFrame;
+                }
+            }
+            else if (tok.IsChar(code, ')'))
+            {
+                if (fullScopes[^1].ParenDepth > 0)
+                {
+                    var frame = fullScopes[^1];
+                    frame.ParenDepth--;
+                    fullScopes[^1] = frame;
+                }
+                if (!trackedUpToError && scopesAtError[^1].ParenDepth > 0)
+                {
+                    var errFrame = scopesAtError[^1];
+                    errFrame.ParenDepth--;
+                    scopesAtError[^1] = errFrame;
+                }
+            }
+            else if (tok.IsChar(code, '{'))
             {
                 var frame = ClassifyOpenBrace(code, tokens, i, fullScopes[^1].Kind, fullScopeStmtStart[^1]);
                 fullScopes.Add(frame);
@@ -104,7 +133,8 @@ internal static class ParlotSDSLErrorReporter
                     fullScopes.RemoveAt(fullScopes.Count - 1);
                     fullScopeStmtStart.RemoveAt(fullScopeStmtStart.Count - 1);
                     RecordCompletedDecl(fullScopes, closed);
-                    fullScopeStmtStart[^1] = i + 1;
+                    if (closed.Kind != ScopeKind.Initializer)
+                        fullScopeStmtStart[^1] = i + 1;
                 }
                 if (!trackedUpToError && scopesAtError.Count > 1)
                 {
@@ -112,20 +142,23 @@ internal static class ParlotSDSLErrorReporter
                     scopesAtError.RemoveAt(scopesAtError.Count - 1);
                     scopeStmtStart.RemoveAt(scopeStmtStart.Count - 1);
                     RecordCompletedDecl(scopesAtError, closed);
-                    scopeStmtStart[^1] = i + 1;
+                    if (closed.Kind != ScopeKind.Initializer)
+                        scopeStmtStart[^1] = i + 1;
                 }
             }
             else if (tok.IsChar(code, ';'))
             {
-                fullScopeStmtStart[^1] = i + 1;
-                if (!trackedUpToError)
+                // Keep statement start at `for` while its header parenthesis is still open.
+                if (fullScopes[^1].ParenDepth == 0)
+                    fullScopeStmtStart[^1] = i + 1;
+                if (!trackedUpToError && scopesAtError[^1].ParenDepth == 0)
                     scopeStmtStart[^1] = i + 1;
             }
             else if (tok.IsChar(code, ':'))
             {
                 // `case X:` or `default:` inside a switch starts a new statement after `:`
                 var topKind = fullScopes[^1].Kind;
-                if (topKind == ScopeKind.Switch && IsSwitchLabelColon(code, tokens, fullScopeStmtStart[^1], i))
+                if (topKind == ScopeKind.Switch && fullScopes[^1].ParenDepth == 0 && IsSwitchLabelColon(code, tokens, fullScopeStmtStart[^1], i))
                 {
                     fullScopeStmtStart[^1] = i + 1;
                     if (!trackedUpToError)
@@ -982,8 +1015,18 @@ internal static class ParlotSDSLErrorReporter
                 }
             }
         }
+        else if (parentKind == ScopeKind.Initializer)
+        {
+            var initLine = GetLine(code, tokens[braceIdx].Start);
+            return new ScopeFrame { Kind = ScopeKind.Initializer, Label = $"the block that starts on line {initLine}", Name = "" };
+        }
         else if (parentKind == ScopeKind.Shader)
         {
+            if (braceIdx > 0 && tokens[braceIdx - 1].IsChar(code, '='))
+            {
+                var initLine = GetLine(code, tokens[braceIdx].Start);
+                return new ScopeFrame { Kind = ScopeKind.Initializer, Label = $"the block that starts on line {initLine}", Name = "" };
+            }
             if (stmtStartIdx < braceIdx && tokens[stmtStartIdx].Kind == TokenKind.Word)
             {
                 var w = tokens[stmtStartIdx].Span(code);
@@ -1011,6 +1054,12 @@ internal static class ParlotSDSLErrorReporter
         }
         else if (parentKind is ScopeKind.Block or ScopeKind.Switch)
         {
+            // Initializer list: `float a[3] = { 1, 2, 3 };`
+            if (braceIdx > 0 && (tokens[braceIdx - 1].IsChar(code, '=') || tokens[braceIdx - 1].IsChar(code, ',') || tokens[braceIdx - 1].IsChar(code, '(')))
+            {
+                var initLine = GetLine(code, tokens[braceIdx].Start);
+                return new ScopeFrame { Kind = ScopeKind.Initializer, Label = $"the block that starts on line {initLine}", Name = "" };
+            }
             // Check if preceded by `switch (...)`
             if (braceIdx > 0 && tokens[braceIdx - 1].IsChar(code, ')'))
             {
