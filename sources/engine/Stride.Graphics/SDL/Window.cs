@@ -751,10 +751,13 @@ namespace Stride.Graphics.SDL
                     // Dispose managed state (managed objects).
                     Disposed?.Invoke(this, EventArgs.Empty);
                     Application.UnregisterWindow(this);
+                    SDL.DestroyWindow(sdlHandle);
+                }
+                else
+                {
+                    Application.UnregisterFinalizedWindow(this);
                 }
 
-                // Free unmanaged resources (unmanaged objects) and override a finalizer below.
-                SDL.DestroyWindow(sdlHandle);
                 sdlHandle = null;
                 Handle = IntPtr.Zero;
             }

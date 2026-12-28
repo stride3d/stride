@@ -92,6 +92,8 @@ namespace Stride.Games
 
             if (isControlAlive)
             {
+                Application.DestroyFinalizedWindows();
+
                 Event e;
                 while (SDL.PollEvent(&e) != 0)
                 {

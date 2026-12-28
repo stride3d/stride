@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 #if STRIDE_UI_SDL
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using Stride.Core.Mathematics;
 using Silk.NET.SDL;
@@ -42,6 +43,27 @@ namespace Stride.Graphics.SDL
             lock (InternalWindows)
             {
                 InternalWindows.Remove(c.SdlHandle);
+            }
+        }
+
+        /// <summary>
+        /// Unregisters a window from its finalizer, and leaves its SDL window to <see cref="DestroyFinalizedWindows"/>.
+        /// </summary>
+        internal static void UnregisterFinalizedWindow(Window c)
+        {
+            // Before the SDL window is destroyed: SDL can give its address to the next window
+            UnregisterWindow(c);
+            FinalizedWindows.Enqueue(c.SdlHandle);
+        }
+
+        /// <summary>
+        /// Destroys the SDL windows that were finalized without being disposed. SDL requires the thread that created them.
+        /// </summary>
+        internal static void DestroyFinalizedWindows()
+        {
+            while (FinalizedWindows.TryDequeue(out var handle))
+            {
+                SDL.DestroyWindow((Silk.NET.SDL.Window*)handle);
             }
         }
 
@@ -116,6 +138,8 @@ namespace Stride.Graphics.SDL
         /// </summary>
         public static void ProcessEvents()
         {
+            DestroyFinalizedWindows();
+
             Event e;
             while (SDL.PollEvent(&e) > 0)
             {
@@ -235,6 +259,11 @@ namespace Stride.Graphics.SDL
         /// Backup storage for windows of current application.
         /// </summary>
         private static readonly Dictionary<IntPtr, WeakReference<Window>> InternalWindows;
+
+        /// <summary>
+        /// SDL handles of the finalized windows that are still to destroy.
+        /// </summary>
+        private static readonly ConcurrentQueue<IntPtr> FinalizedWindows = new();
     
         public static string Clipboard
         {
