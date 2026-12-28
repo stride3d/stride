@@ -42,11 +42,13 @@ runs:
         $props = 'sources/Directory.Packages.props'
         $packages = try {
           $central = [xml](Get-Content -Raw $props)
-          if ($central.SelectNodes('//*[@Condition] | //Import').Count) { throw 'it has a Condition or an Import' }
+          if ($central.SelectNodes('//*[@Condition and not(self::ItemGroup or self::PackageVersion)] | //Import').Count) {
+            throw 'it has an Import, or a Condition on something other than an ItemGroup or a PackageVersion'
+          }
           $properties = @{}
           foreach ($p in $central.SelectNodes('/Project/PropertyGroup/*')) { $properties[$p.LocalName] = $p.InnerText }
           $versions = @{}
-          foreach ($v in $central.SelectNodes('/Project/ItemGroup/PackageVersion')) { $versions[$v.Include] = $v.Version }
+          foreach ($v in $central.SelectNodes('/Project/ItemGroup/PackageVersion')) { $versions[$v.Include] += @($v) }
           $projects = git ls-files -- 'sources/shaders/*.csproj' ':!sources/shaders/Stride.Shaders.Tests'
           $names = foreach ($path in $projects) {
             $project = [xml](Get-Content -Raw $path)
@@ -55,10 +57,14 @@ runs:
           }
           if (-not $names) { throw 'no package found' }
           $lines = foreach ($name in $names | Sort-Object -Unique) {
-            $version = $versions[$name]
-            if ($version -match '^\$\((\w+)\)$') { $version = $properties[$Matches[1]] }
-            if ($version -notmatch '^\d[\w.+-]*$') { throw "no version for $name" }
-            "$name=$version"
+            if (-not $versions[$name]) { throw "no version for $name" }
+            # Every version of the package, with its conditions: which one applies depends on the project
+            foreach ($v in $versions[$name]) {
+              $version = $v.Version
+              if ($version -match '^\$\((\w+)\)$') { $version = $properties[$Matches[1]] }
+              if ($version -notmatch '^\d[\w.+-]*$') { throw "no version for $name" }
+              @("$name=$version"; $v.SelectNodes('ancestor-or-self::*/@Condition') | ForEach-Object Value) -join ' if '
+            }
           }
           $lines
         } catch {
