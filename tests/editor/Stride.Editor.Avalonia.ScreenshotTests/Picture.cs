@@ -11,9 +11,9 @@ namespace Stride.Editor.Avalonia.ScreenshotTests;
 /// </summary>
 internal sealed class Picture
 {
-    // In good pictures of another system, at most 6 pixels are over the first limits, and none over the second ones. An icon
-    // that goes missing gives 90 and more, a small icon that loses its color 46.
-    private const int BrightnessRadius = 2, BrightnessTolerance = 24, MaxBrightnessPixels = 30;
+    // In good pictures of another system, at most 4 pixels are over the first limits, and none over the second ones. A small icon
+    // that goes missing gives 47 and more, one that loses its color 46.
+    private const int BrightnessRadius = 2, BrightnessTolerance = 30, MaxBrightnessPixels = 30;
     private const int ColorRadius = 6, ColorTolerance = 20, MaxColorPixels = 20;
 
     private readonly int width;
