@@ -670,7 +670,8 @@ namespace Stride.Graphics
             if (resource.UpdatingRecording != 0)
                 Flush();
 #elif STRIDE_GRAPHICS_API_DIRECT3D12 || STRIDE_GRAPHICS_API_VULKAN
-            if (resource.UpdatingRecording == currentCommandList.RecordingId)
+            // 0 means no recording on both sides: no write left to submit, or a closed Command List
+            if (resource.UpdatingRecording != 0 && resource.UpdatingRecording == currentCommandList.RecordingId)
                 FlushInternal(wait: false);
 #endif
         }

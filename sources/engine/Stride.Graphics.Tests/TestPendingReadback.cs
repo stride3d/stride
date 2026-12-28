@@ -51,6 +51,25 @@ public class TestPendingReadback : GraphicTestGameBase
     }
 
     [Fact]
+    public void WaitReadsASubmittedCopyWhileTheCommandListIsClosed()
+    {
+        PerformTest(game =>
+        {
+            var commandList = game.GraphicsContext.CommandList;
+            // Large, so that the GPU still copies when the wait starts
+            var values = Enumerable.Range(0, 4 * 1024 * 1024).ToArray();
+            using var source = Buffer.New(game.GraphicsDevice, values, BufferFlags.VertexBuffer, CpuAccess.None);
+
+            var pending = source.ReadBack<int>(commandList);
+            commandList.Flush();
+            var result = pending.Wait();
+            commandList.Reset();
+
+            Assert.Equal(values, result);
+        });
+    }
+
+    [Fact]
     public void TryGetDataNeverWaits()
     {
         PerformTest(game =>
