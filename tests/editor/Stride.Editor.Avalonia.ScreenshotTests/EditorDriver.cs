@@ -49,6 +49,16 @@ internal sealed class EditorDriver(string screenshotDirectory, bool isHeadless)
         {
             exitCode = 1;
             Log($"FAILED: {e}");
+            var editor = (Lifetime.MainWindow?.DataContext as MainViewModel)?.Session?.EditorCollection.ActiveEditor;
+            if (editor is EntityHierarchyEditorViewModel { Controller.Logger: LoggerResult { Messages: var messages } })
+            {
+                // By index: the game may add messages meanwhile
+                for (var i = 0; i < messages.Count; i++)
+                {
+                    if (messages[i].Type >= LogMessageType.Info)
+                        Log($"[{messages[i].Type}] Scene: {messages[i].Text}");
+                }
+            }
             foreach (var window in Lifetime.Windows.ToList())
             {
                 using var picture = await DrawAsync(window);
