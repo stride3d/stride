@@ -141,7 +141,8 @@ public abstract class ConstraintComponent<T> : ConstraintComponentBase where T :
         if (_bepuSimulation != null && Attached)
         {
             float impulses = GetAccumulatedImpulseMagnitude();
-            return 1f / (float)_bepuSimulation.FixedTimeStep.TotalSeconds * _bepuSimulation.SolverSubStep * impulses;
+            // The impulse is the one of a single substep: the count the solver ran with, larger during a soft start
+            return 1f / (float)_bepuSimulation.FixedTimeStep.TotalSeconds * _bepuSimulation.Simulation.Solver.SubstepCount * impulses;
         }
 
         return 0;
