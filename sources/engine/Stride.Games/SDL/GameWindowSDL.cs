@@ -34,6 +34,9 @@ namespace Stride.Games
         private bool allowUserResizing;
         private bool isBorderLess;
 
+        // An iOS game window always covers the screen. SDL shows the status bar when its window is neither full screen nor borderless.
+        private static bool WindowAlwaysCoversScreen => OperatingSystem.IsIOS();
+
         internal GameWindowSDL()
         {
         }
@@ -66,7 +69,8 @@ namespace Stride.Games
             if (window != null)
             {
                 window.FullscreenIsBorderlessWindow = FullscreenIsBorderlessWindow;
-                var canResize = clientWidth > 0 && clientHeight > 0 && window.WindowState != FormWindowState.Minimized;
+                // A window that covers the screen keeps its size; on iOS, SDL lays out a full-screen window again at each size set, which resizes it and loops back here.
+                var canResize = !WindowAlwaysCoversScreen && clientWidth > 0 && clientHeight > 0 && window.WindowState != FormWindowState.Minimized;
                 if (deviceChangeWillBeFullScreen.Value) //windowed to fullscreen
                 {
                     if (canResize)
@@ -75,7 +79,8 @@ namespace Stride.Games
                 }
                 else //fullscreen to windowed or window resize
                 {
-                    window.IsFullScreen = false;
+                    if (!WindowAlwaysCoversScreen)
+                        window.IsFullScreen = false;
                     if (canResize)
                         window.ClientSize = new Size2(clientWidth, clientHeight);
                     // Only restore the windowed position when actually leaving fullscreen. On plain
@@ -336,7 +341,7 @@ namespace Stride.Games
             if (window != null)
             {
                 window.MaximizeBox = allowUserResizing;
-                window.FormBorderStyle = isFullScreenMaximized || isBorderLess ? FormBorderStyle.None : allowUserResizing ? FormBorderStyle.Sizable : FormBorderStyle.FixedSingle;
+                window.FormBorderStyle = isFullScreenMaximized || isBorderLess || WindowAlwaysCoversScreen ? FormBorderStyle.None : allowUserResizing ? FormBorderStyle.Sizable : FormBorderStyle.FixedSingle;
 
                 if (isFullScreenMaximized)
                 {
