@@ -77,10 +77,10 @@ namespace Stride.Core
         public string? Category { get; }
 
         /// <summary>
-        /// Gets the hue of a color that is used in the UI.
+        /// Gets or sets the hue of the color that the UI uses for the type.
         /// </summary>
-        /// <remarks>If not null, this value must be in the range [0, 360].</remarks>
-        public float? CustomHue { get; set; }
+        /// <remarks>In the range [0, 360), or <see cref="float.NaN"/> (the default) to let the UI choose the hue.</remarks>
+        public float CustomHue { get; set; } = float.NaN;
 
         /// <summary>
         /// Gets or sets whether to expand the control representing the associated object in the UI.
