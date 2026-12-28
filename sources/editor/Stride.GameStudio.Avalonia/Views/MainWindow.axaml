@@ -9,6 +9,7 @@
         x:DataType="vm:MainViewModel"
         Icon="/Assets/GameStudio.ico"
         Title="{Binding Title}"
-        Width="1280" Height="900">
+        Width="1280" Height="900"
+        WindowStartupLocation="CenterOwner">
   <gsvw:MainView x:Name="View"/>
 </Window>

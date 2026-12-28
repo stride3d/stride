@@ -53,12 +53,15 @@
                     <!-- Optional content of the window (WindowTitleBar.Content), which receives clicks like the buttons -->
                     <ContentPresenter Content="{Binding $parent[Window].(w:WindowTitleBar.Content)}"
                                       WindowDecorationProperties.ElementRole="User" />
-                    <Button x:Name="PART_MinimizeButton" Classes="MainWindowButton"
-                            Content="{DynamicResource VectorMinimizeWindow}"/>
-                    <Button x:Name="PART_MaximizeButton" Classes="MainWindowButton"
-                            Content="{DynamicResource VectorMaximizeWindow}"/>
-                    <Button x:Name="PART_CloseButton" Classes="MainWindowButton"
-                            Content="{DynamicResource VectorCloseWindow}"/>
+                    <Button x:Name="PART_MinimizeButton" Classes="MainWindowButton">
+                            <PathIcon Data="{DynamicResource VectorMinimizeWindow}"/>
+                    </Button>
+                    <Button x:Name="PART_MaximizeButton" Classes="MainWindowButton">
+                            <PathIcon Data="{DynamicResource VectorMaximizeWindow}"/>
+                    </Button>
+                    <Button x:Name="PART_CloseButton" Classes="MainWindowButton">
+                            <PathIcon Data="{DynamicResource VectorCloseWindow}"/>
+                    </Button>
                   </StackPanel>
                 </Grid>
               </StackPanel>
@@ -70,8 +73,8 @@
       <Style Selector="^:maximized /template/ Border">
         <Setter Property="BorderThickness" Value="0"/>
       </Style>
-      <Style Selector="^:maximized /template/ Button#PART_MaximizeButton">
-        <Setter Property="Content" Value="{DynamicResource VectorRestoreWindow}" />
+      <Style Selector="^:maximized /template/ Button#PART_MaximizeButton PathIcon">
+        <Setter Property="Data" Value="{DynamicResource VectorRestoreWindow}" />
       </Style>
       
     </ControlTheme>
