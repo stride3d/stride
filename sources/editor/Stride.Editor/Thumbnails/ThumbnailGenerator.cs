@@ -230,7 +230,7 @@ namespace Stride.Editor.Thumbnails
                                 CollectUsedShaders(request.GraphicsCompositor, request.UsedShaders);
 
                             // write the thumbnail to the file
-                            using (var thumbnailImage = renderTarget.GetDataAsImage(GraphicsCommandList))
+                            using (var thumbnailImage = renderTarget.ReadBackImage(GraphicsCommandList).Wait())
                             {
                                 // A lost device can read back garbage without failing: such a thumbnail must not reach the build cache
                                 var deviceStatus = GraphicsDevice.GraphicsDeviceStatus;

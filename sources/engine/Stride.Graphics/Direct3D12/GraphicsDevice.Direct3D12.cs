@@ -63,9 +63,9 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Concurrent pool for lists of Graphics Resources that are used for staging operations.
+        ///   Concurrent pool for the lists of Read Buffers the Command Lists copy into.
         /// </summary>
-        internal readonly ConcurrentPool<List<GraphicsResource>> StagingResourceLists = new(() => []);
+        internal readonly ConcurrentPool<List<GraphicsResource>> ReadbackResourceLists = new(() => []);
         /// <summary>
         ///   Concurrent pool for lists of the texture layout changes a Command List records.
         /// </summary>
@@ -293,6 +293,7 @@ namespace Stride.Graphics
         /// </summary>
         public void Begin()
         {
+            BeginFrame();
             FrameTriangleCount = 0;
             FrameDrawCalls = 0;
         }
@@ -308,6 +309,8 @@ namespace Stride.Graphics
         /// </summary>
         public void End()
         {
+            EndFrame();
+
             // The frame ends after the uploads recorded in it, and after the graphics queue took over the ones of the
             // resources released in it: their native resources are released once the frame is completed
             ulong frame;
@@ -394,7 +397,7 @@ namespace Stride.Graphics
 
                 syncPoint = GraphicsQueue.Signal();
                 for (int index = 0; index < count; index++)
-                    SetStagingWriteSyncPoints(commandLists[index], syncPoint);
+                    SetWriteSyncPoints(commandLists[index], syncPoint);
             }
 
             for (int index = 0; index < count; index++)
@@ -729,11 +732,11 @@ namespace Stride.Graphics
                 return;
 
             Uploader.SubmitAll();
-            if (CopyQueue != GraphicsQueue && !CopyQueue.Signal().Wait(GpuIdleTimeoutMs))
+            if (CopyQueue != GraphicsQueue && !CopyQueue.Signal().WaitUntracked(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] Copy queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown.");
-            if (UrgentCopyQueue != CopyQueue && !UrgentCopyQueue.Signal().Wait(GpuIdleTimeoutMs))
+            if (UrgentCopyQueue != CopyQueue && !UrgentCopyQueue.Signal().WaitUntracked(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] Urgent copy queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown.");
-            if (!GraphicsQueue.Signal().Wait(GpuIdleTimeoutMs))
+            if (!GraphicsQueue.Signal().WaitUntracked(GpuIdleTimeoutMs))
                 Log.Error($"[D3D12] GPU queue did not drain within {GpuIdleTimeoutMs / 1000}s; continuing teardown. A pending Present whose window was already destroyed can never complete.");
         }
 
@@ -1082,7 +1085,7 @@ namespace Stride.Graphics
                     GraphicsQueue.Submit(&correction, 1);
 
                 syncPoint = GraphicsQueue.Execute(commandList.NativeCommandList.AsComPtr<ID3D12GraphicsCommandList7, ID3D12CommandList>());
-                SetStagingWriteSyncPoints(commandList, syncPoint);
+                SetWriteSyncPoints(commandList, syncPoint);
 
                 if (IsDebugMode)
                 {
@@ -1100,18 +1103,18 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Gives the staging Graphics Resources a Command List writes the sync point of its submission.
+        ///   Gives the Read Buffers a Command List copies into the sync point of its submission.
         ///   Called under the lock of <see cref="GraphicsQueue"/>, so a resource always keeps the sync point of its last submitted write.
         /// </summary>
-        private static void SetStagingWriteSyncPoints(CompiledCommandList commandList, GpuSyncPoint syncPoint)
+        private static void SetWriteSyncPoints(CompiledCommandList commandList, GpuSyncPoint syncPoint)
         {
-            foreach (var stagingResource in commandList.StagingResources)
+            foreach (var resource in commandList.ReadbackResources)
             {
-                stagingResource.WriteSyncPoint = syncPoint;
+                resource.WriteSyncPoint = syncPoint;
 
                 // Unless a later recording copies into it too. Last, for the read-backs that check it on other threads
-                if (stagingResource.UpdatingRecording == commandList.RecordingId)
-                    System.Threading.Volatile.Write(ref stagingResource.UpdatingRecording, 0);
+                if (resource.UpdatingRecording == commandList.RecordingId)
+                    System.Threading.Volatile.Write(ref resource.UpdatingRecording, 0);
             }
         }
 
@@ -1198,7 +1201,7 @@ namespace Stride.Graphics
         /// </param>
         /// <remarks>
         ///   <para>
-        ///     This method releases and clears staging Graphics Resources, Descriptor heaps, and other
+        ///     This method releases and clears the lists of Read Buffers, Descriptor heaps, and other
         ///     resources associated with the specified Compiled Command List.
         ///   </para>
         ///   <para>
@@ -1216,8 +1219,8 @@ namespace Stride.Graphics
             UploadBuffers.Retire(commandList.UploadBuffers, syncPoint);
             UploadBufferLists.Release(commandList.UploadBuffers);
 
-            StagingResourceLists.Release(commandList.StagingResources);
-            commandList.StagingResources.Clear();
+            ReadbackResourceLists.Release(commandList.ReadbackResources);
+            commandList.ReadbackResources.Clear();
 
             commandList.UploadUses.Clear();
             PendingUploadLists.Release(commandList.UploadUses);
@@ -1249,22 +1252,15 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   Tags a Graphics Resource as having no alive references, meaning it should be safe to dispose it
-        ///   or discard its contents during the next <see cref="CommandList.MapSubResource"/> or <c>SetData</c> operation.
+        ///   or discard its contents during the next <see cref="Buffer.Map"/> or <c>SetData</c> operation.
         /// </summary>
         /// <param name="resourceLink">
         ///   A <see cref="GraphicsResourceLink"/> object identifying the Graphics Resource along some related allocation information.
         /// </param>
         internal partial void TagResourceAsNotAlive(GraphicsResourceLink resourceLink)
         {
-            // Query Pools come from the allocator too; only dynamic Textures and Buffers need handling
+            // Query Pools and Textures come from the allocator too; only dynamic Buffers need handling
             Debug.Assert(resourceLink?.Resource is not null, "Resource link cannot be null, and must have a Graphics Resource.");
-
-            if (resourceLink.Resource is Texture { CpuAccess: CpuAccess.Write })
-            {
-                // Increase the reference count until GPU is done with the resource
-                resourceLink.ReferenceCount++;
-                FrameTemporaryResources.Enqueue(Frames.CurrentFrame, resourceLink);
-            }
 
             if (resourceLink.Resource is Buffer { CpuAccess: CpuAccess.Write })
             {

@@ -16,7 +16,7 @@ namespace Stride.Graphics
     internal long RecordingId;
         internal VkCommandBuffer NativeCommandBuffer;
         internal List<VkDescriptorPool> DescriptorPools;
-        internal List<GraphicsResource> StagingResources;
+        internal List<GraphicsResource> ReadbackResources;
         internal List<QueryPool> QueryPools;
         internal List<RecordedTransition> RecordedTransitions;
         internal List<PendingUpload> UploadUses;

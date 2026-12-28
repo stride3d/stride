@@ -78,7 +78,6 @@ namespace Stride.Graphics.Tests;
 public class TestResourceDebugNames : BackendTestGameBase
 {
     private const string ImageLayoutError = "VUID-vkGetImageSubresourceLayout-image-07790";
-    private const string TexelBufferUsageError = "VUID-VkBufferViewCreateInfo-buffer-00932";
 
     private static readonly List<string> reportedObjectNames = [];
     private static int reportCount;
@@ -111,22 +110,6 @@ public class TestResourceDebugNames : BackendTestGameBase
             using var texture = Texture.New(device, TextureDescription.New2D(4, 4, PixelFormat.R8G8B8A8_UNorm));
 
             Assert.Contains(texture.Name, ReportObjectNames(device, () => QueryLayout(device, texture)));
-        }));
-    }
-
-    /// <summary>
-    /// The name of a staging texture reaches the validation layer through the buffer that holds the texture.
-    /// </summary>
-    [SkippableFact]
-    [AllowGpuValidationError(GraphicsPlatform.Vulkan, TexelBufferUsageError)]
-    public void NameOfAStagingTextureReachesTheValidationLayer()
-    {
-        RunGameTest(CreateGame(device =>
-        {
-            using var texture = Texture.New2D(device, 4, 4, PixelFormat.R8G8B8A8_UNorm, TextureFlags.None, cpuAccess: CpuAccess.Read);
-            texture.Name = "RenamedStagingTexture";
-
-            Assert.Contains("RenamedStagingTexture", ReportObjectNames(device, () => CreateTexelView(device, texture)));
         }));
     }
 
@@ -169,21 +152,6 @@ public class TestResourceDebugNames : BackendTestGameBase
     {
         var subresource = new VkImageSubresource { aspectMask = VkImageAspectFlags.Color };
         device.NativeDeviceApi.vkGetImageSubresourceLayout(texture.NativeImage, &subresource, out _);
-    }
-
-    // The buffer of a staging texture is not a texel buffer: the layer reports a view of it, with the buffer among its objects
-    private static unsafe void CreateTexelView(GraphicsDevice device, Texture texture)
-    {
-        var createInfo = new VkBufferViewCreateInfo
-        {
-            sType = VkStructureType.BufferViewCreateInfo,
-            buffer = texture.NativeBuffer,
-            format = VkFormat.R8G8B8A8Unorm,
-            range = (ulong) texture.SizeInBytes,
-        };
-        device.NativeDeviceApi.vkCreateBufferView(&createInfo, null, out var view);
-        if (view != VkBufferView.Null)
-            device.NativeDeviceApi.vkDestroyBufferView(view, null);
     }
 
     private static unsafe VkDebugUtilsMessengerEXT CreateMessenger()

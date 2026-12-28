@@ -58,7 +58,7 @@ namespace Stride.Graphics
             CurrentProfile = GraphicsProfileHelper.FromFeatureLevel(nativeDevice.GetFeatureLevel());
 
             HasResourceRenaming = true;
-            // A mapped Buffer can't be used by the GPU
+            // Only the render thread maps, through the immediate context, and the GPU can't use a mapped Buffer
             HasBufferMapping = false;
             ConstantBufferOffsetAlignment = device.ConstantBufferDataPlacementAlignment;
             TextureCopyPlacementAlignment = 16;

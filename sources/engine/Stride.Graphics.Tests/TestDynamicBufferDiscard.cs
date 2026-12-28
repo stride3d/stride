@@ -16,7 +16,8 @@ using System.Numerics;
 namespace Stride.Graphics.Tests;
 
 /// <summary>
-///   Mapping a Dynamic Buffer with <see cref="MapMode.WriteDiscard"/> leaves the draws recorded before it reading the old contents.
+///   Writing a <see cref="CpuAccess.Write"/> Buffer with <see cref="Buffer.SetData{TData}(CommandList, TData[], int)"/> gives it new
+///   memory: the draws recorded before keep reading the old contents.
 /// </summary>
 public class TestDynamicBufferDiscard : GraphicTestGameBase
 {
@@ -54,38 +55,6 @@ public class TestDynamicBufferDiscard : GraphicTestGameBase
 
             Assert.Equal(Color.Red, ReadColor(commandList, targetA));
             Assert.Equal(Color.Blue, ReadColor(commandList, targetB));
-        });
-    }
-
-    [Fact]
-    public unsafe void NoOverwriteAfterDiscardWritesTheSameBuffer()
-    {
-        PerformTest(game =>
-        {
-            var device = game.GraphicsDevice;
-            var commandList = game.GraphicsContext.CommandList;
-
-            using var targetA = Texture.New2D(device, TargetSize, TargetSize, PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget);
-            using var targetB = Texture.New2D(device, TargetSize, TargetSize, PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget);
-            using var positionBuffer = Buffer.Vertex.New(device, Positions);
-            using var colorBuffer = Buffer.Vertex.New(device, 4 * sizeof(uint), CpuAccess.Write);
-
-            using var drawer = new Drawer(game, targetA);
-
-            // Discard and write the first color, then append the second one without discarding
-            var discarded = commandList.MapSubResource(colorBuffer, 0, MapMode.WriteDiscard);
-            ((Color*) discarded.DataBox.DataPointer)[0] = Color.Red;
-            commandList.UnmapSubResource(discarded);
-
-            var appended = commandList.MapSubResource(colorBuffer, 0, MapMode.WriteNoOverwrite);
-            ((Color*) appended.DataBox.DataPointer)[1] = Color.Lime;
-            commandList.UnmapSubResource(appended);
-
-            drawer.Draw(targetA, positionBuffer, colorBuffer, colorIndex: 0);
-            drawer.Draw(targetB, positionBuffer, colorBuffer, colorIndex: 1);
-
-            Assert.Equal(Color.Red, ReadColor(commandList, targetA));
-            Assert.Equal(Color.Lime, ReadColor(commandList, targetB));
         });
     }
 
@@ -334,7 +303,7 @@ public class TestDynamicBufferDiscard : GraphicTestGameBase
 
     private static Color ReadColor(CommandList commandList, Texture target)
     {
-        var pixels = target.GetData<Color>(commandList);
+        var pixels = target.ReadBack<Color>(commandList).Wait();
         foreach (var pixel in pixels)
         {
             Assert.Equal(pixels[0], pixel);

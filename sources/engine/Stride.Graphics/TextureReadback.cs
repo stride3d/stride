@@ -90,17 +90,23 @@ public sealed class TextureReadback : IDisposable
     ///   The index of the subresource of the whole Texture (the parent of a View): <c>arraySlice * MipLevelCount + mipLevel</c>.
     /// </param>
     /// <param name="region">The box of texels of the subresource to read back, or <see langword="null"/> for all of it.</param>
-    public void Copy(CommandList commandList, Texture texture, int subresource = 0, ResourceRegion? region = null)
+    /// <param name="plane">
+    ///   The plane of a depth-stencil Texture with a stencil (see <see cref="TexturePlane"/>); <see langword="null"/> for any
+    ///   other format.
+    /// </param>
+    public void Copy(CommandList commandList, Texture texture, int subresource = 0, ResourceRegion? region = null, TexturePlane? plane = null)
     {
         ArgumentNullException.ThrowIfNull(commandList);
         ArgumentNullException.ThrowIfNull(texture);
 
-        var footprint = region is ResourceRegion box ? texture.GetCopyableFootprint(subresource, box) : texture.GetCopyableFootprint(subresource);
+        var footprint = region is ResourceRegion box
+            ? texture.GetCopyableFootprint(subresource, box, plane: plane)
+            : texture.GetCopyableFootprint(subresource, plane: plane);
         var slot = ring.Acquire(footprint.Size);
         TextureFootprint copied;
         try
         {
-            copied = commandList.CopyTextureToBuffer(texture, subresource, slot.Buffer, bufferOffset: 0, region);
+            copied = commandList.CopyTextureToBuffer(texture, subresource, slot.Buffer, bufferOffset: 0, region, plane);
         }
         catch
         {
@@ -127,7 +133,7 @@ public sealed class TextureReadback : IDisposable
     public void Wait(CommandList commandList)
     {
         ArgumentNullException.ThrowIfNull(commandList);
-        ring.WaitForLast(commandList);
+        ring.WaitForLast(commandList, "TextureReadback.Wait");
     }
 
     /// <summary>

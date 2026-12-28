@@ -31,11 +31,11 @@ public class TestCommandListFlush : GraphicTestGameBase
             // Immediate: Begin binds the pipeline state and the index buffer once for the whole session
             spriteBatch.Begin(game.GraphicsContext, SpriteSortMode.Immediate, BlendStates.Opaque);
             spriteBatch.Draw(red, new RectangleF(0, 0, 1, 1), Color4.White);
-            Assert.Equal(Color.Blue, blue.GetData<Color>(commandList)[0]);
+            Assert.Equal(Color.Blue, blue.ReadBack<Color>(commandList).Wait()[0]);
             spriteBatch.Draw(blue, new RectangleF(1, 0, 1, 1), Color4.White);
             spriteBatch.End();
 
-            var pixels = target.GetData<Color>(commandList);
+            var pixels = target.ReadBack<Color>(commandList).Wait();
             Assert.Equal(Color.Red, pixels[0]);
             Assert.Equal(Color.Blue, pixels[1]);
         });

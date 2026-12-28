@@ -17,11 +17,10 @@ public partial struct TextureDescription
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new description for a three-dimensional Texture.</returns>
-    public static TextureDescription New3D(int width, int height, int depth, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
+    public static TextureDescription New3D(int width, int height, int depth, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource)
     {
-        return New3D(width, height, depth, MipMapCount.One, format, textureFlags, cpuAccess);
+        return New3D(width, height, depth, MipMapCount.One, format, textureFlags);
     }
 
     /// <summary>
@@ -48,14 +47,13 @@ public partial struct TextureDescription
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="cpuAccess">How the CPU reaches the memory of the Texture. By default, <see cref="CpuAccess.None"/>.</param>
     /// <returns>A new description for a three-dimensional Texture.</returns>
-    public static TextureDescription New3D(int width, int height, int depth, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, CpuAccess cpuAccess = CpuAccess.None)
+    public static TextureDescription New3D(int width, int height, int depth, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource)
     {
-        return New3D(width, height, depth, format, textureFlags, mipCount, cpuAccess);
+        return New3D(width, height, depth, format, textureFlags, mipCount);
     }
 
-    private static TextureDescription New3D(int width, int height, int depth, PixelFormat format, TextureFlags flags, int mipCount, CpuAccess cpuAccess)
+    private static TextureDescription New3D(int width, int height, int depth, PixelFormat format, TextureFlags flags, int mipCount)
     {
         var desc = new TextureDescription
         {
@@ -65,7 +63,6 @@ public partial struct TextureDescription
             Flags = flags,
             Format = format,
             MipLevelCount = Texture.CalculateMipMapCount(mipCount, width, height, depth),
-            CpuAccess = Texture.GetHostAccessWithFlags(cpuAccess, flags),
             ArraySize = 1,
             Dimension = TextureDimension.Texture3D,
             MultisampleCount = MultisampleCount.None

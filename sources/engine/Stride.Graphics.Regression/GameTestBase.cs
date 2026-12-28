@@ -252,7 +252,7 @@ namespace Stride.Graphics.Regression
 
             TestGameLogger.Info(@"Saving image");
 
-            using var image = textureToSave.GetDataAsImage(GraphicsContext.CommandList);
+            using var image = textureToSave.ReadBackImage(GraphicsContext.CommandList).Wait();
             SaveImage(image, testName);
         }
 
@@ -271,7 +271,7 @@ namespace Stride.Graphics.Regression
             TestGameLogger.Info(@"Saving the Back-Buffer");
 
             var backBuffer = GraphicsDevice.Presenter.BackBuffer;
-            using var image = backBuffer.GetDataAsImage(GraphicsContext.CommandList);
+            using var image = backBuffer.ReadBackImage(GraphicsContext.CommandList).Wait();
             SaveImage(image, testName);
         }
 
@@ -1155,7 +1155,7 @@ namespace Stride.Graphics.Regression
         {
             if (Platform.Type == PlatformType.Windows)
             {
-                using var image = texture.GetDataAsImage(GraphicsContext.CommandList);
+                using var image = texture.ReadBackImage(GraphicsContext.CommandList).Wait();
                 using var resultFileStream = File.OpenWrite(filePath);
 
                 image.Save(resultFileStream, ImageFileType.Png);

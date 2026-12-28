@@ -195,7 +195,7 @@ internal sealed unsafe class ReadbackRing<TLayout> : IDisposable
     /// <exception cref="InvalidOperationException">
     ///   Nothing was copied, or the Command List that records the last copy was closed without being submitted.
     /// </exception>
-    public void WaitForLast(CommandList commandList)
+    public void WaitForLast(CommandList commandList, string api)
     {
         Slot last;
         lock (lockObject)
@@ -205,6 +205,7 @@ internal sealed unsafe class ReadbackRing<TLayout> : IDisposable
                 return;
         }
 
+        using var stall = GpuStalls.Begin(device, api, "Check IsReady in a later frame instead.");
 #if STRIDE_GRAPHICS_API_DIRECT3D11
         if (!device.IsRenderThread)
         {

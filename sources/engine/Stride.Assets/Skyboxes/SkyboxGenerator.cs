@@ -182,7 +182,7 @@ namespace Stride.Assets.Skyboxes
                 var cubeTexture = Texture.NewCube(context.GraphicsDevice, textureSize, true, filteringTextureFormat);
                 context.RenderDrawContext.CommandList.Copy(outputTexture, cubeTexture);
 
-                cubeTexture.SetSerializationData(cubeTexture.GetDataAsImage(context.RenderDrawContext.CommandList));
+                cubeTexture.SetSerializationData(cubeTexture.ReadBackImage(context.RenderDrawContext.CommandList).Wait());
 
                 skybox.SpecularLightingParameters.Set(SkyboxKeys.Shader, new ShaderClassSource("RoughnessCubeMapEnvironmentColor"));
                 skybox.SpecularLightingParameters.Set(SkyboxKeys.CubeMap, cubeTexture);

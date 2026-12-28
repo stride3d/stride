@@ -100,7 +100,7 @@ internal sealed class FrameTimeline
         if (FindPendingFrame(frame) is not { } pending)
             return;
 
-        pending.GraphicsEnd.Wait();
+        pending.GraphicsEnd.WaitUntracked();
         IsCompleted(frame);
     }
 
@@ -113,9 +113,9 @@ internal sealed class FrameTimeline
         if (FindPendingFrame(frame) is not { } pending)
             return;
 
-        pending.GraphicsEnd.Wait();
-        pending.CopyEnd.Wait();
-        pending.UrgentCopyEnd.Wait();
+        pending.GraphicsEnd.WaitUntracked();
+        pending.CopyEnd.WaitUntracked();
+        pending.UrgentCopyEnd.WaitUntracked();
         IsCompleted(frame);
     }
 

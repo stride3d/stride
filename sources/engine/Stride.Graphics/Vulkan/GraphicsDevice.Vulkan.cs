@@ -26,7 +26,7 @@ namespace Stride.Graphics
         internal int ConstantBufferDataPlacementAlignment;
 
         internal readonly ConcurrentPool<List<VkDescriptorPool>> DescriptorPoolLists = new ConcurrentPool<List<VkDescriptorPool>>(() => new List<VkDescriptorPool>());
-        internal readonly ConcurrentPool<List<GraphicsResource>> StagingResourceLists = new ConcurrentPool<List<GraphicsResource>>(() => new List<GraphicsResource>());
+        internal readonly ConcurrentPool<List<GraphicsResource>> ReadbackResourceLists = new ConcurrentPool<List<GraphicsResource>>(() => new List<GraphicsResource>());
         internal readonly ConcurrentPool<List<QueryPool>> QueryPoolLists = new ConcurrentPool<List<QueryPool>>(() => new List<QueryPool>());
         internal readonly ConcurrentPool<List<RecordedTransition>> RecordedTransitionLists = new ConcurrentPool<List<RecordedTransition>>(() => new List<RecordedTransition>());
 
@@ -290,6 +290,7 @@ namespace Stride.Graphics
         /// </summary>
         public void Begin()
         {
+            BeginFrame();
             FrameTriangleCount = 0;
             FrameDrawCalls = 0;
         }
@@ -307,6 +308,8 @@ namespace Stride.Graphics
         /// </summary>
         public void End()
         {
+            EndFrame();
+
             // The frame ends after the uploads recorded in it, and after the graphics queue took over the ones of the
             // resources released in it: their native resources are released once the frame is completed
             ulong frame;
@@ -1093,18 +1096,18 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Gives the staging Graphics Resources and the Query Pools a Command List writes the sync point of its submission.
+        ///   Gives the Read Buffers a Command List copies into, and its Query Pools, the sync point of its submission.
         ///   Called under the lock of <see cref="GraphicsQueue"/>, so they always keep the sync point of their last submitted write.
         /// </summary>
         private static void SetWriteSyncPoints(CompiledCommandList commandList, GpuSyncPoint syncPoint)
         {
-            foreach (var stagingResource in commandList.StagingResources)
+            foreach (var resource in commandList.ReadbackResources)
             {
-                stagingResource.WriteSyncPoint = syncPoint;
+                resource.WriteSyncPoint = syncPoint;
 
                 // Unless a later recording copies into it too. Last, for the read-backs that check it on other threads
-                if (stagingResource.UpdatingRecording == commandList.RecordingId)
-                    Volatile.Write(ref stagingResource.UpdatingRecording, 0);
+                if (resource.UpdatingRecording == commandList.RecordingId)
+                    Volatile.Write(ref resource.UpdatingRecording, 0);
             }
 
             foreach (var queryPool in commandList.QueryPools)
@@ -1150,8 +1153,8 @@ namespace Stride.Graphics
             UploadBuffers.Retire(commandList.UploadBuffers, syncPoint);
             UploadBufferLists.Release(commandList.UploadBuffers);
 
-            StagingResourceLists.Release(commandList.StagingResources);
-            commandList.StagingResources.Clear();
+            ReadbackResourceLists.Release(commandList.ReadbackResources);
+            commandList.ReadbackResources.Clear();
 
             commandList.UploadUses.Clear();
             PendingUploadLists.Release(commandList.UploadUses);
@@ -1186,7 +1189,7 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   Tags a Graphics Resource as no having alive references, meaning it should be safe to dispose it
-        ///   or discard its contents during the next <see cref="CommandList.MapSubResource"/> or <c>SetData</c> operation.
+        ///   or discard its contents during the next <see cref="Buffer.Map"/> or <c>SetData</c> operation.
         /// </summary>
         /// <param name="resourceLink">
         ///   A <see cref="GraphicsResourceLink"/> object identifying the Graphics Resource along some related allocation information.
@@ -1195,15 +1198,6 @@ namespace Stride.Graphics
         {
             switch (resourceLink.Resource)
             {
-                case Texture texture:
-                    if (texture.CpuAccess == CpuAccess.Write)
-                    {
-                        // Increase the reference count until GPU is done with the resource
-                        resourceLink.ReferenceCount++;
-                        graphicsResourceLinkCollector.Add(Frames.CurrentFrame, resourceLink);
-                    }
-                    break;
-
                 case Buffer buffer:
                     if (buffer.CpuAccess == CpuAccess.Write)
                     {
@@ -1242,6 +1236,11 @@ namespace Stride.Graphics
                 var createInfo = new VkSemaphoreCreateInfo { sType = VkStructureType.SemaphoreCreateInfo, pNext = &timelineInfo };
                 graphicsDevice.CheckResult(graphicsDevice.NativeDeviceApi.vkCreateSemaphore(&createInfo, null, out Semaphore));
             }
+
+            /// <summary>
+            ///   Gets the Graphics Device of the semaphore.
+            /// </summary>
+            public GraphicsDevice Device => graphicsDevice;
 
             /// <summary>
             ///   Gets the value the next submission signals.

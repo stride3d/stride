@@ -151,7 +151,7 @@ public class TestIndirectCalls : GraphicTestGameBase
         effect.Parameters.Set(IndirectDispatchTestShaderKeys.Output, output);
         ((RendererBase) effect).Draw(new RenderDrawContext(game.Services, renderContext, game.GraphicsContext));
 
-        return output.GetData<uint>(commandList);
+        return output.ReadBack<uint>(commandList).Wait();
     }
 
     /// <summary>
@@ -196,7 +196,7 @@ public class TestIndirectCalls : GraphicTestGameBase
 
         draw(commandList);
 
-        var pixels = target.GetData<Vector4>(commandList);
+        var pixels = target.ReadBack<Vector4>(commandList).Wait();
         foreach (var pixel in pixels)
         {
             Assert.Equal(pixels[0], pixel);

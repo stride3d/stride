@@ -54,7 +54,7 @@ namespace Stride.Graphics.Tests
                     commandList.WriteTimestamp(pool, 1);
 
                     // Reading the buffer back submits the command list and waits for it
-                    buffer.GetData<uint>(commandList);
+                    buffer.ReadBack<uint>(commandList).Wait();
 
                     var stopwatch = Stopwatch.StartNew();
                     while (!pool.TryGetData(data))
@@ -80,7 +80,7 @@ namespace Stride.Graphics.Tests
             commandList.WriteTimestamp(pool, 1);
 
             // Reading the buffer back submits the command list and waits for it
-            buffer.GetData<uint>(commandList);
+            buffer.ReadBack<uint>(commandList).Wait();
 
             // The scene draw after the test needs the back buffer
             commandList.SetRenderTargetAndViewport(device.Presenter.DepthStencilBuffer, device.Presenter.BackBuffer);

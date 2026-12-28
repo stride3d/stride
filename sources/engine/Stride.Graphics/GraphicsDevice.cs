@@ -235,9 +235,10 @@ namespace Stride.Graphics
             WaitForGPUIdle();
 
 #if !STRIDE_GRAPHICS_API_NULL
-            // Before the Resources below: the pool destroys its own Buffers
+            // Before the Resources below: the pools destroy their own Buffers
             TransientBuffers.Dispose();
 #endif
+            readbackPool?.Dispose();
 
             SamplerStates.Dispose();
             SamplerStates = null;
@@ -590,14 +591,20 @@ namespace Stride.Graphics
         ///   Where the subresources start in the Buffer. The first footprint starts at the next offset the graphics API accepts
         ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
         /// </param>
+        /// <param name="plane">
+        ///   The plane of a depth-stencil format with a stencil, which a copy takes one at a time; <see langword="null"/> for
+        ///   any other format.
+        /// </param>
         /// <returns>The bytes from <paramref name="baseOffset"/> to the end of the last subresource.</returns>
         /// <remarks>
         ///   <see cref="Texture.GetCopyableFootprints"/> gives the same footprints for a Texture with that description.
         /// </remarks>
         /// <exception cref="ArgumentOutOfRangeException">The subresources are not all in the Texture.</exception>
+        /// <exception cref="ArgumentException"><paramref name="plane"/> doesn't fit the format.</exception>
         /// <exception cref="NotSupportedException">The Texture is multi-sampled.</exception>
-        public long GetCopyableFootprints(in TextureDescription description, int firstSubresource, Span<TextureFootprint> footprints, long baseOffset = 0)
+        public long GetCopyableFootprints(in TextureDescription description, int firstSubresource, Span<TextureFootprint> footprints, long baseOffset = 0, TexturePlane? plane = null)
         {
+            Texture.CheckPlane(description.Format, plane);
             if (description.MultisampleCount > MultisampleCount.None)
                 throw new NotSupportedException("A multi-sampled Texture can't be copied to or from a Buffer: resolve it into a Texture that is not multi-sampled first (CommandList.CopyMultisample).");
             var subresourceCount = description.MipLevelCount * description.ArraySize;
@@ -608,7 +615,7 @@ namespace Stride.Graphics
             if (footprints.IsEmpty)
                 return 0;
 
-            Texture.GetCopyableFootprintsImpl(this, in description, firstSubresource, footprints, baseOffset);
+            Texture.GetCopyableFootprintsImpl(this, in description, firstSubresource, footprints, baseOffset, plane);
 
             var last = footprints[^1];
             return last.Offset + last.Size - baseOffset;
@@ -624,11 +631,15 @@ namespace Stride.Graphics
         ///   Where the subresource starts in the Buffer, aligned up to what the graphics API accepts
         ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
         /// </param>
+        /// <param name="plane">
+        ///   The plane of a depth-stencil format with a stencil, which a copy takes one at a time; <see langword="null"/> for
+        ///   any other format.
+        /// </param>
         /// <returns>The footprint of the subresource.</returns>
-        public TextureFootprint GetCopyableFootprint(in TextureDescription description, int subresource, long offset = 0)
+        public TextureFootprint GetCopyableFootprint(in TextureDescription description, int subresource, long offset = 0, TexturePlane? plane = null)
         {
             Span<TextureFootprint> footprint = stackalloc TextureFootprint[1];
-            GetCopyableFootprints(in description, subresource, footprint, offset);
+            GetCopyableFootprints(in description, subresource, footprint, offset, plane);
             return footprint[0];
         }
 
@@ -646,11 +657,21 @@ namespace Stride.Graphics
         ///   Where the box starts in the Buffer, aligned up to what the graphics API accepts
         ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
         /// </param>
+        /// <param name="plane">
+        ///   The plane of a depth-stencil format with a stencil, as for the other copies; <see langword="null"/> for any other
+        ///   format. A depth-stencil Texture is copied whole, so a box of one has no footprint yet.
+        /// </param>
         /// <returns>The footprint of the box, with its size in texels.</returns>
         /// <exception cref="ArgumentOutOfRangeException">The subresource is not in the Texture, or the box is not all in it.</exception>
-        /// <exception cref="ArgumentException">The box of a block-compressed Texture doesn't start and end on blocks.</exception>
-        public TextureFootprint GetCopyableFootprint(in TextureDescription description, int subresource, ResourceRegion region, long offset = 0)
+        /// <exception cref="ArgumentException">
+        ///   <paramref name="plane"/> doesn't fit the format, or the box of a block-compressed Texture doesn't start and end on blocks.
+        /// </exception>
+        /// <exception cref="NotSupportedException">The Texture is a depth-stencil one, which is copied whole.</exception>
+        public TextureFootprint GetCopyableFootprint(in TextureDescription description, int subresource, ResourceRegion region, long offset = 0, TexturePlane? plane = null)
         {
+            Texture.CheckPlane(description.Format, plane);
+            if (Texture.IsDepthStencilFormat(description.Format))
+                throw new NotSupportedException("A depth-stencil Texture is copied whole: Direct3D 11 copies no box of one.");
             var subresourceCount = description.MipLevelCount * description.ArraySize;
             if ((uint) subresource >= (uint) subresourceCount)
                 throw new ArgumentOutOfRangeException(nameof(subresource), $"The Texture has {subresourceCount} subresources.");
@@ -692,7 +713,7 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   Tags a Graphics Resource as no having alive references, meaning it should be safe to dispose it
-        ///   or discard its contents during the next <see cref="CommandList.MapSubResource"/> or <c>SetData</c> operation.
+        ///   or discard its contents during the next <see cref="Buffer.Map"/> or <c>SetData</c> operation.
         /// </summary>
         /// <param name="resourceLink">
         ///   A <see cref="GraphicsResourceLink"/> object identifying the Graphics Resource along some related allocation information.
@@ -704,5 +725,52 @@ namespace Stride.Graphics
 
         /// <summary>Maximum frames the CPU is allowed to be ahead of the uploads of the copy queues.</summary>
         internal const int MaxFramesOfUploads = 60;
+
+        private long frameNumber;
+        private volatile bool isInFrame;
+        private ReadbackPool readbackPool;
+
+        /// <summary>
+        ///   Gets the number of frames <c>Begin</c> started.
+        /// </summary>
+        internal long FrameNumber => Interlocked.Read(ref frameNumber);
+
+        /// <summary>
+        ///   Gets a value indicating whether a frame is running, between <c>Begin</c> and <c>End</c>: a wait for the GPU then
+        ///   is a stall (see <see cref="GpuStalls"/>).
+        /// </summary>
+        internal bool IsInFrame => isInFrame;
+
+        /// <summary>
+        ///   Gets the pool of the read-backs of <see cref="Buffer.ReadBack{T}(CommandList)"/> and <see cref="Texture.ReadBack{T}"/>.
+        /// </summary>
+        internal ReadbackPool Readbacks
+        {
+            get
+            {
+                if (readbackPool is { } pool)
+                    return pool;
+                var created = new ReadbackPool(this);
+                return Interlocked.CompareExchange(ref readbackPool, created, null) ?? created;
+            }
+        }
+
+        /// <summary>
+        ///   Starts a frame, at the start of the <c>Begin</c> of each graphics API.
+        /// </summary>
+        private void BeginFrame()
+        {
+            Interlocked.Increment(ref frameNumber);
+            isInFrame = true;
+        }
+
+        /// <summary>
+        ///   Ends a frame, at the start of the <c>End</c> of each graphics API: the waits of its frame pacing are no stalls.
+        /// </summary>
+        private void EndFrame()
+        {
+            isInFrame = false;
+            readbackPool?.EndFrame(FrameNumber);
+        }
     }
 }

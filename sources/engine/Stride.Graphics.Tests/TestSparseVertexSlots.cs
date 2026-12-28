@@ -62,7 +62,7 @@ public class TestSparseVertexSlots : GraphicTestGameBase
             effect.Apply(game.GraphicsContext);
             commandList.DrawInstanced(3, 1);
 
-            foreach (var pixel in target.GetData<Color>(commandList))
+            foreach (var pixel in target.ReadBack<Color>(commandList).Wait())
             {
                 Assert.Equal(Color.Lime, pixel);
             }

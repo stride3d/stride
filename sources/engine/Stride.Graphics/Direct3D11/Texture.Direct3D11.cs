@@ -40,12 +40,11 @@ namespace Stride.Graphics
     public unsafe partial class Texture
     {
         private const int TextureRowPitchAlignment = 1;
-        private const int TextureSubresourceAlignment = 1;
 
         // Direct3D 11 copies through its own staging textures: the rows of the Buffer are as tight as on Vulkan
         internal static partial void GetCopyableFootprintsImpl(GraphicsDevice device, in TextureDescription description, int firstSubresource,
-                                                               Span<TextureFootprint> footprints, long baseOffset)
-            => ComputeCopyableFootprints(in description, firstSubresource, footprints, baseOffset, TextureRowPitchAlignment);
+                                                               Span<TextureFootprint> footprints, long baseOffset, TexturePlane? plane)
+            => ComputeCopyableFootprints(in description, firstSubresource, footprints, baseOffset, TextureRowPitchAlignment, plane);
 
         private ID3D11RenderTargetView* renderTargetView;
         private ID3D11DepthStencilView* depthStencilView;
@@ -884,8 +883,8 @@ namespace Stride.Graphics
                 BindFlags = (uint) GetBindFlagsFromTextureFlags(textureDescription.Flags),
                 Format = (Format) textureDescription.Format,
                 MipLevels = (uint) textureDescription.MipLevelCount,
-                Usage = GetUsageFromCpuAccess(textureDescription.CpuAccess),
-                CPUAccessFlags = (uint) GetCpuAccessFlagsFromCpuAccess(textureDescription.CpuAccess),
+                Usage = Silk.NET.Direct3D11.Usage.Default,
+                CPUAccessFlags = 0,
                 MiscFlags = (uint) textureDescription.Options
             };
             return desc;
@@ -924,7 +923,6 @@ namespace Stride.Graphics
                 MultisampleCount = (MultisampleCount) description.SampleDesc.Count,
                 Format = (PixelFormat) description.Format,
                 MipLevelCount = (int) description.MipLevels,
-                CpuAccess = GetCpuAccessFromUsage(description.Usage),
                 ArraySize = (int) description.ArraySize,
                 Flags = TextureFlags.None,
                 Options = TextureOptions.None
@@ -1018,8 +1016,8 @@ namespace Stride.Graphics
                 BindFlags = (uint) GetBindFlagsFromTextureFlags(flags),
                 Format = format,
                 MipLevels = (uint) textureDescription.MipLevelCount,
-                Usage = GetUsageFromCpuAccess(textureDescription.CpuAccess),
-                CPUAccessFlags = (uint) GetCpuAccessFlagsFromCpuAccess(textureDescription.CpuAccess),
+                Usage = Silk.NET.Direct3D11.Usage.Default,
+                CPUAccessFlags = 0,
                 MiscFlags = (uint) textureDescription.Options
             };
 
@@ -1087,8 +1085,8 @@ namespace Stride.Graphics
                 BindFlags = (uint) GetBindFlagsFromTextureFlags(textureDescription.Flags),
                 Format = (Format) textureDescription.Format,
                 MipLevels = (uint) textureDescription.MipLevelCount,
-                Usage = GetUsageFromCpuAccess(textureDescription.CpuAccess),
-                CPUAccessFlags = (uint) GetCpuAccessFlagsFromCpuAccess(textureDescription.CpuAccess),
+                Usage = Silk.NET.Direct3D11.Usage.Default,
+                CPUAccessFlags = 0,
                 MiscFlags = (uint) textureDescription.Options
             };
             return desc;
