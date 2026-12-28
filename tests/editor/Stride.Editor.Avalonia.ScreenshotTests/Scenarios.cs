@@ -15,10 +15,13 @@ using Stride.Core.Assets.Editor.Avalonia.DragDrop;
 using Stride.Core.Assets.Editor.Avalonia.Views;
 using Stride.Core.Assets.Editor.Components.TemplateDescriptions;
 using Stride.Core.Assets.Editor.Panels;
+using Stride.Core.Assets.Presentation.ViewModels;
+using Stride.Core.Diagnostics;
 using Stride.Core.Presentation.Avalonia.Controls;
 using Stride.Editor.Avalonia.Engine;
 using Stride.GameStudio.Avalonia.ViewModels;
 using Stride.GameStudio.Avalonia.Views;
+using Stride.GameStudio.Avalonia.Views.Panels;
 
 namespace Stride.Editor.Avalonia.ScreenshotTests;
 
@@ -37,6 +40,7 @@ internal static class Scenarios
         [nameof(NewGame)] = NewGame,
         [nameof(ScriptEditor)] = ScriptEditor,
         [nameof(EditScene)] = EditScene,
+        [nameof(RunGame)] = RunGame,
         [nameof(TopDownCreate)] = TopDownCreate,
         [nameof(TopDownLoad)] = TopDownLoad,
         [nameof(RealWindow)] = RealWindow,
@@ -80,7 +84,8 @@ internal static class Scenarios
 
     private static async Task EditScene(EditorDriver editor)
     {
-        var window = await CreateGameAsync(editor, NewGameTemplateId);
+        // RunGame starts the game: it is for this system
+        var window = await CreateGameAsync(editor, NewGameTemplateId, Platform.Type);
         var main = (MainViewModel)window.DataContext!;
         var session = main.Session!;
         main.Panels.Show(BuiltInPanels.AssetPreview);
@@ -97,7 +102,7 @@ internal static class Scenarios
         var capsule = assets.SingleSelectedAsset!;
         await editor.WaitForPreviewAsync(session, capsule);
         await editor.WaitForIdleAsync(window);
-        await editor.CaptureAsync(window, "asset-created");
+        await editor.CaptureAsync(window, "asset-created", FindGameProject(window));
 
         // In front of the sphere of the scene
         var scene = (EntityHierarchyEditorViewModel)session.EditorCollection.ActiveEditor!;
@@ -105,27 +110,58 @@ internal static class Scenarios
         await editor.WaitForAsync("the entity in the scene", () => scene.EntityWithGizmo is { Name: "Capsule" }, 30);
         await editor.WaitForIdleAsync(window);
         await EditorDriver.CheckAssetsAsync(window);
-        await editor.CaptureAsync(window, "capsule-in-scene");
+        await editor.CaptureAsync(window, "capsule-in-scene", FindGameProject(window));
 
         // Else Game Studio asks what to do with the changes when it closes
         session.SaveSessionCommand.Execute();
         await editor.WaitForAsync("the session to be saved", () => !session.HasUnsavedAssets(), 60);
     }
 
-    // The published template of the game has fewer assets than the one built from samples: hidden in the pictures
+    /// <summary>
+    /// Builds and starts the game of <see cref="EditScene"/>, which takes a picture of itself (Game/GamePicture.cs) and exits.
+    /// </summary>
+    public static async Task RunGame(EditorDriver editor)
+    {
+        var window = await WaitForSessionAsync(editor);
+        var main = (MainViewModel)window.DataContext!;
+        var log = main.Build.BuildLog;
+        main.Build.StartProjectCommand.Execute();
+        await editor.WaitForAsync("the game to run", () => log.Messages.Any(x => x.IsAtLeast(LogMessageType.Error) || x.Text.EndsWith("exited with code 0.")), 300);
+        EditorDriver.CheckLog(log.Messages);
+        editor.AddPicture(Directory.EnumerateFiles(main.Session!.SolutionPath!.GetFullDirectory().ToOSPath(), "game.png", SearchOption.AllDirectories).Single());
+
+        // The build brings the Output panel forward. The paths and the times of its log depend on the run.
+        await editor.WaitForIdleAsync(window);
+        var output = window.GetVisualDescendants().OfType<OutputView>().Single().GetVisualDescendants().OfType<ScrollViewer>().Single(x => x.Name == "PART_LogScrollViewer" && x.IsEffectivelyVisible);
+        await editor.CaptureAsync(window, "build-log", output, FindGameProject(window));
+    }
+
     private static async Task TopDownCreate(EditorDriver editor)
     {
         var window = await CreateGameAsync(editor, TopDownTemplateId);
         await EditorDriver.CheckAssetsAsync(window);
-        await editor.CaptureAsync(window, "top-down-created", FindAssetList(window));
+        await ShowModelAsync(editor, window);
+        await editor.CaptureAsync(window, "top-down-created", FindModelSource(window));
     }
 
     private static async Task TopDownLoad(EditorDriver editor)
     {
         var window = await WaitForSessionAsync(editor);
         await EditorDriver.CheckAssetsAsync(window);
-        await editor.CaptureAsync(window, "top-down-loaded", FindAssetList(window));
+        await ShowModelAsync(editor, window);
+        await editor.CaptureAsync(window, "top-down-loaded", FindModelSource(window));
     }
+
+    // The asset view shows the folder of the model with its thumbnails, and the other panels its properties and its references
+    private static async Task ShowModelAsync(EditorDriver editor, MainWindow window)
+    {
+        var session = ((MainViewModel)window.DataContext!).Session!;
+        session.AssetCollection.SelectAssets([session.AllAssets.Single(x => x.Url == "/TopDownRPG.Game/Models/BoxF")]);
+        await editor.WaitForIdleAsync(window);
+    }
+
+    // It shows the full path of the file, which depends on the machine
+    private static TextBox FindModelSource(MainWindow window) => window.GetVisualDescendants().OfType<TextBox>().Single(x => x.Text?.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) == true);
 
     /// <summary>
     /// The one scenario that is not headless: Game Studio opens its windows on the desktop.
@@ -141,6 +177,9 @@ internal static class Scenarios
         }
         await editor.CaptureAsync(window, "real-window");
     }
+
+    // Its name and its icon depend on the system
+    private static TreeViewItem FindGameProject(MainWindow window) => window.GetVisualDescendants().OfType<TreeViewItem>().Single(x => x.DataContext is ProjectViewModel { IsCurrentProject: true });
 
     private static ListBox FindAssetList(MainWindow window) => window.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "AssetList");
 
@@ -162,16 +201,16 @@ internal static class Scenarios
     }
 
     /// <summary>
-    /// Creates a game for Windows, whatever the system, so that the pictures are the same everywhere.
+    /// Creates a game for one platform: Windows, whatever the system, so that the pictures are the same everywhere.
     /// </summary>
-    private static async Task<MainWindow> CreateGameAsync(EditorDriver editor, Guid templateId)
+    private static async Task<MainWindow> CreateGameAsync(EditorDriver editor, Guid templateId, PlatformType gamePlatform = PlatformType.Windows)
     {
         var selection = await SelectTemplateAsync(editor, templateId);
         await editor.ClickAsync(selection, "SelectButton");
 
         var parameters = await editor.WaitForWindowAsync<DotNetNewTemplateParametersWindow>();
         foreach (var platform in parameters.Parameters!.Parameters.OfType<MultiChoiceTemplateParameterViewModel>().SelectMany(x => x.Choices).Where(x => x.Platform is not null))
-            platform.IsChecked = platform.Platform == PlatformType.Windows;
+            platform.IsChecked = platform.Platform == gamePlatform;
         await editor.ClickAsync(parameters, "OkButton");
         return await WaitForSessionAsync(editor);
     }

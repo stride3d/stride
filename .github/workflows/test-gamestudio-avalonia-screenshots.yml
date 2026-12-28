@@ -131,10 +131,12 @@ jobs:
           width: '3840'
           height: '2160'
 
+      # StrideTemplatesPackMode: the templates of the games without the assets that nothing uses, as in a release
       - name: Build
         run: |
           dotnet build tests/editor/Stride.Editor.Avalonia.ScreenshotTests/Stride.Editor.Avalonia.ScreenshotTests.csproj \
             -nr:false -v:m -p:WarningLevel=0 \
+            -p:StrideTemplatesPackMode=preprocessed \
             -p:StridePlatforms=${{ matrix.platform }} \
             -p:Configuration=${{ inputs.build-type || 'Debug' }}
 

@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System.Diagnostics;
+using Stride.GameStudio.Avalonia.Helpers;
 using Stride.Tests;
 using Xunit;
 using Xunit.Abstractions;
@@ -20,7 +21,7 @@ public class EditorScreenshotTests(ITestOutputHelper output)
     [InlineData("StartWindow")]
     [InlineData("NewGame")]
     [InlineData("ScriptEditor")]
-    [InlineData("EditScene")]
+    [InlineData("EditScene", "RunGame")]
     [InlineData("TopDownCreate", "TopDownLoad")]
     [InlineData("RealWindow")]
     public void PicturesMatchTheBaselines(params string[] scenarios)
@@ -33,6 +34,8 @@ public class EditorScreenshotTests(ITestOutputHelper output)
         Directory.CreateDirectory(runDirectory);
         // The games restore Stride from bin/packages, as the samples of the repository do
         File.Copy(Path.Combine(root, "samples", "nuget.config"), Path.Combine(testsDirectory, "nuget.config"), overwrite: true);
+        if (scenarios.Contains(nameof(Scenarios.RunGame)))
+            AddGamePicture(root, runDirectory);
 
         foreach (var scenario in scenarios)
         {
@@ -68,6 +71,19 @@ public class EditorScreenshotTests(ITestOutputHelper output)
             }
         }
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    /// <summary>
+    /// Makes the games of a run take a picture of themselves: MSBuild reads the files above them.
+    /// </summary>
+    private static void AddGamePicture(string root, string runDirectory)
+    {
+        const string targets = "Directory.Build.targets", picture = "GamePicture.cs", warp = "d3d10warp.dll";
+        var source = Path.Combine(root, "tests", "editor", "Stride.Editor.Avalonia.ScreenshotTests", "Game");
+        File.WriteAllText(Path.Combine(runDirectory, targets), File.ReadAllText(Path.Combine(source, targets)).Replace("$STRIDE_VERSION$", StrideGameStudio.EditorVersion));
+        File.Copy(Path.Combine(source, picture), Path.Combine(runDirectory, picture));
+        if (OperatingSystem.IsWindows())
+            File.Copy(Path.Combine(AppContext.BaseDirectory, warp), Path.Combine(runDirectory, warp));
     }
 
     private static Dictionary<string, string> PicturesIn(string directory)

@@ -171,11 +171,26 @@ internal sealed class EditorDriver(string screenshotDirectory, bool isHeadless)
         var session = ((MainViewModel)window.DataContext!).Session!;
         var problems = session.AllAssets
             .SelectMany(asset => UnloadableObjectRemover.Discover(asset.Asset).Select(x => $"{asset.Url}: {x.MemberPath} could not be loaded"))
-            .Concat(session.AssetLog.FilteredMessages.Where(x => x.IsAtLeast(LogMessageType.Warning)).Select(x => $"{x.Type}: {x.Text}"))
             .ToList();
         if (problems.Count > 0)
             throw new InvalidOperationException(string.Join(Environment.NewLine, problems));
+        CheckLog(session.AssetLog.FilteredMessages);
     }
+
+    /// <summary>
+    /// Fails when a log has a warning or an error.
+    /// </summary>
+    public static void CheckLog(IEnumerable<ILogMessage> messages)
+    {
+        var problems = messages.Where(x => x.IsAtLeast(LogMessageType.Warning)).Select(x => $"{x.Type}: {x.Text}").ToList();
+        if (problems.Count > 0)
+            throw new InvalidOperationException(string.Join(Environment.NewLine, problems));
+    }
+
+    /// <summary>
+    /// Adds a picture that something else took, under its file name.
+    /// </summary>
+    public void AddPicture(string path) => File.Copy(path, Path.Combine(screenshotDirectory, Path.GetFileName(path)));
 
     /// <summary>
     /// Saves a picture of a window, once two pictures in a row are the same.
