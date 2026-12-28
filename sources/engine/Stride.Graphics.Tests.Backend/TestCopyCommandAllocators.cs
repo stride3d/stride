@@ -11,8 +11,8 @@ using Xunit;
 namespace Stride.Graphics.Tests;
 
 /// <summary>
-///   On Direct3D 12, the uploads of initial data and the query read-backs record into Command Allocators of the pool,
-///   which reuses each one once the GPU is done with it.
+///   On Direct3D 12, the uploads of initial data and the query read-backs record into Command Allocators of pools,
+///   which reuse each one once the GPU is done with it.
 /// </summary>
 public class TestCopyCommandAllocators : BackendTestGameBase
 {
@@ -61,8 +61,14 @@ public class TestCopyCommandAllocators : BackendTestGameBase
         {
             queryPool.Dispose();
 
+            var device = game.GraphicsDevice;
+            var uploader = device.Uploader;
+            var allocatorCount = device.CommandAllocators.CreatedCount
+                               + uploader.GraphicsLane.AllocatorCount
+                               + (uploader.CopyLane != uploader.GraphicsLane ? uploader.CopyLane.AllocatorCount : 0);
+
             // The copies the GPU may still run when an allocator is needed: those of the frames in flight, and of this one
-            Assert.InRange(game.GraphicsDevice.CommandAllocators.CreatedCount, 1, (GraphicsDevice.MaxFramesInFlight + 1) * CopiesPerFrame);
+            Assert.InRange(allocatorCount, 1, (GraphicsDevice.MaxFramesInFlight + 1) * CopiesPerFrame);
             Assert.InRange(GetPrivateMemory() - warmUpMemory, long.MinValue, MaxMemoryGrowth);
         });
 

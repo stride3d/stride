@@ -109,10 +109,17 @@ public abstract partial class GraphicsResource
     ///   Leaves the upload of the native resource, if any, to the graphics queue: the resource itself, not the parent of a
     ///   View, is destroyed or gets a new native resource.
     /// </summary>
+    /// <remarks>
+    ///   The upload is submitted first, if it was not. The native resource is released once the current frame completes,
+    ///   and the frame covers the copies submitted before it ends: a background upload would otherwise wait for the
+    ///   upload budget of later frames and write the resource after its release.
+    /// </remarks>
     internal void OrphanPendingUpload()
     {
         if (pendingUpload is { } upload)
         {
+            if (!Volatile.Read(ref upload.IsSubmitted))
+                GraphicsDevice.Uploader.SubmitUploadOf(this);
             Volatile.Write(ref upload.IsOrphaned, true);
             pendingUpload = null;
         }

@@ -62,6 +62,9 @@ namespace Stride.Streaming
         /// </summary>
         public int TargetedMemoryBudget = 512;
 
+        // The upload budget in MB (StreamingSettings.UploadBudget), given to the device at each update
+        private int uploadBudget = 64;
+
         /// <summary>
         /// Gets the memory currently allocated by streamable resources in MB.
         /// </summary>
@@ -110,6 +113,7 @@ namespace Stride.Streaming
             ResourceLiveTimeout = streamingSettings.ResourceLiveTimeout;
             Enabled = streamingSettings.Enabled;
             TargetedMemoryBudget = streamingSettings.TargetedMemoryBudget;
+            uploadBudget = streamingSettings.UploadBudget;
         }
 
         /// <inheritdoc />
@@ -431,6 +435,9 @@ namespace Stride.Streaming
         public override void Update(GameTime gameTime)
         {
             base.Update(gameTime);
+
+            if (GraphicsDevice is { } device)
+                device.UploadBudget = (long) uploadBudget << 20;
 
             // Make sure enough time passed
             if (gameTime.Total < lastUpdate + ManagerUpdatesInterval)

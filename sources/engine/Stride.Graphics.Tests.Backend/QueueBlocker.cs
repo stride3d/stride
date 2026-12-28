@@ -26,7 +26,7 @@ internal sealed unsafe class QueueBlocker : IDisposable
         lock (queue.Lock)
             queue.NativeQueue.Handle->Wait(fence.NativeFence, 1);
 #else
-        queue.Submit(commandBuffers: null, count: 0, new GpuSyncPoint(fence, 1));
+        queue.Submit(commandBuffers: null, count: 0, [new GpuSyncPoint(fence, 1)]);
 #endif
     }
 

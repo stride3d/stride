@@ -165,11 +165,7 @@ namespace Stride.Graphics
 
             // The graphics queue takes the upload of the native resource over, at the latest before the frame ends
             if (this is GraphicsResource resource)
-            {
-                if (immediately)
-                    GraphicsDevice.Uploader.SubmitUploadOf(resource);
                 resource.OrphanPendingUpload();
-            }
 
             if (nativeDeviceChild is not null)
             {

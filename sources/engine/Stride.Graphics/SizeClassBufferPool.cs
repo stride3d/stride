@@ -52,7 +52,7 @@ internal abstract class SizeClassBufferPool<TBuffer, TRetirement>(int smallestSi
     internal const int MaxClassSize = 64 << 20;
 
     /// <summary>
-    ///   The bytes of free buffers kept: the default upload budget of a frame (64 MB), so that streaming at that budget
+    ///   The bytes of free buffers kept: the default upload budget (64 MB), so that streaming at that budget
     ///   reuses its upload buffers instead of creating and destroying them.
     /// </summary>
     internal const long MaxFreeBytes = 64 << 20;
