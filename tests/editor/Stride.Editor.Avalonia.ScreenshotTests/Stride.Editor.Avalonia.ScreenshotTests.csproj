@@ -12,6 +12,8 @@
     <IsPackable>false</IsPackable>
     <StrideSkipAutoPack>true</StrideSkipAutoPack>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <!-- STRIDE_GRAPHICS_API picks the graphics API of a run, among those of StrideGraphicsApis -->
+    <StrideMultiGraphicsApiHost>true</StrideMultiGraphicsApiHost>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
@@ -35,13 +37,11 @@
     <Compile Include="..\..\infra\Shared\RedirectedProcess.cs" Link="Shared\RedirectedProcess.cs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\sources\editor\Stride.GameStudio.Avalonia\Stride.GameStudio.Avalonia.csproj" />
-    <!-- Build order only: the packages of the plugins, of the New Game template and of the asset compiler, which the games
-         of the scenarios restore -->
-    <ProjectReference Include="..\..\..\sources\editor\Stride.GameStudio.Avalonia.Desktop\Stride.GameStudio.Avalonia.Desktop.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
+    <!-- It also builds the packages of the plugins and of the New Game template, which the games of the scenarios restore -->
+    <ProjectReference Include="..\..\..\sources\editor\Stride.GameStudio.Avalonia.Desktop\Stride.GameStudio.Avalonia.Desktop.csproj" />
+    <!-- For GraphicsApiHostResolver; Game Studio references it privately -->
+    <ProjectReference Include="..\..\..\sources\shared\Stride.NuGetResolver\Stride.NuGetResolver.csproj" />
+    <!-- Build order only: the package of the asset compiler, which the games restore too -->
     <ProjectReference Include="..\..\..\sources\assets\Stride.AssetCompiler\Stride.AssetCompiler.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>

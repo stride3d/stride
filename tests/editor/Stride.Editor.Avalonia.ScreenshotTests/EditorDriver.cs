@@ -3,11 +3,14 @@
 
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Headless;
-using Avalonia.Input;
 using Avalonia.Media.Imaging;
+using Avalonia.Rendering.Composition;
+using Stride.Assets.Editor.ViewModels;
 using Stride.Core.Assets;
 using Stride.Core.Assets.Editor.Services;
 using Stride.Core.Assets.Editor.ViewModels.Progress;
@@ -19,9 +22,9 @@ using Stride.GameStudio.Avalonia.Views;
 namespace Stride.Editor.Avalonia.ScreenshotTests;
 
 /// <summary>
-/// Drives the headless Game Studio of this process for a scenario: waits, clicks and pictures.
+/// Drives the Game Studio of this process for a scenario: waits, clicks and pictures.
 /// </summary>
-internal sealed class HeadlessEditor(string screenshotDirectory)
+internal sealed class EditorDriver(string screenshotDirectory, bool isHeadless)
 {
     private readonly Stopwatch clock = Stopwatch.StartNew();
 
@@ -30,7 +33,7 @@ internal sealed class HeadlessEditor(string screenshotDirectory)
     /// <summary>
     /// Runs a scenario, closes Game Studio and ends the process: with 1 when something failed, and a picture of each open window.
     /// </summary>
-    public async Task RunAsync(Func<HeadlessEditor, Task> scenario)
+    public async Task RunAsync(Func<EditorDriver, Task> scenario)
     {
         var exitCode = 0;
         try
@@ -47,7 +50,10 @@ internal sealed class HeadlessEditor(string screenshotDirectory)
             exitCode = 1;
             Log($"FAILED: {e}");
             foreach (var window in Lifetime.Windows.ToList())
-                window.CaptureRenderedFrame()?.Save(Path.Combine(screenshotDirectory, "..", $"failed-{window.GetType().Name}.png"));
+            {
+                using var picture = await DrawAsync(window);
+                picture.Save(Path.Combine(screenshotDirectory, "..", $"failed-{window.GetType().Name}.png"));
+            }
         }
         Lifetime.Shutdown(exitCode);
     }
@@ -83,27 +89,38 @@ internal sealed class HeadlessEditor(string screenshotDirectory)
     {
         var button = window.FindControl<Button>(buttonName)!;
         await WaitForAsync($"{buttonName} to be enabled", () => button.IsEffectivelyEnabled && button.Bounds.Width > 0, 30);
-        var center = button.TranslatePoint(button.Bounds.WithX(0).WithY(0).Center, window)!.Value;
-        window.MouseMove(center);
-        window.MouseDown(center, MouseButton.Left);
-        window.MouseUp(center, MouseButton.Left);
+        ((IInvokeProvider)ControlAutomationPeer.CreatePeerForElement(button)).Invoke();
     }
 
     /// <summary>
-    /// Waits until the assets, the shaders and the thumbnails have been built for some time.
+    /// Waits until the assets, the shaders and the thumbnails have been built and the scene shows them, for some time and some frames.
     /// </summary>
     public async Task WaitForIdleAsync(MainWindow window)
     {
-        var services = ((MainViewModel)window.DataContext!).Session!.ServiceProvider;
+        var session = ((MainViewModel)window.DataContext!).Session!;
+        var services = session.ServiceProvider;
+        var scene = session.EditorCollection.ActiveEditor as EntityHierarchyEditorViewModel;
         var busy = clock.Elapsed;
-        await WaitForAsync("the builds", () =>
+        var frames = 0;
+        var frame = Task.CompletedTask;
+        await WaitForAsync("the builds and the scene", () =>
         {
+            // The game answers between two frames. The time alone is not enough: a frame that creates many pipelines can take seconds.
+            if (scene?.Controller is { } game && frame.IsCompleted)
+            {
+                frames++;
+                frame = game.InvokeAsync(() => { });
+            }
             // Work comes in steps: a queue is empty for a moment before the next one fills
             if (services.TryGet<AssetBuilderService>() is not { QueuedBuildUnitCount: 0 }
                 || services.TryGet<GameStudioBuilderService>() is not { PendingShaderCompilationCount: 0 }
-                || services.TryGet<IThumbnailService>() is not { PendingThumbnailCount: 0 })
+                || services.TryGet<IThumbnailService>() is not { PendingThumbnailCount: 0 }
+                || scene is { ViewOptions: null } or { CompilingAssets: true })
+            {
                 busy = clock.Elapsed;
-            return clock.Elapsed - busy > TimeSpan.FromSeconds(3);
+                frames = 0;
+            }
+            return clock.Elapsed - busy > TimeSpan.FromSeconds(3) && (scene is null || frames >= 20);
         }, 300);
     }
 
@@ -137,10 +154,10 @@ internal sealed class HeadlessEditor(string screenshotDirectory)
         Picture? last = null;
         while (true)
         {
-            using (var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException($"{window.GetType().Name} drew nothing."))
+            using (var frame = await DrawAsync(window))
             {
                 foreach (var control in hidden)
-                    PaintOver(frame, new Rect(control.TranslatePoint(default, window)!.Value, control.Bounds.Size));
+                    PaintOver((WriteableBitmap)frame, new Rect(control.TranslatePoint(default, window)!.Value, control.Bounds.Size));
                 frame.Save(path);
             }
             var picture = Picture.Load(path);
@@ -152,6 +169,17 @@ internal sealed class HeadlessEditor(string screenshotDirectory)
             await Task.Delay(500);
         }
         Log($"picture {name}");
+    }
+
+    /// <summary>
+    /// Gets what a window shows. For a real window, the compositor draws it on the GPU, with the scene that the game shares with it.
+    /// </summary>
+    private async Task<Bitmap> DrawAsync(Window window)
+    {
+        if (isHeadless)
+            return window.CaptureRenderedFrame() ?? throw new InvalidOperationException($"{window.GetType().Name} drew nothing.");
+        var visual = ElementComposition.GetElementVisual(window)!;
+        return await visual.Compositor.CreateCompositionVisualSnapshot(visual, 1);
     }
 
     private static unsafe void PaintOver(WriteableBitmap frame, Rect area)

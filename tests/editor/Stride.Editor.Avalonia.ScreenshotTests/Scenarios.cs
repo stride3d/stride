@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Stride.Assets.Editor.Avalonia.Templates;
@@ -27,16 +28,17 @@ internal static class Scenarios
     private static readonly Guid NewGameTemplateId = new("81d2adea-37b1-4711-834c-0d73a05c206c");
     private static readonly Guid TopDownTemplateId = new("A363FBC5-89EF-4E7A-B870-6D070813D034");
 
-    public static IReadOnlyDictionary<string, Func<HeadlessEditor, Task>> All { get; } = new Dictionary<string, Func<HeadlessEditor, Task>>
+    public static IReadOnlyDictionary<string, Func<EditorDriver, Task>> All { get; } = new Dictionary<string, Func<EditorDriver, Task>>
     {
         [nameof(StartWindow)] = StartWindow,
         [nameof(NewGame)] = NewGame,
         [nameof(ScriptEditor)] = ScriptEditor,
         [nameof(TopDownCreate)] = TopDownCreate,
         [nameof(TopDownLoad)] = TopDownLoad,
+        [nameof(RealWindow)] = RealWindow,
     };
 
-    private static async Task StartWindow(HeadlessEditor editor)
+    private static async Task StartWindow(EditorDriver editor)
     {
         var window = await SelectTemplateAsync(editor, NewGameTemplateId);
         var browser = window.FindControl<TemplateBrowserView>("Browser")!;
@@ -44,13 +46,13 @@ internal static class Scenarios
         await editor.CaptureAsync(window, "start-window", browser.FindControl<TreeView>("Groups")!, window.FindControl<TextBox>("LocationBox")!);
     }
 
-    private static async Task NewGame(HeadlessEditor editor)
+    private static async Task NewGame(EditorDriver editor)
     {
         var window = await CreateGameAsync(editor, NewGameTemplateId);
         await editor.CaptureAsync(window, "new-game");
     }
 
-    private static async Task ScriptEditor(HeadlessEditor editor)
+    private static async Task ScriptEditor(EditorDriver editor)
     {
         var window = await CreateGameAsync(editor, NewGameTemplateId);
         var session = ((MainViewModel)window.DataContext!).Session!;
@@ -73,23 +75,38 @@ internal static class Scenarios
     }
 
     // The published template of the game has fewer assets than the one built from samples: hidden in the pictures
-    private static async Task TopDownCreate(HeadlessEditor editor)
+    private static async Task TopDownCreate(EditorDriver editor)
     {
         var window = await CreateGameAsync(editor, TopDownTemplateId);
-        await HeadlessEditor.CheckAssetsAsync(window);
+        await EditorDriver.CheckAssetsAsync(window);
         await editor.CaptureAsync(window, "top-down-created", FindAssetList(window));
     }
 
-    private static async Task TopDownLoad(HeadlessEditor editor)
+    private static async Task TopDownLoad(EditorDriver editor)
     {
         var window = await WaitForSessionAsync(editor);
-        await HeadlessEditor.CheckAssetsAsync(window);
+        await EditorDriver.CheckAssetsAsync(window);
         await editor.CaptureAsync(window, "top-down-loaded", FindAssetList(window));
+    }
+
+    /// <summary>
+    /// The one scenario that is not headless: Game Studio opens its windows on the desktop.
+    /// </summary>
+    public static async Task RealWindow(EditorDriver editor)
+    {
+        var window = await CreateGameAsync(editor, NewGameTemplateId);
+        // Elsewhere the frames of the game are read back: Avalonia can't share them on macOS, nor Lavapipe on Linux (no semaphore export)
+        if (OperatingSystem.IsWindows())
+        {
+            var scene = window.GetVisualDescendants().OfType<OffscreenGameView>().First();
+            await editor.WaitForAsync("the scene to go through the GPU", () => scene.HasDrawingSurface, 30);
+        }
+        await editor.CaptureAsync(window, "real-window");
     }
 
     private static ListBox FindAssetList(MainWindow window) => window.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "AssetList");
 
-    private static async Task<ProjectSelectionWindow> SelectTemplateAsync(HeadlessEditor editor, Guid id)
+    private static async Task<ProjectSelectionWindow> SelectTemplateAsync(EditorDriver editor, Guid id)
     {
         var window = await editor.WaitForWindowAsync<ProjectSelectionWindow>();
         var templates = window.Templates!;
@@ -109,7 +126,7 @@ internal static class Scenarios
     /// <summary>
     /// Creates a game for Windows, whatever the system, so that the pictures are the same everywhere.
     /// </summary>
-    private static async Task<MainWindow> CreateGameAsync(HeadlessEditor editor, Guid templateId)
+    private static async Task<MainWindow> CreateGameAsync(EditorDriver editor, Guid templateId)
     {
         var selection = await SelectTemplateAsync(editor, templateId);
         await editor.ClickAsync(selection, "SelectButton");
@@ -121,11 +138,13 @@ internal static class Scenarios
         return await WaitForSessionAsync(editor);
     }
 
-    private static async Task<MainWindow> WaitForSessionAsync(HeadlessEditor editor)
+    private static async Task<MainWindow> WaitForSessionAsync(EditorDriver editor)
     {
         var window = await editor.WaitForWindowAsync<MainWindow>(x => x.DataContext is MainViewModel { Session: not null });
+        window.WindowState = WindowState.Normal;
         window.Width = 1920;
         window.Height = 1080;
+        await editor.WaitForAsync("the size of the window (the screen must be larger)", () => window.ClientSize == new Size(1920, 1080), 10);
         await editor.WaitForAsync("the scene", () => window.GetVisualDescendants().OfType<OffscreenGameView>().Any());
         await editor.WaitForIdleAsync(window);
         return window;

@@ -21,6 +21,7 @@ public class EditorScreenshotTests(ITestOutputHelper output)
     [InlineData("NewGame")]
     [InlineData("ScriptEditor")]
     [InlineData("TopDownCreate", "TopDownLoad")]
+    [InlineData("RealWindow")]
     public void PicturesMatchTheBaselines(params string[] scenarios)
     {
         var root = FindRepositoryRoot();
@@ -36,7 +37,8 @@ public class EditorScreenshotTests(ITestOutputHelper output)
         {
             var start = new ProcessStartInfo("dotnet") { WorkingDirectory = root, ArgumentList = { typeof(Program).Assembly.Location, scenario, runDirectory } };
             // The same renderer everywhere: WARP on Windows, Lavapipe on Linux (VK_DRIVER_FILES). macOS has none: its GPU draws.
-            if (!OperatingSystem.IsMacOS())
+            // In a real window on Windows, the game must use the GPU of the window to share its frames with it.
+            if (!OperatingSystem.IsMacOS() && !(OperatingSystem.IsWindows() && scenario == nameof(Scenarios.RealWindow)))
                 start.Environment["STRIDE_GRAPHICS_SOFTWARE_RENDERING"] = "1";
             using var editor = RedirectedProcess.Start(start, output.WriteLine, output.WriteLine);
             if (!editor.WaitForExit(Timeout, output.WriteLine))

@@ -2,22 +2,25 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Stride.Core.Assets;
 using Stride.Core.Assets.Editor;
 using Stride.Core.Assets.Editor.Settings;
 using Stride.Core.Diagnostics;
 using Stride.Core.Presentation.Avalonia.Services;
 using Stride.GameStudio.Avalonia;
+using DesktopProgram = Stride.GameStudio.Avalonia.Desktop.Program;
 
 namespace Stride.Editor.Avalonia.ScreenshotTests;
 
 /// <summary>
 /// The program that <see cref="EditorScreenshotTests"/> starts for each scenario: Game Studio on Avalonia's headless platform,
-/// drawn with Skia, without a window system.
+/// drawn with Skia, without a window system. Only <see cref="Scenarios.RealWindow"/> runs it as its users do.
 /// </summary>
 internal static class Program
 {
@@ -31,6 +34,14 @@ internal static class Program
             return 2;
         }
 
+        // Before anything loads the engine
+        GraphicsApiHostResolver.Setup(GraphicsApiSelector.Resolve());
+        return Run(scenario, scenarioName != nameof(Scenarios.RealWindow), runDirectory);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Run(Func<EditorDriver, Task> scenario, bool isHeadless, string runDirectory)
+    {
         HarfBuzzBinding.BindNow();
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
         CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture = CultureInfo.CurrentCulture;
@@ -48,11 +59,12 @@ internal static class Program
 
         var game = Directory.EnumerateFiles(projects, "*.slnx", SearchOption.AllDirectories).SingleOrDefault();
         App.Options = game is null ? new StartupOptions { NewProject = true } : new StartupOptions { InitialSessionPath = game };
-        var editor = new HeadlessEditor(Directory.CreateDirectory(Path.Combine(runDirectory, "screenshots")).FullName);
-        return AppBuilder.Configure<App>()
-            .UseSkia()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-            .WithInterFont()
+        var editor = new EditorDriver(Directory.CreateDirectory(Path.Combine(runDirectory, "screenshots")).FullName, isHeadless);
+        var builder = isHeadless
+            ? AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont()
+            // One pixel per unit, whatever the scale of the screen
+            : DesktopProgram.BuildAvaloniaApp().With(new Win32PlatformOptions { DpiAwareness = Win32DpiAwareness.Unaware });
+        return builder
             // The code editor takes a font of the system: the same one everywhere here, for one set of baselines
             .With(new FontManagerOptions
             {
