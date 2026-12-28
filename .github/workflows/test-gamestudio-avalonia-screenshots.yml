@@ -92,6 +92,13 @@ jobs:
           # libva: the asset compiler's ffmpeg (sound and video assets)
           sudo apt-get install -y libva2 libva-drm2 libva-x11-2
 
+      # The engine projects also have a net10.0-macos framework there
+      - name: Install the macOS workload
+        if: runner.os == 'macOS'
+        uses: ./.github/actions/stride-workload
+        with:
+          workloads: macos
+
       # Game Studio finds the packages it loads (plugins, templates) through the user NuGet config, not the one of the workspace
       - name: Register bin/packages with user NuGet config
         run: |

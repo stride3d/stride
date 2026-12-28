@@ -4,7 +4,8 @@ description: >-
   else the set update re-downloads every VS-preinstalled workload, ~4min -> ~2min). macOS/Linux
   have no preinstalled workloads and install in seconds. Linux takes the latest set. macOS pins
   the set: its iOS/macOS packs require a minimum Xcode, and the latest set can ask for an Xcode
-  the runner image doesn't have (Xcode 27 is on its own image, xcode-27). No pack caching:
+  the runner image doesn't have (Xcode 27 is on its own image, xcode-27). On macOS it also sets
+  up the Xcode that the packs build with. No pack caching:
   --download-to-cache/--from-cache is unreliable with the MSI-based installer (packs reported
   downloaded are then not found by --from-cache).
 
@@ -31,6 +32,43 @@ runs:
       if: runner.os == 'macOS'
       shell: bash
       run: dotnet workload install ${{ inputs.workloads }} --version ${{ inputs.macos-workload-set }}
+
+    - name: Select newest Xcode
+      # The iOS/macOS packs enforce a minimum Xcode version: the newest installed Xcode passes the check.
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        ls -d /Applications/Xcode_*.app
+        latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+        # Some Xcode_*.app names are links; xcrun needs the real folder
+        latest=$(cd "$latest" && pwd -P)
+        echo "Selecting $latest"
+        sudo xcode-select -s "$latest"
+        xcodebuild -version
+
+    - name: Ensure Xcode toolchain utilities resolve
+      # Xcode 26.6 on the runner image has a broken `xcodebuild -sdk … -find <tool>`, so the .NET
+      # macOS/iOS SDK can't locate the utilities it needs to build/link/package the .app
+      # (install_name_tool, mdimport, actool, …). Symlink each into the active toolchain bin from a
+      # real copy (Command Line Tools, Xcode's own bin, PATH, or the llvm-named variant); the SDK's
+      # fallback then finds it there.
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -x
+        dev="$(xcode-select -p)"
+        tcbin="$dev/Toolchains/XcodeDefault.xctoolchain/usr/bin"
+        for tool in install_name_tool mdimport dsymutil strip lipo bitcode_strip actool ibtool derq; do
+          xcrun -find "$tool" >/dev/null 2>&1 && continue
+          for cand in \
+            "/Library/Developer/CommandLineTools/usr/bin/$tool" \
+            "$dev/usr/bin/$tool" \
+            "$(command -v "$tool" 2>/dev/null || true)" \
+            "$tcbin/llvm-$tool"; do
+            [ -x "$cand" ] && { sudo ln -sf "$cand" "$tcbin/$tool"; echo "linked $tool -> $cand"; break; }
+          done
+          xcrun -find "$tool" >/dev/null 2>&1 || echo "::warning::could not resolve $tool"
+        done
 
     - name: Install workloads
       if: runner.os == 'Linux'
