@@ -850,7 +850,7 @@ namespace Stride.Games
 
                     PixelFormat.R8G8B8A8_UNorm or PixelFormat.R8G8B8A8_UNorm_SRgb or
                     PixelFormat.B8G8R8A8_UNorm or PixelFormat.B8G8R8A8_UNorm_SRgb or
-                    PixelFormat.R10G10B10A2_UNorm => 32,
+                    PixelFormat.R10G10B10A2_UNorm or PixelFormat.B10G10R10A2_UNorm => 32,
 
                     PixelFormat.B5G6R5_UNorm or PixelFormat.B5G5R5A1_UNorm => 16,
 

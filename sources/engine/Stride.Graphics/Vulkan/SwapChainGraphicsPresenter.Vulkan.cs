@@ -515,6 +515,8 @@ namespace Stride.Graphics
                     VkFormat.B8G8R8A8Unorm => VkFormat.R8G8B8A8Unorm,
                     VkFormat.R8G8B8A8Srgb => VkFormat.B8G8R8A8Srgb,
                     VkFormat.B8G8R8A8Srgb => VkFormat.R8G8B8A8Srgb,
+                    VkFormat.A2B10G10R10UnormPack32 => VkFormat.A2R10G10B10UnormPack32,
+                    VkFormat.A2R10G10B10UnormPack32 => VkFormat.A2B10G10R10UnormPack32,
                     _ => backBufferFormat,
                 };
                 backBufferFormat = surfaceFormats.ToArray().Any(x => x.format == swappedFormat)

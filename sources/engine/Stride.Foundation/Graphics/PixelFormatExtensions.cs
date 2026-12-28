@@ -103,7 +103,7 @@ public static class PixelFormatExtensions
 
             R16G16B16A16_Typeless or R16G16B16A16_Float or R16G16B16A16_UNorm or R16G16B16A16_UInt or R16G16B16A16_SNorm or R16G16B16A16_SInt => 16,
 
-            R10G10B10A2_Typeless or R10G10B10A2_UNorm or R10G10B10A2_UInt or R10G10B10_Xr_Bias_A2_UNorm => 2,
+            R10G10B10A2_Typeless or R10G10B10A2_UNorm or R10G10B10A2_UInt or R10G10B10_Xr_Bias_A2_UNorm or B10G10R10A2_UNorm => 2,
 
             R8G8B8A8_Typeless or R8G8B8A8_UNorm or R8G8B8A8_UNorm_SRgb or R8G8B8A8_UInt or R8G8B8A8_SNorm or R8G8B8A8_SInt or
             B8G8R8A8_UNorm or B8G8R8A8_Typeless or B8G8R8A8_UNorm_SRgb or
@@ -352,7 +352,7 @@ public static class PixelFormatExtensions
         /// </summary>
         public bool IsBgraOrder => format switch
         {
-            B8G8R8A8_UNorm or B8G8R8X8_UNorm or B8G8R8A8_Typeless or B8G8R8A8_UNorm_SRgb or B8G8R8X8_Typeless or B8G8R8X8_UNorm_SRgb => true,
+            B8G8R8A8_UNorm or B8G8R8X8_UNorm or B8G8R8A8_Typeless or B8G8R8A8_UNorm_SRgb or B8G8R8X8_Typeless or B8G8R8X8_UNorm_SRgb or B10G10R10A2_UNorm => true,
             _ => false,
         };
 
@@ -364,7 +364,7 @@ public static class PixelFormatExtensions
             R8_UNorm or R8G8_UNorm or R8G8B8A8_UNorm or R8G8B8A8_UNorm_SRgb
                 or B8G8R8A8_UNorm or B8G8R8A8_UNorm_SRgb or B8G8R8X8_UNorm or B8G8R8X8_UNorm_SRgb
                 or R16_UNorm or R16G16_UNorm or R16G16B16A16_UNorm
-                or R10G10B10A2_UNorm => true,
+                or R10G10B10A2_UNorm or B10G10R10A2_UNorm => true,
             _ => false,
         };
 
@@ -375,7 +375,7 @@ public static class PixelFormatExtensions
         public float UNormMaxValue => format switch
         {
             R16_UNorm or R16G16_UNorm or R16G16B16A16_UNorm => 65535.0f,
-            R10G10B10A2_UNorm => 1023.0f,
+            R10G10B10A2_UNorm or B10G10R10A2_UNorm => 1023.0f,
             _ => 255.0f,
         };
     }
@@ -451,6 +451,7 @@ public static class PixelFormatExtensions
             B8G8R8X8_Typeless,
             B8G8R8X8_UNorm,
             B8G8R8X8_UNorm_SRgb,
+            B10G10R10A2_UNorm,
             D24_UNorm_S8_UInt,
             D32_Float,
             D32_Float_S8X24_UInt,

@@ -21,6 +21,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
 
+using System;
+using System.Linq;
+
 namespace Stride.Graphics;
 
 /// <summary>
@@ -43,6 +46,9 @@ namespace Stride.Graphics;
 /// </remarks>
 public partial struct GraphicsDeviceFeatures
 {
+    // Indexed by PixelFormat
+    private static readonly int FormatMapLength = (int) Enum.GetValues<PixelFormat>().Max() + 1;
+
     private readonly FeaturesPerFormat[] mapFeaturesPerFormat;
 
     /// <summary>
