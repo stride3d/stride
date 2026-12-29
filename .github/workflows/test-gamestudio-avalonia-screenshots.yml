@@ -175,6 +175,7 @@ jobs:
           name: editor-avalonia-pictures-${{ matrix.platform }}-${{ matrix.graphics-api }}
           path: |
             bin/editor-tests/avalonia/*/screenshots/*.png
+            bin/editor-tests/avalonia/*/new-baselines/*.png
             bin/editor-tests/avalonia/*/failed-*.png
           if-no-files-found: warn
 

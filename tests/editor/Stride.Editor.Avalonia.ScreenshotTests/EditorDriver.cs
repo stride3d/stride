@@ -12,6 +12,7 @@ using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Media.Imaging;
 using Avalonia.Rendering.Composition;
+using Avalonia.VisualTree;
 using Stride.Assets.Editor.ViewModels;
 using Stride.Core.Assets;
 using Stride.Core.Assets.Editor.Services;
@@ -19,6 +20,8 @@ using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Assets.Editor.ViewModels.Progress;
 using Stride.Core.Assets.Presentation.ViewModels;
 using Stride.Core.Diagnostics;
+using Stride.Core.Presentation.Avalonia.Controls;
+using Stride.Core.Presentation.Quantum.ViewModels;
 using Stride.Editor.Build;
 using Stride.Editor.Preview;
 using Stride.GameStudio.Avalonia.ViewModels;
@@ -197,17 +200,32 @@ internal sealed class EditorDriver(string screenshotDirectory, bool isHeadless)
     }
 
     /// <summary>
+    /// Fails when the property grid shows another text for a property: a picture with one other digit still matches its baseline.
+    /// </summary>
+    /// <param name="expected">The names of the properties, and the texts of their boxes, separated by spaces.</param>
+    public static void CheckProperties(PropertyGridView grid, params (string Name, string Text)[] expected)
+    {
+        var texts = grid.GetVisualDescendants().OfType<TextBox>().Where(x => x.IsEffectivelyVisible)
+            .ToLookup(x => (x.FindAncestorOfType<PropertyViewItem>()?.DataContext as NodeViewModel)?.DisplayName, x => x.Text);
+        var problems = expected.Select(x => (x.Name, x.Text, Shown: string.Join(' ', texts[x.Name]))).Where(x => x.Shown != x.Text)
+            .Select(x => $"The property grid shows '{x.Shown}' for {x.Name} instead of '{x.Text}'").ToList();
+        if (problems.Count > 0)
+            throw new InvalidOperationException(string.Join(Environment.NewLine, problems));
+    }
+
+    /// <summary>
     /// Adds a picture that something else took, under its file name.
     /// </summary>
     public void AddPicture(string path) => File.Copy(path, Path.Combine(screenshotDirectory, Path.GetFileName(path)));
 
     /// <summary>
-    /// Saves a picture of a window, once two pictures in a row are the same.
+    /// Saves a picture of a window, or of one control of it, once two pictures in a row are the same.
     /// </summary>
     /// <param name="name">The name of the picture, and of its baseline.</param>
     /// <param name="hidden">The controls whose content depends on the machine, painted over.</param>
-    public async Task CaptureAsync(Window window, string name, params Control[] hidden)
+    public async Task CaptureAsync(Control control, string name, params Control[] hidden)
     {
+        var window = (Window)TopLevel.GetTopLevel(control)!;
         // No blinking caret
         window.FocusManager?.Focus(null);
         var path = Path.Combine(screenshotDirectory, name + ".png");
@@ -217,9 +235,11 @@ internal sealed class EditorDriver(string screenshotDirectory, bool isHeadless)
         {
             using (var frame = await DrawAsync(window))
             {
-                foreach (var control in hidden)
-                    PaintOver((WriteableBitmap)frame, new Rect(control.TranslatePoint(default, window)!.Value, control.Bounds.Size));
-                frame.Save(path);
+                var area = AreaOf(control).Intersect(new PixelRect(frame.PixelSize));
+                using var cropped = Crop(frame, area);
+                foreach (var other in hidden)
+                    PaintOver(cropped, AreaOf(other).Translate(new PixelVector(-area.X, -area.Y)));
+                cropped.Save(path);
             }
             var picture = Picture.Load(path);
             if (last is not null && picture.CompareTo(last).IsMatch)
@@ -230,23 +250,38 @@ internal sealed class EditorDriver(string screenshotDirectory, bool isHeadless)
             await Task.Delay(500);
         }
         Log($"picture {name}");
+
+        PixelRect AreaOf(Control x) => PixelRect.FromRect(new Rect(x.TranslatePoint(default, window)!.Value, x.Bounds.Size), 1);
     }
 
     /// <summary>
     /// Gets what a window shows. For a real window, the compositor draws it on the GPU, with the scene that the game shares with it.
     /// </summary>
-    private async Task<Bitmap> DrawAsync(Window window)
+    private async Task<WriteableBitmap> DrawAsync(Window window)
     {
         if (isHeadless)
             return window.CaptureRenderedFrame() ?? throw new InvalidOperationException($"{window.GetType().Name} drew nothing.");
         var visual = ElementComposition.GetElementVisual(window)!;
-        return await visual.Compositor.CreateCompositionVisualSnapshot(visual, 1);
+        using var snapshot = await visual.Compositor.CreateCompositionVisualSnapshot(visual, 1);
+        // A snapshot can be saved, but does not give its pixels
+        using var stream = new MemoryStream();
+        snapshot.Save(stream);
+        stream.Position = 0;
+        return WriteableBitmap.Decode(stream);
     }
 
-    private static unsafe void PaintOver(WriteableBitmap frame, Rect area)
+    private static WriteableBitmap Crop(WriteableBitmap frame, PixelRect area)
     {
-        using var buffer = frame.Lock();
-        var pixels = PixelRect.FromRect(area, 1).Intersect(new PixelRect(buffer.Size));
+        var result = new WriteableBitmap(area.Size, frame.Dpi, frame.Format, frame.AlphaFormat);
+        using var buffer = result.Lock();
+        frame.CopyPixels(area, buffer.Address, buffer.RowBytes * area.Height, buffer.RowBytes);
+        return result;
+    }
+
+    private static unsafe void PaintOver(WriteableBitmap picture, PixelRect area)
+    {
+        using var buffer = picture.Lock();
+        var pixels = area.Intersect(new PixelRect(buffer.Size));
         for (var y = pixels.Y; y < pixels.Bottom; y++)
             new Span<uint>((void*)(buffer.Address + y * buffer.RowBytes + pixels.X * sizeof(uint)), pixels.Width).Fill(0xFF808080);
     }

@@ -40,6 +40,9 @@
     <!-- Compiled into the game that the tests start -->
     <Compile Remove="Game\**" />
     <None Include="Game\**" />
+    <!-- A script, which runs on its own -->
+    <Compile Remove="update-baselines.cs" />
+    <None Include="update-baselines.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- It also builds the packages of the plugins and of the New Game template, which the games of the scenarios restore -->
