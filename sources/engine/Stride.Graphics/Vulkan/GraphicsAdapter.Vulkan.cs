@@ -202,21 +202,12 @@ namespace Stride.Graphics
         /// </summary>
         public bool IsSoftwareAdapter => properties.deviceType == VkPhysicalDeviceType.Cpu;
 
-        internal unsafe VkPhysicalDevice GetPhysicalDevice(bool enableValidation)
+        internal VkPhysicalDevice GetPhysicalDevice(bool enableValidation)
         {
             if (enableValidation)
             {
                 if (debugPhysicalDevice == VkPhysicalDevice.Null)
-                {
-                    GraphicsAdapterFactoryInstance defaultInstance = GraphicsAdapterFactory.GetInstance(true);
-                    uint physicalDevicesCount = 0;
-                    defaultInstance.NativeInstanceApi.vkEnumeratePhysicalDevices(&physicalDevicesCount, null).CheckResult();
-
-                    Span<VkPhysicalDevice> nativePhysicalDevices = stackalloc VkPhysicalDevice[(int)physicalDevicesCount];
-                    defaultInstance.NativeInstanceApi.vkEnumeratePhysicalDevices(nativePhysicalDevices).CheckResult();
-
-                    debugPhysicalDevice = nativePhysicalDevices[enumerationIndex];
-                }
+                    debugPhysicalDevice = GraphicsAdapterFactory.GetInstance(true).EnumeratePhysicalDevices()[enumerationIndex];
 
                 return debugPhysicalDevice;
             }
