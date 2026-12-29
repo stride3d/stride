@@ -134,10 +134,11 @@ namespace Stride.Graphics
                 // Present
                 var presentResult = GraphicsDevice.NativeDeviceApi.vkQueuePresentKHR(queue.NativeQueue, &presentInfo);
                 if (presentResult == VkResult.ErrorOutOfDateKHR || presentResult == VkResult.SuboptimalKHR || presentResult == VkResult.ErrorSurfaceLostKHR
-                    || presentResult == VkResult.ErrorFullScreenExclusiveModeLostEXT)
+                    || presentResult == VkResult.ErrorFullScreenExclusiveModeLostEXT || presentResult == VkResult.ErrorMemoryMapFailed)
                 {
-                    // Resize/rotation (OutOfDate/Suboptimal), Android suspend (SurfaceLost) or a lost exclusive
-                    // full screen (another window took the display) — recreate.
+                    // Resize/rotation (OutOfDate/Suboptimal), Android suspend (SurfaceLost), a lost exclusive
+                    // full screen (another window took the display), or a window minimized and restored since the
+                    // acquire (MemoryMapFailed, from NVIDIA's driver on a desktop that isn't shown) — recreate.
                     OnRecreated();
                     return;
                 }
