@@ -46,9 +46,21 @@ namespace Stride.Engine
         /// Its value is automatically recomputed at each frame from the local and the parent matrices.
         /// One can use <see cref="UpdateWorldMatrix"/> to force the update to happen before next frame.
         /// </summary>
-        /// <remarks>The setter should not be used and is accessible only for performance purposes.</remarks>
+        /// <remarks>
+        /// The setter should not be used and is accessible only for performance purposes.
+        /// Code that uses it has to call <see cref="MarkWorldMatrixChanged"/> after the write.
+        /// </remarks>
         [DataMemberIgnore]
         public Matrix4x4 WorldMatrix = Matrix4x4.Identity;
+
+        /// <summary>
+        /// Grows each time <see cref="WorldMatrix"/> changes.
+        /// </summary>
+        /// <remarks>
+        /// To know whether the transform moved, keep the version you last read and compare it with this one. It starts at 1, so 0 can stand for a version never read.
+        /// </remarks>
+        [DataMemberIgnore]
+        public int WorldMatrixVersion { get; private set; } = 1;
 
         /// <summary>
         /// The local matrix.
@@ -299,19 +311,25 @@ namespace Stride.Engine
             UpdateWorldMatrixInternal(true);
         }
 
+        /// <summary>
+        /// Increases <see cref="WorldMatrixVersion"/>, after <see cref="WorldMatrix"/> was written directly.
+        /// </summary>
+        public void MarkWorldMatrixChanged() => WorldMatrixVersion++;
+
         internal void UpdateWorldMatrixInternal(bool recursive)
         {
+            Matrix4x4 worldMatrix;
             if (TransformLink != null)
             {
                 Matrix4x4 linkMatrix;
                 TransformLink.ComputeMatrix(recursive, out linkMatrix);
-                WorldMatrix = LocalMatrix * linkMatrix;
+                worldMatrix = LocalMatrix * linkMatrix;
             }
             else if (Parent != null)
             {
                 if (recursive)
                     Parent.UpdateWorldMatrix();
-                WorldMatrix = LocalMatrix * Parent.WorldMatrix;
+                worldMatrix = LocalMatrix * Parent.WorldMatrix;
             }
             else
             {
@@ -323,12 +341,18 @@ namespace Stride.Engine
                         scene.UpdateWorldMatrix();
                     }
 
-                    WorldMatrix = LocalMatrix * scene.WorldMatrix;
+                    worldMatrix = LocalMatrix * scene.WorldMatrix;
                 }
                 else
                 {
-                    WorldMatrix = LocalMatrix;
+                    worldMatrix = LocalMatrix;
                 }
+            }
+
+            if (worldMatrix != WorldMatrix)
+            {
+                WorldMatrix = worldMatrix;
+                WorldMatrixVersion++;
             }
 
             foreach (var transformOperation in PostOperations)
