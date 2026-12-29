@@ -275,6 +275,7 @@ namespace Stride.Graphics
                 VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME,
                 VK_EXT_DEBUG_UTILS_EXTENSION_NAME,
                 VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME,
+                VK_EXT_LAYER_SETTINGS_EXTENSION_NAME,
             };
             var availableExtensionNames = GetAvailableExtensionNames(supportedExtensionNames);
             // Surface extensions are optional at instance creation (not available with headless ICDs).
@@ -302,6 +303,14 @@ namespace Stride.Graphics
                 && availableExtensionNames.Contains(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
             if (enablePortabilityEnumeration)
                 desiredExtensionNames.Add(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+
+            // MoltenVK writes its version, its extensions and each GPU to the error output, unless its log level is lower.
+            // It only reads the layer settings below when this extension is enabled.
+            bool setMvkLogLevel = (Platform.Type == PlatformType.macOS || Platform.Type == PlatformType.iOS)
+                && availableExtensionNames.Contains(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME)
+                && Environment.GetEnvironmentVariable("MVK_CONFIG_LOG_LEVEL") == null;
+            if (setMvkLogLevel)
+                desiredExtensionNames.Add(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
 
             // Also without validation: this instance is created before a device asks for GPU markers
             bool enableDebugUtils = availableExtensionNames.Contains(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
@@ -344,12 +353,6 @@ namespace Stride.Graphics
             if (enabledValidationFeatureCount > 0)
                 instanceCreateInfo.pNext = &validationFeatures;
 
-            // Silence MoltenVK's per-instance info dump (153-line extension list, device banner).
-            // Set via env var instead of VkLayerSettingsCreateInfoEXT — the layer-settings struct
-            // requires VK_EXT_layer_settings to be enabled, and MoltenVK acting as ICD without the
-            // LunarG loader doesn't always accept that pNext path.
-            bool setMvkLogLevel = (Platform.Type == PlatformType.macOS || Platform.Type == PlatformType.iOS)
-                && Environment.GetEnvironmentVariable("MVK_CONFIG_LOG_LEVEL") == null;
             // The validation layer reads its settings from the same struct, whether VK_EXT_layer_settings is enabled or not
             bool enableShaderAccessesHeuristic = enableSyncValidation && validationLayerVersion >= ShaderAccessesHeuristicMinimumLayerVersion;
             int mvkLogLevel = 2; // 0=off 1=error 2=warning 3=info 4=debug

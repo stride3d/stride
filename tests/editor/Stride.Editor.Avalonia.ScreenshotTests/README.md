@@ -4,11 +4,13 @@ Each test runs one or more scenarios of [Scenarios.cs](Scenarios.cs), each in a 
 
 Only `RealWindow` opens Game Studio on the desktop, as users see it. On Windows, it also checks that the scene goes to the window through the GPU; Lavapipe on Linux can't do that. The test needs a screen larger than 1920x1080. To leave it out, add `--filter "DisplayName!~RealWindow"`.
 
+`RunGame` starts the game that `EditScene` made, which also opens a window. The game takes a picture of itself with `Stride.Games.AutoTesting` ([Game](Game) is compiled into it), then exits.
+
 ```
 dotnet test tests/editor/Stride.Editor.Avalonia.ScreenshotTests
 ```
 
-The pictures and the games of the last run are in `bin/editor-tests/avalonia/<first scenario>/`. Linux needs a Vulkan driver and a display server (`Xvfb` is enough), as the game tests do.
+The pictures and the games of the last run are in `bin/editor-tests/avalonia/<first scenario>/`. Linux needs a Vulkan driver and a display server (`Xvfb` is enough), as the game tests do. Game Studio turns on the debug layer of the graphics API where the machine has it; its messages are in the output of the test.
 
 ## Graphics API
 

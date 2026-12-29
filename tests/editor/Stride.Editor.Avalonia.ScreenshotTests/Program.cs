@@ -53,12 +53,15 @@ internal static class Program
         InternalSettings.TemplatesWindowDialogLastNewSessionTemplateDirectory.SetValue(projects);
         GlobalLogger.GlobalMessageLogged += message =>
         {
-            if (message.Type >= LogMessageType.Warning)
+            // Not the objects that the debug layer lists when a graphics device goes away
+            if (message.Type >= LogMessageType.Warning && !message.Text.Contains("Live "))
                 Console.WriteLine($"[{message.Type}] {message.Module}: {message.Text}");
         };
 
         var game = Directory.EnumerateFiles(projects, "*.slnx", SearchOption.AllDirectories).SingleOrDefault();
         App.Options = game is null ? new StartupOptions { NewProject = true } : new StartupOptions { InitialSessionPath = game };
+        // The debug layer of the graphics API, where the machine has it: its messages go to the log
+        App.Options.DebugEditorGraphics = true;
         var editor = new EditorDriver(Directory.CreateDirectory(Path.Combine(runDirectory, "screenshots")).FullName, isHeadless);
         var builder = isHeadless
             ? AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont()
