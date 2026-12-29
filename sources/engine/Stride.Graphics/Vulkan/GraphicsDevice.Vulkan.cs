@@ -796,9 +796,15 @@ namespace Stride.Graphics
                 pEnabledFeatures = &enabledFeature,
             };
 
-            CheckResult(GraphicsAdapterFactory.GetInstance(IsDebugMode).CreationHook is { } creationHook
-                ? creationHook.CreateDevice(NativeInstance, NativePhysicalDevice, &deviceCreateInfo, out nativeDevice)
-                : NativeInstanceApi.vkCreateDevice(NativePhysicalDevice, in deviceCreateInfo, null, out nativeDevice));
+            var instance = GraphicsAdapterFactory.GetInstance(IsDebugMode);
+            var physicalDevice = NativePhysicalDevice;
+            lock (GraphicsAdapterFactory.LoaderLock)
+            {
+                CheckResult(instance.CreationHook is { } creationHook
+                    ? creationHook.CreateDevice(instance.NativeInstance, physicalDevice, &deviceCreateInfo, out nativeDevice)
+                    : instance.NativeInstanceApi.vkCreateDevice(physicalDevice, in deviceCreateInfo, null, out nativeDevice));
+                nativeDeviceApi = new VkDeviceApi(instance.NativeInstanceApi, in nativeDevice);
+            }
             EnabledFeatures = enabledFeature;
 
             // A barrier may not name the stage of a feature that is not enabled
@@ -807,8 +813,6 @@ namespace Stride.Graphics
                 ShaderStages |= VkPipelineStageFlags.TessellationControlShader | VkPipelineStageFlags.TessellationEvaluationShader;
             if (enabledFeature.geometryShader)
                 ShaderStages |= VkPipelineStageFlags.GeometryShader;
-
-            nativeDeviceApi = new VkDeviceApi(NativeInstanceApi, in nativeDevice);
 
             var pipelineCacheCreateInfo = new VkPipelineCacheCreateInfo { sType = VkStructureType.PipelineCacheCreateInfo };
             CheckResult(NativeDeviceApi.vkCreatePipelineCache(&pipelineCacheCreateInfo, null, out NativePipelineCache));
@@ -979,7 +983,8 @@ namespace Stride.Graphics
                 NativePipelineCache = VkPipelineCache.Null;
             }
 
-            NativeDeviceApi.vkDestroyDevice(null);
+            lock (GraphicsAdapterFactory.LoaderLock)
+                NativeDeviceApi.vkDestroyDevice(null);
         }
 
         partial void MergePipelineCachePlatform(ReadOnlySpan<byte> driverData, ref bool merged)

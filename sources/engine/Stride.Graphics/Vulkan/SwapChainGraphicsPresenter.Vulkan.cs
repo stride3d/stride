@@ -645,7 +645,11 @@ namespace Stride.Graphics
 
             var swapchainCreateInfoPointer = (IntPtr)(&swapchainCreateInfo);
             var newSwapChain = VkSwapchainKHR.Null;
-            RunOnLayerThread(() => GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateSwapchainKHR((VkSwapchainCreateInfoKHR*)swapchainCreateInfoPointer, null, out newSwapChain)));
+            RunOnLayerThread(() =>
+            {
+                lock (GraphicsAdapterFactory.LoaderLock)
+                    GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateSwapchainKHR((VkSwapchainCreateInfoKHR*)swapchainCreateInfoPointer, null, out newSwapChain));
+            });
 
             DestroySwapchain();
 
