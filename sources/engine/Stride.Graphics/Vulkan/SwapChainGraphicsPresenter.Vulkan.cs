@@ -39,6 +39,12 @@ namespace Stride.Graphics
         private VkSemaphore[] acquireSemaphores;
         private VkFence[] frameFences;
 
+        // NVIDIA's driver on Windows sometimes never signals an acquired image when a game has two windows. A queue that waits
+        // for it blocks for good, so the CPU waits instead, with a time limit.
+        private const ulong ImageTimeoutNanoseconds = 1_000_000_000;
+        private readonly bool canLoseImages;
+        private VkFence acquireFence;
+
         private struct SwapChainImageInfo
         {
             public VkImage NativeImage;
@@ -49,6 +55,7 @@ namespace Stride.Graphics
             : base(device, presentationParameters)
         {
             PresentInterval = presentationParameters.PresentationInterval;
+            canLoseImages = Platform.Type == PlatformType.Windows && device.Adapter.DriverInfo?.DriverId == nameof(VkDriverId.NVIDIAProprietary);
 
             backBuffer = new Texture(device);
 
@@ -178,7 +185,9 @@ namespace Stride.Graphics
         private unsafe void AcquireNextImage()
         {
             // Get next image
-            var result = GraphicsDevice.NativeDeviceApi.vkAcquireNextImageKHR(swapChain, ulong.MaxValue, acquireSemaphores[currentFrameIndex], VkFence.Null, out currentBufferIndex);
+            var result = canLoseImages
+                ? AcquireImageOnCpu()
+                : GraphicsDevice.NativeDeviceApi.vkAcquireNextImageKHR(swapChain, ulong.MaxValue, acquireSemaphores[currentFrameIndex], VkFence.Null, out currentBufferIndex);
             if (result == VkResult.ErrorOutOfDateKHR || result == VkResult.ErrorSurfaceLostKHR || result == VkResult.ErrorFullScreenExclusiveModeLostEXT)
             {
                 // No image acquired: the surface changed while the swapchain was being (re)created
@@ -190,6 +199,13 @@ namespace Stride.Graphics
                 acquireRecreateDepth++;
                 try { OnRecreated(); }
                 finally { acquireRecreateDepth--; }
+                return;
+            }
+
+            if (result == VkResult.Timeout)
+            {
+                Log.Warning("The driver gave no image of the swapchain in time: the next frame recreates it");
+                recreationPending = true;
                 return;
             }
 
@@ -213,6 +229,10 @@ namespace Stride.Graphics
                 // The layouts the submissions left belong to the previous image
                 backBuffer.SubmittedLayouts = default;
 
+                // The CPU already waited for the image
+                if (canLoseImages)
+                    return;
+
                 // The commands submitted from now on wait for the image: the wait of an empty batch also holds the
                 // batches submitted after it on the queue
                 var waitInfo = GraphicsDevice.SemaphoreSubmit(acquireSemaphores[currentFrameIndex]);
@@ -225,6 +245,23 @@ namespace Stride.Graphics
 
                 GraphicsDevice.GraphicsQueue.Submit(submitInfo, VkFence.Null);
             }
+        }
+
+        /// <summary>
+        ///   Acquires the next swapchain image and waits for it on the CPU, with a time limit.
+        /// </summary>
+        private VkResult AcquireImageOnCpu()
+        {
+            var result = GraphicsDevice.NativeDeviceApi.vkAcquireNextImageKHR(swapChain, ImageTimeoutNanoseconds, VkSemaphore.Null, acquireFence, out currentBufferIndex);
+            if (result is not (VkResult.Success or VkResult.SuboptimalKHR))
+                return result;
+
+            var waitResult = GraphicsDevice.NativeDeviceApi.vkWaitForFences(acquireFence, VkBool32.True, ImageTimeoutNanoseconds);
+            if (waitResult != VkResult.Success)
+                return waitResult;
+
+            GraphicsDevice.NativeDeviceApi.vkResetFences(acquireFence);
+            return result;
         }
 
         public override void BeginDraw(CommandList commandList)
@@ -396,6 +433,8 @@ namespace Stride.Graphics
             }
             acquireSemaphores = null;
             frameFences = null;
+            GraphicsDevice.NativeDeviceApi.vkDestroyFence(acquireFence);
+            acquireFence = VkFence.Null;
 
             var oldSwapChain = swapChain;
             swapChain = VkSwapchainKHR.Null;
@@ -812,6 +851,12 @@ namespace Stride.Graphics
                 fenceCreateInfo.flags = i == 0 ? VkFenceCreateFlags.None : VkFenceCreateFlags.Signaled;
                 GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateFence(&fenceCreateInfo, null, out frameFences[i]));
             }
+
+            fenceCreateInfo.flags = VkFenceCreateFlags.None;
+            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateFence(&fenceCreateInfo, null, out acquireFence));
+
+            // The views of the back buffer need an image, also when the acquire gives none in time
+            backBuffer.SetNativeHandles(swapchainImages[0].NativeImage, swapchainImages[0].NativeColorAttachmentView);
 
             // Get next image
             currentFrameIndex = 0;
