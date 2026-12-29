@@ -15,7 +15,6 @@ using Stride.Core.Assets.Editor.Avalonia.DragDrop;
 using Stride.Core.Assets.Editor.Avalonia.Views;
 using Stride.Core.Assets.Editor.Components.TemplateDescriptions;
 using Stride.Core.Assets.Editor.Panels;
-using Stride.Core.Assets.Presentation.ViewModels;
 using Stride.Core.Diagnostics;
 using Stride.Core.Presentation.Avalonia.Controls;
 using Stride.Editor.Avalonia.Engine;
@@ -27,7 +26,8 @@ namespace Stride.Editor.Avalonia.ScreenshotTests;
 
 /// <summary>
 /// What the tests do in Game Studio. It starts with the project selection window, or opens the game that an earlier scenario of
-/// the same test created.
+/// the same test created. A picture shows only the panel that it is about, so that a change elsewhere leaves its baseline as it is:
+/// the whole window, with its layout, its menu and its toolbar, is in the pictures of <see cref="NewGame"/> and <see cref="RealWindow"/>.
 /// </summary>
 internal static class Scenarios
 {
@@ -79,7 +79,7 @@ internal static class Scenarios
                 && textView.VisualLines.SelectMany(x => x.Elements).Select(x => x.TextRunProperties.ForegroundBrush?.ToString()).Distinct().Count() >= 3;
         });
         await editor.WaitForIdleAsync(window);
-        await editor.CaptureAsync(window, "script-editor");
+        await editor.CaptureAsync(FindPanel<ScriptSourceFileEditorView>(window), "script-editor");
     }
 
     private static async Task EditScene(EditorDriver editor)
@@ -108,15 +108,21 @@ internal static class Scenarios
         assets.SelectAssets([capsule]);
         await editor.WaitForPreviewAsync(session, capsule);
         await editor.WaitForIdleAsync(window);
-        await editor.CaptureAsync(window, "asset-created", FindGameProject(window));
+        EditorDriver.CheckProperties(FindPanel<PropertyGridView>(window), ("Length", "0.5"), ("Radius", "0.35"), ("Tessellation", "8"), ("Scale", "1 1 1"), ("Material", "/MyGame/Sphere Material"));
+        await editor.CaptureAsync(FindPanel<AssetExplorerView>(window), "asset-view");
+        await editor.CaptureAsync(FindPanel<PropertyGridView>(window), "asset-properties");
+        await editor.CaptureAsync(FindPanel<AssetPreviewView>(window), "asset-preview");
 
         // In front of the sphere of the scene
         var scene = (EntityHierarchyEditorViewModel)session.EditorCollection.ActiveEditor!;
-        EditorDriver.Drop(window, window.GetVisualDescendants().OfType<OffscreenGameView>().First(), new Point(0.65, 0.72), AssetDragDropHelper.CreateData([capsule]));
+        EditorDriver.Drop(window, FindScene(window), new Point(0.65, 0.72), AssetDragDropHelper.CreateData([capsule]));
         await editor.WaitForAsync("the entity in the scene", () => scene.EntityWithGizmo is { Name: "Capsule" }, 30);
+        await editor.WaitForAsync("the entity in the tree", () => window.GetVisualDescendants().OfType<TreeViewItem>().Any(x => x.IsSelected && x.DataContext == scene.EntityWithGizmo), 30);
         await editor.WaitForIdleAsync(window);
         await EditorDriver.CheckAssetsAsync(window);
-        await editor.CaptureAsync(window, "capsule-in-scene", FindGameProject(window));
+        EditorDriver.CheckProperties(FindPanel<PropertyGridView>(window), ("Name", "Capsule"), ("Position", "1.741 0 0.283"), ("Rotation", "0 0 0"), ("Scale", "1 1 1"), ("Model", "/MyGame/Capsule"));
+        await editor.CaptureAsync(FindScene(window), "scene");
+        await editor.CaptureAsync(FindPanel<PropertyGridView>(window), "entity-properties");
 
         // Else Game Studio asks what to do with the changes when it closes
         session.SaveSessionCommand.Execute();
@@ -138,8 +144,10 @@ internal static class Scenarios
 
         // The build brings the Output panel forward. The paths and the times of its log depend on the run.
         await editor.WaitForIdleAsync(window);
-        var output = window.GetVisualDescendants().OfType<OutputView>().Single().GetVisualDescendants().OfType<ScrollViewer>().Single(x => x.Name == "PART_LogScrollViewer" && x.IsEffectivelyVisible);
-        await editor.CaptureAsync(window, "build-log", output, FindGameProject(window));
+        var output = FindPanel<OutputView>(window);
+        var text = output.GetVisualDescendants().OfType<SelectableTextBlock>().Single(x => x.Name == "PART_LogText" && x.IsEffectivelyVisible);
+        await editor.WaitForAsync("the log in the Output panel", () => text.Inlines?.Text?.Contains("exited with code 0.") == true, 30);
+        await editor.CaptureAsync(output, "output", text.FindAncestorOfType<ScrollViewer>()!);
     }
 
     private static async Task TopDownCreate(EditorDriver editor)
@@ -147,7 +155,15 @@ internal static class Scenarios
         var window = await CreateGameAsync(editor, TopDownTemplateId);
         await EditorDriver.CheckAssetsAsync(window);
         await ShowModelAsync(editor, window);
-        await editor.CaptureAsync(window, "top-down-created", FindModelSource(window));
+        await editor.CaptureAsync(FindScene(window), "created-scene");
+        await editor.CaptureAsync(FindPanel<AssetExplorerView>(window), "created-asset-view");
+
+        // The properties and the references of the model. The source is the full path of a file, which depends on the machine.
+        var properties = FindPanel<PropertyGridView>(window);
+        var source = properties.GetVisualDescendants().OfType<TextBox>().Single(x => x.Text?.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) == true);
+        EditorDriver.CheckProperties(properties, ("Pivot Position", "0 0 0"), ("Scale Import", "1"));
+        await editor.CaptureAsync(properties, "model-properties", source);
+        await editor.CaptureAsync(FindPanel<ReferencesView>(window), "model-references");
     }
 
     private static async Task TopDownLoad(EditorDriver editor)
@@ -155,19 +171,17 @@ internal static class Scenarios
         var window = await WaitForSessionAsync(editor);
         await EditorDriver.CheckAssetsAsync(window);
         await ShowModelAsync(editor, window);
-        await editor.CaptureAsync(window, "top-down-loaded", FindModelSource(window));
+        await editor.CaptureAsync(FindScene(window), "loaded-scene");
+        await editor.CaptureAsync(FindPanel<AssetExplorerView>(window), "loaded-asset-view");
     }
 
-    // The asset view shows the folder of the model with its thumbnails, and the other panels its properties and its references
+    // The asset view shows the folder of the model, with its thumbnails
     private static async Task ShowModelAsync(EditorDriver editor, MainWindow window)
     {
         var session = ((MainViewModel)window.DataContext!).Session!;
         session.AssetCollection.SelectAssets([session.AllAssets.Single(x => x.Url == "/TopDownRPG.Game/Models/BoxF")]);
         await editor.WaitForIdleAsync(window);
     }
-
-    // It shows the full path of the file, which depends on the machine
-    private static TextBox FindModelSource(MainWindow window) => window.GetVisualDescendants().OfType<TextBox>().Single(x => x.Text?.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) == true);
 
     /// <summary>
     /// The one scenario that is not headless: Game Studio opens its windows on the desktop.
@@ -178,14 +192,15 @@ internal static class Scenarios
         // Elsewhere the frames of the game are read back: Avalonia can't share them on macOS, nor Lavapipe on Linux (no semaphore export)
         if (OperatingSystem.IsWindows())
         {
-            var scene = window.GetVisualDescendants().OfType<OffscreenGameView>().First();
+            var scene = FindScene(window);
             await editor.WaitForAsync("the scene to go through the GPU", () => scene.HasDrawingSurface, 30);
         }
         await editor.CaptureAsync(window, "real-window");
     }
 
-    // Its name and its icon depend on the system
-    private static TreeViewItem FindGameProject(MainWindow window) => window.GetVisualDescendants().OfType<TreeViewItem>().Single(x => x.DataContext is ProjectViewModel { IsCurrentProject: true });
+    private static T FindPanel<T>(MainWindow window) where T : Control => window.GetVisualDescendants().OfType<T>().Single(x => x.IsEffectivelyVisible);
+
+    private static OffscreenGameView FindScene(MainWindow window) => FindPanel<EntityHierarchyEditorView>(window).GetVisualDescendants().OfType<OffscreenGameView>().First();
 
     private static ListBox FindAssetList(MainWindow window) => window.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "AssetList");
 
