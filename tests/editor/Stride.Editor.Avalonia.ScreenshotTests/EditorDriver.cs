@@ -151,6 +151,15 @@ internal sealed class EditorDriver(string screenshotDirectory, bool isHeadless)
     }
 
     /// <summary>
+    /// Waits until the preview of an asset builds, or shows already when its build was too short to be seen.
+    /// </summary>
+    public Task WaitForPreviewBuildAsync(SessionViewModel session, AssetViewModel asset)
+    {
+        var preview = (GameStudioPreviewServiceBase)session.ServiceProvider.Get<IAssetPreviewService>();
+        return WaitForAsync($"the preview of {asset.Name} to build", () => preview.PreviewBuildingAsset == asset || preview.PreviewedAsset == asset);
+    }
+
+    /// <summary>
     /// Drags data over a control and drops it there.
     /// </summary>
     /// <param name="position">The position in the control, from (0, 0) to (1, 1).</param>

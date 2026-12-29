@@ -100,6 +100,12 @@ internal static class Scenarios
 
         await editor.WaitForAsync("the new asset to be selected", () => assets.SingleSelectedAsset is { Name: "Capsule" });
         var capsule = assets.SingleSelectedAsset!;
+        // An asset selected while the preview of another one builds is previewed next
+        await editor.WaitForPreviewBuildAsync(session, capsule);
+        var material = session.AllAssets.Single(x => x.Name == "Sphere Material");
+        assets.SelectAssets([material]);
+        await editor.WaitForPreviewAsync(session, material);
+        assets.SelectAssets([capsule]);
         await editor.WaitForPreviewAsync(session, capsule);
         await editor.WaitForIdleAsync(window);
         await editor.CaptureAsync(window, "asset-created", FindGameProject(window));
