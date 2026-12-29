@@ -120,7 +120,8 @@ public class RecastNavigationComponent : StartupScript
         var worldPosition = Entity.Transform.WorldMatrix.Translation;
 
         var nextWaypointPosition = Path[0];
-        var rotation = Quaternion.CreateLookRotation(Vector3.NormalizeSafe(Path[0] - worldPosition), Vector3.UnitY);
+        var toWaypoint = nextWaypointPosition - worldPosition;
+        var rotation = Quaternion.CreateLookRotation(Vector3.NormalizeSafe(toWaypoint), Vector3.UnitY);
         var targetPosition = Vector3.MoveTo(worldPosition, nextWaypointPosition, Speed * deltaTime);
         var scale = Entity.Transform.Scale;
 
@@ -134,6 +135,12 @@ public class RecastNavigationComponent : StartupScript
         Entity.Transform.Parent?.WorldToLocal(ref targetPosition, ref rotation, ref scale);
 
         Entity.Transform.Position = targetPosition;
-        Entity.Transform.Rotation = rotation;// Quaternion.Lerp(Entity.Transform.Rotation, rotation, .1f);
+
+        // A waypoint at the agent, or straight above or below it, gives no direction to turn to. A path often starts with one.
+        const float MinTurnDistance = 1e-3f;
+        if (new Vector2(toWaypoint.X, toWaypoint.Z).Length() > MinTurnDistance)
+        {
+            Entity.Transform.Rotation = rotation;
+        }
     }
 }
