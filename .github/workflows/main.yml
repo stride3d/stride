@@ -473,7 +473,7 @@ jobs:
       build-type: Debug
       coverage: ${{ !inputs.sdk }}
 
-  # The Avalonia Game Studio, headless on Windows and Linux; pull requests run it with the same label as the WPF one
+  # The Avalonia Game Studio, headless on Windows, Linux and macOS; pull requests run it with the same label as the WPF one
   GameStudio-Avalonia-Screenshots:
     needs: changes
     if: github.event_name == 'push' || inputs.sdk

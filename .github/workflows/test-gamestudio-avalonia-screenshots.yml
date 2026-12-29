@@ -17,7 +17,7 @@ on:
       macos:
         description: Run on macOS too
         type: boolean
-        default: false
+        default: true
   workflow_call:
     inputs:
       # A newer .NET SDK to build and run on (test-next-sdk.yml), see the use-sdk action
@@ -38,13 +38,12 @@ jobs:
     name: ${{ matrix.platform }} (Editor Avalonia, ${{ matrix.graphics-api }}, ${{ inputs.build-type || 'Debug' }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    # GitHub's Macs draw with a virtual GPU, whose pictures nobody has checked yet
-    continue-on-error: ${{ matrix.platform == 'macOS' }}
     strategy:
       fail-fast: false
       matrix:
+        # No macOS on a newer .NET SDK, which needs the workloads of that SDK
         include: >-
-          ${{ fromJSON(inputs.macos && '[
+          ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.macos) && !inputs.sdk && '[
             {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Direct3D11"},
             {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Direct3D12"},
             {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Vulkan"},
@@ -92,6 +91,13 @@ jobs:
           # libva: the asset compiler's ffmpeg (sound and video assets)
           sudo apt-get install -y libva2 libva-drm2 libva-x11-2
 
+      # The engine projects also have a net10.0-macos framework there
+      - name: Install the macOS workload
+        if: runner.os == 'macOS'
+        uses: ./.github/actions/stride-workload
+        with:
+          workloads: macos
+
       # Game Studio finds the packages it loads (plugins, templates) through the user NuGet config, not the one of the workspace
       - name: Register bin/packages with user NuGet config
         run: |
@@ -134,11 +140,12 @@ jobs:
 
       - name: Test
         id: test
-        # Avalonia only shares the frames of Direct3D 11 on Windows: no real window on the other APIs
+        # No real window on the other APIs of Windows, where Avalonia only shares the frames of Direct3D 11, nor on macOS,
+        # where the screen of the runner is too small for it
         run: |
           dotnet test tests/editor/Stride.Editor.Avalonia.ScreenshotTests/Stride.Editor.Avalonia.ScreenshotTests.csproj \
             --no-build \
-            --filter "${{ matrix.platform == 'Windows' && matrix.graphics-api != 'Direct3D11' && 'DisplayName!~RealWindow' || 'DisplayName~ScreenshotTests' }}" \
+            --filter "${{ matrix.graphics-api != 'Direct3D11' && matrix.platform != 'Linux' && 'DisplayName!~RealWindow' || 'DisplayName~ScreenshotTests' }}" \
             --logger "trx;LogFileName=editor-avalonia-screenshots.trx" \
             --results-directory TestResults \
             -p:StridePlatforms=${{ matrix.platform }} \
