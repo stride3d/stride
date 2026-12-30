@@ -587,6 +587,13 @@ namespace Stride.Graphics
             var swapchainWidth = rotated ? (int)surfaceCapabilities.currentExtent.height : (int)surfaceCapabilities.currentExtent.width;
             var swapchainHeight = rotated ? (int)surfaceCapabilities.currentExtent.width : (int)surfaceCapabilities.currentExtent.height;
 
+            // A surface without a size of its own (native Wayland) takes the one of its swapchain
+            if (surfaceCapabilities.currentExtent.width == uint.MaxValue)
+            {
+                swapchainWidth = (int)Math.Clamp((uint)Description.BackBufferWidth, surfaceCapabilities.minImageExtent.width, surfaceCapabilities.maxImageExtent.width);
+                swapchainHeight = (int)Math.Clamp((uint)Description.BackBufferHeight, surfaceCapabilities.minImageExtent.height, surfaceCapabilities.maxImageExtent.height);
+            }
+
             if (!Description.SkipBackBufferClampToWindow)
             {
                 Description.BackBufferWidth = swapchainWidth;
