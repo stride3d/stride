@@ -101,7 +101,7 @@ public sealed class ReferencesViewModel : DispatcherViewModel
     /// <param name="assets"></param>
     private void UpdateStats(IEnumerable<AssetViewModel> assets)
     {
-        var typeCounters = assets.GroupBy(a => a.TypeDisplayName).Select(grp =>
+        var typeCounters = assets.GroupBy(a => a.TypeDisplayName).OrderBy(grp => grp.Key, StringComparer.CurrentCultureIgnoreCase).Select(grp =>
         {
             var count = grp.Count();
             return $"{count} {Pluralize(grp.Key, count)}";
