@@ -4,6 +4,7 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Stride.Core;
 using Stride.Core.Diagnostics;
 using Vortice.Vulkan;
@@ -785,7 +786,7 @@ namespace Stride.Graphics
                 var surfaceCreateInfo = new VkWin32SurfaceCreateInfoKHR
                 {
                     sType = VkStructureType.Win32SurfaceCreateInfoKHR,
-                    hinstance = Process.GetCurrentProcess().Handle,
+                    hinstance = NativeLibrary.GetMainProgramHandle(),
                     hwnd = controlHandle,
                 };
                 GraphicsDevice.CheckResult(GraphicsDevice.NativeInstanceApi.vkCreateWin32SurfaceKHR(&surfaceCreateInfo, null, out surface));
