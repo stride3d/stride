@@ -34,15 +34,13 @@
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="..\..\..\sources\data\tests\Fonts\LiberationMono-Regular.ttf" Link="Fonts\LiberationMono-Regular.ttf" />
+    <Compile Include="..\..\infra\Shared\Picture.cs" Link="Shared\Picture.cs" />
     <Compile Include="..\..\infra\Shared\RedirectedProcess.cs" Link="Shared\RedirectedProcess.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Compiled into the game that the tests start -->
     <Compile Remove="Game\**" />
     <None Include="Game\**" />
-    <!-- A script, which runs on its own -->
-    <Compile Remove="update-baselines.cs" />
-    <None Include="update-baselines.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- It also builds the packages of the plugins and of the New Game template, which the games of the scenarios restore -->

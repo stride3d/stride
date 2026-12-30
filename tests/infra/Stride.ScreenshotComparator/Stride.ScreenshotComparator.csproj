@@ -14,6 +14,9 @@
     <PackageReference Include="StbImageNext" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Picture.cs" Link="Shared/Picture.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="models/lpips_alex.onnx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../../../sources/sdk/Stride.Build.Sdk/Sdk/Sdk.targets" />

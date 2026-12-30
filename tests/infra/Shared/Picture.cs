@@ -3,10 +3,10 @@
 
 using StbImageNext;
 
-namespace Stride.Editor.Avalonia.ScreenshotTests;
+namespace Stride.Tests;
 
 /// <summary>
-/// A picture of a window, compared the same way with a baseline of another system: the text is smoothed with colors on Windows
+/// A picture of an editor window, compared the same way with a baseline of another system: the text is smoothed with colors on Windows
 /// and Linux, and in gray on macOS, so averages of neighbor pixels are compared, the brightness apart from the color.
 /// </summary>
 internal sealed class Picture
