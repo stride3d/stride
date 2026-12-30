@@ -587,6 +587,40 @@ namespace Stride.BepuPhysics.Tests
         }
 
         [Fact]
+        public static void SleepingCharacterMovesTest()
+        {
+            var game = new GameTest();
+            game.Script.AddTask(async () =>
+            {
+                game.ScreenShotAutomationEnabled = false;
+
+                var character = new CharacterComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider() } } };
+                var floor = new Entity { new StaticComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider { Size = new Vector3(100f, 1f, 100f) } } } } };
+                var characterEntity = new Entity { character };
+                characterEntity.Transform.Position.Y = 1f;
+                game.SceneSystem.SceneInstance.RootScene.Entities.AddRange(new[] { floor, characterEntity });
+
+                var simulation = character.Simulation!;
+                character.MoveVector = new(0f, 1f);
+                await simulation.AfterUpdate();
+                await game.Script.NextFrame();
+
+                // The goal stays the same while the character sleeps
+                character.Awake = false;
+                character.LinearVelocity = default;
+                var start = character.Position;
+                for (var tick = 0; tick < 30; tick++)
+                    await simulation.AfterUpdate();
+
+                Assert.True(character.Awake);
+                Assert.True((character.Position - start).Length() > 1f);
+
+                game.Exit();
+            });
+            RunGameTest(game);
+        }
+
+        [Fact]
         public static void ContactImpulseOnStoppedBodyTest()
         {
             var game = new GameTest();

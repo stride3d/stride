@@ -179,7 +179,7 @@ public class CharacterComponent : CharacterComponentAbstract
         {
             wakeupBody = (character.TryJump && character.Supported)
                          || newTargetVelocity != character.TargetVelocity
-                         || (newTargetVelocity != System.Numerics.Vector2.Zero && character.ViewDirection != viewDirection);
+                         || newTargetVelocity != System.Numerics.Vector2.Zero;
         }
         else
         {
