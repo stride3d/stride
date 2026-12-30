@@ -9,8 +9,8 @@ using StbImageNext;
 namespace Stride.Tests.ScreenshotComparator;
 
 /// <summary>
-/// Pixel-perceptual screenshot comparator. Reads new captures and matching baselines, scores each pair with LPIPS-AlexNet
-/// (via ONNX Runtime), and returns one <see cref="ComparisonResult"/> per <c>(sample, frame)</c>
+/// Screenshot comparator. Reads new captures and matching baselines, compares each pair with LPIPS-AlexNet (via ONNX Runtime)
+/// or pixel by pixel (<see cref="Picture"/>), and returns one <see cref="ComparisonResult"/> per <c>(sample, frame)</c>
 /// pair with the distance and a coarse status (<c>ok</c> / <c>drift</c> / <c>new</c> / <c>missing</c>).
 ///
 /// Layout assumed:
@@ -19,7 +19,8 @@ namespace Stride.Tests.ScreenshotComparator;
 /// </summary>
 public static class ScreenshotComparator
 {
-    public const float DefaultThreshold = 0.05f;
+    /// <summary>The LPIPS threshold of the frames whose done.json gives none.</summary>
+    private const float DefaultThreshold = 0.05f;
 
     /// <summary>LPIPS canonical eval resolution.</summary>
     private const int InputSize = 256;
@@ -29,21 +30,19 @@ public static class ScreenshotComparator
 
     /// <summary>
     /// Compare every <paramref name="newDir"/>/&lt;sample&gt;/screenshots/&lt;frame&gt;.png against the matching
-    /// baseline. <paramref name="sampleFilter"/> restricts to one sample by name. Per-frame thresholds
-    /// emitted by the harness in done.json win over <paramref name="defaultThreshold"/>. Pass
-    /// <paramref name="modelPath"/> to override where lpips_alex.onnx is read from (default looks in
-    /// the executing assembly's <c>models/</c> sibling — works when the file is CopyToOutputDirectory'd
-    /// into the consumer's bin). <paramref name="prompt"/> gives the vision prompt of each sample (default: the gameplay
-    /// prompt).
+    /// baseline. <paramref name="sampleFilter"/> restricts to one sample by name.
+    /// <paramref name="prompt"/> gives the vision prompt of each sample (default: the gameplay prompt).
+    /// <paramref name="comparePixels"/> replaces LPIPS and its thresholds by the pixel comparison of the editor tests.
     /// </summary>
-    public static List<ComparisonResult> Compare(string newDir, string baselineDir, string? sampleFilter = null, float defaultThreshold = DefaultThreshold, string? modelPath = null, Func<string, ComparisonPrompt>? prompt = null, bool deferWhenVisionUnavailable = false)
+    public static List<ComparisonResult> Compare(string newDir, string baselineDir, string? sampleFilter = null, Func<string, ComparisonPrompt>? prompt = null, bool deferWhenVisionUnavailable = false, bool comparePixels = false)
     {
         prompt ??= _ => GameplayComparisonPrompt.Default;
-        modelPath ??= Path.Combine(AppContext.BaseDirectory, "models", "lpips_alex.onnx");
-        if (!File.Exists(modelPath))
+        // The project copies the model to the output of the tests that reference it
+        var modelPath = Path.Combine(AppContext.BaseDirectory, "models", "lpips_alex.onnx");
+        if (!comparePixels && !File.Exists(modelPath))
             throw new FileNotFoundException($"LPIPS model not found at {modelPath}", modelPath);
 
-        using var session = new InferenceSession(modelPath, new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL });
+        using var session = comparePixels ? null : new InferenceSession(modelPath, new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL });
 
         var results = new List<ComparisonResult>();
         var visionFrames = new List<VisionFrame>();
@@ -60,7 +59,7 @@ public static class ScreenshotComparator
                 continue;
 
             // Per-frame metadata emitted by the harness in done.json (threshold + optional Claude
-            // fallback). Falls back to defaultThreshold for samples whose harness predates the schema.
+            // fallback). Falls back to DefaultThreshold for samples whose harness predates the schema.
             var perFrameMetadata = LoadPerFrameMetadata(Path.Combine(sampleDir, "done.json"));
 
             foreach (var newPng in Directory.EnumerateFiles(screenshotsDir, "*.png"))
@@ -68,7 +67,7 @@ public static class ScreenshotComparator
                 var frame = Path.GetFileNameWithoutExtension(newPng);
                 var baselines = FindBaselineVariants(Path.Combine(baselineDir, sample), frame);
                 perFrameMetadata.TryGetValue(frame, out var meta);
-                var frameThreshold = meta.Threshold ?? defaultThreshold;
+                var frameThreshold = meta.Threshold ?? DefaultThreshold;
 
                 if (baselines.Count == 0)
                 {
@@ -76,12 +75,26 @@ public static class ScreenshotComparator
                     continue;
                 }
 
-                float distance;
+                // Multi-baseline: captures only need to align with ONE of the curated acceptable variants to pass.
+                float? distance = null;
+                bool isMatch;
+                string drift;
                 try
                 {
-                    // Multi-baseline: take the closest match — captures only need to align with ONE
-                    // of the curated acceptable variants for LPIPS to pass.
-                    distance = baselines.Min(b => ComputeLpips(session, b, newPng));
+                    if (session is null)
+                    {
+                        var picture = Picture.Load(newPng);
+                        var differences = baselines.Select(b => picture.CompareTo(Picture.Load(b))).ToList();
+                        var closest = differences.Find(x => x.IsMatch) ?? differences[0];
+                        isMatch = closest.IsMatch;
+                        drift = closest.Description;
+                    }
+                    else
+                    {
+                        distance = baselines.Min(b => ComputeLpips(session, b, newPng));
+                        isMatch = distance < frameThreshold;
+                        drift = "lpips drift";
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -89,7 +102,7 @@ public static class ScreenshotComparator
                     continue;
                 }
 
-                if (distance < frameThreshold)
+                if (isMatch)
                 {
                     results.Add(new ComparisonResult(sample, frame, distance, frameThreshold, "ok", null));
                     continue;
@@ -102,15 +115,15 @@ public static class ScreenshotComparator
                     if (deferWhenVisionUnavailable && string.IsNullOrEmpty(ClaudeVisionFallback.ApiKey))
                     {
                         results.Add(new ComparisonResult(sample, frame, distance, frameThreshold, "deferred",
-                            $"lpips drift (vs {baselines.Count} baseline(s)); vision verdict deferred — no {ClaudeVisionFallback.ApiKeyVariables} in this run"));
+                            $"{drift} (vs {baselines.Count} baseline(s)); vision verdict deferred — no {ClaudeVisionFallback.ApiKeyVariables} in this run"));
                         continue;
                     }
 
-                    visionFrames.Add(new(sample, frame, distance, frameThreshold, baselines, newPng, prompt(sample) with { ExtraHint = meta.ClaudeFallbackHint }));
+                    visionFrames.Add(new(sample, frame, distance, frameThreshold, drift, baselines, newPng, prompt(sample) with { ExtraHint = meta.ClaudeFallbackHint }));
                     continue;
                 }
 
-                results.Add(new ComparisonResult(sample, frame, distance, frameThreshold, "drift", null));
+                results.Add(new ComparisonResult(sample, frame, distance, frameThreshold, "drift", drift));
             }
         }
 
@@ -120,9 +133,9 @@ public static class ScreenshotComparator
             i => verdicts[i] = ClaudeVisionFallback.Compare(visionFrames[i].Baselines, visionFrames[i].Capture, visionFrames[i].Prompt));
         for (var i = 0; i < visionFrames.Count; i++)
         {
-            var (sample, frame, distance, threshold, baselines, _, _) = visionFrames[i];
+            var (sample, frame, distance, threshold, drift, baselines, _, _) = visionFrames[i];
             var verdict = verdicts[i];
-            var detail = $"lpips drift (vs {baselines.Count} baseline(s)); claude: {verdict.Reason}";
+            var detail = $"{drift} (vs {baselines.Count} baseline(s)); claude: {verdict.Reason}";
             results.Add(new ComparisonResult(sample, frame, distance, threshold, verdict.Pass ? "ok-via-claude" : "drift", detail, verdict.Reason));
         }
 
@@ -144,7 +157,7 @@ public static class ScreenshotComparator
                     var newPng = Path.Combine(newDir, sample, "screenshots", frame + ".png");
                     if (File.Exists(newPng))
                         continue;
-                    results.Add(new ComparisonResult(sample, frame, null, defaultThreshold, "missing", "no capture for this baseline"));
+                    results.Add(new ComparisonResult(sample, frame, null, DefaultThreshold, "missing", "no capture for this baseline"));
                 }
             }
         }
@@ -249,9 +262,10 @@ public static class ScreenshotComparator
 
     private readonly record struct FrameMetadata(float? Threshold, bool ClaudeFallbackEnabled, string? ClaudeFallbackHint);
 
-    private readonly record struct VisionFrame(string Sample, string Frame, float Distance, float Threshold, List<string> Baselines, string Capture, ComparisonPrompt Prompt);
+    private readonly record struct VisionFrame(string Sample, string Frame, float? Distance, float Threshold, string Drift, List<string> Baselines, string Capture, ComparisonPrompt Prompt);
 }
 
-/// <summary>One row per (sample, frame) compared. <see cref="Lpips"/> is null for status="new" / "missing" / "error".
+/// <summary>One row per (sample, frame) compared. <see cref="Lpips"/> is null for status="new" / "missing" / "error", and
+/// when the pixels were compared: <see cref="Detail"/> says how many differ.
 /// <see cref="VisionReason"/> is the vision model's own reason, when it judged the frame (also part of <see cref="Detail"/>).</summary>
 public sealed record ComparisonResult(string Sample, string Frame, float? Lpips, float Threshold, string Status, string? Detail, string? VisionReason = null);

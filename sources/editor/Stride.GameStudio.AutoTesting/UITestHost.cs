@@ -21,6 +21,7 @@ using Stride.Assets.Editor.ViewModels;
 using Stride.Assets.Presentation.AssetEditors.EntityHierarchyEditor.ViewModels;
 using Stride.Assets.Presentation.AssetEditors.GameEditor.Services;
 using Stride.GameStudio.AssetsEditors;
+using Stride.Core.Assets.Editor;
 using Stride.Core.Assets.Editor.Components.TemplateDescriptions;
 using Stride.Core.Assets.Editor.Components.TemplateDescriptions.Views;
 using Stride.Core.Assets.Editor.Services;
@@ -72,7 +73,7 @@ internal sealed class UITestHost
     private readonly string? testClassName;
     private readonly string outputDir;
     private StreamWriter? logWriter;
-    private readonly List<(string Name, float? Threshold)> captures = new();
+    private readonly List<string> captures = new();
     // A failed capture doesn't stop the fixture; done.json lists it and the test fails on it
     private readonly List<(string Name, string Error)> failedCaptures = new();
     private string lastSeenWindowsSummary = "";
@@ -223,12 +224,11 @@ internal sealed class UITestHost
         try
         {
             var donePath = Path.Combine(outputDir, DoneFileName);
-            // Editor UI drifts nondeterministically; Claude fallback fires only when LPIPS exceeds
-            // threshold so cost is bounded.
+            // Claude is asked only about the pictures that differ from their baseline
             var payload = new
             {
                 status,
-                screenshots = captures.Select(c => new { name = c.Name, threshold = c.Threshold, claudeFallback = true }),
+                screenshots = captures.Select(name => new { name, claudeFallback = true }),
                 failedScreenshots = failedCaptures.Select(f => new { name = f.Name, error = f.Error }),
                 exception = exceptionInfo,
             };
@@ -552,6 +552,8 @@ internal sealed class UITestHost
             // Force a fresh WPF render.
             await host.dispatcher.InvokeAsync(() =>
             {
+                // The version, the runtime and the graphics API in the title depend on the run
+                window.SetCurrentValue(Window.TitleProperty, window.Title.Replace(EditorPath.EditorTitle, "Stride Game Studio"));
                 window.Activate();
                 window.InvalidateVisual();
                 window.UpdateLayout();
@@ -562,7 +564,7 @@ internal sealed class UITestHost
                 var path = Path.Combine(host.outputDir, ScreenshotsDir, name + ".png");
                 if (hwnd == IntPtr.Zero) throw new InvalidOperationException("Window has no HWND yet.");
                 await GraphicsCaptureClient.CaptureToPngAsync(hwnd, path, WaitForWpfPresent).ConfigureAwait(false);
-                host.captures.Add((name, null));
+                host.captures.Add(name);
             }
             catch (Exception ex)
             {
@@ -703,7 +705,7 @@ internal sealed class UITestHost
                 win.UpdateLayout();
             }, DispatcherPriority.Render).Task.ConfigureAwait(false);
 
-        public async Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900, float? threshold = null)
+        public async Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900, bool hideLog = false)
         {
             host.Log($"CapturePanel: id='{idOrTitle}' name='{name}' size={width}x{height}");
             var path = Path.Combine(host.outputDir, ScreenshotsDir, name + ".png");
@@ -728,6 +730,7 @@ internal sealed class UITestHost
                 {
                     var floatWin = FindFloatingWindow(idOrTitle)
                         ?? throw new InvalidOperationException($"Floating window for '{idOrTitle}' not found after Float().");
+                    HideVaryingContent(anchorable.Content as DependencyObject, hideLog);
                     floatWin.UpdateLayout();
                     return ($"'{floatWin.GetType().Name}' Size={floatWin.ActualWidth}x{floatWin.ActualHeight}",
                             new WindowInteropHelper(floatWin).Handle);
@@ -739,7 +742,7 @@ internal sealed class UITestHost
                 // embedded scene preview's swap-chain.
                 await GraphicsCaptureClient.CaptureToPngAsync(hwnd, path, WaitForWpfPresent).ConfigureAwait(false);
                 host.Log($"CapturePanel: wrote → {path}");
-                host.captures.Add((name, threshold));
+                host.captures.Add(name);
             }
             catch (Exception ex)
             {
@@ -756,6 +759,23 @@ internal sealed class UITestHost
                     catch (Exception ex) { host.Log($"CapturePanel: restore failed: {ex}"); }
                 }
             }
+        }
+
+        /// <summary>
+        /// Hides what differs between two runs in a panel: the blinking caret of a code editor, the marks of new messages of the
+        /// logs, and the text of the shown log when <paramref name="hideLog"/> is set.
+        /// </summary>
+        private static void HideVaryingContent(DependencyObject? content, bool hideLog)
+        {
+            var debugging = TryGetDebugging();
+            debugging?.Build.BuildLog.ClearNewMessageFlagCommand.Execute();
+            debugging?.EditorLog.ClearNewMessageFlagCommand.Execute();
+            if (content is null)
+                return;
+            if (FindVisualDescendant<ICSharpCode.AvalonEdit.Editing.TextArea>(content) is { } codeEditor)
+                codeEditor.Caret.CaretBrush = Brushes.Transparent;
+            if (hideLog && FindVisualDescendant<TextLogViewer>(content) is { } log)
+                ((UIElement)log.Template.FindName("PART_LogTextBox", log)).Visibility = Visibility.Hidden;
         }
 
         /// <summary>
@@ -908,7 +928,7 @@ internal sealed class UITestHost
             try
             {
                 await GraphicsCaptureClient.CaptureToPngAsync(hwnd, path).ConfigureAwait(false);
-                host.captures.Add((name, null));
+                host.captures.Add(name);
                 host.Log($"ScreenshotHwnd: wrote → {path}");
             }
             catch (Exception ex) { host.CaptureFailed(name, ex); }
@@ -1242,6 +1262,33 @@ internal sealed class UITestHost
                 host.Log($"GetAssetLogMessages: {messages.Count} message(s){(messages.Count > 0 ? ":\n" + string.Join("\n", messages) : "")}");
                 return (IReadOnlyList<string>)messages;
             }).Task;
+        }
+
+        public async Task<bool> WaitForBuildLog(string lastMessage, double timeoutSeconds = 30)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+            while (true)
+            {
+                var (errors, isComplete) = await host.dispatcher.InvokeAsync(() =>
+                {
+                    var messages = TryGetDebugging()?.Build.BuildLog.Messages;
+                    return (messages?.Where(x => x.IsAtLeast(LogMessageType.Error)).Select(x => x.Text).ToList() ?? [],
+                            messages?.Any(x => x.Text.EndsWith(lastMessage, StringComparison.Ordinal)) == true);
+                }).Task.ConfigureAwait(false);
+                if (errors.Count > 0)
+                {
+                    host.Log($"WaitForBuildLog: {errors.Count} error(s):\n  {string.Join("\n  ", errors)}");
+                    return false;
+                }
+                if (isComplete)
+                    return true;
+                if (DateTime.UtcNow >= deadline)
+                {
+                    host.Log($"WaitForBuildLog: no message ends with '{lastMessage}' after {timeoutSeconds}s");
+                    return false;
+                }
+                await Task.Delay(100).ConfigureAwait(false);
+            }
         }
 
         // RunTest shuts down once the test returns, after writing done.json

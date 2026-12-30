@@ -31,10 +31,9 @@ if (newDir is null || baselineDir is null)
     return 2;
 }
 
-// The prompt the capturing test used for each sample. Null → Compare uses the gameplay prompt.
-Func<string, ComparisonPrompt>? prompt = string.Equals(promptKind, "editor", StringComparison.OrdinalIgnoreCase)
-    ? EditorComparisonPrompt.ForFixture
-    : null;
+// The prompt the capturing test used for each sample, and how it compared. Null → Compare uses the gameplay prompt.
+var isEditor = string.Equals(promptKind, "editor", StringComparison.OrdinalIgnoreCase);
+Func<string, ComparisonPrompt>? prompt = isEditor ? EditorComparisonPrompt.ForFixture : null;
 
 // Collect the frames the keyless run deferred. These MUST be resolved to a passing status here.
 var expectedDeferred = new HashSet<(string Sample, string Frame)>();
@@ -73,7 +72,7 @@ try
 {
     // Key present here → ClaudeVisionFallback runs inline; deferWhenVisionUnavailable left false so a
     // missing key (shouldn't happen in the gate) fails closed to "drift" rather than re-deferring.
-    results = ScreenshotComparator.Compare(newDir, baselineDir, prompt: prompt);
+    results = ScreenshotComparator.Compare(newDir, baselineDir, prompt: prompt, comparePixels: isEditor);
 }
 catch (Exception ex)
 {
@@ -133,8 +132,9 @@ string Summary()
     var text = new System.Text.StringBuilder();
     text.AppendLine($"### {(exit == 0 ? "✅" : "❌")} `{Cell(artifact)}`: {failed.Count} failed, {expectedDeferred.Count} deferred");
     text.AppendLine();
-    text.AppendLine("| Frame | Result | LPIPS | Reason | Baseline / capture (in the artifact) |");
-    text.AppendLine("|---|---|---|---|---|");
+    // Only the frames of the samples have an LPIPS score
+    text.AppendLine($"| Frame | Result |{(isEditor ? "" : " LPIPS |")} Reason | Baseline / capture (in the artifact) |");
+    text.AppendLine($"|---|---|{(isEditor ? "" : "---|")}---|---|");
     var used = new List<string>();
     foreach (var row in rows.OrderBy(r => failed.Contains((r.Sample, r.Frame)) ? 0 : 1))
     {
@@ -142,7 +142,7 @@ string Summary()
         var (icon, _) = Legend(row.Status);
         if (!used.Contains(row.Status))
             used.Add(row.Status);
-        text.AppendLine($"| `{Cell(row.Sample)}/{Cell(row.Frame)}` | {icon} | {row.Lpips?.ToString("F4") ?? ""} | {Cell(row.Detail ?? "")} | {(baseline == "" ? "" : baseline + "<br>")}`{Cell($"{capturesDir}/{row.Sample}/screenshots/{row.Frame}.png")}` |");
+        text.AppendLine($"| `{Cell(row.Sample)}/{Cell(row.Frame)}` | {icon} |{(isEditor ? "" : $" {row.Lpips?.ToString("F4")} |")} {Cell(row.Detail ?? "")} | {(baseline == "" ? "" : baseline + "<br>")}`{Cell($"{capturesDir}/{row.Sample}/screenshots/{row.Frame}.png")}` |");
     }
     text.AppendLine();
     // The statuses of this table, so the short icons stay readable
@@ -154,8 +154,8 @@ string Summary()
 // A status the comparator gave as an icon for the Result column, and what it means
 static (string Icon, string Meaning) Legend(string status) => status switch
 {
-    "ok-via-claude" => ("✅", "LPIPS differed, Claude accepted it"),
-    "drift" => ("❌", "LPIPS differed, Claude rejected it (or no Claude for this frame)"),
+    "ok-via-claude" => ("✅", "the pictures differed, Claude accepted it"),
+    "drift" => ("❌", "the pictures differed, Claude rejected it (or no Claude for this frame)"),
     "new" => ("🆕", "no baseline yet"),
     "error" => ("💥", "the comparison threw"),
     "missing" => ("❓", "a baseline with no capture"),

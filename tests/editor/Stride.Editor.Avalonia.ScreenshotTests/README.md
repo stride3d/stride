@@ -18,15 +18,15 @@ On Windows, Game Studio renders with Direct3D 11. To run the tests on another AP
 
 ## Baselines
 
-There is one set for every system and graphics API, taken on Windows with Direct3D 11. The code editor draws with Liberation Mono there, not with the code font of the system. The comparison ([Picture.cs](Picture.cs)) accepts the differences in text smoothing between systems, and also a short label that moves by one pixel. It does not accept a missing icon, or one that lost its color.
+There is one set for every system and graphics API, taken on Windows with Direct3D 11. The code editor draws with Liberation Mono there, not with the code font of the system. The comparison ([Picture.cs](../../infra/Shared/Picture.cs)) accepts the differences in text smoothing between systems, and also a short label that moves by one pixel. It does not accept a missing icon, or one that lost its color.
 
 When a change of the editor changes pictures on purpose, take the new ones from the CI run, by its number or its address:
 
 ```
-dotnet run --file tests/editor/Stride.Editor.Avalonia.ScreenshotTests/update-baselines.cs -- <run>
+dotnet run --file tests/editor/update-baselines.cs -- <run>
 ```
 
-This replaces only the baselines that didn't match on Windows with Direct3D 11, and adds the missing ones. It needs the [GitHub CLI](https://cli.github.com). Without a run, it takes the pictures of the last local run: do this only on Windows with Direct3D 11.
+This replaces only the baselines that didn't match on Windows with Direct3D 11, and adds the missing ones. The WPF Game Studio tests use the same script: it takes what the run has of both. It needs the [GitHub CLI](https://cli.github.com). Without a run, it takes the pictures of the last local runs: do this only on Windows with Direct3D 11.
 
 Look at each changed picture (`git diff --stat` lists them), then put it in the commit that changed it. Delete the baseline of a picture that no scenario takes any more: the test names it.
 

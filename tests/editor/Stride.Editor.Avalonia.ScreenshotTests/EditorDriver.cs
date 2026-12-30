@@ -26,6 +26,7 @@ using Stride.Editor.Build;
 using Stride.Editor.Preview;
 using Stride.GameStudio.Avalonia.ViewModels;
 using Stride.GameStudio.Avalonia.Views;
+using Stride.Tests;
 
 namespace Stride.Editor.Avalonia.ScreenshotTests;
 
