@@ -46,6 +46,13 @@ namespace Stride.Graphics
         private readonly bool canLoseImages;
         private VkFence acquireFence;
 
+        // The driver loses the image of a window when the swapchain of another one goes while its last present is still on
+        // its way to the screen. That present may never get there (hidden window), so its wait has a time limit too.
+        // Both waits can go once NVIDIA fixes its driver.
+        private const ulong PresentTimeoutNanoseconds = 200_000_000;
+        private ulong presentId;
+        private bool hasPendingPresent;
+
         private struct SwapChainImageInfo
         {
             public VkImage NativeImage;
@@ -56,7 +63,7 @@ namespace Stride.Graphics
             : base(device, presentationParameters)
         {
             PresentInterval = presentationParameters.PresentationInterval;
-            canLoseImages = Platform.Type == PlatformType.Windows && device.Adapter.DriverInfo?.DriverId == nameof(VkDriverId.NVIDIAProprietary);
+            canLoseImages = device.CanLoseSwapchainImages;
 
             backBuffer = new Texture(device);
 
@@ -139,8 +146,19 @@ namespace Stride.Graphics
                     pWaitSemaphores = &submitSemaphore,
                 };
 
+                var presentIdCopy = ++presentId;
+                var presentIdInfo = new VkPresentIdKHR
+                {
+                    sType = VkStructureType.PresentIdKHR,
+                    swapchainCount = 1,
+                    pPresentIds = &presentIdCopy,
+                };
+                if (GraphicsDevice.HasPresentWaitSupport)
+                    presentInfo.pNext = &presentIdInfo;
+
                 // Present
                 var presentResult = GraphicsDevice.NativeDeviceApi.vkQueuePresentKHR(queue.NativeQueue, &presentInfo);
+                hasPendingPresent = presentResult is VkResult.Success or VkResult.SuboptimalKHR;
                 if (presentResult == VkResult.ErrorOutOfDateKHR || presentResult == VkResult.SuboptimalKHR || presentResult == VkResult.ErrorSurfaceLostKHR
                     || presentResult == VkResult.ErrorFullScreenExclusiveModeLostEXT || presentResult == VkResult.ErrorMemoryMapFailed)
                 {
@@ -263,6 +281,17 @@ namespace Stride.Graphics
 
             GraphicsDevice.NativeDeviceApi.vkResetFences(acquireFence);
             return result;
+        }
+
+        /// <summary>
+        ///   Waits on the CPU until the last present is on the screen, with a time limit.
+        /// </summary>
+        private void WaitForLastPresent()
+        {
+            // A timeout or an out of date swapchain doesn't matter: there is nothing more to wait for
+            if (GraphicsDevice.HasPresentWaitSupport && hasPendingPresent)
+                GraphicsDevice.NativeDeviceApi.vkWaitForPresentKHR(swapChain, presentId, PresentTimeoutNanoseconds);
+            hasPendingPresent = false;
         }
 
         public override void BeginDraw(CommandList commandList)
@@ -411,6 +440,7 @@ namespace Stride.Graphics
             if (swapChain == VkSwapchainKHR.Null)
                 return;
 
+            WaitForLastPresent();
             GraphicsDevice.WaitIdle();
 
             backBuffer.OnDestroyed(true);
@@ -690,6 +720,9 @@ namespace Stride.Graphics
                 formatListInfo.pNext = swapchainCreateInfo.pNext;
                 swapchainCreateInfo.pNext = &formatListInfo;
             }
+
+            // Not possible any more once the new swapchain replaces this one
+            WaitForLastPresent();
 
             var swapchainCreateInfoPointer = (IntPtr)(&swapchainCreateInfo);
             var newSwapChain = VkSwapchainKHR.Null;
